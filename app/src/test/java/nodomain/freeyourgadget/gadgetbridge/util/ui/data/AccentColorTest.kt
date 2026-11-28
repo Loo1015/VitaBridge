@@ -12,11 +12,11 @@ class AccentColorTest {
     }
 
     @Test
-    fun missingOrUnknownValuesFallBackToRed() {
-        assertEquals(AccentColor.RED, AccentColor.DEFAULT)
-        assertEquals(AccentColor.RED, AccentColor.fromValue(null))
-        assertEquals(AccentColor.RED, AccentColor.fromValue(""))
-        assertEquals(AccentColor.RED, AccentColor.fromValue("unknown"))
+    fun missingOrUnknownValuesFallBackToBlue() {
+        assertEquals(AccentColor.BLUE, AccentColor.DEFAULT)
+        assertEquals(AccentColor.BLUE, AccentColor.fromValue(null))
+        assertEquals(AccentColor.BLUE, AccentColor.fromValue(""))
+        assertEquals(AccentColor.BLUE, AccentColor.fromValue("unknown"))
     }
 
     @Test

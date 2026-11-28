@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:background="?attr/datestep_row_bg"
-        android:paddingHorizontal="8dp">
+        android:paddingHorizontal="12dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/arrow_left"
@@ -88,6 +88,7 @@
         android:id="@+id/dashboard_edit_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="?attr/main_bar_bg"
         android:foreground="?attr/bottom_bar_divider"
         android:orientation="horizontal"
         android:visibility="gone">
