@@ -41,7 +41,7 @@ fun AccentColor.swatch(dark: Boolean): Int = when (this) {
     AccentColor.GREEN -> if (dark) 0xFF2FD07A else 0xFF0F7A40
     AccentColor.TEAL -> if (dark) 0xFF1DE9D0 else 0xFF00786E
     AccentColor.CYAN -> if (dark) 0xFF22C2F0 else 0xFF006E94
-    AccentColor.BLUE -> 0xFF2A6FE0
+    AccentColor.BLUE -> if (dark) 0xFF0A84FF else 0xFF007AFF
     AccentColor.INDIGO -> 0xFF5252E0
     AccentColor.VIOLET -> 0xFF8A3FE6
     AccentColor.PINK -> 0xFFD02866

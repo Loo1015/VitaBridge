@@ -11,19 +11,19 @@
         style="?attr/materialCardViewFilledStyle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
+        android:layout_marginStart="16dp"
         android:layout_marginTop="6dp"
-        android:layout_marginEnd="12dp"
+        android:layout_marginEnd="16dp"
         android:layout_marginBottom="6dp"
         app:cardBackgroundColor="?attr/device_card_bg"
         app:cardCornerRadius="20dp"
         app:cardElevation="0dp"
-        app:contentPaddingBottom="12dp"
-        app:contentPaddingLeft="12dp"
-        app:contentPaddingRight="4dp"
-        app:contentPaddingTop="12dp"
+        app:contentPaddingBottom="16dp"
+        app:contentPaddingLeft="16dp"
+        app:contentPaddingRight="8dp"
+        app:contentPaddingTop="16dp"
         app:strokeColor="?attr/stat_tile_border"
-        app:strokeWidth="1dp">
+        app:strokeWidth="0.75dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -75,7 +75,7 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
+                    android:layout_marginStart="14dp"
                     android:layout_weight="1"
                     android:orientation="vertical">
 
@@ -84,9 +84,11 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:ellipsize="end"
+                        android:fontFamily="sans-serif-medium"
                         android:maxLines="1"
                         android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textColor="?attr/colorOnSurface"
+                        android:textColor="?attr/textColorPrimary"
+                        android:textSize="17sp"
                         tools:text="My Pebble Watch" />
 
                     <LinearLayout
@@ -111,6 +113,7 @@
                             android:includeFontPadding="false"
                             android:textAppearance="?attr/textAppearanceBodyMedium"
                             android:textColor="?attr/textColorSecondary"
+                            android:textSize="14sp"
                             tools:text="@string/connecting" />
                     </LinearLayout>
                 </LinearLayout>
@@ -121,6 +124,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:layout_margin="0dp"
+                    android:alpha="0.75"
                     android:contentDescription="@string/candidate_item_device_image"
                     android:padding="12dp"
                     android:tooltipText="@string/candidate_item_device_image"
@@ -240,7 +244,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="0dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="12dp"
+                android:layout_marginEnd="8dp"
                 android:layout_marginBottom="8dp"
                 app:alignItems="flex_start"
                 app:flexWrap="wrap">

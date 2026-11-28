@@ -27,7 +27,7 @@ enum class AccentColor(val value: String) {
 
     companion object {
         @JvmField
-        val DEFAULT = RED
+        val DEFAULT = BLUE
 
         /**
          * The accent color stored as [value]. Missing or unknown values fall back to [DEFAULT].

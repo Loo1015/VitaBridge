@@ -13,6 +13,8 @@
         android:id="@+id/appbarlayout"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="?attr/main_bar_bg"
+        app:elevation="0dp"
         app:layout_constraintTop_toTopOf="parent">
 
         <com.google.android.material.appbar.MaterialToolbar
@@ -20,7 +22,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="?attr/main_bar_bg"
-            android:minHeight="?attr/actionBarSize" />
+            android:minHeight="?attr/actionBarSize"
+            app:contentInsetStartWithNavigation="0dp"
+            app:subtitleTextAppearance="@style/TextAppearance.App.ToolbarSubtitle"
+            app:titleTextAppearance="@style/TextAppearance.App.ToolbarTitle" />
 
     </com.google.android.material.appbar.AppBarLayout>
 
@@ -66,7 +71,13 @@
         android:layout_marginEnd="0dp"
         android:background="?attr/main_bar_bg"
         android:foreground="?attr/bottom_bar_divider"
-        app:itemTextColor="?android:attr/textColorPrimary"
+        app:elevation="0dp"
+        app:itemActiveIndicatorStyle="@style/Widget.App.BottomNavigation.ActiveIndicator"
+        app:itemIconTint="@color/bottom_nav_item_color"
+        app:itemPaddingBottom="10dp"
+        app:itemPaddingTop="10dp"
+        app:itemTextColor="@color/bottom_nav_item_color"
+        app:labelVisibilityMode="labeled"
         app:layout_constraintBottom_toBottomOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
