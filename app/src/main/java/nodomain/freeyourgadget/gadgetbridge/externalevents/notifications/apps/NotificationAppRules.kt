@@ -97,7 +97,10 @@ object NotificationAppRules {
     private val LOG = LoggerFactory.getLogger(NotificationAppRules::class.java)
 
     fun shouldSend(app: CompiledNotificationAppConfig?, defaultAction: NotificationDefaultAction): Boolean =
-        resolveState(app?.config?.sendState, defaultAction)
+        shouldSend(app?.config, defaultAction)
+
+    fun shouldSend(config: NotificationAppConfig?, defaultAction: NotificationDefaultAction): Boolean =
+        resolveState(config?.sendState, defaultAction)
 
     fun shouldSendPebble(app: CompiledNotificationAppConfig?, defaultAction: NotificationDefaultAction): Boolean =
         resolveState(app?.config?.pebbleState, defaultAction)

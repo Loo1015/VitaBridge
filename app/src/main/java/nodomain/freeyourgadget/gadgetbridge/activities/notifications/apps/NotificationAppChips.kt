@@ -11,9 +11,14 @@ import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.No
 
 /**
  * Builds a list of labels for the values of [config] that differ from the defaults. Also includes "Not installed" when
- * [installed] is false.
+ * [installed] is false. When [includeSendState] is false, omits the [NotificationAppConfig.sendState] chip.
  */
-fun notificationAppChips(context: Context, config: NotificationAppConfig?, installed: Boolean): List<String> {
+fun notificationAppChips(
+    context: Context,
+    config: NotificationAppConfig?,
+    installed: Boolean,
+    includeSendState: Boolean = true,
+): List<String> {
     val chips = mutableListOf<String>()
     if (!installed) {
         chips.add(context.getString(R.string.notification_apps_not_installed))
@@ -22,10 +27,12 @@ fun notificationAppChips(context: Context, config: NotificationAppConfig?, insta
         return chips
     }
 
-    when (config.sendState) {
-        NotificationAppSendState.DEFAULT -> Unit
-        NotificationAppSendState.ALWAYS -> chips.add(context.getString(R.string.notification_apps_chip_always_send))
-        NotificationAppSendState.NEVER -> chips.add(context.getString(R.string.notification_apps_chip_never_send))
+    if (includeSendState) {
+        when (config.sendState) {
+            NotificationAppSendState.DEFAULT -> Unit
+            NotificationAppSendState.ALWAYS -> chips.add(context.getString(R.string.notification_apps_chip_always_send))
+            NotificationAppSendState.NEVER -> chips.add(context.getString(R.string.notification_apps_chip_never_send))
+        }
     }
     when (config.pebbleState) {
         NotificationAppSendState.DEFAULT -> Unit

@@ -11,6 +11,13 @@
         app:showAsAction="always|collapseActionView" />
 
     <item
+        android:id="@+id/notification_app_list_batch_manage"
+        android:icon="@drawable/ic_checklist"
+        android:title="@string/notification_apps_batch_manage"
+        app:iconTint="?attr/actionmenu_icon_color"
+        app:showAsAction="ifRoom" />
+
+    <item
         android:id="@+id/notification_app_list_show_system"
         android:checkable="true"
         android:title="@string/notification_apps_show_system_apps"

@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.viewModels
+import androidx.appcompat.view.ActionMode
 import androidx.appcompat.widget.SearchView
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -17,19 +18,90 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityNotificationAppListBinding
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationDefaultAction
+import nodomain.freeyourgadget.gadgetbridge.util.BarShade
 
 class NotificationAppListActivity : AbstractGBActivity() {
     private val viewModel: NotificationAppListViewModel by viewModels()
+    private lateinit var binding: ActivityNotificationAppListBinding
     private lateinit var adapter: NotificationAppListAdapter
+    private var actionMode: ActionMode? = null
+    private var syncingFilterChip = false
+
+    private val actionModeCallback = object : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            mode.menuInflater.inflate(R.menu.menu_notification_app_list_action_mode, menu)
+            return true
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+            val state = viewModel.uiState.value
+            val selectedCount = state.selectedPackages.size
+            val hasSelection = selectedCount > 0
+            val hasVisibleApps = state.visibleAppPackages.isNotEmpty()
+            mode.title = getString(R.string.notification_apps_selected_count, selectedCount)
+
+            menu.findItem(R.id.notification_app_list_action_select_all)?.apply {
+                isEnabled = hasVisibleApps
+                icon?.alpha = if (hasVisibleApps) ALPHA_ENABLED else ALPHA_DISABLED
+            }
+            listOf(
+                R.id.notification_app_list_action_allow,
+                R.id.notification_app_list_action_block,
+                R.id.notification_app_list_action_reset_default,
+            ).forEach { id ->
+                menu.findItem(id)?.apply {
+                    isEnabled = hasSelection
+                    icon?.alpha = if (hasSelection) ALPHA_ENABLED else ALPHA_DISABLED
+                }
+            }
+            return true
+        }
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean =
+            when (item.itemId) {
+                R.id.notification_app_list_action_select_all -> {
+                    viewModel.selectAllVisible()
+                    true
+                }
+
+                R.id.notification_app_list_action_allow -> {
+                    viewModel.allowSelected()
+                    true
+                }
+
+                R.id.notification_app_list_action_block -> {
+                    viewModel.blockSelected()
+                    true
+                }
+
+                R.id.notification_app_list_action_reset_default -> {
+                    viewModel.resetSelectedToDefault()
+                    true
+                }
+
+                else -> false
+            }
+
+        override fun onDestroyActionMode(mode: ActionMode) {
+            actionMode = null
+            if (!isChangingConfigurations) {
+                viewModel.exitSelectionMode()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val binding = ActivityNotificationAppListBinding.inflate(layoutInflater)
+        binding = ActivityNotificationAppListBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        if (BarShade.continuesToolbar(this, R.attr.toolbar_bg)) {
+            setTopShade(binding.notificationAppFilterShade.root)
+        }
 
         adapter = NotificationAppListAdapter(
             scope = lifecycleScope,
             onDefaultActionClick = { showDefaultActionDialog(it) },
+            onWhitelistModeChange = { viewModel.setWhitelistMode(it) },
             onMediaIgnoresListChange = { viewModel.setMediaIgnoresList(it) },
             onCallsIgnoreListChange = { viewModel.setCallsIgnoreList(it) },
             onAppClick = { appPackageName ->
@@ -38,15 +110,43 @@ class NotificationAppListActivity : AbstractGBActivity() {
                         .putExtra(NotificationAppSettingsActivity.EXTRA_PACKAGE_NAME, appPackageName)
                 )
             },
+            onAppLongClick = { viewModel.enterSelectionMode(it) },
+            onAppSwitchChange = { packageName, enabled -> viewModel.setAppEnabled(packageName, enabled) },
+            onAppSelectionToggle = { viewModel.toggleSelection(it) },
         )
         binding.notificationAppList.layoutManager = LinearLayoutManager(this)
         binding.notificationAppList.adapter = adapter
 
+        binding.notificationAppFilterChips.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (syncingFilterChip) {
+                return@setOnCheckedStateChangeListener
+            }
+            val filter = when (checkedIds.firstOrNull()) {
+                R.id.notification_app_filter_allowed -> NotificationAppListFilter.ALLOWED
+                R.id.notification_app_filter_blocked -> NotificationAppListFilter.BLOCKED
+                R.id.notification_app_filter_customized -> NotificationAppListFilter.CUSTOMIZED
+                else -> NotificationAppListFilter.ALL
+            }
+            viewModel.setFilter(filter)
+        }
+
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.items.collect { items ->
-                    binding.notificationAppListLoading.isVisible = items == null
-                    adapter.submitList(items.orEmpty())
+                launch {
+                    viewModel.uiState.collect { state ->
+                        binding.notificationAppListLoading.isVisible = state.items == null
+                        binding.notificationAppListEmpty.isVisible = state.items != null && state.items.isEmpty()
+                        binding.notificationAppAllowedCount.text =
+                            getString(R.string.notification_apps_allowed_count, state.allowedCount)
+                        syncFilterChip(state.filter)
+                        adapter.submitList(state.items.orEmpty())
+                        updateActionMode(state)
+                    }
+                }
+                launch {
+                    viewModel.rollbackPackage.collect { packageName ->
+                        adapter.rebindPackage(packageName)
+                    }
                 }
             }
         }
@@ -80,6 +180,11 @@ class NotificationAppListActivity : AbstractGBActivity() {
                 return true
             }
 
+            R.id.notification_app_list_batch_manage -> {
+                viewModel.enterSelectionMode()
+                return true
+            }
+
             R.id.notification_app_list_show_system -> {
                 item.isChecked = !item.isChecked
                 viewModel.setShowSystemApps(item.isChecked)
@@ -99,6 +204,29 @@ class NotificationAppListActivity : AbstractGBActivity() {
         return super.onOptionsItemSelected(item)
     }
 
+    private fun syncFilterChip(filter: NotificationAppListFilter) {
+        val targetChipId = when (filter) {
+            NotificationAppListFilter.ALL -> R.id.notification_app_filter_all
+            NotificationAppListFilter.ALLOWED -> R.id.notification_app_filter_allowed
+            NotificationAppListFilter.BLOCKED -> R.id.notification_app_filter_blocked
+            NotificationAppListFilter.CUSTOMIZED -> R.id.notification_app_filter_customized
+        }
+        if (binding.notificationAppFilterChips.checkedChipId != targetChipId) {
+            syncingFilterChip = true
+            binding.notificationAppFilterChips.check(targetChipId)
+            syncingFilterChip = false
+        }
+    }
+
+    private fun updateActionMode(state: NotificationAppListUiState) {
+        if (!state.selectionMode) {
+            actionMode?.finish()
+            return
+        }
+        val mode = actionMode ?: startSupportActionMode(actionModeCallback)?.also { actionMode = it } ?: return
+        mode.invalidate()
+    }
+
     private fun showDefaultActionDialog(current: NotificationDefaultAction) {
         val actions = NotificationDefaultAction.entries
         MaterialAlertDialogBuilder(this)
@@ -112,5 +240,10 @@ class NotificationAppListActivity : AbstractGBActivity() {
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    companion object {
+        private const val ALPHA_ENABLED = 255
+        private const val ALPHA_DISABLED = 96
     }
 }

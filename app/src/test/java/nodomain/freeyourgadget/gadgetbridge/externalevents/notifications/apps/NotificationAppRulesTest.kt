@@ -68,10 +68,40 @@ class NotificationAppRulesTest {
 
     @Test
     fun unconfiguredAppFollowsDefaultAction() {
-        assertTrue(NotificationAppRules.shouldSend(null, NotificationDefaultAction.SEND))
-        assertFalse(NotificationAppRules.shouldSend(null, NotificationDefaultAction.DO_NOT_SEND))
+        assertTrue(NotificationAppRules.shouldSend(null as CompiledNotificationAppConfig?, NotificationDefaultAction.SEND))
+        assertFalse(NotificationAppRules.shouldSend(null as CompiledNotificationAppConfig?, NotificationDefaultAction.DO_NOT_SEND))
         assertTrue(NotificationAppRules.shouldSend(app(), NotificationDefaultAction.SEND))
         assertFalse(NotificationAppRules.shouldSend(app(), NotificationDefaultAction.DO_NOT_SEND))
+    }
+
+    @Test
+    fun shouldSendConfigOverloadMatchesCompiledRules() {
+        assertTrue(NotificationAppRules.shouldSend(null as NotificationAppConfig?, NotificationDefaultAction.SEND))
+        assertFalse(NotificationAppRules.shouldSend(null as NotificationAppConfig?, NotificationDefaultAction.DO_NOT_SEND))
+        assertTrue(
+            NotificationAppRules.shouldSend(
+                NotificationAppConfig("com.example.app", sendState = NotificationAppSendState.DEFAULT),
+                NotificationDefaultAction.SEND,
+            )
+        )
+        assertFalse(
+            NotificationAppRules.shouldSend(
+                NotificationAppConfig("com.example.app", sendState = NotificationAppSendState.DEFAULT),
+                NotificationDefaultAction.DO_NOT_SEND,
+            )
+        )
+        assertTrue(
+            NotificationAppRules.shouldSend(
+                NotificationAppConfig("com.example.app", sendState = NotificationAppSendState.ALWAYS),
+                NotificationDefaultAction.DO_NOT_SEND,
+            )
+        )
+        assertFalse(
+            NotificationAppRules.shouldSend(
+                NotificationAppConfig("com.example.app", sendState = NotificationAppSendState.NEVER),
+                NotificationDefaultAction.SEND,
+            )
+        )
     }
 
     @Test

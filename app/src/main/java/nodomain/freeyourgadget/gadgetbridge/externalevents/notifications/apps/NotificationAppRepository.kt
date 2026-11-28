@@ -117,6 +117,81 @@ object NotificationAppRepository {
     }
 
     /**
+     * Applies [transform] to each unique package in [packageNames] (excluding
+     * [NotificationAppConfig.ALL_APPS]) and persists all changes in a single database transaction.
+     * Unchanged configs and unconfigured-to-unconfigured no-ops are skipped. Returns false when
+     * the database write failed.
+     */
+    @Synchronized
+    fun updateBatch(
+        packageNames: Collection<String>,
+        transform: (NotificationAppConfig) -> NotificationAppConfig,
+    ): Boolean {
+        val targets = packageNames.asSequence()
+            .filter { it != NotificationAppConfig.ALL_APPS }
+            .distinct()
+            .toList()
+        if (targets.isEmpty()) {
+            return true
+        }
+        if (!ensureLoaded()) {
+            return false
+        }
+
+        val currentMap = configsFlow.value
+        val nextMap = currentMap.toMutableMap()
+        val changes = mutableListOf<Pair<String, NotificationAppConfig>>()
+
+        for (packageName in targets) {
+            val prev = currentMap[packageName]
+            val next = transform(prev ?: NotificationAppConfig(packageName))
+            if (prev == null && !next.isConfigured) {
+                continue
+            }
+            if (next == prev) {
+                continue
+            }
+            changes.add(packageName to next)
+            if (next.isConfigured) {
+                nextMap[packageName] = next
+            } else {
+                nextMap.remove(packageName)
+            }
+        }
+
+        if (changes.isEmpty()) {
+            return true
+        }
+
+        try {
+            GBApplication.acquireDB().use { db ->
+                db.database.beginTransaction()
+                try {
+                    val session = db.daoSession
+                    for ((packageName, next) in changes) {
+                        if (next.isConfigured) {
+                            write(session, next)
+                        } else {
+                            findRow(session, packageName)?.let { deleteRow(session, it) }
+                        }
+                    }
+                    db.database.setTransactionSuccessful()
+                } finally {
+                    db.database.endTransaction()
+                }
+            }
+        } catch (e: Exception) {
+            LOG.error("Failed to batch-update {} notification configs", changes.size, e)
+            return false
+        }
+
+        if (nextMap != currentMap) {
+            publish(nextMap)
+        }
+        return true
+    }
+
+    /**
      * Deletes the config for [packageName]. Returns false when the database write failed.
      */
     @Synchronized

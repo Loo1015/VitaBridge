@@ -32,11 +32,18 @@ object NotificationAppEditor {
 
     /**
      * Runs [write] after all the writes before it. When [write] returns false, displays a toast
-     * and runs [onFailure] on the main thread.
+     * and runs [onFailure] on the main thread. When [write] returns true, runs [onSuccess] on
+     * the main thread.
      */
-    fun launch(onFailure: () -> Unit = {}, write: () -> Boolean) {
+    fun launch(
+        onFailure: () -> Unit = {},
+        onSuccess: () -> Unit = {},
+        write: () -> Boolean,
+    ) {
         scope.launch {
-            if (!withContext(dispatcher) { write() }) {
+            if (withContext(dispatcher) { write() }) {
+                onSuccess()
+            } else {
                 val context = GBApplication.getContext()
                 GB.toast(context, context.getString(R.string.notification_apps_save_failed), Toast.LENGTH_LONG, GB.ERROR)
                 onFailure()
@@ -48,6 +55,21 @@ object NotificationAppEditor {
      * Applies [transform] to the stored config of [packageName], and saves the result.
      */
     fun update(packageName: String, onFailure: () -> Unit = {}, transform: (NotificationAppConfig) -> NotificationAppConfig) {
-        launch(onFailure) { NotificationAppRepository.update(packageName, transform) }
+        launch(onFailure = onFailure) { NotificationAppRepository.update(packageName, transform) }
+    }
+
+    /**
+     * Applies [transform] to the stored configs of [packageNames], and saves the changed results
+     * in a single transaction.
+     */
+    fun updateBatch(
+        packageNames: Collection<String>,
+        onFailure: () -> Unit = {},
+        onSuccess: () -> Unit = {},
+        transform: (NotificationAppConfig) -> NotificationAppConfig,
+    ) {
+        launch(onFailure = onFailure, onSuccess = onSuccess) {
+            NotificationAppRepository.updateBatch(packageNames, transform)
+        }
     }
 }
