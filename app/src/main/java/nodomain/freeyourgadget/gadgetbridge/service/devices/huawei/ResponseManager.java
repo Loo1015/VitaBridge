@@ -86,6 +86,22 @@ public class ResponseManager {
     }
 
     /**
+     * Cancels pending request timeouts and clears all in-progress handlers and
+     * partial-packet reassembly state on disconnect.
+     */
+    public synchronized void dispose() {
+        synchronized (handlers) {
+            for (Request req : handlers) {
+                if (req != null) {
+                    req.cancelTimeout();
+                }
+            }
+            handlers.clear();
+        }
+        receivedPackets.clear();
+    }
+
+    /**
      * Parses the data into a Huawei Packet.
      * If the packet is complete, it will be handled by the first request that accepts it,
      * or as an asynchronous request otherwise.

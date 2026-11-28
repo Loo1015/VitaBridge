@@ -94,6 +94,27 @@ class HuaweiSyncState {
         updateState();
     }
 
+    /**
+     * Clears all in-flight sync state, e.g. when the device service is torn
+     * down on disconnect. A sync that died silently (no reply, no timeout)
+     * would otherwise leave isSyncActive() true forever, so every later
+     * sync is refused with "Attempted to start activity sync while another
+     * sync is still active" and the busy task is never cleared. This only
+     * clears the flags, pending queue, and the busy task; it deliberately
+     * does not resume the sync queue, the next connect starts a fresh sync.
+     */
+    public synchronized void resetSyncState() {
+        LOG.debug("Resetting sync state");
+        this.activitySync = false;
+        this.p2pSync = false;
+        this.stressSync = false;
+        this.ecgSync = false;
+        this.workoutSync = false;
+        this.workoutGpsDownload = 0;
+        this.syncQueue.clear();
+        updateState(false);
+    }
+
     public void setP2pSync(boolean state) {
         // We cannot do the syncActive check for the P2P sync as it runs in parallel with the activity sync
         LOG.debug("Set p2p sync state to {}", state);

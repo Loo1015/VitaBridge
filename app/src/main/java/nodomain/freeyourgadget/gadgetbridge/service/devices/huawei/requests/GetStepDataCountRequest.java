@@ -54,6 +54,7 @@ public class GetStepDataCountRequest extends Request {
 
         if (count > 0) {
             GetStepDataRequest nextRequest = new GetStepDataRequest(supportProvider, count, (short) 0);
+            nextRequest.setupTimeoutUntilNext(60000);
             nextRequest.setFinalizeReq(this.finalizeReq);
             this.nextRequest(nextRequest);
         }

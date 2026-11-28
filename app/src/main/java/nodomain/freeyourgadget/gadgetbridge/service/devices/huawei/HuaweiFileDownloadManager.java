@@ -475,6 +475,9 @@ public class HuaweiFileDownloadManager {
         isBusy = false;
         fileRequests = new ArrayList<>();
         timeout = () -> {
+            if (this.currentFileRequest == null) {
+                return;
+            }
             this.currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadTimeoutException(currentFileRequest));
             reset();
         };
@@ -558,11 +561,21 @@ public class HuaweiFileDownloadManager {
      * while dual channel is up (but answers immediately on aux), so on timeout the init is retried
      * once with 0x2C rerouted to the aux socket for the rest of the connection
      * (see {@link HuaweiDualChannelHelper#setFileDownloadViaAux}).
+     *
+     * <p>Every init gets a timeout, not just the dual-channel one: some watches (e.g. Honor
+     * Band 10, old sync, no dual channel) acknowledge the GATT write and then never answer
+     * the init at all. Without a timeout {@link #isBusy} stays true forever, the queued
+     * files behind it never start, and the activity sync busy task is never cleared.
+     * The timeout callback below drops the file and calls {@link #reset()}, which starts
+     * the next queued file, so a silent watch degrades to a failed file instead of a
+     * permanently stuck sync.
      */
     private void sendFileDownloadInit() {
         GetFileDownloadInitRequest getFileDownloadInitRequest = new GetFileDownloadInitRequest(supportProvider, currentFileRequest);
         if (currentFileRequest.newSync && supportProvider.getDualChannelHelper().isActive())
             getFileDownloadInitRequest.setupTimeoutUntilNext(5000);
+        else
+            getFileDownloadInitRequest.setupTimeoutUntilNext(30000);
         getFileDownloadInitRequest.setFinalizeReq(new Request.RequestCallback() {
             @Override
             public void call(Request request) {
@@ -643,8 +656,11 @@ public class HuaweiFileDownloadManager {
                 // Watch never answered the init — drop the stale handler so a late or retried
                 // response cannot be delivered to this dead request.
                 supportProvider.removeInProgressRequests(request);
+                if (currentFileRequest == null) {
+                    return;
+                }
                 HuaweiDualChannelHelper dualHelper = supportProvider.getDualChannelHelper();
-                if (dualHelper.isActive() && !dualHelper.isFileDownloadViaAux()) {
+                if (currentFileRequest.newSync && dualHelper.isActive() && !dualHelper.isFileDownloadViaAux()) {
                     // Watch 4 firmware: FileDownloadInit is silently ignored on the main socket
                     // while dual channel is active, but answered immediately on the aux socket.
                     // Move 0x2C to aux for the rest of this connection and retry once.
@@ -652,6 +668,7 @@ public class HuaweiFileDownloadManager {
                     dualHelper.setFileDownloadViaAux(true);
                     sendFileDownloadInit();
                 } else {
+                    LOG.warn("Timeout waiting for file download init, aborting download of {}", currentFileRequest.filename);
                     currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadTimeoutException(currentFileRequest));
                     reset();
                 }
@@ -686,6 +703,9 @@ public class HuaweiFileDownloadManager {
         }
 
         GetFileParametersRequest getFileParametersRequest = new GetFileParametersRequest(supportProvider, fileType);
+        // No reply from the watch must not hang the download queue forever: on
+        // timeout, fail this file and let reset() start the next queued one.
+        getFileParametersRequest.setupTimeoutUntilNext(30000);
         getFileParametersRequest.setFinalizeReq(new Request.RequestCallback() {
             @Override
             public void call() {
@@ -697,6 +717,17 @@ public class HuaweiFileDownloadManager {
             @Override
             public void handleException(Request.ResponseParseException e) {
                 currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadRequestException(null, this.getClass(), e));
+                reset();
+            }
+
+            @Override
+            public void timeout(Request request) {
+                supportProvider.removeInProgressRequests(request);
+                if (currentFileRequest == null) {
+                    return;
+                }
+                LOG.warn("Timeout waiting for file parameters, aborting download of {}", currentFileRequest.filename);
+                currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadTimeoutException(currentFileRequest));
                 reset();
             }
         });
@@ -743,6 +774,9 @@ public class HuaweiFileDownloadManager {
 
     private void getFileInfo() {
         GetFileInfoRequest getFileInfoRequest = new GetFileInfoRequest(supportProvider, currentFileRequest);
+        // No reply from the watch must not hang the download queue forever: on
+        // timeout, fail this file and let reset() start the next queued one.
+        getFileInfoRequest.setupTimeoutUntilNext(30000);
         getFileInfoRequest.setFinalizeReq(new Request.RequestCallback() {
             @Override
             public void call(Request request) {
@@ -772,6 +806,17 @@ public class HuaweiFileDownloadManager {
             @Override
             public void handleException(Request.ResponseParseException e) {
                 currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadRequestException(null, this.getClass(), e));
+                reset();
+            }
+
+            @Override
+            public void timeout(Request request) {
+                supportProvider.removeInProgressRequests(request);
+                if (currentFileRequest == null) {
+                    return;
+                }
+                LOG.warn("Timeout waiting for file info, aborting download of {}", currentFileRequest.filename);
+                currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadTimeoutException(currentFileRequest));
                 reset();
             }
         });
@@ -981,7 +1026,16 @@ public class HuaweiFileDownloadManager {
     }
 
     public void dispose() {
-        // Stop timeout from hitting, nothing else to really do
+        // Stop timeout from hitting and clear queued/in-flight state on disconnect
         this.handler.removeCallbacks(this.timeout);
+        if (this.fileDataReceiver != null) {
+            this.supportProvider.removeInProgressRequests(this.fileDataReceiver);
+        }
+        synchronized (this.supportProvider) {
+            this.fileRequests.clear();
+            this.currentFileRequest = null;
+            this.isBusy = false;
+            this.needSync = false;
+        }
     }
 }

@@ -77,6 +77,7 @@ public class GetSleepDataCountRequest extends Request {
 
         if (count > 0) {
             GetSleepDataRequest nextRequest = new GetSleepDataRequest(supportProvider, count, (short) 0);
+            nextRequest.setupTimeoutUntilNext(60000);
             nextRequest.setFinalizeReq(this.finalizeReq);
             this.nextRequest(nextRequest);
         }

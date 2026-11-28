@@ -128,6 +128,7 @@ public class GetStepDataRequest extends Request {
 
         if (count + 1 < maxCount) {
             GetStepDataRequest nextRequest = new GetStepDataRequest(supportProvider, this.maxCount, (short) (this.count + 1));
+            copyTimeoutTo(nextRequest);
             nextRequest.setFinalizeReq(this.finalizeReq);
             this.nextRequest(nextRequest);
         }

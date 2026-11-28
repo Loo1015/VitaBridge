@@ -145,6 +145,8 @@ public class Request {
     private Runnable getTimeoutRunnable() {
         return () -> {
             LOG.debug("Timeout on Service {} command {}", Integer.toHexString(this.serviceId & 0xff), Integer.toHexString(this.commandId & 0xff));
+            if (this.addToResponse)
+                supportProvider.removeInProgressRequests(this);
             if (finalizeReq != null)
                 finalizeReq.timeout(this);
             else
@@ -423,6 +425,15 @@ public class Request {
 
     public void setupTimeoutUntilNext(int timeout) {
         this.timeout = timeout;
+    }
+
+    protected void copyTimeoutTo(Request target) {
+        if (this.timeout != null)
+            target.setupTimeoutUntilNext(this.timeout);
+    }
+
+    public void cancelTimeout() {
+        this.handler.removeCallbacks(this.timeoutRunner);
     }
 
     @Override

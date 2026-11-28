@@ -1726,6 +1726,14 @@ public class HuaweiSupportProvider {
         //noinspection ExtractMethodRecommender
         final GetFitnessTotalsRequest getFitnessTotalsRequest = new GetFitnessTotalsRequest(this);
 
+        // A watch that never answers one of these must not leave the activity
+        // sync stuck forever: on timeout the default callback runs handleNext(),
+        // which invokes the finalize callback below and lets the chain continue
+        // (or stop the activity sync) instead of hanging with no reply.
+        getSleepDataCountRequest.setupTimeoutUntilNext(60000);
+        getStepDataCountRequest.setupTimeoutUntilNext(60000);
+        getFitnessTotalsRequest.setupTimeoutUntilNext(60000);
+
         final int start = sleepStart;
         final int ecgSyncStart = ecgStart;
         getFitnessTotalsRequest.setFinalizeReq(new RequestCallback() {
@@ -2794,7 +2802,9 @@ public class HuaweiSupportProvider {
 
     public void dispose() {
         stopBatteryRunnerDelayed();
+        syncState.resetSyncState();
         huaweiFileDownloadManager.dispose();
+        responseManager.dispose();
         huaweiP2PManager.unregisterAllService();
         huaweiDataSyncManager.unregisterAll();
         this.huaweiDataSyncTreeCircleGoals = null;
