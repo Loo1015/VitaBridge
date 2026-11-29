@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VitaBridge Phase 3 定稿：极简 4-Tab 交互与代码落地规格</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Utilitarian · Finalized Product & Engineering Spec · answer-first hero with finalized 4-Tab wireframe SVG below · 4-Tab wireframes & brand tokens -> per-tab spec table -> Settings search & two-folder reorganization -> existing code reuse SVG -> 3-PR roadmap -> open-source polish band · Space Grotesk + Noto Sans SC + JetBrains Mono · Crisp White #FFFFFF + VitaBridge Cyan #0EA5E9/#035388 & Warm Orange #EA580C/#9A3412 · image radius 0px · emphasis moment: 0-rewrite Today grid · signature element: finalized 4-Tab wireframe SVG · SVG wireframes + SVG module architecture */
+:root {
+  --paper: #FFFFFF;
+  --band: #F5F7FA;
+  --ink: #111827;
+  --ink2: #334155;
+  --mute: #475569;
+  --hair: #DCE3EC;
+  --accent: #0EA5E9;
+  --accent-text: #035388;
+  --accent-2: #EA580C;
+  --accent-2-text: #9A3412;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  padding: 64px clamp(24px, 9vw, 112px) 92px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0 24px;
+}
+
+.col-full { grid-column: 1 / -1; }
+.col-main { grid-column: 1 / 10; }
+.col-left-4 { grid-column: 1 / 5; }
+.col-right-8 { grid-column: 5 / -1; }
+
+.measure {
+  max-width: 68ch;
+}
+
+h1 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: clamp(32px, 4.2vw, 50px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  margin: 0 0 18px;
+  text-wrap: balance;
+  color: var(--ink);
+}
+
+.deck {
+  font-size: 18px;
+  line-height: 1.65;
+  color: var(--ink2);
+  margin: 0 0 26px;
+  max-width: 66ch;
+}
+
+.verdict {
+  border-top: 2px solid var(--ink);
+  padding-top: 18px;
+  margin-bottom: 44px;
+  font-size: 16px;
+  color: var(--ink);
+  max-width: 68ch;
+}
+
+.verdict strong {
+  color: var(--accent-text);
+}
+
+.sec {
+  margin-top: 66px;
+  padding-top: 26px;
+  border-top: 1px solid var(--hair);
+}
+
+h2 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: clamp(23px, 2.5vw, 30px);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.015em;
+  margin: 0 0 18px;
+  color: var(--ink);
+  text-wrap: balance;
+}
+
+h3 {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 17.5px;
+  font-weight: 700;
+  line-height: 1.38;
+  margin: 0 0 10px;
+  color: var(--ink);
+}
+
+p {
+  margin: 0 0 15px;
+  color: var(--ink2);
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12.5px;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+
+figure {
+  margin: 34px 0 38px;
+  padding: 0;
+}
+
+figure.hero-fig {
+  margin: 0 0 46px;
+}
+
+.fig-title {
+  font-family: 'Space Grotesk', 'Noto Sans SC', sans-serif;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--ink);
+  margin: 0 0 14px;
+  line-height: 1.4;
+}
+
+figcaption {
+  font-size: 13px;
+  color: var(--mute);
+  margin-top: 12px;
+  line-height: 1.55;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin: 24px 0 28px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+thead th {
+  font-family: 'JetBrains Mono', 'Noto Sans SC', sans-serif;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  color: var(--mute);
+  padding: 0 16px 12px 0;
+  border-bottom: 2px solid var(--ink);
+  vertical-align: bottom;
+}
+
+tbody td {
+  padding: 15px 16px 15px 0;
+  border-bottom: 1px solid var(--hair);
+  vertical-align: top;
+  color: var(--ink2);
+}
+
+tbody td:first-child {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+tbody td.mono {
+  font-family: 'JetBrains Mono', 'Noto Sans SC', sans-serif;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.strip-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 26px;
+  margin: 26px 0 12px;
+}
+
+.strip-item {
+  border-top: 2px solid var(--ink);
+  padding-top: 14px;
+}
+
+.strip-item.cyan {
+  border-top-color: var(--accent);
+}
+
+.strip-item.orange {
+  border-top-color: var(--accent-2);
+}
+
+.emphasis-num {
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 50px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--accent-text);
+  margin: 0 0 8px;
+}
+
+.emphasis-caption {
+  font-size: 14px;
+  color: var(--mute);
+  line-height: 1.5;
+}
+
+ul.clean-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+}
+
+ul.clean-list li {
+  position: relative;
+  padding-left: 16px;
+  margin-bottom: 9px;
+  color: var(--ink2);
+  font-size: 14.5px;
+}
+
+ul.clean-list li::before {
+  content: "–";
+  position: absolute;
+  left: 0;
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  margin: 20px 0 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hair);
+}
+
+.swatch-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--ink2);
+}
+
+.swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.full-band {
+  margin-top: 68px;
+  margin-left: calc(-1 * clamp(24px, 9vw, 112px));
+  margin-right: calc(-1 * clamp(24px, 9vw, 112px));
+  padding: 48px clamp(24px, 9vw, 112px);
+  background: var(--band);
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+}
+
+.band-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px 32px;
+  margin-top: 22px;
+}
+
+.band-item {
+  border-top: 1px solid var(--hair);
+  padding-top: 14px;
+}
+
+@media (max-width: 900px) {
+  .col-main, .col-left-4, .col-right-8 {
+    grid-column: 1 / -1;
+  }
+  .strip-3, .band-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
+</head>
+<body>
+
+<header class="grid">
+  <div class="col-main">
+    <h1>VitaBridge Phase 3 定稿：极简 4-Tab 交互与代码落地规格</h1>
+    <p class="deck">面向开源发布与低合并冲突的最终版 UI/UX 蓝图：取消侧边栏、对称 4-Tab 导航、「今日」保留原版自由小组件网格、「运动」基于 Health Connect 标准按类出卡、「设置」加装全局检索与双目录收纳。</p>
+    <div class="verdict">
+      <strong>最终设计定调：</strong>以 <strong>极简、轻量化、强解耦、低侵入</strong> 为最高准则。后端 25 类 Health Connect 读取模型、Webhook/SAF 双出口、统一权限页与实时事件底座已完备；Phase 3 不重造轮子，<strong>「今日」沿用原版可自定义小组件网格并仅在顶部叠入一行出口状态条</strong>，把全部精力聚焦在去侧边栏壳层、零耦合「运动」大类卡片、体脂秤休眠态体验与设置页检索重组上。
+    </div>
+  </div>
+</header>
+
+<!-- HERO SVG: Finalized 4-Tab Wireframe -->
+<figure class="hero-fig">
+  <div class="fig-title">定稿四栏浅色架构：今日沿用自由小组件网格，运动按 HC 标准归类，设备分层管理，设置支持全局检索</div>
+  <svg viewBox="0 0 720 412" width="100%" role="img" aria-label="VitaBridge 定稿四个主标签页（今日、运动、设备、设置）的浅色极简线框图">
+    <!-- Screen 1: Today (Preserves upstream customizable widget grid) -->
+    <rect x="12" y="14" width="160" height="330" rx="18" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="26" y="42" font-family="Noto Sans SC, sans-serif" font-size="14" font-weight="700" fill="#111827">今日</text>
+    <text x="130" y="42" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">编辑</text>
+    <!-- VitaBridge thin status strip -->
+    <line x1="26" y1="54" x2="158" y2="54" stroke="#DCE3EC" stroke-width="1"/>
+    <circle cx="31" cy="67" r="3.5" fill="#0EA5E9"/>
+    <text x="40" y="71" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#035388">今早 07:20 已推送</text>
+    <line x1="26" y1="82" x2="158" y2="82" stroke="#DCE3EC" stroke-width="1"/>
+    <!-- Customizable 2-col widget grid -->
+    <rect x="26" y="92" width="132" height="54" rx="8" fill="#F5F7FA" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="36" y="112" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">睡眠（原版组件）</text>
+    <text x="36" y="134" font-family="Space Grotesk, sans-serif" font-size="16" font-weight="700" fill="#111827">7h 38m</text>
+
+    <rect x="26" y="156" width="62" height="62" rx="8" fill="#F5F7FA" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="34" y="176" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">体重</text>
+    <text x="34" y="200" font-family="Space Grotesk, sans-serif" font-size="14" font-weight="700" fill="#111827">68.4</text>
+
+    <rect x="96" y="156" width="62" height="62" rx="8" fill="#F5F7FA" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="104" y="176" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">体脂</text>
+    <text x="104" y="200" font-family="Space Grotesk, sans-serif" font-size="14" font-weight="700" fill="#035388">17.2%</text>
+
+    <rect x="26" y="228" width="132" height="46" rx="8" fill="#F5F7FA" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="36" y="248" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">心率 / 步数 / 自定义…</text>
+    <text x="36" y="266" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#035388">长按自由拖拽与增删</text>
+    <!-- Bottom nav -->
+    <line x1="12" y1="306" x2="172" y2="306" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="24" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" font-weight="700" fill="#035388">今日</text>
+    <text x="61" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">运动</text>
+    <text x="98" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">设备</text>
+    <text x="135" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">设置</text>
+    <text x="92" y="368" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">Tab 1 · 今日体征</text>
+    <text x="92" y="388" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">保留原版组件 + 状态条</text>
+
+    <!-- Screen 2: Workouts -->
+    <rect x="190" y="14" width="160" height="330" rx="18" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="204" y="42" font-family="Noto Sans SC, sans-serif" font-size="14" font-weight="700" fill="#111827">运动</text>
+    <line x1="204" y1="54" x2="336" y2="54" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="204" y="70" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">本周 4 次 · 3h 20m</text>
+    <circle cx="212" cy="84" r="4" fill="#EA580C"/>
+    <circle cx="230" cy="84" r="4" fill="#DCE3EC"/>
+    <circle cx="248" cy="84" r="4" fill="#EA580C"/>
+    <circle cx="266" cy="84" r="4" fill="#DCE3EC"/>
+    <circle cx="284" cy="84" r="4" fill="#EA580C"/>
+    <circle cx="302" cy="84" r="4" fill="#EA580C"/>
+    <circle cx="320" cy="84" r="4" fill="#DCE3EC"/>
+
+    <line x1="204" y1="100" x2="336" y2="100" stroke="#EA580C" stroke-width="2"/>
+    <text x="204" y="118" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">力量训练</text>
+    <text x="294" y="118" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#9A3412">昨天</text>
+    <text x="204" y="138" font-family="Noto Sans SC, sans-serif" font-size="12.5" fill="#334155">本月 12 次 · 9.5h</text>
+    <text x="204" y="156" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">均心率 124 · Open Gym</text>
+
+    <line x1="204" y1="176" x2="336" y2="176" stroke="#EA580C" stroke-width="2"/>
+    <text x="204" y="194" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">跑步</text>
+    <text x="290" y="194" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#9A3412">2天前</text>
+    <text x="204" y="214" font-family="Noto Sans SC, sans-serif" font-size="12.5" fill="#334155">本月 34.2 km · 5'42"</text>
+    <text x="204" y="232" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">累计 3.2h · 手环</text>
+    <text x="204" y="266" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">按 HC 类型自动出卡</text>
+
+    <line x1="190" y1="306" x2="350" y2="306" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="202" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">今日</text>
+    <text x="239" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" font-weight="700" fill="#9A3412">运动</text>
+    <text x="276" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">设备</text>
+    <text x="313" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">设置</text>
+    <text x="270" y="368" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">Tab 2 · 通用运动</text>
+    <text x="270" y="388" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">零耦合标准运动大类卡</text>
+
+    <!-- Screen 3: Devices -->
+    <rect x="368" y="14" width="160" height="330" rx="18" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="382" y="42" font-family="Noto Sans SC, sans-serif" font-size="14" font-weight="700" fill="#111827">设备</text>
+    <text x="498" y="42" font-family="Space Grotesk, sans-serif" font-size="16" font-weight="700" fill="#035388">+</text>
+    <line x1="382" y1="54" x2="514" y2="54" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="382" y="72" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">智能手环</text>
+    <circle cx="508" cy="67" r="4" fill="#16A34A"/>
+    <text x="382" y="92" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#334155">已连接 · 电量 78%</text>
+    <text x="382" y="110" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">上次同步 07:12</text>
+
+    <line x1="382" y1="128" x2="514" y2="128" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="382" y="146" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">小米体脂秤</text>
+    <text x="382" y="166" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">智能休眠中 · 今早 07:18</text>
+    <text x="382" y="186" font-family="Noto Sans SC, sans-serif" font-size="12" font-weight="700" fill="#035388">▷ 临时唤醒称重</text>
+
+    <line x1="382" y1="208" x2="514" y2="208" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="382" y="226" font-family="Noto Sans SC, sans-serif" font-size="12.5" font-weight="700" fill="#111827">出口脉搏</text>
+    <text x="382" y="246" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#035388">Webhook · 200 OK</text>
+    <text x="382" y="266" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#035388">JSONL · 已追加 4 行</text>
+
+    <line x1="368" y1="306" x2="528" y2="306" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="380" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">今日</text>
+    <text x="417" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">运动</text>
+    <text x="454" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" font-weight="700" fill="#035388">设备</text>
+    <text x="491" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">设置</text>
+    <text x="448" y="368" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">Tab 3 · 设备与出口</text>
+    <text x="448" y="388" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">常连/休眠分层 + 双出口</text>
+
+    <!-- Screen 4: Settings -->
+    <rect x="546" y="14" width="160" height="330" rx="18" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="560" y="42" font-family="Noto Sans SC, sans-serif" font-size="14" font-weight="700" fill="#111827">设置</text>
+    <rect x="560" y="54" width="132" height="24" rx="12" fill="#F5F7FA" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="572" y="70" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">搜索设置项…</text>
+
+    <text x="560" y="100" font-family="Noto Sans SC, sans-serif" font-size="12.5" font-weight="700" fill="#111827">通知白名单与过滤</text>
+    <line x1="560" y1="110" x2="692" y2="110" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="560" y="128" font-family="Noto Sans SC, sans-serif" font-size="12.5" font-weight="700" fill="#035388">Health Connect 权限</text>
+    <text x="560" y="148" font-family="Noto Sans SC, sans-serif" font-size="12.5" font-weight="700" fill="#035388">Webhook 实时推送</text>
+    <text x="560" y="168" font-family="Noto Sans SC, sans-serif" font-size="12.5" font-weight="700" fill="#035388">JSONL 文件自动导出</text>
+    <line x1="560" y1="180" x2="692" y2="180" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="560" y="198" font-family="Noto Sans SC, sans-serif" font-size="12.5" fill="#334155">外观与个人资料</text>
+    <line x1="560" y1="214" x2="692" y2="214" stroke="#111827" stroke-width="1"/>
+    <text x="560" y="234" font-family="Noto Sans SC, sans-serif" font-size="12.5" font-weight="700" fill="#334155">▸ 其他功能</text>
+    <text x="560" y="256" font-family="Noto Sans SC, sans-serif" font-size="12.5" font-weight="700" fill="#334155">▸ 开发者选项</text>
+
+    <line x1="546" y1="306" x2="706" y2="306" stroke="#DCE3EC" stroke-width="1"/>
+    <text x="558" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">今日</text>
+    <text x="595" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">运动</text>
+    <text x="632" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">设备</text>
+    <text x="669" y="328" font-family="Noto Sans SC, sans-serif" font-size="12" font-weight="700" fill="#035388">设置</text>
+    <text x="626" y="368" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">Tab 4 · 极简设置</text>
+    <text x="626" y="388" text-anchor="middle" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">全局检索 + 双目录收纳</text>
+  </svg>
+  <figcaption>图 1：VitaBridge Phase 3 定稿 4-Tab 交互蓝图。视觉主色直接提取自 VitaBridge_Icon_master.png 的青蓝—清绿—暖橙光谱。</figcaption>
+</figure>
+
+<!-- SECTION 1: Brand Tokens + Per-Tab Spec -->
+<section class="sec grid">
+  <div class="col-left-4">
+    <h2>四栏逐屏规格与浅色极简视觉 Token</h2>
+    <p>保持大面积纯白画布与低饱和灰分隔，色彩只用于承载语义状态，让日常打开时的信息信噪比保持最高。</p>
+    <div class="swatch-row">
+      <div class="swatch-item"><span class="swatch-dot" style="background:#0EA5E9"></span><span>青蓝 · 体征与网关正常</span></div>
+      <div class="swatch-item"><span class="swatch-dot" style="background:#16A34A"></span><span>清绿 · 硬件在线/已同步</span></div>
+      <div class="swatch-item"><span class="swatch-dot" style="background:#EA580C"></span><span>暖橙 · 运动卡片与告警</span></div>
+      <div class="swatch-item"><span class="swatch-dot" style="background:#64748B"></span><span>冷灰 · 休眠省电/折叠项</span></div>
+    </div>
+  </div>
+  <div class="col-right-8 measure">
+    <p><strong>核心减法决策：</strong>「今日」页直接保留原版 Gadgetbridge 已重写好的<strong>可拖拽、可自由增删的 Dashboard 小组件网格</strong>，不强行规定每个开源用户必须看哪几个指标；只在网格正上方叠入一行极轻的 VitaBridge 同步/推送状态条，并统一浅色极简卡片圆角与留白。这样既尊重个体差异，又彻底省去重写体征看板的开发与合并成本。</p>
+    <p>「运动」页则完全由 <code>VitaBridgeHealthReader.kt</code> 驱动，严格消费标准 Health Connect <code>ExerciseSessionRecord</code>，按运动大类自动生成卡片——<strong>有记录才出现，零第三方 App 定制代码</strong>。</p>
+  </div>
+
+  <div class="col-full table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:14%">Tab 入口</th>
+          <th style="width:31%">页面结构与核心交互</th>
+          <th style="width:27%">空状态 / 异常状态处理</th>
+          <th style="width:28%">直接复用的现有模块</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1. 今日<br><code>Today</code></td>
+          <td>① <strong>顶部轻状态条</strong>（显示最近 Webhook / JSONL 推送状态与时间，点击可手动触发同步）；② <strong>原版自定义 Dashboard 小组件网格</strong>（保留长按拖拽排序、自由增删与多尺寸变体，仅做浅色极简皮肤统一）；③ 后续可按原版 Widget 接口按需增量扩展 1–2 个 VitaBridge 专属小组件（如体重+体脂 7 日均值卡）。</td>
+          <td>未授予 Health Connect 权限时，顶部状态条变为柔和引导条，点一下直达 <code>HealthConnectPreferencesActivity</code> 一次完成读写授权。</td>
+          <td>原版 Dashboard Fragment &amp; Widget 框架 + <code>VitaBridgePrefs.kt</code> / <code>VitaBridgeSyncCoordinator.kt</code>。</td>
+        </tr>
+        <tr>
+          <td>2. 运动<br><code>Workouts</code></td>
+          <td>① 顶部「本周运动次数 · 总时长 · 7 天圆点打卡条」；② 按标准 <code>exerciseType</code> 归并的 6 大类运动卡片（力量训练 / 跑步 / 骑行 / 步行徒步 / 游泳 / 其他），每卡展示本月 2–3 个自适应标准指标 + 最近来源小标（如 <code>Open Gym</code> / <code>手环</code>）；③ 点击进该类历史列表，按起止时间自动关联手环同时间段心率。</td>
+          <td>暂无运动记录时展示极简空状态说明，不展示任何空运动大类卡片；缺失指标（如无距离、无心率）直接隐藏字段，不留 <code>--</code> 占位。</td>
+          <td><code>VitaBridgeHealthReader.kt</code>（新增按时段聚合读）+ <code>VitaBridgeModels.kt</code> + <code>VitaBridgeRecordMapper.kt</code>。</td>
+        </tr>
+        <tr>
+          <td>3. 设备<br><code>Devices</code></td>
+          <td>① <strong>常连穿戴区</strong>：手环电量、连接绿点、上次同步时间与快速同步按钮；② <strong>休眠采集器区</strong>：体脂秤柔和灰“智能休眠中 · 上次称重时间”+ “临时唤醒称重”轻量按钮；③ <strong>出口脉搏区</strong>：两行状态摘要（<code>Webhook</code> 最近事件与 HTTP 状态 + <code>JSONL</code> 最近追加时间），点击直达对应配置页。</td>
+          <td>Webhook 推送失败或重试队列有积压时，出口脉搏区亮暖橙提示“待补推 N 条”并提供一键重推；正常态零弹窗、零打扰。</td>
+          <td>原版设备管理列表 + <code>MiCompositionScaleDeviceSupport.java</code> + <code>BodyCompositionSyncer.kt</code> + <code>NewDataReceiver.java</code>。</td>
+        </tr>
+        <tr>
+          <td>4. 设置<br><code>Settings</code></td>
+          <td>① <strong>顶部全局检索框</strong>（穿透所有子层级，实时匹配中英文关键词并显示路径）；② <strong>高频核心区</strong>平铺通知治理、Health Connect 统一权限、Webhook 实时推送、JSONL 自动导出、外观与个人资料；③ <strong>底部双折叠目录</strong>：<code>其他功能</code>与<code>开发者选项</code>。</td>
+          <td>搜索无结果时给出高频快捷词（通知 / Webhook / JSONL / 日志）；全链路沿用你已修好的不透明预测性返回动画。</td>
+          <td><code>HealthConnectPreferencesActivity</code>、<code>VitaBridgeSettingsActivity</code>、<code>VitaBridgeSafExportSettingsActivity</code>、<code>AbstractPreferenceFragment</code>。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SECTION 2: Settings Reorganization & Search -->
+<section class="sec grid">
+  <div class="col-left-4">
+    <div class="emphasis-num">0 侧栏</div>
+    <p class="emphasis-caption">彻底移除左侧抽屉，消除全面屏边缘返回手势冲突；把 VitaBridge 三个核心入口从原版三层深菜单提到设置首页，并用顶部搜索框兜底所有冷门项。</p>
+  </div>
+  <div class="col-right-8 measure">
+    <h2>设置页最终层级：前排高频核心 + 顶部全局检索 + 双目录隔离原版噪音</h2>
+    <p>你已经把 Webhook 推送、SAF 单文件 JSONL 导出、Health Connect 统一权限与预测性返回动画全部做稳了。Phase 3 只需把这三个入口从原版 <code>外部集成</code> 和 <code>自动化 → 自动导出</code> 提拔到「设置」Tab 第一屏，再将原版剩余几十个低频和工程菜单收进两个清晰的折叠目录。</p>
+  </div>
+
+  <div class="col-full strip-3">
+    <div class="strip-item cyan">
+      <h3>主屏平铺区（高频核心）</h3>
+      <ul class="clean-list">
+        <li><strong>通知白名单与过滤</strong>：直达已落地的状态筛选与批量管理。</li>
+        <li><strong>Health Connect 统一权限</strong>：直达 <code>HealthConnectPreferencesActivity</code>，副标题显示读写权限完整态。</li>
+        <li><strong>Webhook 实时推送</strong>：直达 <code>VitaBridgeSettingsActivity</code>，显示开启的实时事件与最近执行态。</li>
+        <li><strong>JSONL 文件自动导出</strong>：直达 <code>VitaBridgeSafExportSettingsActivity</code>，显示 <code>vitabridge-export.jsonl</code> 导出状态。</li>
+        <li><strong>省电、外观与个人资料</strong>：体脂秤重连/休眠策略、浅色主题、身高/年龄/单位。</li>
+      </ul>
+    </div>
+
+    <div class="strip-item">
+      <h3>折叠目录一：其他功能</h3>
+      <ul class="clean-list">
+        <li><strong>低频穿戴扩展</strong>：天气提供方、导航指令转发、音乐控制、找手机、世界时钟、闹钟、联系人同步。</li>
+        <li><strong>原版第三方集成</strong>：Sleep as Android、OpenTracks、原生 Intent / Tasker 自动化。</li>
+        <li><strong>价值</strong>：保留 Gadgetbridge 完整底座能力，但平时完全不污染主界面。</li>
+      </ul>
+    </div>
+
+    <div class="strip-item orange">
+      <h3>折叠目录二：开发者选项 + 搜索索引</h3>
+      <ul class="clean-list">
+        <li><strong>收纳全部工程排障</strong>：Debug 调试台、蓝牙日志抓取与导出、原生数据库/ZIP/GPX/FIT 备份导入导出、测试设备模拟、Webhook 同步游标重置与回溯天数。</li>
+        <li><strong>零依赖检索框实现</strong>：在 Kotlin 中维护一份静态 <code>SettingsSearchIndex</code> 列表（标题、中英文别名、目录路径、目标 Intent/Fragment），实时内存子串过滤，百项配置毫秒级直达。</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- SECTION 3: Existing Codebase Reuse Architecture SVG -->
+<section class="sec grid">
+  <div class="col-main">
+    <h2>低侵入复用架构：看板与双出口共享同一份 Health Connect 契约</h2>
+    <p class="measure">坚持 <code>vitabridge/</code> 独立包隔离策略：原版 Dashboard 小组件与设备连接底座保持不动，新增的「运动」Tab 与状态条直接读取 <code>VitaBridgeHealthReader.kt</code> 和 <code>VitaBridgePrefs.kt</code>，确保未来合并上游 Gadgetbridge 新设备支持时冲突率降到最低。</p>
+  </div>
+
+  <div class="col-full">
+    <figure>
+      <div class="fig-title">VitaBridgeHealthReader 同时服务运动看板、Webhook 与 JSONL，今日页零重写直接复用原版小组件</div>
+      <svg viewBox="0 0 720 358" width="100%" role="img" aria-label="现有代码模块与Phase 3四个Tab的复用关系架构图">
+        <text x="20" y="24" font-family="JetBrains Mono, Noto Sans SC, sans-serif" font-size="13" fill="#475569">1. 多源采集与硬件底座</text>
+        <text x="255" y="24" font-family="JetBrains Mono, Noto Sans SC, sans-serif" font-size="13" fill="#475569">2. 统一数据枢纽（已有）</text>
+        <text x="500" y="24" font-family="JetBrains Mono, Noto Sans SC, sans-serif" font-size="13" fill="#475569">3. Phase 3 界面与双出口</text>
+        <line x1="16" y1="36" x2="704" y2="36" stroke="#111827" stroke-width="1.5"/>
+
+        <!-- Left -->
+        <rect x="20" y="58" width="196" height="58" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+        <text x="32" y="82" font-family="Noto Sans SC, sans-serif" font-size="13.5" font-weight="700" fill="#111827">手环 &amp; 小米体脂秤</text>
+        <text x="32" y="102" font-family="JetBrains Mono, sans-serif" font-size="12" fill="#475569">BodyCompositionSyncer</text>
+
+        <rect x="20" y="140" width="196" height="58" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+        <text x="32" y="164" font-family="Noto Sans SC, sans-serif" font-size="13.5" font-weight="700" fill="#111827">任意第三方健身 App</text>
+        <text x="32" y="184" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">Open Gym / Strava 等标准源</text>
+
+        <rect x="20" y="222" width="196" height="58" rx="6" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="1.2"/>
+        <text x="32" y="246" font-family="Noto Sans SC, sans-serif" font-size="13.5" font-weight="700" fill="#035388">硬件即时事件广播</text>
+        <text x="32" y="266" font-family="JetBrains Mono, sans-serif" font-size="12" fill="#475569">NewDataReceiver + EventWorker</text>
+
+        <!-- Center -->
+        <rect x="255" y="70" width="206" height="114" rx="8" fill="#F5F7FA" stroke="#0EA5E9" stroke-width="1.8"/>
+        <text x="270" y="96" font-family="Noto Sans SC, sans-serif" font-size="14" font-weight="700" fill="#111827">Android Health Connect</text>
+        <line x1="270" y1="106" x2="446" y2="106" stroke="#DCE3EC" stroke-width="1"/>
+        <text x="270" y="126" font-family="JetBrains Mono, sans-serif" font-size="12" fill="#035388">VitaBridgeHealthReader.kt</text>
+        <text x="270" y="146" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#334155">· Changes API 独立双游标</text>
+        <text x="270" y="166" font-family="Noto Sans SC, sans-serif" font-size="12" font-weight="700" fill="#9A3412">· 新增：运动大类聚合查询</text>
+
+        <rect x="255" y="222" width="206" height="58" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+        <text x="270" y="246" font-family="JetBrains Mono, sans-serif" font-size="12.5" font-weight="500" fill="#111827">VitaBridgeSyncCoordinator</text>
+        <text x="270" y="266" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">WorkManager + 事件双调度</text>
+
+        <!-- Right -->
+        <rect x="500" y="48" width="200" height="52" rx="6" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+        <text x="514" y="70" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#111827">Tab 1 · 原版自由小组件</text>
+        <text x="514" y="88" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">+ 顶部一行出口状态条</text>
+
+        <rect x="500" y="114" width="200" height="54" rx="6" fill="#FFFFFF" stroke="#EA580C" stroke-width="1.5"/>
+        <text x="514" y="136" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#9A3412">Tab 2 · 通用运动大类卡</text>
+        <text x="514" y="154" font-family="Noto Sans SC, sans-serif" font-size="12" fill="#475569">按 exerciseType 零耦合渲染</text>
+
+        <rect x="500" y="182" width="200" height="48" rx="6" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="1.2"/>
+        <text x="514" y="203" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#035388">HTTPS Webhook 出口</text>
+        <text x="514" y="220" font-family="JetBrains Mono, sans-serif" font-size="12" fill="#475569">Bearer / HMAC-SHA256</text>
+
+        <rect x="500" y="242" width="200" height="48" rx="6" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="1.2"/>
+        <text x="514" y="263" font-family="Noto Sans SC, sans-serif" font-size="13" font-weight="700" fill="#035388">SAF 单文件 JSONL 出口</text>
+        <text x="514" y="280" font-family="JetBrains Mono, sans-serif" font-size="12" fill="#475569">vitabridge-export.jsonl</text>
+
+        <!-- Connectors -->
+        <line x1="216" y1="87" x2="255" y2="106" stroke="#475569" stroke-width="1.3"/>
+        <line x1="216" y1="169" x2="255" y2="148" stroke="#475569" stroke-width="1.3"/>
+        <line x1="216" y1="251" x2="255" y2="251" stroke="#0EA5E9" stroke-width="1.3"/>
+        <line x1="358" y1="184" x2="358" y2="222" stroke="#0EA5E9" stroke-width="1.3"/>
+
+        <line x1="461" y1="128" x2="500" y2="141" stroke="#EA580C" stroke-width="1.5"/>
+        <line x1="461" y1="154" x2="500" y2="204" stroke="#0EA5E9" stroke-width="1.3"/>
+        <line x1="461" y1="244" x2="500" y2="210" stroke="#0EA5E9" stroke-width="1.3" stroke-dasharray="4,3"/>
+        <line x1="461" y1="256" x2="500" y2="266" stroke="#0EA5E9" stroke-width="1.3"/>
+
+        <text x="20" y="328" font-family="Noto Sans SC, sans-serif" font-size="12.5" fill="#475569">隔离收益：不改原版 Dashboard 小组件内部逻辑，也不写任何第三方健身 App 专属解析代码。</text>
+      </svg>
+      <figcaption>图 2：VitaBridge 定稿模块复用图。实线为数据读写流，虚线为事件触发调度流。</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- SECTION 4: 3-PR Implementation Roadmap -->
+<section class="sec grid">
+  <div class="col-main">
+    <h2>分 3 个干净 PR 顺次落地（每步独立可编译、低冲突）</h2>
+    <p class="measure">建议先把当前本地已完成的改动（菜单分拆、统一权限、SAF 单文件 JSONL、返回修复、25 类新指标）整理提交，再按以下 3 个独立 PR 推进 Phase 3：</p>
+  </div>
+
+  <div class="col-full table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:13%">里程碑</th>
+          <th style="width:29%">交付范围</th>
+          <th style="width:32%">工程实现要点</th>
+          <th style="width:26%">验收标准</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">PR 1<br>壳层与设置</td>
+          <td>① 替换 <code>VitaBridge_Icon_master.png</code> 自适应图标与浅色主题色板；② 去掉侧边栏，立起对称 4-Tab 底栏；③ 重组「设置」Tab（顶部搜索框 + 前置 3 个 VitaBridge 入口 + 其他功能/开发者选项双目录）。</td>
+          <td>在 <code>vitabridge</code> 变体中隐藏/移除原版 <code>NavigationView</code>；新增静态 <code>SettingsSearchIndex</code> 实现毫秒级跨层级检索；直接沿用已修好的 <code>AbstractPreferenceFragment</code> 返回动画。</td>
+          <td>无侧边栏、左滑返回无冲突；在设置页搜“日志”“JSONL”“Webhook”均可 1 秒直达。</td>
+        </tr>
+        <tr>
+          <td class="mono">PR 2<br>通用运动页</td>
+          <td>落地「运动」Tab：顶部本周打卡条 + 按 <code>exerciseType</code> 聚合的 6 大类运动卡片 + 点击查看该类历史明细与同时间窗手环心率。</td>
+          <td>在 <code>VitaBridgeHealthReader.kt</code> 中新增 <code>readWorkoutSummaries(days = 30)</code>，用标准 <code>ExerciseSessionRecord</code> 归并大类，并按起止时间关联 <code>HeartRateRecord</code> / <code>DistanceRecord</code>。</td>
+          <td>Open Gym 力量训练与手环跑步自动分成独立卡片展示，无空卡片、零定制适配代码。</td>
+        </tr>
+        <tr>
+          <td class="mono">PR 3<br>今日与设备</td>
+          <td>① 「今日」保留原版自由小组件网格，顶部加一行 VitaBridge 同步/出口状态条与浅色皮肤微调；② 「设备」区分常连穿戴与体脂秤休眠态（+ 临时唤醒按钮）并在底部加两行出口脉搏摘要。</td>
+          <td>不改原版 Dashboard 小组件引擎；设备页在卡片绑定层对休眠类设备映射柔和休眠态，并直接读取 <code>VitaBridgePrefs</code> 展示最近 Webhook/JSONL 状态。</td>
+          <td>用户可自由拖拽定制今日小组件，同时 1 秒看清推送绿勾；体脂秤不再显示刺眼断连。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SECTION 5: Full-bleed Open-Source Polish Band -->
+<section class="full-band">
+  <div class="grid">
+    <div class="col-main">
+      <h2>开源发布前值得顺手补齐的 3 个轻量加分项</h2>
+      <p>这三点实现成本极低，但能让开源社区用户第一次装上 VitaBridge 时立刻感受到完成度：</p>
+    </div>
+    <div class="col-full band-grid">
+      <div class="band-item">
+        <h3>1. 自适应图标 66% 安全区</h3>
+        <p>导出 <code>ic_launcher_foreground</code> 时给 <code>VitaBridge_Icon_master.png</code> 留出安全内边距，防止左上蓝云和右下橙哑铃在各厂商桌面被裁边，并附带 Android 13+ <code>monochrome</code> 单色图标。</p>
+      </div>
+      <div class="band-item">
+        <h3>2. 系统下拉快捷磁贴</h3>
+        <p>加两个极轻的 Android <code>TileService</code>：「唤醒体脂秤」与「立即同步并推送」，日常称重或练完 Open Gym 下拉通知栏点一下即可，连 App 都不用打开。</p>
+      </div>
+      <div class="band-item">
+        <h3>3. 首次启动 3 步轻引导</h3>
+        <p>在「今日」顶部状态条未完成初始化时显示可关闭的 3 步引导：<code>授权 Health Connect → 绑定设备 → 配置 Webhook / JSONL</code>，配好自动消失，新用户零迷路。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/vb_workouts_scroll"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/vb_bg_paper_canvas"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:overScrollMode="never">
+
+    <LinearLayout
+        android:id="@+id/vb_workouts_content"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical"
+        android:paddingBottom="36dp">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/vb_workouts_week_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/vb_ink3"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/vb_tab_workouts"
+                    android:textAppearance="@style/TextAppearance.VitaBridge.PageTitle" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/vb_workouts_btn_calendar"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/vb_bg_round_btn"
+                android:clickable="true"
+                android:contentDescription="@string/vb_cd_show_calendar"
+                android:elevation="2dp"
+                android:focusable="true">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_vb_cal"
+                    app:tint="@color/vb_ink" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/vb_workouts_btn_filter"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/vb_bg_round_btn"
+                android:clickable="true"
+                android:contentDescription="@string/vb_workouts_filter_title"
+                android:elevation="2dp"
+                android:focusable="true">
+
+                <ImageView
+                    android:id="@+id/vb_workouts_filter_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_vb_filter"
+                    app:tint="@color/vb_ink" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- Thin loading indicator -->
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/vb_workouts_progress"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginBottom="8dp"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorColor="@color/vb_teal"
+            app:trackColor="@color/vb_teal_tint"
+            app:trackThickness="2dp" />
+
+        <!-- Compact weekly overview card with 7-day Mon-Sun workout bar strip (no filter pills row) -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="14dp"
+                android:paddingBottom="12dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <!-- Count -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="0.85"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/vb_workouts_count"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/vb_wk_stat_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="@font/vb_num"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Duration -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/vb_workouts_duration"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/vb_wk_stat_duration"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="@font/vb_num"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0:00"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Calories -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1.2"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/vb_workouts_calories"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/vb_wk_stat_kcal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="@font/vb_num"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- Distance -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/vb_workouts_distance"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+
+                        <TextView
+                            android:id="@+id/vb_wk_stat_dist"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:fontFamily="@font/vb_num"
+                            android:fontFeatureSettings="tnum"
+                            android:text="0.0"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="10dp"
+                    android:layout_marginBottom="10dp"
+                    android:background="@color/vb_hair" />
+
+                <!-- 7-day Mon-Sun color-coded workout bar strip -->
+                <LinearLayout
+                    android:id="@+id/vb_wk_bars_row"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Reverse-chronological day-grouped workout cards -->
+        <LinearLayout
+            android:id="@+id/vb_workouts_list_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingBottom="8dp" />
+
+        <!-- Empty state -->
+        <TextView
+            android:id="@+id/vb_workouts_empty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="24dp"
+            android:layout_marginTop="36dp"
+            android:gravity="center"
+            android:lineSpacingExtra="4dp"
+            android:text="@string/vb_workouts_empty"
+            android:textColor="@color/vb_ink3"
+            android:textSize="14sp"
+            android:visibility="gone" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

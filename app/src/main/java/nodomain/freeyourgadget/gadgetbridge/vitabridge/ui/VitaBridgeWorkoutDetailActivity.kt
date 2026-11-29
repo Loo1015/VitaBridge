@@ -1,0 +1,569 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
+import nodomain.freeyourgadget.gadgetbridge.activities.workouts.WorkoutDetailsActivity
+import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityVbWorkoutDetailBinding
+import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
+import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getSerializableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ParsedStrengthWorkout
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeStrengthNotesParser
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * VitaBridge unified workout detail screen:
+ * - Visualizes running/cycling mileage, pace/speed, elevation, active calories, HR curve & 5 HR zones
+ * - Automatically parses OpenGym / Health Connect notes into structured exercise & set chips,
+ *   per-exercise volume bars, failure tags, and total tonnage
+ */
+class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
+
+    private lateinit var binding: ActivityVbWorkoutDetailBinding
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        ActivityTheme.apply(this, true)
+        AndroidUtils.setLanguage(this, GBApplication.getLanguage())
+        super.onCreate(savedInstanceState)
+        binding = ActivityVbWorkoutDetailBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.vbDetailRoot) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val dp20 = VitaBridgeUiMode.dp(this, 20)
+            v.setPadding(dp20, bars.top + VitaBridgeUiMode.dp(this, 8), dp20, bars.bottom + VitaBridgeUiMode.dp(this, 28))
+            insets
+        }
+
+        binding.vbDetailBack.setOnClickListener { finish() }
+
+        val workout = intent.extras?.getSerializableCompat<UnifiedWorkout>(EXTRA_WORKOUT)
+        if (workout == null) {
+            finish()
+            return
+        }
+
+        renderWorkout(workout)
+    }
+
+    private fun renderWorkout(workout: UnifiedWorkout) {
+        val zone = ZoneId.systemDefault()
+        val startStr = DATE_TIME_FMT.format(Instant.ofEpochMilli(workout.startTimeMs).atZone(zone))
+        val endStr = TIME_FMT.format(Instant.ofEpochMilli(workout.endTimeMs).atZone(zone))
+
+        binding.vbDetailTitle.text = workout.title
+        binding.vbDetailTime.text = "$startStr – $endStr · ${workout.durationMinutes} 分钟"
+
+        renderSourceBadges(workout)
+
+        val parsedStrength = VitaBridgeStrengthNotesParser.parse(workout.notes)
+        renderHeroMetrics(workout, parsedStrength)
+        renderHeartRateCard(workout)
+        renderStrengthOrNotes(workout, parsedStrength)
+        renderNativeButton(workout)
+    }
+
+    private fun renderSourceBadges(workout: UnifiedWorkout) {
+        val row = binding.vbDetailSources
+        row.removeAllViews()
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+
+        row.addView(
+            buildPlate(
+                if (workout.isLocalDb) R.drawable.ic_vb_tab_devices else R.drawable.ic_vb_cloud,
+                if (workout.isLocalDb) workout.sourceLabel else getString(R.string.vb_workouts_from_source, workout.sourceLabel),
+                if (workout.isLocalDb) R.color.vb_teal_ink else R.color.vb_cloud,
+                if (workout.isLocalDb) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_cloud_tint
+            )
+        )
+
+        if (workout.hrLinkedByTimeWindow && !workout.hrSourceLabel.isNullOrBlank()) {
+            row.addView(
+                ImageView(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply {
+                        marginStart = dp(6)
+                        marginEnd = dp(6)
+                    }
+                    setImageResource(R.drawable.ic_vb_link)
+                    setColorFilter(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
+                }
+            )
+            row.addView(
+                buildPlate(
+                    R.drawable.ic_vb_tab_devices,
+                    getString(R.string.vb_workouts_hr_source, workout.hrSourceLabel),
+                    R.color.vb_teal_ink,
+                    R.drawable.vb_bg_pill_teal_tint
+                )
+            )
+        }
+
+        if (workout.mergedSourceCount > 1) {
+            row.addView(
+                TextView(this).apply {
+                    text = getString(R.string.vb_workouts_merged, workout.mergedSourceCount)
+                    textSize = 11.5f
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink2))
+                    setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+                    setPadding(dp(10), dp(5), dp(10), dp(5))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = dp(8) }
+                }
+            )
+        }
+    }
+
+    private fun renderHeroMetrics(workout: UnifiedWorkout, strength: ParsedStrengthWorkout?) {
+        val container = binding.vbDetailHeroMetrics
+        container.removeAllViews()
+        val numFmt = NumberFormat.getIntegerInstance(Locale.US)
+
+        val metrics = mutableListOf<Triple<String, String, String>>()
+        if (strength != null) {
+            metrics.add(Triple("训练时长", workout.durationMinutes.toString(), " 分钟"))
+            workout.activeCaloriesKcal?.let { metrics.add(Triple("活动消耗", numFmt.format(it), " kcal")) }
+            metrics.add(Triple("完成组数", strength.totalSets.toString(), " 组"))
+            if (strength.totalVolumeKg > 0.0) {
+                metrics.add(Triple("总训练容量", numFmt.format(strength.totalVolumeKg.roundToInt()), " kg"))
+            } else {
+                metrics.add(Triple("总重复次数", strength.totalReps.toString(), " 次"))
+            }
+        } else {
+            workout.distanceMeters?.takeIf { it > 0.0 }?.let {
+                metrics.add(Triple("总里程", String.format(Locale.US, "%.2f", it / 1000.0), " km"))
+            }
+            if (workout.category == WorkoutCategory.RUNNING && workout.avgSpeedMps != null && workout.avgSpeedMps > 0.3) {
+                val secPerKm = (1000.0 / workout.avgSpeedMps).roundToInt()
+                metrics.add(Triple("平均配速", String.format(Locale.US, "%d'%02d\"", secPerKm / 60, secPerKm % 60), " /km"))
+            } else if (workout.avgSpeedMps != null && workout.avgSpeedMps > 0.3) {
+                metrics.add(Triple("平均速度", String.format(Locale.US, "%.1f", workout.avgSpeedMps * 3.6), " km/h"))
+            }
+            workout.activeCaloriesKcal?.let { metrics.add(Triple("活动消耗", numFmt.format(it), " kcal")) }
+            workout.avgHeartRate?.let { metrics.add(Triple("平均心率", it.toString(), " bpm")) }
+            workout.elevationGainMeters?.takeIf { it >= 1.0 }?.let {
+                metrics.add(Triple("累计爬升", it.roundToInt().toString(), " m"))
+            }
+            if (metrics.size < 4) {
+                metrics.add(Triple("训练时长", workout.durationMinutes.toString(), " 分钟"))
+            }
+        }
+
+        val display = metrics.take(4)
+        val numFont = ResourcesCompat.getFont(this, R.font.vb_num)
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+
+        for (rowIdx in 0..1) {
+            val start = rowIdx * 2
+            if (start >= display.size) break
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (rowIdx > 0) topMargin = dp(14)
+                }
+            }
+            for (c in 0..1) {
+                val item = display.getOrNull(start + c) ?: continue
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                cell.addView(
+                    TextView(this).apply {
+                        text = item.first
+                        textSize = 11.5f
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
+                    }
+                )
+                cell.addView(
+                    TextView(this).apply {
+                        text = buildValueWithUnit(item.second, item.third)
+                        textSize = 28f
+                        typeface = Typeface.create(numFont, Typeface.BOLD)
+                        fontFeatureSettings = "tnum"
+                        includeFontPadding = false
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink))
+                        setPadding(0, dp(3), 0, 0)
+                    }
+                )
+                row.addView(cell)
+            }
+            container.addView(row)
+        }
+    }
+
+    private fun renderHeartRateCard(workout: UnifiedWorkout) {
+        if (workout.avgHeartRate == null && workout.hrSeries.size < 2) {
+            binding.vbDetailHrCard.isVisible = false
+            return
+        }
+        binding.vbDetailHrCard.isVisible = true
+        val avgStr = workout.avgHeartRate?.let { "平均 $it" }.orEmpty()
+        val maxStr = workout.maxHeartRate?.let { " · 最高 $it" }.orEmpty()
+        binding.vbDetailHrSummary.text = "$avgStr$maxStr bpm".trim()
+
+        if (workout.hrSeries.size >= 2) {
+            binding.vbDetailHrCurve.isVisible = true
+            binding.vbDetailHrCurve.setSamples(workout.hrSeries)
+            renderHrZones(workout.hrSeries)
+        } else {
+            binding.vbDetailHrCurve.isVisible = false
+            binding.vbDetailHrZones.removeAllViews()
+        }
+    }
+
+    private fun renderHrZones(series: List<Float>) {
+        val zonesBox = binding.vbDetailHrZones
+        zonesBox.removeAllViews()
+        val profile = VitaBridgeCalorieEstimator.loadUserProfile(this)
+        val maxHr = VitaBridgeCalorieEstimator.estimateMaxHr(profile.ageYears).toFloat()
+        val counts = IntArray(5)
+        for (bpm in series) {
+            val pct = bpm / maxHr
+            val idx = when {
+                pct < 0.60f -> 0
+                pct < 0.70f -> 1
+                pct < 0.80f -> 2
+                pct < 0.90f -> 3
+                else -> 4
+            }
+            counts[idx]++
+        }
+        val total = max(1, series.size)
+        val labels = arrayOf("热身 (<60%)", "燃脂 (60–70%)", "有氧 (70–80%)", "阈限 (80–90%)", "极限 (≥90%)")
+        val colors = intArrayOf(R.color.vb_sky, R.color.vb_teal, R.color.vb_leaf, R.color.vb_amber, R.color.vb_orange)
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+
+        for (i in 0..4) {
+            val pctInt = ((counts[i] * 100f) / total).roundToInt()
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+            row.addView(
+                TextView(this).apply {
+                    text = labels[i]
+                    textSize = 11.5f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink2))
+                    layoutParams = LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+            )
+            val barTrack = LinearLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, dp(8), 1f).apply {
+                    marginStart = dp(6)
+                    marginEnd = dp(8)
+                }
+                setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+            }
+            if (pctInt > 0) {
+                barTrack.addView(
+                    View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, pctInt.toFloat())
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = dp(4).toFloat()
+                            setColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, colors[i]))
+                        }
+                    }
+                )
+                if (pctInt < 100) {
+                    barTrack.addView(
+                        View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (100 - pctInt).toFloat())
+                        }
+                    )
+                }
+            }
+            row.addView(barTrack)
+            row.addView(
+                TextView(this).apply {
+                    text = "$pctInt%"
+                    textSize = 11.5f
+                    gravity = Gravity.END
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
+                    layoutParams = LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+            )
+            zonesBox.addView(row)
+        }
+    }
+
+    private fun renderStrengthOrNotes(workout: UnifiedWorkout, parsed: ParsedStrengthWorkout?) {
+        if (parsed != null && parsed.exercises.isNotEmpty()) {
+            binding.vbDetailStrengthCard.isVisible = true
+            binding.vbDetailNotesCard.isVisible = false
+            val box = binding.vbDetailStrengthContainer
+            box.removeAllViews()
+
+            val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+            val numFmt = NumberFormat.getIntegerInstance(Locale.US)
+            val maxVol = max(1.0, parsed.exercises.maxOfOrNull { it.totalVolumeKg } ?: 1.0)
+
+            box.addView(
+                TextView(this).apply {
+                    text = "训练动作明细（${parsed.exercises.size} 个动作 · ${parsed.totalSets} 组）"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink))
+                }
+            )
+
+            parsed.exercises.forEachIndexed { idx, ex ->
+                if (idx > 0) {
+                    box.addView(
+                        View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                                topMargin = dp(14)
+                                bottomMargin = dp(14)
+                            }
+                            setBackgroundColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_hair))
+                        }
+                    )
+                }
+
+                // Exercise title + volume right label
+                val header = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = if (idx == 0) dp(12) else 0 }
+                }
+                header.addView(
+                    TextView(this).apply {
+                        text = ex.name
+                        textSize = 14.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink))
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                )
+                val rightSummary = if (ex.totalVolumeKg > 0.0) {
+                    "${ex.sets.size} 组 · ${numFmt.format(ex.totalVolumeKg.roundToInt())} kg"
+                } else {
+                    "${ex.sets.size} 组 · ${ex.totalReps} 次"
+                }
+                header.addView(
+                    TextView(this).apply {
+                        text = rightSummary
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_teal_ink))
+                        setPadding(dp(8), 0, 0, 0)
+                    }
+                )
+                box.addView(header)
+
+                // Relative volume visual bar (for weighted exercises)
+                if (ex.totalVolumeKg > 0.0) {
+                    val frac = (ex.totalVolumeKg / maxVol).toFloat().coerceIn(0.08f, 1f)
+                    val track = LinearLayout(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
+                            topMargin = dp(6)
+                        }
+                        setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+                    }
+                    track.addView(
+                        View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, frac)
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                cornerRadius = dp(3).toFloat()
+                                setColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_orange))
+                            }
+                        }
+                    )
+                    if (frac < 1f) {
+                        track.addView(
+                            View(this).apply {
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - frac)
+                            }
+                        )
+                    }
+                    box.addView(track)
+                }
+
+                // Set chips (wrapped cleanly into rows of up to 3 chips)
+                val chunks = ex.sets.chunked(3)
+                for (chunk in chunks) {
+                    val chipRow = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8) }
+                    }
+                    for (set in chunk) {
+                        val isFailure = set.tag == "F"
+                        val weightStr = set.weightKg?.let { w ->
+                            if (w % 1.0 == 0.0) "${w.toInt()} kg × ${set.reps}" else "$w kg × ${set.reps}"
+                        } ?: "${set.reps} 次"
+                        val tagStr = VitaBridgeStrengthNotesParser.formatTagLabel(set.tag)?.let { " · $it" }.orEmpty()
+                        chipRow.addView(
+                            TextView(this).apply {
+                                text = "$weightStr$tagStr"
+                                textSize = 12f
+                                gravity = Gravity.CENTER
+                                includeFontPadding = false
+                                setTextColor(
+                                    ContextCompat.getColor(
+                                        this@VitaBridgeWorkoutDetailActivity,
+                                        if (isFailure) R.color.vb_orange else R.color.vb_ink2
+                                    )
+                                )
+                                background = android.graphics.drawable.GradientDrawable().apply {
+                                    cornerRadius = dp(12).toFloat()
+                                    setColor(
+                                        ContextCompat.getColor(
+                                            this@VitaBridgeWorkoutDetailActivity,
+                                            if (isFailure) R.color.vb_orange_tint else R.color.vb_sunk
+                                        )
+                                    )
+                                }
+                                setPadding(dp(10), dp(6), dp(10), dp(6))
+                                layoutParams = LinearLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    ViewGroup.LayoutParams.WRAP_CONTENT
+                                ).apply { marginEnd = dp(8) }
+                            }
+                        )
+                    }
+                    box.addView(chipRow)
+                }
+            }
+            return
+        }
+
+        // Fallback: raw notes if present
+        if (!workout.notes.isNullOrBlank()) {
+            binding.vbDetailStrengthCard.isVisible = false
+            binding.vbDetailNotesCard.isVisible = true
+            binding.vbDetailNotesText.text = workout.notes
+        }
+    }
+
+    private fun renderNativeButton(workout: UnifiedWorkout) {
+        if (!workout.isLocalDb || workout.localSummaryId == null) {
+            binding.vbDetailNativeBtn.isVisible = false
+            return
+        }
+        val device = GBApplication.app().deviceManager.devices.firstOrNull {
+            it.address.equals(workout.localDeviceAddress, ignoreCase = true)
+        } ?: GBApplication.app().deviceManager.devices.firstOrNull()
+        if (device == null) {
+            binding.vbDetailNativeBtn.isVisible = false
+            return
+        }
+        binding.vbDetailNativeBtn.isVisible = true
+        binding.vbDetailNativeBtn.setOnClickListener {
+            startActivity(WorkoutDetailsActivity.createSingleWorkoutIntent(this, workout.localSummaryId, device))
+        }
+    }
+
+    private fun buildPlate(iconRes: Int, label: String, iconColorRes: Int, bgRes: Int): View {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundResource(bgRes)
+            setPadding(dp(9), dp(5), dp(11), dp(5))
+            addView(
+                ImageView(this@VitaBridgeWorkoutDetailActivity).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(13), dp(13))
+                    setImageResource(iconRes)
+                    setColorFilter(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, iconColorRes))
+                }
+            )
+            addView(
+                TextView(this@VitaBridgeWorkoutDetailActivity).apply {
+                    text = label
+                    textSize = 11.5f
+                    gravity = Gravity.CENTER_VERTICAL
+                    includeFontPadding = false
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink2))
+                    setPadding(dp(5), 0, 0, 0)
+                }
+            )
+        }
+    }
+
+    private fun buildValueWithUnit(value: String, unit: String): CharSequence {
+        val sb = SpannableStringBuilder(value)
+        if (unit.isNotEmpty()) {
+            val s = sb.length
+            sb.append(unit)
+            sb.setSpan(AbsoluteSizeSpan(12, true), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(
+                ForegroundColorSpan(ContextCompat.getColor(this, R.color.vb_ink3)),
+                s,
+                sb.length,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        return sb
+    }
+
+    companion object {
+        private const val EXTRA_WORKOUT = "vb_extra_workout"
+        private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
+        private val DATE_TIME_FMT = DateTimeFormatter.ofPattern("M月d日 HH:mm")
+
+        fun createIntent(context: Context, workout: UnifiedWorkout): Intent =
+            Intent(context, VitaBridgeWorkoutDetailActivity::class.java).apply {
+                putExtra(EXTRA_WORKOUT, workout)
+            }
+    }
+}
