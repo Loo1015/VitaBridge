@@ -117,6 +117,17 @@ class VitaBridgeEventWorker(
                             put("bmr_kcal", composition.basalMetabolicRate)
                         }
                     }
+                    val fieldsWritten = snapshot?.size ?: 1
+                    VitaBridgeHealthStore(applicationContext).recordScaleWeighIn(
+                        ScaleWeighInSnapshot(
+                            deviceAddress = device.address.orEmpty(),
+                            deviceName = device.aliasOrName.orEmpty(),
+                            timestampMs = latest.timestamp,
+                            weightKg = latest.weightKg,
+                            fieldsWritten = fieldsWritten
+                        )
+                    )
+                    VitaBridgeScaleWeightSync.syncLatestScaleWeightToProfile(applicationContext)
                 }
             }
         } catch (e: Exception) {

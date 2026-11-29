@@ -37,6 +37,7 @@ class VitaBridgeSyncCoordinator(
     private val prefs: VitaBridgePrefs = VitaBridgePrefs(context),
     private val secretStore: VitaBridgeSecretStore = VitaBridgeSecretStore(context),
     private val webhookClient: VitaBridgeWebhookClient = VitaBridgeWebhookClient(),
+    private val healthStore: VitaBridgeHealthStore = VitaBridgeHealthStore(context),
     private val zoneId: ZoneId = ZoneId.systemDefault(),
     private val nowProvider: () -> Instant = { Instant.now() }
 ) {
@@ -86,7 +87,7 @@ class VitaBridgeSyncCoordinator(
 
         if (runSaf) {
             val exporter = VitaBridgeSafExporter(
-                fileWriter = VitaBridgeSafExporter.AndroidSafFileWriter(context, prefs.safTreeUri),
+                fileWriter = VitaBridgeSafExporter.AndroidSafFileWriter(context, prefs.safTreeUri, prefs.safMaxLines),
                 zoneId = zoneId,
                 nowProvider = nowProvider
             )
@@ -136,17 +137,33 @@ class VitaBridgeSyncCoordinator(
                 envelope = envelope,
                 rawJson = rawJson
             )
+            healthStore.recordDelivery(
+                sinkId = VitaBridgePrefs.SINK_WEBHOOK,
+                timestampMs = nowProvider().toEpochMilli(),
+                kind = "event",
+                eventType = eventType,
+                recordCount = 1,
+                outcome = outcome
+            )
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
             messages.add("Webhook($eventType): ${describeOutcome(outcome)}")
         }
 
         if (deliverSaf && eventType != "test_ping") {
             val exporter = VitaBridgeSafExporter(
-                fileWriter = VitaBridgeSafExporter.AndroidSafFileWriter(context, prefs.safTreeUri),
+                fileWriter = VitaBridgeSafExporter.AndroidSafFileWriter(context, prefs.safTreeUri, prefs.safMaxLines),
                 zoneId = zoneId,
                 nowProvider = nowProvider
             )
             val outcome = exporter.export(envelope, rawJson)
+            healthStore.recordDelivery(
+                sinkId = VitaBridgePrefs.SINK_SAF,
+                timestampMs = nowProvider().toEpochMilli(),
+                kind = "event",
+                eventType = eventType,
+                recordCount = 1,
+                outcome = outcome
+            )
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
             messages.add("SAF($eventType): ${describeOutcome(outcome)}")
         }
@@ -166,20 +183,29 @@ class VitaBridgeSyncCoordinator(
         } catch (e: SecurityException) {
             val reason = "Missing HC read/background permission: ${e.message ?: "SecurityException"}"
             LOG.warn("Health Connect read denied for sink={}: {}", sinkId, e.message)
-            prefs.recordSyncStatus(sinkId, nowProvider().toEpochMilli(), reason)
-            return DeliveryOutcome.PermanentFailure(reason)
+            val nowMs = nowProvider().toEpochMilli()
+            prefs.recordSyncStatus(sinkId, nowMs, reason)
+            val fail = DeliveryOutcome.PermanentFailure(reason, errorKind = SinkErrorKind.HC_PERMISSION)
+            healthStore.recordDelivery(sinkId, nowMs, "sync", null, 0, fail)
+            return fail
         } catch (e: Exception) {
             val reason = "HC read error: ${e.message ?: e.javaClass.simpleName}"
             LOG.error("Failed reading Health Connect delta for sink={}", sinkId, e)
-            prefs.recordSyncStatus(sinkId, nowProvider().toEpochMilli(), reason)
-            return DeliveryOutcome.RetryableFailure(reason)
+            val nowMs = nowProvider().toEpochMilli()
+            prefs.recordSyncStatus(sinkId, nowMs, reason)
+            val fail = DeliveryOutcome.RetryableFailure(reason)
+            healthStore.recordDelivery(sinkId, nowMs, "sync", null, 0, fail)
+            return fail
         }
 
         val syncPayload = readResult.syncPayload
         if (readResult.missingReadPermissions || syncPayload == null) {
             val msg = "Missing Health Connect READ_* permissions"
-            prefs.recordSyncStatus(sinkId, nowProvider().toEpochMilli(), msg)
-            return DeliveryOutcome.Skipped(msg)
+            val nowMs = nowProvider().toEpochMilli()
+            prefs.recordSyncStatus(sinkId, nowMs, msg)
+            val skipped = DeliveryOutcome.Skipped(msg)
+            healthStore.recordDelivery(sinkId, nowMs, "sync", null, 0, skipped)
+            return skipped
         }
 
         // Skip empty incremental pushes to avoid noise, but persist fresh token if one changed.
@@ -188,8 +214,11 @@ class VitaBridgeSyncCoordinator(
                 prefs.setChangesToken(sinkId, syncPayload.hcTokenAfter)
             }
             val msg = "Up to date (0 changes)"
-            prefs.recordSyncStatus(sinkId, nowProvider().toEpochMilli(), msg)
-            return DeliveryOutcome.Skipped(msg)
+            val nowMs = nowProvider().toEpochMilli()
+            prefs.recordSyncStatus(sinkId, nowMs, msg)
+            val skipped = DeliveryOutcome.Skipped(msg)
+            healthStore.recordDelivery(sinkId, nowMs, "sync", null, 0, skipped)
+            return skipped
         }
 
         val envelope = buildSyncEnvelope(syncPayload, devices, zoneId, nowProvider())
@@ -197,13 +226,14 @@ class VitaBridgeSyncCoordinator(
         val outcome = deliver(envelope, rawJson)
 
         val nowMs = nowProvider().toEpochMilli()
+        val count = syncPayload.totalRecordCount()
         when (outcome) {
             is DeliveryOutcome.Success -> {
                 prefs.setChangesToken(sinkId, syncPayload.hcTokenAfter)
                 prefs.recordSyncStatus(
                     sinkId,
                     nowMs,
-                    "Synced ${syncPayload.totalRecordCount()} record(s) [${syncPayload.mode}] (${outcome.details})"
+                    "Synced $count record(s) [${syncPayload.mode}] (${outcome.details})"
                 )
             }
             is DeliveryOutcome.RetryableFailure -> {
@@ -216,6 +246,7 @@ class VitaBridgeSyncCoordinator(
                 prefs.recordSyncStatus(sinkId, nowMs, "Skipped: ${outcome.reason}")
             }
         }
+        healthStore.recordDelivery(sinkId, nowMs, "sync", null, count, outcome)
         return outcome
     }
 

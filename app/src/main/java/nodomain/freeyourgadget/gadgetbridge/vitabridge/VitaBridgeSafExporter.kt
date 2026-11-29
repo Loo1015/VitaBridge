@@ -21,7 +21,11 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import org.slf4j.LoggerFactory
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.ZoneId
@@ -47,17 +51,20 @@ class VitaBridgeSafExporter(
 
     class AndroidSafFileWriter(
         private val context: Context,
-        private val targetUriString: String
+        private val targetUriString: String,
+        private val maxLines: Int = MAX_SINGLE_FILE_LINES
     ) : SafFileWriter {
         private val targetUri: Uri = Uri.parse(targetUriString)
 
         override fun isTreeTarget(): Boolean = DocumentsContract.isTreeUri(targetUri)
 
         override fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String) {
+            warmUpProviderIfNeeded()
+
             var currentDir = DocumentFile.fromTreeUri(context, targetUri)
                 ?: throw IOException("Unable to open SAF tree URI: $targetUriString")
             if (!currentDir.canWrite()) {
-                throw IOException("No write permission for SAF directory: $targetUriString")
+                throw SecurityException("目标文件夹写入授权已失效，请重新选择导出文件夹")
             }
 
             for (segment in relativeSegments) {
@@ -70,31 +77,171 @@ class VitaBridgeSafExporter(
             val target = existing ?: currentDir.createFile("application/json", fileName)
                 ?: throw IOException("Failed to create SAF file: $fileName")
 
-            context.contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
+            openWritableStreamWithRetry(target.uri).use { out ->
                 out.write(jsonContent.toByteArray(StandardCharsets.UTF_8))
                 out.flush()
-            } ?: throw IOException("Unable to open output stream for SAF file: $fileName")
+            }
         }
 
         override fun appendSingleDocumentLine(jsonLine: String) {
-            val existingLines = runCatching {
-                context.contentResolver.openInputStream(targetUri)?.use { input ->
-                    input.bufferedReader(StandardCharsets.UTF_8).readLines()
-                        .filter { it.isNotBlank() }
-                } ?: emptyList()
-            }.getOrDefault(emptyList())
-
-            val merged = mergeJsonlLines(existingLines, jsonLine, MAX_SINGLE_FILE_LINES)
+            val existingLines = readExistingLinesSafely()
+            val merged = mergeJsonlLines(existingLines, jsonLine, maxLines)
             val content = merged.joinToString(separator = "\n", postfix = "\n")
 
-            val outStream = runCatching {
-                context.contentResolver.openOutputStream(targetUri, "wt")
-            }.getOrNull() ?: context.contentResolver.openOutputStream(targetUri)
-                ?: throw IOException("Unable to open output stream for SAF document: $targetUriString")
-
-            outStream.use { out ->
+            openWritableStreamWithRetry(targetUri).use { out ->
                 out.write(content.toByteArray(StandardCharsets.UTF_8))
                 out.flush()
+            }
+
+            saveShadowLines(merged)
+        }
+
+        private fun warmUpProviderIfNeeded() {
+            if (targetUri.scheme != "content") return
+            try {
+                context.contentResolver.acquireUnstableContentProviderClient(targetUri)?.close()
+            } catch (_: Exception) {
+                // Best-effort warm-up only; actual I/O errors are handled below.
+            }
+        }
+
+        private fun readExistingLinesSafely(): List<String> {
+            val shadow = loadShadowLines()
+            var lastError: IOException? = null
+            for (attempt in 0..1) {
+                try {
+                    if (attempt > 0) {
+                        warmUpProviderIfNeeded()
+                        Thread.sleep(400L)
+                    }
+                    val stream = context.contentResolver.openInputStream(targetUri)
+                    if (stream == null) {
+                        return shadow
+                    }
+                    val lines = stream.use { input ->
+                        input.bufferedReader(StandardCharsets.UTF_8).readLines()
+                            .filter { it.isNotBlank() }
+                    }
+                    // If cloud provider returned an empty stub while we have a verified local mirror, keep mirror.
+                    return if (lines.isEmpty() && shadow.isNotEmpty()) shadow else lines
+                } catch (e: FileNotFoundException) {
+                    lastError = e
+                    if (isNoContentProviderError(e) && attempt == 0) {
+                        continue
+                    }
+                    if (isNoContentProviderError(e)) {
+                        throw IOException(buildProviderUnavailableMessage(e), e)
+                    }
+                    // Newly created empty file may not yet have remote bytes on some providers
+                    return shadow
+                } catch (e: SecurityException) {
+                    throw e
+                } catch (e: IOException) {
+                    lastError = e
+                    if (attempt == 0) continue
+                    // Do NOT silently wipe existing cloud history if read failed due to transient network error
+                    throw IOException("读取已有 JSONL 文件失败，为防止覆盖历史记录已推迟本次写入: ${e.message}", e)
+                }
+            }
+            if (lastError != null && isNoContentProviderError(lastError)) {
+                throw IOException(buildProviderUnavailableMessage(lastError), lastError)
+            }
+            return shadow
+        }
+
+        private fun openWritableStreamWithRetry(uri: Uri): OutputStream {
+            var lastError: Exception? = null
+            for (attempt in 0..1) {
+                if (attempt > 0) {
+                    warmUpProviderIfNeeded()
+                    runCatching { Thread.sleep(400L) }
+                }
+                try {
+                    // Prefer "wt" (truncate+write), then "w", then ParcelFileDescriptor fallback
+                    val stream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                        ?: runCatching { context.contentResolver.openOutputStream(uri, "w") }.getOrNull()
+                        ?: context.contentResolver.openOutputStream(uri)
+                    if (stream != null) return stream
+                } catch (e: SecurityException) {
+                    throw e
+                } catch (e: FileNotFoundException) {
+                    lastError = e
+                    if (isNoContentProviderError(e) && attempt == 0) {
+                        continue
+                    }
+                    if (isNoContentProviderError(e)) {
+                        throw IOException(buildProviderUnavailableMessage(e), e)
+                    }
+                } catch (e: IOException) {
+                    lastError = e
+                }
+
+                // Fallback via ParcelFileDescriptor (some DocumentsProviders reject mode "wt")
+                try {
+                    val pfd = context.contentResolver.openFileDescriptor(uri, "w")
+                    if (pfd != null) {
+                        return object : FileOutputStream(pfd.fileDescriptor) {
+                            override fun close() {
+                                try {
+                                    super.close()
+                                } finally {
+                                    runCatching { pfd.close() }
+                                }
+                            }
+                        }
+                    }
+                } catch (e: SecurityException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastError = e
+                    if (isNoContentProviderError(e) && attempt == 0) {
+                        continue
+                    }
+                }
+            }
+
+            if (lastError != null && isNoContentProviderError(lastError)) {
+                throw IOException(buildProviderUnavailableMessage(lastError), lastError)
+            }
+            throw IOException(
+                "Unable to open output stream for SAF document: ${lastError?.message ?: targetUriString}",
+                lastError
+            )
+        }
+
+        private fun isNoContentProviderError(t: Throwable): Boolean {
+            val msg = t.message ?: return false
+            return msg.contains("No content provider", ignoreCase = true)
+        }
+
+        private fun buildProviderUnavailableMessage(e: Throwable): String {
+            val isDrive = targetUriString.contains("google.android.apps.docs", ignoreCase = true)
+            return if (isDrive) {
+                "Google 云盘文档服务暂不可用（请允许 Google 云盘后台运行并检查网络，或重新选择导出文件）"
+            } else {
+                "目标文档服务暂不可用，请重新选择导出文件 (${e.message ?: "No content provider"})"
+            }
+        }
+
+        private fun shadowFile(): File {
+            val hash = targetUriString.hashCode().toUInt().toString(16)
+            return File(context.filesDir, "vitabridge_saf_shadow_$hash.jsonl")
+        }
+
+        private fun loadShadowLines(): List<String> = runCatching {
+            val file = shadowFile()
+            if (!file.exists()) return emptyList()
+            val lines = file.readLines(StandardCharsets.UTF_8).filter { it.isNotBlank() }
+            if (maxLines > 0) lines.takeLast(maxLines) else lines
+        }.getOrDefault(emptyList())
+
+        private fun saveShadowLines(lines: List<String>) {
+            runCatching {
+                val kept = if (maxLines > 0) lines.takeLast(maxLines) else lines
+                shadowFile().writeText(
+                    kept.joinToString(separator = "\n", postfix = "\n"),
+                    StandardCharsets.UTF_8
+                )
             }
         }
     }
@@ -138,7 +285,7 @@ class VitaBridgeSafExporter(
             maxLines: Int = MAX_SINGLE_FILE_LINES
         ): List<String> {
             val combined = existingLines + newLine
-            return if (combined.size > maxLines) {
+            return if (maxLines > 0 && combined.size > maxLines) {
                 combined.takeLast(maxLines)
             } else {
                 combined

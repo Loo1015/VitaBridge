@@ -104,6 +104,14 @@ class VitaBridgePrefs(
         get() = prefs.getString(PREF_SAF_INTERVAL_MINUTES, "180")?.toIntOrNull()?.coerceAtLeast(15) ?: 180
         set(value) = prefs.edit { putString(PREF_SAF_INTERVAL_MINUTES, value.coerceAtLeast(15).toString()) }
 
+    /**
+     * Max lines retained in single-document JSONL mode.
+     * 0 means unlimited (append forever, never evict older lines).
+     */
+    var safMaxLines: Int
+        get() = prefs.getString(PREF_SAF_MAX_LINES, "2000")?.toIntOrNull()?.coerceAtLeast(0) ?: 2000
+        set(value) = prefs.edit { putString(PREF_SAF_MAX_LINES, value.coerceAtLeast(0).toString()) }
+
     var eventScaleWeighedEnabled: Boolean
         get() = prefs.getBoolean(PREF_EVENT_SCALE_WEIGHED, true)
         set(value) = prefs.edit { putBoolean(PREF_EVENT_SCALE_WEIGHED, value) }
@@ -174,6 +182,8 @@ class VitaBridgePrefs(
         const val PREF_SAF_ENABLED = "vitabridge_saf_enabled"
         const val PREF_SAF_TREE_URI = "vitabridge_saf_tree_uri"
         const val PREF_SAF_INTERVAL_MINUTES = "vitabridge_saf_interval_minutes"
+        const val PREF_SAF_MAX_LINES = "vitabridge_saf_max_lines"
+        const val PREF_PICK_SAF_DIR = "vitabridge_saf_pick_dir"
 
         const val PREF_EVENT_SCALE_WEIGHED = "vitabridge_event_scale_weighed"
         const val PREF_EVENT_MORNING_WAKEUP = "vitabridge_event_morning_wakeup"

@@ -167,6 +167,9 @@ class VitaBridgeSafExporterTest {
 
         val capped = VitaBridgeSafExporter.mergeJsonlLines(listOf("1", "2", "3"), "4", maxLines = 3)
         assertEquals(listOf("2", "3", "4"), capped)
+
+        val unlimited = VitaBridgeSafExporter.mergeJsonlLines(listOf("1", "2", "3"), "4", maxLines = 0)
+        assertEquals(listOf("1", "2", "3", "4"), unlimited)
     }
 
     @Test

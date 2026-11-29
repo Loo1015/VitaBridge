@@ -30,9 +30,23 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 sealed class DeliveryOutcome {
-    data class Success(val details: String) : DeliveryOutcome()
-    data class RetryableFailure(val reason: String) : DeliveryOutcome()
-    data class PermanentFailure(val reason: String) : DeliveryOutcome()
+    data class Success(
+        val details: String,
+        val httpCode: Int? = null
+    ) : DeliveryOutcome()
+
+    data class RetryableFailure(
+        val reason: String,
+        val httpCode: Int? = null,
+        val errorKind: SinkErrorKind = SinkErrorKind.UNKNOWN
+    ) : DeliveryOutcome()
+
+    data class PermanentFailure(
+        val reason: String,
+        val httpCode: Int? = null,
+        val errorKind: SinkErrorKind = SinkErrorKind.UNKNOWN
+    ) : DeliveryOutcome()
+
     data class Skipped(val reason: String) : DeliveryOutcome()
 }
 
@@ -56,7 +70,10 @@ class VitaBridgeWebhookClient(
         }
         val trimmedUrl = url.trim()
         if (!isValidWebhookUrl(trimmedUrl)) {
-            return DeliveryOutcome.PermanentFailure("Invalid Webhook URL (must start with https:// or http://)")
+            return DeliveryOutcome.PermanentFailure(
+                reason = "Invalid Webhook URL (must start with https:// or http://)",
+                errorKind = SinkErrorKind.CONFIG
+            )
         }
 
         val timestampSeconds = nowSecondsProvider()
@@ -84,16 +101,18 @@ class VitaBridgeWebhookClient(
             httpClient.newCall(requestBuilder.build()).execute().use { response ->
                 val code = response.code
                 if (code in 200..299) {
-                    DeliveryOutcome.Success("HTTP $code")
+                    DeliveryOutcome.Success("HTTP $code", httpCode = code)
                 } else if (code == 408 || code == 429 || code in 500..599) {
-                    DeliveryOutcome.RetryableFailure("HTTP $code ${response.message}")
+                    DeliveryOutcome.RetryableFailure("HTTP $code ${response.message}", httpCode = code, errorKind = SinkErrorKind.SERVER)
+                } else if (code == 401 || code == 403) {
+                    DeliveryOutcome.PermanentFailure("HTTP $code ${response.message}", httpCode = code, errorKind = SinkErrorKind.AUTH)
                 } else {
-                    DeliveryOutcome.PermanentFailure("HTTP $code ${response.message}")
+                    DeliveryOutcome.PermanentFailure("HTTP $code ${response.message}", httpCode = code, errorKind = SinkErrorKind.SERVER)
                 }
             }
         } catch (e: IOException) {
             LOG.warn("Webhook request failed due to network error: {}", e.message)
-            DeliveryOutcome.RetryableFailure("Network error: ${e.message ?: e.javaClass.simpleName}")
+            DeliveryOutcome.RetryableFailure("Network error: ${e.message ?: e.javaClass.simpleName}", errorKind = SinkErrorKind.NETWORK)
         } catch (e: Exception) {
             LOG.error("Unexpected Webhook request error", e)
             DeliveryOutcome.PermanentFailure("Error: ${e.message ?: e.javaClass.simpleName}")

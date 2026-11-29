@@ -30,4 +30,29 @@
     <uses-permission android:name="android.permission.health.READ_HYDRATION" />
     <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED" />
     <uses-permission android:name="android.permission.health.READ_SPEED" />
+
+    <!-- Android 11+ package visibility for SAF cloud DocumentsProviders (e.g. Google Drive) -->
+    <queries>
+        <intent>
+            <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+        </intent>
+        <package android:name="com.google.android.apps.docs" />
+        <provider android:authorities="com.google.android.apps.docs.storage" />
+        <provider android:authorities="com.google.android.apps.docs.storage.legacy" />
+    </queries>
+
+    <application>
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutDetailActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeKeepAliveActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+    </application>
 </manifest>

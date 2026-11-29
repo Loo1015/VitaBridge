@@ -14,10 +14,28 @@
 
         <Preference
             android:icon="@drawable/ic_file_export"
+            android:key="vitabridge_saf_pick_dir"
+            android:summary="@string/vitabridge_saf_pick_dir_summary"
+            android:title="@string/vitabridge_saf_pick_dir_title"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:icon="@drawable/ic_file_export"
             android:key="vitabridge_saf_pick_file"
             android:summary="@string/vitabridge_saf_pick_file_not_set"
             android:title="@string/vitabridge_saf_pick_file_title"
             app:iconSpaceReserved="false" />
+
+        <ListPreference
+            android:defaultValue="2000"
+            android:dependency="vitabridge_saf_enabled"
+            android:entries="@array/vitabridge_saf_max_lines_entries"
+            android:entryValues="@array/vitabridge_saf_max_lines_values"
+            android:icon="@drawable/ic_info"
+            android:key="vitabridge_saf_max_lines"
+            android:title="@string/vitabridge_saf_max_lines_title"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
 
         <ListPreference
             android:defaultValue="180"
