@@ -163,6 +163,19 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
         }
 
         @Override
+        public void onResume() {
+            super.onResume();
+            Intent intent = requireActivity().getIntent();
+            if (intent != null && intent.getBooleanExtra(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.EXTRA_OPEN_SEARCH, false)) {
+                intent.removeExtra(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.EXTRA_OPEN_SEARCH);
+                com.bytehamster.lib.preferencesearch.SearchConfiguration cfg = getSearchConfiguration();
+                if (cfg != null) {
+                    cfg.showSearchFragment();
+                }
+            }
+        }
+
+        @Override
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.preferences, rootKey);
             index(R.xml.preferences);

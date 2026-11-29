@@ -110,6 +110,7 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragmentCompa
             }
         }
         view.setClickable(true);
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePreferenceStyler.apply(this);
         requireActivity().addMenuProvider(this, getViewLifecycleOwner(), Lifecycle.State.RESUMED);
     }
 

@@ -160,7 +160,13 @@ class NotificationAppListAdapter(
             val context = binding.root.context
             bindIcon(item)
             binding.notificationAppLabel.text = item.label
-            binding.notificationAppPackage.text = item.packageName
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                binding.notificationAppPackage.isVisible = !item.installed
+                binding.notificationAppPackage.text = if (!item.installed) "已卸载" else ""
+            } else {
+                binding.notificationAppPackage.isVisible = true
+                binding.notificationAppPackage.text = item.packageName
+            }
             bindChips(
                 binding.notificationAppChips,
                 notificationAppChips(context, item.config, item.installed, includeSendState = false),

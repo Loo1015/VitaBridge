@@ -94,10 +94,18 @@ import nodomain.freeyourgadget.gadgetbridge.util.DeviceHelper;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.GBChangeLog;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDevicesFragment;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScrollableTab;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsTabFragment;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTabHost;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayFragment;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutsFragment;
 
 //TODO: extend AbstractGBActivity, but it requires actionbar that is not available
 public class ControlCenterv2 extends AppCompatActivity
-        implements NavigationView.OnNavigationItemSelectedListener, GBActivity, DashboardHost {
+        implements NavigationView.OnNavigationItemSelectedListener, GBActivity, DashboardHost, VitaBridgeTabHost {
     private static final Logger LOG = LoggerFactory.getLogger(ControlCenterv2.class);
     public static final long REALTIME_HR_SAMPLE_TTL_MS = 5_000L;
     public static final int MENU_REFRESH_CODE = 1;
@@ -117,7 +125,8 @@ public class ControlCenterv2 extends AppCompatActivity
     enum NavTab {
         DASHBOARD("dashboard", R.id.bottom_nav_dashboard, R.string.bottom_nav_dashboard, R.drawable.ic_dashboard),
         WORKOUTS("workouts",   R.id.bottom_nav_workouts,  R.string.bottom_nav_workouts,  R.drawable.ic_activity_running),
-        DEVICES("devices",     R.id.bottom_nav_devices,   R.string.bottom_nav_devices,   R.drawable.ic_devices_other);
+        DEVICES("devices",     R.id.bottom_nav_devices,   R.string.bottom_nav_devices,   R.drawable.ic_devices_other),
+        SETTINGS("settings",   R.id.bottom_nav_settings,  R.string.vb_tab_settings,      R.drawable.ic_vb_tab_settings);
 
         final String key; final int itemId, titleRes, iconRes;
         NavTab(String key, int itemId, int titleRes, int iconRes) {
@@ -172,6 +181,9 @@ public class ControlCenterv2 extends AppCompatActivity
                         updateBottomNavigationVisibility();
                     }
                     break;
+                case VitaBridgeHealthStore.ACTION_HEALTH_UPDATED:
+                    refreshVitaBridgeBadge();
+                    break;
             }
         }
     };
@@ -224,36 +236,43 @@ public class ControlCenterv2 extends AppCompatActivity
      * @return true if the visible tabs have changed
      */
     private boolean rebuildBottomNav() {
-        boolean supportsActivityTracking = false;
-        boolean supportsRecordedActivities = false;
-
-        // Determine availability of device with activity tracking and/or recording functionality
-        List<GBDevice> devices = GBApplication.app().getDeviceManager().getDevices();
-        for (GBDevice dev : devices) {
-            if (dev.getDeviceCoordinator().supportsActivityTracking(dev)) {
-                supportsActivityTracking = true;
-            }
-            if (dev.getDeviceCoordinator().supportsRecordedActivities(dev)) {
-                supportsRecordedActivities = true;
-            }
-            if (supportsActivityTracking && supportsRecordedActivities) break;
-        }
-
-        GBPrefs prefs = GBApplication.getPrefs();
-        List<String> mainScreensPref = prefs.getList("main_screens", Arrays.asList("dashboard", "workouts", "devices"));
         final List<NavTab> tabs = new ArrayList<>();
-        Set<NavTab> seen = EnumSet.noneOf(NavTab.class);
-        for (String token : mainScreensPref) {
-            NavTab tab = NavTab.fromKey(token.trim());
-            if (tab == null || !seen.add(tab)) continue;
-            if (tab == NavTab.DASHBOARD && !supportsActivityTracking) continue;
-            if (tab == NavTab.WORKOUTS && !supportsRecordedActivities) continue;
-            tabs.add(tab);
-        }
-
-        // Fallback: Devices is always available, so the bar is never empty
-        if (tabs.isEmpty()) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            tabs.add(NavTab.DASHBOARD);
+            tabs.add(NavTab.WORKOUTS);
             tabs.add(NavTab.DEVICES);
+            tabs.add(NavTab.SETTINGS);
+        } else {
+            boolean supportsActivityTracking = false;
+            boolean supportsRecordedActivities = false;
+
+            // Determine availability of device with activity tracking and/or recording functionality
+            List<GBDevice> devices = GBApplication.app().getDeviceManager().getDevices();
+            for (GBDevice dev : devices) {
+                if (dev.getDeviceCoordinator().supportsActivityTracking(dev)) {
+                    supportsActivityTracking = true;
+                }
+                if (dev.getDeviceCoordinator().supportsRecordedActivities(dev)) {
+                    supportsRecordedActivities = true;
+                }
+                if (supportsActivityTracking && supportsRecordedActivities) break;
+            }
+
+            GBPrefs prefs = GBApplication.getPrefs();
+            List<String> mainScreensPref = prefs.getList("main_screens", Arrays.asList("dashboard", "workouts", "devices"));
+            Set<NavTab> seen = EnumSet.noneOf(NavTab.class);
+            for (String token : mainScreensPref) {
+                NavTab tab = NavTab.fromKey(token.trim());
+                if (tab == null || tab == NavTab.SETTINGS || !seen.add(tab)) continue;
+                if (tab == NavTab.DASHBOARD && !supportsActivityTracking) continue;
+                if (tab == NavTab.WORKOUTS && !supportsRecordedActivities) continue;
+                tabs.add(tab);
+            }
+
+            // Fallback: Devices is always available, so the bar is never empty
+            if (tabs.isEmpty()) {
+                tabs.add(NavTab.DEVICES);
+            }
         }
 
         if (tabs.equals(visibleTabs)) {
@@ -270,7 +289,23 @@ public class ControlCenterv2 extends AppCompatActivity
         visibleTabs.addAll(tabs);
         for (int i = 0; i < tabs.size(); i++) {
             final NavTab tab = tabs.get(i);
-            menu.add(Menu.NONE, tab.itemId, i, tab.titleRes).setIcon(tab.iconRes);
+            if (VitaBridgeUiMode.isEnabled()) {
+                int titleRes = switch (tab) {
+                    case DASHBOARD -> R.string.vb_tab_today;
+                    case WORKOUTS -> R.string.vb_tab_workouts;
+                    case DEVICES -> R.string.vb_tab_devices;
+                    case SETTINGS -> R.string.vb_tab_settings;
+                };
+                int iconRes = switch (tab) {
+                    case DASHBOARD -> R.drawable.ic_vb_tab_today;
+                    case WORKOUTS -> R.drawable.ic_vb_tab_workouts;
+                    case DEVICES -> R.drawable.ic_vb_tab_devices;
+                    case SETTINGS -> R.drawable.ic_vb_tab_settings;
+                };
+                menu.add(Menu.NONE, tab.itemId, i, titleRes).setIcon(iconRes);
+            } else {
+                menu.add(Menu.NONE, tab.itemId, i, tab.titleRes).setIcon(tab.iconRes);
+            }
         }
 
         pagerAdapter.notifyDataSetChanged();   // adapter reads visibleTabs
@@ -307,7 +342,32 @@ public class ControlCenterv2 extends AppCompatActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // installSplashScreen must run before init sets the real theme
-        SplashScreen.installSplashScreen(this);
+        SplashScreen splashScreen = SplashScreen.installSplashScreen(this);
+        if (VitaBridgeUiMode.isEnabled()) {
+            splashScreen.setOnExitAnimationListener(provider -> {
+                View splashView = provider.getView();
+                View iconView = null;
+                try {
+                    iconView = provider.getIconView();
+                } catch (Exception ignored) {
+                }
+                if (iconView != null) {
+                    iconView.animate()
+                            .scaleX(1.08f)
+                            .scaleY(1.08f)
+                            .alpha(0f)
+                            .setDuration(200L)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                            .start();
+                }
+                splashView.animate()
+                        .alpha(0f)
+                        .setDuration(220L)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                        .withEndAction(provider::remove)
+                        .start();
+            });
+        }
         AbstractGBActivity.init(this, AbstractGBActivity.NO_ACTIONBAR);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
@@ -355,6 +415,14 @@ public class ControlCenterv2 extends AppCompatActivity
             }
             return true;
         });
+        if (VitaBridgeUiMode.isEnabled()) {
+            navigationView.setOnItemReselectedListener(menuItem -> {
+                Fragment current = getSupportFragmentManager().findFragmentByTag("f" + pagerAdapter.getItemId(viewPager.getCurrentItem()));
+                if (current instanceof VitaBridgeScrollableTab) {
+                    ((VitaBridgeScrollableTab) current).onVitaBridgeTabReselected();
+                }
+            });
+        }
         prefs.getPreferences().registerOnSharedPreferenceChangeListener(prefListener);
 
         // Initialize actionbar
@@ -377,7 +445,8 @@ public class ControlCenterv2 extends AppCompatActivity
             // #6894 - when the bottom nav is not visible, the FAB would show up behind the system navbar
             // A bottom bar of the page applies the system navbar inset itself
             final int contentPaddingBottom = navigationView.getVisibility() == View.VISIBLE || pageBottomBarShown ? 0 : insets.bottom;
-            swipeLayout.setPadding(swipeLayout.getPaddingLeft(), swipeLayout.getPaddingTop(), swipeLayout.getPaddingRight(), contentPaddingBottom);
+            final int contentPaddingTop = VitaBridgeUiMode.isEnabled() ? insets.top : swipeLayout.getPaddingTop();
+            swipeLayout.setPadding(swipeLayout.getPaddingLeft(), contentPaddingTop, swipeLayout.getPaddingRight(), contentPaddingBottom);
             navigationHeaderView.setPadding(headerPaddingLeft, insets.top, headerPaddingRight, headerPaddingBottom);
             return windowInsets;
         });
@@ -402,6 +471,12 @@ public class ControlCenterv2 extends AppCompatActivity
         toolbar.setBackgroundColor(MaterialColors.getColor(toolbar, R.attr.toolbar_bg));
         // Same for the bottom bar; main_bar_bg follows toolbar_bg in every theme, so both bars match
         navigationView.setBackgroundColor(MaterialColors.getColor(navigationView, R.attr.main_bar_bg));
+        if (VitaBridgeUiMode.isEnabled()) {
+            findViewById(R.id.appbarlayout).setVisibility(View.GONE);
+            drawer.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED);
+            VitaBridgeUiMode.styleBottomNav(this, navigationView);
+            VitaBridgeUiMode.updateDevicesBadge(this, navigationView);
+        }
         toolbarShade = findViewById(R.id.toolbar_shade);
         barShades = new BarShade.ScrollListener(findViewById(R.id.main_content));
         updateBottomNavigationVisibility();
@@ -503,6 +578,7 @@ public class ControlCenterv2 extends AppCompatActivity
         filterLocal.addAction(DeviceService.ACTION_REALTIME_SAMPLES);
         filterLocal.addAction(GBDevice.ACTION_DEVICE_CHANGED);
         filterLocal.addAction(DeviceManager.ACTION_DEVICES_CHANGED);
+        filterLocal.addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED);
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, filterLocal);
 
         // Open the Welcome flow on first run
@@ -593,6 +669,22 @@ public class ControlCenterv2 extends AppCompatActivity
             isLanguageInvalid = false;
             isLayoutInvalid = false;
             recreate();
+        }
+        refreshVitaBridgeBadge();
+    }
+
+    @Override
+    public void navigateToVitaBridgeTab(int tabIndex) {
+        if (tabIndex >= 0 && tabIndex < visibleTabs.size()) {
+            viewPager.setCurrentItem(tabIndex, AndroidUtils.areAnimationsEnabled(this));
+            navigationView.setSelectedItemId(visibleTabs.get(tabIndex).itemId);
+        }
+    }
+
+    @Override
+    public void refreshVitaBridgeBadge() {
+        if (VitaBridgeUiMode.isEnabled() && navigationView != null) {
+            VitaBridgeUiMode.updateDevicesBadge(this, navigationView);
         }
     }
 
@@ -691,7 +783,16 @@ public class ControlCenterv2 extends AppCompatActivity
         @NonNull
         @Override
         public Fragment createFragment(int position) {
-            return switch (visibleTabs.get(position)) {
+            NavTab tab = visibleTabs.get(position);
+            if (VitaBridgeUiMode.isEnabled()) {
+                return switch (tab) {
+                    case DASHBOARD -> new VitaBridgeTodayFragment();
+                    case WORKOUTS -> new VitaBridgeWorkoutsFragment();
+                    case DEVICES -> new VitaBridgeDevicesFragment();
+                    case SETTINGS -> new VitaBridgeSettingsTabFragment();
+                };
+            }
+            return switch (tab) {
                 case DASHBOARD -> new DashboardFragment();
                 case WORKOUTS -> new WorkoutListFragment();
                 default -> new DevicesFragment();

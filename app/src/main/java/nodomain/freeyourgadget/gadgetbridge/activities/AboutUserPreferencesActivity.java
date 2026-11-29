@@ -87,6 +87,34 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
             setInputTypeFor(PREF_USER_ACTIVETIME_MINUTES, InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor(PREF_USER_STEP_LENGTH_CM, InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor(PREF_USER_DISTANCE_METERS, InputType.TYPE_CLASS_NUMBER);
+
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                syncAndBindVitaBridgeWeight();
+            }
+        }
+
+        @Override
+        public void onResume() {
+            super.onResume();
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                syncAndBindVitaBridgeWeight();
+            }
+        }
+
+        private void syncAndBindVitaBridgeWeight() {
+            if (getContext() == null) return;
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWeightSync.syncLatestScaleWeightToProfile(requireContext());
+            final androidx.preference.EditTextPreference weightPref = findPreference(PREF_USER_WEIGHT_KG);
+            if (weightPref != null) {
+                final String syncedVal = androidx.preference.PreferenceManager.getDefaultSharedPreferences(requireContext())
+                        .getString(PREF_USER_WEIGHT_KG, weightPref.getText());
+                if (syncedVal != null && !syncedVal.equals(weightPref.getText())) {
+                    weightPref.setText(syncedVal);
+                }
+                weightPref.setSummaryProvider((androidx.preference.Preference.SummaryProvider<androidx.preference.EditTextPreference>) pref ->
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWeightSync.formatWeightSummary(requireContext(), pref.getText())
+                );
+            }
         }
 
         /**
@@ -104,6 +132,11 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
             }
 
             pref.setOnPreferenceChangeListener((preference, newVal) -> {
+                if (PREF_USER_WEIGHT_KG.equals(prefKey)
+                        && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
+                        && getContext() != null) {
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWeightSync.markManualWeightEdit(requireContext());
+                }
                 if (sendToDevice) {
                     GBApplication.deviceService().onSendConfiguration(prefKey);
                 }
