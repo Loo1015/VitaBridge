@@ -1,0 +1,312 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import android.content.Context
+import nodomain.freeyourgadget.gadgetbridge.BuildConfig
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import org.slf4j.LoggerFactory
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+
+/**
+ * Coordinates reading Health Connect deltas (per-sink ChangesToken) and delivering
+ * VitaBridge v1 envelopes to enabled sinks (Webhook and/or SAF directory export).
+ */
+class VitaBridgeSyncCoordinator(
+    private val context: Context,
+    private val prefs: VitaBridgePrefs = VitaBridgePrefs(context),
+    private val secretStore: VitaBridgeSecretStore = VitaBridgeSecretStore(context),
+    private val webhookClient: VitaBridgeWebhookClient = VitaBridgeWebhookClient(),
+    private val zoneId: ZoneId = ZoneId.systemDefault(),
+    private val nowProvider: () -> Instant = { Instant.now() }
+) {
+    data class SyncRunSummary(
+        val anyEnabled: Boolean,
+        val shouldRetry: Boolean,
+        val messages: List<String>
+    )
+
+    suspend fun runSync(
+        runWebhook: Boolean = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank(),
+        runSaf: Boolean = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+    ): SyncRunSummary {
+        if (!runWebhook && !runSaf) {
+            return SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = listOf("No active sinks"))
+        }
+
+        val hcClient = HealthConnectClientProvider.healthConnectInit(context)
+        if (hcClient == null) {
+            val msg = "Health Connect unavailable on this device"
+            LOG.warn(msg)
+            return SyncRunSummary(anyEnabled = true, shouldRetry = false, messages = listOf(msg))
+        }
+
+        val reader = VitaBridgeHealthReader(hcClient, zoneId, nowProvider)
+        val devices = collectDeviceSnapshots()
+        val messages = mutableListOf<String>()
+        var shouldRetry = false
+
+        if (runWebhook) {
+            val outcome = syncSingleSink(
+                sinkId = VitaBridgePrefs.SINK_WEBHOOK,
+                reader = reader,
+                devices = devices
+            ) { envelope, rawJson ->
+                webhookClient.send(
+                    url = prefs.webhookUrl,
+                    bearerToken = secretStore.bearerToken,
+                    hmacSecret = secretStore.hmacSecret,
+                    envelope = envelope,
+                    rawJson = rawJson
+                )
+            }
+            if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
+            messages.add("Webhook: ${describeOutcome(outcome)}")
+        }
+
+        if (runSaf) {
+            val exporter = VitaBridgeSafExporter(
+                fileWriter = VitaBridgeSafExporter.AndroidSafFileWriter(context, prefs.safTreeUri),
+                zoneId = zoneId,
+                nowProvider = nowProvider
+            )
+            val outcome = syncSingleSink(
+                sinkId = VitaBridgePrefs.SINK_SAF,
+                reader = reader,
+                devices = devices
+            ) { envelope, rawJson ->
+                exporter.export(envelope, rawJson)
+            }
+            if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
+            messages.add("SAF: ${describeOutcome(outcome)}")
+        }
+
+        return SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
+    }
+
+    fun emitEvent(
+        eventType: String,
+        occurredAt: Instant,
+        device: GBDevice?,
+        payload: Map<String, Any?>,
+        deliverWebhook: Boolean = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank(),
+        deliverSaf: Boolean = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+    ): SyncRunSummary {
+        if (!deliverWebhook && !deliverSaf) {
+            return SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = emptyList())
+        }
+
+        val envelope = buildEventEnvelope(
+            eventType = eventType,
+            occurredAt = occurredAt,
+            device = device,
+            payload = payload,
+            zoneId = zoneId,
+            sentAt = nowProvider()
+        )
+        val rawJson = VitaBridgeJson.toJson(envelope)
+        val messages = mutableListOf<String>()
+        var shouldRetry = false
+
+        if (deliverWebhook) {
+            val outcome = webhookClient.send(
+                url = prefs.webhookUrl,
+                bearerToken = secretStore.bearerToken,
+                hmacSecret = secretStore.hmacSecret,
+                envelope = envelope,
+                rawJson = rawJson
+            )
+            if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
+            messages.add("Webhook($eventType): ${describeOutcome(outcome)}")
+        }
+
+        if (deliverSaf && eventType != "test_ping") {
+            val exporter = VitaBridgeSafExporter(
+                fileWriter = VitaBridgeSafExporter.AndroidSafFileWriter(context, prefs.safTreeUri),
+                zoneId = zoneId,
+                nowProvider = nowProvider
+            )
+            val outcome = exporter.export(envelope, rawJson)
+            if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
+            messages.add("SAF($eventType): ${describeOutcome(outcome)}")
+        }
+
+        return SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
+    }
+
+    private suspend fun syncSingleSink(
+        sinkId: String,
+        reader: VitaBridgeHealthReader,
+        devices: List<DeviceStatusSnapshot>,
+        deliver: (VitaBridgeEnvelope, String) -> DeliveryOutcome
+    ): DeliveryOutcome {
+        val storedToken = prefs.getChangesToken(sinkId)
+        val readResult = try {
+            reader.readDelta(storedToken, prefs.initialLookbackDays)
+        } catch (e: SecurityException) {
+            val reason = "Missing HC read/background permission: ${e.message ?: "SecurityException"}"
+            LOG.warn("Health Connect read denied for sink={}: {}", sinkId, e.message)
+            prefs.recordSyncStatus(sinkId, nowProvider().toEpochMilli(), reason)
+            return DeliveryOutcome.PermanentFailure(reason)
+        } catch (e: Exception) {
+            val reason = "HC read error: ${e.message ?: e.javaClass.simpleName}"
+            LOG.error("Failed reading Health Connect delta for sink={}", sinkId, e)
+            prefs.recordSyncStatus(sinkId, nowProvider().toEpochMilli(), reason)
+            return DeliveryOutcome.RetryableFailure(reason)
+        }
+
+        val syncPayload = readResult.syncPayload
+        if (readResult.missingReadPermissions || syncPayload == null) {
+            val msg = "Missing Health Connect READ_* permissions"
+            prefs.recordSyncStatus(sinkId, nowProvider().toEpochMilli(), msg)
+            return DeliveryOutcome.Skipped(msg)
+        }
+
+        // Skip empty incremental pushes to avoid noise, but persist fresh token if one changed.
+        if (syncPayload.mode == VitaBridgeHealthReader.MODE_INCREMENTAL && syncPayload.totalRecordCount() == 0) {
+            if (!syncPayload.hcTokenAfter.isNullOrBlank()) {
+                prefs.setChangesToken(sinkId, syncPayload.hcTokenAfter)
+            }
+            val msg = "Up to date (0 changes)"
+            prefs.recordSyncStatus(sinkId, nowProvider().toEpochMilli(), msg)
+            return DeliveryOutcome.Skipped(msg)
+        }
+
+        val envelope = buildSyncEnvelope(syncPayload, devices, zoneId, nowProvider())
+        val rawJson = VitaBridgeJson.toJson(envelope)
+        val outcome = deliver(envelope, rawJson)
+
+        val nowMs = nowProvider().toEpochMilli()
+        when (outcome) {
+            is DeliveryOutcome.Success -> {
+                prefs.setChangesToken(sinkId, syncPayload.hcTokenAfter)
+                prefs.recordSyncStatus(
+                    sinkId,
+                    nowMs,
+                    "Synced ${syncPayload.totalRecordCount()} record(s) [${syncPayload.mode}] (${outcome.details})"
+                )
+            }
+            is DeliveryOutcome.RetryableFailure -> {
+                prefs.recordSyncStatus(sinkId, nowMs, "Retry pending: ${outcome.reason}")
+            }
+            is DeliveryOutcome.PermanentFailure -> {
+                prefs.recordSyncStatus(sinkId, nowMs, "Failed: ${outcome.reason}")
+            }
+            is DeliveryOutcome.Skipped -> {
+                prefs.recordSyncStatus(sinkId, nowMs, "Skipped: ${outcome.reason}")
+            }
+        }
+        return outcome
+    }
+
+    private fun collectDeviceSnapshots(): List<DeviceStatusSnapshot> {
+        return try {
+            GBApplication.app().deviceManager.devices.map { dev ->
+                val battery = dev.getBatteryLevel(0).takeIf { it in 0..100 }
+                val kindName = runCatching { dev.deviceCoordinator.getDeviceKind(dev).name.lowercase() }
+                    .getOrDefault("unknown")
+                DeviceStatusSnapshot(
+                    name = dev.aliasOrName,
+                    type = kindName,
+                    addressHash = hashAddress(dev.address),
+                    batteryPercent = battery,
+                    state = dev.state.name.lowercase()
+                )
+            }
+        } catch (e: Exception) {
+            LOG.debug("Unable to collect device snapshots", e)
+            emptyList()
+        }
+    }
+
+    companion object {
+        private val LOG = LoggerFactory.getLogger(VitaBridgeSyncCoordinator::class.java)
+
+        fun buildSyncEnvelope(
+            syncPayload: SyncPayload,
+            devices: List<DeviceStatusSnapshot>,
+            zoneId: ZoneId,
+            sentAt: Instant
+        ): VitaBridgeEnvelope = VitaBridgeEnvelope(
+            schemaVersion = 1,
+            deliveryId = UUID.randomUUID().toString(),
+            sentAt = VitaBridgeJson.formatTimestamp(sentAt, zoneId),
+            timezone = zoneId.id,
+            kind = "sync",
+            app = AppInfo(
+                flavor = BuildConfig.FLAVOR,
+                versionName = BuildConfig.VERSION_NAME,
+                versionCode = BuildConfig.VERSION_CODE
+            ),
+            sync = syncPayload,
+            devices = devices
+        )
+
+        fun buildEventEnvelope(
+            eventType: String,
+            occurredAt: Instant,
+            device: GBDevice?,
+            payload: Map<String, Any?>,
+            zoneId: ZoneId,
+            sentAt: Instant
+        ): VitaBridgeEnvelope {
+            val eventDevice = device?.let {
+                val kind = runCatching { it.deviceCoordinator.getDeviceKind(it).name.lowercase() }
+                    .getOrDefault("unknown")
+                EventDeviceInfo(name = it.aliasOrName, type = kind)
+            }
+            return VitaBridgeEnvelope(
+                schemaVersion = 1,
+                deliveryId = UUID.randomUUID().toString(),
+                sentAt = VitaBridgeJson.formatTimestamp(sentAt, zoneId),
+                timezone = zoneId.id,
+                kind = "event",
+                app = AppInfo(
+                    flavor = BuildConfig.FLAVOR,
+                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE
+                ),
+                event = EventPayload(
+                    type = eventType,
+                    occurredAt = VitaBridgeJson.formatTimestamp(occurredAt, zoneId),
+                    device = eventDevice,
+                    payload = payload
+                )
+            )
+        }
+
+        private fun hashAddress(address: String?): String {
+            if (address.isNullOrBlank()) return ""
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(address.toByteArray(StandardCharsets.UTF_8))
+            return digest.take(6).joinToString("") { "%02x".format(it) }
+        }
+
+        private fun describeOutcome(outcome: DeliveryOutcome): String = when (outcome) {
+            is DeliveryOutcome.Success -> outcome.details
+            is DeliveryOutcome.RetryableFailure -> outcome.reason
+            is DeliveryOutcome.PermanentFailure -> outcome.reason
+            is DeliveryOutcome.Skipped -> outcome.reason
+        }
+    }
+}

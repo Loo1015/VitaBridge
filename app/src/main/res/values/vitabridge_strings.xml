@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vitabridge_hub_title">VitaBridge Cloud &amp; Export Hub</string>
+    <string name="vitabridge_hub_summary">Sync Health Connect data and device events to Webhook and local/cloud folders</string>
+
+    <string name="vitabridge_cat_permissions">Health Connect Read Access</string>
+    <string name="vitabridge_grant_hc_read_title">Health Connect Read Permissions</string>
+    <string name="vitabridge_grant_hc_read_summary_loading">Checking Health Connect permissions…</string>
+    <string name="vitabridge_grant_hc_read_status">Read permissions: %1$d / %2$d types • Background read: %3$s</string>
+    <string name="vitabridge_hc_unavailable">Health Connect is unavailable on this device</string>
+    <string name="vitabridge_bg_supported_yes">Granted</string>
+    <string name="vitabridge_bg_supported_no">Not granted</string>
+    <string name="vitabridge_bg_supported_na">Not required/supported</string>
+    <string name="vitabridge_sync_lookback_title">Initial Backfill Lookback</string>
+    <string name="vitabridge_sync_lookback_summary">Look back %1$s days when no sync cursor exists yet</string>
+
+    <string name="vitabridge_cat_webhook">Sink A: HTTPS Webhook</string>
+    <string name="vitabridge_webhook_enabled_title">Enable Webhook Upload</string>
+    <string name="vitabridge_webhook_enabled_summary">Push Health Connect deltas and instant events to a single Webhook URL</string>
+    <string name="vitabridge_webhook_requires_flavor">Requires the VitaBridge flavor with Internet permission enabled</string>
+    <string name="vitabridge_webhook_url_title">Webhook URL</string>
+    <string name="vitabridge_webhook_url_not_set">Not configured (e.g. https://host/webhook)</string>
+    <string name="vitabridge_webhook_token_title">Bearer Token (Optional)</string>
+    <string name="vitabridge_webhook_hmac_title">HMAC-SHA256 Secret (Optional)</string>
+    <string name="vitabridge_secret_configured">Configured (stored encrypted)</string>
+    <string name="vitabridge_secret_not_set">Not set</string>
+    <string name="vitabridge_webhook_interval_title">Webhook Sync Interval</string>
+    <string name="vitabridge_test_webhook_title">Send Test Ping</string>
+    <string name="vitabridge_test_webhook_summary">Dispatch a test_ping event to verify URL, Bearer token, and HMAC signature</string>
+
+    <string name="vitabridge_cat_saf">Sink B: Local / Cloud Folder (SAF)</string>
+    <string name="vitabridge_saf_enabled_title">Enable Folder Export</string>
+    <string name="vitabridge_saf_enabled_summary">Write unified JSON files to a local, Syncthing, or Google Drive folder</string>
+    <string name="vitabridge_saf_pick_title">Target Folder</string>
+    <string name="vitabridge_saf_pick_not_set">Tap to choose folder via Android file picker</string>
+    <string name="vitabridge_saf_interval_title">Folder Export Interval</string>
+
+    <string name="vitabridge_cat_events">Instant Device Events</string>
+    <string name="vitabridge_event_scale_title">Scale Weighed (scale_weighed)</string>
+    <string name="vitabridge_event_scale_summary">Emit weight and body-composition snapshot immediately after weighing</string>
+    <string name="vitabridge_event_morning_title">Morning Wake-Up (morning_wakeup)</string>
+    <string name="vitabridge_event_morning_summary">Emit once per morning when a sleep session finishes between 05:00 and 12:00</string>
+    <string name="vitabridge_event_device_title">Generic Device Sync (device_synced)</string>
+    <string name="vitabridge_event_device_summary">Emit generic device sync event with battery level on non-morning syncs</string>
+
+    <string name="vitabridge_cat_status">Status &amp; Actions</string>
+    <string name="vitabridge_sync_now_title">Sync Now</string>
+    <string name="vitabridge_sync_now_summary">Read Health Connect changes immediately and deliver to active sinks</string>
+    <string name="vitabridge_status_title">Last Sync Status</string>
+    <string name="vitabridge_status_idle">No sync executed yet</string>
+    <string name="vitabridge_reset_cursors_title">Reset Sync Cursors</string>
+    <string name="vitabridge_reset_cursors_summary">Clear saved Health Connect ChangesTokens so the next sync backfills lookback days</string>
+    <string name="vitabridge_cursors_reset_done">Health Connect sync cursors cleared</string>
+
+    <string-array name="vitabridge_interval_entries">
+        <item>Every 15 minutes</item>
+        <item>Every 30 minutes</item>
+        <item>Every 1 hour</item>
+        <item>Every 3 hours</item>
+        <item>Every 6 hours</item>
+        <item>Every 12 hours</item>
+        <item>Every 24 hours</item>
+    </string-array>
+    <string-array name="vitabridge_interval_values" translatable="false">
+        <item>15</item>
+        <item>30</item>
+        <item>60</item>
+        <item>180</item>
+        <item>360</item>
+        <item>720</item>
+        <item>1440</item>
+    </string-array>
+</resources>

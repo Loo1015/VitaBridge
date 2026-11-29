@@ -2,6 +2,17 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <PreferenceCategory android:title="@string/vitabridge_hub_title">
+        <Preference
+            android:icon="@drawable/ic_refresh"
+            android:summary="@string/vitabridge_hub_summary"
+            android:title="@string/vitabridge_hub_title">
+            <intent
+                android:targetClass="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity"
+                android:targetPackage="@string/applicationId" />
+        </Preference>
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/pref_header_auto_export">
 
         <Preference

@@ -73,7 +73,7 @@ Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** seri
       "weight": [
         {
           "hc_id": "hc-uuid-1",
-          "client_record_id": "gb_weight_1764374645000",
+          "client_record_id": "gb-weight-Xiaomi-MIBCS-1764374645000",
           "data_origin": "nodomain.freeyourgadget.vitabridge",
           "time": "2026-11-29T07:54:05+08:00",
           "weight_kg": 70.45
@@ -82,7 +82,7 @@ Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** seri
       "body_fat": [
         {
           "hc_id": "hc-uuid-2",
-          "client_record_id": "body_fat:1764374645000",
+          "client_record_id": "gb-body_fat-Xiaomi-MIBCS-1764374645000",
           "data_origin": "nodomain.freeyourgadget.vitabridge",
           "time": "2026-11-29T07:54:05+08:00",
           "percentage": 18.6
@@ -91,7 +91,7 @@ Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** seri
       "body_water_mass": [
         {
           "hc_id": "hc-uuid-3",
-          "client_record_id": "body_water_mass:1764374645000",
+          "client_record_id": "gb-body_water_mass-Xiaomi-MIBCS-1764374645000",
           "data_origin": "nodomain.freeyourgadget.vitabridge",
           "time": "2026-11-29T07:54:05+08:00",
           "mass_kg": 41.2
@@ -100,7 +100,7 @@ Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** seri
       "lean_body_mass": [
         {
           "hc_id": "hc-uuid-4",
-          "client_record_id": "lean_body_mass:1764374645000",
+          "client_record_id": "gb-lean_body_mass-Xiaomi-MIBCS-1764374645000",
           "data_origin": "nodomain.freeyourgadget.vitabridge",
           "time": "2026-11-29T07:54:05+08:00",
           "mass_kg": 57.35
@@ -109,7 +109,7 @@ Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** seri
       "bone_mass": [
         {
           "hc_id": "hc-uuid-5",
-          "client_record_id": "bone_mass:1764374645000",
+          "client_record_id": "gb-bone_mass-Xiaomi-MIBCS-1764374645000",
           "data_origin": "nodomain.freeyourgadget.vitabridge",
           "time": "2026-11-29T07:54:05+08:00",
           "mass_kg": 3.27
@@ -118,19 +118,114 @@ Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** seri
       "basal_metabolic_rate": [
         {
           "hc_id": "hc-uuid-6",
-          "client_record_id": "bmr:1764374645000",
+          "client_record_id": "gb-scale_bmr-Xiaomi-MIBCS-1764374645000",
           "data_origin": "nodomain.freeyourgadget.vitabridge",
           "time": "2026-11-29T07:54:05+08:00",
           "kcal_per_day": 1609
         }
       ],
-      "sleep_sessions": [],
-      "heart_rate": [],
-      "resting_heart_rate": [],
-      "hrv_rmssd": [],
-      "spo2": [],
-      "steps": [],
-      "exercise_sessions": []
+      "sleep_sessions": [
+        {
+          "hc_id": "hc-uuid-7",
+          "client_record_id": "gb-sleep-Honor-Band10-1764345600",
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "start_time": "2026-11-28T23:40:00+08:00",
+          "end_time": "2026-11-29T07:20:00+08:00",
+          "title": null,
+          "notes": null,
+          "stages": [
+            {
+              "start_time": "2026-11-28T23:40:00+08:00",
+              "end_time": "2026-11-29T00:25:00+08:00",
+              "stage": 4
+            }
+          ]
+        }
+      ],
+      "heart_rate": [
+        {
+          "hc_id": "hc-uuid-8",
+          "client_record_id": null,
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "start_time": "2026-11-29T07:00:00+08:00",
+          "end_time": "2026-11-29T07:05:00+08:00",
+          "samples": [
+            {
+              "time": "2026-11-29T07:00:00+08:00",
+              "bpm": 62
+            }
+          ]
+        }
+      ],
+      "resting_heart_rate": [
+        {
+          "hc_id": "hc-uuid-9",
+          "client_record_id": null,
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T07:20:00+08:00",
+          "bpm": 56
+        }
+      ],
+      "hrv_rmssd": [
+        {
+          "hc_id": "hc-uuid-10",
+          "client_record_id": null,
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T06:30:00+08:00",
+          "rmssd_ms": 48.2
+        }
+      ],
+      "spo2": [
+        {
+          "hc_id": "hc-uuid-11",
+          "client_record_id": null,
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T06:30:00+08:00",
+          "percentage": 98.0
+        }
+      ],
+      "steps": [
+        {
+          "hc_id": "hc-uuid-12",
+          "client_record_id": null,
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "start_time": "2026-11-29T07:00:00+08:00",
+          "end_time": "2026-11-29T08:00:00+08:00",
+          "count": 1240
+        }
+      ],
+      "exercise_sessions": [
+        {
+          "hc_id": "hc-uuid-13",
+          "client_record_id": null,
+          "data_origin": "com.opengym.app",
+          "start_time": "2026-11-29T18:00:00+08:00",
+          "end_time": "2026-11-29T19:05:00+08:00",
+          "exercise_type": 70,
+          "title": "Push Day",
+          "notes": null,
+          "segments": [
+            {
+              "start_time": "2026-11-29T18:05:00+08:00",
+              "end_time": "2026-11-29T18:06:00+08:00",
+              "segment_type": 4,
+              "repetitions": 10
+            }
+          ]
+        }
+      ],
+      "active_calories_burned": [
+        {
+          "hc_id": "hc-uuid-14",
+          "client_record_id": null,
+          "data_origin": "com.opengym.app",
+          "start_time": "2026-11-29T18:00:00+08:00",
+          "end_time": "2026-11-29T19:05:00+08:00",
+          "kcal": 310.5
+        }
+      ],
+      "total_calories_burned": [],
+      "distance": []
     },
     "deletions": [
       {
@@ -188,7 +283,8 @@ Supported `event.type` values:
 ### 3.4 Idempotency & SAF File Naming (Sink B)
 
 - **Webhook idempotency**: receivers should deduplicate deliveries by `delivery_id` and upsert health records by `(record_type, hc_id)` (falling back to `(data_origin, client_record_id)` or `time` if `hc_id` is absent in instant snapshots).
-- **Cursor safety**: VitaBridge only advances its persisted Health Connect `ChangesToken` after **at least every enabled active sink succeeds** (or tracks independent cursors per sink so Webhook downtime never stalls SAF export and vice versa).
+- **Cursor safety**: VitaBridge tracks an independent Health Connect `ChangesToken` per egress sink (`webhook` vs `saf`), advancing each cursor only after its own sink succeeds so temporary Webhook downtime never stalls SAF export.
+- **Complementary Dual-Webhook Pattern (OpenGym + VitaBridge)**: Jetpack `connect-client:1.1.0` exposes session timing, type, `title`, `notes`, calories, and `ExerciseSegment` (`segment_type`, `repetitions`), but not per-set lifted load (`kg`). Backends desiring per-set load analytics should receive both OpenGym's native Webhook (for fine-grained set/weight progression) and VitaBridge's Webhook (for unified Health Connect attendance, vitals, sleep, and body composition).
 - **SAF output layout**: inside the user-picked tree URI:
   - `sync/<yyyy-MM-dd>/<timestamp>_<delivery_id_short>.json`
   - `events/<yyyy-MM-dd>/<timestamp>_<event_type>_<delivery_id_short>.json`

@@ -1,0 +1,194 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import androidx.preference.PreferenceManager
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import org.slf4j.LoggerFactory
+
+/**
+ * Encrypted storage for user-configured Webhook bearer token and HMAC signing secret.
+ */
+@Suppress("DEPRECATION")
+class VitaBridgeSecretStore(
+    context: Context,
+    preferencesOverride: SharedPreferences? = null
+) {
+    private val preferences: SharedPreferences = preferencesOverride ?: createEncryptedPreferences(context)
+
+    var bearerToken: String
+        get() = preferences.getString(KEY_BEARER_TOKEN, "").orEmpty()
+        set(value) {
+            preferences.edit { putString(KEY_BEARER_TOKEN, value.trim()) }
+        }
+
+    var hmacSecret: String
+        get() = preferences.getString(KEY_HMAC_SECRET, "").orEmpty()
+        set(value) {
+            preferences.edit { putString(KEY_HMAC_SECRET, value.trim()) }
+        }
+
+    private fun createEncryptedPreferences(context: Context): SharedPreferences {
+        return try {
+            val masterKey = MasterKey.Builder(context)
+                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                .build()
+            EncryptedSharedPreferences.create(
+                context,
+                FILE_NAME,
+                masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+            )
+        } catch (e: Exception) {
+            LOG.warn("EncryptedSharedPreferences unavailable, falling back to private prefs", e)
+            context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+        }
+    }
+
+    companion object {
+        private val LOG = LoggerFactory.getLogger(VitaBridgeSecretStore::class.java)
+        private const val FILE_NAME = "vitabridge_hub_secrets"
+        private const val KEY_BEARER_TOKEN = "webhook_bearer_token"
+        private const val KEY_HMAC_SECRET = "webhook_hmac_secret"
+    }
+}
+
+/**
+ * SharedPreferences wrapper for VitaBridge Webhook + SAF sync settings and per-sink cursors.
+ */
+class VitaBridgePrefs(
+    private val prefs: SharedPreferences
+) {
+    constructor(context: Context) : this(PreferenceManager.getDefaultSharedPreferences(context))
+
+    var webhookEnabled: Boolean
+        get() = prefs.getBoolean(PREF_WEBHOOK_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(PREF_WEBHOOK_ENABLED, value) }
+
+    var webhookUrl: String
+        get() = prefs.getString(PREF_WEBHOOK_URL, "").orEmpty().trim()
+        set(value) = prefs.edit { putString(PREF_WEBHOOK_URL, value.trim()) }
+
+    var webhookIntervalMinutes: Int
+        get() = prefs.getString(PREF_WEBHOOK_INTERVAL_MINUTES, "60")?.toIntOrNull()?.coerceAtLeast(15) ?: 60
+        set(value) = prefs.edit { putString(PREF_WEBHOOK_INTERVAL_MINUTES, value.coerceAtLeast(15).toString()) }
+
+    var safEnabled: Boolean
+        get() = prefs.getBoolean(PREF_SAF_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(PREF_SAF_ENABLED, value) }
+
+    var safTreeUri: String
+        get() = prefs.getString(PREF_SAF_TREE_URI, "").orEmpty().trim()
+        set(value) = prefs.edit { putString(PREF_SAF_TREE_URI, value.trim()) }
+
+    var safIntervalMinutes: Int
+        get() = prefs.getString(PREF_SAF_INTERVAL_MINUTES, "180")?.toIntOrNull()?.coerceAtLeast(15) ?: 180
+        set(value) = prefs.edit { putString(PREF_SAF_INTERVAL_MINUTES, value.coerceAtLeast(15).toString()) }
+
+    var eventScaleWeighedEnabled: Boolean
+        get() = prefs.getBoolean(PREF_EVENT_SCALE_WEIGHED, true)
+        set(value) = prefs.edit { putBoolean(PREF_EVENT_SCALE_WEIGHED, value) }
+
+    var eventMorningWakeupEnabled: Boolean
+        get() = prefs.getBoolean(PREF_EVENT_MORNING_WAKEUP, true)
+        set(value) = prefs.edit { putBoolean(PREF_EVENT_MORNING_WAKEUP, value) }
+
+    var eventDeviceSyncedEnabled: Boolean
+        get() = prefs.getBoolean(PREF_EVENT_DEVICE_SYNCED, false)
+        set(value) = prefs.edit { putBoolean(PREF_EVENT_DEVICE_SYNCED, value) }
+
+    var initialLookbackDays: Int
+        get() = prefs.getString(PREF_INITIAL_LOOKBACK_DAYS, "7")?.toIntOrNull()?.coerceIn(1, 30) ?: 7
+        set(value) = prefs.edit { putString(PREF_INITIAL_LOOKBACK_DAYS, value.coerceIn(1, 30).toString()) }
+
+    var lastMorningWakeupDate: String
+        get() = prefs.getString(KEY_LAST_MORNING_WAKEUP_DATE, "").orEmpty()
+        set(value) = prefs.edit { putString(KEY_LAST_MORNING_WAKEUP_DATE, value) }
+
+    fun getChangesToken(sinkId: String): String? =
+        prefs.getString("$KEY_CHANGES_TOKEN_PREFIX$sinkId", null)?.takeIf { it.isNotBlank() }
+
+    fun setChangesToken(sinkId: String, token: String?) {
+        prefs.edit {
+            if (token.isNullOrBlank()) {
+                remove("$KEY_CHANGES_TOKEN_PREFIX$sinkId")
+            } else {
+                putString("$KEY_CHANGES_TOKEN_PREFIX$sinkId", token)
+            }
+        }
+    }
+
+    fun getLastSyncTimeMillis(sinkId: String): Long =
+        prefs.getLong("$KEY_LAST_SYNC_MS_PREFIX$sinkId", 0L)
+
+    fun getLastSyncStatus(sinkId: String): String =
+        prefs.getString("$KEY_LAST_SYNC_STATUS_PREFIX$sinkId", "").orEmpty()
+
+    fun recordSyncStatus(sinkId: String, timestampMillis: Long, status: String) {
+        prefs.edit {
+            putLong("$KEY_LAST_SYNC_MS_PREFIX$sinkId", timestampMillis)
+            putString("$KEY_LAST_SYNC_STATUS_PREFIX$sinkId", status)
+        }
+    }
+
+    fun hasAnyActiveSink(): Boolean =
+        (webhookEnabled && webhookUrl.isNotBlank()) || (safEnabled && safTreeUri.isNotBlank())
+
+    fun effectivePeriodicIntervalMinutes(): Int {
+        val intervals = buildList {
+            if (webhookEnabled && webhookUrl.isNotBlank()) add(webhookIntervalMinutes)
+            if (safEnabled && safTreeUri.isNotBlank()) add(safIntervalMinutes)
+        }
+        return (intervals.minOrNull() ?: 60).coerceAtLeast(15)
+    }
+
+    companion object {
+        const val SINK_WEBHOOK = "webhook"
+        const val SINK_SAF = "saf"
+
+        const val PREF_WEBHOOK_ENABLED = "vitabridge_webhook_enabled"
+        const val PREF_WEBHOOK_URL = "vitabridge_webhook_url"
+        const val PREF_WEBHOOK_INTERVAL_MINUTES = "vitabridge_webhook_interval_minutes"
+        const val PREF_WEBHOOK_BEARER_TOKEN = "vitabridge_webhook_bearer_token_ui"
+        const val PREF_WEBHOOK_HMAC_SECRET = "vitabridge_webhook_hmac_secret_ui"
+
+        const val PREF_SAF_ENABLED = "vitabridge_saf_enabled"
+        const val PREF_SAF_TREE_URI = "vitabridge_saf_tree_uri"
+        const val PREF_SAF_INTERVAL_MINUTES = "vitabridge_saf_interval_minutes"
+
+        const val PREF_EVENT_SCALE_WEIGHED = "vitabridge_event_scale_weighed"
+        const val PREF_EVENT_MORNING_WAKEUP = "vitabridge_event_morning_wakeup"
+        const val PREF_EVENT_DEVICE_SYNCED = "vitabridge_event_device_synced"
+        const val PREF_INITIAL_LOOKBACK_DAYS = "vitabridge_initial_lookback_days"
+
+        const val PREF_STATUS_SUMMARY = "vitabridge_status_summary"
+        const val PREF_GRANT_HC_READ = "vitabridge_grant_hc_read"
+        const val PREF_TEST_WEBHOOK = "vitabridge_test_webhook"
+        const val PREF_SYNC_NOW = "vitabridge_sync_now"
+        const val PREF_PICK_SAF_DIR = "vitabridge_saf_pick_dir"
+
+        private const val KEY_LAST_MORNING_WAKEUP_DATE = "vitabridge_last_morning_wakeup_date"
+        private const val KEY_CHANGES_TOKEN_PREFIX = "vitabridge_hc_token_"
+        private const val KEY_LAST_SYNC_MS_PREFIX = "vitabridge_last_sync_ms_"
+        private const val KEY_LAST_SYNC_STATUS_PREFIX = "vitabridge_last_sync_status_"
+    }
+}

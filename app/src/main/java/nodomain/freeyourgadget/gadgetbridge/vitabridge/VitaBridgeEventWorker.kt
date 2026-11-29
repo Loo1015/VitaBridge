@@ -1,0 +1,249 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.SleepSession
+import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
+import org.slf4j.LoggerFactory
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.concurrent.TimeUnit
+
+class VitaBridgeEventWorker(
+    context: Context,
+    workerParams: WorkerParameters
+) : CoroutineWorker(context, workerParams) {
+
+    override suspend fun doWork(): Result {
+        val prefs = VitaBridgePrefs(applicationContext)
+        if (!prefs.hasAnyActiveSink()) {
+            return Result.success()
+        }
+
+        val deviceAddress = inputData.getString(INPUT_DEVICE_ADDRESS)?.takeIf { it.isNotBlank() }
+            ?: return Result.success()
+
+        val device = GBApplication.app().deviceManager.getDeviceByAddress(deviceAddress)
+            ?: return Result.success()
+
+        val now = Instant.now()
+        val zoneId = ZoneId.systemDefault()
+        val coordinator = device.deviceCoordinator
+        val deviceKind = runCatching { coordinator.getDeviceKind(device) }
+            .getOrDefault(DeviceCoordinator.DeviceKind.UNKNOWN)
+
+        val syncCoordinator = VitaBridgeSyncCoordinator(applicationContext, prefs = prefs, zoneId = zoneId)
+
+        if (deviceKind == DeviceCoordinator.DeviceKind.SCALE) {
+            return handleScaleEvent(prefs, syncCoordinator, device, now)
+        }
+
+        var emittedSpecific = false
+        if (prefs.eventMorningWakeupEnabled) {
+            emittedSpecific = maybeHandleMorningWakeup(prefs, syncCoordinator, device, now, zoneId)
+        }
+
+        if (!emittedSpecific && prefs.eventDeviceSyncedEnabled) {
+            val summary = syncCoordinator.emitEvent(
+                eventType = EVENT_DEVICE_SYNCED,
+                occurredAt = now,
+                device = device,
+                payload = mapOf(
+                    "battery_percent" to device.getBatteryLevel(0).takeIf { it in 0..100 },
+                    "state" to device.state.name.lowercase()
+                )
+            )
+            LOG.info("Emitted device_synced for {}: {}", device.aliasOrName, summary.messages.joinToString("; "))
+            if (summary.shouldRetry) return Result.retry()
+        }
+
+        return Result.success()
+    }
+
+    private fun handleScaleEvent(
+        prefs: VitaBridgePrefs,
+        syncCoordinator: VitaBridgeSyncCoordinator,
+        device: GBDevice,
+        now: Instant
+    ): Result {
+        if (!prefs.eventScaleWeighedEnabled) {
+            return Result.success()
+        }
+
+        var occurredAt = now
+        var snapshot: Map<String, Any?>? = null
+
+        try {
+            GBApplication.acquireDbReadOnly().use { db ->
+                val provider = device.deviceCoordinator.getWeightSampleProvider(device, db.daoSession)
+                val latest = provider?.latestSample
+                if (latest != null && now.toEpochMilli() - latest.timestamp <= SCALE_FRESH_WINDOW_MILLIS) {
+                    occurredAt = Instant.ofEpochMilli(latest.timestamp)
+                    val composition = BodyCompositionEstimates.composition(db.daoSession, latest)
+                    snapshot = buildMap {
+                        put("weight_kg", latest.weightKg)
+                        latest.impedanceOhm?.let { put("impedance_ohm", it) }
+                        if (composition != null) {
+                            put("body_fat_percent", composition.bodyFatPercent)
+                            put("body_water_percent", composition.bodyWaterPercent)
+                            put("muscle_mass_kg", composition.muscleMassKg)
+                            put("bone_mass_kg", composition.boneMassKg)
+                            put("bmr_kcal", composition.basalMetabolicRate)
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            LOG.warn("Failed reading latest weight sample for scale_weighed event", e)
+        }
+
+        val payload = snapshot ?: return Result.success()
+        val summary = syncCoordinator.emitEvent(
+            eventType = EVENT_SCALE_WEIGHED,
+            occurredAt = occurredAt,
+            device = device,
+            payload = payload
+        )
+        LOG.info("Emitted scale_weighed for {}: {}", device.aliasOrName, summary.messages.joinToString("; "))
+        // Follow up with Health Connect delta sync once HC worker finishes writing full records.
+        VitaBridgeScheduler.triggerOneTimeSync(applicationContext, delaySeconds = 25)
+        return if (summary.shouldRetry) Result.retry() else Result.success()
+    }
+
+    private fun maybeHandleMorningWakeup(
+        prefs: VitaBridgePrefs,
+        syncCoordinator: VitaBridgeSyncCoordinator,
+        device: GBDevice,
+        now: Instant,
+        zoneId: ZoneId
+    ): Boolean {
+        val localNow = now.atZone(zoneId)
+        val todayStr = localNow.toLocalDate().toString()
+        if (prefs.lastMorningWakeupDate == todayStr) {
+            return false
+        }
+        if (localNow.hour !in MORNING_START_HOUR until MORNING_END_HOUR) {
+            return false
+        }
+
+        val morningSleep = findMorningSleepSession(device, localNow.toLocalDate(), now, zoneId)
+            ?: return false
+
+        val payload = buildSleepSnapshot(morningSleep, zoneId)
+        val occurredAt = Instant.ofEpochMilli(morningSleep.endTime)
+        val summary = syncCoordinator.emitEvent(
+            eventType = EVENT_MORNING_WAKEUP,
+            occurredAt = occurredAt,
+            device = device,
+            payload = payload
+        )
+        LOG.info("Emitted morning_wakeup for {}: {}", device.aliasOrName, summary.messages.joinToString("; "))
+
+        prefs.lastMorningWakeupDate = todayStr
+        // Trigger Health Connect sync shortly after so HC sleep/HR/HRV deltas follow immediately.
+        VitaBridgeScheduler.triggerOneTimeSync(applicationContext, delaySeconds = 25)
+        return true
+    }
+
+    private fun findMorningSleepSession(
+        device: GBDevice,
+        today: LocalDate,
+        now: Instant,
+        zoneId: ZoneId
+    ): SleepSession? {
+        return try {
+            GBApplication.acquireDbReadOnly().use { db ->
+                val provider = device.deviceCoordinator.getSleepSessionProvider(device, db.daoSession)
+                val earliestWakeSec = today.atTime(LocalTime.of(3, 0)).atZone(zoneId).toEpochSecond().toInt()
+                val nowSec = now.epochSecond.toInt()
+                provider.getSleepSessionsEndingIn(earliestWakeSec, nowSec)
+                    .filter { (it.endTime - it.startTime) >= MIN_SLEEP_DURATION_MILLIS }
+                    .maxByOrNull { it.endTime }
+            }
+        } catch (e: Exception) {
+            LOG.debug("Unable to query sleep sessions for morning_wakeup", e)
+            null
+        }
+    }
+
+    companion object {
+        private val LOG = LoggerFactory.getLogger(VitaBridgeEventWorker::class.java)
+        private const val WORK_TAG = "VitaBridgeEventWorker"
+        private const val DEBOUNCE_SECONDS = 5L
+        private const val SCALE_FRESH_WINDOW_MILLIS = 15 * 60 * 1000L
+        private const val MIN_SLEEP_DURATION_MILLIS = 90 * 60 * 1000L
+        private const val MORNING_START_HOUR = 5
+        private const val MORNING_END_HOUR = 12
+
+        const val INPUT_DEVICE_ADDRESS = "device_address"
+        const val EVENT_SCALE_WEIGHED = "scale_weighed"
+        const val EVENT_MORNING_WAKEUP = "morning_wakeup"
+        const val EVENT_DEVICE_SYNCED = "device_synced"
+
+        @JvmStatic
+        fun buildSleepSnapshot(session: SleepSession, zoneId: ZoneId): Map<String, Any?> {
+            val totalMinutes = ((session.endTime - session.startTime) / 60_000L).coerceAtLeast(0L)
+            return mapOf(
+                "sleep_start" to VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(session.startTime), zoneId),
+                "sleep_end" to VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(session.endTime), zoneId),
+                "duration_minutes" to totalMinutes,
+                "light_sleep_minutes" to session.lightSleepDuration / 60L,
+                "deep_sleep_minutes" to session.deepSleepDuration / 60L,
+                "rem_sleep_minutes" to session.remSleepDuration / 60L
+            )
+        }
+
+        @JvmStatic
+        fun enqueue(context: Context, deviceAddress: String?) {
+            if (deviceAddress.isNullOrBlank()) return
+            val prefs = VitaBridgePrefs(context)
+            if (!prefs.hasAnyActiveSink()) return
+            if (!prefs.eventScaleWeighedEnabled && !prefs.eventMorningWakeupEnabled && !prefs.eventDeviceSyncedEnabled) {
+                return
+            }
+
+            val workName = "${WORK_TAG}_$deviceAddress"
+            val request = OneTimeWorkRequest.Builder(VitaBridgeEventWorker::class.java)
+                .addTag(WORK_TAG)
+                .setInitialDelay(DEBOUNCE_SECONDS, TimeUnit.SECONDS)
+                .setInputData(
+                    Data.Builder()
+                        .putString(INPUT_DEVICE_ADDRESS, deviceAddress)
+                        .build()
+                )
+                .build()
+
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                workName,
+                ExistingWorkPolicy.REPLACE,
+                request
+            )
+        }
+    }
+}

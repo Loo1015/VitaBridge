@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vitabridge_hub_title">VitaBridge 同步与导出中枢</string>
+    <string name="vitabridge_hub_summary">将 Health Connect 数据与设备即时事件推送至 Webhook 或本地/云盘目录</string>
+
+    <string name="vitabridge_cat_permissions">Health Connect 读取权限</string>
+    <string name="vitabridge_grant_hc_read_title">授权 Health Connect 读取权限</string>
+    <string name="vitabridge_grant_hc_read_summary_loading">正在检查 Health Connect 权限…</string>
+    <string name="vitabridge_grant_hc_read_status">已授权读取：%1$d / %2$d 类 • 后台读取：%3$s</string>
+    <string name="vitabridge_hc_unavailable">当前设备 Health Connect 不可用</string>
+    <string name="vitabridge_bg_supported_yes">已授权</string>
+    <string name="vitabridge_bg_supported_no">未授权</string>
+    <string name="vitabridge_bg_supported_na">系统无需或不支持</string>
+    <string name="vitabridge_sync_lookback_title">首次/重置回溯天数</string>
+    <string name="vitabridge_sync_lookback_summary">无同步游标时回溯读取最近 %1$s 天数据</string>
+
+    <string name="vitabridge_cat_webhook">出口 A：HTTPS Webhook</string>
+    <string name="vitabridge_webhook_enabled_title">启用 Webhook 上传</string>
+    <string name="vitabridge_webhook_enabled_summary">通过单个 Webhook URL 推送 Health Connect 增量数据与即时事件</string>
+    <string name="vitabridge_webhook_requires_flavor">需使用带网络权限的 vitabridge 构建变体</string>
+    <string name="vitabridge_webhook_url_title">Webhook 地址</string>
+    <string name="vitabridge_webhook_url_not_set">未设置（例如 https://你的域名/webhook）</string>
+    <string name="vitabridge_webhook_token_title">Bearer Token（可选）</string>
+    <string name="vitabridge_webhook_hmac_title">HMAC-SHA256 密钥（可选）</string>
+    <string name="vitabridge_secret_configured">已配置（加密保存）</string>
+    <string name="vitabridge_secret_not_set">未设置</string>
+    <string name="vitabridge_webhook_interval_title">Webhook 同步间隔</string>
+    <string name="vitabridge_test_webhook_title">发送测试 Ping</string>
+    <string name="vitabridge_test_webhook_summary">发送一条 test_ping 事件，验证地址、Token 与 HMAC 签名</string>
+
+    <string name="vitabridge_cat_saf">出口 B：本地 / 云盘文件夹（SAF）</string>
+    <string name="vitabridge_saf_enabled_title">启用文件夹自动导出</string>
+    <string name="vitabridge_saf_enabled_summary">将同一份 JSON 数据写入本地目录、Syncthing 或 Google Drive 文件夹</string>
+    <string name="vitabridge_saf_pick_title">导出目标文件夹</string>
+    <string name="vitabridge_saf_pick_not_set">点击通过系统文件选择器挑选目录</string>
+    <string name="vitabridge_saf_interval_title">文件夹导出间隔</string>
+
+    <string name="vitabridge_cat_events">硬件即时事件</string>
+    <string name="vitabridge_event_scale_title">上秤称重（scale_weighed）</string>
+    <string name="vitabridge_event_scale_summary">称重完成后立刻附带体重与体成分快照发送通知</string>
+    <string name="vitabridge_event_morning_title">早起醒来（morning_wakeup）</string>
+    <string name="vitabridge_event_morning_summary">每日 05:00–12:00 首次同步到睡眠结束记录时触发一次</string>
+    <string name="vitabridge_event_device_title">通用设备同步（device_synced）</string>
+    <string name="vitabridge_event_device_summary">非晨间醒来同步时附带设备电量发送通用事件</string>
+
+    <string name="vitabridge_cat_status">状态与操作</string>
+    <string name="vitabridge_sync_now_title">立即同步</string>
+    <string name="vitabridge_sync_now_summary">立刻读取 Health Connect 增量数据并推送到已启用的出口</string>
+    <string name="vitabridge_status_title">最近同步状态</string>
+    <string name="vitabridge_status_idle">尚未执行同步</string>
+    <string name="vitabridge_reset_cursors_title">重置同步游标</string>
+    <string name="vitabridge_reset_cursors_summary">清空保存的 ChangesToken，使下次同步按回溯天数全量拉取一次</string>
+    <string name="vitabridge_cursors_reset_done">已清空 Health Connect 同步游标</string>
+
+    <string-array name="vitabridge_interval_entries">
+        <item>每 15 分钟</item>
+        <item>每 30 分钟</item>
+        <item>每 1 小时</item>
+        <item>每 3 小时</item>
+        <item>每 6 小时</item>
+        <item>每 12 小时</item>
+        <item>每 24 小时</item>
+    </string-array>
+</resources>

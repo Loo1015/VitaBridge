@@ -42,6 +42,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.workouts.WorkoutUploadWor
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeEventWorker;
 
 public class NewDataReceiver extends BroadcastReceiver {
     private static final String HEALTH_CONNECT_SYNC_WORKER_TAG = "HealthConnectSyncWorker";
@@ -81,6 +82,12 @@ public class NewDataReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         GBPrefs prefs = GBApplication.getPrefs();
         maybeScheduleAutoUpload(context, intent, prefs);
+        if (ACTION_NEW_DATA.equals(intent.getAction())) {
+            final GBDevice vitabridgeDevice = intent.getParcelableExtra(GBDevice.EXTRA_DEVICE);
+            if (vitabridgeDevice != null) {
+                VitaBridgeEventWorker.enqueue(context, vitabridgeDevice.getAddress());
+            }
+        }
         if (ACTION_NEW_DATA.equals(intent.getAction()) &&
                 prefs.getBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false) &&
                 prefs.getBoolean(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT, false)) {

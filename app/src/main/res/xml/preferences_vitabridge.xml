@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory android:title="@string/vitabridge_cat_permissions">
+        <Preference
+            android:icon="@drawable/ic_refresh"
+            android:key="vitabridge_grant_hc_read"
+            android:summary="@string/vitabridge_grant_hc_read_summary_loading"
+            android:title="@string/vitabridge_grant_hc_read_title"
+            app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+            android:defaultValue="7"
+            android:icon="@drawable/ic_access_time"
+            android:inputType="number"
+            android:key="vitabridge_initial_lookback_days"
+            android:maxLength="2"
+            android:title="@string/vitabridge_sync_lookback_title"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/vitabridge_cat_webhook">
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:icon="@drawable/ic_toggle_on"
+            android:key="vitabridge_webhook_enabled"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/vitabridge_webhook_enabled_summary"
+            android:title="@string/vitabridge_webhook_enabled_title"
+            app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+            android:dependency="vitabridge_webhook_enabled"
+            android:key="vitabridge_webhook_url"
+            android:summary="@string/vitabridge_webhook_url_not_set"
+            android:title="@string/vitabridge_webhook_url_title"
+            app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+            android:dependency="vitabridge_webhook_enabled"
+            android:key="vitabridge_webhook_bearer_token_ui"
+            android:persistent="false"
+            android:summary="@string/vitabridge_secret_not_set"
+            android:title="@string/vitabridge_webhook_token_title"
+            app:iconSpaceReserved="false" />
+
+        <EditTextPreference
+            android:dependency="vitabridge_webhook_enabled"
+            android:key="vitabridge_webhook_hmac_secret_ui"
+            android:persistent="false"
+            android:summary="@string/vitabridge_secret_not_set"
+            android:title="@string/vitabridge_webhook_hmac_title"
+            app:iconSpaceReserved="false" />
+
+        <ListPreference
+            android:defaultValue="60"
+            android:dependency="vitabridge_webhook_enabled"
+            android:entries="@array/vitabridge_interval_entries"
+            android:entryValues="@array/vitabridge_interval_values"
+            android:icon="@drawable/ic_timer"
+            android:key="vitabridge_webhook_interval_minutes"
+            android:title="@string/vitabridge_webhook_interval_title"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+
+        <Preference
+            android:dependency="vitabridge_webhook_enabled"
+            android:icon="@drawable/ic_play"
+            android:key="vitabridge_test_webhook"
+            android:summary="@string/vitabridge_test_webhook_summary"
+            android:title="@string/vitabridge_test_webhook_title"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/vitabridge_cat_saf">
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:icon="@drawable/ic_toggle_on"
+            android:key="vitabridge_saf_enabled"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/vitabridge_saf_enabled_summary"
+            android:title="@string/vitabridge_saf_enabled_title"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:dependency="vitabridge_saf_enabled"
+            android:icon="@drawable/ic_file_export"
+            android:key="vitabridge_saf_pick_dir"
+            android:summary="@string/vitabridge_saf_pick_not_set"
+            android:title="@string/vitabridge_saf_pick_title"
+            app:iconSpaceReserved="false" />
+
+        <ListPreference
+            android:defaultValue="180"
+            android:dependency="vitabridge_saf_enabled"
+            android:entries="@array/vitabridge_interval_entries"
+            android:entryValues="@array/vitabridge_interval_values"
+            android:icon="@drawable/ic_timer"
+            android:key="vitabridge_saf_interval_minutes"
+            android:title="@string/vitabridge_saf_interval_title"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/vitabridge_cat_events">
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="vitabridge_event_scale_weighed"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/vitabridge_event_scale_summary"
+            android:title="@string/vitabridge_event_scale_title"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="vitabridge_event_morning_wakeup"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/vitabridge_event_morning_summary"
+            android:title="@string/vitabridge_event_morning_title"
+            app:iconSpaceReserved="false" />
+
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="vitabridge_event_device_synced"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/vitabridge_event_device_summary"
+            android:title="@string/vitabridge_event_device_title"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/vitabridge_cat_status">
+        <Preference
+            android:icon="@drawable/ic_play"
+            android:key="vitabridge_sync_now"
+            android:summary="@string/vitabridge_sync_now_summary"
+            android:title="@string/vitabridge_sync_now_title"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:icon="@drawable/ic_info"
+            android:key="vitabridge_status_summary"
+            android:summary="@string/vitabridge_status_idle"
+            android:title="@string/vitabridge_status_title"
+            app:iconSpaceReserved="false" />
+
+        <Preference
+            android:key="vitabridge_reset_cursors"
+            android:summary="@string/vitabridge_reset_cursors_summary"
+            android:title="@string/vitabridge_reset_cursors_title"
+            app:iconSpaceReserved="false" />
+    </PreferenceCategory>
+
+</PreferenceScreen>

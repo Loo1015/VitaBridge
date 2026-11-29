@@ -232,6 +232,10 @@
             android:label="@string/pref_header_automations"
             android:parentActivityName=".activities.SettingsActivity" />
         <activity
+            android:name=".vitabridge.VitaBridgeSettingsActivity"
+            android:label="@string/vitabridge_hub_title"
+            android:parentActivityName=".activities.automations.AutomationsSettingsActivity" />
+        <activity
             android:name=".activities.automations.AutoExportDbSettingsActivity"
             android:label="@string/pref_header_auto_export_db"
             android:parentActivityName=".activities.SettingsActivity" />
