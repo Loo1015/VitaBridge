@@ -56,4 +56,9 @@ public class HonorBand10Coordinator extends HuaweiLECoordinator {
     public boolean isNewHonorProtocol() {
         return true;
     }
+
+    @Override
+    public int getBondingStyle() {
+        return BONDING_STYLE_BOND;
+    }
 }
