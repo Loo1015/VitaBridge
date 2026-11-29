@@ -76,4 +76,112 @@
         <item>每 12 小时</item>
         <item>每 24 小时</item>
     </string-array>
+    <string name="vitabridge_saf_pick_dir_title">导出到本机文件夹（推荐 · 更新不失效）</string>
+    <string name="vitabridge_saf_pick_dir_summary">更新/重启永不掉授权，按日期分文件永不覆盖历史；如需同步 Google 云盘可配合 DriveSync / FolderSync / Syncthing</string>
+    <string name="vitabridge_saf_max_lines_title">单文件 JSONL 保留上限</string>
+    <string-array name="vitabridge_saf_max_lines_entries">
+        <item>保留最近 500 条（超出覆盖最早）</item>
+        <item>保留最近 2,000 条（默认）</item>
+        <item>保留最近 10,000 条</item>
+        <item>不限（永久追加不覆盖）</item>
+    </string-array>
+
+    <!-- Phase 3 · 4-Tab UI 文案 -->
+    <string name="vb_tab_today">今日</string>
+    <string name="vb_tab_workouts">运动</string>
+    <string name="vb_tab_devices">设备</string>
+    <string name="vb_tab_settings">设置</string>
+    <string name="vb_cd_add_device">添加设备</string>
+    <string name="vb_cd_show_calendar">选择日期</string>
+
+    <string name="vb_greeting_morning">今天 · 早上好</string>
+    <string name="vb_greeting_afternoon">今天 · 下午好</string>
+    <string name="vb_greeting_evening">今天 · 晚上好</string>
+    <string name="vb_return_today">%1$s · 返回今天 ›</string>
+    <string name="vb_add_widget_title">添加小组件</string>
+    <string name="vb_add_widget_subtitle">HRV · 血氧 · 压力 · 电量</string>
+
+    <string name="vb_bridge_ok_title">数据已过桥</string>
+    <string name="vb_bridge_ok_detail">%1$s 送达 %2$d 条 · 3 段正常</string>
+    <string name="vb_bridge_idle_detail">已就绪 · 3 段待命</string>
+    <string name="vb_bridge_warn_title">链路需处理</string>
+    <string name="vb_bridge_setup_title">开始使用</string>
+    <string name="vb_bridge_setup_detail">%1$d / 4 已完成 ›</string>
+
+    <string name="vb_workouts_week_range">本周 · %1$s</string>
+    <string name="vb_workouts_count">次数</string>
+    <string name="vb_workouts_duration">时长</string>
+    <string name="vb_workouts_calories">活动消耗</string>
+    <string name="vb_workouts_distance">距离</string>
+    <string name="vb_workouts_empty">暂无运动记录。同步手环或开启 Health Connect 读取权限后将自动汇总。</string>
+    <string name="vb_workouts_hr_curve">心率曲线</string>
+    <string name="vb_workouts_hr_linked">心率已按时间窗关联</string>
+    <string name="vb_workouts_merged">已合并 %1$d 来源</string>
+    <string name="vb_workouts_from_source">来自 %1$s</string>
+    <string name="vb_workouts_hr_source">心率 · %1$s</string>
+    <string name="vb_workouts_filter_title">筛选运动类型</string>
+    <string name="vb_workouts_filter_all">全部类型</string>
+    <string name="vb_workouts_filter_strength">力量训练</string>
+    <string name="vb_workouts_filter_run">跑步</string>
+    <string name="vb_workouts_filter_cycle">骑行</string>
+    <string name="vb_workouts_filter_other">其他运动</string>
+
+    <string name="vb_devices_subtitle">%1$d 台设备 · %2$d 个数据出口</string>
+    <string name="vb_devices_stage_source">来源</string>
+    <string name="vb_devices_stage_hc">Health Connect</string>
+    <string name="vb_devices_stage_outlet">出口</string>
+    <string name="vb_devices_online_count">%1$d 台已配对</string>
+    <string name="vb_devices_hc_granted">%1$d 类已授权</string>
+    <string name="vb_devices_hc_ungranted">点击授权</string>
+    <string name="vb_devices_outlet_ok">全部正常</string>
+    <string name="vb_devices_outlet_warn">%1$d 个待处理</string>
+    <string name="vb_devices_outlet_none">尚未配置</string>
+    <string name="vb_devices_section_mine">我的设备</string>
+    <string name="vb_devices_section_summary">%1$d 台常连 · %2$d 台休眠</string>
+    <string name="vb_devices_section_outlets">数据出口</string>
+    <string name="vb_devices_configure_in_settings">在设置中配置 ›</string>
+    <string name="vb_devices_action_sync">同步</string>
+    <string name="vb_devices_action_wake">临时唤醒</string>
+    <string name="vb_devices_connected">已连接</string>
+    <string name="vb_devices_connecting">连接中…</string>
+    <string name="vb_devices_disconnected">未连接</string>
+    <string name="vb_devices_dormant">休眠中</string>
+    <string name="vb_devices_dormant_hint">上秤自动唤醒</string>
+    <string name="vb_devices_empty">尚未配对设备，点击右上角 ＋ 添加手环或体脂秤</string>
+
+    <string name="vb_outlet_webhook_title">HTTPS Webhook</string>
+    <string name="vb_outlet_jsonl_title">JSONL 自动导出</string>
+    <string name="vb_outlet_needs_action">需处理</string>
+    <string name="vb_outlet_update_token">更新令牌</string>
+    <string name="vb_outlet_reauth_hc">重新授权</string>
+    <string name="vb_outlet_pick_file">重选文件</string>
+    <string name="vb_outlet_retry_now">立即重试</string>
+    <string name="vb_outlet_view_log">查看记录</string>
+    <string name="vb_outlet_log_title">最近投递记录</string>
+    <string name="vb_outlet_log_empty">暂无投递记录。</string>
+    <string name="vb_outlet_not_enabled">未启用 · 在设置中配置</string>
+    <string name="vb_outlet_next_run">下次 %1$s</string>
+
+    <string name="vb_settings_subtitle">VitaBridge · 基于 Gadgetbridge</string>
+    <string name="vb_settings_search_hint">搜索全部设置，如“勿扰”“心率间隔”</string>
+    <string name="vb_settings_profile">个人资料</string>
+    <string name="vb_settings_profile_sub">%1$s · 目标 %2$s 步/天 · 用于体成分计算</string>
+    <string name="vb_settings_section_frequent">常用</string>
+    <string name="vb_settings_section_all">全部设置</string>
+    <string name="vb_settings_all_hint">原版选项均可搜索</string>
+    <string name="vb_settings_notifications">通知转发与过滤</string>
+    <string name="vb_settings_hc">Health Connect</string>
+    <string name="vb_settings_webhook">Webhook 推送</string>
+    <string name="vb_settings_jsonl">JSONL 自动导出</string>
+    <string name="vb_settings_appearance">外观</string>
+    <string name="vb_settings_grid_devices">设备与连接</string>
+    <string name="vb_settings_grid_charts">图表与单位</string>
+    <string name="vb_settings_grid_auto">自动化</string>
+    <string name="vb_settings_grid_data">数据与备份</string>
+    <string name="vb_settings_grid_dev">开发者</string>
+    <string name="vb_settings_grid_about">关于</string>
+    <string name="vb_widget_daily_energy">综合热量消耗（VitaBridge）</string>
+    <string name="vb_energy_resting">静息</string>
+    <string name="vb_energy_neat">日常</string>
+    <string name="vb_energy_workout">运动</string>
 </resources>

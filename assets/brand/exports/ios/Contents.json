@@ -1,0 +1,85 @@
+{
+  "images": [
+    {
+      "size": "1024x1024",
+      "idiom": "universal",
+      "scale": "1x",
+      "filename": "AppIcon1024.png",
+      "platform": "ios"
+    },
+    {
+      "size": "20x20",
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "icon-40x40.png",
+      "platform": "ios"
+    },
+    {
+      "size": "20x20",
+      "idiom": "universal",
+      "scale": "3x",
+      "filename": "icon-60x60.png",
+      "platform": "ios"
+    },
+    {
+      "size": "29x29",
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "icon-58x58.png",
+      "platform": "ios"
+    },
+    {
+      "size": "29x29",
+      "idiom": "universal",
+      "scale": "3x",
+      "filename": "icon-87x87.png",
+      "platform": "ios"
+    },
+    {
+      "size": "40x40",
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "icon-80x80.png",
+      "platform": "ios"
+    },
+    {
+      "size": "40x40",
+      "idiom": "universal",
+      "scale": "3x",
+      "filename": "icon-120x120.png",
+      "platform": "ios"
+    },
+    {
+      "size": "60x60",
+      "idiom": "universal",
+      "scale": "2x",
+      "filename": "icon-120x120.png",
+      "platform": "ios"
+    },
+    {
+      "size": "60x60",
+      "idiom": "universal",
+      "scale": "3x",
+      "filename": "icon-180x180.png",
+      "platform": "ios"
+    },
+    {
+      "size": "76x76",
+      "idiom": "ipad",
+      "scale": "2x",
+      "filename": "icon-152x152.png",
+      "platform": "ios"
+    },
+    {
+      "size": "83.5x83.5",
+      "idiom": "ipad",
+      "scale": "2x",
+      "filename": "icon-167x167.png",
+      "platform": "ios"
+    }
+  ],
+  "info": {
+    "version": 1,
+    "author": "Hermes"
+  }
+}

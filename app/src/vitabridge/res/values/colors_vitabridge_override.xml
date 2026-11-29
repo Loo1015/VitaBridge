@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- VitaBridge unified secondary-page color overrides (zero upstream code intrusion) -->
+
+    <!-- Brand Medical Teal accent (automatically tints buttons, switches, chips, tabs & default accent overlay) -->
+    <color name="accent" type="color">#0FB5A6</color>
+    <color name="apple_blue_light" type="color">#0FB5A6</color>
+    <color name="apple_blue_dark" type="color">#22CCBC</color>
+
+    <color name="subtab_pill_light" type="color">#DDF5F1</color>
+    <color name="subtab_pill_on_light" type="color">#0A857A</color>
+    <color name="subtab_pill_dark" type="color">#17393E</color>
+    <color name="subtab_pill_on_dark" type="color">#3FE0C8</color>
+
+    <!-- Light mode: calm cool paper #F2F5F7 + crisp white #FFFFFF cards + slate ink #0F2230 -->
+    <color name="window_background_light" type="color">#F2F5F7</color>
+    <color name="surface_container_lowest_light" type="color">#FFFFFF</color>
+    <color name="surface_container_low_light" type="color">#F7FAFB</color>
+    <color name="surface_container_light" type="color">#EBF0F3</color>
+    <color name="surface_container_high_light" type="color">#E2E9EE</color>
+    <color name="surface_container_highest_light" type="color">#D8E2E8</color>
+    <color name="primarytext_light" type="color">#0F2230</color>
+    <color name="on_surface_variant_light" type="color">#4B5C68</color>
+    <color name="outline_light" type="color">#7A8A96</color>
+    <color name="outline_variant_light" type="color">#DDE4E9</color>
+    <color name="row_separator_light" type="color">#DDE4E9</color>
+    <color name="table_header_rule_light" type="color">#DDE4E9</color>
+    <color name="surface_contrasting_light" type="color">#FFFFFF</color>
+    <color name="toolbar_divider_contrasting_light" type="color">#DDE4E9</color>
+
+    <!-- Dark mode: deep slate #0C1820 + elevated card #14232D -->
+    <color name="window_background_dark" type="color">#0C1820</color>
+    <color name="surface_container_lowest_dark" type="color">#14232D</color>
+    <color name="surface_container_low_dark" type="color">#14232D</color>
+    <color name="surface_container_dark" type="color">#1D2E3A</color>
+    <color name="surface_container_high_dark" type="color">#243642</color>
+    <color name="surface_container_highest_dark" type="color">#2D4150</color>
+    <color name="primarytext_dark" type="color">#E8EEF2</color>
+    <color name="on_surface_variant_dark" type="color">#A9B8C2</color>
+    <color name="outline_dark" type="color">#7A8D9A</color>
+    <color name="outline_variant_dark" type="color">#243642</color>
+    <color name="row_separator_dark" type="color">#243642</color>
+    <color name="table_header_rule_dark" type="color">#243642</color>
+    <color name="toolbar_bg_contrasting_dark" type="color">#101E27</color>
+    <color name="stat_tile_bg_contrasting_dark" type="color">#14232D</color>
+    <color name="stat_tile_border_contrasting_dark" type="color">#243642</color>
+</resources>

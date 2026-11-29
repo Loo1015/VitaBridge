@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- VitaBridge Design System Tokens (Dark) -->
+    <color name="vb_paper">#0C1820</color>
+    <color name="vb_sheet">#14232D</color>
+    <color name="vb_sunk">#1D2E3A</color>
+    <color name="vb_hair">#243642</color>
+
+    <color name="vb_ink">#E8EEF2</color>
+    <color name="vb_ink2">#A9B8C2</color>
+    <color name="vb_ink3">#7F919E</color>
+    <color name="vb_ink4">#4E6270</color>
+
+    <color name="vb_teal">#22CCBC</color>
+    <color name="vb_teal_ink">#3FE0C8</color>
+    <color name="vb_teal_tint">#2E1FC8C0</color>
+    <color name="vb_teal_glow">#1A1FC8C0</color>
+    <color name="vb_amber_glow">#12F6B91C</color>
+
+    <color name="vb_sky">#4DAEF5</color>
+    <color name="vb_sky_tint">#2E2E9BF0</color>
+    <color name="vb_deep">#4D7FF0</color>
+
+    <color name="vb_cloud">#55BDF0</color>
+    <color name="vb_cloud_tint">#2E3AADE9</color>
+
+    <color name="vb_leaf">#4FD172</color>
+    <color name="vb_leaf_ink">#5FD68A</color>
+    <color name="vb_leaf_tint">#2E38B95B</color>
+
+    <color name="vb_amber">#F6B91C</color>
+    <color name="vb_amber_ink">#F8C94D</color>
+    <color name="vb_amber_tint">#2EF2A516</color>
+    <color name="vb_amber_wash">#1FF2A516</color>
+    <color name="vb_amber_border">#77F6B91C</color>
+    <color name="vb_amber_hair">#3D3624</color>
+
+    <color name="vb_orange">#FF8E42</color>
+    <color name="vb_orange_tint">#2EFF7A1F</color>
+    <color name="vb_coral">#F26457</color>
+    <color name="vb_dormant_moon">#8CA3C9</color>
+
+    <color name="vb_today_pill_bg">#E8EEF2</color>
+    <color name="vb_today_pill_weekday">#4B5C68</color>
+    <color name="vb_today_pill_day">#0F2230</color>
+    <color name="vb_today_pill_dot">#0A857A</color>
+    <color name="vb_nav_divider">#1F313D</color>
+</resources>
