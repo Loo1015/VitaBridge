@@ -18,20 +18,30 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
+import androidx.health.connect.client.records.BloodGlucoseRecord
+import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
 import androidx.health.connect.client.records.BodyWaterMassRecord
 import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
+import androidx.health.connect.client.records.HydrationRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
+import androidx.health.connect.client.records.RespiratoryRateRecord
 import androidx.health.connect.client.records.RestingHeartRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.SpeedRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
 import java.time.ZoneId
 
@@ -57,6 +67,15 @@ object VitaBridgeRecordMapper {
         private val activeCaloriesBurned = mutableListOf<CaloriesEntry>()
         private val totalCaloriesBurned = mutableListOf<CaloriesEntry>()
         private val distance = mutableListOf<DistanceEntry>()
+        private val bloodPressure = mutableListOf<BloodPressureEntry>()
+        private val bloodGlucose = mutableListOf<BloodGlucoseEntry>()
+        private val bodyTemperature = mutableListOf<TemperatureEntry>()
+        private val skinTemperature = mutableListOf<SkinTemperatureEntry>()
+        private val respiratoryRate = mutableListOf<RespiratoryRateEntry>()
+        private val vo2Max = mutableListOf<Vo2MaxEntry>()
+        private val hydration = mutableListOf<HydrationEntry>()
+        private val elevationGained = mutableListOf<ElevationGainedEntry>()
+        private val speed = mutableListOf<SpeedSeriesEntry>()
 
         fun add(record: Record) {
             val meta = record.metadata
@@ -189,26 +208,31 @@ object VitaBridgeRecordMapper {
                         count = record.count
                     )
                 )
-                is ExerciseSessionRecord -> exerciseSessions.add(
-                    ExerciseSessionEntry(
-                        hcId = hcId,
-                        clientRecordId = clientRecordId,
-                        dataOrigin = origin,
-                        startTime = VitaBridgeJson.formatTimestamp(record.startTime, zoneId, record.startZoneOffset),
-                        endTime = VitaBridgeJson.formatTimestamp(record.endTime, zoneId, record.endZoneOffset),
-                        exerciseType = record.exerciseType,
-                        title = record.title,
-                        notes = record.notes,
-                        segments = record.segments.map { segment ->
-                            ExerciseSegmentEntry(
-                                startTime = VitaBridgeJson.formatTimestamp(segment.startTime, zoneId, record.startZoneOffset),
-                                endTime = VitaBridgeJson.formatTimestamp(segment.endTime, zoneId, record.endZoneOffset),
-                                segmentType = segment.segmentType,
-                                repetitions = segment.repetitions
-                            )
-                        }
+                is ExerciseSessionRecord -> {
+                    val (routeStatus, routePoints) = mapExerciseRoute(record)
+                    exerciseSessions.add(
+                        ExerciseSessionEntry(
+                            hcId = hcId,
+                            clientRecordId = clientRecordId,
+                            dataOrigin = origin,
+                            startTime = VitaBridgeJson.formatTimestamp(record.startTime, zoneId, record.startZoneOffset),
+                            endTime = VitaBridgeJson.formatTimestamp(record.endTime, zoneId, record.endZoneOffset),
+                            exerciseType = record.exerciseType,
+                            title = record.title,
+                            notes = record.notes,
+                            segments = record.segments.map { segment ->
+                                ExerciseSegmentEntry(
+                                    startTime = VitaBridgeJson.formatTimestamp(segment.startTime, zoneId, record.startZoneOffset),
+                                    endTime = VitaBridgeJson.formatTimestamp(segment.endTime, zoneId, record.endZoneOffset),
+                                    segmentType = segment.segmentType,
+                                    repetitions = segment.repetitions
+                                )
+                            },
+                            routeStatus = routeStatus,
+                            route = routePoints
+                        )
                     )
-                )
+                }
                 is ActiveCaloriesBurnedRecord -> activeCaloriesBurned.add(
                     CaloriesEntry(
                         hcId = hcId,
@@ -239,7 +263,135 @@ object VitaBridgeRecordMapper {
                         meters = record.distance.inMeters
                     )
                 )
+                is BloodPressureRecord -> bloodPressure.add(
+                    BloodPressureEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        time = VitaBridgeJson.formatTimestamp(record.time, zoneId, record.zoneOffset),
+                        systolicMmHg = record.systolic.inMillimetersOfMercury,
+                        diastolicMmHg = record.diastolic.inMillimetersOfMercury,
+                        bodyPosition = record.bodyPosition,
+                        measurementLocation = record.measurementLocation
+                    )
+                )
+                is BloodGlucoseRecord -> bloodGlucose.add(
+                    BloodGlucoseEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        time = VitaBridgeJson.formatTimestamp(record.time, zoneId, record.zoneOffset),
+                        levelMmolL = record.level.inMillimolesPerLiter,
+                        levelMgDl = record.level.inMilligramsPerDeciliter,
+                        specimenSource = record.specimenSource,
+                        mealType = record.mealType,
+                        relationToMeal = record.relationToMeal
+                    )
+                )
+                is BodyTemperatureRecord -> bodyTemperature.add(
+                    TemperatureEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        time = VitaBridgeJson.formatTimestamp(record.time, zoneId, record.zoneOffset),
+                        temperatureCelsius = record.temperature.inCelsius,
+                        measurementLocation = record.measurementLocation
+                    )
+                )
+                is SkinTemperatureRecord -> skinTemperature.add(
+                    SkinTemperatureEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        startTime = VitaBridgeJson.formatTimestamp(record.startTime, zoneId, record.startZoneOffset),
+                        endTime = VitaBridgeJson.formatTimestamp(record.endTime, zoneId, record.endZoneOffset),
+                        baselineCelsius = record.baseline?.inCelsius,
+                        measurementLocation = record.measurementLocation,
+                        deltas = record.deltas.map { delta ->
+                            SkinTemperatureDeltaEntry(
+                                time = VitaBridgeJson.formatTimestamp(delta.time, zoneId, record.startZoneOffset),
+                                deltaCelsius = delta.delta.inCelsius
+                            )
+                        }
+                    )
+                )
+                is RespiratoryRateRecord -> respiratoryRate.add(
+                    RespiratoryRateEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        time = VitaBridgeJson.formatTimestamp(record.time, zoneId, record.zoneOffset),
+                        breathsPerMinute = record.rate
+                    )
+                )
+                is Vo2MaxRecord -> vo2Max.add(
+                    Vo2MaxEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        time = VitaBridgeJson.formatTimestamp(record.time, zoneId, record.zoneOffset),
+                        vo2MlPerMinKg = record.vo2MillilitersPerMinuteKilogram,
+                        measurementMethod = record.measurementMethod
+                    )
+                )
+                is HydrationRecord -> hydration.add(
+                    HydrationEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        startTime = VitaBridgeJson.formatTimestamp(record.startTime, zoneId, record.startZoneOffset),
+                        endTime = VitaBridgeJson.formatTimestamp(record.endTime, zoneId, record.endZoneOffset),
+                        volumeLiters = record.volume.inLiters
+                    )
+                )
+                is ElevationGainedRecord -> elevationGained.add(
+                    ElevationGainedEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        startTime = VitaBridgeJson.formatTimestamp(record.startTime, zoneId, record.startZoneOffset),
+                        endTime = VitaBridgeJson.formatTimestamp(record.endTime, zoneId, record.endZoneOffset),
+                        elevationMeters = record.elevation.inMeters
+                    )
+                )
+                is SpeedRecord -> speed.add(
+                    SpeedSeriesEntry(
+                        hcId = hcId,
+                        clientRecordId = clientRecordId,
+                        dataOrigin = origin,
+                        startTime = VitaBridgeJson.formatTimestamp(record.startTime, zoneId, record.startZoneOffset),
+                        endTime = VitaBridgeJson.formatTimestamp(record.endTime, zoneId, record.endZoneOffset),
+                        samples = record.samples.map { sample ->
+                            SpeedSampleEntry(
+                                time = VitaBridgeJson.formatTimestamp(sample.time, zoneId, record.startZoneOffset),
+                                metersPerSecond = sample.speed.inMetersPerSecond,
+                                kmPerH = sample.speed.inKilometersPerHour
+                            )
+                        }
+                    )
+                )
             }
+        }
+
+        private fun mapExerciseRoute(
+            record: ExerciseSessionRecord
+        ): Pair<String?, List<ExerciseRoutePointEntry>> = when (val result = record.exerciseRouteResult) {
+            is ExerciseRouteResult.Data -> {
+                val points = result.exerciseRoute.route.map { loc ->
+                    ExerciseRoutePointEntry(
+                        time = VitaBridgeJson.formatTimestamp(loc.time, zoneId, record.startZoneOffset),
+                        latitude = loc.latitude,
+                        longitude = loc.longitude,
+                        altitudeM = loc.altitude?.inMeters,
+                        horizontalAccuracyM = loc.horizontalAccuracy?.inMeters,
+                        verticalAccuracyM = loc.verticalAccuracy?.inMeters
+                    )
+                }
+                val status = if (points.isEmpty()) "empty" else "available"
+                status to points
+            }
+            is ExerciseRouteResult.ConsentRequired -> "consent_required" to emptyList()
+            else -> null to emptyList()
         }
 
         fun build(): SyncRecords = SyncRecords(
@@ -258,7 +410,16 @@ object VitaBridgeRecordMapper {
             exerciseSessions = exerciseSessions.toList(),
             activeCaloriesBurned = activeCaloriesBurned.toList(),
             totalCaloriesBurned = totalCaloriesBurned.toList(),
-            distance = distance.toList()
+            distance = distance.toList(),
+            bloodPressure = bloodPressure.toList(),
+            bloodGlucose = bloodGlucose.toList(),
+            bodyTemperature = bodyTemperature.toList(),
+            skinTemperature = skinTemperature.toList(),
+            respiratoryRate = respiratoryRate.toList(),
+            vo2Max = vo2Max.toList(),
+            hydration = hydration.toList(),
+            elevationGained = elevationGained.toList(),
+            speed = speed.toList()
         )
     }
 }

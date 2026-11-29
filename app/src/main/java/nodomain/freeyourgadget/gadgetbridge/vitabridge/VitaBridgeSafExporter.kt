@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -27,8 +28,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * SAF directory exporter (Sink B) writing the unified VitaBridge JSON envelope under
- * `sync/<yyyy-MM-dd>/...json` or `events/<yyyy-MM-dd>/...json`.
+ * SAF exporter (Sink B) supporting both:
+ * - Directory tree URIs (`ACTION_OPEN_DOCUMENT_TREE`): writes per-delivery JSON files under
+ *   `sync/<yyyy-MM-dd>/...json` or `events/<yyyy-MM-dd>/...json`.
+ * - Single document URIs (`ACTION_CREATE_DOCUMENT`, compatible with Google Drive & local files):
+ *   maintains rolling newline-delimited JSON (`JSONL`) records in one persistent file.
  */
 class VitaBridgeSafExporter(
     private val fileWriter: SafFileWriter,
@@ -36,19 +40,24 @@ class VitaBridgeSafExporter(
     private val nowProvider: () -> Instant = { Instant.now() }
 ) {
     interface SafFileWriter {
-        fun writeJsonFile(relativeSegments: List<String>, fileName: String, jsonContent: String)
+        fun isTreeTarget(): Boolean
+        fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String)
+        fun appendSingleDocumentLine(jsonLine: String)
     }
 
     class AndroidSafFileWriter(
         private val context: Context,
-        private val treeUriString: String
+        private val targetUriString: String
     ) : SafFileWriter {
-        override fun writeJsonFile(relativeSegments: List<String>, fileName: String, jsonContent: String) {
-            val rootUri = Uri.parse(treeUriString)
-            var currentDir = DocumentFile.fromTreeUri(context, rootUri)
-                ?: throw IOException("Unable to open SAF tree URI: $treeUriString")
+        private val targetUri: Uri = Uri.parse(targetUriString)
+
+        override fun isTreeTarget(): Boolean = DocumentsContract.isTreeUri(targetUri)
+
+        override fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String) {
+            var currentDir = DocumentFile.fromTreeUri(context, targetUri)
+                ?: throw IOException("Unable to open SAF tree URI: $targetUriString")
             if (!currentDir.canWrite()) {
-                throw IOException("No write permission for SAF directory: $treeUriString")
+                throw IOException("No write permission for SAF directory: $targetUriString")
             }
 
             for (segment in relativeSegments) {
@@ -66,6 +75,28 @@ class VitaBridgeSafExporter(
                 out.flush()
             } ?: throw IOException("Unable to open output stream for SAF file: $fileName")
         }
+
+        override fun appendSingleDocumentLine(jsonLine: String) {
+            val existingLines = runCatching {
+                context.contentResolver.openInputStream(targetUri)?.use { input ->
+                    input.bufferedReader(StandardCharsets.UTF_8).readLines()
+                        .filter { it.isNotBlank() }
+                } ?: emptyList()
+            }.getOrDefault(emptyList())
+
+            val merged = mergeJsonlLines(existingLines, jsonLine, MAX_SINGLE_FILE_LINES)
+            val content = merged.joinToString(separator = "\n", postfix = "\n")
+
+            val outStream = runCatching {
+                context.contentResolver.openOutputStream(targetUri, "wt")
+            }.getOrNull() ?: context.contentResolver.openOutputStream(targetUri)
+                ?: throw IOException("Unable to open output stream for SAF document: $targetUriString")
+
+            outStream.use { out ->
+                out.write(content.toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+            }
+        }
     }
 
     fun export(
@@ -73,10 +104,16 @@ class VitaBridgeSafExporter(
         rawJson: String = VitaBridgeJson.toJson(envelope)
     ): DeliveryOutcome {
         val now = nowProvider()
-        val (segments, fileName) = buildPath(envelope, now, zoneId)
         return try {
-            fileWriter.writeJsonFile(segments, fileName, rawJson)
-            DeliveryOutcome.Success("${segments.joinToString("/")}/$fileName")
+            if (fileWriter.isTreeTarget()) {
+                val (segments, fileName) = buildPath(envelope, now, zoneId)
+                fileWriter.writeTreeFile(segments, fileName, rawJson)
+                DeliveryOutcome.Success("${segments.joinToString("/")}/$fileName")
+            } else {
+                val compactLine = rawJson.replace("\r", "").replace("\n", "")
+                fileWriter.appendSingleDocumentLine(compactLine)
+                DeliveryOutcome.Success("Appended ${envelope.kind} (${envelope.deliveryId.take(8)})")
+            }
         } catch (e: SecurityException) {
             LOG.error("SAF permission revoked during export", e)
             DeliveryOutcome.PermanentFailure("SAF permission error: ${e.message ?: "Permission revoked"}")
@@ -93,6 +130,20 @@ class VitaBridgeSafExporter(
         private val LOG = LoggerFactory.getLogger(VitaBridgeSafExporter::class.java)
         private val DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         private val TIME_FMT = DateTimeFormatter.ofPattern("HHmmss")
+        const val MAX_SINGLE_FILE_LINES = 500
+
+        fun mergeJsonlLines(
+            existingLines: List<String>,
+            newLine: String,
+            maxLines: Int = MAX_SINGLE_FILE_LINES
+        ): List<String> {
+            val combined = existingLines + newLine
+            return if (combined.size > maxLines) {
+                combined.takeLast(maxLines)
+            } else {
+                combined
+            }
+        }
 
         fun buildPath(
             envelope: VitaBridgeEnvelope,

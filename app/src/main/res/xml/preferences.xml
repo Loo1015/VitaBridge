@@ -437,6 +437,12 @@
             android:key="pref_category_healthconnect"
             android:title="@string/healthconnect_settings" />
 
+        <Preference
+            android:icon="@drawable/ic_refresh"
+            android:key="pref_category_vitabridge_webhook"
+            android:summary="@string/vitabridge_webhook_nav_summary"
+            android:title="@string/vitabridge_webhook_nav_title" />
+
         <PreferenceScreen
             android:icon="@drawable/ic_partly_cloudy_day"
             android:key="pref_screen_weather"

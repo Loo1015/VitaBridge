@@ -233,7 +233,11 @@
             android:parentActivityName=".activities.SettingsActivity" />
         <activity
             android:name=".vitabridge.VitaBridgeSettingsActivity"
-            android:label="@string/vitabridge_hub_title"
+            android:label="@string/vitabridge_webhook_nav_title"
+            android:parentActivityName=".activities.SettingsActivity" />
+        <activity
+            android:name=".vitabridge.VitaBridgeSafExportSettingsActivity"
+            android:label="@string/vitabridge_saf_nav_title"
             android:parentActivityName=".activities.automations.AutomationsSettingsActivity" />
         <activity
             android:name=".activities.automations.AutoExportDbSettingsActivity"

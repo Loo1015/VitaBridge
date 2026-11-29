@@ -123,6 +123,10 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             open(ElevationSettingsActivity.class, result);
         } else if (result.getResourceFile() == R.xml.automations_settings) {
             open(AutomationsSettingsActivity.class, result);
+        } else if (result.getResourceFile() == R.xml.preferences_vitabridge) {
+            open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class, result);
+        } else if (result.getResourceFile() == R.xml.preferences_vitabridge_saf) {
+            open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity.class, result);
         } else if (result.getResourceFile() == R.xml.internethelper_preferences) {
             open(InternetHelperPreferencesActivity.class, result);
         } else {
@@ -171,6 +175,9 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             index(R.xml.map_settings, R.string.maps_settings);
             index(R.xml.elevation_settings, R.string.elevation_correction);
             index(R.xml.automations_settings, R.string.pref_header_automations);
+            index(R.xml.preferences_vitabridge_saf, R.string.vitabridge_saf_nav_title);
+            if (GBApplication.hasDirectInternetAccess())
+                index(R.xml.preferences_vitabridge, R.string.vitabridge_webhook_nav_title);
             if (!GBApplication.hasDirectInternetAccess())
                 index(R.xml.internethelper_preferences, R.string.prefs_internet_helper_title);
 
@@ -482,6 +489,18 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
                     startActivity(enableIntent);
                     return true;
                 });
+            }
+
+            pref = findPreference("pref_category_vitabridge_webhook");
+            if (pref != null) {
+                if (!GBApplication.hasDirectInternetAccess()) {
+                    pref.setVisible(false);
+                } else {
+                    pref.setOnPreferenceClickListener(preference -> {
+                        startActivity(new Intent(requireContext(), nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class));
+                        return true;
+                    });
+                }
             }
 
             pref = findPreference("pref_category_online_fitness_trackers");

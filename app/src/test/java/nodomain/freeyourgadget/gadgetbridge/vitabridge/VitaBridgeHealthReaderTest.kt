@@ -21,17 +21,35 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.changes.DeletionChange
 import androidx.health.connect.client.changes.UpsertionChange
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.health.connect.client.records.BloodGlucoseRecord
+import androidx.health.connect.client.records.BloodPressureRecord
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyTemperatureRecord
+import androidx.health.connect.client.records.ElevationGainedRecord
+import androidx.health.connect.client.records.ExerciseRoute
+import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSegment
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HydrationRecord
+import androidx.health.connect.client.records.RespiratoryRateRecord
+import androidx.health.connect.client.records.SkinTemperatureRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.SpeedRecord
+import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.metadata.Metadata
 import androidx.health.connect.client.response.ChangesResponse
 import androidx.health.connect.client.response.ReadRecordsResponse
+import androidx.health.connect.client.units.BloodGlucose
+import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
+import androidx.health.connect.client.units.Pressure
+import androidx.health.connect.client.units.Temperature
+import androidx.health.connect.client.units.TemperatureDelta
+import androidx.health.connect.client.units.Velocity
+import androidx.health.connect.client.units.Volume
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -190,5 +208,167 @@ class VitaBridgeHealthReaderTest {
         val recovered = reader.readDelta(storedToken = "expired-tok", lookbackDays = 7).syncPayload!!
         assertEquals(VitaBridgeHealthReader.MODE_BACKFILL, recovered.mode)
         assertEquals("tok-recovered", recovered.hcTokenAfter)
+    }
+
+    @Test
+    fun mapper_handlesClinicalMetricsHydrationAndGpsExerciseRoutes() {
+        val builder = VitaBridgeRecordMapper.Builder(shanghaiZone)
+        val t0 = Instant.parse("2026-11-29T01:00:00Z")
+        val t1 = Instant.parse("2026-11-29T01:30:00Z")
+
+        builder.add(
+            BloodPressureRecord(
+                time = t0,
+                zoneOffset = offset8,
+                metadata = vitaMetadata("hc-bp-1"),
+                systolic = Pressure.millimetersOfMercury(118.0),
+                diastolic = Pressure.millimetersOfMercury(76.0),
+                bodyPosition = BloodPressureRecord.BODY_POSITION_SITTING_DOWN,
+                measurementLocation = BloodPressureRecord.MEASUREMENT_LOCATION_LEFT_UPPER_ARM
+            )
+        )
+        builder.add(
+            BloodGlucoseRecord(
+                time = t0,
+                zoneOffset = offset8,
+                metadata = vitaMetadata("hc-bg-1"),
+                level = BloodGlucose.millimolesPerLiter(5.4),
+                specimenSource = BloodGlucoseRecord.SPECIMEN_SOURCE_CAPILLARY_BLOOD,
+                mealType = 0,
+                relationToMeal = BloodGlucoseRecord.RELATION_TO_MEAL_FASTING
+            )
+        )
+        builder.add(
+            BodyTemperatureRecord(
+                time = t0,
+                zoneOffset = offset8,
+                metadata = vitaMetadata("hc-temp-1"),
+                temperature = Temperature.celsius(36.6),
+                measurementLocation = 0
+            )
+        )
+        builder.add(
+            SkinTemperatureRecord(
+                startTime = t0,
+                startZoneOffset = offset8,
+                endTime = t1,
+                endZoneOffset = offset8,
+                metadata = vitaMetadata("hc-skin-1"),
+                deltas = listOf(SkinTemperatureRecord.Delta(t0, TemperatureDelta.celsius(-0.3))),
+                baseline = Temperature.celsius(34.2),
+                measurementLocation = SkinTemperatureRecord.MEASUREMENT_LOCATION_WRIST
+            )
+        )
+        builder.add(
+            RespiratoryRateRecord(
+                time = t0,
+                zoneOffset = offset8,
+                rate = 15.5,
+                metadata = vitaMetadata("hc-rr-1")
+            )
+        )
+        builder.add(
+            Vo2MaxRecord(
+                time = t0,
+                zoneOffset = offset8,
+                metadata = vitaMetadata("hc-vo2-1"),
+                vo2MillilitersPerMinuteKilogram = 47.8,
+                measurementMethod = Vo2MaxRecord.MEASUREMENT_METHOD_HEART_RATE_RATIO
+            )
+        )
+        builder.add(
+            HydrationRecord(
+                startTime = t0,
+                startZoneOffset = offset8,
+                endTime = t1,
+                endZoneOffset = offset8,
+                volume = Volume.liters(0.5),
+                metadata = vitaMetadata("hc-hyd-1")
+            )
+        )
+        builder.add(
+            ElevationGainedRecord(
+                startTime = t0,
+                startZoneOffset = offset8,
+                endTime = t1,
+                endZoneOffset = offset8,
+                elevation = Length.meters(42.0),
+                metadata = vitaMetadata("hc-elev-1")
+            )
+        )
+        builder.add(
+            SpeedRecord(
+                startTime = t0,
+                startZoneOffset = offset8,
+                endTime = t1,
+                endZoneOffset = offset8,
+                samples = listOf(SpeedRecord.Sample(t0, Velocity.metersPerSecond(3.2))),
+                metadata = vitaMetadata("hc-spd-1")
+            )
+        )
+        builder.add(
+            ExerciseSessionRecord(
+                startTime = t0,
+                startZoneOffset = offset8,
+                endTime = t1,
+                endZoneOffset = offset8,
+                metadata = vitaMetadata("hc-run-gps"),
+                exerciseType = ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+                title = "Morning Run",
+                notes = null,
+                segments = emptyList(),
+                laps = emptyList(),
+                exerciseRoute = ExerciseRoute(
+                    listOf(
+                        ExerciseRoute.Location(
+                            time = t0,
+                            latitude = 31.2304,
+                            longitude = 121.4737,
+                            horizontalAccuracy = Length.meters(4.0),
+                            verticalAccuracy = Length.meters(6.0),
+                            altitude = Length.meters(12.5)
+                        )
+                    )
+                )
+            )
+        )
+        val consentSessionRecord = mockk<ExerciseSessionRecord> {
+            every { metadata } returns openGymMetadata("hc-run-consent")
+            every { startTime } returns t0
+            every { startZoneOffset } returns offset8
+            every { endTime } returns t1
+            every { endZoneOffset } returns offset8
+            every { exerciseType } returns ExerciseSessionRecord.EXERCISE_TYPE_RUNNING
+            every { title } returns "Restricted Route Run"
+            every { notes } returns null
+            every { segments } returns emptyList()
+            every { exerciseRouteResult } returns ExerciseRouteResult.ConsentRequired()
+        }
+        builder.add(consentSessionRecord)
+
+        val records = builder.build()
+        assertEquals(11, records.totalCount())
+        assertEquals(118.0, records.bloodPressure.single().systolicMmHg, 1e-4)
+        assertEquals(76.0, records.bloodPressure.single().diastolicMmHg, 1e-4)
+        assertEquals(5.4, records.bloodGlucose.single().levelMmolL, 1e-4)
+        assertEquals(36.6, records.bodyTemperature.single().temperatureCelsius, 1e-4)
+        assertEquals(34.2, records.skinTemperature.single().baselineCelsius!!, 1e-4)
+        assertEquals(-0.3, records.skinTemperature.single().deltas.single().deltaCelsius, 1e-4)
+        assertEquals(15.5, records.respiratoryRate.single().breathsPerMinute, 1e-4)
+        assertEquals(47.8, records.vo2Max.single().vo2MlPerMinKg, 1e-4)
+        assertEquals(0.5, records.hydration.single().volumeLiters, 1e-4)
+        assertEquals(42.0, records.elevationGained.single().elevationMeters, 1e-4)
+        assertEquals(3.2, records.speed.single().samples.single().metersPerSecond, 1e-4)
+
+        val gpsSession = records.exerciseSessions.first { it.hcId == "hc-run-gps" }
+        assertEquals("available", gpsSession.routeStatus)
+        assertEquals(1, gpsSession.route.size)
+        assertEquals(31.2304, gpsSession.route.single().latitude, 1e-5)
+        assertEquals(121.4737, gpsSession.route.single().longitude, 1e-5)
+        assertEquals(12.5, gpsSession.route.single().altitudeM!!, 1e-4)
+
+        val consentSession = records.exerciseSessions.first { it.hcId == "hc-run-consent" }
+        assertEquals("consent_required", consentSession.routeStatus)
+        assertTrue(consentSession.route.isEmpty())
     }
 }

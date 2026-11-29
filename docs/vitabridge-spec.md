@@ -211,7 +211,9 @@ Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** seri
               "segment_type": 4,
               "repetitions": 10
             }
-          ]
+          ],
+          "route_status": null,
+          "route": []
         }
       ],
       "active_calories_burned": [
@@ -225,7 +227,39 @@ Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** seri
         }
       ],
       "total_calories_burned": [],
-      "distance": []
+      "distance": [],
+      "blood_pressure": [
+        {
+          "hc_id": "hc-uuid-15",
+          "client_record_id": null,
+          "data_origin": "com.vendor.bp",
+          "time": "2026-11-29T08:00:00+08:00",
+          "systolic_mmhg": 118.0,
+          "diastolic_mmhg": 76.0,
+          "body_position": 2,
+          "measurement_location": 3
+        }
+      ],
+      "blood_glucose": [
+        {
+          "hc_id": "hc-uuid-16",
+          "client_record_id": null,
+          "data_origin": "com.vendor.cgm",
+          "time": "2026-11-29T08:02:00+08:00",
+          "level_mmol_l": 5.4,
+          "level_mg_dl": 97.2,
+          "specimen_source": 2,
+          "meal_type": 0,
+          "relation_to_meal": 2
+        }
+      ],
+      "body_temperature": [],
+      "skin_temperature": [],
+      "respiratory_rate": [],
+      "vo2_max": [],
+      "hydration": [],
+      "elevation_gained": [],
+      "speed": []
     },
     "deletions": [
       {

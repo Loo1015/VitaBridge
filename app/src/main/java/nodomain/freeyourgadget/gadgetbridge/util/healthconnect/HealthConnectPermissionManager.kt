@@ -20,6 +20,7 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.fragment.app.FragmentActivity
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.permission.HealthPermission.Companion.PERMISSION_WRITE_EXERCISE_ROUTE
 import androidx.health.connect.client.records.*
@@ -27,10 +28,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.HealthConnectResetDialogFragment
 import nodomain.freeyourgadget.gadgetbridge.util.GB
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
 import org.slf4j.LoggerFactory
 
 data class PermissionsResultOutcome(
@@ -126,6 +129,28 @@ object HealthConnectPermissionManager {
             .toSet()
     }
 
+    /**
+     * Unified permission set for the active build flavor: includes VitaBridge Health Connect
+     * read + background read permissions alongside standard write permissions when running on
+     * the `vitabridge` flavor so users only confirm one Health Connect permission sheet.
+     */
+    @JvmStatic
+    fun getRequiredHealthConnectPermissions(context: Context): Set<String> {
+        val baseWritePermissions = getRequiredHealthConnectPermissions()
+        if (BuildConfig.FLAVOR != "vitabridge") {
+            return baseWritePermissions
+        }
+        val bgSupported = runCatching {
+            val client = HealthConnectClientProvider.healthConnectInit(context)
+            client?.features?.getFeatureStatus(
+                HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+            ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+        }.getOrDefault(false)
+        return baseWritePermissions + VitaBridgeHealthReader.getRequiredReadPermissions(
+            includeBackgroundRead = bgSupported
+        )
+    }
+
     // Helper data class for internal processing
     private data class PermissionChangeAnalysis(
         val finalMessage: String?,
@@ -209,7 +234,7 @@ object HealthConnectPermissionManager {
         }
 
         val oldRelevantPermissions = prefs.getStringSet(PREF_KEY_LAST_GRANTED_HC_PERMISSIONS, emptySet()) ?: emptySet()
-        val newRelevantPermissions = grantedPermissionsFromFlow.intersect(getRequiredHealthConnectPermissions())
+        val newRelevantPermissions = grantedPermissionsFromFlow.intersect(getRequiredHealthConnectPermissions(context))
 
         val analysis = analyzePermissionChange(context, newRelevantPermissions, oldRelevantPermissions)
 
@@ -259,7 +284,7 @@ object HealthConnectPermissionManager {
         }
 
         val oldPermissions = GBApplication.getPrefs().preferences.getStringSet(PREF_KEY_LAST_GRANTED_HC_PERMISSIONS, emptySet()) ?: emptySet()
-        val newPermissions = currentPermissions.intersect(getRequiredHealthConnectPermissions())
+        val newPermissions = currentPermissions.intersect(getRequiredHealthConnectPermissions(context))
 
         if (newPermissions != oldPermissions) {
             LOG.info("Health Connect permissions changed outside of app flow. Old: ${oldPermissions.size}, New: ${newPermissions.size}")
@@ -289,7 +314,7 @@ object HealthConnectPermissionManager {
             try {
                 val oldRelevantPermissions = prefs.getStringSet(PREF_KEY_LAST_GRANTED_HC_PERMISSIONS, emptySet()) ?: emptySet()
                 val systemGrantedPermissions = healthConnectClient.permissionController.getGrantedPermissions()
-                val newRelevantSystemPermissions = systemGrantedPermissions.intersect(getRequiredHealthConnectPermissions())
+                val newRelevantSystemPermissions = systemGrantedPermissions.intersect(getRequiredHealthConnectPermissions(context))
 
                 val analysis = analyzePermissionChange(context, newRelevantSystemPermissions, oldRelevantPermissions)
 

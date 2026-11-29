@@ -94,7 +94,16 @@ data class SyncRecords(
     @SerializedName("exercise_sessions") val exerciseSessions: List<ExerciseSessionEntry> = emptyList(),
     @SerializedName("active_calories_burned") val activeCaloriesBurned: List<CaloriesEntry> = emptyList(),
     @SerializedName("total_calories_burned") val totalCaloriesBurned: List<CaloriesEntry> = emptyList(),
-    @SerializedName("distance") val distance: List<DistanceEntry> = emptyList()
+    @SerializedName("distance") val distance: List<DistanceEntry> = emptyList(),
+    @SerializedName("blood_pressure") val bloodPressure: List<BloodPressureEntry> = emptyList(),
+    @SerializedName("blood_glucose") val bloodGlucose: List<BloodGlucoseEntry> = emptyList(),
+    @SerializedName("body_temperature") val bodyTemperature: List<TemperatureEntry> = emptyList(),
+    @SerializedName("skin_temperature") val skinTemperature: List<SkinTemperatureEntry> = emptyList(),
+    @SerializedName("respiratory_rate") val respiratoryRate: List<RespiratoryRateEntry> = emptyList(),
+    @SerializedName("vo2_max") val vo2Max: List<Vo2MaxEntry> = emptyList(),
+    @SerializedName("hydration") val hydration: List<HydrationEntry> = emptyList(),
+    @SerializedName("elevation_gained") val elevationGained: List<ElevationGainedEntry> = emptyList(),
+    @SerializedName("speed") val speed: List<SpeedSeriesEntry> = emptyList()
 ) {
     fun totalCount(): Int =
         weight.size +
@@ -112,7 +121,16 @@ data class SyncRecords(
             exerciseSessions.size +
             activeCaloriesBurned.size +
             totalCaloriesBurned.size +
-            distance.size
+            distance.size +
+            bloodPressure.size +
+            bloodGlucose.size +
+            bodyTemperature.size +
+            skinTemperature.size +
+            respiratoryRate.size +
+            vo2Max.size +
+            hydration.size +
+            elevationGained.size +
+            speed.size
 }
 
 @GsonSerialized
@@ -223,6 +241,16 @@ data class ExerciseSegmentEntry(
 )
 
 @GsonSerialized
+data class ExerciseRoutePointEntry(
+    @SerializedName("time") val time: String,
+    @SerializedName("latitude") val latitude: Double,
+    @SerializedName("longitude") val longitude: Double,
+    @SerializedName("altitude_m") val altitudeM: Double? = null,
+    @SerializedName("horizontal_accuracy_m") val horizontalAccuracyM: Double? = null,
+    @SerializedName("vertical_accuracy_m") val verticalAccuracyM: Double? = null
+)
+
+@GsonSerialized
 data class ExerciseSessionEntry(
     @SerializedName("hc_id") val hcId: String,
     @SerializedName("client_record_id") val clientRecordId: String? = null,
@@ -232,7 +260,9 @@ data class ExerciseSessionEntry(
     @SerializedName("exercise_type") val exerciseType: Int,
     @SerializedName("title") val title: String? = null,
     @SerializedName("notes") val notes: String? = null,
-    @SerializedName("segments") val segments: List<ExerciseSegmentEntry> = emptyList()
+    @SerializedName("segments") val segments: List<ExerciseSegmentEntry> = emptyList(),
+    @SerializedName("route_status") val routeStatus: String? = null,
+    @SerializedName("route") val route: List<ExerciseRoutePointEntry> = emptyList()
 )
 
 @GsonSerialized
@@ -253,6 +283,115 @@ data class DistanceEntry(
     @SerializedName("start_time") val startTime: String,
     @SerializedName("end_time") val endTime: String,
     @SerializedName("meters") val meters: Double
+)
+
+@GsonSerialized
+data class BloodPressureEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("time") val time: String,
+    @SerializedName("systolic_mmhg") val systolicMmHg: Double,
+    @SerializedName("diastolic_mmhg") val diastolicMmHg: Double,
+    @SerializedName("body_position") val bodyPosition: Int,
+    @SerializedName("measurement_location") val measurementLocation: Int
+)
+
+@GsonSerialized
+data class BloodGlucoseEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("time") val time: String,
+    @SerializedName("level_mmol_l") val levelMmolL: Double,
+    @SerializedName("level_mg_dl") val levelMgDl: Double,
+    @SerializedName("specimen_source") val specimenSource: Int,
+    @SerializedName("meal_type") val mealType: Int,
+    @SerializedName("relation_to_meal") val relationToMeal: Int
+)
+
+@GsonSerialized
+data class TemperatureEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("time") val time: String,
+    @SerializedName("temperature_celsius") val temperatureCelsius: Double,
+    @SerializedName("measurement_location") val measurementLocation: Int
+)
+
+@GsonSerialized
+data class SkinTemperatureDeltaEntry(
+    @SerializedName("time") val time: String,
+    @SerializedName("delta_celsius") val deltaCelsius: Double
+)
+
+@GsonSerialized
+data class SkinTemperatureEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("start_time") val startTime: String,
+    @SerializedName("end_time") val endTime: String,
+    @SerializedName("baseline_celsius") val baselineCelsius: Double? = null,
+    @SerializedName("measurement_location") val measurementLocation: Int,
+    @SerializedName("deltas") val deltas: List<SkinTemperatureDeltaEntry> = emptyList()
+)
+
+@GsonSerialized
+data class RespiratoryRateEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("time") val time: String,
+    @SerializedName("breaths_per_minute") val breathsPerMinute: Double
+)
+
+@GsonSerialized
+data class Vo2MaxEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("time") val time: String,
+    @SerializedName("vo2_ml_per_min_kg") val vo2MlPerMinKg: Double,
+    @SerializedName("measurement_method") val measurementMethod: Int
+)
+
+@GsonSerialized
+data class HydrationEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("start_time") val startTime: String,
+    @SerializedName("end_time") val endTime: String,
+    @SerializedName("volume_liters") val volumeLiters: Double
+)
+
+@GsonSerialized
+data class ElevationGainedEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("start_time") val startTime: String,
+    @SerializedName("end_time") val endTime: String,
+    @SerializedName("elevation_meters") val elevationMeters: Double
+)
+
+@GsonSerialized
+data class SpeedSampleEntry(
+    @SerializedName("time") val time: String,
+    @SerializedName("meters_per_second") val metersPerSecond: Double,
+    @SerializedName("km_per_h") val kmPerH: Double
+)
+
+@GsonSerialized
+data class SpeedSeriesEntry(
+    @SerializedName("hc_id") val hcId: String,
+    @SerializedName("client_record_id") val clientRecordId: String? = null,
+    @SerializedName("data_origin") val dataOrigin: String,
+    @SerializedName("start_time") val startTime: String,
+    @SerializedName("end_time") val endTime: String,
+    @SerializedName("samples") val samples: List<SpeedSampleEntry> = emptyList()
 )
 
 @GsonSerialized

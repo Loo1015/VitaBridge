@@ -524,8 +524,10 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
             }
 
             updateHealthConnectUIState(hasPermissions);
-            if (healthConnectRequestPermissions != null) {
-                final boolean missingPermissions = !grantedPermissions.containsAll(HealthConnectPermissionManager.getRequiredHealthConnectPermissions());
+            if (healthConnectRequestPermissions != null && getContext() != null) {
+                final boolean missingPermissions = !grantedPermissions.containsAll(
+                        HealthConnectPermissionManager.getRequiredHealthConnectPermissions(requireContext())
+                );
                 healthConnectRequestPermissions.setVisible(hasPermissions && missingPermissions);
             }
             if (!hasPermissions) {
@@ -591,7 +593,9 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
             }
 
             if (healthConnectUtils != null) {
-                requestPermissionLauncher.launch(HealthConnectPermissionManager.getRequiredHealthConnectPermissions());
+                requestPermissionLauncher.launch(
+                        HealthConnectPermissionManager.getRequiredHealthConnectPermissions(requireContext())
+                );
             }
         }
 
@@ -686,7 +690,9 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
                 return;
             }
             healthConnectRequestPermissions.setOnPreferenceClickListener(preference -> {
-                requestPermissionLauncher.launch(HealthConnectPermissionManager.getRequiredHealthConnectPermissions());
+                requestPermissionLauncher.launch(
+                        HealthConnectPermissionManager.getRequiredHealthConnectPermissions(requireContext())
+                );
                 return true;
             });
         }
@@ -739,7 +745,9 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
             }
 
             if (healthConnectUtils != null) {
-                requestPermissionLauncher.launch(HealthConnectPermissionManager.getRequiredHealthConnectPermissions());
+                requestPermissionLauncher.launch(
+                        HealthConnectPermissionManager.getRequiredHealthConnectPermissions(requireContext())
+                );
             } else {
                 LOG.error("healthConnectUtils is null, cannot launch permissions.");
             }

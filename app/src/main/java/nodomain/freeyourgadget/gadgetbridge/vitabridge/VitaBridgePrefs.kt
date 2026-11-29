@@ -184,7 +184,7 @@ class VitaBridgePrefs(
         const val PREF_GRANT_HC_READ = "vitabridge_grant_hc_read"
         const val PREF_TEST_WEBHOOK = "vitabridge_test_webhook"
         const val PREF_SYNC_NOW = "vitabridge_sync_now"
-        const val PREF_PICK_SAF_DIR = "vitabridge_saf_pick_dir"
+        const val PREF_PICK_SAF_FILE = "vitabridge_saf_pick_file"
 
         private const val KEY_LAST_MORNING_WAKEUP_DATE = "vitabridge_last_morning_wakeup_date"
         private const val KEY_CHANGES_TOKEN_PREFIX = "vitabridge_hc_token_"

@@ -20,6 +20,7 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -98,6 +99,17 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragmentCompa
     @Override
     public void onViewCreated(@NonNull final View view, @Nullable final Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        // Ensure nested PreferenceScreens have an opaque background so predictive back-swipe
+        // transitions never bleed the previous menu through the active screen.
+        final TypedValue bgValue = new TypedValue();
+        if (requireContext().getTheme().resolveAttribute(android.R.attr.colorBackground, bgValue, true)) {
+            if (bgValue.type >= TypedValue.TYPE_FIRST_COLOR_INT && bgValue.type <= TypedValue.TYPE_LAST_COLOR_INT) {
+                view.setBackgroundColor(bgValue.data);
+            } else if (bgValue.resourceId != 0) {
+                view.setBackgroundResource(bgValue.resourceId);
+            }
+        }
+        view.setClickable(true);
         requireActivity().addMenuProvider(this, getViewLifecycleOwner(), Lifecycle.State.RESUMED);
     }
 
