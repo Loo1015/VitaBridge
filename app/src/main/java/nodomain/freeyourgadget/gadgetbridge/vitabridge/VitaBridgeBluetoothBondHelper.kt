@@ -33,13 +33,21 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import org.slf4j.LoggerFactory
 
 /**
- * Ensures BLE devices configured with [DeviceCoordinator.BONDING_STYLE_BOND] also create an
- * Android system Bluetooth bond so they appear under Android Settings -> Bluetooth -> Paired
- * devices, even when the device was originally added before bonding was enabled.
+ * Ensures BLE devices configured with [DeviceCoordinator.BONDING_STYLE_BOND] create an
+ * Android system Bluetooth LE bond so they appear under Android Settings -> Bluetooth -> Paired
+ * devices, using TRANSPORT_LE explicitly when available to avoid silent BR/EDR fallback failures.
  */
 object VitaBridgeBluetoothBondHelper {
     private val LOG = LoggerFactory.getLogger(VitaBridgeBluetoothBondHelper::class.java)
-    internal const val PREF_SYSTEM_BOND_ATTEMPTED = "vitabridge_system_bond_attempted"
+    internal const val PREF_SYSTEM_BOND_ATTEMPTED = "vitabridge_system_bond_le_v2"
+
+    enum class BondTriggerResult {
+        ALREADY_BONDED,
+        STARTED,
+        MISSING_PERMISSION,
+        NOT_APPLICABLE,
+        FAILED
+    }
 
     @JvmStatic
     @Suppress("DEPRECATION")
@@ -58,19 +66,12 @@ object VitaBridgeBluetoothBondHelper {
             return false
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
+        if (!hasConnectPermission(context)) {
             LOG.debug("Skipping system Bluetooth bond for {}: missing BLUETOOTH_CONNECT", address)
             return false
         }
 
-        val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-            ?: return false
-        val btAdapter = btManager.adapter ?: return false
-        val remoteDevice = runCatching { btAdapter.getRemoteDevice(address) }.getOrNull() ?: return false
-
+        val remoteDevice = resolveRemoteDevice(context, address) ?: return false
         val prefs = GBApplication.getDeviceSpecificSharedPrefs(address)
         val currentBondState = remoteDevice.bondState
         if (!shouldInitiateBond(bondingStyle, currentBondState, prefs)) {
@@ -79,10 +80,72 @@ object VitaBridgeBluetoothBondHelper {
 
         // Mark before invoking createBond() so rejected SMP requests never cause a reconnect loop.
         prefs.edit { putBoolean(PREF_SYSTEM_BOND_ATTEMPTED, true) }
+        return invokeCreateBondLe(remoteDevice, device.name, address)
+    }
+
+    /**
+     * Explicit user-triggered system Bluetooth pairing (bypasses one-shot throttle).
+     */
+    @JvmStatic
+    @Suppress("DEPRECATION")
+    @SuppressLint("MissingPermission")
+    fun requestSystemBondManually(context: Context?, device: GBDevice?): BondTriggerResult {
+        if (context == null || device == null) return BondTriggerResult.NOT_APPLICABLE
+        val address = device.address ?: return BondTriggerResult.NOT_APPLICABLE
+        if (!BluetoothAdapter.checkBluetoothAddress(address)) return BondTriggerResult.NOT_APPLICABLE
+        if (!hasConnectPermission(context)) return BondTriggerResult.MISSING_PERMISSION
+
+        val remoteDevice = resolveRemoteDevice(context, address) ?: return BondTriggerResult.FAILED
+        if (remoteDevice.bondState == BluetoothDevice.BOND_BONDED) {
+            return BondTriggerResult.ALREADY_BONDED
+        }
+        val prefs = GBApplication.getDeviceSpecificSharedPrefs(address)
+        prefs.edit { putBoolean(PREF_SYSTEM_BOND_ATTEMPTED, true) }
+        return if (invokeCreateBondLe(remoteDevice, device.name, address)) {
+            BondTriggerResult.STARTED
+        } else {
+            BondTriggerResult.FAILED
+        }
+    }
+
+    @JvmStatic
+    @SuppressLint("MissingPermission")
+    fun isSystemBonded(context: Context?, address: String?): Boolean {
+        if (context == null || address.isNullOrBlank()) return false
+        if (!BluetoothAdapter.checkBluetoothAddress(address) || !hasConnectPermission(context)) return false
+        val remote = resolveRemoteDevice(context, address) ?: return false
+        return remote.bondState == BluetoothDevice.BOND_BONDED
+    }
+
+    private fun hasConnectPermission(context: Context): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun resolveRemoteDevice(context: Context, address: String): BluetoothDevice? {
+        val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+            ?: return null
+        val btAdapter = btManager.adapter ?: return null
+        return runCatching { btAdapter.getRemoteDevice(address) }.getOrNull()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun invokeCreateBondLe(remoteDevice: BluetoothDevice, name: String?, address: String): Boolean {
+        // Prefer hidden createBond(int transport) with TRANSPORT_LE so dual-mode / cached devices
+        // bond cleanly over BLE instead of failing silently on BR/EDR.
+        try {
+            val method = BluetoothDevice::class.java.getMethod("createBond", Int::class.javaPrimitiveType)
+            val started = (method.invoke(remoteDevice, BluetoothDevice.TRANSPORT_LE) as? Boolean) ?: false
+            LOG.info("Initiated LE system Bluetooth bond for {} ({}): started={}", name, address, started)
+            if (started) return true
+        } catch (e: Exception) {
+            LOG.debug("createBond(TRANSPORT_LE) unavailable for {}, falling back to createBond(): {}", address, e.message)
+        }
 
         return try {
             val started = remoteDevice.createBond()
-            LOG.info("Initiated system Bluetooth bond for {} ({}): started={}", device.name, address, started)
+            LOG.info("Initiated default system Bluetooth bond for {} ({}): started={}", name, address, started)
             started
         } catch (e: SecurityException) {
             LOG.warn("SecurityException initiating system bond for {}", address, e)

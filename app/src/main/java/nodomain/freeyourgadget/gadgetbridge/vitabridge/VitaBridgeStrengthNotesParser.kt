@@ -1,0 +1,132 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import java.io.Serializable
+
+data class ParsedStrengthSet(
+    val weightKg: Double?,
+    val reps: Int,
+    val tag: String? = null
+) : Serializable {
+    val volumeKg: Double
+        get() = (weightKg ?: 0.0) * reps
+}
+
+data class ParsedStrengthExercise(
+    val name: String,
+    val sets: List<ParsedStrengthSet>
+) : Serializable {
+    val totalReps: Int get() = sets.sumOf { it.reps }
+    val totalVolumeKg: Double get() = sets.sumOf { it.volumeKg }
+    val maxWeightKg: Double? get() = sets.mapNotNull { it.weightKg }.maxOrNull()
+}
+
+data class ParsedStrengthWorkout(
+    val exercises: List<ParsedStrengthExercise>
+) : Serializable {
+    val totalSets: Int get() = exercises.sumOf { it.sets.size }
+    val totalReps: Int get() = exercises.sumOf { it.totalReps }
+    val totalVolumeKg: Double get() = exercises.sumOf { it.totalVolumeKg }
+}
+
+/**
+ * Pure Kotlin parser for OpenGym and compatible Health Connect ExerciseSessionRecord.notes.
+ * Supports blank-line separated exercise blocks such as:
+ *   引体向上 (Pull-Up)
+ *   8, 8, 8 F, 6
+ *
+ *   绳索颈后下拉 (Cable Rear Pulldown)
+ *   40×8, 40×8, 40×8, 40×8
+ */
+object VitaBridgeStrengthNotesParser {
+
+    // Matches weighted set: "40×8", "42.5x10 F", "40 kg * 8 W"
+    private val WEIGHTED_SET_REGEX = Regex(
+        """^\s*(\d+(?:\.\d+)?)\s*(?:kg|lb|lbs)?\s*[×xX*]\s*(\d+)\s*([A-Za-z]+)?\s*$"""
+    )
+
+    // Matches bodyweight / rep-only set: "8", "8 F", "12 W"
+    private val REPS_ONLY_REGEX = Regex(
+        """^\s*(\d+)\s*([A-Za-z]+)?\s*$"""
+    )
+
+    fun parse(notes: String?): ParsedStrengthWorkout? {
+        if (notes.isNullOrBlank()) return null
+        val normalized = notes.replace("\r\n", "\n").replace('\r', '\n').trim()
+        if (normalized.isEmpty()) return null
+
+        val rawBlocks = normalized.split(Regex("""\n\s*\n+"""))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        val exercises = mutableListOf<ParsedStrengthExercise>()
+        for (block in rawBlocks) {
+            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (lines.size < 2) continue
+
+            // Find the line(s) containing sets (usually the last line, or lines after the title)
+            val setLineIdx = lines.indexOfFirst { parseSetsLine(it) != null }
+            if (setLineIdx <= 0) continue
+
+            val name = lines.subList(0, setLineIdx).joinToString(" ").trim()
+            val allSets = mutableListOf<ParsedStrengthSet>()
+            for (i in setLineIdx until lines.size) {
+                parseSetsLine(lines[i])?.let { allSets.addAll(it) }
+            }
+            if (name.isNotEmpty() && allSets.isNotEmpty()) {
+                exercises.add(ParsedStrengthExercise(name = name, sets = allSets))
+            }
+        }
+
+        return if (exercises.isNotEmpty()) ParsedStrengthWorkout(exercises) else null
+    }
+
+    internal fun parseSetsLine(line: String): List<ParsedStrengthSet>? {
+        val tokens = line.split(',', '，').map { it.trim() }.filter { it.isNotEmpty() }
+        if (tokens.isEmpty()) return null
+        val parsed = mutableListOf<ParsedStrengthSet>()
+        for (tok in tokens) {
+            val wMatch = WEIGHTED_SET_REGEX.matchEntire(tok)
+            if (wMatch != null) {
+                val weight = wMatch.groupValues[1].toDoubleOrNull() ?: return null
+                val reps = wMatch.groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
+                val tag = wMatch.groupValues[3].takeIf { it.isNotBlank() }?.uppercase()
+                parsed.add(ParsedStrengthSet(weightKg = weight, reps = reps, tag = tag))
+                continue
+            }
+            val rMatch = REPS_ONLY_REGEX.matchEntire(tok)
+            if (rMatch != null) {
+                val reps = rMatch.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
+                val tag = rMatch.groupValues[2].takeIf { it.isNotBlank() }?.uppercase()
+                parsed.add(ParsedStrengthSet(weightKg = null, reps = reps, tag = tag))
+                continue
+            }
+            return null
+        }
+        return parsed.takeIf { it.isNotEmpty() }
+    }
+
+    fun formatTagLabel(tag: String?): String? = when (tag?.uppercase()) {
+        "F" -> "力竭"
+        "W" -> "热身"
+        "D" -> "递减"
+        "R" -> "休息暂停"
+        null, "" -> null
+        else -> tag
+    }
+}

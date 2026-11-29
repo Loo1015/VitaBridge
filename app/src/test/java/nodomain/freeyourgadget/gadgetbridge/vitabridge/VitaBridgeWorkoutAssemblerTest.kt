@@ -1,0 +1,153 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+
+class VitaBridgeWorkoutAssemblerTest {
+
+    private val zone = ZoneId.of("Asia/Shanghai")
+
+    private fun ms(date: LocalDate, hour: Int, minute: Int): Long =
+        date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+
+    @Test
+    fun `deduplicates self-written HC session, merges distinct 70pct overlap, and links band HR by time window`() {
+        val sun = LocalDate.of(2026, 11, 29)
+        val fri = LocalDate.of(2026, 11, 27)
+        val thu = LocalDate.of(2026, 11, 26)
+
+        val localRun = WorkoutRawItem(
+            id = "local_1",
+            title = "户外跑步",
+            category = WorkoutCategory.RUNNING,
+            startTimeMs = ms(fri, 19, 20),
+            endTimeMs = ms(fri, 19, 52),
+            sourcePackage = "nodomain.freeyourgadget.vitabridge",
+            sourceLabel = "荣耀手环 10",
+            isLocalDb = true,
+            localSummaryId = 1L,
+            avgHeartRate = 148,
+            activeCaloriesKcal = 362,
+            distanceMeters = 5200.0
+        )
+
+        val hcSelfCopyRun = WorkoutRawItem(
+            id = "hc_self_run",
+            title = "户外跑步",
+            category = WorkoutCategory.RUNNING,
+            startTimeMs = ms(fri, 19, 20),
+            endTimeMs = ms(fri, 19, 52),
+            sourcePackage = "nodomain.freeyourgadget.vitabridge",
+            sourceLabel = "VitaBridge",
+            isLocalDb = false
+        )
+
+        val hcThirdPartyOverlapRun = WorkoutRawItem(
+            id = "hc_other_run",
+            title = "Run",
+            category = WorkoutCategory.RUNNING,
+            startTimeMs = ms(fri, 19, 21),
+            endTimeMs = ms(fri, 19, 51),
+            sourcePackage = "com.strava",
+            sourceLabel = "Strava",
+            isLocalDb = false,
+            elevationGainMeters = 45.0
+        )
+
+        val hcOpenGymStrength = WorkoutRawItem(
+            id = "hc_opengym",
+            title = "力量训练",
+            category = WorkoutCategory.STRENGTH,
+            startTimeMs = ms(sun, 17, 58),
+            endTimeMs = ms(sun, 19, 1),
+            sourcePackage = "com.opengym.app",
+            sourceLabel = "OpenGym",
+            isLocalDb = false,
+            activeCaloriesKcal = 386
+        )
+
+        val hcStravaRide = WorkoutRawItem(
+            id = "hc_ride",
+            title = "户外骑行",
+            category = WorkoutCategory.CYCLING,
+            startTimeMs = ms(thu, 7, 15),
+            endTimeMs = ms(thu, 8, 13),
+            sourcePackage = "com.strava",
+            sourceLabel = "Strava",
+            isLocalDb = false,
+            activeCaloriesKcal = 514,
+            distanceMeters = 24800.0,
+            elevationGainMeters = 186.0
+        )
+
+        // Band HR points recorded during OpenGym strength session
+        val hrPoints = listOf(115, 128, 145, 162, 120).mapIndexed { i, bpm ->
+            WorkoutHrPoint(
+                timeMs = ms(sun, 18, 5 + i * 10),
+                bpm = bpm,
+                sourceLabel = "荣耀手环 10",
+                isBandOrigin = true
+            )
+        }
+
+        val result = VitaBridgeWorkoutAssembler.assemble(
+            localItems = listOf(localRun),
+            hcItems = listOf(hcSelfCopyRun, hcThirdPartyOverlapRun, hcOpenGymStrength, hcStravaRide),
+            hrPoints = hrPoints,
+            ownPackages = setOf("nodomain.freeyourgadget.vitabridge"),
+            zoneId = zone,
+            weekReferenceDate = sun
+        )
+
+        // 3 unified workouts (self copy deduped, Strava run merged with local run)
+        assertEquals(3, result.workouts.size)
+
+        // 1) Sunday OpenGym strength linked to band HR via time window
+        val strength = result.workouts[0]
+        assertEquals("OpenGym", strength.sourceLabel)
+        assertTrue(strength.hrLinkedByTimeWindow)
+        assertEquals("荣耀手环 10", strength.hrSourceLabel)
+        assertEquals(134, strength.avgHeartRate)
+        assertEquals(162, strength.maxHeartRate)
+        assertEquals(5, strength.hrSeries.size)
+
+        // 2) Friday run deduplicated self-copy and merged external Strava -> mergedSourceCount == 2
+        val run = result.workouts[1]
+        assertEquals(2, run.mergedSourceCount)
+        assertEquals(45.0, run.elevationGainMeters ?: 0.0, 0.01)
+        assertFalse(run.hrLinkedByTimeWindow)
+
+        // 3) Weekly totals & 7-day Mon-Sun bar chart
+        val stats = result.weeklyStats
+        assertEquals(3, stats.sessionCount)
+        assertEquals(63 + 32 + 58, stats.totalMinutes)
+        assertEquals(386 + 362 + 514, stats.totalCaloriesKcal)
+        assertEquals(30.0, stats.totalDistanceKm, 0.05)
+        assertEquals(7, stats.dailyBars.size)
+        assertEquals(DayOfWeek.MONDAY, stats.dailyBars[0].dayOfWeek)
+        assertEquals(WorkoutCategory.CYCLING, stats.dailyBars[3].dominantCategory)
+        assertEquals(WorkoutCategory.RUNNING, stats.dailyBars[4].dominantCategory)
+        assertEquals(WorkoutCategory.STRENGTH, stats.dailyBars[6].dominantCategory)
+    }
+}
