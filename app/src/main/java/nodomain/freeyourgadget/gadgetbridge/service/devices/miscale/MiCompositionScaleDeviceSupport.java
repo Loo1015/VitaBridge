@@ -63,6 +63,7 @@ public class MiCompositionScaleDeviceSupport extends AbstractBTLESingleDeviceSup
         addSupportedService(GattService.SERVICE_GAP.uuid);
         addSupportedService(GattService.SERVICE_GATT.uuid);
         addSupportedService(GattService.SERVICE_DEVICE_INFORMATION.uuid);
+        addSupportedService(GattService.SERVICE_CURRENT_TIME.uuid);
         addSupportedService(GattService.SERVICE_BODY_COMPOSITION.uuid);
         addSupportedService(UUID.fromString("00001530-0000-3512-2118-0009af100700"));
 
@@ -85,6 +86,9 @@ public class MiCompositionScaleDeviceSupport extends AbstractBTLESingleDeviceSup
         builder.setDeviceState(GBDevice.State.INITIALIZING);
 
         deviceInfoProfile.requestDeviceInfo(builder);
+        if (GBApplication.getPrefs().syncTime()) {
+            setTime(builder);
+        }
         builder.setDeviceState(GBDevice.State.INITIALIZED);
 
         // Weight and body composition
@@ -92,6 +96,23 @@ public class MiCompositionScaleDeviceSupport extends AbstractBTLESingleDeviceSup
         builder.notify(GattCharacteristic.CHARACTERISTIC_BODY_COMPOSITION_MEASUREMENT.uuid, true);
 
         return builder;
+    }
+
+    private void setTime(final TransactionBuilder builder) {
+        final BluetoothGattCharacteristic currentTimeCharacteristic =
+                getCharacteristic(GattCharacteristic.CHARACTERISTIC_CURRENT_TIME.uuid);
+        if (supportsTimeWrite(currentTimeCharacteristic)) {
+            final Calendar now = BLETypeConversions.createCalendar();
+            builder.write(currentTimeCharacteristic, BLETypeConversions.calendarToCurrentTime(now, 0));
+        } else {
+            LOG.debug("Scale does not expose a writable Current Time characteristic, skipping time sync");
+        }
+    }
+
+    static boolean supportsTimeWrite(final BluetoothGattCharacteristic characteristic) {
+        return characteristic != null && (characteristic.getProperties() &
+                (BluetoothGattCharacteristic.PROPERTY_WRITE |
+                        BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) != 0;
     }
 
     @Override

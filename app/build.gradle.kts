@@ -139,6 +139,13 @@ android {
             versionNameSuffix = "-banglejs"
             buildConfigField("boolean", "INTERNET_ACCESS", "true")
         }
+
+        create("vitabridge") {
+            dimension = "device_type"
+            applicationId = "nodomain.freeyourgadget.vitabridge"
+            versionNameSuffix = "-vitabridge"
+            buildConfigField("boolean", "INTERNET_ACCESS", "true")
+        }
     }
 
     sourceSets {

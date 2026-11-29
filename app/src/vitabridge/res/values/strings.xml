@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string translatable="false" name="pebble_content_provider">nodomain.freeyourgadget.vitabridge.pebble.provider</string>
+    <string translatable="false" name="app_name">VitaBridge</string>
+    <string translatable="false" name="title_activity_controlcenter">VitaBridge</string>
+    <string translatable="false" name="about_activity_title">About VitaBridge</string>
+    <string translatable="false" name="about_description">Personal health data hub and device bridge built on top of Gadgetbridge, with Health Connect sync and configurable Webhook/SAF export.</string>
+    <string translatable="false" name="gadgetbridge_running">VitaBridge running</string>
+</resources>

@@ -1,0 +1,238 @@
+# VitaBridge Architecture & Sync Contract (`schema_version = 1`)
+
+VitaBridge is an opinionated open-source fork of [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0) built to act as a **personal health data hub** on Android:
+
+1. **Upstream-friendly BLE & device fixes**: keep Gadgetbridge's local device drivers intact for clean `upstream` merges while fixing practical wearable/scale gaps (such as Xiaomi MIBCS 8-hour time drift and full Health Connect body composition writes).
+2. **Health Connect as Standard Metrics Hub**: aggregate metrics from Gadgetbridge-managed devices (scales, bands, watches) AND third-party Health Connect apps (e.g., strength-training apps such as Open Gym) into a single canonical Health Connect record stream.
+3. **Real-time Device Event Passthrough + Dual Egress Sinks**: emit instant device events (`scale_weighed`, `morning_wakeup`, `device_synced`) directly from Gadgetbridge without waiting for Health Connect debounce/worker latency, and deliver one shared JSON envelope over **either or both**:
+   - **Sink A — Single HTTPS Webhook URL** (real-time self-hosted FastAPI / Cloudflare Tunnel / n8n / Home Assistant / Agent orchestrators).
+   - **Sink B — Android SAF File Export** (periodic incremental/snapshot JSON files written via `ACTION_OPEN_DOCUMENT_TREE` to a local folder, Syncthing folder, or cloud document provider such as Google Drive / Nextcloud).
+
+---
+
+## 1. Build Flavor Isolation (`vitabridge`)
+
+Upstream Gadgetbridge removes `android.permission.INTERNET` in `app/src/main/AndroidManifest.xml` (`tools:node="remove"`) and defaults `BuildConfig.INTERNET_ACCESS = false`.
+
+VitaBridge adds a dedicated `device_type` product flavor **`vitabridge`** alongside `mainline` and `banglejs`:
+- Separate `applicationId` (`nodomain.freeyourgadget.vitabridge` or suffix, TBD without colliding with upstream installs so both can co-exist if needed — `.vitabridge` / `nodomain.freeyourgadget.vitabridge`), `versionNameSuffix = "-vitabridge"`, and `BuildConfig.INTERNET_ACCESS = true`.
+- Flavor-specific `app/src/vitabridge/AndroidManifest.xml` declares `INTERNET` + `ACCESS_NETWORK_STATE` (and Health Connect read permissions for Phase 2) without altering `mainline` privacy defaults.
+- **No personal endpoints, Cloudflare hostnames, bearer tokens, HMAC secrets, or device MAC addresses** are ever committed into source code; all runtime secrets live in user preferences / `EncryptedSharedPreferences`.
+
+---
+
+## 2. Data Sources & Responsibility Split
+
+| Stream | Source | Rationale |
+|---|---|---|
+| Standard metrics, sleep, heart rate, steps, SpO2, HRV, weight, body composition, workouts | **Android Health Connect** (`Changes API` + aggregate time slices) | Single Source of Truth across Gadgetbridge devices and 3rd-party apps (e.g. Open Gym). Prevents cross-source duplicate ingestion on the backend. |
+| Instant triggers & lightweight snapshots (`scale_weighed`, `morning_wakeup`, `device_synced`) | **Gadgetbridge internal events** (`ACTION_NEW_DATA` / device driver hooks) | Avoids 10–30s debounce + WorkManager delay and conveys intent ("just weighed" / "morning wake-up sync completed") that raw Health Connect deltas cannot express. |
+| Device metadata (battery, firmware, last sync time) | **Gadgetbridge DB / `GBDevice`** | Health Connect records have no battery/device-state schema. |
+
+---
+
+## 3. Unified Envelope Contract (`VitaBridgeEnvelope v1`)
+
+Both **Sink A (Webhook HTTP `POST`)** and **Sink B (SAF JSON file output)** serialize the exact same UTF-8 JSON object (`schema_version = 1`).
+
+### 3.1 Webhook Transport & Headers (Sink A)
+
+- **Endpoint**: Single user-configured HTTPS URL (`kind` discriminates `"sync"` vs `"event"`).
+- **Method**: `POST`
+- **Headers**:
+  - `Content-Type: application/json; charset=utf-8`
+  - `Authorization: Bearer <user_token>` *(omitted only if no token is configured)*
+  - `X-VitaBridge-Schema: 1`
+  - `X-VitaBridge-Kind: sync | event`
+  - `X-VitaBridge-Event: <event_type>` *(present when `kind == "event"`, e.g. `scale_weighed`, `morning_wakeup`, `test_ping`)*
+  - `X-VitaBridge-Delivery: <uuid>` *(equals JSON `delivery_id`, use for idempotency)*
+  - `X-VitaBridge-Timestamp: <unix_epoch_seconds>`
+  - `X-VitaBridge-Signature: sha256=<hex>` *(optional HMAC-SHA256 over `"<timestamp>.<raw_body>"` using user HMAC secret)*
+
+### 3.2 `kind = "sync"` Payload (Health Connect Incremental + Device Snapshot)
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "550e8400-e29b-41d4-a716-446655440000",
+  "sent_at": "2026-11-29T08:05:12+08:00",
+  "timezone": "Asia/Shanghai",
+  "kind": "sync",
+  "app": {
+    "flavor": "vitabridge",
+    "version_name": "0.87.0-vitabridge",
+    "version_code": 270
+  },
+  "sync": {
+    "mode": "incremental",
+    "window_start": "2026-11-28T22:00:00+08:00",
+    "window_end": "2026-11-29T08:05:10+08:00",
+    "hc_token_before": "token_abc",
+    "hc_token_after": "token_def",
+    "records": {
+      "weight": [
+        {
+          "hc_id": "hc-uuid-1",
+          "client_record_id": "gb_weight_1764374645000",
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T07:54:05+08:00",
+          "weight_kg": 70.45
+        }
+      ],
+      "body_fat": [
+        {
+          "hc_id": "hc-uuid-2",
+          "client_record_id": "body_fat:1764374645000",
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T07:54:05+08:00",
+          "percentage": 18.6
+        }
+      ],
+      "body_water_mass": [
+        {
+          "hc_id": "hc-uuid-3",
+          "client_record_id": "body_water_mass:1764374645000",
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T07:54:05+08:00",
+          "mass_kg": 41.2
+        }
+      ],
+      "lean_body_mass": [
+        {
+          "hc_id": "hc-uuid-4",
+          "client_record_id": "lean_body_mass:1764374645000",
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T07:54:05+08:00",
+          "mass_kg": 57.35
+        }
+      ],
+      "bone_mass": [
+        {
+          "hc_id": "hc-uuid-5",
+          "client_record_id": "bone_mass:1764374645000",
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T07:54:05+08:00",
+          "mass_kg": 3.27
+        }
+      ],
+      "basal_metabolic_rate": [
+        {
+          "hc_id": "hc-uuid-6",
+          "client_record_id": "bmr:1764374645000",
+          "data_origin": "nodomain.freeyourgadget.vitabridge",
+          "time": "2026-11-29T07:54:05+08:00",
+          "kcal_per_day": 1609
+        }
+      ],
+      "sleep_sessions": [],
+      "heart_rate": [],
+      "resting_heart_rate": [],
+      "hrv_rmssd": [],
+      "spo2": [],
+      "steps": [],
+      "exercise_sessions": []
+    },
+    "deletions": [
+      {
+        "hc_id": "hc-uuid-deleted"
+      }
+    ]
+  },
+  "devices": [
+    {
+      "name": "Honor Band 10",
+      "type": "fitness_band",
+      "address_hash": "sha256_prefix_optional",
+      "battery_percent": 74,
+      "state": "initialized"
+    }
+  ]
+}
+```
+
+### 3.3 `kind = "event"` Payload (Real-time Triggers)
+
+Supported `event.type` values:
+- `scale_weighed`: emitted immediately when a stabilized weight / body-composition reading is persisted (includes immediate `snapshot` values so the backend does not have to wait for Health Connect backfill).
+- `morning_wakeup`: emitted once per morning window when sleep/band morning data sync completes.
+- `device_synced`: generic device data arrival trigger after debounce.
+- `test_ping`: triggered manually from settings UI ("Test Webhook").
+
+```json
+{
+  "schema_version": 1,
+  "delivery_id": "7f3f2c11-9d2a-4b4e-8f55-1234567890ab",
+  "sent_at": "2026-11-29T07:54:07+08:00",
+  "timezone": "Asia/Shanghai",
+  "kind": "event",
+  "event": {
+    "type": "scale_weighed",
+    "occurred_at": "2026-11-29T07:54:05+08:00",
+    "device": {
+      "name": "MIBCS",
+      "type": "scale"
+    },
+    "payload": {
+      "weight_kg": 70.45,
+      "impedance_ohm": 486,
+      "body_fat_percent": 18.6,
+      "body_water_percent": 58.5,
+      "muscle_mass_kg": 31.4,
+      "bone_mass_kg": 3.27,
+      "bmr_kcal": 1609
+    }
+  }
+}
+```
+
+### 3.4 Idempotency & SAF File Naming (Sink B)
+
+- **Webhook idempotency**: receivers should deduplicate deliveries by `delivery_id` and upsert health records by `(record_type, hc_id)` (falling back to `(data_origin, client_record_id)` or `time` if `hc_id` is absent in instant snapshots).
+- **Cursor safety**: VitaBridge only advances its persisted Health Connect `ChangesToken` after **at least every enabled active sink succeeds** (or tracks independent cursors per sink so Webhook downtime never stalls SAF export and vice versa).
+- **SAF output layout**: inside the user-picked tree URI:
+  - `sync/<yyyy-MM-dd>/<timestamp>_<delivery_id_short>.json`
+  - `events/<yyyy-MM-dd>/<timestamp>_<event_type>_<delivery_id_short>.json`
+
+---
+
+## 4. FastAPI Receiver Sketch (Reference for Downstream Backend)
+
+```python
+from typing import Literal, Union
+from fastapi import FastAPI, Header, HTTPException
+from pydantic import BaseModel, Field
+
+class SyncEnvelope(BaseModel):
+    schema_version: Literal[1]
+    delivery_id: str
+    sent_at: str
+    timezone: str
+    kind: Literal["sync"]
+    sync: dict
+    devices: list[dict] = []
+
+class EventEnvelope(BaseModel):
+    schema_version: Literal[1]
+    delivery_id: str
+    sent_at: str
+    timezone: str
+    kind: Literal["event"]
+    event: dict
+
+VitaBridgePayload = Union[SyncEnvelope, EventEnvelope]
+```
+
+Using a Pydantic v2 discriminated union (`Field(discriminator="kind")`) routes both `sync` and `event` cleanly behind one `@app.post("/webhook")` endpoint.
+
+---
+
+## 5. Implementation Phases
+
+- **Phase 1 (Current — Foundation & Core Bug Fixes)**:
+  1. Add `vitabridge` product flavor with `INTERNET_ACCESS = true` and flavor `AndroidManifest.xml`.
+  2. Fix Xiaomi MIBCS 8-hour timestamp drift in `MiCompositionScaleDeviceSupport` (`CHARACTERISTIC_CURRENT_TIME` sync + clean unit tests).
+  3. Complete Health Connect writes for MIBCS body composition (`BodyFatRecord`, `BodyWaterMassRecord`, `LeanBodyMassRecord`, `BoneMassRecord`, `BasalMetabolicRateRecord`) alongside existing `WeightRecord`.
+- **Phase 2 (Health Connect Reader + Dual Egress)**:
+  - Implement Health Connect `Changes API` incremental reader (`READ_*` + `READ_HEALTH_DATA_IN_BACKGROUND`), `WorkManager` periodic & event-triggered upload, unified `VitaBridgeEnvelope` serializer, Sink A (Webhook HTTP client + HMAC + retry queue), and Sink B (SAF tree JSON exporter).
+- **Phase 3 (Apple-minimalist Light UI Polish)**:
+  - Custom VitaBridge branding/icon, pill Navigation Drawer polish, card lists, and non-destructive device discovery filter/pinning.
