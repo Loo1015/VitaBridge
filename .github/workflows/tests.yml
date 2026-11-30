@@ -21,6 +21,8 @@ jobs:
   unit-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 300
+    env:
+      GRADLE_OPTS: "-Dorg.gradle.vfs.watch=true -XX:TieredStopAtLevel=1"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -51,23 +53,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # 上游 CI 同款 JVM 参数：文件监听 + 限制 JIT 分层，缩短构建时间。
-      # 三个 flavor 合一条命令，复用 gradle.properties 已开启的
-      # org.gradle.parallel / org.gradle.configuration-cache，少一次配置阶段。
-      # PR 或 master：全量三 flavor；普通分支 push：只跑 vitabridge（快速反馈）。
-      - name: Run unit tests
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.vfs.watch=true -XX:TieredStopAtLevel=1"
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ github.ref_name }}" = "master" ]; then
-            ./gradlew :app:testVitabridgeDebugUnitTest :app:testMainlineDebugUnitTest :app:testBanglejsDebugUnitTest --console=plain --stacktrace
-          else
-            ./gradlew :app:testVitabridgeDebugUnitTest --console=plain --stacktrace
-          fi
+      # The combined test invocation repeatedly canceled before Gradle could report results.
+      # Run one flavor at a time and cap Gradle workers to reduce pressure on the runner.
+      - name: Run VitaBridge unit tests
+        run: ./gradlew :app:testVitabridgeDebugUnitTest --max-workers=1 --console=plain --stacktrace
+
+      - name: Run Mainline unit tests
+        if: github.event_name == 'pull_request' || github.ref_name == 'master'
+        run: ./gradlew :app:testMainlineDebugUnitTest --max-workers=1 --console=plain --stacktrace
+
+      - name: Run Bangle.js unit tests
+        if: github.event_name == 'pull_request' || github.ref_name == 'master'
+        run: ./gradlew :app:testBanglejsDebugUnitTest --max-workers=1 --console=plain --stacktrace
 
       # vitabridge Debug APK，从 artifact 直接下载装机，不用本机编译
       - name: Assemble Vitabridge Debug APK
-        run: ./gradlew :app:assembleVitabridgeDebug --console=plain
+        run: ./gradlew :app:assembleVitabridgeDebug --max-workers=1 --console=plain
 
       - name: Upload test results on failure
         if: failure()
