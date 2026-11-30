@@ -159,8 +159,9 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
         VitaBridgeUiMode.applyRippleForeground(binding.vbTodayBtnEdit)
         migrateDefaultEnergyWidgetOnce(requireContext())
 
+        val editBarBaseBottom = VitaBridgeUiMode.dp(requireContext(), 12)
         ViewCompat.setOnApplyWindowInsetsListener(binding.vbTodayEditBar) { bar, insets ->
-            bar.updatePadding(bottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
+            bar.updatePadding(bottom = editBarBaseBottom + insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
             insets
         }
 
@@ -789,6 +790,86 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
                 setPadding(0, dp(3), 0, dp(14))
             }
         )
+
+        // Quick inline controls: one-tap size/variant pills + quick move up/down reorder
+        if (item.widget.variants.size > 1) {
+            val variantRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) }
+            }
+            item.widget.variants.take(4).forEachIndexed { vIdx, variant ->
+                val isCurrent = variant.id == item.variant.id
+                val label = ctx.getString(variant.name)
+                variantRow.addView(
+                    TextView(ctx).apply {
+                        text = label
+                        textSize = 12f
+                        maxLines = 1
+                        gravity = Gravity.CENTER
+                        includeFontPadding = false
+                        setTypeface(null, if (isCurrent) Typeface.BOLD else Typeface.NORMAL)
+                        setTextColor(
+                            ContextCompat.getColor(
+                                ctx,
+                                if (isCurrent) R.color.vb_teal_ink else R.color.vb_ink2
+                            )
+                        )
+                        setBackgroundResource(
+                            if (isCurrent) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_tile_12
+                        )
+                        setPadding(dp(8), dp(9), dp(8), dp(9))
+                        isClickable = true
+                        isFocusable = true
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                            if (vIdx > 0) marginStart = dp(6)
+                        }
+                        setOnClickListener {
+                            viewModel.onVariantSelected(instanceId, variant.id)
+                            dialog.dismiss()
+                        }
+                    }
+                )
+            }
+            root.addView(variantRow)
+        }
+
+        val reorderRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        listOf("前移一位" to -1, "后移一位" to 1).forEachIndexed { rIdx, (label, delta) ->
+            reorderRow.addView(
+                TextView(ctx).apply {
+                    text = label
+                    textSize = 12.5f
+                    maxLines = 1
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                    setBackgroundResource(R.drawable.vb_bg_tile_12)
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (rIdx > 0) marginStart = dp(8)
+                    }
+                    setOnClickListener {
+                        viewModel.onMove(instanceId, delta)
+                        dialog.dismiss()
+                    }
+                }
+            )
+        }
+        root.addView(reorderRow)
 
         data class SheetAction(
             val title: String,

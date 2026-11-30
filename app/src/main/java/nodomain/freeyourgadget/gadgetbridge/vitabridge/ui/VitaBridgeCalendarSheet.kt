@@ -45,7 +45,6 @@ import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummaryDao
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
-import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -55,7 +54,6 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.GregorianCalendar
-import java.util.Locale
 
 /**
  * VitaBridge unified calendar BottomSheet used by both Tab 1 ("今日", [Mode.DAY]) and
@@ -63,7 +61,7 @@ import java.util.Locale
  * - Calm paper / white-card aesthetic matching the VitaBridge v2 design.
  * - Month grid with per-day goal / workout indicator dots, cached per [YearMonth].
  * - [Mode.WEEK] softly highlights the selected Mon-Sun week row.
- * - Quick "回到今天" pill, double-tap-to-confirm, and a bottom focused-day summary bar.
+ * - Compact sizing, quick "回到今天" pill, and single-tap-to-jump without redundant summary bar.
  */
 object VitaBridgeCalendarSheet {
 
@@ -90,7 +88,6 @@ object VitaBridgeCalendarSheet {
         onDatePicked: (LocalDate) -> Unit
     ) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
-        val numFmt = NumberFormat.getIntegerInstance(Locale.US)
         val today = LocalDate.now()
         val currentMonth = YearMonth.from(today)
 
@@ -104,7 +101,7 @@ object VitaBridgeCalendarSheet {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(24))
+            setPadding(dp(16), dp(10), dp(16), dp(18))
         }
 
         // Drag handle
@@ -112,7 +109,7 @@ object VitaBridgeCalendarSheet {
             View(context).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(14)
+                    bottomMargin = dp(10)
                 }
                 setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
             }
@@ -126,12 +123,12 @@ object VitaBridgeCalendarSheet {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(14) }
+                ).apply { bottomMargin = dp(10) }
 
                 addView(
                     TextView(context).apply {
                         text = if (mode == Mode.DAY) "选择日期" else "选择运动日期"
-                        textSize = 20f
+                        textSize = 17.5f
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -172,7 +169,7 @@ object VitaBridgeCalendarSheet {
         }
         val cardBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(12))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
         }
         calendarCard.addView(cardBox)
         root.addView(calendarCard)
@@ -193,7 +190,7 @@ object VitaBridgeCalendarSheet {
             )
         }
         val monthTitle = TextView(context).apply {
-            textSize = 16f
+            textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
             gravity = Gravity.CENTER
@@ -220,7 +217,7 @@ object VitaBridgeCalendarSheet {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(12) }
+                ).apply { bottomMargin = dp(8) }
                 addView(prevMonthBtn)
                 addView(monthTitle)
                 addView(nextMonthBtn)
@@ -268,75 +265,12 @@ object VitaBridgeCalendarSheet {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(10) }
+                ).apply { topMargin = dp(8) }
                 addView(legendItem(context, R.color.vb_teal, "步数达标", dp))
                 addView(legendItem(context, R.color.vb_orange, "有运动记录", dp))
                 addView(legendItem(context, R.color.vb_today_pill_bg, "今天", dp))
             }
         )
-
-        // Bottom quick-summary + confirm bar
-        val summaryCard = MaterialCardView(context).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(context, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(16) }
-        }
-        val summaryBox = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        summaryCard.addView(summaryBox)
-        val summaryText = TextView(context).apply {
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val summaryDetail = TextView(context).apply {
-            textSize = 11.5f
-            setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
-            setPadding(0, dp(3), 0, 0)
-        }
-        val summaryCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            addView(summaryText)
-            addView(summaryDetail)
-        }
-        val confirmBtn = TextView(context).apply {
-            text = if (mode == Mode.DAY) "查看当日" else "查看该周"
-            textSize = 13.5f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, android.R.color.white))
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
-            setPadding(dp(18), dp(11), dp(18), dp(11))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                onDatePicked(selectedDate)
-                dialog.dismiss()
-            }
-        }
-        summaryBox.addView(summaryCol)
-        summaryBox.addView(confirmBtn)
-        root.addView(summaryCard)
-
-        fun renderSummary() {
-            summaryText.text = "${selectedDate.monthValue} 月 ${selectedDate.dayOfMonth} 日 · 周${weekdayZh(selectedDate.dayOfWeek)}"
-            val info = monthData.days[selectedDate]
-            val parts = mutableListOf<String>()
-            if (info != null && info.steps > 0) parts.add("${numFmt.format(info.steps)} 步")
-            if (info != null && info.workoutCount > 0) parts.add("${info.workoutCount} 次运动")
-            summaryDetail.text = if (parts.isEmpty()) "暂无记录" else parts.joinToString(" · ")
-        }
 
         fun circleFill(fillRes: Int, strokeRes: Int?, strokePx: Int): GradientDrawable =
             GradientDrawable().apply {
@@ -348,7 +282,7 @@ object VitaBridgeCalendarSheet {
             }
 
         fun dot(colorRes: Int): View = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(5), dp(5))
+            layoutParams = LinearLayout.LayoutParams(dp(4), dp(4))
             setBackgroundResource(R.drawable.vb_bg_dot)
             background?.mutate()?.setTint(ContextCompat.getColor(context, colorRes))
         }
@@ -373,7 +307,7 @@ object VitaBridgeCalendarSheet {
                     gravity = Gravity.CENTER_VERTICAL
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(50)
+                        dp(38)
                     )
                     if (weekHighlighted) {
                         background = GradientDrawable().apply {
@@ -402,26 +336,16 @@ object VitaBridgeCalendarSheet {
                         isFocusable = !isFuture
                         if (!isFuture) {
                             setOnClickListener {
-                                val alreadySelected = date == selectedDate
                                 selectedDate = date
-                                if (YearMonth.from(date) != displayedMonth) {
-                                    displayedMonth = YearMonth.from(date)
-                                    refreshMonth()
-                                } else {
-                                    renderGrid()
-                                }
-                                renderSummary()
-                                if (alreadySelected) {
-                                    onDatePicked(date)
-                                    dialog.dismiss()
-                                }
+                                onDatePicked(date)
+                                dialog.dismiss()
                             }
                         }
                     }
 
                     val numeral = TextView(context).apply {
                         text = date.dayOfMonth.toString()
-                        textSize = 14f
+                        textSize = 13f
                         gravity = Gravity.CENTER
                         includeFontPadding = false
                         setPadding(0, dp(2), 0, dp(2))
@@ -450,7 +374,7 @@ object VitaBridgeCalendarSheet {
                                 setTypeface(null, Typeface.NORMAL)
                             }
                         }
-                        layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                        layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
                     }
                     cell.addView(numeral)
 
@@ -470,7 +394,6 @@ object VitaBridgeCalendarSheet {
                 }
                 gridBox.addView(rowView)
             }
-            renderSummary()
         }
 
         refreshMonth = {
@@ -632,13 +555,4 @@ object VitaBridgeCalendarSheet {
         )
     }
 
-    private fun weekdayZh(dow: DayOfWeek): String = when (dow) {
-        DayOfWeek.MONDAY -> "一"
-        DayOfWeek.TUESDAY -> "二"
-        DayOfWeek.WEDNESDAY -> "三"
-        DayOfWeek.THURSDAY -> "四"
-        DayOfWeek.FRIDAY -> "五"
-        DayOfWeek.SATURDAY -> "六"
-        DayOfWeek.SUNDAY -> "日"
-    }
 }

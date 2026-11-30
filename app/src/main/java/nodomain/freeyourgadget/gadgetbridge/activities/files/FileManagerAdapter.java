@@ -49,6 +49,7 @@ import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.fit.FitViewerActivity;
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfacePreviewResolver;
 
 public class FileManagerAdapter extends RecyclerView.Adapter<FileManagerAdapter.FileManagerViewHolder> {
     protected static final Logger LOG = LoggerFactory.getLogger(FileManagerAdapter.class);
@@ -89,7 +90,10 @@ public class FileManagerAdapter extends RecyclerView.Adapter<FileManagerAdapter.
         final File file = fileList.get(position);
 
         holder.name.setText(file.getName());
+        final String filePath = file.getAbsolutePath();
+        holder.icon.setTag(filePath);
         if (file.isDirectory()) {
+            holder.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             holder.icon.setImageDrawable(AppCompatResources.getDrawable(mContext, R.drawable.ic_folder));
             final String deviceName = mDeviceNames.get(file.getName());
             if (StringUtils.isNotBlank(deviceName)) {
@@ -100,9 +104,32 @@ public class FileManagerAdapter extends RecyclerView.Adapter<FileManagerAdapter.
             }
             holder.menu.setVisibility(View.GONE);
         } else {
-            holder.icon.setImageDrawable(AppCompatResources.getDrawable(mContext, R.drawable.ic_draft));
-            holder.description.setText(formatFileSize(file.length()));
+            final String sizeText = formatFileSize(file.length());
+            holder.icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            holder.description.setText(sizeText);
             holder.description.setVisibility(View.VISIBLE);
+
+            if (VitaBridgeWatchfacePreviewResolver.isWatchfaceCandidate(file.getName())) {
+                holder.icon.setImageDrawable(AppCompatResources.getDrawable(mContext, R.drawable.ic_watchface));
+                VitaBridgeWatchfacePreviewResolver.loadAsync(mContext, file, result -> {
+                    if (!filePath.equals(holder.icon.getTag())) {
+                        return;
+                    }
+                    if (result.getBitmap() != null) {
+                        holder.icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                        holder.icon.setImageBitmap(result.getBitmap());
+                    }
+                    if (result.getTitle() != null && !result.getTitle().isEmpty()) {
+                        holder.name.setText(result.getTitle());
+                    }
+                    final String sub = result.getSubtitle();
+                    if (sub != null && !sub.isEmpty()) {
+                        holder.description.setText(sizeText + " · " + sub);
+                    }
+                });
+            } else {
+                holder.icon.setImageDrawable(AppCompatResources.getDrawable(mContext, R.drawable.ic_draft));
+            }
             holder.menu.setVisibility(View.VISIBLE);
             holder.menu.setOnClickListener(view -> {
                 final PopupMenu menu = new PopupMenu(mContext, holder.menu);
