@@ -63,6 +63,10 @@ object VitaBridgeDailyEnergyWidget : MetricWidget<VitaBridgeDailyEnergyWidget.Da
 
     override fun isSupportedBy(device: GBDevice): Boolean = VitaBridgeUiMode.isEnabled()
 
+    override fun onClick(view: android.view.View, variant: WidgetVariant, config: WidgetConfig, timestamp: Int) {
+        view.context.startActivity(VitaBridgeEnergyDetailActivity.createIntent(view.context, timestamp))
+    }
+
     override fun chartMode(variant: WidgetVariant): String =
         CaloriesDailyFragment.GaugeViewMode.TOTAL_CALORIES_SEGMENT.toString()
 
