@@ -25,11 +25,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 17 (Gradle daemon)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
+      # build-logic 的 gadgetbridge.jvm.common 强制 Java 21 toolchain
+      # （KaitaiAuxGenerator 等生成器类以 class file 65 编译），Gradle 配置阶段
+      # 要在 21 下加载它们；app 编译的 toolchain 解析交给 Gradle 自动装
+      - name: Set up JDK 21 (build-logic toolchain)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
 
       - name: Set up Android SDK
         # v4：v3 默认安装的 tools 包 Google 已停止分发（setup-android#537），
