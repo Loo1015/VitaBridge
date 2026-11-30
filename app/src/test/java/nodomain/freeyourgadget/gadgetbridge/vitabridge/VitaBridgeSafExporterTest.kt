@@ -34,21 +34,23 @@ class VitaBridgeSafExporterTest {
     val tempFolder = TemporaryFolder()
 
     private val shanghaiZone = ZoneId.of("Asia/Shanghai")
-    private val fixedInstant = Instant.parse("2026-11-29T00:05:12Z") // 2026-11-29 08:05:12 +08:00
+    private val day1Instant = Instant.parse("2026-11-29T00:05:12Z") // 2026-11-29 08:05:12 +08:00
+    private val day1LaterInstant = Instant.parse("2026-11-29T14:10:00Z") // 2026-11-29 22:10:00 +08:00
+    private val day2Instant = Instant.parse("2026-11-30T00:30:00Z") // 2026-11-30 08:30:00 +08:00
 
     private fun tempTreeWriter(): VitaBridgeSafExporter.SafFileWriter =
         object : VitaBridgeSafExporter.SafFileWriter {
             override fun isTreeTarget(): Boolean = true
 
-            override fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String) {
-                var dir = tempFolder.root
-                for (seg in relativeSegments) {
-                    dir = File(dir, seg)
-                    if (!dir.exists() && !dir.mkdirs()) {
-                        throw IOException("mkdirs failed: $dir")
-                    }
+            override fun appendDailyTreeLine(fileName: String, jsonLine: String) {
+                val target = File(tempFolder.root, fileName)
+                val existing = if (target.exists()) {
+                    target.readLines(StandardCharsets.UTF_8).filter { it.isNotBlank() }
+                } else {
+                    emptyList()
                 }
-                File(dir, fileName).writeText(jsonContent, StandardCharsets.UTF_8)
+                val merged = VitaBridgeSafExporter.mergeJsonlLines(existing, jsonLine, maxLines = 0)
+                target.writeText(merged.joinToString("\n", postfix = "\n"), StandardCharsets.UTF_8)
             }
 
             override fun appendSingleDocumentLine(jsonLine: String) {
@@ -60,7 +62,7 @@ class VitaBridgeSafExporterTest {
         object : VitaBridgeSafExporter.SafFileWriter {
             override fun isTreeTarget(): Boolean = false
 
-            override fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String) {
+            override fun appendDailyTreeLine(fileName: String, jsonLine: String) {
                 throw UnsupportedOperationException("single file writer")
             }
 
@@ -76,84 +78,86 @@ class VitaBridgeSafExporterTest {
         }
 
     @Test
-    fun syncEnvelope_writesToSyncDateSubfolder() {
+    fun treeMode_appendsSameDayRecordsIntoSingleDailyJsonlFileAndRotatesNextDay() {
+        var clock = day1Instant
         val exporter = VitaBridgeSafExporter(
             fileWriter = tempTreeWriter(),
             zoneId = shanghaiZone,
-            nowProvider = { fixedInstant }
+            nowProvider = { clock }
         )
-        val envelope = VitaBridgeEnvelope(
+
+        val syncEnv = VitaBridgeEnvelope(
             schemaVersion = 1,
             deliveryId = "550e8400-e29b-41d4-a716-446655440000",
-            sentAt = VitaBridgeJson.formatTimestamp(fixedInstant, shanghaiZone),
+            sentAt = VitaBridgeJson.formatTimestamp(day1Instant, shanghaiZone),
             timezone = shanghaiZone.id,
             kind = "sync",
             sync = SyncPayload(
                 mode = "incremental",
-                windowEnd = VitaBridgeJson.formatTimestamp(fixedInstant, shanghaiZone)
+                windowEnd = VitaBridgeJson.formatTimestamp(day1Instant, shanghaiZone)
             )
         )
-
-        val outcome = exporter.export(envelope)
-        assertTrue(outcome is DeliveryOutcome.Success)
-        assertEquals("sync/2026-11-29/080512_550e8400.json", (outcome as DeliveryOutcome.Success).details)
-
-        val written = File(tempFolder.root, "sync/2026-11-29/080512_550e8400.json")
-        assertTrue(written.exists())
-        assertTrue(written.readText(StandardCharsets.UTF_8).contains("\"kind\":\"sync\""))
-    }
-
-    @Test
-    fun eventEnvelope_writesToEventsDateSubfolder() {
-        val exporter = VitaBridgeSafExporter(
-            fileWriter = tempTreeWriter(),
-            zoneId = shanghaiZone,
-            nowProvider = { fixedInstant }
-        )
-        val envelope = VitaBridgeEnvelope(
+        val eventEnv = VitaBridgeEnvelope(
             schemaVersion = 1,
             deliveryId = "7f3f2c11-9d2a-4b4e-8f55-1234567890ab",
-            sentAt = VitaBridgeJson.formatTimestamp(fixedInstant, shanghaiZone),
+            sentAt = VitaBridgeJson.formatTimestamp(day1LaterInstant, shanghaiZone),
             timezone = shanghaiZone.id,
             kind = "event",
             event = EventPayload(
-                type = "morning_wakeup",
-                occurredAt = VitaBridgeJson.formatTimestamp(fixedInstant, shanghaiZone),
-                payload = mapOf("duration_minutes" to 460)
+                type = "scale_weighed",
+                occurredAt = VitaBridgeJson.formatTimestamp(day1LaterInstant, shanghaiZone),
+                payload = mapOf("weight_kg" to 65.4)
             )
         )
 
-        val outcome = exporter.export(envelope)
-        assertTrue(outcome is DeliveryOutcome.Success)
-        assertEquals(
-            "events/2026-11-29/080512_morning_wakeup_7f3f2c11.json",
-            (outcome as DeliveryOutcome.Success).details
-        )
+        val out1 = exporter.export(syncEnv)
+        assertTrue(out1 is DeliveryOutcome.Success)
+        assertEquals("2026-11-29.jsonl", (out1 as DeliveryOutcome.Success).details)
+
+        clock = day1LaterInstant
+        val out2 = exporter.export(eventEnv)
+        assertTrue(out2 is DeliveryOutcome.Success)
+        assertEquals("2026-11-29.jsonl", (out2 as DeliveryOutcome.Success).details)
+
+        val day1File = File(tempFolder.root, "2026-11-29.jsonl")
+        assertTrue(day1File.exists())
+        val day1Lines = day1File.readLines(StandardCharsets.UTF_8)
+        assertEquals(2, day1Lines.size)
+        assertTrue(day1Lines[0].contains("\"kind\":\"sync\""))
+        assertTrue(day1Lines[1].contains("\"scale_weighed\""))
+
+        // Next day creates a brand-new daily file without touching yesterday
+        clock = day2Instant
+        val out3 = exporter.export(syncEnv)
+        assertTrue(out3 is DeliveryOutcome.Success)
+        assertEquals("2026-11-30.jsonl", (out3 as DeliveryOutcome.Success).details)
+        assertTrue(File(tempFolder.root, "2026-11-30.jsonl").exists())
+        assertEquals(2, day1File.readLines(StandardCharsets.UTF_8).size)
     }
 
     @Test
-    fun singleDocumentMode_appendsCompactJsonLinesAndCapsHistory() {
+    fun legacySingleDocumentMode_appendsCompactJsonLinesAndSupportsRetentionCap() {
         val target = tempFolder.newFile("vitabridge-export.jsonl")
         val exporter = VitaBridgeSafExporter(
             fileWriter = tempSingleFileWriter(target),
             zoneId = shanghaiZone,
-            nowProvider = { fixedInstant }
+            nowProvider = { day1Instant }
         )
 
         val syncEnv = VitaBridgeEnvelope(
             deliveryId = "11111111-0000-0000-0000-000000000001",
-            sentAt = VitaBridgeJson.formatTimestamp(fixedInstant, shanghaiZone),
+            sentAt = VitaBridgeJson.formatTimestamp(day1Instant, shanghaiZone),
             timezone = shanghaiZone.id,
             kind = "sync"
         )
         val eventEnv = VitaBridgeEnvelope(
             deliveryId = "22222222-0000-0000-0000-000000000002",
-            sentAt = VitaBridgeJson.formatTimestamp(fixedInstant, shanghaiZone),
+            sentAt = VitaBridgeJson.formatTimestamp(day1Instant, shanghaiZone),
             timezone = shanghaiZone.id,
             kind = "event",
             event = EventPayload(
                 type = "scale_weighed",
-                occurredAt = VitaBridgeJson.formatTimestamp(fixedInstant, shanghaiZone)
+                occurredAt = VitaBridgeJson.formatTimestamp(day1Instant, shanghaiZone)
             )
         )
 
@@ -177,7 +181,7 @@ class VitaBridgeSafExporterTest {
         val permExporter = VitaBridgeSafExporter(
             fileWriter = object : VitaBridgeSafExporter.SafFileWriter {
                 override fun isTreeTarget(): Boolean = true
-                override fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String) {
+                override fun appendDailyTreeLine(fileName: String, jsonLine: String) {
                     throw SecurityException("Revoked")
                 }
                 override fun appendSingleDocumentLine(jsonLine: String) = Unit
@@ -185,10 +189,12 @@ class VitaBridgeSafExporterTest {
         )
         val ioExporter = VitaBridgeSafExporter(
             fileWriter = object : VitaBridgeSafExporter.SafFileWriter {
-                override fun isTreeTarget(): Boolean = false
-                override fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String) = Unit
+                override fun isTreeTarget(): Boolean = true
+                override fun appendDailyTreeLine(fileName: String, jsonLine: String) {
+                    throw IOException("云盘文档服务正在后台唤醒，稍后将自动重试")
+                }
                 override fun appendSingleDocumentLine(jsonLine: String) {
-                    throw IOException("Disk full")
+                    error("Expected tree document export")
                 }
             }
         )
