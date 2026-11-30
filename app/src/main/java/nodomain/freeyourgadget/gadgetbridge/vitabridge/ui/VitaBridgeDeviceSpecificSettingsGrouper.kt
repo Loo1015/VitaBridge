@@ -118,17 +118,30 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         // Skip if already categorized cleanly or too short.
         if (existingCategories.isNotEmpty() || flatPrefs.size < MIN_FLAT_TO_GROUP) return
 
-        // For long flat sub-screens (>= 8 items), try semantic splitting; otherwise wrap in one titled card.
+        // Idempotency guard: if already grouped by VitaBridge, do not re-parent again.
+        if (topLevel.any { it.key?.startsWith("vb_sub_${rootKey}_") == true }) return
+
+        // For long flat sub-screens (>= 8 items), split semantically while keeping dependency
+        // chains (parent switch + dependent children) strictly inside the same card.
         if (flatPrefs.size >= 8) {
-            val health = mutableListOf<Preference>()
-            val interactions = mutableListOf<Preference>()
-            val other = mutableListOf<Preference>()
-            for (pref in flatPrefs) {
-                when {
-                    matchesAny(pref, HEALTH_KEYWORDS) -> health.add(pref)
-                    matchesAny(pref, INTERACTION_KEYWORDS) -> interactions.add(pref)
-                    else -> other.add(pref)
+            val prefByKey = flatPrefs.mapNotNull { p -> p.key?.let { it to p } }.toMap()
+            val bucketItems = flatPrefs.mapIndexed { idx, pref ->
+                val rawBucket = when {
+                    matchesAny(pref, HEALTH_KEYWORDS) -> 0
+                    matchesAny(pref, INTERACTION_KEYWORDS) -> 1
+                    else -> 2
                 }
+                BucketItem(pref.key ?: "vb_anon_$idx", pref.dependency, rawBucket)
+            }
+            val grouped = partitionPreservingDependencies(bucketItems)
+            val health = grouped[0].orEmpty().mapNotNull { item ->
+                prefByKey[item.key] ?: flatPrefs.getOrNull(item.key.removePrefix("vb_anon_").toIntOrNull() ?: -1)
+            }
+            val interactions = grouped[1].orEmpty().mapNotNull { item ->
+                prefByKey[item.key] ?: flatPrefs.getOrNull(item.key.removePrefix("vb_anon_").toIntOrNull() ?: -1)
+            }
+            val other = grouped[2].orEmpty().mapNotNull { item ->
+                prefByKey[item.key] ?: flatPrefs.getOrNull(item.key.removePrefix("vb_anon_").toIntOrNull() ?: -1)
             }
             val nonEmptyBuckets = listOf(health, interactions, other).count { it.isNotEmpty() }
             if (nonEmptyBuckets >= 2) {
@@ -204,6 +217,59 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         screen.addPreference(devCategory)
         devCategory.addPreference(toggleRow)
         devCategory.addPreference(developerPref)
+    }
+
+    data class BucketItem(
+        val key: String,
+        val dependency: String?,
+        val preferredBucket: Int
+    )
+
+    @JvmStatic
+    fun partitionPreservingDependencies(items: List<BucketItem>): Map<Int, List<BucketItem>> {
+        val byKey = items.associateBy { it.key }
+        val resolvedBucket = mutableMapOf<String, Int>()
+
+        fun bucketOf(item: BucketItem, visited: MutableSet<String>): Int {
+            resolvedBucket[item.key]?.let { return it }
+            val depKey = item.dependency
+            val b = if (depKey != null && depKey in byKey && visited.add(item.key)) {
+                bucketOf(byKey.getValue(depKey), visited)
+            } else {
+                item.preferredBucket
+            }
+            resolvedBucket[item.key] = b
+            return b
+        }
+
+        for (item in items) {
+            bucketOf(item, mutableSetOf())
+        }
+
+        val result = linkedMapOf<Int, MutableList<BucketItem>>()
+        val byBucket = items.groupBy { resolvedBucket.getValue(it.key) }
+        for ((bucketId, bucketList) in byBucket) {
+            val ordered = mutableListOf<BucketItem>()
+            val added = mutableSetOf<String>()
+            val inBucket = bucketList.associateBy { it.key }
+
+            fun emitWithParentFirst(item: BucketItem, stack: MutableSet<String>) {
+                if (item.key in added) return
+                val depKey = item.dependency
+                if (depKey != null && depKey in inBucket && stack.add(item.key)) {
+                    emitWithParentFirst(inBucket.getValue(depKey), stack)
+                }
+                if (added.add(item.key)) {
+                    ordered.add(item)
+                }
+            }
+
+            for (item in bucketList) {
+                emitWithParentFirst(item, mutableSetOf())
+            }
+            result[bucketId] = ordered
+        }
+        return result
     }
 
     private fun addCard(
