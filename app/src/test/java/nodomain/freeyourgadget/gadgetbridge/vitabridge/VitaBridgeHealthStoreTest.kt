@@ -20,10 +20,34 @@ import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VitaBridgeHealthStoreTest {
+
+    @Test
+    fun `morning wakeup retains the original envelope and only unfinished sinks until completion`() {
+        val sharedPrefs = InMemorySharedPreferences()
+        val prefs = VitaBridgePrefs(sharedPrefs)
+        val pending = VitaBridgePrefs.PendingMorningWakeup(
+            date = "2026-12-01",
+            envelopeJson = """{"delivery_id":"wake-1","event":{"type":"morning_wakeup"}}""",
+            sinks = setOf(VitaBridgePrefs.SINK_WEBHOOK, VitaBridgePrefs.SINK_SAF)
+        )
+        prefs.saveMorningWakeup(pending)
+        assertEquals(pending, VitaBridgePrefs(sharedPrefs).pendingMorningWakeup)
+        assertEquals("", prefs.lastMorningWakeupDate)
+
+        val retry = pending.copy(sinks = setOf(VitaBridgePrefs.SINK_WEBHOOK))
+        prefs.saveMorningWakeup(retry)
+        assertEquals(retry, VitaBridgePrefs(sharedPrefs).pendingMorningWakeup)
+        assertEquals("", prefs.lastMorningWakeupDate)
+
+        prefs.saveMorningWakeup(retry.copy(sinks = emptySet()))
+        assertNull(prefs.pendingMorningWakeup)
+        assertEquals(pending.date, prefs.lastMorningWakeupDate)
+    }
 
     @Test
     fun `failure preserves lastSuccessMs and tracks consecutiveFailures and HTTP 401 auth error`() {

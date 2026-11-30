@@ -17,6 +17,8 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
@@ -57,11 +59,13 @@ class VitaBridgeSyncCoordinator(
             return SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = listOf("未开启任何导出或推送通道"))
         }
 
-        VitaBridgeHealthConnectSyncGuard.setVitaBridgeSyncActive(true)
-        return try {
-            runSyncInternal(runWebhook, runSaf)
-        } finally {
-            VitaBridgeHealthConnectSyncGuard.setVitaBridgeSyncActive(false)
+        return deliveryMutex.withLock {
+            VitaBridgeHealthConnectSyncGuard.setVitaBridgeSyncActive(true)
+            try {
+                runSyncInternal(runWebhook, runSaf)
+            } finally {
+                VitaBridgeHealthConnectSyncGuard.setVitaBridgeSyncActive(false)
+            }
         }
     }
 
@@ -124,7 +128,7 @@ class VitaBridgeSyncCoordinator(
         return SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
     }
 
-    fun emitEvent(
+    suspend fun emitEvent(
         eventType: String,
         occurredAt: Instant,
         device: GBDevice?,
@@ -132,19 +136,21 @@ class VitaBridgeSyncCoordinator(
         deliverWebhook: Boolean = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank(),
         deliverSaf: Boolean = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
     ): SyncRunSummary {
+        val envelope = buildEventEnvelope(eventType, occurredAt, device, payload, zoneId, nowProvider())
+        return deliverEvent(envelope, VitaBridgeJson.toJson(envelope), deliverWebhook, deliverSaf)
+    }
+
+    internal suspend fun deliverEvent(
+        envelope: VitaBridgeEnvelope,
+        rawJson: String,
+        deliverWebhook: Boolean,
+        deliverSaf: Boolean
+    ): SyncRunSummary = deliveryMutex.withLock {
         if (!deliverWebhook && !deliverSaf) {
-            return SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = emptyList())
+            return@withLock SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = emptyList())
         }
 
-        val envelope = buildEventEnvelope(
-            eventType = eventType,
-            occurredAt = occurredAt,
-            device = device,
-            payload = payload,
-            zoneId = zoneId,
-            sentAt = nowProvider()
-        )
-        val rawJson = VitaBridgeJson.toJson(envelope)
+        val eventType = requireNotNull(envelope.event).type
         val messages = mutableListOf<String>()
         var shouldRetry = false
 
@@ -187,7 +193,7 @@ class VitaBridgeSyncCoordinator(
             messages.add("文件导出：${describeOutcome(outcome)}")
         }
 
-        return SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
+        SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
     }
 
     private suspend fun syncSingleSink(
@@ -291,6 +297,7 @@ class VitaBridgeSyncCoordinator(
 
     companion object {
         private val LOG = LoggerFactory.getLogger(VitaBridgeSyncCoordinator::class.java)
+        private val deliveryMutex = Mutex()
 
         fun buildSyncEnvelope(
             syncPayload: SyncPayload,

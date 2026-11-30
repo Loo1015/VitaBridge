@@ -349,12 +349,19 @@ object VitaBridgeWorkoutAssembler {
         context: Context,
         lookbackDays: Int = 30,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        weekReferenceDate: LocalDate = LocalDate.now(zoneId)
+        weekReferenceDate: LocalDate = LocalDate.now(zoneId),
+        targetDay: LocalDate? = null
     ): AssembledWorkoutsResult = withContext(Dispatchers.IO) {
         val now = Instant.now()
-        val since = now.minusSeconds(lookbackDays.coerceIn(7, 90) * 86400L)
-        val localItems = loadLocalWorkouts(context, since.toEpochMilli())
-        val (hcItems, hrPoints) = loadHealthConnectWorkouts(context, since, now)
+        val since = targetDay?.atStartOfDay(zoneId)?.toInstant()
+            ?: now.minusSeconds(lookbackDays.coerceIn(7, 90) * 86400L)
+        val end = targetDay?.plusDays(1)?.atStartOfDay(zoneId)?.toInstant()?.let { minOf(it, now) } ?: now
+        val localItems = if (since < end) loadLocalWorkouts(context, since, end) else emptyList()
+        val (hcItems, hrPoints) = if (since < end) {
+            loadHealthConnectWorkouts(context, since, end, localItems, now)
+        } else {
+            emptyList<WorkoutRawItem>() to emptyList()
+        }
         val ownPkgs = setOf(
             context.packageName,
             "nodomain.freeyourgadget.gadgetbridge",
@@ -372,13 +379,16 @@ object VitaBridgeWorkoutAssembler {
         fillMissingCalories(assembled, profile, zoneId, weekReferenceDate)
     }
 
-    private fun loadLocalWorkouts(context: Context, sinceMs: Long): List<WorkoutRawItem> {
+    private fun loadLocalWorkouts(context: Context, start: Instant, end: Instant): List<WorkoutRawItem> {
         return try {
             val pairedDevices = GBApplication.app().deviceManager.devices
             val byIdentifier = pairedDevices.associateBy { it.address.lowercase() }
             GBApplication.acquireDbReadOnly().use { db ->
                 val list = db.daoSession.baseActivitySummaryDao.queryBuilder()
-                    .where(BaseActivitySummaryDao.Properties.StartTime.ge(Date(sinceMs)))
+                    .where(
+                        BaseActivitySummaryDao.Properties.StartTime.ge(Date.from(start)),
+                        BaseActivitySummaryDao.Properties.StartTime.lt(Date.from(end))
+                    )
                     .orderDesc(BaseActivitySummaryDao.Properties.StartTime)
                     .limit(120)
                     .list()
@@ -472,34 +482,47 @@ object VitaBridgeWorkoutAssembler {
     private suspend fun loadHealthConnectWorkouts(
         context: Context,
         start: Instant,
-        end: Instant
+        end: Instant,
+        localItems: List<WorkoutRawItem>,
+        now: Instant
     ): Pair<List<WorkoutRawItem>, List<WorkoutHrPoint>> {
         val client = HealthConnectClientProvider.healthConnectInit(context) ?: return emptyList<WorkoutRawItem>() to emptyList()
         return try {
             val granted = client.permissionController.getGrantedPermissions()
-            if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) !in granted) {
+            val sessions = if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
+                readAll(client, ExerciseSessionRecord::class, TimeRangeFilter.between(start, end))
+                    .filter { it.startTime >= start && it.startTime < end }
+            } else emptyList()
+            if (sessions.isEmpty() && localItems.isEmpty()) {
                 return emptyList<WorkoutRawItem>() to emptyList()
             }
 
-            val filter = TimeRangeFilter.between(start, end)
-            val sessions = readAll(client, ExerciseSessionRecord::class, filter)
-            if (sessions.isEmpty()) {
-                return emptyList<WorkoutRawItem>() to emptyList()
-            }
-
+            // Keep metrics for a workout that started on the target day and ended after midnight.
+            val metricEnd = minOf(now, maxOf(end, sessions.maxOfOrNull { it.endTime } ?: end))
+            val filter = TimeRangeFilter.between(start, metricEnd)
             val canHr = HealthPermission.getReadPermission(HeartRateRecord::class) in granted
-            val canActCal = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted
-            val canTotCal = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted
-            val canDist = HealthPermission.getReadPermission(DistanceRecord::class) in granted
-            val canSpeed = HealthPermission.getReadPermission(SpeedRecord::class) in granted
-            val canElev = HealthPermission.getReadPermission(ElevationGainedRecord::class) in granted
+            val canActCal = sessions.isNotEmpty() && HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted
+            val canTotCal = sessions.isNotEmpty() && HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted
+            val canDist = sessions.isNotEmpty() && HealthPermission.getReadPermission(DistanceRecord::class) in granted
+            val canSpeed = sessions.isNotEmpty() && HealthPermission.getReadPermission(SpeedRecord::class) in granted
+            val canElev = sessions.isNotEmpty() && HealthPermission.getReadPermission(ElevationGainedRecord::class) in granted
 
             val activeCals = if (canActCal) readAll(client, ActiveCaloriesBurnedRecord::class, filter) else emptyList()
             val totalCals = if (canTotCal) readAll(client, TotalCaloriesBurnedRecord::class, filter) else emptyList()
             val distances = if (canDist) readAll(client, DistanceRecord::class, filter) else emptyList()
             val speeds = if (canSpeed) readAll(client, SpeedRecord::class, filter) else emptyList()
             val elevations = if (canElev) readAll(client, ElevationGainedRecord::class, filter) else emptyList()
-            val hrRecords = if (canHr) readAll(client, HeartRateRecord::class, filter) else emptyList()
+            val hrRecords = if (canHr) {
+                val workoutWindows = localItems.map { it.startTimeMs..it.endTimeMs } +
+                    sessions.map { it.startTime.toEpochMilli()..it.endTime.toEpochMilli() }
+                mergeHeartRateWindows(workoutWindows, now.toEpochMilli()).flatMap { window ->
+                    readAll(
+                        client,
+                        HeartRateRecord::class,
+                        TimeRangeFilter.between(Instant.ofEpochMilli(window.first), Instant.ofEpochMilli(window.last + 1))
+                    )
+                }.distinctBy { it.metadata.id }
+            } else emptyList()
 
             buildHcWorkoutResults(
                 context = context,
@@ -518,6 +541,21 @@ object VitaBridgeWorkoutAssembler {
             LOG.warn("Failed loading HC workouts", e)
             emptyList<WorkoutRawItem>() to emptyList()
         }
+    }
+
+    internal fun mergeHeartRateWindows(windows: List<LongRange>, nowMs: Long): List<LongRange> {
+        val merged = mutableListOf<LongRange>()
+        for (window in windows.sortedBy { it.first }) {
+            val end = minOf(nowMs, window.last)
+            if (window.first > end) continue
+            val previous = merged.lastOrNull()
+            if (previous != null && window.first <= previous.last) {
+                merged[merged.lastIndex] = previous.first..maxOf(previous.last, end)
+            } else {
+                merged.add(window.first..end)
+            }
+        }
+        return merged
     }
 
     private fun buildHcWorkoutResults(

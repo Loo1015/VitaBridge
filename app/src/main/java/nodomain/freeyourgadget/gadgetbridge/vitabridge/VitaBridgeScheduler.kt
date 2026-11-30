@@ -31,7 +31,9 @@ import java.util.concurrent.TimeUnit
 object VitaBridgeScheduler {
     private val LOG = LoggerFactory.getLogger(VitaBridgeScheduler::class.java)
 
-    const val PERIODIC_WORK_NAME = "VitaBridgePeriodicSync"
+    private const val LEGACY_PERIODIC_WORK = "VitaBridgePeriodicSync"
+    private const val WEBHOOK_PERIODIC_WORK = "VitaBridgePeriodicSync_Webhook"
+    private const val SAF_PERIODIC_WORK = "VitaBridgePeriodicSync_Saf"
     const val ONE_TIME_WORK_NAME = "VitaBridgeOneTimeSync"
 
     @JvmStatic
@@ -39,41 +41,44 @@ object VitaBridgeScheduler {
         val prefs = VitaBridgePrefs(context)
         val workManager = WorkManager.getInstance(context)
 
-        val webhookReady = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
-        val safReady = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+        // Cancel the combined periodic job left by older versions after an in-place update.
+        workManager.cancelUniqueWork(LEGACY_PERIODIC_WORK)
+        scheduleSink(
+            workManager, WEBHOOK_PERIODIC_WORK, VitaBridgeSyncWorker.MODE_WEBHOOK,
+            prefs.webhookIntervalMinutes, NetworkType.CONNECTED,
+            prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
+        )
+        scheduleSink(
+            workManager, SAF_PERIODIC_WORK, VitaBridgeSyncWorker.MODE_SAF,
+            prefs.safIntervalMinutes, NetworkType.NOT_REQUIRED,
+            prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+        )
+    }
 
-        if (!webhookReady && !safReady) {
-            LOG.info("No active VitaBridge sinks configured; cancelling periodic sync")
-            workManager.cancelUniqueWork(PERIODIC_WORK_NAME)
+    private fun scheduleSink(
+        workManager: WorkManager,
+        name: String,
+        mode: String,
+        intervalMinutes: Int,
+        network: NetworkType,
+        enabled: Boolean
+    ) {
+        if (!enabled) {
+            workManager.cancelUniqueWork(name)
             return
         }
-
-        val intervalMinutes = prefs.effectivePeriodicIntervalMinutes().toLong()
-        val requiredNetwork = if (webhookReady && !safReady) {
-            NetworkType.CONNECTED
-        } else {
-            NetworkType.NOT_REQUIRED
-        }
-
         val request = PeriodicWorkRequest.Builder(
             VitaBridgeSyncWorker::class.java,
-            intervalMinutes,
+            intervalMinutes.toLong(),
             TimeUnit.MINUTES
         )
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(requiredNetwork)
-                    .build()
-            )
-            .addTag(PERIODIC_WORK_NAME)
+            .setInputData(Data.Builder().putString(VitaBridgeSyncWorker.INPUT_MODE, mode).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
+            .addTag(name)
             .build()
 
-        workManager.enqueueUniquePeriodicWork(
-            PERIODIC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request
-        )
-        LOG.info("Scheduled VitaBridge periodic sync every {} minute(s)", intervalMinutes)
+        workManager.enqueueUniquePeriodicWork(name, ExistingPeriodicWorkPolicy.UPDATE, request)
+        LOG.info("Scheduled VitaBridge {} sync every {} minute(s)", mode, intervalMinutes)
     }
 
     @JvmStatic
