@@ -147,6 +147,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
     private BluetoothConnectReceiver mBlueToothConnectReceiver = null;
     private AutoConnectIntervalReceiver mAutoConnectIntervalReceiver = null;
+    private BroadcastReceiver mVbUserPresentReceiver = null;
 
     private final HashMap<String, Long> deviceLastScannedTimestamps = new HashMap<>();
 
@@ -440,6 +441,21 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             Intent scanServiceIntent = new Intent(this, BLEScanService.class);
             startService(scanServiceIntent);
         }
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+                    .syncHardwareScanWatch(this);
+            mVbUserPresentReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+                            .onUserPresentCheck(context);
+                }
+            };
+            IntentFilter upFilter = new IntentFilter();
+            upFilter.addAction(Intent.ACTION_USER_PRESENT);
+            upFilter.addAction(Intent.ACTION_SCREEN_ON);
+            ContextCompat.registerReceiver(this, mVbUserPresentReceiver, upFilter, ContextCompat.RECEIVER_EXPORTED);
+        }
     }
 
     /**
@@ -483,7 +499,8 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             return;
         }
         final GBPrefs prefs = getPrefs();
-        if (!prefs.getBoolean(GBPrefs.AUTO_CONNECT_BLUETOOTH, false)) {
+        final boolean autoConnectDefault = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled();
+        if (!prefs.getBoolean(GBPrefs.AUTO_CONNECT_BLUETOOTH, autoConnectDefault)) {
             LOG.info("Not reconnecting after restart, auto-connect is disabled");
             return;
         }
@@ -1078,6 +1095,13 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         }
         GB.removeNotification(GB.NOTIFICATION_ID, this); // need to do this because the updated notification won't be cancelled when service stops
 
+        if (mVbUserPresentReceiver != null) {
+            try {
+                unregisterReceiver(mVbUserPresentReceiver);
+            } catch (Exception ignored) {
+            }
+            mVbUserPresentReceiver = null;
+        }
         unregisterReceiver(bluetoothCommandReceiver);
     }
 

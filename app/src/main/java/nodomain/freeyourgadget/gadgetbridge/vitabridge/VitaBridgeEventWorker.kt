@@ -23,11 +23,15 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.delay
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.model.SleepSession
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.LocalDate
@@ -70,6 +74,11 @@ class VitaBridgeEventWorker(
         }
 
         if (!emittedSpecific && prefs.eventDeviceSyncedEnabled) {
+            // Pull newly connected wearables + flush local DB into Health Connect before emitting,
+            // so the pushed HC deltas already contain the freshest source data.
+            runCatching {
+                refreshSourcesBestEffort(applicationContext, skipDeviceAddress = device.address)
+            }
             val summary = syncCoordinator.emitEvent(
                 eventType = EVENT_DEVICE_SYNCED,
                 occurredAt = now,
@@ -80,13 +89,15 @@ class VitaBridgeEventWorker(
                 )
             )
             LOG.info("Emitted device_synced for {}: {}", device.aliasOrName, summary.messages.joinToString("; "))
+            runCatching { syncCoordinator.runSync() }
+            VitaBridgeScheduler.triggerOneTimeSync(applicationContext, delaySeconds = 20)
             if (summary.shouldRetry) return Result.retry()
         }
 
         return Result.success()
     }
 
-    private fun handleScaleEvent(
+    private suspend fun handleScaleEvent(
         prefs: VitaBridgePrefs,
         syncCoordinator: VitaBridgeSyncCoordinator,
         device: GBDevice,
@@ -135,6 +146,8 @@ class VitaBridgeEventWorker(
         }
 
         val payload = snapshot ?: return Result.success()
+        // 上秤后先全量拉取已连手环 + 将本地库刷入 HC，再发事件，最后立刻推送 HC 增量。
+        runCatching { refreshSourcesBestEffort(applicationContext, skipDeviceAddress = device.address) }
         val summary = syncCoordinator.emitEvent(
             eventType = EVENT_SCALE_WEIGHED,
             occurredAt = occurredAt,
@@ -142,12 +155,13 @@ class VitaBridgeEventWorker(
             payload = payload
         )
         LOG.info("Emitted scale_weighed for {}: {}", device.aliasOrName, summary.messages.joinToString("; "))
+        runCatching { syncCoordinator.runSync() }
         // Follow up with Health Connect delta sync once HC worker finishes writing full records.
-        VitaBridgeScheduler.triggerOneTimeSync(applicationContext, delaySeconds = 25)
+        VitaBridgeScheduler.triggerOneTimeSync(applicationContext, delaySeconds = 20)
         return if (summary.shouldRetry) Result.retry() else Result.success()
     }
 
-    private fun maybeHandleMorningWakeup(
+    private suspend fun maybeHandleMorningWakeup(
         prefs: VitaBridgePrefs,
         syncCoordinator: VitaBridgeSyncCoordinator,
         device: GBDevice,
@@ -156,16 +170,31 @@ class VitaBridgeEventWorker(
     ): Boolean {
         val localNow = now.atZone(zoneId)
         val todayStr = localNow.toLocalDate().toString()
-        if (prefs.lastMorningWakeupDate == todayStr) {
-            return false
-        }
-        if (localNow.hour !in MORNING_START_HOUR until MORNING_END_HOUR) {
-            return false
-        }
+        val nowMinute = localNow.hour * 60 + localNow.minute
 
         val morningSleep = findMorningSleepSession(device, localNow.toLocalDate(), now, zoneId)
             ?: return false
+        val sleepDurationMs = morningSleep.endTime - morningSleep.startTime
+        val awakeSinceMs = now.toEpochMilli() - morningSleep.endTime
+        val postWakeSteps = queryStepsSince(device, morningSleep.endTime, now.toEpochMilli())
 
+        // 3-gate anti-false-trigger: once/day + user window + real main sleep + confirmed awake.
+        if (!shouldTriggerMorningWakeup(
+                lastTriggeredDate = prefs.lastMorningWakeupDate,
+                todayDate = todayStr,
+                nowMinuteOfDay = nowMinute,
+                windowStartMinute = prefs.morningWakeupStartMinute,
+                windowEndMinute = prefs.morningWakeupEndMinute,
+                sleepDurationMillis = sleepDurationMs,
+                awakeSinceSleepEndMillis = awakeSinceMs,
+                postWakeSteps = postWakeSteps
+            )
+        ) {
+            return false
+        }
+
+        // 全量刷新已连设备与 Health Connect，再发事件并立即推送增量。
+        runCatching { refreshSourcesBestEffort(applicationContext, skipDeviceAddress = device.address) }
         val payload = buildSleepSnapshot(morningSleep, zoneId)
         val occurredAt = Instant.ofEpochMilli(morningSleep.endTime)
         val summary = syncCoordinator.emitEvent(
@@ -177,10 +206,21 @@ class VitaBridgeEventWorker(
         LOG.info("Emitted morning_wakeup for {}: {}", device.aliasOrName, summary.messages.joinToString("; "))
 
         prefs.lastMorningWakeupDate = todayStr
-        // Trigger Health Connect sync shortly after so HC sleep/HR/HRV deltas follow immediately.
-        VitaBridgeScheduler.triggerOneTimeSync(applicationContext, delaySeconds = 25)
+        runCatching { syncCoordinator.runSync() }
+        VitaBridgeScheduler.triggerOneTimeSync(applicationContext, delaySeconds = 20)
         return true
     }
+
+    /** Sums post-wake steps from the device's activity provider; 0 on any error or unsupported provider. */
+    private fun queryStepsSince(device: GBDevice, fromMs: Long, toMs: Long): Int = runCatching {
+        GBApplication.acquireDbReadOnly().use { db ->
+            val provider = device.deviceCoordinator.getSampleProvider(device, db.daoSession)
+                ?: return@runCatching 0
+            val fromSec = (fromMs / 1000L).toInt()
+            val toSec = (toMs / 1000L).toInt()
+            provider.getActivitySamples(fromSec, toSec).sumOf { sample -> sample.steps.coerceAtLeast(0) }
+        }
+    }.getOrDefault(0)
 
     private fun findMorningSleepSession(
         device: GBDevice,
@@ -194,7 +234,7 @@ class VitaBridgeEventWorker(
                 val earliestWakeSec = today.atTime(LocalTime.of(3, 0)).atZone(zoneId).toEpochSecond().toInt()
                 val nowSec = now.epochSecond.toInt()
                 provider.getSleepSessionsEndingIn(earliestWakeSec, nowSec)
-                    .filter { (it.endTime - it.startTime) >= MIN_SLEEP_DURATION_MILLIS }
+                    .filter { (it.endTime - it.startTime) >= MIN_MAIN_SLEEP_MILLIS }
                     .maxByOrNull { it.endTime }
             }
         } catch (e: Exception) {
@@ -208,14 +248,85 @@ class VitaBridgeEventWorker(
         private const val WORK_TAG = "VitaBridgeEventWorker"
         private const val DEBOUNCE_SECONDS = 5L
         private const val SCALE_FRESH_WINDOW_MILLIS = 15 * 60 * 1000L
-        private const val MIN_SLEEP_DURATION_MILLIS = 90 * 60 * 1000L
-        private const val MORNING_START_HOUR = 5
-        private const val MORNING_END_HOUR = 12
+        private const val MIN_MAIN_SLEEP_MILLIS = 3 * 60 * 60 * 1000L
+        private const val MIN_AWAKE_CONFIRM_MILLIS = 15 * 60 * 1000L
+        private const val MIN_POST_WAKE_STEPS = 50
 
         const val INPUT_DEVICE_ADDRESS = "device_address"
         const val EVENT_SCALE_WEIGHED = "scale_weighed"
         const val EVENT_MORNING_WAKEUP = "morning_wakeup"
         const val EVENT_DEVICE_SYNCED = "device_synced"
+
+        /**
+         * Pure deterministic 3-gate anti-false-trigger decision for the morning wakeup event.
+         * Gate 1: max once/day + inside the user-configured window.
+         * Gate 2: a real main sleep (>= 3h) that has ended (never a future timestamp).
+         * Gate 3: confirmed awake (15m awake without re-sleeping OR >= 50 steps since wake).
+         */
+        @JvmStatic
+        fun shouldTriggerMorningWakeup(
+            lastTriggeredDate: String,
+            todayDate: String,
+            nowMinuteOfDay: Int,
+            windowStartMinute: Int,
+            windowEndMinute: Int,
+            sleepDurationMillis: Long,
+            awakeSinceSleepEndMillis: Long,
+            postWakeSteps: Int
+        ): Boolean {
+            if (lastTriggeredDate == todayDate) return false
+            if (!VitaBridgeScalePowerManager.isMinuteInWindow(nowMinuteOfDay, windowStartMinute, windowEndMinute)) {
+                return false
+            }
+            if (sleepDurationMillis < MIN_MAIN_SLEEP_MILLIS) return false
+            if (awakeSinceSleepEndMillis < 0L) return false
+            return awakeSinceSleepEndMillis >= MIN_AWAKE_CONFIRM_MILLIS || postWakeSteps >= MIN_POST_WAKE_STEPS
+        }
+
+        /**
+         * Best-effort pre-event source refresh. Pulls every connected non-scale wearable and
+         * flushes the local DB to Health Connect so the event's HC deltas contain fresh data.
+         * Never throws: Bluetooth/DB/HC glitches must not block event delivery.
+         */
+        @JvmStatic
+        suspend fun refreshSourcesBestEffort(context: Context, skipDeviceAddress: String? = null) {
+            runCatching {
+                // Step 1: pull connected wearables (skip scales and the device that triggered us).
+                val triggered = mutableListOf<GBDevice>()
+                for (dev in GBApplication.app().deviceManager.devices) {
+                    if (VitaBridgeScalePowerManager.isScaleDevice(dev)) continue
+                    if (!dev.isInitialized) continue
+                    if (dev.address == skipDeviceAddress) continue
+                    if (runCatching { dev.deviceCoordinator.supportsDataFetching(dev) }.getOrDefault(false).not()) continue
+                    if (dev.isBusy) continue
+                    val started = runCatching {
+                        GBApplication.deviceService(dev).onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
+                    }.isSuccess
+                    if (started) triggered.add(dev)
+                }
+                // Bounded wait (~4.8s) until all triggered devices finish fetching.
+                repeat(12) {
+                    if (triggered.isEmpty() || triggered.none { it.isBusy }) return@repeat
+                    delay(400)
+                }
+
+                // Step 2: flush local DB -> Health Connect when enabled and not busy.
+                val hcEnabled = GBApplication.getPrefs().getBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false)
+                if (hcEnabled && VitaBridgeHealthConnectSyncGuard.checkBusyReason(context) == null) {
+                    val request = OneTimeWorkRequest.Builder(HealthConnectSyncWorker::class.java)
+                        .setInputData(Data.Builder().putBoolean("initial_sync", false).build())
+                        .build()
+                    WorkManager.getInstance(context).enqueueUniqueWork(
+                        "HealthConnectSyncWorker_PreEvent",
+                        ExistingWorkPolicy.KEEP,
+                        request
+                    )
+                    delay(2000)
+                }
+            }.onFailure { e ->
+                LOG.warn("Pre-event source refresh failed best-effort", e)
+            }
+        }
 
         @JvmStatic
         fun buildSleepSnapshot(session: SleepSession, zoneId: ZoneId): Map<String, Any?> {

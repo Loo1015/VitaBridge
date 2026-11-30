@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VitaBridge status-bar notification icon (connected): interlocking bridge capsules
+     + ECG heartbeat line, scaled from ic_launcher_monochrome to a 24x24 grid. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:rotation="-45">
+        <path
+            android:fillColor="@android:color/transparent"
+            android:pathData="M6.9,10 L11.5,10 A2,2 0 0,1 11.5,14 L6.9,14 A2,2 0 0,1 6.9,10 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.1" />
+        <path
+            android:pathData="M12.5,10 L17.1,10 A2,2 0 0,1 17.1,14 L12.5,14 A2,2 0 0,1 12.5,10 Z"
+            android:fillColor="@android:color/transparent"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.1" />
+    </group>
+
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M9.9,12 L10.95,12 L11.5,10.6 L12.15,13.4 L12.75,12 L14.2,12"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.4" />
+</vector>

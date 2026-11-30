@@ -501,112 +501,16 @@ object VitaBridgeWorkoutAssembler {
             val elevations = if (canElev) readAll(client, ElevationGainedRecord::class, filter) else emptyList()
             val hrRecords = if (canHr) readAll(client, HeartRateRecord::class, filter) else emptyList()
 
-            val bandDisplayName = resolvePrimaryBandName()
-            val ownPkgs = setOf(
-                context.packageName,
-                "nodomain.freeyourgadget.gadgetbridge",
-                "nodomain.freeyourgadget.vitabridge"
+            buildHcWorkoutResults(
+                context = context,
+                sessions = sessions,
+                activeCals = activeCals,
+                totalCals = totalCals,
+                distances = distances,
+                speeds = speeds,
+                elevations = elevations,
+                hrRecords = hrRecords
             )
-
-            val hrPoints = mutableListOf<WorkoutHrPoint>()
-            for (rec in hrRecords) {
-                val pkg = rec.metadata.dataOrigin.packageName
-                val isBand = pkg in ownPkgs || pkg.startsWith("nodomain.freeyourgadget.")
-                val label = if (isBand && bandDisplayName != null) bandDisplayName else resolveAppLabel(context, pkg)
-                for (sample in rec.samples) {
-                    hrPoints.add(
-                        WorkoutHrPoint(
-                            timeMs = sample.time.toEpochMilli(),
-                            bpm = sample.beatsPerMinute.toInt(),
-                            sourceLabel = label,
-                            isBandOrigin = isBand
-                        )
-                    )
-                }
-            }
-
-            val items = sessions.map { s ->
-                val sMs = s.startTime.toEpochMilli()
-                val eMs = s.endTime.toEpochMilli()
-                val pkg = s.metadata.dataOrigin.packageName
-                val isBand = pkg in ownPkgs || pkg.startsWith("nodomain.freeyourgadget.")
-                val srcLabel = if (isBand && bandDisplayName != null) bandDisplayName else resolveAppLabel(context, pkg)
-                val category = mapHcExerciseType(s.exerciseType)
-                val title = s.title?.takeIf { it.isNotBlank() } ?: categoryDisplayTitle(category)
-
-                val actKcal = activeCals
-                    .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
-                    .sumOf { it.energy.inKilocalories }
-                    .roundToInt()
-                    .takeIf { it > 0 }
-                    ?: totalCals
-                        .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
-                        .sumOf { it.energy.inKilocalories }
-                        .roundToInt()
-                        .takeIf { it > 0 }
-
-                val distM = distances
-                    .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
-                    .sumOf { it.distance.inMeters }
-                    .takeIf { it > 0.0 }
-
-                val speedSamples = speeds
-                    .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
-                    .flatMap { it.samples }
-                    .map { it.speed.inMetersPerSecond }
-                    .filter { it > 0.0 }
-                val avgSpd = if (speedSamples.isNotEmpty()) {
-                    speedSamples.average()
-                } else if (distM != null && eMs > sMs) {
-                    distM / ((eMs - sMs) / 1000.0)
-                } else {
-                    null
-                }
-
-                val elevM = elevations
-                    .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
-                    .sumOf { it.elevation.inMeters }
-                    .takeIf { it > 0.0 }
-
-                // Check same-origin HR samples first
-                val sameOriginHr = hrPoints
-                    .filter { it.timeMs in sMs..eMs && it.sourceLabel == srcLabel }
-                    .map { it.bpm }
-                    .filter { it in 30..240 }
-
-                val segSummaries = runCatching {
-                    s.segments.map { seg ->
-                        WorkoutSegmentSummary(
-                            label = "训练时段 #${seg.segmentType}",
-                            repetitions = seg.repetitions,
-                            startTimeMs = seg.startTime.toEpochMilli(),
-                            endTimeMs = seg.endTime.toEpochMilli()
-                        )
-                    }
-                }.getOrDefault(emptyList())
-
-                WorkoutRawItem(
-                    id = "hc_${s.metadata.id}",
-                    title = title,
-                    category = category,
-                    startTimeMs = sMs,
-                    endTimeMs = eMs,
-                    sourcePackage = pkg,
-                    sourceLabel = srcLabel,
-                    isLocalDb = false,
-                    avgHeartRate = sameOriginHr.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
-                    maxHeartRate = sameOriginHr.maxOrNull(),
-                    hrSeries = downsample(sameOriginHr.map { it.toFloat() }, MAX_SERIES_POINTS),
-                    activeCaloriesKcal = actKcal,
-                    distanceMeters = distM,
-                    avgSpeedMps = avgSpd,
-                    elevationGainMeters = elevM,
-                    notes = s.notes?.takeIf { it.isNotBlank() },
-                    segments = segSummaries
-                )
-            }
-
-            items to hrPoints
         } catch (e: SecurityException) {
             LOG.warn("Missing HC read permission while loading workouts", e)
             emptyList<WorkoutRawItem>() to emptyList()
@@ -614,6 +518,123 @@ object VitaBridgeWorkoutAssembler {
             LOG.warn("Failed loading HC workouts", e)
             emptyList<WorkoutRawItem>() to emptyList()
         }
+    }
+
+    private fun buildHcWorkoutResults(
+        context: Context,
+        sessions: List<ExerciseSessionRecord>,
+        activeCals: List<ActiveCaloriesBurnedRecord>,
+        totalCals: List<TotalCaloriesBurnedRecord>,
+        distances: List<DistanceRecord>,
+        speeds: List<SpeedRecord>,
+        elevations: List<ElevationGainedRecord>,
+        hrRecords: List<HeartRateRecord>
+    ): Pair<List<WorkoutRawItem>, List<WorkoutHrPoint>> {
+        val bandDisplayName = resolvePrimaryBandName()
+        val ownPkgs = setOf(
+            context.packageName,
+            "nodomain.freeyourgadget.gadgetbridge",
+            "nodomain.freeyourgadget.vitabridge"
+        )
+
+        val hrPoints = mutableListOf<WorkoutHrPoint>()
+        for (rec in hrRecords) {
+            val pkg = rec.metadata.dataOrigin.packageName
+            val isBand = pkg in ownPkgs || pkg.startsWith("nodomain.freeyourgadget.")
+            val label = if (isBand && bandDisplayName != null) bandDisplayName else resolveAppLabel(context, pkg)
+            for (sample in rec.samples) {
+                hrPoints.add(
+                    WorkoutHrPoint(
+                        timeMs = sample.time.toEpochMilli(),
+                        bpm = sample.beatsPerMinute.toInt(),
+                        sourceLabel = label,
+                        isBandOrigin = isBand
+                    )
+                )
+            }
+        }
+
+        val items = sessions.map { s ->
+            val sMs = s.startTime.toEpochMilli()
+            val eMs = s.endTime.toEpochMilli()
+            val pkg = s.metadata.dataOrigin.packageName
+            val isBand = pkg in ownPkgs || pkg.startsWith("nodomain.freeyourgadget.")
+            val srcLabel = if (isBand && bandDisplayName != null) bandDisplayName else resolveAppLabel(context, pkg)
+            val category = mapHcExerciseType(s.exerciseType)
+            val title = s.title?.takeIf { it.isNotBlank() } ?: categoryDisplayTitle(category)
+
+            val actKcal = activeCals
+                .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
+                .sumOf { it.energy.inKilocalories }
+                .roundToInt()
+                .takeIf { it > 0 }
+                ?: totalCals
+                    .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
+                    .sumOf { it.energy.inKilocalories }
+                    .roundToInt()
+                    .takeIf { it > 0 }
+
+            val distM = distances
+                .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
+                .sumOf { it.distance.inMeters }
+                .takeIf { it > 0.0 }
+
+            val speedSamples = speeds
+                .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
+                .flatMap { it.samples }
+                .map { it.speed.inMetersPerSecond }
+                .filter { it > 0.0 }
+            val avgSpd = if (speedSamples.isNotEmpty()) {
+                speedSamples.average()
+            } else if (distM != null && eMs > sMs) {
+                distM / ((eMs - sMs) / 1000.0)
+            } else {
+                null
+            }
+
+            val elevM = elevations
+                .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
+                .sumOf { it.elevation.inMeters }
+                .takeIf { it > 0.0 }
+
+            val sameOriginHr = hrPoints
+                .filter { it.timeMs in sMs..eMs && it.sourceLabel == srcLabel }
+                .map { it.bpm }
+                .filter { it in 30..240 }
+
+            val segSummaries = runCatching {
+                s.segments.map { seg ->
+                    WorkoutSegmentSummary(
+                        label = "训练时段 #${seg.segmentType}",
+                        repetitions = seg.repetitions,
+                        startTimeMs = seg.startTime.toEpochMilli(),
+                        endTimeMs = seg.endTime.toEpochMilli()
+                    )
+                }
+            }.getOrDefault(emptyList())
+
+            WorkoutRawItem(
+                id = "hc_${s.metadata.id}",
+                title = title,
+                category = category,
+                startTimeMs = sMs,
+                endTimeMs = eMs,
+                sourcePackage = pkg,
+                sourceLabel = srcLabel,
+                isLocalDb = false,
+                avgHeartRate = sameOriginHr.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+                maxHeartRate = sameOriginHr.maxOrNull(),
+                hrSeries = downsample(sameOriginHr.map { it.toFloat() }, MAX_SERIES_POINTS),
+                activeCaloriesKcal = actKcal,
+                distanceMeters = distM,
+                avgSpeedMps = avgSpd,
+                elevationGainMeters = elevM,
+                notes = s.notes?.takeIf { it.isNotBlank() },
+                segments = segSummaries
+            )
+        }
+
+        return items to hrPoints
     }
 
     private suspend fun <T : androidx.health.connect.client.records.Record> readAll(

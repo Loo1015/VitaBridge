@@ -1,0 +1,386 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    VitaBridge flavor override for the weight chart screen.
+    Keeps every view ID and the parent-visibility contract expected by
+    WeightChartFragment.java: each metric value TextView stays a DIRECT child of its
+    tile container, so showTile() hides the whole tile cleanly.
+-->
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/vb_paper"
+    android:fillViewport="true"
+    android:overScrollMode="never"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <!-- Card 1: Trend chart -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="1dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="14dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="10dp">
+
+                <TextView
+                    android:id="@+id/weight_time_span_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/vb_ink2" />
+
+                <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView
+                    android:id="@+id/weight_chart"
+                    android:layout_width="match_parent"
+                    android:layout_height="260dp"
+                    android:minHeight="240dp"
+                    android:layout_marginTop="8dp" />
+
+                <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView
+                    android:id="@+id/weight_chart_legend"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Card 2: Latest metrics & body composition -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="24dp"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="1dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/vb_weight_metrics_overview"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:textColor="@color/vb_ink2" />
+
+                <!-- Values wrap into rows of three; hidden ones let the following move up. -->
+                <com.google.android.flexbox.FlexboxLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:flexDirection="row"
+                    app:flexWrap="wrap">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_latest_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/menuitem_weight"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_target_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/target"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_bmi_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/body_mass_index"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        android:visibility="gone"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_body_fat_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/body_composition_body_fat"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        android:visibility="gone"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_body_water_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/body_composition_body_water"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        android:visibility="gone"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_muscle_mass_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/body_composition_muscle_mass"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        android:visibility="gone"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_bone_mass_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/body_composition_bone_mass"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        android:visibility="gone"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_bmr_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/body_composition_bmr"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/vb_bg_tile_15"
+                        android:layout_margin="4dp"
+                        android:padding="10dp"
+                        android:visibility="gone"
+                        app:layout_flexBasisPercent="30%"
+                        app:layout_flexGrow="1">
+
+                        <TextView
+                            android:id="@+id/weight_impedance_text"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/vb_num"
+                            android:maxLines="1"
+                            android:text="@string/stats_empty_value"
+                            android:textStyle="bold"
+                            android:textColor="@color/vb_ink"
+                            android:textSize="16sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="@string/body_composition_impedance"
+                            android:textColor="@color/vb_ink3"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </com.google.android.flexbox.FlexboxLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

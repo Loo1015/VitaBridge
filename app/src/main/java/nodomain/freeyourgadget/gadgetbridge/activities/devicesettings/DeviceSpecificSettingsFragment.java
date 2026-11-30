@@ -294,6 +294,8 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
                     setChangeListener(rootKey);
                     reloadEnabledPreferences();
                     permissionHints = new SettingPermissionHints(this, device);
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceSpecificSettingsGrouper
+                            .groupSubScreen(this, rootKey);
                     return;
                 }
             }
@@ -402,6 +404,15 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
         reloadEnabledPreferences();
 
         permissionHints = new SettingPermissionHints(this, device);
+
+        // VitaBridge: regroup root device settings and long flat sub-screens into clean cards.
+        if (rootKey == null) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceSpecificSettingsGrouper
+                    .groupIntoThreeCards(this);
+        } else {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceSpecificSettingsGrouper
+                    .groupSubScreen(this, rootKey);
+        }
     }
 
     @Override

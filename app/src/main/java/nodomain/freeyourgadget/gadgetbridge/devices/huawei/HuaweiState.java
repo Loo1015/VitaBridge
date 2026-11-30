@@ -1067,7 +1067,11 @@ public class HuaweiState {
     }
 
     public boolean getSupportsNewTrueSleep() {
-        return supportsTruSleep() && supportsDictSleepSync();
+        return supportsThirdAlgoSleep() || (supportsTruSleep() && supportsDictSleepSync());
+    }
+
+    public boolean supportsThirdAlgoSleep() {
+        return supportsCommandForService(0x07, 0x2B) && supportsCommandForService(0x07, 0x2C);
     }
 
     public HeartRateZonesSpec getHeartRateZonesSpec(@NonNull GBDevice device) {

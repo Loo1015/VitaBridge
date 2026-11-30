@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/vb_bg_paper_canvas"
+    android:paddingHorizontal="20dp"
+    android:paddingVertical="14dp"
+    tools:context="nodomain.freeyourgadget.gadgetbridge.activities.CalendarSelectionActivity">
+
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:cardBackgroundColor="@color/vb_sheet"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="2dp"
+        app:strokeWidth="0dp">
+
+        <ListView
+            android:id="@+id/calendar_selection_list_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@color/vb_hair"
+            android:dividerHeight="1dp"
+            android:overScrollMode="never"
+            android:paddingVertical="6dp" />
+    </com.google.android.material.card.MaterialCardView>
+</RelativeLayout>

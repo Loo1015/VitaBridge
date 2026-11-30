@@ -41,6 +41,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceIconUtils
 import nodomain.freeyourgadget.gadgetbridge.util.NotificationUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
     /**
@@ -283,10 +284,10 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
             val label = details.label ?: packageName
             preferenceScreen.title = label
             header.title = label
-            header.summary = if (details.label == null) {
-                packageName + "\n" + getString(R.string.notification_apps_not_installed)
-            } else {
-                packageName
+            header.summary = when {
+                details.label == null -> packageName + "\n" + getString(R.string.notification_apps_not_installed)
+                VitaBridgeUiMode.isEnabled() -> null
+                else -> packageName
             }
             header.icon = details.icon ?: requireContext().packageManager.defaultActivityIcon
 
@@ -414,7 +415,10 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
 
     private fun showResetDialog() {
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.soundcore_equalizer_reset_title)
+            .apply {
+                if (VitaBridgeUiMode.isEnabled()) setTitle("重置应用通知设置")
+                else setTitle(R.string.soundcore_equalizer_reset_title)
+            }
             .setMessage(R.string.notification_apps_reset_confirm)
             .setPositiveButton(R.string.reset) { _, _ ->
                 NotificationAppEditor.launch { NotificationAppRepository.delete(packageName) }

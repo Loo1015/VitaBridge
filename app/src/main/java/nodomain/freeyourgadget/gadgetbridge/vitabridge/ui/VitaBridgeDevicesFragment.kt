@@ -41,15 +41,21 @@ import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import android.text.InputType
+import android.widget.EditText
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureAlarms
+import nodomain.freeyourgadget.gadgetbridge.activities.DeviceDeleteActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.AppManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
-import nodomain.freeyourgadget.gadgetbridge.activities.preferences.HealthConnectPreferencesActivity
+import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbDevicesBinding
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
@@ -61,9 +67,9 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.SinkErrorKind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExporter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -81,6 +87,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     private var receiverRegistered = false
     private var grantedHcTypes: Int = -1
+    private var hiddenSectionExpanded = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -96,20 +103,37 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = FragmentVbDevicesBinding.inflate(inflater, container, false)
         _binding = binding
 
+        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.vbDevicesScroll)
         VitaBridgeUiMode.applySystemTopPadding(binding.vbDevicesContent, extraTopDp = 8)
+        VitaBridgeUiMode.applyRippleForeground(binding.vbDevicesBtnAdd)
 
         binding.vbDevicesBtnAdd.setOnClickListener {
             startActivity(Intent(requireContext(), DiscoveryActivityV2::class.java))
         }
         binding.vbStageHc.setOnClickListener {
-            startActivity(Intent(requireContext(), HealthConnectPreferencesActivity::class.java))
+            startActivity(Intent(requireContext(), VitaBridgeHealthConnectActivity::class.java))
+        }
+        binding.vbStageSource.setOnClickListener {
+            scrollToSectionAndPulse(binding.vbMyDevicesHeader, binding.vbDevicesCard)
+        }
+        binding.vbStageOutlet.setOnClickListener {
+            startActivity(Intent(requireContext(), VitaBridgeDataOutletsActivity::class.java))
         }
         binding.vbDevicesConfigureLink.setOnClickListener {
             (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_SETTINGS)
         }
-        binding.vbOutletWebhookLogBtn.setOnClickListener { showDeliveryLogDialog() }
+        binding.vbOutletWebhookSection.setOnClickListener {
+            startActivity(
+                VitaBridgeDataOutletsActivity.createIntent(requireContext(), VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
+            )
+        }
+        binding.vbOutletWebhookLogBtn.setOnClickListener {
+            VitaBridgeDeliveryLogSheet.show(requireContext())
+        }
         binding.vbOutletJsonlSection.setOnClickListener {
-            startActivity(Intent(requireContext(), VitaBridgeSafExportSettingsActivity::class.java))
+            startActivity(
+                VitaBridgeDataOutletsActivity.createIntent(requireContext(), VitaBridgeDataOutletsActivity.SECTION_FILE)
+            )
         }
 
         val filter = IntentFilter().apply {
@@ -219,6 +243,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val container = binding.vbDevicesCardContainer
         container.removeAllViews()
 
+        val prefs = VitaBridgePrefs(ctx)
         val devices = GBApplication.app().deviceManager.devices
         val alwaysOn = mutableListOf<GBDevice>()
         val dormantScales = mutableListOf<GBDevice>()
@@ -232,15 +257,27 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             }
         }
 
-        binding.vbDevicesSectionSummary.text = getString(
-            R.string.vb_devices_section_summary,
-            alwaysOn.size,
-            dormantScales.size
-        )
+        val orderedAll = alwaysOn + dormantScales
+        val visibleDevices = orderedAll.filterNot { prefs.isDeviceHidden(it.address) }
+        val hiddenDevices = orderedAll.filter { prefs.isDeviceHidden(it.address) }
 
-        val ordered = alwaysOn + dormantScales
-        if (ordered.isEmpty()) {
-            val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val mixSummary = when {
+            alwaysOn.isNotEmpty() && dormantScales.isNotEmpty() ->
+                "${alwaysOn.size} 台穿戴 · ${dormantScales.size} 台体脂秤"
+            alwaysOn.isNotEmpty() -> "${alwaysOn.size} 台穿戴设备"
+            dormantScales.isNotEmpty() -> "${dormantScales.size} 台体脂秤"
+            else -> ""
+        }
+        val summaryText = when {
+            orderedAll.isEmpty() -> ""
+            visibleDevices.isEmpty() -> requireContext().getString(R.string.vb_ui_s_9350212a)
+            hiddenDevices.isEmpty() -> mixSummary
+            else -> "$mixSummary · 已隐藏 ${hiddenDevices.size} 台"
+        }
+        binding.vbDevicesSectionSummary.text = summaryText
+
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        if (orderedAll.isEmpty()) {
             container.addView(
                 TextView(ctx).apply {
                     text = getString(R.string.vb_devices_empty)
@@ -257,12 +294,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
 
         val store = VitaBridgeHealthStore(ctx)
-        ordered.forEachIndexed { idx, dev ->
+        visibleDevices.forEachIndexed { idx, dev ->
             val isScale = dev in dormantScales
             container.addView(
                 if (isScale) buildScaleRow(ctx, dev, store) else buildAlwaysOnRow(ctx, dev)
             )
-            if (idx < ordered.lastIndex) {
+            if (idx < visibleDevices.lastIndex || hiddenDevices.isNotEmpty()) {
                 container.addView(
                     View(ctx).apply {
                         layoutParams = LinearLayout.LayoutParams(
@@ -277,6 +314,94 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 )
             }
         }
+
+        if (hiddenDevices.isEmpty()) return
+
+        // Collapsible hidden-devices footer row
+        val footer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            setOnClickListener {
+                hiddenSectionExpanded = !hiddenSectionExpanded
+                renderMyDevicesCard()
+            }
+        }
+        footer.addView(
+            TextView(ctx).apply {
+                text = "已隐藏 ${hiddenDevices.size} 台设备"
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        footer.addView(
+            TextView(ctx).apply {
+                text = if (hiddenSectionExpanded) requireContext().getString(R.string.vb_ui_s_5d581564) else requireContext().getString(R.string.vb_ui_s_b0e24833)
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+            }
+        )
+        container.addView(footer)
+
+        if (hiddenSectionExpanded) {
+            hiddenDevices.forEach { dev ->
+                container.addView(buildHiddenDeviceRow(ctx, dev, prefs))
+            }
+        }
+    }
+
+    private fun buildHiddenDeviceRow(ctx: Context, dev: GBDevice, prefs: VitaBridgePrefs): View {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            alpha = 0.72f
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+        }
+        row.addView(
+            TextView(ctx).apply {
+                text = dev.aliasOrName
+                textSize = 13.5f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+        )
+        row.addView(
+            TextView(ctx).apply {
+                text = when {
+                    dev.isInitialized -> requireContext().getString(R.string.vb_ui_s_65fe35c4)
+                    dev.isConnecting || dev.isInitializing -> requireContext().getString(R.string.vb_ui_s_9d02d121)
+                    else -> requireContext().getString(R.string.vb_ui_s_5fce4fb2)
+                }
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                setPadding(0, 0, dp(10), 0)
+            }
+        )
+        row.addView(
+            TextView(ctx).apply {
+                text = requireContext().getString(R.string.vb_ui_s_cd2b69b9)
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
+                setPadding(dp(10), dp(4), dp(10), dp(4))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    prefs.unhideDevice(dev.address)
+                    GB.toast(ctx, "已恢复显示 ${dev.aliasOrName}", Toast.LENGTH_SHORT, GB.INFO)
+                    renderAll()
+                }
+            }
+        )
+        return row
     }
 
     private fun buildAlwaysOnRow(ctx: Context, device: GBDevice): View {
@@ -291,17 +416,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             setOnClickListener { showDeviceControlSheet(device, isScale = false) }
         }
 
-        // Device squircle
-        val tile = FrameLayout(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-            setBackgroundResource(R.drawable.vb_bg_tile_15)
-        }
-        tile.addView(
-            ImageView(ctx).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
-                setImageResource(R.drawable.ic_vb_tab_devices)
-                setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink))
-            }
+        // Device squircle (with optional spinning ring while connecting/syncing)
+        val showSpinner = device.isBusy ||
+            device.isConnecting ||
+            device.isInitializing ||
+            device.state == GBDevice.State.CONNECTED ||
+            device.state == GBDevice.State.AUTHENTICATING
+        val tile = buildDeviceIconTile(
+            ctx,
+            iconRes = R.drawable.ic_vb_tab_devices,
+            iconTintRes = R.color.vb_ink,
+            showSpinner = showSpinner
         )
 
         // Middle column: clean full-width title + status & inline battery
@@ -332,9 +457,19 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(4) }
         }
+        val busyTask = device.busyTask
         val (dotColor, baseStatus) = when {
+            device.isBusy -> R.color.vb_teal to
+                if (!busyTask.isNullOrBlank()) busyTask else getString(R.string.vb_devices_syncing)
             device.isInitialized -> R.color.vb_leaf to getString(R.string.vb_devices_connected)
-            device.isConnecting -> R.color.vb_teal to getString(R.string.vb_devices_connecting)
+            device.isConnecting ||
+                device.isInitializing ||
+                device.state == GBDevice.State.CONNECTED ||
+                device.state == GBDevice.State.AUTHENTICATING ->
+                R.color.vb_teal to getString(R.string.vb_devices_connecting)
+            device.state == GBDevice.State.WAITING_FOR_RECONNECT ||
+                device.state == GBDevice.State.WAITING_FOR_SCAN ->
+                R.color.vb_teal to getString(R.string.vb_devices_waiting_reconnect)
             else -> R.color.vb_amber to getString(R.string.vb_devices_disconnected)
         }
         val battery = device.getBatteryLevel(0)
@@ -357,7 +492,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         )
         mid.addView(statusRow)
 
-        // Compact "同步" capsule
+        // Compact "同步" capsule (shows 同步中 + blocks duplicate taps while busy)
         val syncPill = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -367,6 +502,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             isClickable = true
             isFocusable = true
             setOnClickListener {
+                if (device.isBusy) return@setOnClickListener
                 if (device.isInitialized) {
                     GBApplication.deviceService(device).onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
                     GB.toast(ctx, "正在同步 ${device.aliasOrName}…", Toast.LENGTH_SHORT, GB.INFO)
@@ -385,7 +521,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         )
         syncPill.addView(
             TextView(ctx).apply {
-                text = getString(R.string.vb_devices_action_sync)
+                text = if (device.isBusy) getString(R.string.vb_devices_syncing_now)
+                else getString(R.string.vb_devices_action_sync)
                 textSize = 12f
                 includeFontPadding = false
                 setTypeface(null, Typeface.BOLD)
@@ -418,16 +555,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             setOnClickListener { showDeviceControlSheet(device, isScale = true) }
         }
 
-        val tile = FrameLayout(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-            setBackgroundResource(R.drawable.vb_bg_tile_15)
-        }
-        tile.addView(
-            ImageView(ctx).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
-                setImageResource(R.drawable.ic_vb_scale)
-                setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink2))
-            }
+        // Device squircle (with spinning ring only while actively connecting/initializing,
+        // NOT during passive WAITING_FOR_SCAN standby in ALWAYS_LISTEN mode)
+        val scaleShowSpinner = device.isConnecting ||
+            device.isInitializing ||
+            device.state == GBDevice.State.CONNECTED ||
+            device.state == GBDevice.State.AUTHENTICATING
+        val tile = buildDeviceIconTile(
+            ctx,
+            iconRes = R.drawable.ic_vb_scale,
+            iconTintRes = R.color.vb_ink2,
+            showSpinner = scaleShowSpinner
         )
 
         val mid = LinearLayout(ctx).apply {
@@ -464,6 +602,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             )
         }
 
+        val scalePolicy = VitaBridgeScalePowerManager.loadPolicy(ctx)
+        val isTempAwake = VitaBridgeScalePowerManager.isTemporarilyAwake(device.address.orEmpty())
+
         val dormantRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -472,32 +613,70 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(4) }
         }
-        dormantRow.addView(
-            ImageView(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(5) }
-                setImageResource(R.drawable.ic_vb_moon)
-                setColorFilter(ContextCompat.getColor(ctx, R.color.vb_dormant_moon))
-            }
-        )
-        val dormantLabel = if (snap != null && snap.timestampMs > 0L) {
-            val t = TIME_FMT.format(Instant.ofEpochMilli(snap.timestampMs).atZone(ZoneId.systemDefault()))
-            "${getString(R.string.vb_devices_dormant)} · $t 称重"
-        } else {
-            getString(R.string.vb_devices_dormant)
+        // Live device state first: scales actively connecting during weigh-in wake
+        // must show 连接中…/已连接 instead of the dormant standby label.
+        val liveStatus: Pair<Int, String>? = when {
+            device.isInitialized -> R.color.vb_leaf to
+                (if (device.isBusy) requireContext().getString(R.string.vb_ui_s_f917c048) else requireContext().getString(R.string.vb_ui_s_65fe35c4))
+            device.isConnecting ||
+                device.isInitializing ||
+                device.state == GBDevice.State.CONNECTED ||
+                device.state == GBDevice.State.AUTHENTICATING ->
+                R.color.vb_teal to getString(R.string.vb_devices_connecting)
+            else -> null
         }
-        dormantRow.addView(
-            TextView(ctx).apply {
-                text = dormantLabel
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
+        if (liveStatus != null) {
+            val (dotColor, statusLabel) = liveStatus
+            dormantRow.addView(
+                View(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(6) }
+                    setBackgroundResource(R.drawable.vb_bg_dot)
+                    background?.mutate()?.setTint(ContextCompat.getColor(ctx, dotColor))
+                }
+            )
+            dormantRow.addView(
+                TextView(ctx).apply {
+                    text = statusLabel
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+            )
+        } else {
+            dormantRow.addView(
+                ImageView(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(5) }
+                    setImageResource(R.drawable.ic_vb_moon)
+                    setColorFilter(ContextCompat.getColor(ctx, R.color.vb_dormant_moon))
+                }
+            )
+            val powerStatus = VitaBridgeScalePowerManager.formatShortStatus(scalePolicy, isTempAwake)
+            val dormantLabel = if (snap != null && snap.timestampMs > 0L) {
+                val t = TIME_FMT.format(Instant.ofEpochMilli(snap.timestampMs).atZone(ZoneId.systemDefault()))
+                "$powerStatus · $t 称重"
+            } else {
+                powerStatus
             }
-        )
+            dormantRow.addView(
+                TextView(ctx).apply {
+                    text = dormantLabel
+                    textSize = 12f
+                    setTextColor(
+                        ContextCompat.getColor(
+                            ctx,
+                            if (isTempAwake) R.color.vb_teal_ink else R.color.vb_ink2
+                        )
+                    )
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+            )
+        }
 
         val hintTv = TextView(ctx).apply {
             text = if (snap != null && snap.fieldsWritten > 0) {
-                "${getString(R.string.vb_devices_dormant_hint)} · ${snap.fieldsWritten} 项已写入 HC"
+                "上次同步 ${snap.fieldsWritten} 项体成分至 Health Connect"
             } else {
                 getString(R.string.vb_devices_dormant_hint)
             }
@@ -516,30 +695,34 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val wakePill = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
+            setBackgroundResource(if (isTempAwake) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_sunk_outline)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32))
             setPadding(dp(10), 0, dp(11), 0)
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                GBApplication.deviceService(device).connect()
-                GB.toast(ctx, "已临时唤醒 ${device.aliasOrName}，请上秤测量", Toast.LENGTH_SHORT, GB.INFO)
+                VitaBridgeScalePowerManager.triggerTemporaryWake(ctx, device)
+                GB.toast(ctx, "已临时唤醒 ${device.aliasOrName} 3 分钟，请上秤测量", Toast.LENGTH_SHORT, GB.INFO)
+                renderMyDevicesCard()
             }
         }
+        val wakeIconColor = ContextCompat.getColor(ctx, if (isTempAwake) R.color.vb_teal_ink else R.color.vb_ink2)
+        val wakeTextColor = ContextCompat.getColor(ctx, if (isTempAwake) R.color.vb_teal_ink else R.color.vb_ink)
+        VitaBridgeUiMode.applyRippleForeground(wakePill)
         wakePill.addView(
             ImageView(ctx).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(12), dp(12))
                 setImageResource(R.drawable.ic_vb_bolt)
-                setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                setColorFilter(wakeIconColor)
             }
         )
         wakePill.addView(
             TextView(ctx).apply {
-                text = "唤醒"
+                text = if (isTempAwake) requireContext().getString(R.string.vb_ui_s_28ffd935) else requireContext().getString(R.string.vb_ui_s_105a3885)
                 textSize = 12f
                 includeFontPadding = false
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+                setTextColor(wakeTextColor)
                 setPadding(dp(4), 0, 0, 0)
             }
         )
@@ -554,22 +737,65 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         return row
     }
 
+    /**
+     * 44dp squircle device icon tile; when [showSpinner] an indeterminate ring (44dp,
+     * teal) wraps the outer perimeter while the 20dp icon stays centered.
+     */
+    private fun buildDeviceIconTile(
+        ctx: Context,
+        iconRes: Int,
+        iconTintRes: Int,
+        showSpinner: Boolean
+    ): FrameLayout {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val tile = FrameLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            setBackgroundResource(R.drawable.vb_bg_tile_15)
+        }
+        tile.addView(
+            ImageView(ctx).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+                setImageResource(iconRes)
+                setColorFilter(ContextCompat.getColor(ctx, iconTintRes))
+            }
+        )
+        if (showSpinner) {
+            tile.addView(
+                android.widget.ProgressBar(ctx).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(44), dp(44))
+                    indeterminateTintList =
+                        android.content.res.ColorStateList.valueOf(
+                            ContextCompat.getColor(ctx, R.color.vb_teal)
+                        )
+                    isIndeterminate = true
+                }
+            )
+        }
+        return tile
+    }
+
     private fun buildDirectSettingsButton(ctx: Context, device: GBDevice): View {
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         return FrameLayout(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
-                marginStart = dp(7)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                marginStart = dp(2)
             }
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
             isClickable = true
             isFocusable = true
-            contentDescription = "设备设置"
+            contentDescription = requireContext().getString(R.string.vb_ui_s_7667ec84)
+            VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 22)
             setOnClickListener { openDeviceSettings(ctx, device) }
             addView(
-                ImageView(ctx).apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
-                    setImageResource(R.drawable.ic_vb_tab_settings)
-                    setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                FrameLayout(ctx).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER)
+                    setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
+                    addView(
+                        ImageView(ctx).apply {
+                            layoutParams = FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER)
+                            setImageResource(R.drawable.ic_vb_tab_settings)
+                            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                        }
+                    )
                 }
             )
         }
@@ -610,11 +836,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             whWarn -> {
                 val errPrefix = wh.httpCode?.let { "HTTP $it · " }.orEmpty()
                 val errHint = when (wh.errorKind) {
-                    SinkErrorKind.AUTH -> "令牌可能已失效"
-                    SinkErrorKind.HC_PERMISSION -> "缺少 Health Connect 读取权限"
-                    SinkErrorKind.NETWORK -> "网络连接失败"
-                    SinkErrorKind.SERVER -> "服务端暂时不可用"
-                    else -> wh.lastMessage.ifBlank { "推送失败" }
+                    SinkErrorKind.AUTH -> requireContext().getString(R.string.vb_ui_s_4d726c80)
+                    SinkErrorKind.HC_PERMISSION -> requireContext().getString(R.string.vb_ui_s_649a59b6)
+                    SinkErrorKind.NETWORK -> requireContext().getString(R.string.vb_ui_s_4b077644)
+                    SinkErrorKind.SERVER -> requireContext().getString(R.string.vb_ui_s_489d611a)
+                    else -> wh.lastMessage.ifBlank { requireContext().getString(R.string.vb_ui_s_eb6e8f87) }
                 }
                 binding.vbOutletWebhookStatus.text = "$errPrefix$errHint"
                 binding.vbOutletWebhookStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
@@ -629,19 +855,26 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
                 binding.vbOutletWebhookPrimaryBtn.isVisible = true
                 binding.vbOutletWebhookRetryBtn.isVisible = true
+                binding.vbOutletWebhookRetryBtn.setText(R.string.vb_outlet_retry_now)
+                (binding.vbOutletWebhookRetryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    lp.marginStart = VitaBridgeUiMode.dp(ctx, 8)
+                    binding.vbOutletWebhookRetryBtn.layoutParams = lp
+                }
                 when (wh.errorKind) {
                     SinkErrorKind.AUTH, SinkErrorKind.CONFIG -> {
                         binding.vbOutletWebhookPrimaryIcon.setImageResource(R.drawable.ic_vb_key)
                         binding.vbOutletWebhookPrimaryText.setText(R.string.vb_outlet_update_token)
                         binding.vbOutletWebhookPrimaryBtn.setOnClickListener {
-                            startActivity(Intent(ctx, VitaBridgeSettingsActivity::class.java))
+                            startActivity(
+                                VitaBridgeDataOutletsActivity.createIntent(ctx, VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
+                            )
                         }
                     }
                     SinkErrorKind.HC_PERMISSION -> {
                         binding.vbOutletWebhookPrimaryIcon.setImageResource(R.drawable.ic_vb_hc)
                         binding.vbOutletWebhookPrimaryText.setText(R.string.vb_outlet_reauth_hc)
                         binding.vbOutletWebhookPrimaryBtn.setOnClickListener {
-                            startActivity(Intent(ctx, HealthConnectPreferencesActivity::class.java))
+                            startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
                         }
                     }
                     else -> {
@@ -657,14 +890,18 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                     val t = TIME_FMT.format(Instant.ofEpochMilli(wh.lastSuccessMs).atZone(ZoneId.systemDefault()))
                     "正常 · $t 推送 ${wh.lastRecordCount} 条"
                 } else {
-                    "已就绪 · 每 ${prefs.webhookIntervalMinutes} 分钟推送"
+                    "已就绪 · 每 ${VitaBridgeUiMode.formatIntervalMinutes(prefs.webhookIntervalMinutes)}推送"
                 }
                 binding.vbOutletWebhookStatus.text = okText
                 binding.vbOutletWebhookStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_leaf_ink))
                 binding.vbOutletWebhookMeta.isVisible = false
                 binding.vbOutletWebhookPrimaryBtn.isVisible = false
                 binding.vbOutletWebhookRetryBtn.isVisible = true
-                binding.vbOutletWebhookRetryBtn.text = "立即推送"
+                (binding.vbOutletWebhookRetryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    lp.marginStart = 0
+                    binding.vbOutletWebhookRetryBtn.layoutParams = lp
+                }
+                binding.vbOutletWebhookRetryBtn.text = requireContext().getString(R.string.vb_ui_s_4d904865)
                 binding.vbOutletWebhookRetryBtn.setOnClickListener { triggerSyncNow(ctx) }
             }
         }
@@ -672,7 +909,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         // JSONL row
         val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
         val safWarn = safActive && saf.needsAttention
-        val targetLabel = extractShortSafTarget(prefs.safTreeUri)
+        val targetLabel = VitaBridgeSafExporter.formatShortTarget(ctx, prefs.safTreeUri)
 
         when {
             !safActive -> {
@@ -682,7 +919,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             }
             safWarn -> {
                 binding.vbOutletJsonlDot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_amber))
-                binding.vbOutletJsonlStatus.text = "需处理 · ${saf.lastMessage.ifBlank { "导出路径可能已失效" }}"
+                binding.vbOutletJsonlStatus.text = "需处理 · ${saf.lastMessage.ifBlank { "导出目录可能已失效" }}"
                 binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
                 binding.vbOutletJsonlNext.text = getString(R.string.vb_outlet_pick_file)
                 binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
@@ -693,11 +930,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 val isTreeTarget = prefs.safTreeUri.isNotBlank() &&
                     android.provider.DocumentsContract.isTreeUri(Uri.parse(prefs.safTreeUri))
-                val retentionLabel = when {
-                    isTreeTarget -> "按日分文件"
-                    prefs.safMaxLines <= 0 -> "永久追加"
-                    else -> "滚动 ${prefs.safMaxLines} 条"
-                }
+                val retentionLabel = if (isTreeTarget) requireContext().getString(R.string.vb_ui_s_cf29ce3e) else requireContext().getString(R.string.vb_ui_s_0a832ba1)
                 if (saf.lastSuccessMs > 0L) {
                     val t = TIME_FMT.format(Instant.ofEpochMilli(saf.lastSuccessMs).atZone(ZoneId.systemDefault()))
                     binding.vbOutletJsonlStatus.text = "正常 · $t 写入 ${saf.lastRecordCount} 条 · $targetLabel（$retentionLabel）"
@@ -706,7 +939,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                     binding.vbOutletJsonlNext.text = getString(R.string.vb_outlet_next_run, nextStr)
                 } else {
                     binding.vbOutletJsonlStatus.text = "正常 · $targetLabel（$retentionLabel）"
-                    binding.vbOutletJsonlNext.text = "每 ${prefs.safIntervalMinutes} 分"
+                    binding.vbOutletJsonlNext.text = "每 ${VitaBridgeUiMode.formatIntervalMinutes(prefs.safIntervalMinutes)}"
                 }
             }
         }
@@ -714,7 +947,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun triggerSyncNow(ctx: Context) {
         VitaBridgeScheduler.triggerOneTimeSync(ctx, delaySeconds = 0)
-        GB.toast(ctx, "已触发一次健康数据同步", Toast.LENGTH_SHORT, GB.INFO)
+        GB.toast(ctx, requireContext().getString(R.string.vb_ui_s_bf73f85c), Toast.LENGTH_SHORT, GB.INFO)
     }
 
     private fun showDeviceControlSheet(device: GBDevice, isScale: Boolean) {
@@ -782,10 +1015,14 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val stateDesc = buildString {
             append(
                 when {
-                    isScale -> "休眠型传感器 · 上秤自动唤醒"
-                    device.isInitialized -> "已连接"
-                    device.isConnecting -> "连接中…"
-                    else -> "未连接"
+                    isScale -> {
+                        val policy = VitaBridgeScalePowerManager.loadPolicy(ctx)
+                        val awake = VitaBridgeScalePowerManager.isTemporarilyAwake(device.address.orEmpty())
+                        "体脂秤 · ${VitaBridgeScalePowerManager.formatShortStatus(policy, awake)}"
+                    }
+                    device.isInitialized -> requireContext().getString(R.string.vb_ui_s_65fe35c4)
+                    device.isConnecting -> requireContext().getString(R.string.vb_ui_s_9d02d121)
+                    else -> requireContext().getString(R.string.vb_ui_s_f2f3e980)
                 }
             )
             if (!isScale && battery in 0..100) append(" · 电量 $battery%")
@@ -846,7 +1083,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 addView(
                     TextView(ctx).apply {
-                        text = "设备专属设置"
+                        text = requireContext().getString(R.string.vb_ui_s_5ec65f12)
                         textSize = 15.5f
                         setTypeface(null, Typeface.BOLD)
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
@@ -855,9 +1092,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 addView(
                     TextView(ctx).apply {
                         text = if (isScale) {
-                            "称重单位、用户资料、唤醒与省电参数"
+                            requireContext().getString(R.string.vb_ui_s_0aa11942)
                         } else {
-                            "健康监测、抬腕亮屏、表盘、震动与连接参数"
+                            requireContext().getString(R.string.vb_ui_s_859501dc)
                         }
                         textSize = 12f
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
@@ -876,6 +1113,78 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         settingsCard.addView(settingsRow)
         root.addView(settingsCard)
 
+        // Hide / unhide action row: folding is list-UI only; background connection & sync unaffected
+        val prefs = VitaBridgePrefs(ctx)
+        val isHidden = prefs.isDeviceHidden(device.address)
+        val hideCard = MaterialCardView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+            radius = dp(18).toFloat()
+            cardElevation = dp(1).toFloat()
+            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
+            strokeWidth = 0
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                dialog.dismiss()
+                if (isHidden) {
+                    prefs.unhideDevice(device.address)
+                    GB.toast(ctx, "已恢复显示 ${device.aliasOrName}", Toast.LENGTH_SHORT, GB.INFO)
+                } else {
+                    prefs.hideDevice(device.address)
+                    GB.toast(ctx, "已在设备列表隐藏 ${device.aliasOrName}", Toast.LENGTH_SHORT, GB.INFO)
+                }
+                renderAll()
+            }
+        }
+        val hideRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+        }
+        hideRow.addView(
+            FrameLayout(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
+                addView(
+                    ImageView(ctx).apply {
+                        layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+                        setImageResource(if (isHidden) R.drawable.ic_vb_check else R.drawable.ic_vb_moon)
+                        setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                    }
+                )
+            }
+        )
+        hideRow.addView(
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(12)
+                    marginEnd = dp(8)
+                }
+                addView(
+                    TextView(ctx).apply {
+                        text = if (isHidden) requireContext().getString(R.string.vb_ui_s_cd2b69b9) else requireContext().getString(R.string.vb_ui_s_4b6c370a)
+                        textSize = 14.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+                    }
+                )
+                addView(
+                    TextView(ctx).apply {
+                        text = requireContext().getString(R.string.vb_ui_s_3a36c41a)
+                        textSize = 11.5f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        setPadding(0, dp(2), 0, 0)
+                    }
+                )
+            }
+        )
+        hideCard.addView(hideRow)
+        root.addView(hideCard)
+
         // Quick Actions 2-column grid
         data class QuickTile(
             val iconRes: Int,
@@ -885,26 +1194,34 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             val onClick: () -> Unit
         )
 
+        val supportsAlarms = runCatching {
+            device.deviceCoordinator.getAlarmSlotCount(device) > 0
+        }.getOrDefault(false)
+        val supportsApps = runCatching {
+            device.deviceCoordinator.supportsAppsManagement(device)
+        }.getOrDefault(false)
+
         val tiles = if (isScale) {
             listOf(
                 QuickTile(
                     iconRes = R.drawable.ic_vb_bolt,
-                    title = "临时唤醒称重",
-                    subtitle = "立即连接并等待上秤",
+                    title = requireContext().getString(R.string.vb_ui_s_aeb42de0),
+                    subtitle = requireContext().getString(R.string.vb_ui_s_dbcd9e74),
                     highlight = true
                 ) {
                     dialog.dismiss()
-                    GBApplication.deviceService(device).connect()
-                    GB.toast(ctx, "已临时唤醒 ${device.aliasOrName}，请上秤测量", Toast.LENGTH_SHORT, GB.INFO)
+                    VitaBridgeScalePowerManager.triggerTemporaryWake(ctx, device)
+                    GB.toast(ctx, "已临时唤醒 ${device.aliasOrName} 3 分钟，请上秤测量", Toast.LENGTH_SHORT, GB.INFO)
+                    renderMyDevicesCard()
                 },
                 QuickTile(
                     iconRes = R.drawable.ic_vb_moon,
-                    title = "省电与重连策略",
-                    subtitle = "按时段监听 / 称重后休眠"
+                    title = requireContext().getString(R.string.vb_ui_s_7a9bdff5),
+                    subtitle = requireContext().getString(R.string.vb_ui_s_a488b646)
                 ) {
                     dialog.dismiss()
                     startActivity(
-                        VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_CONNECTION)
+                        VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_SCALE_POWER)
                     )
                 }
             )
@@ -914,8 +1231,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             listOf(
                 QuickTile(
                     iconRes = R.drawable.ic_vb_sync,
-                    title = if (device.isInitialized) "立即同步数据" else "连接设备",
-                    subtitle = if (device.isInitialized) "拉取步数、心率与睡眠" else "手动发起 BLE 连接",
+                    title = if (device.isInitialized) requireContext().getString(R.string.vb_ui_s_4a6a350b) else requireContext().getString(R.string.vb_ui_s_aa6f706b),
+                    subtitle = if (device.isInitialized) requireContext().getString(R.string.vb_ui_s_cebf9f95) else requireContext().getString(R.string.vb_ui_s_e124cb81),
                     highlight = true
                 ) {
                     dialog.dismiss()
@@ -929,8 +1246,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 },
                 QuickTile(
                     iconRes = R.drawable.ic_vb_link,
-                    title = if (device.isConnected) "断开连接" else "重新连接",
-                    subtitle = if (device.isConnected) "暂停当前蓝牙会话" else "尝试重新握手连接"
+                    title = if (device.isConnected) requireContext().getString(R.string.vb_ui_s_eb724612) else requireContext().getString(R.string.vb_ui_s_bac95e1e),
+                    subtitle = if (device.isConnected) requireContext().getString(R.string.vb_ui_s_a9c53500) else requireContext().getString(R.string.vb_ui_s_4dce6acf)
                 ) {
                     dialog.dismiss()
                     if (device.isConnected) {
@@ -941,38 +1258,38 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 },
                 QuickTile(
                     iconRes = R.drawable.ic_vb_bell,
-                    title = "查找设备",
-                    subtitle = "让手环/手表震动提醒位置"
+                    title = requireContext().getString(R.string.vb_ui_s_3e392c40),
+                    subtitle = requireContext().getString(R.string.vb_ui_s_c94b8625)
                 ) {
                     dialog.dismiss()
                     GBApplication.deviceService(device).onFindDevice(true)
-                    GB.toast(ctx, "已发送查找指令", Toast.LENGTH_SHORT, GB.INFO)
+                    GB.toast(ctx, requireContext().getString(R.string.vb_ui_s_779058a3), Toast.LENGTH_SHORT, GB.INFO)
                 },
                 if (!bonded) {
                     QuickTile(
                         iconRes = R.drawable.ic_vb_check,
-                        title = "系统蓝牙配对显示",
-                        subtitle = "发起 BLE 系统绑定"
+                        title = requireContext().getString(R.string.vb_ui_s_d85c3557),
+                        subtitle = requireContext().getString(R.string.vb_ui_s_3009434c)
                     ) {
                         dialog.dismiss()
                         val res = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothBondHelper
                             .requestSystemBondManually(ctx, device)
                         val msg = when (res) {
                             nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothBondHelper.BondTriggerResult.ALREADY_BONDED ->
-                                "该设备已在系统蓝牙列表中显示"
+                                requireContext().getString(R.string.vb_ui_s_23df1523)
                             nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothBondHelper.BondTriggerResult.STARTED ->
-                                "已发起系统蓝牙 LE 配对，请确认系统弹窗或设备提示"
+                                requireContext().getString(R.string.vb_ui_s_55b5f8f0)
                             nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothBondHelper.BondTriggerResult.MISSING_PERMISSION ->
-                                "缺少蓝牙连接权限"
-                            else -> "发起系统配对未成功，请唤醒设备屏幕后重试"
+                                requireContext().getString(R.string.vb_ui_s_a3d5088a)
+                            else -> requireContext().getString(R.string.vb_ui_s_f6e8a13a)
                         }
                         GB.toast(ctx, msg, Toast.LENGTH_LONG, GB.INFO)
                     }
                 } else {
                     QuickTile(
                         iconRes = R.drawable.ic_vb_send,
-                        title = "通知推送规则",
-                        subtitle = "应用白名单、来电与勿扰时段"
+                        title = requireContext().getString(R.string.vb_ui_s_86f70cf2),
+                        subtitle = requireContext().getString(R.string.vb_ui_s_d7a73254)
                     ) {
                         dialog.dismiss()
                         startActivity(
@@ -980,7 +1297,40 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                         )
                     }
                 }
-            )
+            ) + buildList {
+                if (supportsAlarms) {
+                    add(
+                        QuickTile(
+                            iconRes = R.drawable.ic_vb_bell,
+                            title = requireContext().getString(R.string.vb_ui_s_01e1eaed),
+                            subtitle = requireContext().getString(R.string.vb_ui_s_1ddf42b2)
+                        ) {
+                            dialog.dismiss()
+                            startActivity(
+                                Intent(ctx, ConfigureAlarms::class.java).apply {
+                                    putExtra(GBDevice.EXTRA_DEVICE, device)
+                                }
+                            )
+                        }
+                    )
+                }
+                if (supportsApps) {
+                    add(
+                        QuickTile(
+                            iconRes = R.drawable.ic_vb_palette,
+                            title = requireContext().getString(R.string.vb_ui_s_f687f3e1),
+                            subtitle = requireContext().getString(R.string.vb_ui_s_7d96d633)
+                        ) {
+                            dialog.dismiss()
+                            startActivity(
+                                Intent(ctx, AppManagerActivity::class.java).apply {
+                                    putExtra(GBDevice.EXTRA_DEVICE, device)
+                                }
+                            )
+                        }
+                    )
+                }
+            }
         }
 
         tiles.chunked(2).forEachIndexed { rowIdx, pair ->
@@ -1060,52 +1410,231 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             root.addView(gridRow)
         }
 
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
+        // Device info / rename + destructive unpair card
+        val mgmtCard = MaterialCardView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+            radius = dp(18).toFloat()
+            cardElevation = dp(1).toFloat()
+            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
+            strokeWidth = 0
+        }
+        val mgmtBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        // Row 1: Device name & info
+        val infoRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            VitaBridgeUiMode.applyRippleForeground(this)
+            setOnClickListener {
+                dialog.dismiss()
+                showDeviceInfoAndRenameDialog(ctx, device)
+            }
+        }
+        infoRow.addView(
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(
+                    TextView(ctx).apply {
+                        text = requireContext().getString(R.string.vb_ui_s_cf4fd81a)
+                        textSize = 14.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+                    }
+                )
+                addView(
+                    TextView(ctx).apply {
+                        text = requireContext().getString(R.string.vb_ui_s_7ec57a52)
+                        textSize = 11.5f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        setPadding(0, dp(2), 0, 0)
+                    }
+                )
+            }
+        )
+        infoRow.addView(
+            ImageView(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
+                setImageResource(R.drawable.ic_vb_chev)
+                setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink4))
+            }
+        )
+        mgmtBox.addView(infoRow)
+
+        mgmtBox.addView(
+            View(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                    marginStart = dp(16)
+                    marginEnd = dp(16)
+                }
+                setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
+            }
+        )
+
+        // Row 2: Destructive Remove / Unpair
+        val removeRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            VitaBridgeUiMode.applyRippleForeground(this)
+            setOnClickListener {
+                dialog.dismiss()
+                confirmRemoveDevice(ctx, device)
+            }
+        }
+        removeRow.addView(
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(
+                    TextView(ctx).apply {
+                        text = requireContext().getString(R.string.vb_ui_s_bbb0bad4)
+                        textSize = 14.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_coral))
+                    }
+                )
+                addView(
+                    TextView(ctx).apply {
+                        text = requireContext().getString(R.string.vb_ui_s_a5ab2602)
+                        textSize = 11.5f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        setPadding(0, dp(2), 0, 0)
+                    }
+                )
+            }
+        )
+        mgmtBox.addView(removeRow)
+        mgmtCard.addView(mgmtBox)
+        root.addView(mgmtCard)
+
+        val scroller = NestedScrollView(ctx).apply {
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(root)
+        }
+        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, scroller)
         dialog.show()
+    }
+
+    private fun showDeviceInfoAndRenameDialog(ctx: Context, device: GBDevice) {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(12), dp(20), dp(4))
+        }
+        val infoLines = buildList {
+            add("原始名称：${device.name ?: "未知"}")
+            add("MAC 地址：${device.address ?: "未知"}")
+            if (!device.firmwareVersion.isNullOrBlank()) add("固件版本：${device.firmwareVersion}")
+            if (!device.model.isNullOrBlank()) add("硬件版本：${device.model}")
+            val bat = device.getBatteryLevel(0)
+            if (bat in 0..100) add("当前电量：$bat%")
+        }
+        container.addView(
+            TextView(ctx).apply {
+                text = infoLines.joinToString("\n")
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                setLineSpacing(dp(3).toFloat(), 1f)
+            }
+        )
+        val input = EditText(ctx).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            hint = requireContext().getString(R.string.vb_ui_s_0fd1d392)
+            setText(device.alias.orEmpty())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(12) }
+        }
+        container.addView(input)
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(requireContext().getString(R.string.vb_ui_s_cf4fd81a))
+            .setView(container)
+            .setPositiveButton(requireContext().getString(R.string.vb_ui_s_056421f9)) { _, _ ->
+                val newAlias = input.text?.toString()?.trim().orEmpty()
+                try {
+                    GBApplication.acquireDB().use { dbHandler ->
+                        val session = dbHandler.daoSession
+                        val dbDevice = DBHelper.getDevice(device, session)
+                        dbDevice.alias = newAlias
+                        dbDevice.update()
+                        device.alias = newAlias
+                    }
+                    GB.toast(ctx, requireContext().getString(R.string.vb_ui_s_0fdde09c), Toast.LENGTH_SHORT, GB.INFO)
+                } catch (ex: Exception) {
+                    GB.toast(ctx, "更新名称失败：${ex.localizedMessage}", Toast.LENGTH_LONG, GB.ERROR, ex)
+                } finally {
+                    LocalBroadcastManager.getInstance(ctx)
+                        .sendBroadcast(Intent(DeviceManager.ACTION_REFRESH_DEVICELIST))
+                    renderAll()
+                }
+            }
+            .setNegativeButton(requireContext().getString(R.string.vb_ui_s_6c14bd7f), null)
+            .show()
+    }
+
+    private fun confirmRemoveDevice(ctx: Context, device: GBDevice) {
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(requireContext().getString(R.string.vb_ui_s_111c777f))
+            .setMessage("确定要从 VitaBridge 移除“${device.aliasOrName}”吗？已写入 Health Connect 的历史健康数据不会被删除。")
+            .setPositiveButton(requireContext().getString(R.string.vb_ui_s_2f752c00)) { _, _ ->
+                val intent = Intent(ctx, DeviceDeleteActivity::class.java).apply {
+                    putExtra(DeviceDeleteActivity.EXTRA_DEVICE, device)
+                    putExtra(DeviceDeleteActivity.EXTRA_DELETE_FILES, false)
+                }
+                startActivity(intent)
+            }
+            .setNegativeButton(requireContext().getString(R.string.vb_ui_s_4d0b4688), null)
+            .show()
     }
 
     private fun openDeviceSettings(ctx: Context, device: GBDevice) {
         DeviceSettingsActivity.start(ctx, device)
     }
 
-    private fun showDeliveryLogDialog() {
-        val ctx = requireContext()
-        val logs = VitaBridgeHealthStore(ctx).getDeliveryLog()
-        if (logs.isEmpty()) {
-            MaterialAlertDialogBuilder(ctx)
-                .setTitle(R.string.vb_outlet_log_title)
-                .setMessage(R.string.vb_outlet_log_empty)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
-            return
-        }
-        val zone = ZoneId.systemDefault()
-        val lines = logs.take(25).map { entry ->
-            val ts = LOG_TIME_FMT.format(Instant.ofEpochMilli(entry.timestampMs).atZone(zone))
-            val mark = if (entry.success) "✓" else "!"
-            val target = if (entry.sinkId == VitaBridgePrefs.SINK_WEBHOOK) "Webhook" else "JSONL"
-            val tag = entry.eventType ?: entry.kind
-            "$mark $ts [$target/$tag] (${entry.recordCount}条) ${entry.message}"
-        }
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.vb_outlet_log_title)
-            .setItems(lines.toTypedArray(), null)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
-    private fun extractShortSafTarget(uriStr: String): String {
-        if (uriStr.isBlank()) return "本机文件"
-        val decoded = runCatching { Uri.decode(uriStr) }.getOrDefault(uriStr)
-        return when {
-            decoded.contains("google.android.apps.docs", ignoreCase = true) -> "Google 云盘"
-            decoded.contains("vitabridge-export.jsonl", ignoreCase = true) -> "vitabridge-export.jsonl"
-            else -> decoded.substringAfterLast('/').substringAfterLast(':').take(24).ifBlank { "本机文件" }
+    /**
+     * Smooth-scrolls the devices page to [header] and briefly pulses [card] (alpha dip +
+     * stroke flash) so the user instantly sees the section the pipeline stage pointed at.
+     */
+    private fun scrollToSectionAndPulse(header: View, card: MaterialCardView) {
+        val binding = _binding ?: return
+        val ctx = context ?: return
+        binding.vbDevicesScroll.post {
+            if (_binding == null) return@post
+            val target = (header.top - VitaBridgeUiMode.dp(ctx, 8))
+                .coerceAtLeast(0)
+            binding.vbDevicesScroll.smoothScrollTo(0, target)
+            val origAlpha = card.alpha
+            val origStroke = card.strokeColor
+            val teal = ContextCompat.getColor(ctx, R.color.vb_teal)
+            card.animate()
+                .alpha(0.55f)
+                .setDuration(120L)
+                .withEndAction {
+                    card.strokeColor = teal
+                    card.animate()
+                        .alpha(origAlpha)
+                        .setDuration(420L)
+                        .withEndAction {
+                            if (_binding != null) card.strokeColor = origStroke
+                        }
+                        .start()
+                }
+                .start()
         }
     }
 
     companion object {
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
-        private val LOG_TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm")
     }
 }

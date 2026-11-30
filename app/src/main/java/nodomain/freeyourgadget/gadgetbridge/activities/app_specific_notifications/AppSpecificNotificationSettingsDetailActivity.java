@@ -188,4 +188,13 @@ public class AppSpecificNotificationSettingsDetailActivity extends AbstractGBAct
         );
         repository.setSettingsForAppId(bundleId, setting);
     }
+
+    @Override
+    public boolean onOptionsItemSelected(android.view.MenuItem item) {
+        if (item.getItemId() == android.R.id.home) {
+            finish();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
 }

@@ -51,8 +51,28 @@
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
         <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+        <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity"
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSupportedDevicesActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeFaqActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity" />
     </application>
 </manifest>

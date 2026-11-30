@@ -29,4 +29,69 @@
         <item name="android:overlapAnchor">false</item>
     </style>
 
+    <!-- Dynamic Colors tinted the settings canvas and dashboard tiles on Android 15. -->
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces" parent="">
+        <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="android:colorBackground">?attr/colorSurface</item>
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="colorOnBackground">?attr/colorOnSurface</item>
+
+        <item name="alternate_row_background">?attr/colorSurfaceContainerLow</item>
+        <item name="cardview_background_color">?attr/colorSurfaceContainerLowest</item>
+        <item name="stat_tile_bg">?attr/colorSurfaceContainerLowest</item>
+        <item name="grid_tile_bg">?attr/colorSurface</item>
+        <item name="toolbar_bg">?attr/colorSurface</item>
+        <item name="toolbar_title">?attr/colorOnSurface</item>
+        <item name="toolbar_divider">?attr/colorOutlineVariant</item>
+        <item name="stat_tile_border">?attr/colorOutlineVariant</item>
+        <item name="row_separator">?attr/colorOutlineVariant</item>
+        <item name="table_header_rule">?attr/colorOutlineVariant</item>
+        <item name="dividerColor">?attr/colorOutlineVariant</item>
+    </style>
+
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Light" parent="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces">
+        <item name="colorSurface">@color/window_background_light</item>
+        <item name="colorSurfaceDim">@color/surface_container_high_light</item>
+        <item name="colorSurfaceBright">@color/surface_container_lowest_light</item>
+        <item name="colorSurfaceVariant">@color/surface_container_high_light</item>
+        <item name="colorSurfaceContainerLowest">@color/surface_container_lowest_light</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low_light</item>
+        <item name="colorSurfaceContainer">@color/surface_container_light</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_container_high_light</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_container_highest_light</item>
+        <item name="colorSurfaceInverse">@color/window_background_dark</item>
+        <item name="colorOnSurfaceInverse">@color/primarytext_dark</item>
+        <item name="colorOnSurface">@color/primarytext_light</item>
+        <item name="colorOnSurfaceVariant">@color/on_surface_variant_light</item>
+        <item name="colorOutline">@color/outline_light</item>
+        <item name="colorOutlineVariant">@color/outline_variant_light</item>
+    </style>
+
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Dark" parent="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces">
+        <item name="colorSurface">@color/window_background_dark</item>
+        <item name="colorSurfaceDim">@color/window_background_dark</item>
+        <item name="colorSurfaceBright">@color/surface_container_high_dark</item>
+        <item name="colorSurfaceVariant">@color/surface_container_high_dark</item>
+        <item name="colorSurfaceContainerLowest">@color/surface_container_lowest_dark</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low_dark</item>
+        <item name="colorSurfaceContainer">@color/surface_container_dark</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_container_high_dark</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_container_highest_dark</item>
+        <item name="colorSurfaceInverse">@color/window_background_light</item>
+        <item name="colorOnSurfaceInverse">@color/primarytext_light</item>
+        <item name="colorOnSurface">@color/primarytext_dark</item>
+        <item name="colorOnSurfaceVariant">@color/on_surface_variant_dark</item>
+        <item name="colorOutline">@color/outline_dark</item>
+        <item name="colorOutlineVariant">@color/outline_variant_dark</item>
+    </style>
+
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Black" parent="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Dark">
+        <item name="colorSurface">@android:color/black</item>
+        <item name="colorSurfaceDim">@android:color/black</item>
+        <item name="colorSurfaceContainerLowest">@color/vb_dynamic_surface_container_lowest_black</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low_dark</item>
+        <item name="colorSurfaceContainer">@color/surface_container_lowest_dark</item>
+    </style>
+
 </resources>

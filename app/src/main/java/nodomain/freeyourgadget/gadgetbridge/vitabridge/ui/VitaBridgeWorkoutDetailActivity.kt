@@ -36,6 +36,9 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import com.google.android.flexbox.FlexDirection
+import com.google.android.flexbox.FlexWrap
+import com.google.android.flexbox.FlexboxLayout
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
@@ -72,6 +75,8 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityVbWorkoutDetailBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.vbDetailScroll)
+        VitaBridgeUiMode.applyRippleForeground(binding.vbDetailBack)
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.vbDetailRoot) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -146,7 +151,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         if (workout.mergedSourceCount > 1) {
             row.addView(
                 TextView(this).apply {
-                    text = getString(R.string.vb_workouts_merged, workout.mergedSourceCount)
+                    text = "已合并 ${workout.mergedSourceCount} 个来源"
                     textSize = 11.5f
                     gravity = Gravity.CENTER
                     includeFontPadding = false
@@ -169,31 +174,31 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
 
         val metrics = mutableListOf<Triple<String, String, String>>()
         if (strength != null) {
-            metrics.add(Triple("训练时长", workout.durationMinutes.toString(), " 分钟"))
-            workout.activeCaloriesKcal?.let { metrics.add(Triple("活动消耗", numFmt.format(it), " kcal")) }
-            metrics.add(Triple("完成组数", strength.totalSets.toString(), " 组"))
+            metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f03c0d58), workout.durationMinutes.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_5b0acd18)))
+            workout.activeCaloriesKcal?.let { metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f5eec974), numFmt.format(it), " kcal")) }
+            metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_3f155ff4), strength.totalSets.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_672ec38a)))
             if (strength.totalVolumeKg > 0.0) {
-                metrics.add(Triple("总训练容量", numFmt.format(strength.totalVolumeKg.roundToInt()), " kg"))
+                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f1e9ffc2), numFmt.format(strength.totalVolumeKg.roundToInt()), " kg"))
             } else {
-                metrics.add(Triple("总重复次数", strength.totalReps.toString(), " 次"))
+                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f8065947), strength.totalReps.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_793578ec)))
             }
         } else {
             workout.distanceMeters?.takeIf { it > 0.0 }?.let {
-                metrics.add(Triple("总里程", String.format(Locale.US, "%.2f", it / 1000.0), " km"))
+                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_9f5c1f37), String.format(Locale.US, "%.2f", it / 1000.0), " km"))
             }
             if (workout.category == WorkoutCategory.RUNNING && workout.avgSpeedMps != null && workout.avgSpeedMps > 0.3) {
                 val secPerKm = (1000.0 / workout.avgSpeedMps).roundToInt()
-                metrics.add(Triple("平均配速", String.format(Locale.US, "%d'%02d\"", secPerKm / 60, secPerKm % 60), " /km"))
+                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_2a2ae04f), String.format(Locale.US, "%d'%02d\"", secPerKm / 60, secPerKm % 60), " /km"))
             } else if (workout.avgSpeedMps != null && workout.avgSpeedMps > 0.3) {
-                metrics.add(Triple("平均速度", String.format(Locale.US, "%.1f", workout.avgSpeedMps * 3.6), " km/h"))
+                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f95a9ad4), String.format(Locale.US, "%.1f", workout.avgSpeedMps * 3.6), " km/h"))
             }
-            workout.activeCaloriesKcal?.let { metrics.add(Triple("活动消耗", numFmt.format(it), " kcal")) }
-            workout.avgHeartRate?.let { metrics.add(Triple("平均心率", it.toString(), " bpm")) }
+            workout.activeCaloriesKcal?.let { metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f5eec974), numFmt.format(it), " kcal")) }
+            workout.avgHeartRate?.let { metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_87c943d5), it.toString(), " bpm")) }
             workout.elevationGainMeters?.takeIf { it >= 1.0 }?.let {
-                metrics.add(Triple("累计爬升", it.roundToInt().toString(), " m"))
+                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_9450765e), it.roundToInt().toString(), " m"))
             }
             if (metrics.size < 4) {
-                metrics.add(Triple("训练时长", workout.durationMinutes.toString(), " 分钟"))
+                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f03c0d58), workout.durationMinutes.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_5b0acd18)))
             }
         }
 
@@ -281,7 +286,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             counts[idx]++
         }
         val total = max(1, series.size)
-        val labels = arrayOf("热身 (<60%)", "燃脂 (60–70%)", "有氧 (70–80%)", "阈限 (80–90%)", "极限 (≥90%)")
+        val labels = arrayOf(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_89e31e1a), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_5c939138), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_c110bc98), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_0ec1a363), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_a4618818))
         val colors = intArrayOf(R.color.vb_sky, R.color.vb_teal, R.color.vb_leaf, R.color.vb_amber, R.color.vb_orange)
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
 
@@ -436,53 +441,54 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                     box.addView(track)
                 }
 
-                // Set chips (wrapped cleanly into rows of up to 3 chips)
-                val chunks = ex.sets.chunked(3)
-                for (chunk in chunks) {
-                    val chipRow = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply { topMargin = dp(8) }
-                    }
-                    for (set in chunk) {
-                        val isFailure = set.tag == "F"
-                        val weightStr = set.weightKg?.let { w ->
-                            if (w % 1.0 == 0.0) "${w.toInt()} kg × ${set.reps}" else "$w kg × ${set.reps}"
-                        } ?: "${set.reps} 次"
-                        val tagStr = VitaBridgeStrengthNotesParser.formatTagLabel(set.tag)?.let { " · $it" }.orEmpty()
-                        chipRow.addView(
-                            TextView(this).apply {
-                                text = "$weightStr$tagStr"
-                                textSize = 12f
-                                gravity = Gravity.CENTER
-                                includeFontPadding = false
-                                setTextColor(
+                // Set chips wrapped cleanly via FlexboxLayout so long labels never clip
+                val flexRow = FlexboxLayout(this).apply {
+                    flexDirection = FlexDirection.ROW
+                    flexWrap = FlexWrap.WRAP
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(6) }
+                }
+                for (set in ex.sets) {
+                    val isFailure = set.tag == "F"
+                    val weightStr = set.weightKg?.let { w ->
+                        if (w % 1.0 == 0.0) "${w.toInt()} kg × ${set.reps}" else "$w kg × ${set.reps}"
+                    } ?: "${set.reps} 次"
+                    val tagStr = VitaBridgeStrengthNotesParser.formatTagLabel(set.tag)?.let { " · $it" }.orEmpty()
+                    flexRow.addView(
+                        TextView(this).apply {
+                            text = "$weightStr$tagStr"
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setTextColor(
+                                ContextCompat.getColor(
+                                    this@VitaBridgeWorkoutDetailActivity,
+                                    if (isFailure) R.color.vb_orange else R.color.vb_ink2
+                                )
+                            )
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                cornerRadius = dp(12).toFloat()
+                                setColor(
                                     ContextCompat.getColor(
                                         this@VitaBridgeWorkoutDetailActivity,
-                                        if (isFailure) R.color.vb_orange else R.color.vb_ink2
+                                        if (isFailure) R.color.vb_orange_tint else R.color.vb_sunk
                                     )
                                 )
-                                background = android.graphics.drawable.GradientDrawable().apply {
-                                    cornerRadius = dp(12).toFloat()
-                                    setColor(
-                                        ContextCompat.getColor(
-                                            this@VitaBridgeWorkoutDetailActivity,
-                                            if (isFailure) R.color.vb_orange_tint else R.color.vb_sunk
-                                        )
-                                    )
-                                }
-                                setPadding(dp(10), dp(6), dp(10), dp(6))
-                                layoutParams = LinearLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT
-                                ).apply { marginEnd = dp(8) }
                             }
-                        )
-                    }
-                    box.addView(chipRow)
+                            setPadding(dp(10), dp(6), dp(10), dp(6))
+                            layoutParams = FlexboxLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply {
+                                marginEnd = dp(8)
+                                bottomMargin = dp(8)
+                            }
+                        }
+                    )
                 }
+                box.addView(flexRow)
             }
             return
         }

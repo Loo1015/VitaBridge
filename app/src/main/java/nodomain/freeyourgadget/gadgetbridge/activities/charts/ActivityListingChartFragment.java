@@ -105,6 +105,9 @@ public class ActivityListingChartFragment extends AbstractActivityChartFragment<
 
     @Override
     public String getTitle() {
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            return "活动记录";
+        }
         return "Steps list";
     }
 

@@ -44,7 +44,6 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AboutActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.AboutUserPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
-import nodomain.freeyourgadget.gadgetbridge.activities.preferences.HealthConnectPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbSettingsBinding
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
@@ -52,9 +51,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClie
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWeightSync
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -89,6 +86,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = FragmentVbSettingsBinding.inflate(inflater, container, false)
         _binding = binding
 
+        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.vbSettingsScroll)
         VitaBridgeUiMode.applySystemTopPadding(binding.vbSettingsContent, extraTopDp = 8)
 
         binding.vbSettingsSearchPill.setOnClickListener {
@@ -104,7 +102,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         }
 
         binding.vbSettingsBrandIconCard.setOnClickListener {
-            startActivity(Intent(requireContext(), AboutActivity::class.java))
+            startActivity(Intent(requireContext(), VitaBridgeAboutActivity::class.java))
         }
 
         buildMoreSettingsGrid()
@@ -169,59 +167,52 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val healthStore = VitaBridgeHealthStore(ctx)
         val user = ActivityUser()
 
-        // Profile summary (vendor-agnostic scale weight auto-sync)
+        // Profile avatar & summary (vendor-agnostic scale weight auto-sync)
+        val avatarDrawable = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
+            .loadCircularDrawable(ctx)
+        if (avatarDrawable != null) {
+            binding.vbSettingsProfileAvatarImg.setImageDrawable(avatarDrawable)
+            binding.vbSettingsProfileAvatarImg.visibility = View.VISIBLE
+            binding.vbSettingsProfileAvatarDefault.visibility = View.GONE
+        } else {
+            binding.vbSettingsProfileAvatarImg.setImageDrawable(null)
+            binding.vbSettingsProfileAvatarImg.visibility = View.GONE
+            binding.vbSettingsProfileAvatarDefault.visibility = View.VISIBLE
+        }
+
         val numFmt = NumberFormat.getIntegerInstance(Locale.US)
-        val weightPart = if (scaleWeightKg != null) {
-            String.format(Locale.US, "%.1f kg（自动同步体脂秤）", scaleWeightKg)
+        val weightPart = if (scaleWeightKg != null && VitaBridgeScaleWeightSync.isWeightSyncedFromScale(ctx)) {
+            String.format(Locale.US, requireContext().getString(R.string.vb_ui_s_d8d589be), scaleWeightKg)
         } else {
             "${user.weightKg} kg"
         }
         binding.vbSettingsProfileSub.text = "${user.heightCm} cm · $weightPart · 目标 ${numFmt.format(user.stepsGoal)} 步/天"
 
         // 1. Notifications unified entry
-        val notifSub = buildNotificationSubtitle(gbPrefs)
+        val notifSub = "推送到手表 / 手环 · ${buildNotificationSubtitle(gbPrefs)}"
 
-        // 2. Health Connect
-        val hcTotal = VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size
-        val hcSub = if (hcGrantedCount > 0) {
-            "已授权 $hcGrantedCount/$hcTotal 类 · 与第三方运动和体征互通"
-        } else {
-            "点击统一授权读写权限，汇总手环与外部 App 数据"
-        }
-        val hcOk = hcGrantedCount > 0
-
-        // 3. Webhook
+        // 2. Unified data outlets (file export + Webhook) — one row to rule them all.
         val whHealth = healthStore.getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
         val whActive = vbPrefs.webhookEnabled && vbPrefs.webhookUrl.isNotBlank()
-        val whEventsCount = listOf(
-            vbPrefs.eventScaleWeighedEnabled,
-            vbPrefs.eventMorningWakeupEnabled,
-            vbPrefs.eventDeviceSyncedEnabled
-        ).count { it }
-        val whSub = if (whActive) {
-            "每 ${vbPrefs.webhookIntervalMinutes} 分钟同步 · $whEventsCount 类即时事件推送"
-        } else {
-            "未开启 · 实时推送到个人服务端或 AI Agent"
-        }
         val whWarn = whActive && whHealth.needsAttention
-
-        // 4. JSONL Auto-Export (clearly distinct from Data & Backup)
         val safHealth = healthStore.getSinkHealth(VitaBridgePrefs.SINK_SAF)
         val safActive = vbPrefs.safEnabled && vbPrefs.safTreeUri.isNotBlank()
-        val safTarget = extractSafLabel(vbPrefs.safTreeUri)
-        val isTreeTarget = vbPrefs.safTreeUri.isNotBlank() &&
-            android.provider.DocumentsContract.isTreeUri(Uri.parse(vbPrefs.safTreeUri))
-        val retentionTag = when {
-            isTreeTarget -> "按日分文件不覆盖"
-            vbPrefs.safMaxLines <= 0 -> "永久追加不覆盖"
-            else -> "滚动 ${vbPrefs.safMaxLines} 条"
-        }
-        val safSub = if (safActive) {
-            "供 AI / 外部读取 · $safTarget · 每 ${vbPrefs.safIntervalMinutes} 分钟（$retentionTag）"
-        } else {
-            "供 AI / 外部读取 · 保存到本机文件夹或 Google 云盘（$retentionTag）"
-        }
         val safWarn = safActive && safHealth.needsAttention
+        val outletsSub = when {
+            whActive && safActive -> requireContext().getString(R.string.vb_ui_s_04ac163d)
+            safActive -> requireContext().getString(R.string.vb_ui_s_e52f442f)
+            whActive -> requireContext().getString(R.string.vb_ui_s_cb9f251d)
+            else -> requireContext().getString(R.string.vb_ui_s_97e9368b)
+        }
+
+        // 4. Health Connect
+        val hcTotal = VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size
+        val hcSub = if (hcGrantedCount > 0) {
+            "已授权 $hcGrantedCount/$hcTotal 类 · 与第三方运动和体征双向互通"
+        } else {
+            requireContext().getString(R.string.vb_ui_s_33fa6626)
+        }
+        val hcOk = hcGrantedCount > 0
 
         // 5. Permission & Keep-Alive health check (vendor-agnostic)
         val pendingChecks = if (keepAlivePendingCount >= 0) {
@@ -230,9 +221,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             VitaBridgeKeepAliveHelper.evaluateSyncPart(ctx).pendingCount
         }
         val keepAliveSub = if (pendingChecks == 0) {
-            "5 项全部正常 · 防系统后台杀进程"
+            requireContext().getString(R.string.vb_ui_s_6b5b71aa)
         } else {
-            "有 $pendingChecks 项待开启 · 防系统后台杀进程"
+            "有 $pendingChecks 项待开启 · 保障后台稳定运行"
         }
 
         val rows = listOf(
@@ -240,7 +231,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 iconRes = R.drawable.ic_vb_bell,
                 tintColorRes = R.color.vb_orange_tint,
                 iconColorRes = R.color.vb_orange,
-                title = "手机通知推送到手环/手表",
+                title = requireContext().getString(R.string.vb_ui_s_7a66c0d0),
                 subtitle = notifSub,
                 badge = RowBadge.NONE
             ) {
@@ -249,34 +240,26 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 )
             },
             FrequentRow(
-                iconRes = R.drawable.ic_vb_hc,
-                tintColorRes = R.color.vb_teal_tint,
-                iconColorRes = R.color.vb_teal_ink,
-                title = "Health Connect 数据互通",
-                subtitle = hcSub,
-                badge = if (hcOk) RowBadge.OK else RowBadge.NONE
-            ) { startActivity(Intent(ctx, HealthConnectPreferencesActivity::class.java)) },
-            FrequentRow(
                 iconRes = R.drawable.ic_vb_send,
                 tintColorRes = R.color.vb_cloud_tint,
                 iconColorRes = R.color.vb_cloud,
-                title = "Webhook 实时推送",
-                subtitle = whSub,
-                badge = if (whWarn) RowBadge.WARN else RowBadge.NONE
-            ) { startActivity(Intent(ctx, VitaBridgeSettingsActivity::class.java)) },
+                title = requireContext().getString(R.string.vb_ui_s_e2296972),
+                subtitle = outletsSub,
+                badge = if (whWarn || safWarn) RowBadge.WARN else if (whActive || safActive) RowBadge.OK else RowBadge.NONE
+            ) { startActivity(Intent(ctx, VitaBridgeDataOutletsActivity::class.java)) },
             FrequentRow(
-                iconRes = R.drawable.ic_vb_file,
-                tintColorRes = R.color.vb_cloud_tint,
-                iconColorRes = R.color.vb_cloud,
-                title = "JSONL 自动导出",
-                subtitle = safSub,
-                badge = if (safWarn) RowBadge.WARN else RowBadge.NONE
-            ) { startActivity(Intent(ctx, VitaBridgeSafExportSettingsActivity::class.java)) },
+                iconRes = R.drawable.ic_vb_hc,
+                tintColorRes = R.color.vb_teal_tint,
+                iconColorRes = R.color.vb_teal_ink,
+                title = "Health Connect",
+                subtitle = hcSub,
+                badge = if (hcOk) RowBadge.OK else RowBadge.NONE
+            ) { startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java)) },
             FrequentRow(
                 iconRes = R.drawable.ic_vb_bolt,
                 tintColorRes = if (pendingChecks == 0) R.color.vb_leaf_tint else R.color.vb_amber_tint,
                 iconColorRes = if (pendingChecks == 0) R.color.vb_leaf_ink else R.color.vb_amber_ink,
-                title = "权限与后台保活体检",
+                title = requireContext().getString(R.string.vb_ui_s_1d755b4b),
                 subtitle = keepAliveSub,
                 badge = if (pendingChecks == 0) RowBadge.OK else RowBadge.WARN
             ) { startActivity(Intent(ctx, VitaBridgeKeepAliveActivity::class.java)) }
@@ -292,6 +275,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
                 isFocusable = true
+                VitaBridgeUiMode.applyRippleForeground(this)
                 setPadding(dp(16), dp(13), dp(14), dp(13))
                 setOnClickListener { row.onClick() }
             }
@@ -406,27 +390,33 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         grid.removeAllViews()
 
         val items = listOf(
-            GridEntry(R.drawable.ic_vb_palette, "外观与语言", "主题 · 语言 · 单位") {
-                startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_APPEARANCE))
+            GridEntry(R.drawable.ic_vb_palette, requireContext().getString(R.string.vb_ui_s_ca708436), requireContext().getString(R.string.vb_ui_s_b42519bb)) {
+                startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_THEME))
             },
-            GridEntry(R.drawable.ic_vb_tab_devices, "连接与自动重连", "自启 · 自动重连 · 体脂秤省电") {
+            GridEntry(R.drawable.ic_vb_info, requireContext().getString(R.string.vb_ui_s_e1fbe90d), requireContext().getString(R.string.vb_ui_s_4c7921a8)) {
+                startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_LANGUAGE_UNITS))
+            },
+            GridEntry(R.drawable.ic_vb_tab_devices, requireContext().getString(R.string.vb_ui_s_46b95e64), requireContext().getString(R.string.vb_ui_s_a1b9adca)) {
                 startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_CONNECTION))
             },
-            GridEntry(R.drawable.ic_vb_db, "数据与备份", "本机库 · GPX/FIT 轨迹") {
+            GridEntry(R.drawable.ic_vb_db, requireContext().getString(R.string.vb_ui_s_9199a160), requireContext().getString(R.string.vb_ui_s_54c7fa18)) {
                 startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_DATA_BACKUP))
             },
-            GridEntry(R.drawable.ic_vb_chart, "其他功能", "导航 · 天气 · 扩展") {
+            GridEntry(R.drawable.ic_vb_chart, requireContext().getString(R.string.vb_ui_s_2d93308f), requireContext().getString(R.string.vb_ui_s_9380aa2f)) {
                 startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_OTHER))
             },
-            GridEntry(R.drawable.ic_vb_code, "开发者选项", "调试台 · 日志 · Intent") {
+            GridEntry(R.drawable.ic_vb_code, requireContext().getString(R.string.vb_ui_s_e3046cc9), requireContext().getString(R.string.vb_ui_s_a8afda45)) {
                 startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_DEVELOPER))
             },
-            GridEntry(R.drawable.ic_vb_info, "关于 VitaBridge", "版本 · 更新日志 · 许可") {
-                startActivity(Intent(ctx, AboutActivity::class.java))
+            GridEntry(R.drawable.ic_vb_scale, requireContext().getString(R.string.vb_ui_s_d1864cd2), requireContext().getString(R.string.vb_ui_s_185bb1c6)) {
+                startActivity(Intent(ctx, VitaBridgeSupportedDevicesActivity::class.java))
+            },
+            GridEntry(R.drawable.ic_vb_info, requireContext().getString(R.string.vb_ui_s_599ad7e6), requireContext().getString(R.string.vb_ui_s_9560fe2a)) {
+                startActivity(Intent(ctx, VitaBridgeAboutActivity::class.java))
             }
         )
 
-        for (rowIdx in 0..2) {
+        items.chunked(2).forEachIndexed { rowIdx, rowEntries ->
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 clipChildren = false
@@ -438,8 +428,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                     if (rowIdx > 0) topMargin = dp(10)
                 }
             }
-            for (colIdx in 0..1) {
-                val entry = items[rowIdx * 2 + colIdx]
+            rowEntries.forEachIndexed { colIdx, entry ->
                 val card = MaterialCardView(ctx).apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (colIdx > 0) marginStart = dp(10)
@@ -502,20 +491,20 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val screenOffOnly = !gbPrefs.getBoolean("notifications_generic_whenscreenon", false)
         val quietOn = gbPrefs.getBoolean("notification_times_enabled", false)
         val flags = buildList {
-            add("应用白名单")
-            if (screenOffOnly) add("亮屏免打扰")
-            if (quietOn) add("夜间勿扰已开")
+            add(requireContext().getString(R.string.vb_ui_s_7395ba05))
+            if (screenOffOnly) add(requireContext().getString(R.string.vb_ui_s_eeb5b370))
+            if (quietOn) add(requireContext().getString(R.string.vb_ui_s_e6e20ae5))
         }
         return flags.joinToString(" · ")
     }
 
     private fun extractSafLabel(uriStr: String): String {
-        if (uriStr.isBlank()) return "本机文件"
+        if (uriStr.isBlank()) return requireContext().getString(R.string.vb_ui_s_1f4213a5)
         val decoded = runCatching { Uri.decode(uriStr) }.getOrDefault(uriStr)
         return if (decoded.contains("google.android.apps.docs", ignoreCase = true)) {
-            "Google 云盘"
+            requireContext().getString(R.string.vb_ui_s_df251c1c)
         } else {
-            decoded.substringAfterLast('/').substringAfterLast(':').take(20).ifBlank { "本机文件" }
+            decoded.substringAfterLast('/').substringAfterLast(':').take(20).ifBlank { requireContext().getString(R.string.vb_ui_s_1f4213a5) }
         }
     }
 

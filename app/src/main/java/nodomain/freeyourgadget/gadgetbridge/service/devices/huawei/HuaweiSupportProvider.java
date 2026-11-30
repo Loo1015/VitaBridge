@@ -80,6 +80,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiEcgFileParser;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiGpsParser;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiGpxRouteInstallHandler;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiThirdAlgoSleepFrame;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPdrParser;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiSequenceDataFileParser;
@@ -202,6 +203,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Alar
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.DebugRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetActivityTypeRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Request;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetThirdAlgoSleepRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Request.RequestCallback;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetAuthRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetBatteryLevelRequest;
@@ -1671,6 +1673,7 @@ public class HuaweiSupportProvider {
         fetchActivityDataP2P();
 
         int sleepStart = 0;
+        int thirdAlgoSleepStart = 0;
         int stepStart = 0;
         int ecgStart = 0;
         final int end = (int) (System.currentTimeMillis() / 1000);
@@ -1679,6 +1682,7 @@ public class HuaweiSupportProvider {
         long prefLastSyncTime = sharedPreferences.getLong("lastSyncTimeMillis", 0);
         if (prefLastSyncTime != 0) {
             sleepStart = (int) (prefLastSyncTime / 1000);
+            thirdAlgoSleepStart = sleepStart;
             stepStart = (int) (prefLastSyncTime / 1000);
             ecgStart = (int) (prefLastSyncTime / 1000);
 
@@ -1692,6 +1696,7 @@ public class HuaweiSupportProvider {
 
                 HuaweiSleepStatsSampleProvider sleepStatsSampleProvider = new HuaweiSleepStatsSampleProvider(gbDevice, db.getDaoSession());
                 int sleepStart2 = (int) (sleepStatsSampleProvider.getLastSleepFetchTimestamp() / 1000L);
+                thirdAlgoSleepStart = sleepStart2;
                 sleepStart = Math.max(sleepStart, sleepStart2);
 
                 ecgStart = (int) (new HuaweiEcgDataProvider(gbDevice, db.getDaoSession()).getLatestEndTimestamp() / 1000);
@@ -1739,10 +1744,19 @@ public class HuaweiSupportProvider {
         getFitnessTotalsRequest.setupTimeoutUntilNext(60000);
 
         final int start = sleepStart;
+        final int thirdSleepStart = thirdAlgoSleepStart;
         final int ecgSyncStart = ecgStart;
         getFitnessTotalsRequest.setFinalizeReq(new RequestCallback() {
             @Override
             public void call() {
+                if (getDeviceState().supportsThirdAlgoSleep()) {
+                    downloadStressData(start, end);
+                    downloadEcgData(ecgSyncStart, end);
+                    if (!downloadThirdAlgoSleep(thirdSleepStart, end)) {
+                        syncState.stopActivitySync();
+                    }
+                    return;
+                }
                 if (!(downloadTruSleepData(start, end) && downloadStressData(start, end) && downloadEcgData(ecgSyncStart, end)))
                     syncState.stopActivitySync();
             }
@@ -2953,6 +2967,9 @@ public class HuaweiSupportProvider {
     }
 
     public boolean downloadTruSleepData(int start, int end) {
+        if (getDeviceState().supportsThirdAlgoSleep()) {
+            return downloadThirdAlgoSleep(start, end);
+        }
         // We only get the data if TruSleep is supported
         if (!getDeviceState().supportsTruSleep())
             return false;
@@ -3002,6 +3019,81 @@ public class HuaweiSupportProvider {
                 callback
         ), true);
         return true;
+    }
+
+    private boolean downloadThirdAlgoSleep(int start, int end) {
+        // Match HONOR Health's ten-day lookback, rounded down to the local 20:00 sleep boundary.
+        java.time.ZonedDateTime limit = java.time.Instant.ofEpochSecond(end)
+                .minusSeconds(10L * 24 * 60 * 60).atZone(java.time.ZoneId.systemDefault());
+        java.time.ZonedDateTime boundary = limit.toLocalDate().atTime(20, 0).atZone(limit.getZone());
+        if (boundary.isAfter(limit)) {
+            boundary = boundary.minusDays(1);
+        }
+        int queryStart = Math.max(start, (int) boundary.toEpochSecond());
+        if (queryStart >= end) {
+            return false;
+        }
+        GetThirdAlgoSleepRequest request = new GetThirdAlgoSleepRequest(this, queryStart, end, this::storeThirdAlgoSleep);
+        request.setFinalizeReq(new RequestCallback() {
+            @Override
+            public void call(Request request) {
+                syncState.stopActivitySync();
+            }
+
+            @Override
+            public void timeout(Request request) {
+                LOG.warn("ThirdAlgoSciSleep request timed out");
+                syncState.stopActivitySync();
+            }
+
+            @Override
+            public void handleException(Request request, Request.ResponseParseException error) {
+                LOG.warn("ThirdAlgoSciSleep request failed", error);
+                syncState.stopActivitySync();
+            }
+        });
+        try {
+            request.doPerform();
+            return true;
+        } catch (IOException error) {
+            LOG.warn("Could not start ThirdAlgoSciSleep", error);
+            return false;
+        }
+    }
+
+    private void storeThirdAlgoSleep(List<HuaweiThirdAlgoSleepFrame> frames) {
+        if (frames.isEmpty()) {
+            return;
+        }
+        List<HuaweiSleepStatsSample> stats = new ArrayList<>();
+        List<HuaweiSleepStageSample> stages = new ArrayList<>();
+        for (HuaweiThirdAlgoSleepFrame frame : frames) {
+            HuaweiSleepStatsSample stat = new HuaweiSleepStatsSample();
+            stat.setTimestamp(frame.start() * 1000);
+            stat.setBedTime(frame.start() * 1000);
+            stat.setWakeupTime(frame.end() * 1000);
+            stat.setRisingTime(frame.end() * 1000);
+            stat.setSleepScore(frame.score());
+            stats.add(stat);
+            for (HuaweiThirdAlgoSleepFrame.Stage stage : frame.stages()) {
+                HuaweiSleepStageSample sample = new HuaweiSleepStageSample();
+                sample.setTimestamp(stage.start() * 1000);
+                sample.setStage(stage.sampleStage());
+                stages.add(sample);
+            }
+        }
+        try (DBHandler db = GBApplication.acquireDB()) {
+            DaoSession session = db.getDaoSession();
+            session.runInTx(() -> {
+                if (!new HuaweiSleepStageSampleProvider(gbDevice, session).persistSamples(stages, context)
+                        || !new HuaweiSleepStatsSampleProvider(gbDevice, session).persistSamples(stats, context)) {
+                    throw new IllegalStateException("Could not persist ThirdAlgoSciSleep samples");
+                }
+            });
+            LOG.info("Stored {} ThirdAlgoSciSleep frames and {} stages", stats.size(), stages.size());
+        } catch (Exception error) {
+            LOG.error("Could not save ThirdAlgoSciSleep data", error);
+        }
     }
 
     public boolean downloadStressData(int start, int end) {

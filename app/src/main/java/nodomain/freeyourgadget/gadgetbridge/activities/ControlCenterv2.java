@@ -371,6 +371,9 @@ public class ControlCenterv2 extends AppCompatActivity
         AbstractGBActivity.init(this, AbstractGBActivity.NO_ACTIONBAR);
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeUiMode.syncSystemBars(this);
+        }
 
         GBPrefs prefs = GBApplication.getPrefs();
 

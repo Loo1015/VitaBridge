@@ -68,6 +68,8 @@ import nodomain.freeyourgadget.gadgetbridge.model.DeviceService;
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes;
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeNotificationBuilder;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class GB {
     public static final String ACTION_ACTIVITY_SYNC = "nodomain.freeyourgadget.gadgetbridge.action.ACTIVITY_SYNC_FINISH";
@@ -211,6 +213,9 @@ public class GB {
     }
 
     public static Notification createNotification(List<GBDevice> devices, Context context) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            return VitaBridgeNotificationBuilder.build(devices, context);
+        }
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID_CONNECTION_STATUS);
         if (devices.isEmpty()){
             builder.setContentTitle(context.getString(R.string.info_no_devices_connected))
@@ -358,14 +363,17 @@ public class GB {
 
     public static Notification createNotification(CharSequence text, Context context) {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID_CONNECTION_STATUS);
+        boolean isVitaBridge = VitaBridgeUiMode.isEnabled();
         builder.setTicker(text)
                 .setContentText(text)
-                .setSmallIcon(R.drawable.ic_notification_disconnected)
+                .setSmallIcon(isVitaBridge ? R.drawable.ic_vb_notification_disconnected : R.drawable.ic_notification_disconnected)
                 .setContentIntent(getContentIntent(context))
                 .setShowWhen(false)
                 .setOngoing(true);
 
-        if (!GBApplication.isRunningTwelveOrLater()) {
+        if (isVitaBridge) {
+            builder.setColor(ContextCompat.getColor(context, R.color.vb_teal));
+        } else if (!GBApplication.isRunningTwelveOrLater()) {
             builder.setColor(ContextCompat.getColor(context, R.color.accent));
         }
 
@@ -655,10 +663,12 @@ public class GB {
 
         if (ongoing) {
             nb.setProgress(100, percentage, percentage == 0);
-            nb.setSmallIcon(android.R.drawable.stat_sys_download);
+            nb.setSmallIcon(VitaBridgeUiMode.isEnabled()
+                    ? R.drawable.ic_vb_notification_connected : android.R.drawable.stat_sys_download);
         } else {
             nb.setProgress(0, 0, false);
-            nb.setSmallIcon(android.R.drawable.stat_sys_download_done);
+            nb.setSmallIcon(VitaBridgeUiMode.isEnabled()
+                    ? R.drawable.ic_vb_notification_connected : android.R.drawable.stat_sys_download_done);
         }
 
         return nb.build();
@@ -694,10 +704,12 @@ public class GB {
 
         if (ongoing) {
             nb.setProgress(100, percentage, percentage == 0);
-            nb.setSmallIcon(android.R.drawable.stat_sys_upload);
+            nb.setSmallIcon(VitaBridgeUiMode.isEnabled()
+                    ? R.drawable.ic_vb_notification_connected : android.R.drawable.stat_sys_upload);
 
         } else {
-            nb.setSmallIcon(android.R.drawable.stat_sys_upload_done);
+            nb.setSmallIcon(VitaBridgeUiMode.isEnabled()
+                    ? R.drawable.ic_vb_notification_connected : android.R.drawable.stat_sys_upload_done);
         }
 
         return nb.build();
@@ -719,7 +731,9 @@ public class GB {
                 .setContentTitle(context.getString(R.string.notif_export_failed_title))
                 .setContentText(text)
                 .setContentIntent(pendingIntent)
-                .setSmallIcon(R.drawable.ic_notification)
+                .setSmallIcon(VitaBridgeUiMode.isEnabled()
+                        ? nodomain.freeyourgadget.gadgetbridge.R.drawable.ic_vb_notification_connected
+                        : R.drawable.ic_notification)
                 .setPriority(Notification.PRIORITY_HIGH)
                 .setOngoing(false);
 

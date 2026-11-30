@@ -157,7 +157,10 @@ public class WeightChartFragment extends AbstractChartFragment<WeightChartFragme
                     ? 100.0 * composition.muscleMassKg / sample.getWeightKg()
                     : Double.NaN;
         }
-        final int color = ContextCompat.getColor(requireContext(), R.color.accent);
+        final int color = ContextCompat.getColor(requireContext(),
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
+                        ? R.color.vb_teal
+                        : R.color.accent);
         final String label = getString(R.string.menuitem_weight);
         final Set<String> enabled = enabledBodyCompositionValues();
         final List<WeightChartData.PercentLine> percentLines = new ArrayList<>();

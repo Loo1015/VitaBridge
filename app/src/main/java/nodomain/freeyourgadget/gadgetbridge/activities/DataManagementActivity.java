@@ -65,6 +65,31 @@ public class DataManagementActivity extends AbstractGBActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_data_management);
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            if (getSupportActionBar() != null) getSupportActionBar().hide();
+            final View vbRoot = findViewById(R.id.vb_data_mgmt_root);
+            if (vbRoot != null) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyPaperOrBlackBackground(vbRoot);
+            }
+            final View vbHeader = findViewById(R.id.vb_data_mgmt_header);
+            if (vbHeader != null) {
+                final int bl = vbHeader.getPaddingLeft();
+                final int bt = vbHeader.getPaddingTop();
+                final int br = vbHeader.getPaddingRight();
+                final int bb = vbHeader.getPaddingBottom();
+                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(vbHeader, (v, insets) -> {
+                    final androidx.core.graphics.Insets bars = insets.getInsets(
+                            androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                    v.setPadding(bl + bars.left, bt + bars.top, br + bars.right, bb);
+                    return insets;
+                });
+            }
+            final View vbBack = findViewById(R.id.vb_data_mgmt_back);
+            if (vbBack != null) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyRippleForeground(vbBack, 20);
+                vbBack.setOnClickListener(v -> finish());
+            }
+        }
 
         final ActivityResultLauncher<String> backupZipFileChooser = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("application/zip"),
@@ -286,7 +311,11 @@ public class DataManagementActivity extends AbstractGBActivity {
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == android.R.id.home) {
-            NavUtils.navigateUpFromSameTask(this);
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                finish();
+            } else {
+                NavUtils.navigateUpFromSameTask(this);
+            }
             return true;
         }
         return super.onOptionsItemSelected(item);

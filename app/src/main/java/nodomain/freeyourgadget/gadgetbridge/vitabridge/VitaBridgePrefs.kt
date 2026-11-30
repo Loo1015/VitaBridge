@@ -124,6 +124,16 @@ class VitaBridgePrefs(
         get() = prefs.getBoolean(PREF_EVENT_DEVICE_SYNCED, false)
         set(value) = prefs.edit { putBoolean(PREF_EVENT_DEVICE_SYNCED, value) }
 
+    /** Earliest minute-of-day (00:00-23:59) allowed for the anti-false-trigger morning wakeup event. Default 06:00. */
+    var morningWakeupStartMinute: Int
+        get() = prefs.getInt(PREF_MORNING_WAKEUP_START_MIN, 6 * 60).coerceIn(0, 1439)
+        set(value) = prefs.edit { putInt(PREF_MORNING_WAKEUP_START_MIN, value.coerceIn(0, 1439)) }
+
+    /** Latest minute-of-day (00:00-23:59) allowed for the anti-false-trigger morning wakeup event. Default 11:30. */
+    var morningWakeupEndMinute: Int
+        get() = prefs.getInt(PREF_MORNING_WAKEUP_END_MIN, 11 * 60 + 30).coerceIn(0, 1439)
+        set(value) = prefs.edit { putInt(PREF_MORNING_WAKEUP_END_MIN, value.coerceIn(0, 1439)) }
+
     var initialLookbackDays: Int
         get() = prefs.getString(PREF_INITIAL_LOOKBACK_DAYS, "7")?.toIntOrNull()?.coerceIn(1, 30) ?: 7
         set(value) = prefs.edit { putString(PREF_INITIAL_LOOKBACK_DAYS, value.coerceIn(1, 30).toString()) }
@@ -161,6 +171,27 @@ class VitaBridgePrefs(
     fun hasAnyActiveSink(): Boolean =
         (webhookEnabled && webhookUrl.isNotBlank()) || (safEnabled && safTreeUri.isNotBlank())
 
+    /**
+     * Device addresses hidden (collapsed) from the My Devices card on the devices tab.
+     * Hidden devices keep connecting and syncing in the background; only the list UI folds them.
+     */
+    var hiddenDeviceAddresses: Set<String>
+        get() = prefs.getStringSet(PREF_HIDDEN_DEVICE_ADDRESSES, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit { putStringSet(PREF_HIDDEN_DEVICE_ADDRESSES, value.toSet()) }
+
+    fun isDeviceHidden(address: String?): Boolean =
+        !address.isNullOrBlank() && hiddenDeviceAddresses.contains(address)
+
+    fun hideDevice(address: String?) {
+        if (address.isNullOrBlank()) return
+        hiddenDeviceAddresses = hiddenDeviceAddresses + address
+    }
+
+    fun unhideDevice(address: String?) {
+        if (address.isNullOrBlank()) return
+        hiddenDeviceAddresses = hiddenDeviceAddresses - address
+    }
+
     fun effectivePeriodicIntervalMinutes(): Int {
         val intervals = buildList {
             if (webhookEnabled && webhookUrl.isNotBlank()) add(webhookIntervalMinutes)
@@ -189,8 +220,11 @@ class VitaBridgePrefs(
         const val PREF_EVENT_MORNING_WAKEUP = "vitabridge_event_morning_wakeup"
         const val PREF_EVENT_DEVICE_SYNCED = "vitabridge_event_device_synced"
         const val PREF_INITIAL_LOOKBACK_DAYS = "vitabridge_initial_lookback_days"
+        const val PREF_MORNING_WAKEUP_START_MIN = "vitabridge_morning_wakeup_start_min"
+        const val PREF_MORNING_WAKEUP_END_MIN = "vitabridge_morning_wakeup_end_min"
 
         const val PREF_STATUS_SUMMARY = "vitabridge_status_summary"
+        const val PREF_HIDDEN_DEVICE_ADDRESSES = "vitabridge_hidden_device_addresses"
         const val PREF_GRANT_HC_READ = "vitabridge_grant_hc_read"
         const val PREF_TEST_WEBHOOK = "vitabridge_test_webhook"
         const val PREF_SYNC_NOW = "vitabridge_sync_now"

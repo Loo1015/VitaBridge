@@ -69,6 +69,22 @@ class VitaBridgeHealthReader(
         val missingReadPermissions: Boolean
     )
 
+    /** Counts recent records from other apps without changing any export cursor. */
+    suspend fun countRecentExternalRecords(packageName: String, lookbackDays: Int): Int {
+        val granted = client.permissionController.getGrantedPermissions()
+        val now = nowProvider()
+        val range = TimeRangeFilter.between(now.minusSeconds(lookbackDays.coerceIn(1, 30) * 86_400L), now)
+        var count = 0
+        for (type in SUPPORTED_RECORD_TYPES) {
+            if (HealthPermission.getReadPermission(type) in granted) {
+                readAllPages(type, range) { record ->
+                    if (record.metadata.dataOrigin.packageName != packageName) count++
+                }
+            }
+        }
+        return count
+    }
+
     suspend fun readDelta(
         storedToken: String?,
         lookbackDays: Int
@@ -159,7 +175,7 @@ class VitaBridgeHealthReader(
         val filter = TimeRangeFilter.between(windowStart, windowEnd)
 
         for (recordClass in authorizedTypes) {
-            readAllPages(recordClass, filter, builder)
+            readAllPages(recordClass, filter) { builder.add(it) }
         }
 
         return SyncPayload(
@@ -176,7 +192,7 @@ class VitaBridgeHealthReader(
     private suspend fun <T : Record> readAllPages(
         recordClass: KClass<T>,
         filter: TimeRangeFilter,
-        builder: VitaBridgeRecordMapper.Builder
+        onRecord: (T) -> Unit
     ) {
         var pageToken: String? = null
         do {
@@ -187,10 +203,8 @@ class VitaBridgeHealthReader(
                     pageToken = pageToken
                 )
             )
-            for (record in response.records) {
-                builder.add(record)
-            }
-            pageToken = response.pageToken
+            response.records.forEach(onRecord)
+            pageToken = response.pageToken?.takeIf { it.isNotBlank() }
         } while (pageToken != null)
     }
 

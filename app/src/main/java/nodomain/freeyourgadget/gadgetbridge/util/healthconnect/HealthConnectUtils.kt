@@ -138,7 +138,8 @@ class HealthConnectUtils {
         healthConnectClient: HealthConnectClient,
         summaryCallback: BiConsumer<String, Boolean>?,
         worker: androidx.work.CoroutineWorker? = null,  // Optional worker to check for cancellation
-        deviceAddress: String? = null  // Optional specific device address to sync
+        deviceAddress: String? = null, // Optional specific device address to sync
+        backfillStartEpochSeconds: Long? = null
     ) {
         val mainHandler = Handler(Looper.getMainLooper())
         updateSyncStatus(context.getString(R.string.health_connect_syncing), true, summaryCallback, mainHandler)
@@ -185,7 +186,8 @@ class HealthConnectUtils {
                             summaryCallback,
                             mainHandler,
                             grantedPermissions,
-                            worker
+                            worker,
+                            backfillStartEpochSeconds
                         )
 
                         val finalMessage = buildSyncCompletionMessage(context, stats)
@@ -236,7 +238,8 @@ class HealthConnectUtils {
         summaryCallback: BiConsumer<String, Boolean>?,
         mainHandler: Handler,
         grantedPermissions: Set<String>,
-        worker: androidx.work.CoroutineWorker? = null  // Optional worker to check for cancellation
+        worker: androidx.work.CoroutineWorker?,
+        backfillStartEpochSeconds: Long?
     ): SyncStatistics {
         var totalDataTypesProcessed = 0
         var totalDataTypesSkipped = 0
@@ -248,6 +251,7 @@ class HealthConnectUtils {
         val syncIntervalInSeconds: Long = 24 * 60 * 60 // 1 day slices
         val lookBackInSeconds: Long = 24 * 60 * 60
         val sleepLookForwardSeconds: Long = 12 * 60 * 60
+        val backfillStart = backfillStartEpochSeconds?.takeIf { it >= 0 }?.let(Instant::ofEpochSecond)
 
         for (targetAddress in selectedDevices) {
             // Check if worker has been cancelled
@@ -309,7 +313,7 @@ class HealthConnectUtils {
                 }
 
                 val timestampRange = try {
-                    getSyncTimestampRange(context, gbDevice, deviceCoordinator, dataType)
+                    getSyncTimestampRange(context, gbDevice, deviceCoordinator, dataType, backfillStartEpochSeconds)
                 } catch (e: Exception) {
                     LOG.error("$HC_SYNC_TAG Error during initial DBAccess for Health Connect for device {} and data type {}", gbDevice.aliasOrName, dataType, e)
                     dataTypesWithErrors.add(dataType.name)
@@ -398,7 +402,8 @@ class HealthConnectUtils {
                     val activityBasedSamples: List<ActivitySample>? =
                         if (dataType == HealthConnectPermissionManager.HealthConnectDataType.ACTIVITY) {
                             GBApplication.acquireDbReadOnly().use { db ->
-                                getActivitySamples(db, gbDevice, queryStartTs.epochSecond.toInt(), queryEndTs.epochSecond.toInt())
+                                val start = backfillStart?.let { maxOf(it, queryStartTs) } ?: queryStartTs
+                                getActivitySamples(db, gbDevice, start.epochSecond.toInt(), queryEndTs.epochSecond.toInt())
                             }
                         } else {
                             null
@@ -411,6 +416,7 @@ class HealthConnectUtils {
                         if (isSleep) {
                             GBApplication.acquireDbReadOnly().use { db ->
                                 getSleepSessions(db, gbDevice, queryStartTs.epochSecond.toInt(), queryEndTs.epochSecond.toInt())
+                                    .filter { backfillStart == null || it.endTime >= backfillStart.toEpochMilli() }
                             }
                         } else {
                             null
@@ -491,30 +497,37 @@ class HealthConnectUtils {
                     }
                 } // End while loop for slices
 
-                try {
-                    GBApplication.acquireDB().use { db -> // This lock remains
-                        val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
-                        val syncStateDao = db.daoSession.healthConnectSyncStateDao
-                        val syncState = HealthConnectSyncState(
-                            deviceFromDb.id!!,
-                            dataType.name,
-                            syncCursorToStored(timestampToPersistForThisDataType)
-                        )
+                // A manual replay must not advance the incremental cursor past an older gap.
+                if (backfillStartEpochSeconds == null) {
+                    try {
+                        GBApplication.acquireDB().use { db ->
+                            val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
+                            val syncStateDao = db.daoSession.healthConnectSyncStateDao
+                            val syncState = HealthConnectSyncState(
+                                deviceFromDb.id!!,
+                                dataType.name,
+                                syncCursorToStored(timestampToPersistForThisDataType)
+                            )
 
-                        LOG.info("$HC_SYNC_TAG Updating Health Connect sync state for device {}, data type {} to timestamp: {}", gbDevice.aliasOrName, dataType.name, timestampToPersistForThisDataType)
-                        syncStateDao.insertOrReplace(syncState)
+                            LOG.info("$HC_SYNC_TAG Updating Health Connect sync state for device {}, data type {} to timestamp: {}", gbDevice.aliasOrName, dataType.name, timestampToPersistForThisDataType)
+                            syncStateDao.insertOrReplace(syncState)
+                        }
+                    } catch (e: Exception) {
+                        LOG.error("$HC_SYNC_TAG Error updating Health Connect sync state for device {}, data type {}: {}", gbDevice.aliasOrName, dataType.name, e.localizedMessage, e)
+                        dataTypesWithErrors.add(dataType.name)
                     }
-                } catch (e: Exception) {
-                    LOG.error("$HC_SYNC_TAG Error updating Health Connect sync state for device {}, data type {}: {}", gbDevice.aliasOrName, dataType.name, e.localizedMessage, e)
-                    dataTypesWithErrors.add(dataType.name)
                 }
 
                 if (isSleep) {
                     // Prune rows unreachable by the next run's scan (end < cursor - lookBack), persist.
                     val pruneBefore = timestampToPersistForThisDataType.minusSeconds(lookBackInSeconds)
-                    val prunedRows = SleepSyncer.pruneSleepRows(sleepRows, pruneBefore)
+                    val rows = if (backfillStartEpochSeconds == null) {
+                        SleepSyncer.pruneSleepRows(sleepRows, pruneBefore)
+                    } else {
+                        sleepRows
+                    }
                     try {
-                        persistSleepRows(gbDevice, prunedRows)
+                        persistSleepRows(gbDevice, rows)
                     } catch (e: Exception) {
                         LOG.error("$HC_SYNC_TAG Error persisting Health Connect sleep sessions for device {}: {}", gbDevice.aliasOrName, e.localizedMessage, e)
                         dataTypesWithErrors.add(dataType.name)
@@ -603,7 +616,8 @@ class HealthConnectUtils {
             context: Context,
             gbDevice: GBDevice,
             deviceCoordinator: DeviceCoordinator,
-            dataType: HealthConnectPermissionManager.HealthConnectDataType
+            dataType: HealthConnectPermissionManager.HealthConnectDataType,
+            backfillStartEpochSeconds: Long? = null
         ): Pair<Instant, Instant>? {
             return GBApplication.acquireDbReadOnly().use { db ->
                 val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
@@ -621,7 +635,13 @@ class HealthConnectUtils {
                     )
                     .unique()
 
-                val startTs = getStartTimestamp(context, gbDevice, deviceCoordinator, db, dataType, syncState)
+                val startTs = when {
+                    backfillStartEpochSeconds == null ->
+                        getStartTimestamp(context, gbDevice, deviceCoordinator, db, dataType, syncState)
+                    backfillStartEpochSeconds == HealthConnectSyncWorker.BACKFILL_ALL_HISTORY ->
+                        getFirstSampleTimestamp(deviceCoordinator, gbDevice, db, dataType)?.minusSeconds(1)
+                    else -> Instant.ofEpochSecond(backfillStartEpochSeconds).minusSeconds(1)
+                }
                 if (startTs == null) {
                     CompanionLogger.info("$HC_SYNC_TAG No starting point for sync for {} on device {}. Skipping.", dataType.name, gbDevice.aliasOrName)
                     return@use null

@@ -58,6 +58,11 @@ class WidgetInstanceSettingsFragment : AbstractPreferenceFragment(), SettingsRen
             requireActivity().finish()
             return
         }
+        val widgetTitle = widget.displayName(requireContext())
+        requireActivity().title = widgetTitle
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            requireActivity().findViewById<android.widget.TextView>(R.id.vb_settings_header_title)?.text = widgetTitle
+        }
         val launcherWidget = LauncherWidgetStore.get(appWidgetId)
         val placement = WidgetLayoutStore.layout(columns).find { it.instance.instanceId == instanceId }
         val variant = if (launcherWidget != null) {
@@ -118,7 +123,36 @@ class WidgetInstanceSettingsFragment : AbstractPreferenceFragment(), SettingsRen
         showAutomatic: Boolean,
         onSelect: (WidgetVariant?) -> Unit,
     ) {
-        val sheet = BottomSheetDialog(requireContext())
+        val ctx = requireContext()
+        val sheet = BottomSheetDialog(ctx)
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            val view = layoutInflater.inflate(R.layout.dashboard_widget_edit_sheet, null)
+            view.findViewById<android.widget.TextView>(R.id.dashboard_edit_title)?.text = "选择卡片样式"
+            showVariantPreviews(
+                view.findViewById(R.id.dashboard_edit_variants),
+                widget,
+                selectedVariantId,
+                onClick = { variant ->
+                    onSelect(variant)
+                    sheet.dismiss()
+                },
+                onAutomatic = if (showAutomatic) {
+                    {
+                        onSelect(null)
+                        sheet.dismiss()
+                    }
+                } else {
+                    null
+                },
+                automaticSelected = selectedVariantId == null,
+            )
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyVitaBridgeBottomSheet(sheet, view)
+            sheet.behavior.maxWidth = resources.displayMetrics.widthPixels
+            sheet.behavior.skipCollapsed = true
+            sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            sheet.show()
+            return
+        }
         val view = layoutInflater.inflate(R.layout.dashboard_widget_previews, null)
         showVariantPreviews(
             view.findViewById(R.id.dashboard_widget_previews),

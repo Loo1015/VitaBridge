@@ -11,7 +11,9 @@ import android.graphics.drawable.LayerDrawable
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.FrameLayout
+import androidx.annotation.ColorRes
 import androidx.core.animation.doOnEnd
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isInvisible
@@ -23,6 +25,7 @@ import com.google.android.material.color.MaterialColors
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import nodomain.freeyourgadget.gadgetbridge.widgets.GridRect
 import nodomain.freeyourgadget.gadgetbridge.widgets.PlacedWidget
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetConfig
@@ -363,7 +366,9 @@ class DashboardGridBinder(
      */
     private fun applyStyle(cell: Cell) {
         val card = cell.card
-        applyCardStyle(card, cardsEnabled)
+        // The VitaBridge Today grid uses the same sheet as its other cards in every theme.
+        val sheet = if (VitaBridgeUiMode.isEnabled()) R.color.vb_sheet else null
+        applyCardStyle(card, cardsEnabled, sheet)
         if (!editing) {
             card.foreground = cell.foreground
             return
@@ -451,6 +456,7 @@ class DashboardGridBinder(
 
 private const val TILE_STROKE_DP = 0.75f
 private const val TILE_RADIUS_DP = 18f
+private const val VITABRIDGE_TILE_ELEVATION_DP = 1f
 private const val EDIT_DASH_DP = 6f
 private const val HIGHLIGHT_STROKE_DP = 2f
 private const val HIGHLIGHT_DURATION_MS = 2500L
@@ -458,14 +464,30 @@ private const val HIGHLIGHT_DURATION_MS = 2500L
 /**
  * Draws [card] as a tile, or without a fill and a border if [cardsEnabled] is false.
  */
-fun applyCardStyle(card: MaterialCardView, cardsEnabled: Boolean) {
+fun applyCardStyle(card: MaterialCardView, cardsEnabled: Boolean, @ColorRes vitaBridgeSheet: Int? = null) {
     val density = card.resources.displayMetrics.density
-    card.cardElevation = 0f
+    val isVb = vitaBridgeSheet != null || VitaBridgeUiMode.isEnabled()
+    val contrasting = isVb && VitaBridgeUiMode.isContrastingSurfaces(card.context)
+    card.cardElevation = if (cardsEnabled && isVb) 2f * density else 0f
     if (cardsEnabled) {
-        // Same fill as the stat tiles, so it follows the theme.
-        card.setCardBackgroundColor(MaterialColors.getColor(card, R.attr.stat_tile_bg))
-        card.strokeColor = MaterialColors.getColor(card, R.attr.stat_tile_border)
-        card.strokeWidth = maxOf(1, (TILE_STROKE_DP * density).roundToInt())
+        val fill = if (vitaBridgeSheet != null) {
+            ContextCompat.getColor(card.context, vitaBridgeSheet)
+        } else if (isVb) {
+            ContextCompat.getColor(card.context, R.color.vb_sheet)
+        } else {
+            MaterialColors.getColor(card, R.attr.stat_tile_bg)
+        }
+        card.setCardBackgroundColor(fill)
+        if (isVb && !contrasting) {
+            card.strokeWidth = 0
+        } else {
+            card.strokeColor = if (isVb) {
+                ContextCompat.getColor(card.context, R.color.vb_hair)
+            } else {
+                MaterialColors.getColor(card, R.attr.stat_tile_border)
+            }
+            card.strokeWidth = maxOf(1, (TILE_STROKE_DP * density).roundToInt())
+        }
         card.radius = TILE_RADIUS_DP * density
     } else {
         card.setCardBackgroundColor(Color.TRANSPARENT)

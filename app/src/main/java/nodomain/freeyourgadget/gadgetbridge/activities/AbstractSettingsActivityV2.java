@@ -19,6 +19,11 @@ package nodomain.freeyourgadget.gadgetbridge.activities;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.MenuItem;
+import android.view.View;
+import android.widget.TextView;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -37,6 +42,7 @@ import java.util.Objects;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.util.SearchPreferenceHighlighter;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity implements
         PreferenceFragmentCompat.OnPreferenceStartFragmentCallback,
@@ -51,6 +57,52 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
+        if (VitaBridgeUiMode.isEnabled()) {
+            final ActionBar ab = getSupportActionBar();
+            if (ab != null) {
+                ab.hide();
+            }
+            final View vbRoot = findViewById(R.id.vb_settings_root);
+            if (vbRoot != null) {
+                VitaBridgeUiMode.applyPaperOrBlackBackground(vbRoot);
+            }
+            final View vbHeader = findViewById(R.id.vb_settings_header);
+            if (vbHeader != null) {
+                final int baseLeft = vbHeader.getPaddingLeft();
+                final int baseTop = vbHeader.getPaddingTop();
+                final int baseRight = vbHeader.getPaddingRight();
+                final int baseBottom = vbHeader.getPaddingBottom();
+                ViewCompat.setOnApplyWindowInsetsListener(vbHeader, (v, insets) -> {
+                    final Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                    v.setPadding(baseLeft + bars.left, baseTop + bars.top, baseRight + bars.right, baseBottom);
+                    return insets;
+                });
+            }
+            final View vbBack = findViewById(R.id.vb_settings_back);
+            if (vbBack != null) {
+                VitaBridgeUiMode.applyRippleForeground(vbBack, 20);
+                vbBack.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+            }
+            final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
+            if (vbTitle != null && getTitle() != null) {
+                vbTitle.setText(getTitle());
+            }
+            final View vbSearch = findViewById(R.id.vb_settings_header_search);
+            if (vbSearch != null) {
+                VitaBridgeUiMode.applyRippleForeground(vbSearch, 20);
+                vbSearch.setOnClickListener(v -> {
+                    final Fragment curr = getSupportFragmentManager().findFragmentById(R.id.settings_container);
+                    if (curr instanceof AbstractPreferenceFragment apf) {
+                        final com.bytehamster.lib.preferencesearch.SearchConfiguration cfg = apf.getSearchConfiguration();
+                        if (cfg != null) {
+                            cfg.showSearchFragment();
+                        }
+                    }
+                });
+            }
+            getSupportFragmentManager().addOnBackStackChangedListener(this::syncVitaBridgeHeaderSearch);
+            getWindow().getDecorView().post(this::syncVitaBridgeHeaderSearch);
+        }
         if (savedInstanceState == null && !isFinishing()) {
             PreferenceFragmentCompat fragment = (PreferenceFragmentCompat) getSupportFragmentManager().findFragmentByTag(AbstractPreferenceFragment.FRAGMENT_TAG);
             if (fragment == null) {
@@ -203,10 +255,50 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
         startActivity(intent);
     }
 
+    private void syncVitaBridgeHeaderSearch() {
+        if (!VitaBridgeUiMode.isEnabled()) return;
+        final View vbSearch = findViewById(R.id.vb_settings_header_search);
+        if (vbSearch == null) return;
+        final Fragment curr = getSupportFragmentManager().findFragmentById(R.id.settings_container);
+        boolean hasSearch = false;
+        if (curr instanceof AbstractPreferenceFragment apf) {
+            hasSearch = apf.getSearchConfiguration() != null;
+        }
+        vbSearch.setVisibility(hasSearch ? View.VISIBLE : View.GONE);
+    }
+
+    @Override
+    public void setTitle(final CharSequence title) {
+        super.setTitle(title);
+        if (VitaBridgeUiMode.isEnabled()) {
+            final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
+            if (vbTitle != null && title != null) {
+                vbTitle.setText(title);
+            }
+        }
+    }
+
+    @Override
+    public void setTitle(final int titleId) {
+        super.setTitle(titleId);
+        if (VitaBridgeUiMode.isEnabled()) {
+            final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
+            if (vbTitle != null) {
+                vbTitle.setText(titleId);
+            }
+        }
+    }
+
     public void setActionBarTitle(final CharSequence title) {
         final ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setTitle(title);
+        }
+        if (VitaBridgeUiMode.isEnabled()) {
+            final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
+            if (vbTitle != null && title != null) {
+                vbTitle.setText(title);
+            }
         }
     }
 }

@@ -30,6 +30,9 @@ import nodomain.freeyourgadget.gadgetbridge.model.WeightUnit
 import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLESingleDeviceSupport
 import nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder
 import nodomain.freeyourgadget.gadgetbridge.util.GB
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 import java.util.UUID
 
@@ -239,6 +242,7 @@ class QnScaleDeviceSupport : AbstractBTLESingleDeviceSupport(LOG) {
             return
         }
         try {
+            var recordedImpedance: Int? = null
             GBApplication.acquireDB().use { handler ->
                 val session = handler.daoSession
                 val provider = GenericWeightSampleProvider(device, session)
@@ -249,9 +253,20 @@ class QnScaleDeviceSupport : AbstractBTLESingleDeviceSupport(LOG) {
                     // (typically poor foot contact) rather than a real measured impedance of 0Ω.
                     impedanceOhm = if (resistanceOhm > 0) resistanceOhm else null
                 }
+                recordedImpedance = sample.impedanceOhm
                 provider.persistSamples(sample, context)
             }
             GB.signalActivityDataFinish(device)
+            // VitaBridge: weigh-in banner (body-composition variant when impedance present)
+            // + power management hook
+            if (VitaBridgeUiMode.isEnabled()) {
+                if (recordedImpedance != null) {
+                    VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
+                } else {
+                    VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
+                }
+                VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
+            }
         } catch (e: Exception) {
             LOG.error("Error saving QN-Scale measurement", e)
         }

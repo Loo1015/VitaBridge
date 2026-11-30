@@ -224,6 +224,9 @@ open class GBApplication : Application() {
         // Unregister first, so that calling onCreate() again does not register the callbacks twice
         unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
         registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner.install(this)
+        }
 
         weatherRepository.initialize()
 

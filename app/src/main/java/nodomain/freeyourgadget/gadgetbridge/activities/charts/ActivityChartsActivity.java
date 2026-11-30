@@ -241,8 +241,40 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
             tabLayout.setVisibility(TextView.GONE);
         }
 
+        final CharSequence resolvedTitle;
+        if (actionbarTitle != 0) {
+            resolvedTitle = getString(actionbarTitle);
+        } else if (enabledTabsList.size() == 1) {
+            resolvedTitle = getPageTitle(0);
+        } else {
+            resolvedTitle = getTitle();
+        }
+
         final ActionBar actionBar = getSupportActionBar();
-        if (actionBar != null) {
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            if (actionBar != null) actionBar.hide();
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+                .applyPaperOrBlackBackground(findViewById(R.id.activity_swipe_layout));
+            final View vbHeader = findViewById(R.id.vb_charts_header);
+            if (vbHeader != null) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+                    .applySystemTopPadding(vbHeader, 8);
+                final View backBtn = findViewById(R.id.vb_charts_back);
+                if (backBtn != null) backBtn.setOnClickListener(v -> finish());
+                final TextView titleTv = findViewById(R.id.vb_charts_title);
+                if (titleTv != null && resolvedTitle != null) titleTv.setText(resolvedTitle);
+                final View calBtn = findViewById(R.id.vb_charts_btn_cal);
+                if (calBtn != null) calBtn.setOnClickListener(v -> showDatePicker());
+                final View settingsBtn = findViewById(R.id.vb_charts_btn_settings);
+                if (settingsBtn != null) {
+                    settingsBtn.setOnClickListener(v -> {
+                        final Intent settingsIntent = new Intent(this, ChartsPreferencesActivity.class);
+                        settingsIntent.putExtra(GBDevice.EXTRA_DEVICE, getDevice());
+                        chartsPreferencesLauncher.launch(settingsIntent);
+                    });
+                }
+            }
+        } else if (actionBar != null) {
             if (actionbarTitle != 0) {
                 actionBar.setTitle(actionbarTitle);
             } else if (enabledTabsList.size() == 1) {
@@ -254,8 +286,12 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
         dateBar = findViewById(R.id.charts_date_bar_container);
         mDateControl = findViewById(R.id.charts_text_date);
         mDateControl.setOnClickListener(v -> {
-            String detailedDuration = formatDetailedDuration();
-            new ShowDurationDialog(detailedDuration, ActivityChartsActivity.this).show();
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                showDatePicker();
+            } else {
+                String detailedDuration = formatDetailedDuration();
+                new ShowDurationDialog(detailedDuration, ActivityChartsActivity.this).show();
+            }
         });
 
         final Button mPrevButton = findViewById(R.id.charts_previous_day);
@@ -407,6 +443,27 @@ public class ActivityChartsActivity extends AbstractGBActivity implements Charts
     }
 
     private void showDatePicker() {
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            final LocalDate initial = Instant.ofEpochMilli(getEndDate().getTime())
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate();
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeCalendarSheet.INSTANCE.show(
+                this,
+                androidx.lifecycle.LifecycleOwnerKt.getLifecycleScope(this),
+                initial,
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeCalendarSheet.Mode.DAY,
+                date -> {
+                    final Calendar currentDate = Calendar.getInstance();
+                    currentDate.setTime(getEndDate());
+                    currentDate.set(date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth());
+                    setEndDate(currentDate.getTime());
+                    setStartDate(DateTimeUtils.shiftByDays(getEndDate(), -1));
+                    LocalBroadcastManager.getInstance(this).sendBroadcast(new Intent(REFRESH));
+                    return kotlin.Unit.INSTANCE;
+                }
+            );
+            return;
+        }
         final MaterialDatePicker.Builder<Long> builder = MaterialDatePicker.Builder.datePicker()
             .setSelection(DateTimeUtils.toUtcDayStartMillis(getEndDate().getTime()));
 

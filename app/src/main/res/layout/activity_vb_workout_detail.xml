@@ -42,8 +42,7 @@
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:layout_gravity="center"
-                    android:rotation="180"
-                    android:src="@drawable/ic_vb_chev"
+                    android:src="@drawable/ic_vb_back"
                     app:tint="@color/vb_ink" />
             </FrameLayout>
 
@@ -237,7 +236,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:includeFontPadding="false"
-                    android:text="查看完整 GPS 轨迹与原版图表"
+                    android:text="查看完整轨迹与详细图表"
                     android:textColor="@color/vb_teal_ink"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />

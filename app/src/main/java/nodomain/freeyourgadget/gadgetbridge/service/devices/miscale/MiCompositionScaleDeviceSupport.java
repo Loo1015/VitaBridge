@@ -48,6 +48,9 @@ import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.IntentListener
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.deviceinfo.DeviceInfo;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.deviceinfo.DeviceInfoProfile;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class MiCompositionScaleDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private static final Logger LOG = LoggerFactory.getLogger(MiCompositionScaleDeviceSupport.class);
@@ -181,7 +184,18 @@ public class MiCompositionScaleDeviceSupport extends AbstractBTLESingleDeviceSup
 
     private void handleWeightInfo(final Date date, final float weightKg, final Integer impedanceOhm) {
         LOG.debug("Got weight {} kg, impedance {} ohm, at {}", weightKg, impedanceOhm, date);
-        GB.toast(getContext().getString(R.string.weight_kg, weightKg), Toast.LENGTH_SHORT, GB.INFO);
+        if (VitaBridgeUiMode.isEnabled()) {
+            // Two-stage differentiated bubbles: weight-only first, body composition second
+            // (the composition banner deliberately does not repeat the kg value).
+            if (impedanceOhm != null) {
+                VitaBridgeScaleBanner.showBodyCompositionRecorded(getContext());
+            } else {
+                VitaBridgeScaleBanner.showWeightRecorded(getContext(), weightKg);
+            }
+            VitaBridgeScalePowerManager.onScaleReadingRecorded(getContext(), getDevice());
+        } else {
+            GB.toast(getContext().getString(R.string.weight_kg, weightKg), Toast.LENGTH_SHORT, GB.INFO);
+        }
 
         long sampleTs = date.getTime();
         if (sampleTs < SCALE_RELEASE_DATE || sampleTs > System.currentTimeMillis() + 86400_000L) {

@@ -44,25 +44,44 @@ class VitaBridgeSyncCoordinator(
     data class SyncRunSummary(
         val anyEnabled: Boolean,
         val shouldRetry: Boolean,
-        val messages: List<String>
+        val messages: List<String>,
+        val externalRecordCount: Int? = null
     )
 
     suspend fun runSync(
         runWebhook: Boolean = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank(),
-        runSaf: Boolean = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+        runSaf: Boolean = prefs.safEnabled && prefs.safTreeUri.isNotBlank(),
+        pullWithoutSinks: Boolean = false
     ): SyncRunSummary {
-        if (!runWebhook && !runSaf) {
-            return SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = listOf("No active sinks"))
+        if (!runWebhook && !runSaf && !pullWithoutSinks) {
+            return SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = listOf("未开启任何导出或推送通道"))
         }
+
+        VitaBridgeHealthConnectSyncGuard.setVitaBridgeSyncActive(true)
+        return try {
+            runSyncInternal(runWebhook, runSaf)
+        } finally {
+            VitaBridgeHealthConnectSyncGuard.setVitaBridgeSyncActive(false)
+        }
+    }
+
+    private suspend fun runSyncInternal(
+        runWebhook: Boolean,
+        runSaf: Boolean
+    ): SyncRunSummary {
 
         val hcClient = HealthConnectClientProvider.healthConnectInit(context)
         if (hcClient == null) {
-            val msg = "Health Connect unavailable on this device"
+            val msg = "当前设备暂不支持 Health Connect"
             LOG.warn(msg)
             return SyncRunSummary(anyEnabled = true, shouldRetry = false, messages = listOf(msg))
         }
 
         val reader = VitaBridgeHealthReader(hcClient, zoneId, nowProvider)
+        if (!runWebhook && !runSaf) {
+            val count = reader.countRecentExternalRecords(context.packageName, prefs.initialLookbackDays)
+            return SyncRunSummary(false, false, emptyList(), externalRecordCount = count)
+        }
         val devices = collectDeviceSnapshots()
         val messages = mutableListOf<String>()
         var shouldRetry = false
@@ -82,7 +101,7 @@ class VitaBridgeSyncCoordinator(
                 )
             }
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
-            messages.add("Webhook: ${describeOutcome(outcome)}")
+            messages.add("Webhook 推送：${describeOutcome(outcome)}")
         }
 
         if (runSaf) {
@@ -99,7 +118,7 @@ class VitaBridgeSyncCoordinator(
                 exporter.export(envelope, rawJson)
             }
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
-            messages.add("SAF: ${describeOutcome(outcome)}")
+            messages.add("文件导出：${describeOutcome(outcome)}")
         }
 
         return SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
@@ -146,7 +165,7 @@ class VitaBridgeSyncCoordinator(
                 outcome = outcome
             )
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
-            messages.add("Webhook($eventType): ${describeOutcome(outcome)}")
+            messages.add(if (eventType == "test_ping") "Webhook 测试：${describeOutcome(outcome)}" else "Webhook 推送：${describeOutcome(outcome)}")
         }
 
         if (deliverSaf && eventType != "test_ping") {
@@ -165,7 +184,7 @@ class VitaBridgeSyncCoordinator(
                 outcome = outcome
             )
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
-            messages.add("SAF($eventType): ${describeOutcome(outcome)}")
+            messages.add("文件导出：${describeOutcome(outcome)}")
         }
 
         return SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
@@ -181,7 +200,7 @@ class VitaBridgeSyncCoordinator(
         val readResult = try {
             reader.readDelta(storedToken, prefs.initialLookbackDays)
         } catch (e: SecurityException) {
-            val reason = "Missing HC read/background permission: ${e.message ?: "SecurityException"}"
+            val reason = "缺少 Health Connect 读取或后台权限"
             LOG.warn("Health Connect read denied for sink={}: {}", sinkId, e.message)
             val nowMs = nowProvider().toEpochMilli()
             prefs.recordSyncStatus(sinkId, nowMs, reason)
@@ -189,7 +208,7 @@ class VitaBridgeSyncCoordinator(
             healthStore.recordDelivery(sinkId, nowMs, "sync", null, 0, fail)
             return fail
         } catch (e: Exception) {
-            val reason = "HC read error: ${e.message ?: e.javaClass.simpleName}"
+            val reason = "读取 Health Connect 数据失败，请稍后重试"
             LOG.error("Failed reading Health Connect delta for sink={}", sinkId, e)
             val nowMs = nowProvider().toEpochMilli()
             prefs.recordSyncStatus(sinkId, nowMs, reason)
@@ -200,7 +219,7 @@ class VitaBridgeSyncCoordinator(
 
         val syncPayload = readResult.syncPayload
         if (readResult.missingReadPermissions || syncPayload == null) {
-            val msg = "Missing Health Connect READ_* permissions"
+            val msg = "缺少 Health Connect 读取权限"
             val nowMs = nowProvider().toEpochMilli()
             prefs.recordSyncStatus(sinkId, nowMs, msg)
             val skipped = DeliveryOutcome.Skipped(msg)
@@ -213,7 +232,7 @@ class VitaBridgeSyncCoordinator(
             if (!syncPayload.hcTokenAfter.isNullOrBlank()) {
                 prefs.setChangesToken(sinkId, syncPayload.hcTokenAfter)
             }
-            val msg = "Up to date (0 changes)"
+            val msg = "已是最新，暂无新增数据"
             val nowMs = nowProvider().toEpochMilli()
             prefs.recordSyncStatus(sinkId, nowMs, msg)
             val skipped = DeliveryOutcome.Skipped(msg)
@@ -233,17 +252,17 @@ class VitaBridgeSyncCoordinator(
                 prefs.recordSyncStatus(
                     sinkId,
                     nowMs,
-                    "Synced $count record(s) [${syncPayload.mode}] (${outcome.details})"
+                    "已同步 $count 条记录（${outcome.details}）"
                 )
             }
             is DeliveryOutcome.RetryableFailure -> {
-                prefs.recordSyncStatus(sinkId, nowMs, "Retry pending: ${outcome.reason}")
+                prefs.recordSyncStatus(sinkId, nowMs, "待重试：${outcome.reason}")
             }
             is DeliveryOutcome.PermanentFailure -> {
-                prefs.recordSyncStatus(sinkId, nowMs, "Failed: ${outcome.reason}")
+                prefs.recordSyncStatus(sinkId, nowMs, "失败：${outcome.reason}")
             }
             is DeliveryOutcome.Skipped -> {
-                prefs.recordSyncStatus(sinkId, nowMs, "Skipped: ${outcome.reason}")
+                prefs.recordSyncStatus(sinkId, nowMs, outcome.reason)
             }
         }
         healthStore.recordDelivery(sinkId, nowMs, "sync", null, count, outcome)

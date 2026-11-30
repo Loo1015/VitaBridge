@@ -59,6 +59,13 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDailyEnergyW
  */
 object WidgetRegistry {
     private val common: List<GBWidget<*>> = listOf(
+        VitaBridgeDailyEnergyWidget,
+        TodayWidget,
+        StepsWidget,
+        SleepWidget,
+        HeartRateWidget,
+        LastActivityWidget,
+        WeightWidget,
         ActiveCaloriesWidget,
         AscentWidget,
         DescentWidget,
@@ -73,25 +80,18 @@ object WidgetRegistry {
         DistanceWidget,
         DiveReadinessWidget,
         GoalsWidget,
-        HeartRateWidget,
         HrvWidget,
         HydrationWidget,
-        LastActivityWidget,
         MuscleMassWidget,
         PaiWidget,
         RespiratoryRateWidget,
         SleepScoreWidget,
-        SleepWidget,
         Spo2Widget,
-        StepsWidget,
         StressWidget,
-        TodayWidget,
         TrainingLoadWidget,
         TrainingReadinessWidget,
         TrainingStatusWidget,
         Vo2MaxWidget,
-        WeightWidget,
-        VitaBridgeDailyEnergyWidget,
     )
 
     /**

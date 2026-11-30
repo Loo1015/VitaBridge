@@ -14,7 +14,8 @@
         android:clipChildren="false"
         android:clipToPadding="false"
         android:fillViewport="true"
-        android:overScrollMode="never">
+        android:overScrollMode="never"
+        android:scrollbars="none">
 
         <LinearLayout
             android:id="@+id/vb_today_content"
@@ -110,15 +111,59 @@
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- Single-row transparent 7-day calendar strip (only active day dark ink pill + single teal dot) -->
+            <!-- 7-day calendar strip flanked by compact week arrows -->
             <LinearLayout
-                android:id="@+id/vb_today_week_strip"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="18dp"
-                android:paddingTop="4dp"
-                android:paddingBottom="10dp" />
+                android:paddingHorizontal="10dp">
+
+                <FrameLayout
+                    android:id="@+id/vb_today_btn_prev_week"
+                    android:layout_width="26dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="上一周"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_gravity="center"
+                        android:rotation="180"
+                        android:src="@drawable/ic_vb_chev"
+                        app:tint="@color/vb_ink3" />
+                </FrameLayout>
+
+                <!-- Single-row transparent 7-day calendar strip (only active day dark ink pill + single teal dot) -->
+                <LinearLayout
+                    android:id="@+id/vb_today_week_strip"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="horizontal"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="10dp" />
+
+                <FrameLayout
+                    android:id="@+id/vb_today_btn_next_week"
+                    android:layout_width="26dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="下一周"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_vb_chev"
+                        app:tint="@color/vb_ink3" />
+                </FrameLayout>
+            </LinearLayout>
 
             <!-- Native Gadgetbridge notices (if any) -->
             <LinearLayout
@@ -261,41 +306,68 @@
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Native edit mode bottom bar (visible only while editing widget grid) -->
+    <!-- VitaBridge V3 edit mode bottom bar -->
     <LinearLayout
         android:id="@+id/vb_today_edit_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/vb_sheet"
+        android:elevation="8dp"
         android:foreground="@drawable/vb_bg_nav_divider"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="12dp"
         android:visibility="gone">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/vb_today_edit_discard"
-            style="@style/Widget.App.EditBarItem"
+            style="?attr/materialButtonOutlinedStyle"
             android:layout_width="0dp"
-            android:layout_height="76dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
             android:text="@string/dashboard_discard_changes"
-            app:icon="@drawable/ic_undo" />
+            android:textColor="@color/vb_ink2"
+            app:cornerRadius="22dp"
+            app:icon="@drawable/ic_undo"
+            app:iconSize="16dp"
+            app:iconTint="@color/vb_ink2"
+            app:strokeColor="@color/vb_hair" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/vb_today_edit_add"
-            style="@style/Widget.App.EditBarItem"
+            style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="0dp"
-            android:layout_height="76dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp"
             android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
             android:text="@string/widgets_add_widget"
-            app:icon="@drawable/ic_add" />
+            android:textColor="@color/vb_teal_ink"
+            app:backgroundTint="@color/vb_teal_tint"
+            app:cornerRadius="22dp"
+            app:icon="@drawable/ic_vb_plus"
+            app:iconSize="16dp"
+            app:iconTint="@color/vb_teal_ink" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/vb_today_edit_done"
-            style="@style/Widget.App.EditBarItem"
             android:layout_width="0dp"
-            android:layout_height="76dp"
+            android:layout_height="44dp"
             android:layout_weight="1"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
             android:text="@string/done"
-            app:icon="@drawable/ic_done" />
+            android:textColor="@color/vb_paper"
+            app:backgroundTint="@color/vb_teal"
+            app:cornerRadius="22dp"
+            app:icon="@drawable/ic_vb_check"
+            app:iconSize="16dp"
+            app:iconTint="@color/vb_paper" />
     </LinearLayout>
 </LinearLayout>

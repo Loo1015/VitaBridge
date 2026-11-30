@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared notification code is also compiled for builds without VitaBridge icon overlays. -->
+    <item name="ic_vb_notification_connected" type="drawable">@drawable/ic_notification</item>
+    <item name="ic_vb_notification_disconnected" type="drawable">@drawable/ic_notification_disconnected</item>
+</resources>

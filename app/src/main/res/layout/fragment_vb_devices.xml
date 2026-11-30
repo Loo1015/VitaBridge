@@ -7,7 +7,8 @@
     android:background="@drawable/vb_bg_paper_canvas"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:overScrollMode="never">
+    android:overScrollMode="never"
+    android:scrollbars="none">
 
     <LinearLayout
         android:id="@+id/vb_devices_content"
@@ -99,6 +100,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_horizontal"
                         android:orientation="vertical">
 
@@ -139,6 +143,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center_horizontal"
@@ -181,6 +186,9 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:focusable="true"
                         android:gravity="center_horizontal"
                         android:orientation="vertical">
 
@@ -238,6 +246,7 @@
 
         <!-- Section 1 header: 我的设备 -->
         <LinearLayout
+            android:id="@+id/vb_my_devices_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -263,6 +272,7 @@
 
         <!-- Consolidated Card 1: 我的设备 (always-on bands + dormant scales) -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/vb_devices_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
@@ -280,6 +290,7 @@
 
         <!-- Section 2 header: 数据出口 -->
         <LinearLayout
+            android:id="@+id/vb_outlets_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
@@ -329,6 +340,8 @@
                     android:id="@+id/vb_outlet_webhook_section"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
                     android:orientation="vertical"
                     android:paddingHorizontal="16dp"
                     android:paddingTop="16dp"

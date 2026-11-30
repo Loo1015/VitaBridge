@@ -41,6 +41,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
@@ -50,9 +51,13 @@ import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
-import nodomain.freeyourgadget.gadgetbridge.activities.preferences.HealthConnectPreferencesActivity
+import android.widget.Toast
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
+import nodomain.freeyourgadget.gadgetbridge.util.CompanionDeviceUtil
+import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 
 object VitaBridgeKeepAliveHelper {
     data class CheckStatus(
@@ -105,6 +110,12 @@ object VitaBridgeKeepAliveHelper {
         val hcBgOk = withContext(Dispatchers.IO) {
             try {
                 val client = HealthConnectClientProvider.healthConnectInit(context) ?: return@withContext false
+                val bgSupported = runCatching {
+                    client.features.getFeatureStatus(
+                        HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+                    ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+                }.getOrDefault(false)
+                if (!bgSupported) return@withContext true
                 val granted = client.permissionController.getGrantedPermissions()
                 HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted
             } catch (_: Exception) {
@@ -142,10 +153,12 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val scroll = NestedScrollView(this).apply {
-            setBackgroundResource(R.drawable.vb_bg_paper_canvas)
+            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
             clipChildren = false
             clipToPadding = false
             isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
         rootContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -166,12 +179,12 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             elevation = dp(2).toFloat()
             isClickable = true
             isFocusable = true
+            VitaBridgeUiMode.applyRippleForeground(this, 20)
             setOnClickListener { finish() }
             addView(
                 ImageView(this@VitaBridgeKeepAliveActivity).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                    rotation = 180f
-                    setImageResource(R.drawable.ic_vb_chev)
+                    setImageResource(R.drawable.ic_vb_back)
                     setColorFilter(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
                 }
             )
@@ -184,14 +197,14 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         }
         titleCol.addView(
             TextView(this).apply {
-                text = "权限与后台保活体检"
+                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4697a5bd)
                 textSize = 22f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
             }
         )
         summarySubtitle = TextView(this).apply {
-            text = "正在检查 5 项运行条件…"
+            text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_a2ff7793)
             textSize = 13f
             setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
             setPadding(0, dp(2), 0, 0)
@@ -234,9 +247,9 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     private fun render(status: VitaBridgeKeepAliveHelper.CheckStatus) {
         val pending = status.pendingCount
         summarySubtitle.text = if (pending == 0) {
-            "5 项关键权限全部正常 · 防系统后台杀进程"
+            this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_6b5b71aa)
         } else {
-            "有 $pending 项待开启 · 开启后可显著降低系统杀后台与断连风险"
+            "有 $pending 项待开启 · 开启后可降低后台断连风险"
         }
         summarySubtitle.setTextColor(
             ContextCompat.getColor(this, if (pending == 0) R.color.vb_leaf_ink else R.color.vb_amber_ink)
@@ -247,10 +260,10 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
         val items = listOf(
             CheckItem(
-                title = "蓝牙连接与扫描权限",
-                subtitle = "用于自动连接穿戴设备与休眠型体脂秤唤醒监听",
+                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_f159b442),
+                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_5c643b12),
                 ok = status.bluetoothOk,
-                actionLabel = "去授权",
+                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_762ec4b3),
                 extraTip = null,
                 onAction = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -263,12 +276,12 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 }
             ),
             CheckItem(
-                title = "通知使用权",
-                subtitle = "用于将手机上勾选的应用消息推送到手环",
+                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1ae29aef),
+                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_87c0df87),
                 ok = status.notificationListenerOk,
-                actionLabel = "去开启",
-                extraTip = "侧载安装若开关为灰色，请在系统应用详情右上角允许「受限设置」",
-                secondaryActionLabel = "打开应用详情",
+                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_13ec1708),
+                extraTip = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_730aad45),
+                secondaryActionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3705e939),
                 onSecondaryAction = { openAppDetails() },
                 onAction = {
                     runCatching {
@@ -277,10 +290,10 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 }
             ),
             CheckItem(
-                title = "常驻保活通知权限",
-                subtitle = "Android 13+ 未开启常驻通知会被系统更容易清理后台服务",
+                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_530ebc15),
+                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_c5431ab8),
                 ok = status.postNotificationsOk,
-                actionLabel = "去开启",
+                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_13ec1708),
                 extraTip = null,
                 onAction = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -294,10 +307,10 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 }
             ),
             CheckItem(
-                title = "忽略电池优化",
-                subtitle = "允许后台保持蓝牙连接与定时 Health Connect 数据同步",
+                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_f8818810),
+                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4c3fdb83),
                 ok = status.batteryOptimizationIgnored,
-                actionLabel = "去设置",
+                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1f2998c9),
                 extraTip = null,
                 onAction = {
                     val req = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
@@ -310,17 +323,18 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 }
             ),
             CheckItem(
-                title = "Health Connect 后台读取",
-                subtitle = "锁屏或后台状态下自动拉取外部运动与体征数据并推送出口",
+                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_2217d123),
+                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_c9eb9d48),
                 ok = status.hcBackgroundReadOk,
-                actionLabel = "去授权",
+                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_762ec4b3),
                 extraTip = null,
                 onAction = {
-                    startActivity(Intent(this, HealthConnectPreferencesActivity::class.java))
+                    startActivity(Intent(this, VitaBridgeHealthConnectActivity::class.java))
                 }
             )
         )
 
+        val contrasting = VitaBridgeUiMode.isContrastingSurfaces(this)
         for (item in items) {
             val card = MaterialCardView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -330,8 +344,15 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 radius = dp(20).toFloat()
                 cardElevation = dp(2).toFloat()
                 setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_sheet))
-                strokeWidth = if (item.ok) 0 else dp(1)
-                strokeColor = ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_amber_border)
+                strokeWidth = when {
+                    !item.ok -> dp(1)
+                    contrasting -> dp(1)
+                    else -> 0
+                }
+                strokeColor = ContextCompat.getColor(
+                    this@VitaBridgeKeepAliveActivity,
+                    if (!item.ok) R.color.vb_amber_border else R.color.vb_hair
+                )
             }
 
             val inner = LinearLayout(this).apply {
@@ -371,7 +392,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             if (item.ok) {
                 topRow.addView(
                     TextView(this).apply {
-                        text = "已开启"
+                        text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_d78cde07)
                         textSize = 11.5f
                         gravity = Gravity.CENTER
                         includeFontPadding = false
@@ -394,6 +415,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                         setPadding(dp(14), dp(7), dp(14), dp(7))
                         isClickable = true
                         isFocusable = true
+                        VitaBridgeUiMode.applyRippleForeground(this, 18)
                         setOnClickListener { item.onAction() }
                     }
                 )
@@ -439,6 +461,238 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             card.addView(inner)
             cardsBox.addView(card)
         }
+
+        renderAdvancedKeepAliveGuide(dp, contrasting)
+        VitaBridgeUiMode.disableClippingRecursively(cardsBox)
+    }
+
+    private fun renderAdvancedKeepAliveGuide(dp: (Int) -> Int, contrasting: Boolean) {
+        cardsBox.addView(
+            TextView(this).apply {
+                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_da56ff3b)
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+            }
+        )
+
+        // 1. CompanionDeviceManager association card (Android 8+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val wearables = runCatching {
+                GBApplication.app().deviceManager.devices.filterNot { VitaBridgeScalePowerManager.isScaleDevice(it) }
+            }.getOrDefault(emptyList())
+            val associated = wearables.filter { dev ->
+                !dev.address.isNullOrBlank() && CompanionDeviceUtil.isCompanionAssociated(this, dev.address)
+            }
+            val allAssociated = wearables.isNotEmpty() && associated.size == wearables.size
+
+            val compCard = MaterialCardView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(12) }
+                radius = dp(20).toFloat()
+                cardElevation = dp(2).toFloat()
+                setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_sheet))
+                strokeWidth = if (contrasting) dp(1) else 0
+                strokeColor = ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_hair)
+            }
+            val compInner = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+            }
+            val compRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            compRow.addView(
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(10)
+                    }
+                    addView(
+                        TextView(this@VitaBridgeKeepAliveActivity).apply {
+                            text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4cb6eeb1)
+                            textSize = 15f
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
+                        }
+                    )
+                    addView(
+                        TextView(this@VitaBridgeKeepAliveActivity).apply {
+                            text = when {
+                                wearables.isEmpty() -> this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4053a97c)
+                                allAssociated -> "已关联 ${associated.size} 台穿戴设备，系统会优先保留后台蓝牙连接与通知服务"
+                                else -> this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3614c5ae)
+                            }
+                            textSize = 12f
+                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
+                            setPadding(0, dp(3), 0, 0)
+                        }
+                    )
+                }
+            )
+            when {
+                allAssociated -> {
+                    compRow.addView(
+                        TextView(this).apply {
+                            text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1efeec44)
+                            textSize = 11.5f
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_leaf_ink))
+                            setBackgroundResource(R.drawable.vb_bg_pill_leaf_tint)
+                            setPadding(dp(12), dp(6), dp(12), dp(6))
+                        }
+                    )
+                }
+                wearables.isNotEmpty() -> {
+                    compRow.addView(
+                        TextView(this).apply {
+                            text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_a1988454)
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, android.R.color.white))
+                            setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
+                            setPadding(dp(14), dp(7), dp(14), dp(7))
+                            isClickable = true
+                            isFocusable = true
+                            VitaBridgeUiMode.applyRippleForeground(this, 18)
+                            setOnClickListener { promptCompanionAssociation(wearables) }
+                        }
+                    )
+                }
+            }
+            compInner.addView(compRow)
+            compCard.addView(compInner)
+            cardsBox.addView(compCard)
+        }
+
+        // 2. Recents lock guide card
+        val lockCard = MaterialCardView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+            radius = dp(20).toFloat()
+            cardElevation = dp(2).toFloat()
+            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_sheet))
+            strokeWidth = if (contrasting) dp(1) else 0
+            strokeColor = ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_hair)
+        }
+        val lockInner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        lockInner.addView(
+            TextView(this).apply {
+                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_996a5d49)
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
+            }
+        )
+        lockInner.addView(
+            TextView(this).apply {
+                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_186edf5c)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setPadding(0, dp(4), 0, 0)
+            }
+        )
+        val lockTipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        lockTipRow.addView(
+            TextView(this).apply {
+                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_c92e95c4)
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink2))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+        )
+        lockTipRow.addView(
+            TextView(this).apply {
+                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3705e939)
+                textSize = 11.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_teal_ink))
+                setPadding(dp(8), dp(2), 0, dp(2))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { openAppDetails() }
+            }
+        )
+        lockInner.addView(lockTipRow)
+        lockCard.addView(lockInner)
+        cardsBox.addView(lockCard)
+    }
+
+    private fun promptCompanionAssociation(wearables: List<nodomain.freeyourgadget.gadgetbridge.impl.GBDevice>) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val unassociated = wearables.filter { dev ->
+            !dev.address.isNullOrBlank() && !CompanionDeviceUtil.isCompanionAssociated(this, dev.address)
+        }
+        val candidates = if (unassociated.isNotEmpty()) unassociated else wearables
+        if (candidates.size == 1) {
+            startCompanionAssociation(candidates.first())
+            return
+        }
+        val names = candidates.map { it.aliasOrName }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_0f48b082))
+            .setItems(names) { _, which ->
+                startCompanionAssociation(candidates[which])
+            }
+            .setNegativeButton(this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4d0b4688), null)
+            .show()
+    }
+
+    private fun startCompanionAssociation(device: nodomain.freeyourgadget.gadgetbridge.impl.GBDevice) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val mac = device.address ?: return
+        val useLe = runCatching { device.deviceCoordinator.connectionType.usesBluetoothLE() }.getOrDefault(true)
+        CompanionDeviceUtil.associateCompanion(
+            this,
+            mac,
+            useLe,
+            REQ_COMPANION_ASSOCIATE,
+            {
+                runOnUiThread {
+                    CompanionDeviceUtil.StartObserving(this, mac)
+                    GB.toast(this, "已完成 ${device.aliasOrName} 伴侣设备关联", Toast.LENGTH_SHORT, GB.INFO)
+                    refreshChecks()
+                }
+            },
+            { err ->
+                runOnUiThread {
+                    GB.toast(this, "伴侣设备关联未完成：${err ?: "请确认设备已开启并靠近手机"}", Toast.LENGTH_LONG, GB.WARN)
+                }
+            }
+        )
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_COMPANION_ASSOCIATE) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching { CompanionDeviceUtil.StartObservingAll(this) }
+            }
+            refreshChecks()
+        }
     }
 
     private fun openAppDetails() {
@@ -458,4 +712,8 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         val onSecondaryAction: (() -> Unit)? = null,
         val onAction: () -> Unit
     )
+
+    companion object {
+        private const val REQ_COMPANION_ASSOCIATE = 0x5643
+    }
 }

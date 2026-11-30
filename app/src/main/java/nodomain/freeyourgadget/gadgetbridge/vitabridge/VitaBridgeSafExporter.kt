@@ -32,11 +32,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * SAF exporter (Sink B) supporting both:
- * - Directory tree URIs (`ACTION_OPEN_DOCUMENT_TREE`): writes per-delivery JSON files under
- *   `sync/<yyyy-MM-dd>/...json` or `events/<yyyy-MM-dd>/...json`.
- * - Single document URIs (`ACTION_CREATE_DOCUMENT`, compatible with Google Drive & local files):
- *   maintains rolling newline-delimited JSON (`JSONL`) records in one persistent file.
+ * SAF exporter (Sink B) supporting:
+ * - Directory tree URIs (`ACTION_OPEN_DOCUMENT_TREE`, primary mode): writes one daily JSONL file
+ *   `<yyyy-MM-dd>.jsonl` directly inside the chosen folder (Google Drive or local storage),
+ *   appending each sync/event record without ever overwriting historical days.
+ * - Legacy single document URIs (`ACTION_CREATE_DOCUMENT`): backward-compatible rolling JSONL fallback.
  */
 class VitaBridgeSafExporter(
     private val fileWriter: SafFileWriter,
@@ -45,7 +45,7 @@ class VitaBridgeSafExporter(
 ) {
     interface SafFileWriter {
         fun isTreeTarget(): Boolean
-        fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String)
+        fun appendDailyTreeLine(fileName: String, jsonLine: String)
         fun appendSingleDocumentLine(jsonLine: String)
     }
 
@@ -58,33 +58,76 @@ class VitaBridgeSafExporter(
 
         override fun isTreeTarget(): Boolean = DocumentsContract.isTreeUri(targetUri)
 
-        override fun writeTreeFile(relativeSegments: List<String>, fileName: String, jsonContent: String) {
-            warmUpProviderIfNeeded()
-
-            var currentDir = DocumentFile.fromTreeUri(context, targetUri)
-                ?: throw IOException("Unable to open SAF tree URI: $targetUriString")
-            if (!currentDir.canWrite()) {
+        override fun appendDailyTreeLine(fileName: String, jsonLine: String) {
+            if (!hasPersistedWritePermission()) {
                 throw SecurityException("目标文件夹写入授权已失效，请重新选择导出文件夹")
             }
-
-            for (segment in relativeSegments) {
-                currentDir = currentDir.findFile(segment)?.takeIf { it.isDirectory }
-                    ?: currentDir.createDirectory(segment)
-                    ?: throw IOException("Failed to create SAF subdirectory: $segment")
-            }
-
-            val existing = currentDir.findFile(fileName)
-            val target = existing ?: currentDir.createFile("application/json", fileName)
-                ?: throw IOException("Failed to create SAF file: $fileName")
-
-            openWritableStreamWithRetry(target.uri).use { out ->
-                out.write(jsonContent.toByteArray(StandardCharsets.UTF_8))
-                out.flush()
+            try {
+                writeDailyTreeLine(fileName, jsonLine)
+            } catch (e: SecurityException) {
+                if (!hasPersistedWritePermission()) {
+                    throw SecurityException("目标文件夹写入授权已失效，请重新选择导出文件夹", e)
+                }
+                throw IOException(PROVIDER_WAKING_MESSAGE, e)
             }
         }
 
+        private fun writeDailyTreeLine(fileName: String, jsonLine: String) {
+            val rootDir = requireWritableTree()
+            var existing = findDailyFile(rootDir, fileName)
+            var created = if (existing == null) createDailyFile(rootDir, fileName) else null
+            if (existing == null && created == null) {
+                warmUpProviderIfNeeded()
+                Thread.sleep(800L)
+                // A provider can create the file before returning an empty result.
+                existing = findDailyFile(rootDir, fileName)
+                if (existing == null) created = createDailyFile(rootDir, fileName)
+            }
+            val target = existing
+                ?: created
+                ?: throw IOException("暂时无法创建导出文件 $fileName，稍后将自动重试")
+
+            val shadow = dayShadowFile(fileName)
+            val existingLines = if (existing != null) {
+                readExistingLinesSafely(target.uri, shadow, capLines = 0)
+            } else {
+                loadShadowLines(shadow, capLines = 0)
+            }
+            val merged = mergeJsonlLines(existingLines, jsonLine, maxLines = 0)
+            val content = merged.joinToString(separator = "\n", postfix = "\n")
+
+            openWritableStreamWithRetry(target.uri).use { out ->
+                out.write(content.toByteArray(StandardCharsets.UTF_8))
+                out.flush()
+            }
+
+            saveShadowLines(shadow, merged, capLines = 0)
+            pruneOldDayShadows()
+        }
+
+        private fun hasPersistedWritePermission(): Boolean =
+            context.contentResolver.persistedUriPermissions.any {
+                it.uri == targetUri && it.isWritePermission
+            }
+
+        private fun requireWritableTree(): DocumentFile {
+            // Drive can return canWrite=false while its document provider is waking up.
+            for (delayMs in longArrayOf(0L, 600L, 1_600L)) {
+                warmUpProviderIfNeeded()
+                if (delayMs > 0L) Thread.sleep(delayMs)
+                val rootDir = DocumentFile.fromTreeUri(context, targetUri)
+                if (rootDir?.canWrite() == true) return rootDir
+            }
+            throw IOException(PROVIDER_WAKING_MESSAGE)
+        }
+
+        private fun createDailyFile(rootDir: DocumentFile, fileName: String): DocumentFile? =
+            rootDir.createFile("application/json", fileName)
+                ?: rootDir.createFile("application/octet-stream", fileName)
+
         override fun appendSingleDocumentLine(jsonLine: String) {
-            val existingLines = readExistingLinesSafely()
+            val shadow = singleShadowFile()
+            val existingLines = readExistingLinesSafely(targetUri, shadow, capLines = maxLines)
             val merged = mergeJsonlLines(existingLines, jsonLine, maxLines)
             val content = merged.joinToString(separator = "\n", postfix = "\n")
 
@@ -93,7 +136,20 @@ class VitaBridgeSafExporter(
                 out.flush()
             }
 
-            saveShadowLines(merged)
+            saveShadowLines(shadow, merged, capLines = maxLines)
+        }
+
+        private fun findDailyFile(rootDir: DocumentFile, fileName: String): DocumentFile? {
+            rootDir.findFile(fileName)?.let { return it }
+            return runCatching {
+                rootDir.listFiles().firstOrNull { file ->
+                    file.isFile && (
+                        file.name.equals(fileName, ignoreCase = true) ||
+                            file.name.equals("$fileName.json", ignoreCase = true) ||
+                            file.name.equals("$fileName.txt", ignoreCase = true)
+                        )
+                }
+            }.getOrNull()
         }
 
         private fun warmUpProviderIfNeeded() {
@@ -105,8 +161,8 @@ class VitaBridgeSafExporter(
             }
         }
 
-        private fun readExistingLinesSafely(): List<String> {
-            val shadow = loadShadowLines()
+        private fun readExistingLinesSafely(uri: Uri, shadowFile: File, capLines: Int): List<String> {
+            val shadow = loadShadowLines(shadowFile, capLines)
             var lastError: IOException? = null
             for (attempt in 0..1) {
                 try {
@@ -114,7 +170,7 @@ class VitaBridgeSafExporter(
                         warmUpProviderIfNeeded()
                         Thread.sleep(400L)
                     }
-                    val stream = context.contentResolver.openInputStream(targetUri)
+                    val stream = context.contentResolver.openInputStream(uri)
                     if (stream == null) {
                         return shadow
                     }
@@ -140,7 +196,7 @@ class VitaBridgeSafExporter(
                     lastError = e
                     if (attempt == 0) continue
                     // Do NOT silently wipe existing cloud history if read failed due to transient network error
-                    throw IOException("读取已有 JSONL 文件失败，为防止覆盖历史记录已推迟本次写入: ${e.message}", e)
+                    throw IOException("读取已有导出文件失败，为防止覆盖历史记录已推迟本次写入: ${e.message}", e)
                 }
             }
             if (lastError != null && isNoContentProviderError(lastError)) {
@@ -223,22 +279,38 @@ class VitaBridgeSafExporter(
             }
         }
 
-        private fun shadowFile(): File {
+        private fun singleShadowFile(): File {
             val hash = targetUriString.hashCode().toUInt().toString(16)
             return File(context.filesDir, "vitabridge_saf_shadow_$hash.jsonl")
         }
 
-        private fun loadShadowLines(): List<String> = runCatching {
-            val file = shadowFile()
+        private fun dayShadowFile(fileName: String): File {
+            val hash = targetUriString.hashCode().toUInt().toString(16)
+            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            return File(context.filesDir, "vitabridge_saf_day_${hash}_$safeName")
+        }
+
+        private fun pruneOldDayShadows() {
+            runCatching {
+                val cutoff = System.currentTimeMillis() - 14L * 86_400_000L
+                context.filesDir.listFiles()?.forEach { file ->
+                    if (file.name.startsWith("vitabridge_saf_day_") && file.lastModified() < cutoff) {
+                        file.delete()
+                    }
+                }
+            }
+        }
+
+        private fun loadShadowLines(file: File, capLines: Int): List<String> = runCatching {
             if (!file.exists()) return emptyList()
             val lines = file.readLines(StandardCharsets.UTF_8).filter { it.isNotBlank() }
-            if (maxLines > 0) lines.takeLast(maxLines) else lines
+            if (capLines > 0) lines.takeLast(capLines) else lines
         }.getOrDefault(emptyList())
 
-        private fun saveShadowLines(lines: List<String>) {
+        private fun saveShadowLines(file: File, lines: List<String>, capLines: Int) {
             runCatching {
-                val kept = if (maxLines > 0) lines.takeLast(maxLines) else lines
-                shadowFile().writeText(
+                val kept = if (capLines > 0) lines.takeLast(capLines) else lines
+                file.writeText(
                     kept.joinToString(separator = "\n", postfix = "\n"),
                     StandardCharsets.UTF_8
                 )
@@ -252,32 +324,93 @@ class VitaBridgeSafExporter(
     ): DeliveryOutcome {
         val now = nowProvider()
         return try {
+            val compactLine = rawJson.replace("\r", "").replace("\n", "")
             if (fileWriter.isTreeTarget()) {
-                val (segments, fileName) = buildPath(envelope, now, zoneId)
-                fileWriter.writeTreeFile(segments, fileName, rawJson)
-                DeliveryOutcome.Success("${segments.joinToString("/")}/$fileName")
+                val fileName = buildDailyFileName(now, zoneId)
+                fileWriter.appendDailyTreeLine(fileName, compactLine)
+                DeliveryOutcome.Success(fileName)
             } else {
-                val compactLine = rawJson.replace("\r", "").replace("\n", "")
                 fileWriter.appendSingleDocumentLine(compactLine)
-                DeliveryOutcome.Success("Appended ${envelope.kind} (${envelope.deliveryId.take(8)})")
+                DeliveryOutcome.Success("已写入导出文件")
             }
         } catch (e: SecurityException) {
             LOG.error("SAF permission revoked during export", e)
-            DeliveryOutcome.PermanentFailure("SAF permission error: ${e.message ?: "Permission revoked"}")
+            DeliveryOutcome.PermanentFailure(e.message?.takeIf { it.isNotBlank() } ?: "导出目录写入权限已失效，请重新选择", errorKind = SinkErrorKind.SAF_URI)
         } catch (e: IOException) {
             LOG.warn("SAF export I/O error: {}", e.message)
-            DeliveryOutcome.RetryableFailure("SAF write error: ${e.message ?: e.javaClass.simpleName}")
+            DeliveryOutcome.RetryableFailure(e.message?.takeIf { it.isNotBlank() } ?: "导出文件写入失败，稍后将重试")
         } catch (e: Exception) {
             LOG.error("Unexpected SAF export error", e)
-            DeliveryOutcome.PermanentFailure("SAF error: ${e.message ?: e.javaClass.simpleName}")
+            DeliveryOutcome.PermanentFailure(e.message?.takeIf { it.isNotBlank() } ?: "文件导出异常，请检查导出目录")
         }
     }
 
     companion object {
+        private const val PROVIDER_WAKING_MESSAGE = "云盘文档服务正在后台唤醒，稍后将自动重试"
         private val LOG = LoggerFactory.getLogger(VitaBridgeSafExporter::class.java)
         private val DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         private val TIME_FMT = DateTimeFormatter.ofPattern("HHmmss")
         const val MAX_SINGLE_FILE_LINES = 500
+
+        fun buildDailyFileName(
+            instant: Instant,
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): String {
+            val dateStr = DATE_FMT.format(instant.atZone(zoneId))
+            return "$dateStr.jsonl"
+        }
+
+        /**
+         * Formats the selected SAF folder/document into a clean human-readable location
+         * following Gadgetbridge's native UriUtils logic, plus today's daily filename preview.
+         */
+        fun formatLocationSummary(
+            context: Context,
+            uriString: String,
+            now: Instant = Instant.now(),
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): String {
+            if (uriString.isBlank()) return ""
+            val uri = Uri.parse(uriString)
+            val resolved = nodomain.freeyourgadget.gadgetbridge.util.UriUtils
+                .resolveLocationSummary(context, uriString)
+                .trim()
+            val isDrive = uriString.contains("google.android.apps.docs", ignoreCase = true)
+            val cleanBase = when {
+                resolved.startsWith("/storage/emulated/0/") ->
+                    "内部存储/" + resolved.removePrefix("/storage/emulated/0/")
+                resolved == "/storage/emulated/0" -> "内部存储"
+                isDrive && resolved.isNotBlank() && !resolved.startsWith("content://") && !resolved.contains("encoded=") ->
+                    "Google 云盘 / $resolved"
+                isDrive -> "Google 云盘"
+                resolved.isNotBlank() && !resolved.startsWith("content://") -> resolved
+                else -> Uri.decode(uriString).substringAfterLast('/').substringAfterLast(':').ifBlank { "已选目录" }
+            }
+            return if (DocumentsContract.isTreeUri(uri)) {
+                val todayFile = buildDailyFileName(now, zoneId)
+                "$cleanBase/$todayFile（每天自动新建一份，永不覆盖）"
+            } else {
+                "$cleanBase（旧版单文件，点击可切换为按天目录导出）"
+            }
+        }
+
+        fun formatShortTarget(context: Context, uriString: String): String {
+            if (uriString.isBlank()) return "未选择"
+            val resolved = nodomain.freeyourgadget.gadgetbridge.util.UriUtils
+                .resolveLocationSummary(context, uriString)
+                .trim()
+            val isDrive = uriString.contains("google.android.apps.docs", ignoreCase = true)
+            return when {
+                isDrive && resolved.isNotBlank() && !resolved.startsWith("content://") && !resolved.contains("encoded=") ->
+                    "Google 云盘 · $resolved"
+                isDrive -> "Google 云盘"
+                resolved.startsWith("/storage/emulated/0/") ->
+                    resolved.removePrefix("/storage/emulated/0/").substringAfterLast('/').ifBlank { "本机目录" }
+                resolved.isNotBlank() && !resolved.startsWith("content://") ->
+                    resolved.substringAfterLast('/').take(24)
+                else -> Uri.decode(uriString).substringAfterLast('/').substringAfterLast(':').take(24).ifBlank { "本机目录" }
+            }
+        }
 
         fun mergeJsonlLines(
             existingLines: List<String>,
