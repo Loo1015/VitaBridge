@@ -38,7 +38,7 @@ object Spo2ChartData {
             .map { ChartPoint(seconds[it].toDouble(), values[it].toDouble()) }
 
         val series = listOf(
-            ChartSeries("auto", label, points(autoSeconds, autoValues), SeriesStyle.Line(color, maxGap = MAX_GAP_SECONDS)),
+            ChartSeries("auto", label, points(autoSeconds, autoValues), SeriesStyle.Line(color, showPoints = true, maxGap = MAX_GAP_SECONDS)),
             ChartSeries(
                 "manual", label, points(manualSeconds, manualValues),
                 SeriesStyle.Line(color, showPoints = true, showLine = false),

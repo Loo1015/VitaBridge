@@ -17,6 +17,12 @@
 package nodomain.freeyourgadget.gadgetbridge.widgets.impl
 
 import android.content.Context
+import android.view.View
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWeightDetailActivity
+import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetVariant
 import android.graphics.Color
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
@@ -43,9 +49,34 @@ abstract class BodyCompositionWidget : MetricWidget<BodyCompositionWidget.Data>(
     override fun isSupportedBy(device: GBDevice): Boolean =
         device.deviceCoordinator.supportsWeightMeasurement(device)
 
+    override fun onClick(view: View, variant: WidgetVariant, config: WidgetConfig, timestamp: Int) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            view.context.startActivity(VitaBridgeWeightDetailActivity.createIntent(view.context))
+        } else {
+            super.onClick(view, variant, config, timestamp)
+        }
+    }
+
     override suspend fun loadData(scope: WidgetDataScope, config: WidgetConfig): Data {
-        val sample = WeightWidget.latestWeightSample(scope)
-        val composition = sample?.let { s -> scope.db { db -> BodyCompositionEstimates.composition(db.daoSession, s) } }
+        val appCtx = GBApplication.getContext()
+        val fromMs = scope.dayStartMinusDays(90) * 1000L
+        val entries = scope.db { db ->
+            scope.devices.flatMap { dev ->
+                dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession)
+                    ?.getAllSamples(fromMs, scope.query.timeTo * 1000L)
+                    .orEmpty()
+                    .filterNot { s -> VitaBridgeBodyFatFallback.isDeleted(appCtx, s.timestamp, s.weightKg) }
+                    .map { s ->
+                        VitaBridgeBodyFatFallback.Entry(
+                            timestampMs = s.timestamp,
+                            weightKg = s.weightKg,
+                            composition = BodyCompositionEstimates.composition(db.daoSession, s)
+                        )
+                    }
+            }.sortedByDescending { it.timestampMs }
+        }
+        val summary = VitaBridgeBodyFatFallback.resolve(entries, scope.zone)
+        val composition = summary?.effectiveComposition
         val history = if (config.isLarge) {
             WeightWidget.history(scope) { session, s -> BodyCompositionEstimates.composition(session, s)?.let { valueOf(it) } }
         } else {

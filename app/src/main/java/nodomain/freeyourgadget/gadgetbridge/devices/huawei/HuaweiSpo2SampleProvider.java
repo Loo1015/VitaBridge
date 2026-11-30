@@ -72,7 +72,7 @@ public class HuaweiSpo2SampleProvider extends AbstractTimeSampleProvider<HuaweiS
         List<HuaweiActivitySample> activitySamples = huaweiSampleProvider.getAllActivitySamplesHighRes((int) (timestampFrom / 1000L), (int) (timestampTo / 1000L));
         List<HuaweiSpo2Sample> spo2Samples = new ArrayList<>(activitySamples.size());
         for (HuaweiActivitySample sample : activitySamples) {
-            if (sample.getSpo() == -1)
+            if (sample.getSpo() <= 0)
                 continue;
             spo2Samples.add(activityToSpo2Sample(sample));
         }

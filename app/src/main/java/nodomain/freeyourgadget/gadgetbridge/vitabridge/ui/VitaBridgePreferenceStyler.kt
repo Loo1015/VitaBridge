@@ -35,6 +35,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroupAdapter
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import nodomain.freeyourgadget.gadgetbridge.R
 
 /**
@@ -69,8 +70,15 @@ object VitaBridgePreferenceStyler {
         rv.overScrollMode = View.OVER_SCROLL_NEVER
         VitaBridgeUiMode.disableClippingRecursively(rv)
 
+        // Disable cross-fade change animations so toggling SwitchPreferenceCompat never
+        // leaves recycled/transitioning rows in NO_POSITION with stale alpha or missing siblings.
+        (rv.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+
         val tagKey = R.id.vb_pref_styler_tag
-        if (rv.getTag(tagKey) == true) return
+        if (rv.getTag(tagKey) == true) {
+            restyleVisibleChildren(ctx, rv)
+            return
+        }
         rv.setTag(tagKey, true)
 
         rv.addItemDecoration(GroupedCardDecoration(ctx))
@@ -81,6 +89,24 @@ object VitaBridgePreferenceStyler {
 
             override fun onChildViewDetachedFromWindow(view: View) = Unit
         })
+
+        val restyleAll = Runnable { restyleVisibleChildren(ctx, rv) }
+        rv.adapter?.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() { rv.post(restyleAll) }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { rv.post(restyleAll) }
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
+            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) { rv.post(restyleAll) }
+        })
+    }
+
+    private fun restyleVisibleChildren(ctx: Context, rv: RecyclerView) {
+        for (i in 0 until rv.childCount) {
+            val child = rv.getChildAt(i) ?: continue
+            styleRow(ctx, rv, child)
+        }
+        rv.invalidateItemDecorations()
     }
 
     @Suppress("RestrictedApi")

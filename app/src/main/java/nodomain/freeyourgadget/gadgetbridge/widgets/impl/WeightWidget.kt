@@ -19,7 +19,12 @@ package nodomain.freeyourgadget.gadgetbridge.widgets.impl
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PointF
+import android.view.View
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWeightDetailActivity
+import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetVariant
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
@@ -58,6 +63,14 @@ object WeightWidget : MetricWidget<WeightWidget.Data>() {
 
     override fun isSupportedBy(device: GBDevice): Boolean =
         device.deviceCoordinator.supportsWeightMeasurement(device)
+
+    override fun onClick(view: View, variant: WidgetVariant, config: WidgetConfig, timestamp: Int) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            view.context.startActivity(VitaBridgeWeightDetailActivity.createIntent(view.context))
+        } else {
+            super.onClick(view, variant, config, timestamp)
+        }
+    }
 
     override suspend fun loadData(scope: WidgetDataScope, config: WidgetConfig): Data {
         val latest = latestWeightSample(scope)
@@ -151,6 +164,7 @@ object WeightWidget : MetricWidget<WeightWidget.Data>() {
                 dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession)
                     ?.getAllSamples(from, scope.query.timeTo * 1000L)
                     .orEmpty()
+                    .filterNot { sample -> VitaBridgeBodyFatFallback.isDeleted(GBApplication.getContext(), sample.timestamp, sample.weightKg) }
                     .mapNotNull { sample -> valueOf(db.daoSession, sample)?.let { TimedValue(sample.timestamp / 1000L, it) } }
             }.sortedBy { it.seconds }
         }
@@ -163,9 +177,14 @@ object WeightWidget : MetricWidget<WeightWidget.Data>() {
     internal suspend fun latestWeightSample(scope: WidgetDataScope): WeightSample? = try {
         scope.db { db ->
             var newest: WeightSample? = null
+            val appCtx = GBApplication.getContext()
+            val fromMs = scope.dayStartMinusDays(90) * 1000L
             for (dev in scope.devices) {
-                val sample = dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession)
-                    ?.getLatestSample(scope.query.timeTo * 1000L)
+                val provider = dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession) ?: continue
+                val candidates = provider.getAllSamples(fromMs, scope.query.timeTo * 1000L)
+                val sample = candidates.lastOrNull { s ->
+                    s.weightKg > 0f && !VitaBridgeBodyFatFallback.isDeleted(appCtx, s.timestamp, s.weightKg)
+                }
                 if (sample != null && (newest == null || sample.timestamp > newest.timestamp)) {
                     newest = sample
                 }

@@ -73,7 +73,7 @@ abstract class MetricWidget<D> : GBWidget<D> {
         view.contentDescription = null
     }
 
-    final override fun onClick(view: View, variant: WidgetVariant, config: WidgetConfig, timestamp: Int) {
+    override fun onClick(view: View, variant: WidgetVariant, config: WidgetConfig, timestamp: Int) {
         val tab = chartTab ?: return
         WidgetActions.openChart(view.context, config, this, tab, labelFor(variant, config), chartMode(variant), timestamp)
     }

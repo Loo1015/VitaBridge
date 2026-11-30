@@ -110,13 +110,13 @@ public class HuaweiSettingsCustomizer implements DeviceSpecificSettingsCustomize
             final Preference dnd = handler.findPreference("screen_do_not_disturb");
             if (dnd != null)
                 dnd.setVisible(this.deviceState.supportsDoNotDisturb(handler.getDevice()));
-            final ListPreference wearLocation = handler.findPreference(PREF_WEARLOCATION);
+            final Preference wearLocation = handler.findPreference(PREF_WEARLOCATION);
             if (wearLocation != null)
                 wearLocation.setVisible(this.deviceState.supportsWearLocation(handler.getDevice()));
-            final ListPreference heartRate = handler.findPreference(PREF_HEARTRATE_AUTOMATIC_ENABLE);
+            final Preference heartRate = handler.findPreference(PREF_HEARTRATE_AUTOMATIC_ENABLE);
             if (heartRate != null)
                 heartRate.setVisible(this.deviceState.supportsHeartRate(handler.getDevice()));
-            final ListPreference spo2 = handler.findPreference(PREF_SPO_AUTOMATIC_ENABLE);
+            final Preference spo2 = handler.findPreference(PREF_SPO_AUTOMATIC_ENABLE);
             if (spo2 != null)
                 spo2.setVisible(this.deviceState.supportsSPo2(handler.getDevice()));
         }

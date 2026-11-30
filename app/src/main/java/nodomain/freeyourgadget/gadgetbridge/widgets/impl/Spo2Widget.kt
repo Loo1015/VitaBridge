@@ -66,12 +66,10 @@ object Spo2Widget : MetricWidget<Spo2Widget.Data>() {
                         scope.query.timeFrom * 1000L,
                         scope.query.timeTo * 1000L
                     )
-                    if (samples.isNotEmpty()) {
-                        val latest = samples.last()
-                        if (latest.spo2 > 0 && latest.timestamp > latestTimestamp) {
-                            latestTimestamp = latest.timestamp
-                            latestSpo2 = latest.spo2
-                        }
+                    val latest = samples.lastOrNull { it.spo2 > 0 }
+                    if (latest != null && latest.timestamp > latestTimestamp) {
+                        latestTimestamp = latest.timestamp
+                        latestSpo2 = latest.spo2
                     }
                     if (config.needsHistory) {
                         samples.filter { it.spo2 > 0 }.mapTo(day) { TimedValue(it.timestamp / 1000L, it.spo2.toFloat()) }
