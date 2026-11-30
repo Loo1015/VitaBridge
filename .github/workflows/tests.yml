@@ -32,10 +32,9 @@ jobs:
           java-version: 17
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        # compileSdk 37 较新，License 报错时才打开下面两行兜底：
-        # - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-        #   shell: bash
+        # v4：v3 默认安装的 tools 包 Google 已停止分发（setup-android#537），
+        # v3 会直接报 "Failed to find package 'tools'" 退出码 1（2026-11-30 实测）
+        uses: android-actions/setup-android@v4
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
