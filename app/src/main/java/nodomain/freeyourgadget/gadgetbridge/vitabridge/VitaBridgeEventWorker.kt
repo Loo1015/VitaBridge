@@ -24,6 +24,8 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
@@ -68,12 +70,19 @@ class VitaBridgeEventWorker(
             return handleScaleEvent(prefs, syncCoordinator, device, now)
         }
 
-        var emittedSpecific = false
-        if (prefs.eventMorningWakeupEnabled) {
-            emittedSpecific = maybeHandleMorningWakeup(prefs, syncCoordinator, device, now, zoneId)
+        val morningResult = morningWakeupMutex.withLock {
+            val pending = prefs.pendingMorningWakeup
+            when {
+                pending != null && prefs.eventMorningWakeupEnabled ->
+                    deliverMorningWakeup(prefs, syncCoordinator, pending)
+                prefs.eventMorningWakeupEnabled ->
+                    maybeHandleMorningWakeup(prefs, syncCoordinator, device, now, zoneId)
+                else -> null
+            }
         }
+        if (morningResult != null) return morningResult
 
-        if (!emittedSpecific && prefs.eventDeviceSyncedEnabled) {
+        if (prefs.eventDeviceSyncedEnabled) {
             // Pull newly connected wearables + flush local DB into Health Connect before emitting,
             // so the pushed HC deltas already contain the freshest source data.
             runCatching {
@@ -167,13 +176,13 @@ class VitaBridgeEventWorker(
         device: GBDevice,
         now: Instant,
         zoneId: ZoneId
-    ): Boolean {
+    ): Result? {
         val localNow = now.atZone(zoneId)
         val todayStr = localNow.toLocalDate().toString()
         val nowMinute = localNow.hour * 60 + localNow.minute
 
         val morningSleep = findMorningSleepSession(device, localNow.toLocalDate(), now, zoneId)
-            ?: return false
+            ?: return null
         val sleepDurationMs = morningSleep.endTime - morningSleep.startTime
         val awakeSinceMs = now.toEpochMilli() - morningSleep.endTime
         val postWakeSteps = queryStepsSince(device, morningSleep.endTime, now.toEpochMilli())
@@ -190,25 +199,52 @@ class VitaBridgeEventWorker(
                 postWakeSteps = postWakeSteps
             )
         ) {
-            return false
+            return null
         }
 
         // 全量刷新已连设备与 Health Connect，再发事件并立即推送增量。
         runCatching { refreshSourcesBestEffort(applicationContext, skipDeviceAddress = device.address) }
         val payload = buildSleepSnapshot(morningSleep, zoneId)
         val occurredAt = Instant.ofEpochMilli(morningSleep.endTime)
-        val summary = syncCoordinator.emitEvent(
-            eventType = EVENT_MORNING_WAKEUP,
-            occurredAt = occurredAt,
-            device = device,
-            payload = payload
+        val envelope = VitaBridgeSyncCoordinator.buildEventEnvelope(
+            EVENT_MORNING_WAKEUP, occurredAt, device, payload, zoneId, now
         )
-        LOG.info("Emitted morning_wakeup for {}: {}", device.aliasOrName, summary.messages.joinToString("; "))
+        val sinks = buildSet {
+            if (prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()) add(VitaBridgePrefs.SINK_WEBHOOK)
+            if (prefs.safEnabled && prefs.safTreeUri.isNotBlank()) add(VitaBridgePrefs.SINK_SAF)
+        }
+        if (sinks.isEmpty()) return null
 
-        prefs.lastMorningWakeupDate = todayStr
+        // Preserve the original payload and delivery ID even if the retry misses today's window.
+        val pending = VitaBridgePrefs.PendingMorningWakeup(todayStr, VitaBridgeJson.toJson(envelope), sinks)
+        prefs.saveMorningWakeup(pending)
+        val result = deliverMorningWakeup(prefs, syncCoordinator, pending)
         runCatching { syncCoordinator.runSync() }
         VitaBridgeScheduler.triggerOneTimeSync(applicationContext, delaySeconds = 20)
-        return true
+        return result
+    }
+
+    private suspend fun deliverMorningWakeup(
+        prefs: VitaBridgePrefs,
+        syncCoordinator: VitaBridgeSyncCoordinator,
+        pending: VitaBridgePrefs.PendingMorningWakeup
+    ): Result {
+        val envelope = VitaBridgeJson.gson.fromJson(pending.envelopeJson, VitaBridgeEnvelope::class.java)
+        var remaining = pending.sinks
+        for (sink in pending.sinks) {
+            val summary = syncCoordinator.deliverEvent(
+                envelope = envelope,
+                rawJson = pending.envelopeJson,
+                deliverWebhook = sink == VitaBridgePrefs.SINK_WEBHOOK && prefs.webhookEnabled && prefs.webhookUrl.isNotBlank(),
+                deliverSaf = sink == VitaBridgePrefs.SINK_SAF && prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+            )
+            LOG.info("morning_wakeup {} via {}: {}", pending.date, sink, summary.messages.joinToString("; "))
+            if (!summary.shouldRetry) {
+                remaining = remaining - sink
+                prefs.saveMorningWakeup(pending.copy(sinks = remaining))
+            }
+        }
+        return if (remaining.isEmpty()) Result.success() else Result.retry()
     }
 
     /** Sums post-wake steps from the device's activity provider; 0 on any error or unsupported provider. */
@@ -245,6 +281,7 @@ class VitaBridgeEventWorker(
 
     companion object {
         private val LOG = LoggerFactory.getLogger(VitaBridgeEventWorker::class.java)
+        private val morningWakeupMutex = Mutex()
         private const val WORK_TAG = "VitaBridgeEventWorker"
         private const val DEBOUNCE_SECONDS = 5L
         private const val SCALE_FRESH_WINDOW_MILLIS = 15 * 60 * 1000L

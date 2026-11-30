@@ -236,6 +236,9 @@ open class GBApplication : Application() {
         setLanguage(languageCode)
 
         if (!GBEnvironment.env().isTest) {
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler.reschedulePeriodicSync(this)
+            }
             PeriodicDbExporter.scheduleNextExecution(this)
             PeriodicZipExporter.scheduleNextExecution(this)
             NotificationAppRepository.loadInBackground()

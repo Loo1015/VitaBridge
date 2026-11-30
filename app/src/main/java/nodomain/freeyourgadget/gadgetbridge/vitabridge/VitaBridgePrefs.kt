@@ -138,9 +138,41 @@ class VitaBridgePrefs(
         get() = prefs.getString(PREF_INITIAL_LOOKBACK_DAYS, "7")?.toIntOrNull()?.coerceIn(1, 30) ?: 7
         set(value) = prefs.edit { putString(PREF_INITIAL_LOOKBACK_DAYS, value.coerceIn(1, 30).toString()) }
 
-    var lastMorningWakeupDate: String
+    internal val lastMorningWakeupDate: String
         get() = prefs.getString(KEY_LAST_MORNING_WAKEUP_DATE, "").orEmpty()
-        set(value) = prefs.edit { putString(KEY_LAST_MORNING_WAKEUP_DATE, value) }
+
+    internal val pendingMorningWakeup: PendingMorningWakeup?
+        get() {
+            val snapshot = prefs.getString(KEY_PENDING_MORNING_WAKEUP, null) ?: return null
+            val json = com.google.gson.JsonParser.parseString(snapshot).asJsonObject
+            return PendingMorningWakeup(
+                date = json.get("date").asString,
+                envelopeJson = json.get("envelope").asString,
+                sinks = json.getAsJsonArray("sinks").map { it.asString }.toSet()
+            )
+        }
+
+    internal fun saveMorningWakeup(snapshot: PendingMorningWakeup) {
+        val saved = prefs.edit().apply {
+            if (snapshot.sinks.isEmpty()) {
+                putString(KEY_LAST_MORNING_WAKEUP_DATE, snapshot.date)
+                remove(KEY_PENDING_MORNING_WAKEUP)
+            } else {
+                putString(KEY_PENDING_MORNING_WAKEUP, VitaBridgeJson.gson.toJson(mapOf(
+                    "date" to snapshot.date,
+                    "envelope" to snapshot.envelopeJson,
+                    "sinks" to snapshot.sinks
+                )))
+            }
+        }.commit()
+        check(saved) { "Could not persist morning wakeup delivery state" }
+    }
+
+    internal data class PendingMorningWakeup(
+        val date: String,
+        val envelopeJson: String,
+        val sinks: Set<String>
+    )
 
     fun getChangesToken(sinkId: String): String? =
         prefs.getString("$KEY_CHANGES_TOKEN_PREFIX$sinkId", null)?.takeIf { it.isNotBlank() }
@@ -192,14 +224,6 @@ class VitaBridgePrefs(
         hiddenDeviceAddresses = hiddenDeviceAddresses - address
     }
 
-    fun effectivePeriodicIntervalMinutes(): Int {
-        val intervals = buildList {
-            if (webhookEnabled && webhookUrl.isNotBlank()) add(webhookIntervalMinutes)
-            if (safEnabled && safTreeUri.isNotBlank()) add(safIntervalMinutes)
-        }
-        return (intervals.minOrNull() ?: 60).coerceAtLeast(15)
-    }
-
     companion object {
         const val SINK_WEBHOOK = "webhook"
         const val SINK_SAF = "saf"
@@ -231,6 +255,7 @@ class VitaBridgePrefs(
         const val PREF_PICK_SAF_FILE = "vitabridge_saf_pick_file"
 
         private const val KEY_LAST_MORNING_WAKEUP_DATE = "vitabridge_last_morning_wakeup_date"
+        private const val KEY_PENDING_MORNING_WAKEUP = "vitabridge_pending_morning_wakeup"
         private const val KEY_CHANGES_TOKEN_PREFIX = "vitabridge_hc_token_"
         private const val KEY_LAST_SYNC_MS_PREFIX = "vitabridge_last_sync_ms_"
         private const val KEY_LAST_SYNC_STATUS_PREFIX = "vitabridge_last_sync_status_"

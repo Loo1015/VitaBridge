@@ -28,6 +28,12 @@ class VitaBridgeWorkoutAssemblerTest {
 
     private val zone = ZoneId.of("Asia/Shanghai")
 
+    @Test
+    fun `heart rate query windows merge overlaps and skip time without workouts`() {
+        val windows = listOf(40L..60L, 1L..10L, 8L..20L, 80L..90L)
+        assertEquals(listOf(1L..20L, 40L..50L), VitaBridgeWorkoutAssembler.mergeHeartRateWindows(windows, 50L))
+    }
+
     private fun ms(date: LocalDate, hour: Int, minute: Int): Long =
         date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 

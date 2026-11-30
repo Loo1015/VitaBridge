@@ -39,9 +39,7 @@ import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetVariant
 import nodomain.freeyourgadget.gadgetbridge.widgets.impl.CaloriesWidget
 import nodomain.freeyourgadget.gadgetbridge.widgets.impl.MetricWidget
 import java.text.NumberFormat
-import java.time.Instant
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 
 /**
  * Optional VitaBridge P1 widget showing branched daily energy expenditure:
@@ -75,22 +73,14 @@ object VitaBridgeDailyEnergyWidget : MetricWidget<VitaBridgeDailyEnergyWidget.Da
         val profile = VitaBridgeCalorieEstimator.loadUserProfile(ctx)
         val hourlyBand = runCatching { CaloriesWidget.hourlyKcal(scope) }.getOrElse { FloatArray(24) }
 
-        val daysAgo = ChronoUnit.DAYS.between(scope.day, java.time.LocalDate.now(scope.zone))
-            .toInt()
-            .coerceIn(0, 60)
-        val lookback = (daysAgo + 7).coerceIn(7, 90)
-        val assembled = runCatching {
+        val dayWorkouts = runCatching {
             VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
                 context = ctx,
-                lookbackDays = lookback,
                 zoneId = scope.zone,
-                weekReferenceDate = scope.day
-            )
-        }.getOrNull()
-
-        val dayWorkouts = assembled?.workouts?.filter { w ->
-            Instant.ofEpochMilli(w.startTimeMs).atZone(scope.zone).toLocalDate() == scope.day
-        }.orEmpty()
+                weekReferenceDate = scope.day,
+                targetDay = scope.day
+            ).workouts
+        }.getOrDefault(emptyList())
 
         val elapsedMinutes = if (scope.isToday) {
             val now = LocalTime.now(scope.zone)
