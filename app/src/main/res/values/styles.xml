@@ -1004,6 +1004,11 @@
         <item name="bar_shade">@drawable/bar_shade_amoled</item>
     </style>
 
+    <!-- Shared ActivityTheme references these IDs. VitaBridge supplies the actual overlays. -->
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Light" parent="" />
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Dark" parent="" />
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Black" parent="" />
+
     <style name="ThemeOverlay.App.MaterialAlertDialog.WindowBackground" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="alertDialogStyle">@style/MaterialAlertDialog.App.WindowBackground</item>
     </style>

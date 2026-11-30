@@ -36,15 +36,6 @@
                 android:targetPackage="@string/applicationId" />
         </Preference>
 
-        <Preference
-            android:icon="@drawable/ic_file_export"
-            android:summary="@string/vitabridge_saf_nav_summary"
-            android:title="@string/vitabridge_saf_nav_title">
-            <intent
-                android:targetClass="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity"
-                android:targetPackage="@string/applicationId" />
-        </Preference>
-
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/pref_header_auto_fetch">

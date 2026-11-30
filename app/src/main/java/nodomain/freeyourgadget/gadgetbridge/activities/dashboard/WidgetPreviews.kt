@@ -45,7 +45,8 @@ fun showVariantPreviews(
 
     if (onAutomatic != null) {
         val card = inflater.inflate(R.layout.dashboard_widget_card, grid, false) as MaterialCardView
-        applyCardStyle(card, true)
+        val vbSheet = if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) R.color.vb_sheet else null
+        applyCardStyle(card, true, vbSheet)
         val slot = card.findViewById<FrameLayout>(R.id.dashboard_widget_content)
         slot.addView(inflater.inflate(R.layout.dashboard_widget_automatic, slot, false))
         if (automaticSelected) {
@@ -66,7 +67,8 @@ fun showVariantPreviews(
     val variants = compactOrder(grid.columns, widget.variants)
     for ((variant, rect) in variants.zip(place(grid.columns, variants))) {
         val card = inflater.inflate(R.layout.dashboard_widget_card, grid, false) as MaterialCardView
-        applyCardStyle(card, true)
+        val vbSheet = if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) R.color.vb_sheet else null
+        applyCardStyle(card, true, vbSheet)
         val slot = card.findViewById<FrameLayout>(R.id.dashboard_widget_content)
         val content = widget.createView(inflater, slot, variant)
         slot.addView(content)

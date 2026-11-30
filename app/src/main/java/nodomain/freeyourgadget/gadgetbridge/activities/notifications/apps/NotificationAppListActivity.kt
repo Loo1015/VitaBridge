@@ -19,6 +19,13 @@ import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityNotificationAppListBinding
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationDefaultAction
 import nodomain.freeyourgadget.gadgetbridge.util.BarShade
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
+import android.widget.EditText
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 class NotificationAppListActivity : AbstractGBActivity() {
     private val viewModel: NotificationAppListViewModel by viewModels()
@@ -94,7 +101,37 @@ class NotificationAppListActivity : AbstractGBActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityNotificationAppListBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        if (BarShade.continuesToolbar(this, R.attr.toolbar_bg)) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            supportActionBar?.hide()
+            findViewById<View?>(R.id.vb_notif_list_root)?.let { VitaBridgeUiMode.applyPaperOrBlackBackground(it) }
+            findViewById<View?>(R.id.vb_notif_header)?.let { header ->
+                val baseLeft = header.paddingLeft
+                val baseTop = header.paddingTop
+                val baseRight = header.paddingRight
+                val baseBottom = header.paddingBottom
+                ViewCompat.setOnApplyWindowInsetsListener(header) { v, insets ->
+                    val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                    v.setPadding(baseLeft + bars.left, baseTop + bars.top, baseRight + bars.right, baseBottom)
+                    insets
+                }
+            }
+            findViewById<View?>(R.id.vb_notif_back)?.let { back ->
+                VitaBridgeUiMode.applyRippleForeground(back, 20)
+                back.setOnClickListener { finish() }
+            }
+            val searchClear = findViewById<View?>(R.id.vb_notif_search_clear)
+            val searchInput = findViewById<EditText?>(R.id.vb_notif_search_input)
+            searchClear?.setOnClickListener { searchInput?.setText("") }
+            searchInput?.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    val q = s?.toString().orEmpty()
+                    searchClear?.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
+                    viewModel.setQuery(q)
+                }
+            })
+        } else if (BarShade.continuesToolbar(this, R.attr.toolbar_bg)) {
             setTopShade(binding.notificationAppFilterShade.root)
         }
 

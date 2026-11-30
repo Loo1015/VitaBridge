@@ -287,7 +287,7 @@
         <activity
             android:name=".activities.AboutUserPreferencesActivity"
             android:label="@string/activity_prefs_about_you"
-            android:parentActivityName=".activities.AboutUserPreferencesActivity" />
+            android:parentActivityName=".activities.ControlCenterv2" />
         <activity
             android:name=".activities.charts.ChartsPreferencesActivity"
             android:label="@string/activity_prefs_charts"
@@ -750,6 +750,7 @@
         </service>
         <service
             android:name=".service.DeviceCommunicationService"
+            android:stopWithTask="false"
             android:foregroundServiceType="connectedDevice" />
         <service
             android:name=".devices.pinetime.PineTimeDFUService"
@@ -760,6 +761,7 @@
             android:name=".service.btle.BLEScanService"
             android:enabled="true"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="connectedDevice" />
 
         <service
@@ -778,6 +780,17 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <receiver
+            android:name=".vitabridge.VitaBridgeScaleWakeReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ACTION_SCALE_BLE_FOUND" />
+                <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".externalevents.GenericWeatherReceiver"

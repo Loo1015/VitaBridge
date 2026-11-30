@@ -43,6 +43,9 @@ import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsHeartRateCol
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsRange;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.DistanceUnit;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit;
 import nodomain.freeyourgadget.gadgetbridge.model.WeightUnit;
 
@@ -157,6 +160,9 @@ public class GBPrefs extends Prefs {
     }
 
     public boolean getAutoReconnect(GBDevice device) {
+        if (VitaBridgeUiMode.isEnabled() && VitaBridgeScalePowerManager.isScaleDevice(device)) {
+            return VitaBridgeScalePowerManager.shouldAllowAutoReconnect(device);
+        }
         SharedPreferences deviceSpecificPreferences = GBApplication.getDeviceSpecificSharedPrefs(device.getAddress());
         return deviceSpecificPreferences.getBoolean(DEVICE_AUTO_RECONNECT, AUTO_RECONNECT_DEFAULT);
     }
@@ -201,17 +207,13 @@ public class GBPrefs extends Prefs {
         LOG.info("got latitude/longitude from preferences: {}/{}", latitude, longitude);
 
         if (getBoolean("use_updated_location_if_available", false)) {
-            if (ActivityCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                LocationManager locationManager = (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
-                Criteria criteria = new Criteria();
-                String provider = locationManager.getBestProvider(criteria, false);
-                if (provider != null) {
-                    Location lastKnownLocation = locationManager.getLastKnownLocation(provider);
-                    if (lastKnownLocation != null) {
-                        latitude = (float) lastKnownLocation.getLatitude();
-                        longitude = (float) lastKnownLocation.getLongitude();
-                        LOG.info("got latitude/longitude from last known location: {}/{}", latitude, longitude);
-                    }
+            if (VitaBridgeLocationHelper.hasLocationPermission(context)) {
+                Location lastKnownLocation = VitaBridgeLocationHelper.getBestLastKnownLocation(context);
+                if (lastKnownLocation != null) {
+                    latitude = (float) lastKnownLocation.getLatitude();
+                    longitude = (float) lastKnownLocation.getLongitude();
+                    VitaBridgeLocationHelper.persistCoordinates(lastKnownLocation);
+                    LOG.info("got latitude/longitude from best last known location: {}/{}", latitude, longitude);
                 }
             } else {
                 LOG.warn("use_updated_location_if_available is enabled, but location permission is not granted - falling back to the static location from preferences");

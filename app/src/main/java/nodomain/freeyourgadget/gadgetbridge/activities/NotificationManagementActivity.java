@@ -95,7 +95,7 @@ public class NotificationManagementActivity extends AbstractSettingsActivityV2 {
             pref = findPreference(GBPrefs.PING_TONE);
             pref.setOnPreferenceClickListener(preference -> {
                 final Intent intent = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
-                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Set Ping tone");
+                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled() ? "选择提示音" : "Set Ping tone");
                 intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
                 intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
                 intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL);

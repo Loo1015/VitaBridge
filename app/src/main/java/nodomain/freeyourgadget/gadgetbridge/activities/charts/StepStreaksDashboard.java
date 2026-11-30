@@ -304,7 +304,11 @@ public class StepStreaksDashboard extends MaterialDialogFragment {
 
         while (true) {
             if (cancelTasks) {
-                GB.toast("Cancelling background jobs", Toast.LENGTH_SHORT, GB.INFO);
+                GB.toast(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
+                        ? "正在取消后台任务" : "Cancelling background jobs",
+                    Toast.LENGTH_SHORT, GB.INFO
+                );
                 break;
             }
 
@@ -376,7 +380,12 @@ public class StepStreaksDashboard extends MaterialDialogFragment {
             fOut.flush();
             fOut.close();
             shareScreenshot(targetFile, context);
-            GB.toast(getActivity(), "Screenshot saved", Toast.LENGTH_LONG, GB.INFO);
+            GB.toast(
+                getActivity(),
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
+                    ? "截图已保存" : "Screenshot saved",
+                Toast.LENGTH_LONG, GB.INFO
+            );
         } catch (IOException e) {
             LOG.error("Error getting screenshot", e);
         }
@@ -399,7 +408,11 @@ public class StepStreaksDashboard extends MaterialDialogFragment {
         sharingIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
 
         try {
-            startActivity(Intent.createChooser(sharingIntent, "Share via"));
+            startActivity(Intent.createChooser(
+                sharingIntent,
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
+                    ? "分享到" : "Share via"
+            ));
         } catch (ActivityNotFoundException e) {
             Toast.makeText(context, R.string.activity_error_no_app_for_png, Toast.LENGTH_LONG).show();
         }

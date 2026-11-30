@@ -7,7 +7,8 @@
     android:background="@drawable/vb_bg_paper_canvas"
     android:clipChildren="false"
     android:clipToPadding="false"
-    android:overScrollMode="never">
+    android:overScrollMode="never"
+    android:scrollbars="none">
 
     <LinearLayout
         android:id="@+id/vb_workouts_content"
@@ -103,6 +104,7 @@
 
         <!-- Compact weekly overview card with 7-day Mon-Sun workout bar strip (no filter pills row) -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/vb_wk_summary_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
@@ -118,6 +120,63 @@
                 android:paddingHorizontal="16dp"
                 android:paddingTop="14dp"
                 android:paddingBottom="12dp">
+
+                <!-- Quick week navigator -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <FrameLayout
+                        android:id="@+id/vb_wk_btn_prev_week"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="@drawable/vb_bg_pill_sunk"
+                        android:clickable="true"
+                        android:contentDescription="上一周"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:layout_gravity="center"
+                            android:rotation="180"
+                            android:src="@drawable/ic_vb_chev"
+                            app:tint="@color/vb_ink" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/vb_wk_week_label"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:includeFontPadding="false"
+                        android:textColor="@color/vb_ink2"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <FrameLayout
+                        android:id="@+id/vb_wk_btn_next_week"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="@drawable/vb_bg_pill_sunk"
+                        android:clickable="true"
+                        android:contentDescription="下一周"
+                        android:focusable="true">
+
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_vb_chev"
+                            app:tint="@color/vb_ink" />
+                    </FrameLayout>
+                </LinearLayout>
 
                 <LinearLayout
                     android:layout_width="match_parent"

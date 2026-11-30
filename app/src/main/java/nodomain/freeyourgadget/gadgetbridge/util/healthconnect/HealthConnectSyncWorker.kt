@@ -40,6 +40,8 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
         private val LOG = LoggerFactory.getLogger(HealthConnectSyncWorker::class.java)
         private const val NOTIFICATION_ID = 123
         const val INPUT_DEVICE_ADDRESS = "device_address"
+        const val INPUT_BACKFILL_START_EPOCH_SECONDS = "backfill_start_epoch_seconds"
+        const val BACKFILL_ALL_HISTORY = -1L
     }
 
     override suspend fun doWork(): Result {
@@ -104,12 +106,15 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             setProgressAsync(Data.Builder().putString("progress", summary).build())
         }
 
+        val backfillStart = inputData.getLong(INPUT_BACKFILL_START_EPOCH_SECONDS, Long.MIN_VALUE)
+            .takeUnless { it == Long.MIN_VALUE }
         HealthConnectUtils().healthConnectDataSync(
             applicationContext,
             healthConnectClient,
             summaryCallback,
             this,
-            deviceAddress  // Pass the device address (null if not provided)
+            deviceAddress,
+            backfillStartEpochSeconds = backfillStart
         )
         LOG.info("SyncWorker: HC data sync completed")
     }

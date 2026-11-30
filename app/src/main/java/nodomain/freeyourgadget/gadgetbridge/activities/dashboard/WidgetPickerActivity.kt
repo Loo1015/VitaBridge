@@ -38,11 +38,13 @@ import java.text.Collator
  * automatic variant. A tap on it returns the widget without a variant.
  */
 class WidgetPickerActivity : AbstractGBActivity() {
+    private lateinit var allEntries: List<Triple<GBWidget<*>, Int, SupportGroup>>
     private lateinit var widgets: List<GBWidget<*>>
     private lateinit var deviceCounts: List<Int>
     private lateinit var groups: List<SupportGroup>
     private lateinit var recyclerView: RecyclerView
     private lateinit var layoutManager: LinearLayoutManager
+    private var adapter: WidgetAdapter? = null
     private var expanded = RecyclerView.NO_POSITION
     private var forLauncher = false
     private var newDevice: GBDevice? = null
@@ -75,6 +77,7 @@ class WidgetPickerActivity : AbstractGBActivity() {
                 compareBy<Triple<GBWidget<*>, Int, SupportGroup>> { it.third }
                     .thenComparator { a, b -> collator.compare(a.first.displayName(this), b.first.displayName(this)) }
             )
+        allEntries = entries
         widgets = entries.map { it.first }
         deviceCounts = entries.map { it.second }
         groups = entries.map { it.third }
@@ -82,9 +85,50 @@ class WidgetPickerActivity : AbstractGBActivity() {
         recyclerView = findViewById(R.id.widget_picker_list)
         layoutManager = LinearLayoutManager(this)
         recyclerView.layoutManager = layoutManager
-        recyclerView.adapter = WidgetAdapter()
+        val pickerAdapter = WidgetAdapter()
+        adapter = pickerAdapter
+        recyclerView.adapter = pickerAdapter
         (recyclerView.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
-        recyclerView.addItemDecoration(DividerItemDecoration(this, LinearLayoutManager.VERTICAL))
+
+        val vbMode = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
+        if (!vbMode) {
+            recyclerView.addItemDecoration(DividerItemDecoration(this, LinearLayoutManager.VERTICAL))
+        } else {
+            supportActionBar?.hide()
+            val header = findViewById<View>(R.id.vb_picker_header)
+            if (header != null) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+                    .applyPaperOrBlackBackground(window.decorView)
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+                    .applySystemTopPadding(header, extraTopDp = 8)
+                findViewById<View>(R.id.vb_picker_back)?.setOnClickListener { finish() }
+                findViewById<TextView>(R.id.vb_picker_title)?.text = getString(R.string.widgets_add_widget)
+                val searchInput = findViewById<android.widget.EditText>(R.id.vb_picker_search)
+                val clearBtn = findViewById<View>(R.id.vb_picker_search_clear)
+                clearBtn?.setOnClickListener { searchInput?.setText("") }
+                searchInput?.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        val q = s?.toString()?.trim()?.lowercase().orEmpty()
+                        clearBtn?.isVisible = q.isNotEmpty()
+                        val filtered = if (q.isEmpty()) {
+                            allEntries
+                        } else {
+                            allEntries.filter { (w, _, _) ->
+                                w.displayName(this@WidgetPickerActivity).lowercase().contains(q) ||
+                                    w.id.lowercase().contains(q)
+                            }
+                        }
+                        expanded = RecyclerView.NO_POSITION
+                        widgets = filtered.map { it.first }
+                        deviceCounts = filtered.map { it.second }
+                        groups = filtered.map { it.third }
+                        adapter?.notifyDataSetChanged()
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) = Unit
+                })
+            }
+        }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -148,6 +192,12 @@ class WidgetPickerActivity : AbstractGBActivity() {
 
             val isExpanded = position == expanded
             holder.previews.isVisible = isExpanded
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                holder.itemView.findViewById<View>(R.id.vb_picker_card)?.alpha =
+                    if (group == SupportGroup.NONE) 0.62f else 1f
+                holder.itemView.findViewById<View>(R.id.vb_picker_chev)?.rotation =
+                    if (isExpanded) 90f else 0f
+            }
             if (isExpanded) {
                 showVariantPreviews(
                     holder.previews,

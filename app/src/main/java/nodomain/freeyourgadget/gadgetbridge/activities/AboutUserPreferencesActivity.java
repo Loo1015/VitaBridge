@@ -51,14 +51,43 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
     private static final Logger LOG = LoggerFactory.getLogger(AboutUserPreferencesActivity.class);
 
     @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            setTitle(R.string.vb_settings_profile);
+        }
+    }
+
+    @Override
     protected PreferenceFragmentCompat newFragment() {
         return new AboutUserPreferencesFragment();
     }
 
     public static class AboutUserPreferencesFragment extends AbstractPreferenceFragment {
+        private androidx.activity.result.ActivityResultLauncher<String> avatarPickerLauncher;
+        private Preference avatarPref;
+
         @Override
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.about_user, rootKey);
+
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                avatarPickerLauncher = registerForActivityResult(
+                        new androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+                        uri -> {
+                            if (uri == null || getContext() == null) return;
+                            boolean ok = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
+                                    .saveAvatarFromUri(requireContext(), uri);
+                            if (ok) {
+                                refreshAvatarPreference();
+                                android.widget.Toast.makeText(requireContext(), "头像已更新", android.widget.Toast.LENGTH_SHORT).show();
+                            } else {
+                                android.widget.Toast.makeText(requireContext(), "无法读取所选图片，请换一张重试", android.widget.Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                );
+                setupVitaBridgeProfileExtras();
+            }
 
             addPreferenceHandlerFor(PREF_USER_NAME, true, false);
             addPreferenceHandlerFor(PREF_USER_DATE_OF_BIRTH, true, false);
@@ -98,7 +127,70 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
             super.onResume();
             if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
                 syncAndBindVitaBridgeWeight();
+                refreshAvatarPreference();
             }
+        }
+
+        private void setupVitaBridgeProfileExtras() {
+            final androidx.preference.PreferenceCategory personalCat = findPreference("pref_category_activity_personal");
+            if (personalCat != null) {
+                personalCat.setTitle("基本信息");
+                avatarPref = new Preference(requireContext());
+                avatarPref.setKey("vitabridge_profile_avatar");
+                avatarPref.setOrder(-1);
+                avatarPref.setTitle("个人头像");
+                avatarPref.setOnPreferenceClickListener(p -> {
+                    showAvatarActionDialog();
+                    return true;
+                });
+                personalCat.addPreference(avatarPref);
+                refreshAvatarPreference();
+            }
+
+            final androidx.preference.PreferenceCategory goalsCat = findPreference("pref_category_targets");
+            if (goalsCat != null) {
+                goalsCat.setSummary("用于首页今日小组件进度对比、圆环达标率及手环每日目标同步");
+            }
+        }
+
+        private void refreshAvatarPreference() {
+            if (avatarPref == null || getContext() == null) return;
+            avatarPref.setSummary(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
+                            .formatSummary(requireContext())
+            );
+            final android.graphics.drawable.Drawable custom =
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
+                            .loadCircularDrawable(requireContext());
+            if (custom != null) {
+                avatarPref.setIcon(custom);
+            } else {
+                avatarPref.setIcon(R.drawable.ic_vb_person);
+            }
+        }
+
+        private void showAvatarActionDialog() {
+            if (getContext() == null) return;
+            final boolean hasCustom = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
+                    .hasCustomAvatar(requireContext());
+            if (!hasCustom) {
+                avatarPickerLauncher.launch("image/*");
+                return;
+            }
+            new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                    .setTitle("个人头像")
+                    .setItems(new CharSequence[]{"从相册重新选择", "恢复默认头像"}, (dialog, which) -> {
+                        if (which == 0) {
+                            avatarPickerLauncher.launch("image/*");
+                        } else {
+                            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
+                                    .clearAvatar(requireContext());
+                            refreshAvatarPreference();
+                            android.widget.Toast.makeText(requireContext(), "已恢复默认头像", android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
         }
 
         private void syncAndBindVitaBridgeWeight() {

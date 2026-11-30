@@ -44,4 +44,7 @@
     <color name="toolbar_bg_contrasting_dark" type="color">#101E27</color>
     <color name="stat_tile_bg_contrasting_dark" type="color">#14232D</color>
     <color name="stat_tile_border_contrasting_dark" type="color">#243642</color>
+
+    <!-- First elevated surface above the Dynamic Colors AMOLED canvas. -->
+    <color name="vb_dynamic_surface_container_lowest_black">#101A22</color>
 </resources>

@@ -20,7 +20,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.DocumentsContract
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
@@ -31,7 +30,6 @@ import androidx.preference.SwitchPreferenceCompat
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractPreferenceFragment
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractSettingsActivityV2
-import nodomain.freeyourgadget.gadgetbridge.util.UriUtils
 import org.slf4j.LoggerFactory
 
 /**
@@ -42,7 +40,6 @@ class VitaBridgeSafExportSettingsActivity : AbstractSettingsActivityV2() {
 
     class VitaBridgeSafExportSettingsFragment : AbstractPreferenceFragment() {
         private lateinit var prefs: VitaBridgePrefs
-        private lateinit var safFileLauncher: ActivityResultLauncher<Intent>
         private lateinit var safDirLauncher: ActivityResultLauncher<Intent>
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -50,15 +47,10 @@ class VitaBridgeSafExportSettingsActivity : AbstractSettingsActivityV2() {
 
             prefs = VitaBridgePrefs(requireContext())
 
-            safFileLauncher = registerForActivityResult(StartActivityForResult()) { result ->
-                if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
-                val uri = result.data?.data ?: return@registerForActivityResult
-                handlePickedSafUri(uri, isTree = false)
-            }
             safDirLauncher = registerForActivityResult(StartActivityForResult()) { result ->
                 if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
                 val uri = result.data?.data ?: return@registerForActivityResult
-                handlePickedSafUri(uri, isTree = true)
+                handlePickedSafUri(uri)
             }
 
             VitaBridgeUiHelpers.bindUnifiedHealthConnectStatus(this, prefs, lifecycleScope)
@@ -97,20 +89,6 @@ class VitaBridgeSafExportSettingsActivity : AbstractSettingsActivityV2() {
                 safDirLauncher.launch(intent)
                 true
             }
-            findPreference<Preference>(VitaBridgePrefs.PREF_PICK_SAF_FILE)?.setOnPreferenceClickListener {
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "application/json"
-                    putExtra(Intent.EXTRA_TITLE, DEFAULT_EXPORT_FILENAME)
-                    addFlags(
-                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    )
-                }
-                safFileLauncher.launch(intent)
-                true
-            }
         }
 
         private fun configureActionsAndStatus() {
@@ -145,9 +123,9 @@ class VitaBridgeSafExportSettingsActivity : AbstractSettingsActivityV2() {
             }
         }
 
-        private fun handlePickedSafUri(uri: Uri, isTree: Boolean) {
+        private fun handlePickedSafUri(uri: Uri) {
             val wasUnconfigured = prefs.safTreeUri.isBlank()
-            val persistedOk = persistSafUriPermission(uri)
+            persistSafUriPermission(uri)
             prefs.safTreeUri = uri.toString()
             if (wasUnconfigured && !prefs.safEnabled) {
                 prefs.safEnabled = true
@@ -157,10 +135,10 @@ class VitaBridgeSafExportSettingsActivity : AbstractSettingsActivityV2() {
                     getString(R.string.vitabridge_saf_auto_enabled_toast),
                     Toast.LENGTH_SHORT
                 ).show()
-            } else if (!persistedOk && uri.toString().contains("google.android.apps.docs", ignoreCase = true)) {
+            } else if (uri.toString().contains("google.android.apps.docs", ignoreCase = true)) {
                 Toast.makeText(
                     requireContext(),
-                    "提示：Google 云盘单文件授权可能在更新/重启后过期，建议改选上方「本机文件夹」",
+                    "已绑定 Google 云盘目录；建议在系统应用启动管理中允许云端硬盘「关联启动」以防后台掉线",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -188,26 +166,12 @@ class VitaBridgeSafExportSettingsActivity : AbstractSettingsActivityV2() {
 
         private fun refreshSafSummary() {
             val uriStr = prefs.safTreeUri
-            val filePref = findPreference<Preference>(VitaBridgePrefs.PREF_PICK_SAF_FILE)
-            val dirPref = findPreference<Preference>(VitaBridgePrefs.PREF_PICK_SAF_DIR)
-
+            val dirPref = findPreference<Preference>(VitaBridgePrefs.PREF_PICK_SAF_DIR) ?: return
             if (uriStr.isBlank()) {
-                filePref?.summary = getString(R.string.vitabridge_saf_pick_file_not_set)
-                dirPref?.summary = getString(R.string.vitabridge_saf_pick_dir_summary)
+                dirPref.summary = getString(R.string.vitabridge_saf_pick_dir_summary)
                 return
             }
-
-            val parsedUri = Uri.parse(uriStr)
-            val display = UriUtils.resolveLocationSummary(requireContext(), uriStr)
-                .takeIf { it.isNotBlank() } ?: uriStr
-
-            if (DocumentsContract.isTreeUri(parsedUri)) {
-                dirPref?.summary = "当前生效：$display（按日期分文件，永不覆盖）"
-                filePref?.summary = "当前已使用上方本机文件夹模式（点此可切回单文件 JSONL）"
-            } else {
-                dirPref?.summary = getString(R.string.vitabridge_saf_pick_dir_summary)
-                filePref?.summary = getString(R.string.vitabridge_saf_pick_file_summary_set, display)
-            }
+            dirPref.summary = VitaBridgeSafExporter.formatLocationSummary(requireContext(), uriStr)
         }
 
         private fun refreshStatusSummary() {

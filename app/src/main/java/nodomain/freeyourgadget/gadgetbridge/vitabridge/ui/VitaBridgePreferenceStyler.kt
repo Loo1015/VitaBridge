@@ -20,24 +20,36 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.Checkable
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroupAdapter
 import androidx.recyclerview.widget.RecyclerView
 import nodomain.freeyourgadget.gadgetbridge.R
 
 /**
- * Globally upgrades legacy AndroidX PreferenceFragmentCompat secondary screens
- * in the VitaBridge flavor into unified calm paper (#F2F5F7) + grouped rounded-20dp
- * crisp white (#FFFFFF) card sheets with subtle inset hairlines and matching typography.
- *
- * Keeps upstream preference XMLs and activities completely untouched.
+ * VitaBridge Preference Styler v2:
+ * Globally upgrades all AndroidX PreferenceFragmentCompat secondary & tertiary screens
+ * into calm paper/AMOLED canvas + grouped 20dp rounded cards with:
+ * - Adapter-position group boundary calculation (zero scroll-time corner slicing)
+ * - Per-row rounded background + outline clipping (zero square ripple bleed)
+ * - Preserved disabled alpha (0.42f)
+ * - Clean trailing chevrons on navigation/picker rows without switch/checkbox widgets
+ * - Contrasting-surface stroke & AMOLED pure black compatibility
  */
 object VitaBridgePreferenceStyler {
+
+    private const val CHEVRON_TAG = "vb_pref_trailing_chevron"
 
     @JvmStatic
     fun apply(fragment: PreferenceFragmentCompat) {
@@ -49,13 +61,14 @@ object VitaBridgePreferenceStyler {
         fragment.setDividerHeight(0)
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        rv.setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_paper))
-        rv.setPadding(dp(16), dp(8), dp(16), dp(36))
+        rv.setBackgroundColor(VitaBridgeUiMode.canvasColor(ctx))
+        rv.setPadding(dp(20), dp(8), dp(20), dp(36))
         rv.clipToPadding = false
         rv.clipChildren = false
+        rv.isVerticalScrollBarEnabled = false
+        rv.overScrollMode = View.OVER_SCROLL_NEVER
         VitaBridgeUiMode.disableClippingRecursively(rv)
 
-        // Avoid adding duplicate decorations on view recreation
         val tagKey = R.id.vb_pref_styler_tag
         if (rv.getTag(tagKey) == true) return
         rv.setTag(tagKey, true)
@@ -63,63 +76,179 @@ object VitaBridgePreferenceStyler {
         rv.addItemDecoration(GroupedCardDecoration(ctx))
         rv.addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
             override fun onChildViewAttachedToWindow(view: View) {
-                styleRowTypography(ctx, view)
+                styleRow(ctx, rv, view)
             }
 
             override fun onChildViewDetachedFromWindow(view: View) = Unit
         })
     }
 
-    private fun isCategoryHeader(view: View): Boolean {
-        // AndroidX PreferenceCategory has no widget_frame and is not clickable
+    @Suppress("RestrictedApi")
+    private fun isPositionCategory(rv: RecyclerView, position: Int): Boolean {
+        val adapter = rv.adapter ?: return false
+        if (position < 0 || position >= adapter.itemCount) return false
+        if (adapter is PreferenceGroupAdapter) {
+            return adapter.getItem(position) is PreferenceCategory
+        }
+        val vh = rv.findViewHolderForAdapterPosition(position)
+        return vh != null && isCategoryHeaderView(vh.itemView)
+    }
+
+    private fun isCategoryHeaderView(view: View): Boolean {
         val widgetFrame = view.findViewById<View?>(android.R.id.widget_frame)
         return widgetFrame == null && !view.isClickable
     }
 
-    private fun styleRowTypography(ctx: Context, view: View) {
+    private fun computeGroupFlags(rv: RecyclerView, position: Int): Pair<Boolean, Boolean> {
+        val adapter = rv.adapter ?: return true to true
+        val count = adapter.itemCount
+        if (position < 0 || position >= count) return true to true
+        val isStart = position == 0 || isPositionCategory(rv, position - 1)
+        val isEnd = position == count - 1 || isPositionCategory(rv, position + 1)
+        return isStart to isEnd
+    }
+
+    private fun styleRow(ctx: Context, rv: RecyclerView, view: View) {
+        val pos = rv.getChildAdapterPosition(view)
+        val isCategory = if (pos != RecyclerView.NO_POSITION) {
+            isPositionCategory(rv, pos)
+        } else {
+            isCategoryHeaderView(view)
+        }
+
         val title = view.findViewById<TextView?>(android.R.id.title)
         val summary = view.findViewById<TextView?>(android.R.id.summary)
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
 
-        if (isCategoryHeader(view)) {
+        if (isCategory) {
+            view.background = null
+            view.foreground = null
+            view.elevation = 0f
+            view.clipToOutline = false
+            view.alpha = 1f
+            view.findViewById<View?>(androidx.preference.R.id.icon_frame)?.visibility = View.GONE
+            view.findViewById<View?>(android.R.id.icon_frame)?.visibility = View.GONE
+            view.setPadding(dp(4), dp(16), dp(4), dp(8))
+            (title?.parent as? View)?.let { parent ->
+                if (parent !== view) {
+                    parent.setPadding(0, 0, 0, 0)
+                    (parent.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
+                        marginStart = 0
+                        marginEnd = 0
+                    }
+                }
+            }
             title?.apply {
-                textSize = 13f
+                textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-            }
-            view.setPadding(dp(4), dp(14), dp(4), dp(6))
-        } else {
-            title?.apply {
-                textSize = 15f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+                setPadding(0, 0, 0, 0)
+                alpha = 1f
             }
             summary?.apply {
-                textSize = 12.5f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                setPadding(0, dp(3), 0, 0)
+                alpha = 1f
             }
+            removeTrailingChevron(view)
+            return
+        }
+
+        // Regular preference row
+        val (isStart, isEnd) = computeGroupFlags(rv, pos)
+        val r = dp(20).toFloat()
+        val topR = if (isStart) r else 0f
+        val botR = if (isEnd) r else 0f
+        val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)
+
+        val bg = GradientDrawable().apply {
+            setColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
+            cornerRadii = floatArrayOf(topR, topR, topR, topR, botR, botR, botR, botR)
+            if (contrasting) {
+                setStroke(dp(1).coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.vb_hair))
+            }
+        }
+        view.background = bg
+        view.outlineProvider = ViewOutlineProvider.BACKGROUND
+        view.clipToOutline = true
+        view.elevation = dp(1).toFloat()
+        view.setPadding(dp(16), dp(13), dp(14), dp(13))
+
+        if (view.isClickable && view.isEnabled) {
+            VitaBridgeUiMode.applyRippleForeground(view)
+        } else {
+            view.foreground = null
+        }
+
+        val enabled = view.isEnabled && (title?.isEnabled != false)
+        val rowAlpha = if (enabled) 1f else 0.42f
+        view.alpha = rowAlpha
+
+        title?.apply {
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+        }
+        summary?.apply {
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+        }
+
+        val widgetFrame = view.findViewById<ViewGroup?>(android.R.id.widget_frame)
+        val hasInteractiveWidget = widgetFrame != null && hasCheckableOrControl(widgetFrame)
+        if (view.isClickable && !hasInteractiveWidget && widgetFrame != null) {
+            ensureTrailingChevron(ctx, widgetFrame)
+        } else {
+            removeTrailingChevron(view)
         }
     }
 
+    private fun hasCheckableOrControl(group: ViewGroup): Boolean {
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child.tag == CHEVRON_TAG) continue
+            if (child.visibility == View.VISIBLE && (child is Checkable || child is ViewGroup)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun ensureTrailingChevron(ctx: Context, widgetFrame: ViewGroup) {
+        widgetFrame.visibility = View.VISIBLE
+        val existing = widgetFrame.findViewWithTag<View?>(CHEVRON_TAG)
+        if (existing != null) {
+            existing.visibility = View.VISIBLE
+            return
+        }
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val chev = ImageView(ctx).apply {
+            tag = CHEVRON_TAG
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                marginStart = dp(8)
+            }
+            setImageResource(R.drawable.ic_vb_chev)
+            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink4))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        widgetFrame.addView(chev)
+    }
+
+    private fun removeTrailingChevron(view: View) {
+        val existing = view.findViewWithTag<View?>(CHEVRON_TAG) ?: return
+        (existing.parent as? ViewGroup)?.removeView(existing)
+    }
+
     private class GroupedCardDecoration(ctx: Context) : RecyclerView.ItemDecoration() {
-        private val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = ContextCompat.getColor(ctx, R.color.vb_sheet)
-        }
-        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = VitaBridgeUiMode.dp(ctx, 1).toFloat().coerceAtLeast(1f)
-            color = ContextCompat.getColor(ctx, R.color.vb_hair)
-        }
         private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
             color = ContextCompat.getColor(ctx, R.color.vb_hair)
         }
-        private val radius = VitaBridgeUiMode.dp(ctx, 20).toFloat()
         private val dividerInset = VitaBridgeUiMode.dp(ctx, 16).toFloat()
         private val dividerHeight = VitaBridgeUiMode.dp(ctx, 1).toFloat().coerceAtLeast(1f)
-        private val groupGapBottom = VitaBridgeUiMode.dp(ctx, 10)
-        private val rect = RectF()
+        private val groupGapBottom = VitaBridgeUiMode.dp(ctx, 12)
 
         override fun getItemOffsets(
             outRect: Rect,
@@ -127,14 +256,20 @@ object VitaBridgePreferenceStyler {
             parent: RecyclerView,
             state: RecyclerView.State
         ) {
-            if (isCategoryHeader(view)) {
-                outRect.set(0, VitaBridgeUiMode.dp(view.context, 4), 0, 0)
-            } else {
+            val pos = parent.getChildAdapterPosition(view)
+            if (pos == RecyclerView.NO_POSITION) {
                 outRect.set(0, 0, 0, 0)
+                return
             }
+            if (isPositionCategory(parent, pos)) {
+                outRect.set(0, VitaBridgeUiMode.dp(view.context, 4), 0, 0)
+                return
+            }
+            val (_, isEnd) = computeGroupFlags(parent, pos)
+            outRect.set(0, 0, 0, if (isEnd) groupGapBottom else 0)
         }
 
-        override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+        override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
             val childCount = parent.childCount
             if (childCount == 0) return
 
@@ -142,43 +277,24 @@ object VitaBridgePreferenceStyler {
             val right = (parent.width - parent.paddingRight).toFloat()
             if (right <= left) return
 
-            var i = 0
-            while (i < childCount) {
+            for (i in 0 until childCount) {
                 val child = parent.getChildAt(i)
-                if (isCategoryHeader(child)) {
-                    i++
-                    continue
-                }
-                // Find contiguous run of regular preference rows
-                val startIdx = i
-                var endIdx = i
-                while (endIdx + 1 < childCount && !isCategoryHeader(parent.getChildAt(endIdx + 1))) {
-                    endIdx++
-                }
+                val pos = parent.getChildAdapterPosition(child)
+                if (pos == RecyclerView.NO_POSITION) continue
+                if (isPositionCategory(parent, pos)) continue
 
-                val firstView = parent.getChildAt(startIdx)
-                val lastView = parent.getChildAt(endIdx)
-                val top = firstView.top.toFloat()
-                val bottom = lastView.bottom.toFloat()
-
-                rect.set(left, top, right, bottom)
-                c.drawRoundRect(rect, radius, radius, cardPaint)
-                c.drawRoundRect(rect, radius, radius, borderPaint)
-
-                // Inset hairline dividers between sibling rows inside the same card
-                for (rowIdx in startIdx until endIdx) {
-                    val rowView = parent.getChildAt(rowIdx)
-                    val divY = rowView.bottom.toFloat()
+                // Re-sync corners in case dataset changed without re-attach
+                val (_, isEnd) = computeGroupFlags(parent, pos)
+                if (!isEnd) {
+                    val divY = child.bottom.toFloat()
                     c.drawRect(
                         left + dividerInset,
-                        divY - dividerHeight * 0.5f,
+                        divY - dividerHeight,
                         right - dividerInset,
-                        divY + dividerHeight * 0.5f,
+                        divY,
                         dividerPaint
                     )
                 }
-
-                i = endIdx + 1
             }
         }
     }

@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/vb_bg_paper_canvas"
+    android:padding="20dp">
+
+    <com.google.android.material.card.MaterialCardView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:cardBackgroundColor="@color/vb_sheet"
+        app:cardCornerRadius="22dp"
+        app:cardElevation="2dp"
+        app:strokeWidth="0dp">
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="20dp">
+
+            <RelativeLayout
+                android:id="@+id/huawei_stress_measure"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_above="@+id/huawei_stress_countdown"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginBottom="24dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="4dp"
+                    android:text="@string/huawei_stress_calibrate_information"
+                    android:textColor="@color/vb_ink2"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/huawei_stress_countdown"
+                    android:layout_width="220dp"
+                    android:layout_height="220dp"
+                    android:layout_centerInParent="true"
+                    android:indeterminate="false"
+                    android:max="60"
+                    android:progress="60"
+                    app:indicatorColor="@color/vb_teal"
+                    app:indicatorSize="200dp"
+                    app:trackColor="@color/vb_sunk"
+                    app:trackThickness="10dp" />
+
+                <TextView
+                    android:id="@+id/huawei_stress_countdown_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_centerInParent="true"
+                    android:fontFamily="@font/vb_num"
+                    android:text="60:00"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="38sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/huawei_stress_calibrate_start"
+                    android:layout_width="240dp"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@+id/huawei_stress_countdown"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="28dp"
+                    android:text="@string/start"
+                    app:cornerRadius="16dp" />
+            </RelativeLayout>
+
+            <RelativeLayout
+                android:id="@+id/huawei_stress_result"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/huawei_stress_calibrate_again"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="240dp"
+                    android:layout_height="wrap_content"
+                    android:layout_above="@+id/huawei_stress_score"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginBottom="24dp"
+                    android:text="@string/huawei_stress_calibrate_again"
+                    app:cornerRadius="16dp" />
+
+                <TextView
+                    android:id="@+id/huawei_stress_score"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_centerInParent="true"
+                    android:fontFamily="@font/vb_num"
+                    android:text="@string/n_a"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="72sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/huawei_stress_level"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@+id/huawei_stress_score"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/n_a"
+                    android:textColor="@color/vb_ink2"
+                    android:textSize="15sp" />
+
+                <CheckBox
+                    android:id="@+id/huawei_stress_calibrate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@+id/huawei_stress_level"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="16dp"
+                    android:checked="false"
+                    android:text="@string/huawei_stress_calibrate_adjust_score" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/huawei_stress_calibrate_slider"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@+id/huawei_stress_calibrate"
+                    android:stepSize="1"
+                    android:value="55"
+                    android:valueFrom="40"
+                    android:valueTo="70"
+                    app:labelBehavior="gone" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/huawei_stress_calibrate_finish"
+                    android:layout_width="240dp"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@+id/huawei_stress_calibrate_slider"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/huawei_stress_calibrate_finish"
+                    app:cornerRadius="16dp" />
+            </RelativeLayout>
+        </RelativeLayout>
+    </com.google.android.material.card.MaterialCardView>
+</RelativeLayout>

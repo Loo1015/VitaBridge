@@ -66,12 +66,12 @@ class VitaBridgeWebhookClient(
         rawJson: String = VitaBridgeJson.toJson(envelope)
     ): DeliveryOutcome {
         if (!internetAccessEnabled) {
-            return DeliveryOutcome.Skipped("Network access disabled in this build flavor")
+            return DeliveryOutcome.Skipped("当前构建版本未开启网络访问")
         }
         val trimmedUrl = url.trim()
         if (!isValidWebhookUrl(trimmedUrl)) {
             return DeliveryOutcome.PermanentFailure(
-                reason = "Invalid Webhook URL (must start with https:// or http://)",
+                reason = "接收地址无效，请以 https:// 或 http:// 开头",
                 errorKind = SinkErrorKind.CONFIG
             )
         }
@@ -101,7 +101,7 @@ class VitaBridgeWebhookClient(
             httpClient.newCall(requestBuilder.build()).execute().use { response ->
                 val code = response.code
                 if (code in 200..299) {
-                    DeliveryOutcome.Success("HTTP $code", httpCode = code)
+                    DeliveryOutcome.Success("成功 (HTTP $code)", httpCode = code)
                 } else if (code == 408 || code == 429 || code in 500..599) {
                     DeliveryOutcome.RetryableFailure("HTTP $code ${response.message}", httpCode = code, errorKind = SinkErrorKind.SERVER)
                 } else if (code == 401 || code == 403) {
@@ -112,10 +112,10 @@ class VitaBridgeWebhookClient(
             }
         } catch (e: IOException) {
             LOG.warn("Webhook request failed due to network error: {}", e.message)
-            DeliveryOutcome.RetryableFailure("Network error: ${e.message ?: e.javaClass.simpleName}", errorKind = SinkErrorKind.NETWORK)
+            DeliveryOutcome.RetryableFailure("网络连接失败，请稍后重试", errorKind = SinkErrorKind.NETWORK)
         } catch (e: Exception) {
             LOG.error("Unexpected Webhook request error", e)
-            DeliveryOutcome.PermanentFailure("Error: ${e.message ?: e.javaClass.simpleName}")
+            DeliveryOutcome.PermanentFailure("推送失败，请检查配置后重试")
         }
     }
 

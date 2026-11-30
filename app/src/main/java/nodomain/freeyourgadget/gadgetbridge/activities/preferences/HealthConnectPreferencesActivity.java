@@ -71,6 +71,15 @@ import nodomain.freeyourgadget.gadgetbridge.activities.HealthConnectInitialSyncD
 
 public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2 {
     @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            startActivity(new Intent(this, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity.class));
+            finish();
+        }
+        super.onCreate(savedInstanceState);
+    }
+
+    @Override
     protected PreferenceFragmentCompat newFragment() {
         return new HealthConnectPreferencesFragment();
     }
@@ -79,7 +88,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
         protected static final Logger LOG = LoggerFactory.getLogger(HealthConnectPreferencesFragment.class);
 
         public static final String HEALTH_CONNECT_SYNC_WORKER_TAG = "HealthConnectSyncWorker";
-        private static final String HEALTH_CONNECT_ONETIME_WORK_NAME = "HealthConnectSyncWorker_OneTime";
+        public static final String HEALTH_CONNECT_ONETIME_WORK_NAME = "HealthConnectSyncWorker_OneTime";
         private static final String HC_DEVICE_SELECT_DIALOG_TAG = "HC_DEVICE_SELECT_DIALOG";
         private static final String HC_INITIAL_SYNC_DIALOG_TAG = "HC_INITIAL_SYNC_DIALOG_TAG";
 
@@ -145,6 +154,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
             setupDeviceMultiSelectList();
 
             checkInitialPermissionsAndUpdateUI();
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectUiHelper.enhance(this);
         }
 
         @Override
@@ -254,6 +264,7 @@ public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2
 
             checkPermissionsAndUpdateUI();
             startPeriodicPermissionCheck();
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectUiHelper.refreshReadDirectionStatus(this);
         }
 
         @Override

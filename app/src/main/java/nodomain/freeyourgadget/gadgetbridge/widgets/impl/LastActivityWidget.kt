@@ -77,6 +77,7 @@ object LastActivityWidget : GBWidget<LastActivityWidget.Data> {
         val avgHr: Int?,
         val zoneSeconds: List<Float>? = null,
         val belowZonesSeconds: Float = 0f,
+        val unifiedWorkout: nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout? = null,
     )
 
     data class Data(val workout: Workout?)
@@ -87,9 +88,44 @@ object LastActivityWidget : GBWidget<LastActivityWidget.Data> {
     override val variants = listOf(WidgetVariant.WIDE, WidgetVariant.METRIC_LARGE)
 
     override fun isSupportedBy(device: GBDevice): Boolean =
-        device.deviceCoordinator.supportsRecordedActivities(device)
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled() ||
+            device.deviceCoordinator.supportsRecordedActivities(device)
 
     override suspend fun loadData(scope: WidgetDataScope, config: WidgetConfig): Data {
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            val unified = runCatching {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
+                    .loadUnifiedWorkouts(GBApplication.getContext(), lookbackDays = 30)
+                    .workouts
+                    .firstOrNull()
+            }.getOrNull()
+            if (unified != null) {
+                val mappedKind = when (unified.category) {
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory.STRENGTH -> ActivityKind.STRENGTH_TRAINING
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory.RUNNING -> ActivityKind.RUNNING
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory.CYCLING -> ActivityKind.CYCLING
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory.SWIMMING -> ActivityKind.SWIMMING
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory.WALKING -> ActivityKind.WALKING
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory.OTHER -> ActivityKind.ACTIVITY
+                }
+                val durSec = ((unified.endTimeMs - unified.startTimeMs) / 1000L)
+                    .coerceAtLeast(unified.durationMinutes * 60L)
+                return Data(
+                    Workout(
+                        id = unified.startTimeMs,
+                        deviceAddress = "",
+                        name = unified.title,
+                        kind = mappedKind,
+                        startMillis = unified.startTimeMs,
+                        durationSec = durSec,
+                        distanceMeters = unified.distanceMeters?.toFloat(),
+                        calories = unified.activeCaloriesKcal,
+                        avgHr = unified.avgHeartRate,
+                        unifiedWorkout = unified,
+                    )
+                )
+            }
+        }
         val devices = scope.devices.associateBy { scope.dbDeviceId(it) }.filterKeys { it != 0L }
         if (devices.isEmpty()) return Data(null)
 
@@ -241,12 +277,31 @@ object LastActivityWidget : GBWidget<LastActivityWidget.Data> {
     override fun onClick(view: View, variant: WidgetVariant, config: WidgetConfig, timestamp: Int) {
         val context = view.context
         val workout = view.tag as? Workout
+        val unified = workout?.unifiedWorkout
+        if (unified != null) {
+            context.startActivity(
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutDetailActivity
+                    .createIntent(context, unified)
+            )
+            return
+        }
         val device = workout?.let { GBApplication.app().deviceManager.getDeviceByAddress(it.deviceAddress) }
         if (workout != null && device != null) {
             context.startActivity(WorkoutDetailsActivity.createSingleWorkoutIntent(context, workout.id, device))
             return
         }
         WidgetActions.chooseDevice(context, config, this) { chosen ->
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                var c: Context? = context
+                while (c is android.content.ContextWrapper && c !is nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTabHost) {
+                    c = c.baseContext
+                }
+                val host = c as? nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTabHost
+                if (host != null) {
+                    host.navigateToVitaBridgeTab(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.TAB_WORKOUTS)
+                    return@chooseDevice
+                }
+            }
             context.startActivity(
                 Intent(context, WorkoutListActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, chosen)
             )

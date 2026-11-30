@@ -49,6 +49,9 @@ import nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.deviceinfo.DeviceInfo;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.deviceinfo.DeviceInfoProfile;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 import static nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst.*;
 
@@ -288,6 +291,13 @@ public class MiSmartScaleDeviceSupport extends AbstractBTLESingleDeviceSupport {
             provider.addSamples(samples);
             // let the dashboard and charts know there are new values to show
             GB.signalActivityDataFinish(getDevice());
+            // VitaBridge: weigh-in banner + power management hook (no impedance sensor on this scale)
+            if (VitaBridgeUiMode.isEnabled()) {
+                final float latestKg = !samples.isEmpty()
+                        ? samples.get(samples.size() - 1).getWeightKg() : 0f;
+                VitaBridgeScaleBanner.showWeightRecorded(getContext(), latestKg);
+                VitaBridgeScalePowerManager.onScaleReadingRecorded(getContext(), getDevice());
+            }
         } catch (Exception e) {
             LOG.error("Error acquiring database", e);
         }

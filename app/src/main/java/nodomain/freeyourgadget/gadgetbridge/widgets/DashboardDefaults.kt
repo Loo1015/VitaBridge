@@ -19,6 +19,8 @@ import nodomain.freeyourgadget.gadgetbridge.widgets.impl.TodayWidget
 import nodomain.freeyourgadget.gadgetbridge.widgets.impl.TrainingLoadWidget
 import nodomain.freeyourgadget.gadgetbridge.widgets.impl.TrainingReadinessWidget
 import nodomain.freeyourgadget.gadgetbridge.widgets.impl.Vo2MaxWidget
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDailyEnergyWidget
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -36,15 +38,28 @@ object DashboardDefaults {
     /**
      * The default rows, in order.
      */
-    private val ROWS: List<Row> = listOf(
-        Row(WidgetVariant.LARGE, TodayWidget),
-        Row(WidgetVariant.SMALL, GoalsWidget),
-        Row(WidgetVariant.NUMBER, StepsWidget, SleepWidget, DistanceWidget, HeartRateWidget),
-        Row(WidgetVariant.TALL, StressWidget, HrvWidget, BodyEnergyWidget, SleepScoreWidget),
-        Row(WidgetVariant.NUMBER, TrainingLoadWidget, TrainingReadinessWidget, Vo2MaxWidget, PaiWidget),
-        Row(WidgetVariant.WIDE, LastActivityWidget),
-        Row(WidgetVariant.WIDE, BloodPressureWidget),
-    )
+    private fun defaultRows(): List<Row> = if (VitaBridgeUiMode.isEnabled()) {
+        listOf(
+            Row(WidgetVariant.LARGE, TodayWidget),
+            Row(WidgetVariant.SMALL, GoalsWidget),
+            Row(WidgetVariant.WIDE, VitaBridgeDailyEnergyWidget),
+            Row(WidgetVariant.NUMBER, StepsWidget, SleepWidget, DistanceWidget, HeartRateWidget),
+            Row(WidgetVariant.WIDE, LastActivityWidget),
+            Row(WidgetVariant.TALL, StressWidget, HrvWidget, BodyEnergyWidget, SleepScoreWidget),
+            Row(WidgetVariant.NUMBER, TrainingLoadWidget, TrainingReadinessWidget, Vo2MaxWidget, PaiWidget),
+            Row(WidgetVariant.WIDE, BloodPressureWidget),
+        )
+    } else {
+        listOf(
+            Row(WidgetVariant.LARGE, TodayWidget),
+            Row(WidgetVariant.SMALL, GoalsWidget),
+            Row(WidgetVariant.NUMBER, StepsWidget, SleepWidget, DistanceWidget, HeartRateWidget),
+            Row(WidgetVariant.TALL, StressWidget, HrvWidget, BodyEnergyWidget, SleepScoreWidget),
+            Row(WidgetVariant.NUMBER, TrainingLoadWidget, TrainingReadinessWidget, Vo2MaxWidget, PaiWidget),
+            Row(WidgetVariant.WIDE, LastActivityWidget),
+            Row(WidgetVariant.WIDE, BloodPressureWidget),
+        )
+    }
 
     /**
      * Populates the default dashboard, one row at a time, with supported widgets, until it's full.
@@ -53,7 +68,7 @@ object DashboardDefaults {
         val devices = DeviceHelper.getInstance().availableDevices
         val placed = mutableSetOf<GBWidget<*>>()
         val placements = mutableListOf<WidgetPlacement>()
-        for (row in ROWS) {
+        for (row in defaultRows()) {
             val perRow = WidgetGrid.BASE_COLUMNS / row.variant.width
             val widgets = row.candidates
                 .filter { widget -> widget !in placed && devices.any { widget.isSupportedBy(it) } }

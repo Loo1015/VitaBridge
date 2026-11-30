@@ -20,6 +20,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.install.InstallSessionAct
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getDevice
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -237,9 +238,13 @@ object InstallManager {
             .setOnlyAlertOnce(true)
         if (content.ongoing) {
             builder.setProgress(100, content.percent, false)
-            builder.setSmallIcon(android.R.drawable.stat_sys_upload)
+            builder.setSmallIcon(
+                if (VitaBridgeUiMode.isEnabled()) R.drawable.ic_vb_notification_connected else android.R.drawable.stat_sys_upload
+            )
         } else {
-            builder.setSmallIcon(android.R.drawable.stat_sys_upload_done)
+            builder.setSmallIcon(
+                if (VitaBridgeUiMode.isEnabled()) R.drawable.ic_vb_notification_connected else android.R.drawable.stat_sys_upload_done
+            )
         }
         GB.notify(device.address, GB.NOTIFICATION_ID_INSTALL, builder.build(), context)
     }

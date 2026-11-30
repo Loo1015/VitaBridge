@@ -115,6 +115,26 @@ fun addStatTileGrid(container: LinearLayout, context: Context, stats: List<StatT
 
 fun applyStatTileStyle(card: MaterialCardView, @ColorInt borderColor: Int? = null) {
     val context = card.context
+    if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+        val contrasting = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isContrastingSurfaces(context)
+        card.radius = dpToPx(context, 16).toFloat()
+        card.cardElevation = dpToPx(context, 1).toFloat()
+        card.setCardBackgroundColor(androidx.core.content.ContextCompat.getColor(context, R.color.vb_sheet))
+        when {
+            borderColor != null -> {
+                card.strokeWidth = dpToPx(context, 2)
+                card.strokeColor = borderColor
+            }
+            contrasting -> {
+                card.strokeWidth = dpToPx(context, 1)
+                card.strokeColor = androidx.core.content.ContextCompat.getColor(context, R.color.vb_hair)
+            }
+            else -> {
+                card.strokeWidth = 0
+            }
+        }
+        return
+    }
     card.radius = dpToPx(context, CARD_CORNER_RADIUS_DP).toFloat()
     card.cardElevation = 0f
     // A colored border identifies one series/zone among several tiles, so it stays thicker
@@ -185,7 +205,11 @@ private fun buildIconTileContent(context: Context, stat: StatTileData, @Drawable
             addView(TextView(context).apply {
                 text = stat.value
                 textSize = 18f
-                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                typeface = if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                    Typeface.create(ResourcesCompat.getFont(context, R.font.vb_num), Typeface.BOLD)
+                } else {
+                    Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                }
                 setTextColor(stat.valueColor ?: MaterialColors.getColor(context, R.attr.textColorPrimary, "StatTile"))
             })
             addView(TextView(context).apply {
@@ -218,7 +242,11 @@ private fun buildCenteredTileContent(context: Context, stat: StatTileData): Line
         addView(TextView(context).apply {
             text = stat.value
             textSize = 20f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                Typeface.create(ResourcesCompat.getFont(context, R.font.vb_num), Typeface.BOLD)
+            } else {
+                Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
             gravity = Gravity.CENTER_HORIZONTAL
             setTextColor(stat.valueColor ?: MaterialColors.getColor(context, R.attr.textColorPrimary, "StatTile"))
             // MATCH_PARENT width (content's vertical LinearLayout would default to this

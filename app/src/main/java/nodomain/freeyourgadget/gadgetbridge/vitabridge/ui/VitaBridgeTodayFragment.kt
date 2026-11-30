@@ -24,8 +24,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.GestureDetector
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -49,11 +51,12 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.DashboardHost
-import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardCalendarActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardEvent
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardGridBinder
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.DashboardNoticesController
@@ -66,8 +69,11 @@ import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.WidgetInstanceS
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.WidgetPickerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.dashboard.showVariantPreviews
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
-import nodomain.freeyourgadget.gadgetbridge.activities.preferences.HealthConnectPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbTodayBinding
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
+import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
+import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getDevice
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
@@ -102,6 +108,9 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
     private var lastItems: List<PlacedWidget> = emptyList()
     private var receiverRegistered = false
     private var isEditing = false
+    private var goalMetDays: Set<LocalDate> = emptySet()
+    private var loadedWeekMonday: LocalDate? = null
+    private var weekSwipeDetector: GestureDetector? = null
 
     private val pickWidget = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -111,17 +120,6 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
         val typeId = data.getStringExtra(WidgetPickerActivity.EXTRA_TYPE_ID) ?: return@registerForActivityResult
         val variantId = data.getStringExtra(WidgetPickerActivity.EXTRA_VARIANT_ID) ?: return@registerForActivityResult
         viewModel.onWidgetPicked(typeId, variantId)
-    }
-
-    private val calendarLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val timeMillis = result.data!!.getLongExtra(DashboardCalendarActivity.EXTRA_TIMESTAMP, 0)
-            if (timeMillis != 0L) {
-                viewModel.onDaySelected(timeMillis)
-            }
-        }
     }
 
     private val widgetSettingsLauncher = registerForActivityResult(
@@ -136,6 +134,7 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
                 GBApplication.ACTION_NEW_DATA -> {
                     intent.getDevice()?.let(viewModel::onNewData)
                     renderBridgeStatus()
+                    loadWeekGoalMetDays(viewModel.uiState.value.date, force = true)
                 }
                 VitaBridgeHealthStore.ACTION_HEALTH_UPDATED -> {
                     renderBridgeStatus()
@@ -154,7 +153,11 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
         _binding = binding
         lastItems = emptyList()
 
+        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.root)
         VitaBridgeUiMode.applySystemTopPadding(binding.vbTodayContent, extraTopDp = 8)
+        VitaBridgeUiMode.applyRippleForeground(binding.vbTodayBtnCalendar)
+        VitaBridgeUiMode.applyRippleForeground(binding.vbTodayBtnEdit)
+        migrateDefaultEnergyWidgetOnce(requireContext())
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.vbTodayEditBar) { bar, insets ->
             bar.updatePadding(bottom = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom)
@@ -189,13 +192,45 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
         }
 
         binding.vbTodayBtnCalendar.setOnClickListener {
-            val intent = Intent(requireActivity(), DashboardCalendarActivity::class.java)
-            val date = viewModel.uiState.value.date
-            intent.putExtra(
-                DashboardCalendarActivity.EXTRA_TIMESTAMP,
-                date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            )
-            calendarLauncher.launch(intent)
+            VitaBridgeCalendarSheet.show(
+                context = requireContext(),
+                scope = viewLifecycleOwner.lifecycleScope,
+                initialDate = viewModel.uiState.value.date,
+                mode = VitaBridgeCalendarSheet.Mode.DAY
+            ) { picked ->
+                val ts = picked.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                viewModel.onDaySelected(ts)
+            }
+        }
+
+        binding.vbTodayBtnPrevWeek.setOnClickListener { shiftSelectedWeek(-1) }
+        binding.vbTodayBtnNextWeek.setOnClickListener { shiftSelectedWeek(+1) }
+
+        val weekSwipe = GestureDetector(requireContext(), object : GestureDetector.SimpleOnGestureListener() {
+            override fun onFling(
+                e1: MotionEvent?,
+                e2: MotionEvent,
+                velocityX: Float,
+                velocityY: Float
+            ): Boolean {
+                val start = e1 ?: return false
+                val dx = e2.x - start.x
+                val dy = e2.y - start.y
+                if (dx > 80 && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3) {
+                    shiftSelectedWeek(-1)
+                    return true
+                }
+                if (dx < -80 && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3) {
+                    shiftSelectedWeek(+1)
+                    return true
+                }
+                return false
+            }
+        })
+        weekSwipeDetector = weekSwipe
+        binding.vbTodayWeekStrip.setOnTouchListener { _, event ->
+            weekSwipe.onTouchEvent(event)
+            false
         }
 
         binding.vbTodayBtnEdit.setOnClickListener {
@@ -247,6 +282,7 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
             enterEditMode()
         }
         renderBridgeStatus()
+        loadWeekGoalMetDays(viewModel.uiState.value.date)
     }
 
     override fun onDestroyView() {
@@ -319,9 +355,81 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
             binding.vbTodayGreeting.setText(res)
             binding.vbTodayGreeting.setTextColor(ContextCompat.getColor(requireContext(), R.color.vb_ink3))
         } else {
-            binding.vbTodayGreeting.text = getString(R.string.vb_return_today, "周$weekdayZh")
+            binding.vbTodayGreeting.text = requireContext().getString(R.string.vb_ui_s_cd8e8be0)
             binding.vbTodayGreeting.setTextColor(ContextCompat.getColor(requireContext(), R.color.vb_teal_ink))
         }
+    }
+
+    /**
+     * Async loads, per day of the week containing [selectedDate], whether the total daily steps
+     * reached the user's goal. Mirrors WidgetDataScope.stepsTotal() so the dot matches the
+     * Steps widget count exactly. Caches by week Monday; refresh on ACTION_NEW_DATA / onResume
+     * / week change.
+     */
+    private fun loadWeekGoalMetDays(selectedDate: LocalDate, force: Boolean = false) {
+        val monday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        if (!force && loadedWeekMonday == monday) return
+        val previousMonday = loadedWeekMonday
+        loadedWeekMonday = monday
+        viewLifecycleOwner.lifecycleScope.launch {
+            val met = withContext(Dispatchers.IO) {
+                runCatching {
+                    val goal = ActivityUser().stepsGoal
+                    if (goal <= 0) return@runCatching emptySet<LocalDate>()
+                    val devices = GBApplication.app().deviceManager.devices
+                        .filter { it.deviceCoordinator.supportsStepCounter(it) }
+                    val zone = ZoneId.systemDefault()
+                    val today = LocalDate.now(zone)
+                    val queryDays = (0..6).map { monday.plusDays(it.toLong()) }.filter { !it.isAfter(today) }
+                    if (queryDays.isEmpty() || devices.isEmpty()) return@runCatching emptySet<LocalDate>()
+                    GBApplication.acquireDbReadOnly().use { db ->
+                        queryDays.mapNotNull { day ->
+                            val cal = java.util.GregorianCalendar.getInstance()
+                            cal.timeInMillis = day.atTime(java.time.LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+                            val steps = devices.sumOf { dev ->
+                                DailyTotals.getDailyTotalsForDevice(dev, cal, db).steps.toInt()
+                            }
+                            if (steps >= goal) day else null
+                        }.toSet()
+                    }
+                }.getOrDefault(emptySet())
+            }
+            // Only apply if the displayed week didn't change while loading.
+            if (previousMonday == null || loadedWeekMonday == monday) {
+                goalMetDays = met
+                if (_binding != null && viewModel.uiState.value.date.let {
+                        it.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                    } == monday
+                ) {
+                    renderWeekStrip(viewModel.uiState.value.date)
+                }
+            }
+        }
+    }
+
+    private fun shiftSelectedWeek(deltaWeeks: Long) {
+        val today = LocalDate.now()
+        val current = viewModel.uiState.value.date
+        val currentMonday = current.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val todayMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+        val target: LocalDate = when {
+            deltaWeeks < 0 -> {
+                if (currentMonday == todayMonday) {
+                    currentMonday.minusDays(1)
+                } else {
+                    val shifted = current.plusWeeks(deltaWeeks)
+                    if (shifted.isAfter(today)) today else shifted
+                }
+            }
+            deltaWeeks > 0 -> {
+                if (!currentMonday.isBefore(todayMonday)) return
+                val shifted = current.plusWeeks(deltaWeeks)
+                if (shifted.isAfter(today)) today else shifted
+            }
+            else -> return
+        }
+        viewModel.onDaySelected(target.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
     }
 
     private fun renderWeekStrip(selectedDate: LocalDate) {
@@ -333,6 +441,15 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
         val today = LocalDate.now()
         val monday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val numTypeface = ResourcesCompat.getFont(ctx, R.font.vb_num)
+
+        val todayMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val canGoNext = monday < todayMonday
+        binding.vbTodayBtnNextWeek.isEnabled = canGoNext
+        binding.vbTodayBtnNextWeek.alpha = if (canGoNext) 1f else 0.25f
+
+        if (loadedWeekMonday != monday) {
+            loadWeekGoalMetDays(selectedDate)
+        }
 
         for (i in 0..6) {
             val day = monday.plusDays(i.toLong())
@@ -357,6 +474,9 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
                 isClickable = !isFuture
                 isFocusable = !isFuture
                 alpha = if (isFuture) 0.42f else 1f
+                setOnTouchListener { _, ev ->
+                    weekSwipeDetector?.onTouchEvent(ev) == true
+                }
                 if (!isFuture) {
                     setOnClickListener {
                         val ts = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -366,11 +486,11 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
             }
 
             val wdTv = TextView(ctx).apply {
-                text = if (isToday) "今" else weekdayShort(day.dayOfWeek)
+                text = if (isToday) requireContext().getString(R.string.vb_ui_s_d2130d70) else weekdayShort(day.dayOfWeek)
                 textSize = 11f
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                setTypeface(null, if (isToday) Typeface.BOLD else Typeface.NORMAL)
+                setTypeface(null, if (isToday || isSelected) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(
                     ContextCompat.getColor(
                         ctx,
@@ -420,7 +540,7 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
                         }
                     )
                 )
-                visibility = if (isFuture) View.INVISIBLE else View.VISIBLE
+                visibility = if (!isFuture && day in goalMetDays) View.VISIBLE else View.INVISIBLE
             }
 
             col.addView(wdTv)
@@ -451,10 +571,10 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
                 binding.vbTodayBridgeTitle.setText(R.string.vb_bridge_warn_title)
                 binding.vbTodayBridgeTitle.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
                 val issueText = if (whActive && wh.needsAttention) {
-                    val code = wh.httpCode?.let { "HTTP $it" } ?: wh.errorKind.name
+                    val code = wh.httpCode?.let { "HTTP $it" } ?: VitaBridgeUiMode.formatSinkErrorKind(wh.errorKind)
                     "出口 · Webhook $code"
                 } else {
-                    "出口 · JSONL ${saf.errorKind.name}"
+                    "出口 · JSONL ${VitaBridgeUiMode.formatSinkErrorKind(saf.errorKind)}"
                 }
                 binding.vbTodayBridgeDetail.text = issueText
                 binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
@@ -465,7 +585,8 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
                 binding.vbTodayBridgeCard.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
                 binding.vbTodayBridgeTitle.setText(R.string.vb_bridge_setup_title)
                 binding.vbTodayBridgeTitle.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
-                binding.vbTodayBridgeDetail.text = getString(R.string.vb_bridge_setup_detail, 1)
+                val doneSteps = (if (devices.isNotEmpty()) 1 else 0) + (if (whActive || safActive) 1 else 0)
+                binding.vbTodayBridgeDetail.text = "已完成 $doneSteps / 3 项 ›"
                 binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
             }
             else -> {
@@ -501,17 +622,17 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
     private fun showQuickSetupDialog() {
         val ctx = requireContext()
         val items = arrayOf(
-            "① Health Connect 统一授权",
-            "② 配对手环或体脂秤",
-            "③ 配置数据出口（Webhook / JSONL）"
+            requireContext().getString(R.string.vb_ui_s_a23ad6c9),
+            requireContext().getString(R.string.vb_ui_s_d2e1dc34),
+            requireContext().getString(R.string.vb_ui_s_bf6bc6f6)
         )
         MaterialAlertDialogBuilder(ctx)
             .setTitle(R.string.vb_bridge_setup_title)
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> startActivity(Intent(ctx, HealthConnectPreferencesActivity::class.java))
+                    0 -> startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
                     1 -> startActivity(Intent(ctx, DiscoveryActivityV2::class.java))
-                    2 -> (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_SETTINGS)
+                    2 -> startActivity(Intent(ctx, VitaBridgeDataOutletsActivity::class.java))
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -544,8 +665,8 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
 
     private fun confirmDiscardEdits() {
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.workout_template_discard_title)
-            .setPositiveButton(R.string.workout_template_discard) { _, _ ->
+            .setTitle(requireContext().getString(R.string.vb_ui_s_34182ef3))
+            .setPositiveButton(requireContext().getString(R.string.vb_ui_s_b8a81b7a)) { _, _ ->
                 exitEditMode(commit = false)
             }
             .setNegativeButton(android.R.string.cancel, null)
@@ -621,45 +742,248 @@ class VitaBridgeTodayFragment : Fragment(), DashboardGridBinder.Callbacks, VitaB
     }
 
     override fun onEditClick(item: PlacedWidget, button: View) {
-        val instanceId = item.instance.instanceId
-        val popup = PopupMenu(requireContext(), button)
-        popup.inflate(R.menu.dashboard_widget_edit_menu)
-        popup.menu.findItem(R.id.dashboard_widget_variant).isVisible = item.widget.variants.size > 1
-        popup.setOnMenuItemClickListener { menuItem ->
-            when (menuItem.itemId) {
-                R.id.dashboard_widget_variant -> showVariantSheet(item)
-                R.id.dashboard_widget_settings -> viewModel.onOpenSettings(instanceId)
-                R.id.dashboard_widget_duplicate -> viewModel.onDuplicate(instanceId)
-                R.id.dashboard_widget_delete -> viewModel.onDelete(instanceId)
-                else -> return@setOnMenuItemClickListener false
-            }
-            true
-        }
-        popup.show()
+        showWidgetActionSheet(item)
     }
 
     override fun onMove(item: PlacedWidget, offset: Int) {
         viewModel.onMove(item.instance.instanceId, offset)
     }
 
+    private fun showWidgetActionSheet(item: PlacedWidget) {
+        val ctx = requireContext()
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val instanceId = item.instance.instanceId
+        val dialog = BottomSheetDialog(ctx)
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(20), dp(12), dp(20), dp(30))
+        }
+
+        // Drag handle
+        root.addView(
+            View(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(14)
+                }
+                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
+            }
+        )
+
+        root.addView(
+            TextView(ctx).apply {
+                text = item.widget.displayName(ctx)
+                textSize = 19f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+            }
+        )
+        root.addView(
+            TextView(ctx).apply {
+                text = requireContext().getString(R.string.vb_ui_s_545cb027)
+                textSize = 12.5f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                setPadding(0, dp(3), 0, dp(14))
+            }
+        )
+
+        data class SheetAction(
+            val title: String,
+            val subtitle: String,
+            val iconRes: Int,
+            val destructive: Boolean = false,
+            val onClick: () -> Unit
+        )
+
+        val actions = buildList {
+            if (item.widget.variants.size > 1) {
+                add(
+                    SheetAction(
+                        title = requireContext().getString(R.string.vb_ui_s_59b52bcc),
+                        subtitle = requireContext().getString(R.string.vb_ui_s_71903a56),
+                        iconRes = R.drawable.ic_vb_palette
+                    ) {
+                        dialog.dismiss()
+                        showVariantSheet(item)
+                    }
+                )
+            }
+            add(
+                SheetAction(
+                    title = requireContext().getString(R.string.vb_ui_s_c86158a8),
+                    subtitle = requireContext().getString(R.string.vb_ui_s_61cbc8fb),
+                    iconRes = R.drawable.ic_vb_tab_settings
+                ) {
+                    dialog.dismiss()
+                    viewModel.onOpenSettings(instanceId)
+                }
+            )
+            add(
+                SheetAction(
+                    title = requireContext().getString(R.string.vb_ui_s_ec4e49f4),
+                    subtitle = requireContext().getString(R.string.vb_ui_s_a8a3365e),
+                    iconRes = R.drawable.ic_vb_plus
+                ) {
+                    dialog.dismiss()
+                    viewModel.onDuplicate(instanceId)
+                }
+            )
+            add(
+                SheetAction(
+                    title = requireContext().getString(R.string.vb_ui_s_13d6f709),
+                    subtitle = requireContext().getString(R.string.vb_ui_s_d747e0b0),
+                    iconRes = R.drawable.ic_vb_trash,
+                    destructive = true
+                ) {
+                    dialog.dismiss()
+                    viewModel.onDelete(instanceId)
+                }
+            )
+        }
+
+        val card = com.google.android.material.card.MaterialCardView(ctx).apply {
+            radius = dp(20).toFloat()
+            cardElevation = dp(2).toFloat()
+            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
+            strokeWidth = 0
+        }
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        actions.forEachIndexed { idx, act ->
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                setOnClickListener { act.onClick() }
+            }
+            val iconWrap = android.widget.FrameLayout(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36))
+                setBackgroundResource(
+                    if (act.destructive) R.drawable.vb_bg_pill_amber_tint else R.drawable.vb_bg_tile_12
+                )
+                addView(
+                    android.widget.ImageView(ctx).apply {
+                        layoutParams = android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+                        setImageResource(act.iconRes)
+                        setColorFilter(
+                            ContextCompat.getColor(
+                                ctx,
+                                if (act.destructive) R.color.vb_amber_ink else R.color.vb_ink2
+                            )
+                        )
+                    }
+                )
+            }
+            val col = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(12)
+                }
+                addView(
+                    TextView(ctx).apply {
+                        text = act.title
+                        textSize = 15f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(
+                            ContextCompat.getColor(
+                                ctx,
+                                if (act.destructive) R.color.vb_amber_ink else R.color.vb_ink
+                            )
+                        )
+                    }
+                )
+                addView(
+                    TextView(ctx).apply {
+                        text = act.subtitle
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        setPadding(0, dp(2), 0, 0)
+                    }
+                )
+            }
+            row.addView(iconWrap)
+            row.addView(col)
+            box.addView(row)
+            if (idx < actions.lastIndex) {
+                box.addView(
+                    View(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                            marginStart = dp(64)
+                            marginEnd = dp(16)
+                        }
+                        setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
+                    }
+                )
+            }
+        }
+        card.addView(box)
+        root.addView(card)
+
+        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
+        dialog.show()
+    }
+
     @SuppressLint("InflateParams")
     private fun showVariantSheet(item: PlacedWidget) {
-        val sheet = BottomSheetDialog(requireContext())
+        val ctx = requireContext()
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val sheet = BottomSheetDialog(ctx)
         val view = layoutInflater.inflate(R.layout.dashboard_widget_edit_sheet, null)
-        view.findViewById<TextView>(R.id.dashboard_edit_title).text = item.widget.displayName(requireContext())
+        view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        view.setPadding(dp(16), dp(14), dp(16), dp(28))
+        view.findViewById<TextView>(R.id.dashboard_edit_title)?.apply {
+            text = "${item.widget.displayName(ctx)} · 选择样式"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+        }
         val variants = view.findViewById<WidgetGridLayout>(R.id.dashboard_edit_variants)
         showVariantPreviews(variants, item.widget, item.variant.id) { variant ->
             viewModel.onVariantSelected(item.instance.instanceId, variant.id)
             sheet.dismiss()
         }
-        sheet.setContentView(view)
-        sheet.behavior.maxWidth = resources.displayMetrics.widthPixels
-        sheet.behavior.skipCollapsed = true
-        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        VitaBridgeUiMode.applyVitaBridgeBottomSheet(sheet, view)
         sheet.show()
     }
 
+    private fun migrateDefaultEnergyWidgetOnce(ctx: Context) {
+        val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(ctx)
+        if (prefs.getBoolean(PREF_MIGRATED_ENERGY_V1, false)) return
+        prefs.edit().putBoolean(PREF_MIGRATED_ENERGY_V1, true).apply()
+
+        val layouts = nodomain.freeyourgadget.gadgetbridge.widgets.WidgetLayoutStore.storedLayouts()
+        if (layouts.isEmpty()) return
+
+        val energyId = VitaBridgeDailyEnergyWidget.id
+        val legacyCalorieIds = setOf("calories", "activecalories")
+        var changed = false
+        val updated = layouts.mapValues { (_, placements) ->
+            if (placements.any { it.instance.typeId == energyId }) {
+                placements
+            } else {
+                changed = true
+                val filtered = placements.filterNot { it.instance.typeId in legacyCalorieIds }.toMutableList()
+                val energyPlacement = nodomain.freeyourgadget.gadgetbridge.widgets.WidgetPlacement(
+                    nodomain.freeyourgadget.gadgetbridge.widgets.WidgetInstance(energyId, energyId),
+                    nodomain.freeyourgadget.gadgetbridge.widgets.WidgetVariant.WIDE.id,
+                    0
+                )
+                val insertAt = filtered.size.coerceAtMost(2)
+                filtered.add(insertAt, energyPlacement)
+                filtered
+            }
+        }
+        if (changed) {
+            nodomain.freeyourgadget.gadgetbridge.widgets.WidgetLayoutStore.replaceLayouts(updated)
+        }
+    }
+
     companion object {
+        private const val PREF_MIGRATED_ENERGY_V1 = "vitabridge_migrated_energy_widget_v1"
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
 
         fun weekdayShort(dow: DayOfWeek): String = when (dow) {

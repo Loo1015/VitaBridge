@@ -44,6 +44,9 @@ import nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.battery.BatteryInfo;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.battery.BatteryInfoProfile;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 /**
  * 1byone "Health Scale" protocol, as documented by openScale's OneByoneHandler:
@@ -259,10 +262,23 @@ public class OneByoneScaleDeviceSupport extends AbstractBTLESingleDeviceSupport 
         LOG.debug("Measurement: {} kg, impedance {} ohm, historic={}", weightKg, impedanceOhm, historic);
 
         if (!historic) {
-            GB.toast(getContext().getString(R.string.weight_kg, weightKg), Toast.LENGTH_SHORT, GB.INFO);
+            if (VitaBridgeUiMode.isEnabled()) {
+                // Two-stage VitaBridge bubbles; historic imports stay silent
+                if (impedanceOhm != null) {
+                    VitaBridgeScaleBanner.showBodyCompositionRecorded(getContext());
+                } else {
+                    VitaBridgeScaleBanner.showWeightRecorded(getContext(), weightKg);
+                }
+            } else {
+                GB.toast(getContext().getString(R.string.weight_kg, weightKg), Toast.LENGTH_SHORT, GB.INFO);
+            }
         }
 
         saveSample(timestamp, weightKg, impedanceOhm);
+
+        if (VitaBridgeUiMode.isEnabled() && !historic) {
+            VitaBridgeScalePowerManager.onScaleReadingRecorded(getContext(), getDevice());
+        }
     }
 
     private void saveSample(final long timestamp, final float weightKg, @Nullable final Integer impedanceOhm) {

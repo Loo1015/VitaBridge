@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Fix upstream zh-CN widget variant mistranslations -->
+    <string name="widget_variant_gauge">仪表盘</string>
+    <string name="widget_variant_number">数值</string>
+    <string name="widget_last_activity_title">最近运动</string>
+
+    <!-- Fix upstream zh-CN Health Connect typos and Gadgetbridge brand leaks -->
+    <string name="pref_health_connect_disable_notice">如需停用 Health Connect 同步，请在系统 Health Connect 应用中撤销 VitaBridge 的权限</string>
+    <string name="health_connect_permissions_rationale_message">VitaBridge 仅在您授权的情况下从设备收集数据并与 Health Connect 同步。这些数据保存在您的设备上，不与任何第三方分享。</string>
+    <string name="health_connect_all_denied">VitaBridge 的所有 Health Connect 权限均被拒绝或撤销。</string>
+    <string name="health_connect_initial_sync_dialog_message">选择首次同步到 Health Connect 的历史数据范围：</string>
+    <string name="health_connect_initial_sync_preset">同步最近：</string>
+    <string name="health_connect_prompt_full_dao_reset">VitaBridge 的全部 Health Connect 权限已被撤销。是否同时重置同步历史？重置后，下次重新授权时可再次同步历史数据。</string>
+    <string name="health_connect_sleep_session_notes">来自 VitaBridge 设备的睡眠数据：%1$s。</string>
+</resources>

@@ -43,7 +43,7 @@ class AutoStartReceiver : BroadcastReceiver() {
 
         LOG.info("Boot or reinstall completed, starting Gadgetbridge")
 
-        if (GBApplication.getPrefs().getBoolean(GBPrefs.AUTO_CONNECT_BLUETOOTH, false)) {
+        if (GBApplication.getPrefs().getBoolean(GBPrefs.AUTO_CONNECT_BLUETOOTH, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled())) {
             LOG.info("Auto-connect is enabled, attempting to connect")
             GBApplication.deviceService().connect()
         } else {

@@ -1,0 +1,418 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import android.Manifest
+import android.app.PendingIntent
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanFilter
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.preference.PreferenceManager
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import org.slf4j.LoggerFactory
+import java.time.LocalTime
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+enum class ScalePowerMode(val prefValue: String) {
+    MANUAL_WAKE("manual_wake"),
+    SCHEDULED_WINDOWS("scheduled_windows"),
+    ALWAYS_LISTEN("always_listen");
+
+    companion object {
+        fun fromPref(raw: String?): ScalePowerMode {
+            return entries.firstOrNull { it.prefValue == raw } ?: ALWAYS_LISTEN
+        }
+    }
+}
+
+data class ScalePowerPolicy(
+    val mode: ScalePowerMode = ScalePowerMode.ALWAYS_LISTEN,
+    val sleepAfterWeigh: Boolean = true,
+    val sleepDelaySeconds: Int = 15,
+    val morningEnabled: Boolean = true,
+    val morningStartMinute: Int = 6 * 60 + 30, // 06:30
+    val morningEndMinute: Int = 9 * 60 + 30,   // 09:30
+    val eveningEnabled: Boolean = true,
+    val eveningStartMinute: Int = 20 * 60,     // 20:00
+    val eveningEndMinute: Int = 22 * 60 + 30   // 22:30
+)
+
+/**
+ * Enforces real power-saving and reconnect scheduling for dormant BLE scales:
+ * - MANUAL_WAKE: stays dormant (autoReconnect=false) until user taps "唤醒", then auto-disconnects.
+ * - SCHEDULED_WINDOWS: allows background reconnect only within configured morning/evening windows.
+ * - ALWAYS_LISTEN: keeps standard auto-reconnect enabled all day.
+ * - Optional auto-sleep disconnects the scale N seconds after a stable reading is recorded.
+ */
+object VitaBridgeScalePowerManager {
+    private val LOG = LoggerFactory.getLogger(VitaBridgeScalePowerManager::class.java)
+
+    private const val KEY_MODE = "vitabridge_scale_power_mode"
+    private const val KEY_SLEEP_AFTER_WEIGH = "vitabridge_scale_sleep_after_weigh"
+    private const val KEY_SLEEP_DELAY_SEC = "vitabridge_scale_sleep_delay_sec"
+    private const val KEY_MORNING_ENABLED = "vitabridge_scale_morning_enabled"
+    private const val KEY_MORNING_START_MIN = "vitabridge_scale_morning_start_min"
+    private const val KEY_MORNING_END_MIN = "vitabridge_scale_morning_end_min"
+    private const val KEY_EVENING_ENABLED = "vitabridge_scale_evening_enabled"
+    private const val KEY_EVENING_START_MIN = "vitabridge_scale_evening_start_min"
+    private const val KEY_EVENING_END_MIN = "vitabridge_scale_evening_end_min"
+
+    const val DEFAULT_TEMP_WAKE_MS = 3 * 60 * 1000L
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val tempWakeUntilMs = ConcurrentHashMap<String, Long>()
+    private val pendingSleepRunnables = ConcurrentHashMap<String, Runnable>()
+    private val lastHardwareWakeMs = ConcurrentHashMap<String, Long>()
+    @Volatile
+    private var lastUserPresentCheckMs: Long = 0L
+
+    private const val HARDWARE_WAKE_DEBOUNCE_MS = 15_000L
+    private const val USER_PRESENT_THROTTLE_MS = 3 * 60_000L
+    private const val HW_SCAN_REQUEST_CODE = 0x5642
+
+    @JvmStatic
+    fun isScaleDevice(device: GBDevice?): Boolean {
+        if (device == null) return false
+        return runCatching {
+            device.deviceCoordinator.getDeviceKind(device) == DeviceCoordinator.DeviceKind.SCALE
+        }.getOrDefault(false)
+    }
+
+    fun loadPolicy(context: Context): ScalePowerPolicy =
+        loadPolicy(PreferenceManager.getDefaultSharedPreferences(context.applicationContext))
+
+    fun loadPolicy(prefs: SharedPreferences): ScalePowerPolicy {
+        return ScalePowerPolicy(
+            mode = ScalePowerMode.fromPref(prefs.getString(KEY_MODE, ScalePowerMode.ALWAYS_LISTEN.prefValue)),
+            sleepAfterWeigh = prefs.getBoolean(KEY_SLEEP_AFTER_WEIGH, true),
+            sleepDelaySeconds = prefs.getInt(KEY_SLEEP_DELAY_SEC, 15).coerceIn(5, 120),
+            morningEnabled = prefs.getBoolean(KEY_MORNING_ENABLED, true),
+            morningStartMinute = prefs.getInt(KEY_MORNING_START_MIN, 6 * 60 + 30).coerceIn(0, 1439),
+            morningEndMinute = prefs.getInt(KEY_MORNING_END_MIN, 9 * 60 + 30).coerceIn(0, 1439),
+            eveningEnabled = prefs.getBoolean(KEY_EVENING_ENABLED, true),
+            eveningStartMinute = prefs.getInt(KEY_EVENING_START_MIN, 20 * 60).coerceIn(0, 1439),
+            eveningEndMinute = prefs.getInt(KEY_EVENING_END_MIN, 22 * 60 + 30).coerceIn(0, 1439)
+        )
+    }
+
+    fun savePolicy(context: Context, policy: ScalePowerPolicy) {
+        savePolicy(PreferenceManager.getDefaultSharedPreferences(context.applicationContext), policy)
+        syncHardwareScanWatch(context.applicationContext)
+    }
+
+    fun savePolicy(prefs: SharedPreferences, policy: ScalePowerPolicy) {
+        prefs.edit {
+            putString(KEY_MODE, policy.mode.prefValue)
+            putBoolean(KEY_SLEEP_AFTER_WEIGH, policy.sleepAfterWeigh)
+            putInt(KEY_SLEEP_DELAY_SEC, policy.sleepDelaySeconds.coerceIn(5, 120))
+            putBoolean(KEY_MORNING_ENABLED, policy.morningEnabled)
+            putInt(KEY_MORNING_START_MIN, policy.morningStartMinute.coerceIn(0, 1439))
+            putInt(KEY_MORNING_END_MIN, policy.morningEndMinute.coerceIn(0, 1439))
+            putBoolean(KEY_EVENING_ENABLED, policy.eveningEnabled)
+            putInt(KEY_EVENING_START_MIN, policy.eveningStartMinute.coerceIn(0, 1439))
+            putInt(KEY_EVENING_END_MIN, policy.eveningEndMinute.coerceIn(0, 1439))
+        }
+    }
+
+    @JvmStatic
+    fun shouldAllowAutoReconnect(device: GBDevice?): Boolean {
+        if (device == null) return false
+        val ctx = runCatching { GBApplication.getContext() }.getOrNull() ?: return false
+        val policy = loadPolicy(ctx)
+        val addr = device.address.orEmpty()
+        val wakeUntil = tempWakeUntilMs[addr] ?: 0L
+        return shouldAllowReconnectAt(
+            policy = policy,
+            nowMillis = System.currentTimeMillis(),
+            localTime = LocalTime.now(),
+            wakeUntilMillis = wakeUntil
+        )
+    }
+
+    fun isTemporarilyAwake(address: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val until = tempWakeUntilMs[address] ?: return false
+        if (until <= nowMillis) {
+            tempWakeUntilMs.remove(address)
+            return false
+        }
+        return true
+    }
+
+    fun triggerTemporaryWake(
+        context: Context,
+        device: GBDevice,
+        durationMs: Long = DEFAULT_TEMP_WAKE_MS
+    ) {
+        val addr = device.address.orEmpty()
+        val until = System.currentTimeMillis() + durationMs
+        if (addr.isNotBlank()) {
+            tempWakeUntilMs[addr] = until
+            cancelPendingSleep(addr)
+        }
+        syncHardwareScanWatch(context.applicationContext)
+        GBApplication.deviceService(device).connect()
+
+        // Auto-sleep back to dormant once the wake window expires (unless mode is ALWAYS_LISTEN)
+        if (addr.isNotBlank()) {
+            val timeoutRunnable = Runnable {
+                val latestUntil = tempWakeUntilMs[addr] ?: 0L
+                if (System.currentTimeMillis() >= latestUntil) {
+                    tempWakeUntilMs.remove(addr)
+                    val policy = loadPolicy(context)
+                    if (!shouldAllowReconnectAt(policy, System.currentTimeMillis(), LocalTime.now(), 0L)) {
+                        LOG.info("Temporary wake window expired for scale {}, returning to sleep", device.aliasOrName)
+                        runCatching { GBApplication.deviceService(device).disconnect() }
+                    }
+                }
+            }
+            pendingSleepRunnables[addr] = timeoutRunnable
+            mainHandler.postDelayed(timeoutRunnable, durationMs + 500L)
+        }
+    }
+
+    @JvmStatic
+    fun onScaleReadingRecorded(context: Context, device: GBDevice?) {
+        if (device == null) return
+        val policy = loadPolicy(context)
+        if (!policy.sleepAfterWeigh) return
+
+        val addr = device.address.orEmpty()
+        if (addr.isBlank()) return
+        cancelPendingSleep(addr)
+
+        // ALWAYS_LISTEN must NOT call disconnect() here: DeviceCommunicationService
+        // ACTION_DISCONNECT disposes the DeviceSupport and sets NOT_CONNECTED, which kills
+        // auto-reconnect until the next manual connect(). With autoReconnect=true a natural
+        // BLE drop (the scale turning off its radio after weigh-in) instead parks the device
+        // in WAITING_FOR_RECONNECT / WAITING_FOR_SCAN low-power listening, so the next
+        // weigh-in reconnects automatically. So in ALWAYS_LISTEN we let the scale sleep
+        // naturally; only the wake-driven modes disconnect after the delay below.
+        if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) return
+
+        val delayMs = policy.sleepDelaySeconds * 1000L
+        val sleepRunnable = Runnable {
+            pendingSleepRunnables.remove(addr)
+            tempWakeUntilMs.remove(addr)
+            LOG.info(
+                "Auto-sleeping scale {} {}s after weigh-in",
+                device.aliasOrName,
+                policy.sleepDelaySeconds
+            )
+            runCatching { GBApplication.deviceService(device).disconnect() }
+        }
+        pendingSleepRunnables[addr] = sleepRunnable
+        mainHandler.postDelayed(sleepRunnable, delayMs)
+    }
+
+    private fun cancelPendingSleep(address: String) {
+        pendingSleepRunnables.remove(address)?.let { mainHandler.removeCallbacks(it) }
+    }
+
+    /**
+     * Registers (or stops) an Android 8+ hardware-filtered PendingIntent BLE scan for paired scales
+     * so the Bluetooth controller wakes VitaBridge even across overnight Doze when the user steps on
+     * the scale without opening the app.
+     */
+    @JvmStatic
+    fun syncHardwareScanWatch(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) return
+        val appCtx = context.applicationContext
+        if (!hasScanPermission(appCtx)) return
+
+        val btManager = appCtx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
+        val adapter = btManager.adapter ?: return
+        if (adapter.state != BluetoothAdapter.STATE_ON) return
+        val scanner = adapter.bluetoothLeScanner ?: return
+
+        val policy = loadPolicy(appCtx)
+        val nowMs = System.currentTimeMillis()
+        val nowTime = LocalTime.now()
+
+        val targetScales = runCatching { GBApplication.app().deviceManager.devices }
+            .getOrDefault(emptyList())
+            .filter { dev ->
+                isScaleDevice(dev) &&
+                    !dev.address.isNullOrBlank() &&
+                    (
+                        policy.mode == ScalePowerMode.ALWAYS_LISTEN ||
+                            shouldAllowReconnectAt(policy, nowMs, nowTime, tempWakeUntilMs[dev.address.orEmpty()] ?: 0L)
+                        )
+            }
+
+        val pendingIntent = buildHardwareScanPendingIntent(appCtx)
+        runCatching {
+            if (targetScales.isEmpty()) {
+                scanner.stopScan(pendingIntent)
+                LOG.debug("Stopped hardware-filtered scale BLE scan (no active listening scales)")
+            } else {
+                val filters = targetScales.map { dev ->
+                    ScanFilter.Builder().setDeviceAddress(dev.address).build()
+                }
+                val settings = ScanSettings.Builder()
+                    .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+                    .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+                    .build()
+                scanner.stopScan(pendingIntent)
+                scanner.startScan(filters, settings, pendingIntent)
+                LOG.info("Registered hardware-filtered PendingIntent BLE scan for {} scale(s)", filters.size)
+            }
+        }.onFailure { e ->
+            LOG.warn("Failed updating hardware-filtered scale BLE scan: {}", e.message)
+        }
+    }
+
+    /**
+     * Called by [VitaBridgeScaleWakeReceiver] when the BLE controller detects a paired scale's
+     * advertisement packet. Debounced per address to avoid spamming connect() on rapid ad packets.
+     */
+    @JvmStatic
+    fun onHardwareScanWake(context: Context, address: String) {
+        val nowMs = System.currentTimeMillis()
+        val prev = lastHardwareWakeMs[address] ?: 0L
+        if (nowMs - prev < HARDWARE_WAKE_DEBOUNCE_MS) return
+
+        val device = runCatching { GBApplication.app().deviceManager.getDeviceByAddress(address) }.getOrNull()
+            ?: return
+        if (!isScaleDevice(device) || !shouldAllowAutoReconnect(device)) return
+        if (device.isConnected || device.isConnecting || device.isInitializing) return
+
+        lastHardwareWakeMs[address] = nowMs
+        LOG.info("Hardware BLE filter detected scale {}, waking connection", device.aliasOrName)
+        runCatching { GBApplication.deviceService(device).connect() }
+            .onFailure { e -> LOG.warn("Scale hardware-wake connect failed: {}", e.message) }
+    }
+
+    /**
+     * Silent self-check triggered when the user unlocks the phone (ACTION_USER_PRESENT) or turns on
+     * the screen: refreshes the hardware BLE scan watch and recovers any ALWAYS_LISTEN / in-window
+     * scale that dropped back to NOT_CONNECTED overnight.
+     */
+    @JvmStatic
+    fun onUserPresentCheck(context: Context) {
+        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) return
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastUserPresentCheckMs < USER_PRESENT_THROTTLE_MS) return
+        lastUserPresentCheckMs = nowMs
+
+        val appCtx = context.applicationContext
+        syncHardwareScanWatch(appCtx)
+
+        val devices = runCatching { GBApplication.app().deviceManager.devices }.getOrDefault(emptyList())
+        for (dev in devices) {
+            if (!isScaleDevice(dev)) continue
+            if (!shouldAllowAutoReconnect(dev)) continue
+            if (dev.state == GBDevice.State.NOT_CONNECTED) {
+                LOG.info("User-present self-check recovering dormant scale {}", dev.aliasOrName)
+                runCatching { GBApplication.deviceService(dev).connect() }
+            }
+        }
+    }
+
+    private fun buildHardwareScanPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, VitaBridgeScaleWakeReceiver::class.java).apply {
+            action = VitaBridgeScaleWakeReceiver.ACTION_SCALE_BLE_FOUND
+        }
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+        return PendingIntent.getBroadcast(context, HW_SCAN_REQUEST_CODE, intent, flags)
+    }
+
+    private fun hasScanPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    /**
+     * Pure deterministic evaluator for unit testing and runtime gating.
+     */
+    fun shouldAllowReconnectAt(
+        policy: ScalePowerPolicy,
+        nowMillis: Long,
+        localTime: LocalTime,
+        wakeUntilMillis: Long
+    ): Boolean {
+        if (wakeUntilMillis > nowMillis) return true
+        return when (policy.mode) {
+            ScalePowerMode.MANUAL_WAKE -> false
+            ScalePowerMode.ALWAYS_LISTEN -> true
+            ScalePowerMode.SCHEDULED_WINDOWS -> {
+                val nowMin = localTime.hour * 60 + localTime.minute
+                val inMorning = policy.morningEnabled &&
+                    isMinuteInWindow(nowMin, policy.morningStartMinute, policy.morningEndMinute)
+                val inEvening = policy.eveningEnabled &&
+                    isMinuteInWindow(nowMin, policy.eveningStartMinute, policy.eveningEndMinute)
+                inMorning || inEvening
+            }
+        }
+    }
+
+    fun isMinuteInWindow(minuteOfDay: Int, startMinute: Int, endMinute: Int): Boolean {
+        if (startMinute == endMinute) return true
+        return if (startMinute < endMinute) {
+            minuteOfDay in startMinute until endMinute
+        } else {
+            // Overnight window crossing midnight (e.g. 22:00 - 06:00)
+            minuteOfDay >= startMinute || minuteOfDay < endMinute
+        }
+    }
+
+    fun formatMinute(minuteOfDay: Int): String {
+        val clamped = minuteOfDay.coerceIn(0, 1439)
+        return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
+    }
+
+    fun formatShortStatus(policy: ScalePowerPolicy, isTempAwake: Boolean): String {
+        if (isTempAwake) return "临时唤醒中 · 请上秤"
+        return when (policy.mode) {
+            ScalePowerMode.MANUAL_WAKE -> "休眠省电 · 手动唤醒"
+            ScalePowerMode.ALWAYS_LISTEN -> "上秤自动唤醒"
+            ScalePowerMode.SCHEDULED_WINDOWS -> {
+                val parts = buildList {
+                    if (policy.morningEnabled) {
+                        add("${formatMinute(policy.morningStartMinute)}–${formatMinute(policy.morningEndMinute)}")
+                    }
+                    if (policy.eveningEnabled) {
+                        add("${formatMinute(policy.eveningStartMinute)}–${formatMinute(policy.eveningEndMinute)}")
+                    }
+                }
+                if (parts.isEmpty()) "定时监听（未开时段）" else "定时监听 · ${parts.joinToString(" / ")}"
+            }
+        }
+    }
+}

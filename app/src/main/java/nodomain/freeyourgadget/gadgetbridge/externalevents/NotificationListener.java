@@ -326,6 +326,29 @@ public class NotificationListener extends NotificationListenerService {
     }
 
     @Override
+    public void onListenerConnected() {
+        super.onListenerConnected();
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            try {
+                final java.util.List<nodomain.freeyourgadget.gadgetbridge.impl.GBDevice> devices =
+                        GBApplication.app().getDeviceManager().getDevices();
+                for (final nodomain.freeyourgadget.gadgetbridge.impl.GBDevice dev : devices) {
+                    if (nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager.isScaleDevice(dev)) {
+                        continue;
+                    }
+                    if (dev.getState() == nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.State.NOT_CONNECTED
+                            && GBApplication.getPrefs().getAutoReconnect(dev)) {
+                        LOG.info("VitaBridge NotificationListener reconnected; reviving band {}", dev.getAliasOrName());
+                        GBApplication.deviceService(dev).connect();
+                    }
+                }
+            } catch (Exception e) {
+                LOG.warn("VitaBridge NotificationListener band revive skipped: {}", e.getMessage());
+            }
+        }
+    }
+
+    @Override
     public void onCreate() {
         super.onCreate();
         IntentFilter filterLocal = new IntentFilter();

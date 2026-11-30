@@ -97,6 +97,22 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
     public static final String PREF_UNIT_DISTANCE = "unit_distance";
 
     public static final int COMAPS_PERMISSION_REQUEST_CODE = 1;
+    private boolean openedDirectlyForSearch = false;
+    private boolean searchFragmentShown = false;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        openedDirectlyForSearch = getIntent() != null && getIntent().getBooleanExtra(
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.EXTRA_OPEN_SEARCH, false);
+        super.onCreate(savedInstanceState);
+        if (openedDirectlyForSearch && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            getSupportFragmentManager().addOnBackStackChangedListener(() -> {
+                if (searchFragmentShown && getSupportFragmentManager().getBackStackEntryCount() == 0) {
+                    finish();
+                }
+            });
+        }
+    }
 
     @Override
     protected PreferenceFragmentCompat newFragment() {
@@ -124,9 +140,17 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
         } else if (result.getResourceFile() == R.xml.automations_settings) {
             open(AutomationsSettingsActivity.class, result);
         } else if (result.getResourceFile() == R.xml.preferences_vitabridge) {
-            open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class, result);
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                startActivity(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.Companion.createIntent(this, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.SECTION_WEBHOOK));
+            } else {
+                open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class, result);
+            }
         } else if (result.getResourceFile() == R.xml.preferences_vitabridge_saf) {
-            open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity.class, result);
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                startActivity(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.Companion.createIntent(this, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.SECTION_FILE));
+            } else {
+                open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity.class, result);
+            }
         } else if (result.getResourceFile() == R.xml.internethelper_preferences) {
             open(InternetHelperPreferencesActivity.class, result);
         } else {
@@ -171,6 +195,9 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
                 com.bytehamster.lib.preferencesearch.SearchConfiguration cfg = getSearchConfiguration();
                 if (cfg != null) {
                     cfg.showSearchFragment();
+                    if (requireActivity() instanceof SettingsActivity sa) {
+                        sa.searchFragmentShown = true;
+                    }
                 }
             }
         }
@@ -179,7 +206,9 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.preferences, rootKey);
             index(R.xml.preferences);
-            index(R.xml.dashboard_preferences, R.string.bottom_nav_dashboard);
+            if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                index(R.xml.dashboard_preferences, R.string.bottom_nav_dashboard);
+            }
             index(R.xml.about_user, R.string.activity_prefs_about_you);
             index(R.xml.charts_preferences, R.string.activity_prefs_charts);
             index(R.xml.sleepasandroid_preferences, R.string.sleepasandroid_settings);
@@ -188,9 +217,11 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             index(R.xml.map_settings, R.string.maps_settings);
             index(R.xml.elevation_settings, R.string.elevation_correction);
             index(R.xml.automations_settings, R.string.pref_header_automations);
-            index(R.xml.preferences_vitabridge_saf, R.string.vitabridge_saf_nav_title);
-            if (GBApplication.hasDirectInternetAccess())
-                index(R.xml.preferences_vitabridge, R.string.vitabridge_webhook_nav_title);
+            if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                index(R.xml.preferences_vitabridge_saf, R.string.vitabridge_saf_nav_title);
+                if (GBApplication.hasDirectInternetAccess())
+                    index(R.xml.preferences_vitabridge, R.string.vitabridge_webhook_nav_title);
+            }
             if (!GBApplication.hasDirectInternetAccess())
                 index(R.xml.internethelper_preferences, R.string.prefs_internet_helper_title);
 
@@ -318,44 +349,34 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             pref = findPreference("location_aquire");
             if (pref != null) {
                 pref.setOnPreferenceClickListener(preference -> {
-                    if (ActivityCompat.checkSelfPermission(requireContext().getApplicationContext(), Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                        ActivityCompat.requestPermissions(requireActivity(), new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 0);
+                    if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper
+                            .hasLocationPermission(requireContext())) {
+                        ActivityCompat.requestPermissions(
+                                requireActivity(),
+                                new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION},
+                                0
+                        );
+                        GB.toast(requireContext(), "请先授予位置权限后再点一次获取位置", Toast.LENGTH_SHORT, GB.INFO);
+                        return true;
                     }
 
-                    LocationManager locationManager = (LocationManager) requireContext().getSystemService(Context.LOCATION_SERVICE);
-                    Criteria criteria = new Criteria();
-                    String provider = locationManager.getBestProvider(criteria, false);
-                    if (provider != null) {
-                        Location location = locationManager.getLastKnownLocation(provider);
-                        if (location != null) {
-                            setLocationPreferences(location);
-                        } else {
-                            locationManager.requestSingleUpdate(provider, new LocationListener() {
+                    GB.toast(requireContext(), "正在获取当前位置…", Toast.LENGTH_SHORT, GB.INFO);
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper.requestFreshLocation(
+                            requireContext(),
+                            new nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper.Callback() {
                                 @Override
-                                public void onLocationChanged(Location location) {
+                                public void onLocationAcquired(Location location) {
+                                    if (!isAdded()) return;
                                     setLocationPreferences(location);
                                 }
 
                                 @Override
-                                public void onStatusChanged(String provider, int status, Bundle extras) {
-                                    LOG.info("provider status changed to " + status + " (" + provider + ")");
+                                public void onLocationFailed(String reason) {
+                                    if (!isAdded()) return;
+                                    GB.toast(requireContext(), reason, Toast.LENGTH_LONG, GB.WARN);
                                 }
-
-                                @Override
-                                public void onProviderEnabled(String provider) {
-                                    LOG.info("provider enabled (" + provider + ")");
-                                }
-
-                                @Override
-                                public void onProviderDisabled(String provider) {
-                                    LOG.info("provider disabled (" + provider + ")");
-                                    GB.toast(requireContext(), getString(R.string.toast_enable_networklocationprovider), 3000, 0);
-                                }
-                            }, null);
-                        }
-                    } else {
-                        LOG.warn("No location provider found, did you deny location permission?");
-                    }
+                            }
+                    );
                     return true;
                 });
             }
@@ -363,23 +384,40 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             pref = findPreference("use_updated_location_if_available");
             if (pref != null) {
                 pref.setOnPreferenceChangeListener((preference, newVal) -> {
-                    if (Boolean.TRUE.equals(newVal) &&
-                            ActivityCompat.checkSelfPermission(requireContext().getApplicationContext(), Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                        new MaterialAlertDialogBuilder(requireContext())
-                                .setTitle(R.string.warning)
-                                .setMessage(R.string.location_permission_required)
-                                .setIcon(R.drawable.ic_warning)
-                                .setPositiveButton(android.R.string.ok, (dialog, whichButton) -> {
-                                    Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
-                                    intent.setData(Uri.fromParts("package", requireContext().getPackageName(), null));
-                                    // highlight the permissions entry on supported devices
-                                    final Bundle fragmentArgs = new Bundle();
-                                    fragmentArgs.putString(":settings:fragment_args_key", "permission_settings");
-                                    intent.putExtra(":settings:show_fragment_args", fragmentArgs);
-                                    startActivity(intent);
-                                })
-                                .setNegativeButton(android.R.string.cancel, null)
-                                .show();
+                    if (Boolean.TRUE.equals(newVal)) {
+                        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper
+                                .hasLocationPermission(requireContext())) {
+                            new MaterialAlertDialogBuilder(requireContext())
+                                    .setTitle(R.string.warning)
+                                    .setMessage(R.string.location_permission_required)
+                                    .setIcon(R.drawable.ic_warning)
+                                    .setPositiveButton(android.R.string.ok, (dialog, whichButton) -> {
+                                        Intent intent = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                                        intent.setData(Uri.fromParts("package", requireContext().getPackageName(), null));
+                                        final Bundle fragmentArgs = new Bundle();
+                                        fragmentArgs.putString(":settings:fragment_args_key", "permission_settings");
+                                        intent.putExtra(":settings:show_fragment_args", fragmentArgs);
+                                        startActivity(intent);
+                                    })
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show();
+                        } else {
+                            // Immediately refresh once when toggled on so coordinates update right away
+                            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper.requestFreshLocation(
+                                    requireContext(),
+                                    new nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper.Callback() {
+                                        @Override
+                                        public void onLocationAcquired(Location location) {
+                                            if (isAdded()) setLocationPreferences(location);
+                                        }
+
+                                        @Override
+                                        public void onLocationFailed(String reason) {
+                                            LOG.debug("Auto location refresh on toggle failed: {}", reason);
+                                        }
+                                    }
+                            );
+                        }
                     }
                     return true;
                 });
@@ -498,8 +536,10 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             pref = findPreference("pref_category_healthconnect");
             if (pref != null) {
                 pref.setOnPreferenceClickListener(preference -> {
-                    Intent enableIntent = new Intent(requireContext(), HealthConnectPreferencesActivity.class);
-                    startActivity(enableIntent);
+                    Class<?> target = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
+                            ? nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity.class
+                            : HealthConnectPreferencesActivity.class;
+                    startActivity(new Intent(requireContext(), target));
                     return true;
                 });
             }
@@ -510,7 +550,11 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
                     pref.setVisible(false);
                 } else {
                     pref.setOnPreferenceClickListener(preference -> {
-                        startActivity(new Intent(requireContext(), nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class));
+                        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                            startActivity(new Intent(requireContext(), nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.class));
+                        } else {
+                            startActivity(new Intent(requireContext(), nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class));
+                        }
                         return true;
                     });
                 }
@@ -677,6 +721,8 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
                     return true;
                 });
             }
+
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsRefiner.refine(this, rootKey);
         }
 
         /*
@@ -687,19 +733,34 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
         }
 
         private void setLocationPreferences(Location location) {
-            String latitude = String.format(Locale.US, "%.6g", location.getLatitude());
-            String longitude = String.format(Locale.US, "%.6g", location.getLongitude());
+            kotlin.Pair<String, String> coords = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper
+                    .persistCoordinates(location);
+            String latitude = coords.getFirst();
+            String longitude = coords.getSecond();
             LOG.info("got location. Lat: {} Lng: {}", latitude, longitude);
-            GB.toast(requireContext(), getString(R.string.toast_aqurired_networklocation), 2000, 0);
-            GBApplication.getPrefs().getPreferences()
-                    .edit()
-                    .putString("location_latitude", latitude)
-                    .putString("location_longitude", longitude)
-                    .apply();
+
+            androidx.preference.EditTextPreference latPref = findPreference("location_latitude");
+            if (latPref != null) latPref.setText(latitude);
+            androidx.preference.EditTextPreference lngPref = findPreference("location_longitude");
+            if (lngPref != null) lngPref.setText(longitude);
+
+            GB.toast(requireContext(), "位置已更新：" + latitude + ", " + longitude, Toast.LENGTH_SHORT, GB.INFO);
         }
 
         private void showAccentColorPicker(final Preference accentColor) {
             final boolean dark = isDark();
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccentColorSheet.show(
+                        requireContext(),
+                        dark,
+                        themeRepository.getAccentColor(),
+                        selected -> {
+                            themeRepository.setAccentColor(selected);
+                            updateAccentColorSummary(accentColor);
+                        }
+                );
+                return;
+            }
             final List<AccentColor> available = new ArrayList<>();
             for (final AccentColor color : AccentColor.getEntries()) {
                 if (color.isAvailable(dark)) {
@@ -748,10 +809,21 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
 
         private void updateAccentColorSummary(final Preference accentColor) {
             if (!accentColor.isEnabled()) {
-                accentColor.setSummary(R.string.pref_accent_color_dynamic_disabled_summary);
+                if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                    accentColor.setSummary("当前为动态色彩模式，已自动跟随系统壁纸取色（切换为浅色/深色主题后可手动选择）");
+                } else {
+                    accentColor.setSummary(R.string.pref_accent_color_dynamic_disabled_summary);
+                }
                 return;
             }
-            accentColor.setSummary(AccentColors.nameRes(themeRepository.getAccentColor()));
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                accentColor.setSummary(
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccentColorSheet
+                                .labelFor(themeRepository.getAccentColor())
+                );
+            } else {
+                accentColor.setSummary(AccentColors.nameRes(themeRepository.getAccentColor()));
+            }
         }
     }
 }
