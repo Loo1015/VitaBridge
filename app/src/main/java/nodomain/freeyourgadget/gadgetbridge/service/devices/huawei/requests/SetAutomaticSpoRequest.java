@@ -31,10 +31,18 @@ public class SetAutomaticSpoRequest extends Request {
     private static final Logger LOG = LoggerFactory.getLogger(SetAutomaticSpoRequest.class);
 
     public SetAutomaticSpoRequest(HuaweiSupportProvider support) {
+        this(support, false);
+    }
+
+    public SetAutomaticSpoRequest(HuaweiSupportProvider support, boolean waitForAcknowledgement) {
         super(support);
         this.serviceId = FitnessData.id;
         this.commandId = FitnessData.EnableAutomaticSpo.id;
-        this.addToResponse = false;
+        this.addToResponse = waitForAcknowledgement;
+    }
+
+    public Integer getAcknowledgement() {
+        return receivedPacket.getTlv().getInteger(0x7f, null);
     }
 
     @Override

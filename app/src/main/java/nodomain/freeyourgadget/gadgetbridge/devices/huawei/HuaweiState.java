@@ -567,6 +567,10 @@ public class HuaweiState {
         return supportsCommandForService(0x20, 0x09);
     }
 
+    public boolean supportsStressHistorySync() {
+        return supportsCommandForService(0x20, 0x01) && supportsCommandForService(0x20, 0x02);
+    }
+
     public boolean supportsSleepBreath() {
         return supportsCommandForService(0x2d, 0x01);
     }

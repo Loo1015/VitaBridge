@@ -122,6 +122,12 @@ public class HuaweiSettingsCustomizer implements DeviceSpecificSettingsCustomize
         }
     }
 
+    private void openStressCalibration(final DeviceSpecificSettingsHandler handler) {
+        final Intent intent = new Intent(handler.getContext(), HuaweiStressCalibrationActivity.class);
+        intent.putExtra(GBDevice.EXTRA_DEVICE, handler.getDevice());
+        handler.getContext().startActivity(intent);
+    }
+
     @Override
     public void customizeSettings(final DeviceSpecificSettingsHandler handler, Prefs prefs, final String rootKey) {
 
@@ -141,7 +147,17 @@ public class HuaweiSettingsCustomizer implements DeviceSpecificSettingsCustomize
         handler.addPreferenceHandlerFor(PREF_HUAWEI_HEART_RATE_LOW_ALERT);
         handler.addPreferenceHandlerFor(PREF_HUAWEI_HEART_RATE_HIGH_ALERT);
         handler.addPreferenceHandlerFor(PREF_HUAWEI_SPO_LOW_ALERT);
-        handler.addPreferenceHandlerFor(PREF_HUAWEI_STRESS_SWITCH);
+        final Preference stressSwitch = handler.findPreference(PREF_HUAWEI_STRESS_SWITCH);
+        if (stressSwitch != null) {
+            stressSwitch.setOnPreferenceChangeListener((preference, newValue) -> {
+                if (Boolean.TRUE.equals(newValue) && prefs.getString(HuaweiConstants.PREF_HUAWEI_STRESS_LAST_DATA, "").isEmpty()) {
+                    openStressCalibration(handler);
+                    return false;
+                }
+                handler.notifyPreferenceChanged(PREF_HUAWEI_STRESS_SWITCH);
+                return true;
+            });
+        }
         handler.addPreferenceHandlerFor(PREF_HUAWEI_STRESS_CALIBRATE);
         handler.addPreferenceHandlerFor(PREF_HUAWEI_ECG_SWITCH);
 
@@ -198,9 +214,7 @@ public class HuaweiSettingsCustomizer implements DeviceSpecificSettingsCustomize
         final Preference stressCalibrate = handler.findPreference("pref_huawei_stress_perform_calibrate");
         if (stressCalibrate != null) {
             stressCalibrate.setOnPreferenceClickListener(preference -> {
-                final Intent intent = new Intent(handler.getContext(), HuaweiStressCalibrationActivity.class);
-                intent.putExtra(GBDevice.EXTRA_DEVICE, handler.getDevice());
-                handler.getContext().startActivity(intent);
+                openStressCalibration(handler);
                 return true;
             });
         }

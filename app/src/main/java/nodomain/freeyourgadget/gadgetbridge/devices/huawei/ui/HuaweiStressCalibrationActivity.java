@@ -25,6 +25,7 @@ import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
@@ -45,13 +46,16 @@ public class HuaweiStressCalibrationActivity extends AbstractGBActivity {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        device = getIntent().getParcelableExtra(GBDevice.EXTRA_DEVICE);
+        final GBDevice requestedDevice = getIntent().getParcelableExtra(GBDevice.EXTRA_DEVICE);
+        device = requestedDevice == null ? null
+                : GBApplication.app().getDeviceManager().getDeviceByAddress(requestedDevice.getAddress());
 
         setContentView(R.layout.activity_settings);
 
         if (device == null || !device.isInitialized()) {
             GB.toast(getString(R.string.watch_not_connected), Toast.LENGTH_SHORT, GB.INFO);
             finish();
+            return;
         }
 
         if (savedInstanceState == null) {

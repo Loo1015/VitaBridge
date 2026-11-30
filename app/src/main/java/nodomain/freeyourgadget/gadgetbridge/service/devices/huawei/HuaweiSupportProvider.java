@@ -73,6 +73,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiEcgDataProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiCoordinator.HuaweiDeviceType;
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiCrypto;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiDeviceStateManager;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiDictTypes;
@@ -204,6 +205,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Debu
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetActivityTypeRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Request;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetThirdAlgoSleepRequest;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.HonorStressHistorySyncRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Request.RequestCallback;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetAuthRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetBatteryLevelRequest;
@@ -1199,6 +1201,7 @@ public class HuaweiSupportProvider {
                             batteryService.register();
                         }
                     }
+                    HonorBand10UpdateRecovery.afterInitialization(HuaweiSupportProvider.this, gbDevice);
                 }
             });
 
@@ -3097,6 +3100,17 @@ public class HuaweiSupportProvider {
     }
 
     public boolean downloadStressData(int start, int end) {
+        if (getDevice().getType() == DeviceType.HONORBAND10 && getDeviceState().supportsStressHistorySync()) {
+            syncState.setStressSync(true);
+            try {
+                new HonorStressHistorySyncRequest(this, start, end).doPerform();
+            } catch (IOException e) {
+                LOG.error("Could not start Honor Band 10 stress history sync", e);
+                syncState.setStressSync(false);
+                return false;
+            }
+            return true;
+        }
         if (!getDeviceState().supportsAutoStress())
             return false;
 
@@ -3139,6 +3153,10 @@ public class HuaweiSupportProvider {
                 }
         ), true);
         return true;
+    }
+
+    public void finishStressHistorySync() {
+        syncState.setStressSync(false);
     }
 
     public boolean downloadEcgData(int start, int end) {
