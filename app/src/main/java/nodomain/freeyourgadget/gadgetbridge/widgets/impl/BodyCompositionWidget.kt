@@ -20,6 +20,7 @@ import android.content.Context
 import android.view.View
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWeightDetailActivity
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetVariant
@@ -60,25 +61,42 @@ abstract class BodyCompositionWidget : MetricWidget<BodyCompositionWidget.Data>(
     override suspend fun loadData(scope: WidgetDataScope, config: WidgetConfig): Data {
         val appCtx = GBApplication.getContext()
         val fromMs = scope.dayStartMinusDays(90) * 1000L
-        val entries = scope.db { db ->
-            scope.devices.flatMap { dev ->
+        val queryFromMs = fromMs - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS
+        val stabilized = scope.db { db ->
+            val inputs = scope.devices.flatMap { dev ->
                 dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession)
-                    ?.getAllSamples(fromMs, scope.query.timeTo * 1000L)
+                    ?.getAllSamples(queryFromMs, scope.query.timeTo * 1000L)
                     .orEmpty()
                     .filterNot { s -> VitaBridgeBodyFatFallback.isDeleted(appCtx, s.timestamp, s.weightKg) }
                     .map { s ->
-                        VitaBridgeBodyFatFallback.Entry(
+                        VitaBridgeBodyFatStabilizer.Input(
                             timestampMs = s.timestamp,
                             weightKg = s.weightKg,
-                            composition = BodyCompositionEstimates.composition(db.daoSession, s)
+                            impedanceOhm = s.impedanceOhm,
+                            rawComposition = BodyCompositionEstimates.composition(db.daoSession, s)
                         )
                     }
-            }.sortedByDescending { it.timestampMs }
+            }
+            VitaBridgeBodyFatStabilizer.stabilize(inputs)
         }
+        val entries = stabilized
+            .filter { it.timestampMs >= fromMs }
+            .sortedByDescending { it.timestampMs }
+            .map { out ->
+                VitaBridgeBodyFatFallback.Entry(
+                    timestampMs = out.timestampMs,
+                    weightKg = out.weightKg,
+                    composition = out.effectiveComposition
+                )
+            }
         val summary = VitaBridgeBodyFatFallback.resolve(entries, scope.zone)
         val composition = summary?.effectiveComposition
         val history = if (config.isLarge) {
-            WeightWidget.history(scope) { session, s -> BodyCompositionEstimates.composition(session, s)?.let { valueOf(it) } }
+            val historyFromMs = scope.dayStartMinusDays(29) * 1000L
+            stabilized
+                .filter { it.timestampMs >= historyFromMs }
+                .sortedBy { it.timestampMs }
+                .mapNotNull { out -> out.effectiveComposition?.let { TimedValue(out.timestampMs / 1000L, valueOf(it)) } }
         } else {
             null
         }

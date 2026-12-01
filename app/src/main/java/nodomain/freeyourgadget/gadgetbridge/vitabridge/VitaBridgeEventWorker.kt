@@ -125,7 +125,13 @@ class VitaBridgeEventWorker(
                 val latest = provider?.latestSample
                 if (latest != null && now.toEpochMilli() - latest.timestamp <= SCALE_FRESH_WINDOW_MILLIS) {
                     occurredAt = Instant.ofEpochMilli(latest.timestamp)
-                    val composition = BodyCompositionEstimates.composition(db.daoSession, latest)
+                    val lookbackFrom = (latest.timestamp - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS).coerceAtLeast(0L)
+                    val contextSamples = provider.getAllSamples(lookbackFrom, latest.timestamp)
+                    val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(db.daoSession, contextSamples)
+                    val composition = stabilized
+                        .lastOrNull { it.timestampMs == latest.timestamp }
+                        ?.effectiveComposition
+                        ?: BodyCompositionEstimates.composition(db.daoSession, latest)
                     snapshot = buildMap {
                         put("weight_kg", latest.weightKg)
                         latest.impedanceOhm?.let { put("impedance_ohm", it) }

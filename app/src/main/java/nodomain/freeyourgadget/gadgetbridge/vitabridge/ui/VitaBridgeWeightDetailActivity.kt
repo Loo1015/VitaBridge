@@ -55,6 +55,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -73,7 +74,9 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     private data class WeightItem(
         val device: GBDevice,
         val sample: WeightSample,
-        val composition: BodyCompositionCalculator.BodyComposition?
+        val composition: BodyCompositionCalculator.BodyComposition?,
+        val rawComposition: BodyCompositionCalculator.BodyComposition? = composition,
+        val wasStabilized: Boolean = false
     )
 
     private lateinit var contentRoot: LinearLayout
@@ -113,23 +116,45 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             val loaded = withContext(Dispatchers.IO) {
                 val nowMs = System.currentTimeMillis()
                 val fromMs = nowMs - 90L * 24L * 60L * 60L * 1000L
-                val result = mutableListOf<WeightItem>()
+                val queryFromMs = fromMs - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS
+                val rawItems = mutableListOf<Triple<GBDevice, WeightSample, BodyCompositionCalculator.BodyComposition?>>()
                 val devices = GBApplication.app().deviceManager.devices
                     .filter { it.deviceCoordinator.supportsWeightMeasurement(it) }
 
                 GBApplication.acquireDbReadOnly().use { db ->
                     for (dev in devices) {
                         val provider = dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession) ?: continue
-                        val samples = provider.getAllSamples(fromMs, nowMs)
+                        val samples = provider.getAllSamples(queryFromMs, nowMs)
                         for (s in samples) {
                             if (s.weightKg <= 0f) continue
                             if (VitaBridgeBodyFatFallback.isDeleted(applicationContext, s.timestamp, s.weightKg)) continue
                             val comp = BodyCompositionEstimates.composition(db.daoSession, s)
-                            result.add(WeightItem(dev, s, comp))
+                            rawItems.add(Triple(dev, s, comp))
                         }
                     }
                 }
-                result.sortedByDescending { it.sample.timestamp }
+                val stabilized = VitaBridgeBodyFatStabilizer.stabilize(
+                    rawItems.map { (_, s, comp) ->
+                        VitaBridgeBodyFatStabilizer.Input(
+                            timestampMs = s.timestamp,
+                            weightKg = s.weightKg,
+                            impedanceOhm = s.impedanceOhm,
+                            rawComposition = comp
+                        )
+                    }
+                )
+                rawItems.indices.mapNotNull { idx ->
+                    val (dev, s, _) = rawItems[idx]
+                    if (s.timestamp < fromMs) return@mapNotNull null
+                    val out = stabilized[idx]
+                    WeightItem(
+                        device = dev,
+                        sample = s,
+                        composition = out.effectiveComposition,
+                        rawComposition = out.rawComposition,
+                        wasStabilized = out.wasStabilized
+                    )
+                }.sortedByDescending { it.sample.timestamp }
             }
             items = loaded
             renderContent()
@@ -466,16 +491,21 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         )
         root.addView(header)
 
-        val metrics = listOf(
-            "体脂率" to (comp?.bodyFatPercent?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f%%（实测）", it) }
-                ?: effFat?.let { String.format(Locale.US, "%.1f%%（%s）", it, summary?.bodyFatSourceDateLabel ?: "沿用") } ?: "--"),
-            "瘦体重" to (leanKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "--"),
-            "BMI" to (if (bmi > 0f) String.format(Locale.US, "%.1f", bmi) else "--"),
-            "肌肉量" to (comp?.muscleMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f kg", it) } ?: "--"),
-            "体水分率" to (comp?.bodyWaterPercent?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"),
-            "骨量" to (comp?.boneMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.2f kg", it) } ?: "--"),
-            "基础代谢估算" to (comp?.basalMetabolicRate?.takeIf { it > 0 }?.let { "$it kcal/天" } ?: "--")
-        )
+        val metrics = buildList {
+            add(
+                "体脂率" to (comp?.bodyFatPercent?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f%%（实测）", it) }
+                    ?: effFat?.let { String.format(Locale.US, "%.1f%%（%s）", it, summary?.bodyFatSourceDateLabel ?: "沿用") } ?: "--")
+            )
+            add("瘦体重" to (leanKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "--"))
+            add("BMI" to (if (bmi > 0f) String.format(Locale.US, "%.1f", bmi) else "--"))
+            add("肌肉量" to (comp?.muscleMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f kg", it) } ?: "--"))
+            add("体水分率" to (comp?.bodyWaterPercent?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"))
+            add("骨量" to (comp?.boneMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.2f kg", it) } ?: "--"))
+            add("基础代谢估算" to (comp?.basalMetabolicRate?.takeIf { it > 0 }?.let { "$it kcal/天" } ?: "--"))
+            item.sample.impedanceOhm?.takeIf { it > 0 }?.let { ohm ->
+                add("测量阻抗" to "$ohm Ω")
+            }
+        }
         val detailCard = makeCard()
         val detailBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -505,6 +535,21 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         }
         detailCard.addView(detailBox)
         root.addView(detailCard)
+
+        if (item.wasStabilized && item.rawComposition != null) {
+            root.addView(
+                TextView(this).apply {
+                    text = String.format(
+                        Locale.US,
+                        "原始阻抗估算体脂 %.1f%% 波动偏大，已按近期同体重基线平滑校准",
+                        item.rawComposition.bodyFatPercent
+                    )
+                    textSize = 11.5f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
+                    setPadding(dp(4), dp(10), dp(4), 0)
+                }
+            )
+        }
 
         VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
         dialog.show()

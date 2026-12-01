@@ -75,6 +75,10 @@ import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
 import nodomain.freeyourgadget.gadgetbridge.util.ui.swatch
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherPolicy
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherWorker
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 
 /**
@@ -88,10 +92,18 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     private var mode: String = MODE_NOTIFICATIONS
     private val prefs get() = PreferenceManager.getDefaultSharedPreferences(this)
     private var locating = false
+    private var refreshWeatherAfterLocation = false
     private var coordinatesStatus: TextView? = null
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (VitaBridgeLocationHelper.hasLocationPermission(this)) fetchCoordinates()
-        else Toast.makeText(this, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_4c9ddd58), Toast.LENGTH_SHORT).show()
+        else {
+            if (refreshWeatherAfterLocation) {
+                refreshWeatherAfterLocation = false
+                refreshWeather()
+            } else {
+                Toast.makeText(this, getString(R.string.vb_ui_s_4c9ddd58), Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -406,6 +418,47 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         }
         page.divider(location)
         coordinatesStatus = page.row(location, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fd1b64db), coordinateSummary()) { chooseCoordinates() }
+
+        val weather = page.section("天气")
+        page.toggle(weather, "内置天气自动推送", prefs.getBoolean(VitaBridgeWeatherWorker.ENABLED, false),
+            "向 Open-Meteo 请求当前位置的天气，23:00–06:30 暂停自动推送") {
+            prefs.edit { putBoolean(VitaBridgeWeatherWorker.ENABLED, it) }
+            VitaBridgeWeatherWorker.schedule(this)
+        }
+        page.divider(weather)
+        page.row(weather, "推送间隔", "${VitaBridgeWeatherPolicy.getIntervalMinutes(this) / 60} 小时") {
+            val choices = intArrayOf(60, 120, 240)
+            MaterialAlertDialogBuilder(this)
+                .setTitle("推送间隔")
+                .setSingleChoiceItems(arrayOf("1 小时", "2 小时", "4 小时"),
+                    choices.indexOf(VitaBridgeWeatherPolicy.getIntervalMinutes(this))) { dialog, index ->
+                    prefs.edit { putInt(VitaBridgeWeatherPolicy.PREF_WEATHER_INTERVAL_MIN, choices[index]) }
+                    VitaBridgeWeatherWorker.schedule(this)
+                    dialog.dismiss()
+                    renderMode()
+                }.show()
+        }
+        page.divider(weather)
+        val (lastPush, city) = VitaBridgeWeatherPolicy.getLastPushSummary(this)
+        val last = if (lastPush > 0) {
+            "${city.orEmpty()} · ${android.text.format.DateFormat.getDateFormat(this).format(java.util.Date(lastPush))} " +
+                android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(lastPush))
+        } else "尚未更新天气"
+        page.row(weather, "立即刷新天气", last) {
+            if (!locating) {
+                refreshWeatherAfterLocation = true
+                requestCoordinates()
+            }
+        }
+    }
+
+    private fun refreshWeather() {
+        lifecycleScope.launch {
+            val success = VitaBridgeWeatherWorker.refresh(applicationContext, VitaBridgeWeatherPolicy.Trigger.MANUAL_REFRESH)
+            Toast.makeText(this@VitaBridgeSettingsGroupActivity,
+                if (success) "天气已更新" else "无法更新天气，请检查网络和位置设置", Toast.LENGTH_SHORT).show()
+            renderMode()
+        }
     }
 
     private fun addUnit(
@@ -481,13 +534,24 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 VitaBridgeLocationHelper.persistCoordinates(location)
                 locating = false
                 coordinatesStatus?.text = coordinateSummary()
+                if (refreshWeatherAfterLocation) {
+                    refreshWeatherAfterLocation = false
+                    refreshWeather()
+                } else {
+                    VitaBridgeWeatherWorker.enqueue(this@VitaBridgeSettingsGroupActivity, VitaBridgeWeatherPolicy.Trigger.SCHEDULED_POLL)
+                }
             }
 
             override fun onLocationFailed(reason: String) {
                 if (isFinishing || isDestroyed) return
                 locating = false
                 coordinatesStatus?.text = coordinateSummary()
-                Toast.makeText(this@VitaBridgeSettingsGroupActivity, reason, Toast.LENGTH_SHORT).show()
+                if (refreshWeatherAfterLocation) {
+                    refreshWeatherAfterLocation = false
+                    refreshWeather()
+                } else {
+                    Toast.makeText(this@VitaBridgeSettingsGroupActivity, reason, Toast.LENGTH_SHORT).show()
+                }
             }
         })
     }
@@ -519,8 +583,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 prefs.edit {
                     putString(PREF_LATITUDE, lat.toString())
                     putString(PREF_LONGITUDE, lon.toString())
+                    putLong(VitaBridgeWeatherPolicy.PREF_LAST_LOC_MS, System.currentTimeMillis())
                 }
                 coordinatesStatus?.text = coordinateSummary()
+                VitaBridgeWeatherWorker.enqueue(this, VitaBridgeWeatherPolicy.Trigger.CITY_CHANGED)
                 dialog.dismiss()
             }
         }

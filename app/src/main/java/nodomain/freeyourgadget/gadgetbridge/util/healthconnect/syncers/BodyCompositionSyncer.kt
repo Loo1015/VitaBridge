@@ -32,14 +32,15 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator
-import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectUtils
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.SyncException
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.IdentityHashMap
 
 /**
  * Synchronizes derived BIA body composition metrics (body fat percentage, body water mass,
@@ -89,12 +90,19 @@ internal object BodyCompositionSyncer : HealthConnectSyncer {
                     LOG.info("WeightSampleProvider not available for device '$deviceName'.")
                     return SyncerStatistics(recordType = "BodyComposition")
                 }
-                val rawSamples = provider.getAllSamples(
-                    sliceStartBoundary.toEpochMilli(),
+                val lookbackStartMs = (sliceStartBoundary.toEpochMilli() - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS)
+                    .coerceAtLeast(0L)
+                val contextSamples = provider.getAllSamples(
+                    lookbackStartMs,
                     sliceEndBoundary.toEpochMilli()
                 )
-                samplesWithinWriteRange(rawSamples, sliceStartBoundary, sliceEndBoundary).map { sample ->
-                    sample to BodyCompositionEstimates.composition(dbInstance.daoSession, sample)
+                val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(dbInstance.daoSession, contextSamples)
+                val compositionBySample = IdentityHashMap<WeightSample, BodyCompositionCalculator.BodyComposition?>()
+                for (i in contextSamples.indices) {
+                    compositionBySample[contextSamples[i]] = stabilized[i].effectiveComposition
+                }
+                samplesWithinWriteRange(contextSamples, sliceStartBoundary, sliceEndBoundary).map { sample ->
+                    sample to compositionBySample[sample]
                 }
             }
         } catch (e: Exception) {
