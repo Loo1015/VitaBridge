@@ -140,6 +140,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.datasync.Huaw
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.datasync.HuaweiDataSyncSleepApnea;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.datasync.HuaweiDataSyncSyncDeviceService;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.datasync.HuaweiDataSyncWheelchairService;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.honor.HonorAppIconSyncManager;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.p2p.HuaweiP2PAppIcon;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.p2p.HuaweiP2PBatteryService;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.p2p.HuaweiP2PCalendarService;
@@ -335,6 +336,8 @@ public class HuaweiSupportProvider {
 
     protected HuaweiOTAManager huaweiOTAManager = new HuaweiOTAManager(this);
 
+    protected HonorAppIconSyncManager honorAppIconSyncManager = new HonorAppIconSyncManager(this);
+
     HuaweiStressCalibration stressCalibration = null;
 
     public HuaweiCoordinator getCoordinator() {
@@ -394,6 +397,10 @@ public class HuaweiSupportProvider {
 
     public HuaweiOTAManager getHuaweiOTAManager() {
         return huaweiOTAManager;
+    }
+
+    public HonorAppIconSyncManager getHonorAppIconSyncManager() {
+        return honorAppIconSyncManager;
     }
 
     public HuaweiDataSyncNotificationPictures getHuaweiDataSyncNotificationPictures() {
@@ -813,6 +820,10 @@ public class HuaweiSupportProvider {
                 SharedPreferences sharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(deviceMac);
                 SharedPreferences.Editor editor = sharedPrefs.edit();
                 editor.putString(DeviceSettingsPreferenceConst.PREF_ACTIVATE_DISPLAY_ON_LIFT, "p_on");
+                if (HuaweiNotificationHelper.isNotificationEnabledByDefault()
+                        && !sharedPrefs.contains(DeviceSettingsPreferenceConst.PREF_NOTIFICATION_ENABLE)) {
+                    editor.putBoolean(DeviceSettingsPreferenceConst.PREF_NOTIFICATION_ENABLE, true);
+                }
                 editor.apply();
             }
 
@@ -1919,7 +1930,7 @@ public class HuaweiSupportProvider {
     }
 
     public void onNotification(NotificationSpec notificationSpec) {
-        if (!GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress()).getBoolean(DeviceSettingsPreferenceConst.PREF_NOTIFICATION_ENABLE, false)) {
+        if (!HuaweiNotificationHelper.isNotificationEnabled(GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress()))) {
             // Don't send notifications when they are disabled
             LOG.info("Stopped notification as they are disabled.");
             return;
@@ -2824,6 +2835,7 @@ public class HuaweiSupportProvider {
     public void dispose() {
         stopBatteryRunnerDelayed();
         syncState.resetSyncState();
+        honorAppIconSyncManager.dispose();
         huaweiFileDownloadManager.dispose();
         responseManager.dispose();
         huaweiP2PManager.unregisterAllService();

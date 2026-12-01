@@ -96,6 +96,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.LimitedQueue;
 import nodomain.freeyourgadget.gadgetbridge.util.MediaManager;
 import nodomain.freeyourgadget.gadgetbridge.util.NotificationUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog;
 
 public class NotificationListener extends NotificationListenerService {
 
@@ -118,7 +119,8 @@ public class NotificationListener extends NotificationListenerService {
     private long lastPictureNotificationTime = 0;
 
     private final HashMap<String, Long> notificationBurstPrevention = new HashMap<>();
-    private final HashMap<String, Long> notificationOldRepeatPrevention = new HashMap<>();
+    private final VitaBridgeNotificationWatchdog.NotificationDeduplicator notificationDeduplicator =
+            new VitaBridgeNotificationWatchdog.NotificationDeduplicator();
 
     private static final Set<String> GROUP_SUMMARY_WHITELIST = new HashSet<>() {{
         add("com.microsoft.office.lync15");
@@ -146,6 +148,7 @@ public class NotificationListener extends NotificationListenerService {
         add("dev.octoshrimpy.quik");
         add("org.fossify.messages");
         add("org.smssecure.smssecure");
+        addAll(VitaBridgeNotificationWatchdog.DOMESTIC_SMS_APPS);
     }};
 
     private static final Set<String> NOTI_USE_TITLE_APPS = new HashSet<>() {{
@@ -214,7 +217,7 @@ public class NotificationListener extends NotificationListenerService {
                     break;
 
                 case ACTION_OPEN: {
-                    StatusBarNotification[] sbns = NotificationListener.this.getActiveNotifications();
+                    StatusBarNotification[] sbns = safeGetActiveNotifications();
                     Long ts = mNotificationHandleLookup.lookup(handle);
                     if (ts == null) {
                         LOG.info("could not look up handle for open action");
@@ -245,7 +248,7 @@ public class NotificationListener extends NotificationListenerService {
                     new Thread(() -> muteApp(packageName), "gb-notification-mute").start();
                     break;
                 case ACTION_DISMISS: {
-                    StatusBarNotification[] sbns = NotificationListener.this.getActiveNotifications();
+                    StatusBarNotification[] sbns = safeGetActiveNotifications();
                     Long ts = mNotificationHandleLookup.lookup(handle);
                     if (ts == null) {
                         LOG.info("could not look up handle for dismiss action");
@@ -328,6 +331,7 @@ public class NotificationListener extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        VitaBridgeNotificationWatchdog.onListenerConnected();
         if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
             try {
                 final java.util.List<nodomain.freeyourgadget.gadgetbridge.impl.GBDevice> devices =
@@ -346,6 +350,12 @@ public class NotificationListener extends NotificationListenerService {
                 LOG.warn("VitaBridge NotificationListener band revive skipped: {}", e.getMessage());
             }
         }
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        super.onListenerDisconnected();
+        VitaBridgeNotificationWatchdog.onListenerDisconnected(this);
     }
 
     @Override
@@ -375,10 +385,22 @@ public class NotificationListener extends NotificationListenerService {
         //noinspection deprecation
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mReceiver);
         unregisterReceiver(mExportedReceiver);
+        VitaBridgeNotificationWatchdog.onListenerDestroyed();
+        notificationDeduplicator.clear();
         notificationStack.clear();
         notificationsActive.clear();
         cleanUpNotificationPictureProvider();
         super.onDestroy();
+    }
+
+    private StatusBarNotification[] safeGetActiveNotifications() {
+        try {
+            final StatusBarNotification[] active = getActiveNotifications();
+            return active != null ? active : new StatusBarNotification[0];
+        } catch (final RuntimeException e) {
+            LOG.warn("Failed to query active notifications: {}", e.getMessage());
+            return new StatusBarNotification[0];
+        }
     }
 
     @Override
@@ -461,7 +483,7 @@ public class NotificationListener extends NotificationListenerService {
 
         final boolean hasPicture = notificationHasPicture(sbn.getNotification());
 
-        if (shouldIgnoreNotification(sbn, false, hasPicture, settings, appConfig)) {
+        if (shouldIgnoreNotification(sbn, rankingMap, false, hasPicture, settings, appConfig)) {
             if (!"com.sec.android.app.clockpackage".equals(sbn.getPackageName())) {  // workaround to allow phone alarm notification
                 LOG.info("Ignoring notification: {}", sbn.getPackageName());          // need to fix
                 return;
@@ -470,41 +492,6 @@ public class NotificationListener extends NotificationListenerService {
 
         String source = sbn.getPackageName();
         Notification notification = sbn.getNotification();
-
-        Long notificationOldRepeatPreventionValue = notificationOldRepeatPrevention.get(source);
-        if (notificationOldRepeatPreventionValue != null
-                && notification.when <= notificationOldRepeatPreventionValue
-                && !shouldIgnoreRepeatPrevention(sbn)
-        ) {
-            if (!hasPicture || notification.when <= lastPictureNotificationTime) {
-                LOG.info("NOT processing notification, already sent newer notifications from this source.");
-                return;
-            } else {
-                LOG.info("Allowing repeat notification, it has a picture now");
-            }
-        }
-
-        // Ignore too frequent notifications, according to user preference
-        final int notificationsTimeoutSeconds = prefs.getInt("notifications_timeout", 0);
-        long curTime = System.nanoTime();
-        Long notificationBurstPreventionValue = notificationBurstPrevention.get(source);
-
-        // If this notification contains a picture, and we did not yet send a picture inside the timeout interval,
-        // we should still send it (eg. notification updates)
-        final boolean newPicture = hasPicture &&
-                notification.when - lastPictureNotificationTime > TimeUnit.SECONDS.toMillis(notificationsTimeoutSeconds);
-
-        if (notificationBurstPreventionValue != null) {
-            long diff = curTime - notificationBurstPreventionValue;
-            if (diff < TimeUnit.SECONDS.toNanos(notificationsTimeoutSeconds)) {
-                if (!newPicture) {
-                    LOG.info("Ignoring frequent notification, last one was {} ms ago", TimeUnit.NANOSECONDS.toMillis(diff));
-                    return;
-                } else {
-                    LOG.info("Allowing frequent notification, last one was {} ms ago", TimeUnit.NANOSECONDS.toMillis(diff));
-                }
-            }
-        }
 
         NotificationSpec notificationSpec = new NotificationSpec(-1, notification.when);
         notificationSpec.setKey(sbn.getKey());
@@ -549,6 +536,45 @@ public class NotificationListener extends NotificationListenerService {
         );
 
         dissectNotificationTo(notification, notificationSpec, settings.getPreferLongText());
+        final String dedupTitle = notificationSpec.getTitle();
+        final String dedupBody = notificationSpec.getBody();
+
+        if (!shouldIgnoreRepeatPrevention(sbn)
+                && notificationDeduplicator.isDuplicate(
+                        source,
+                        sbn.getKey(),
+                        notification.when,
+                        dedupTitle,
+                        dedupBody,
+                        hasPicture,
+                        lastPictureNotificationTime)) {
+            LOG.info("NOT processing notification, duplicate content already sent from this source.");
+            deleteNotificationPicture(notificationSpec.getId());
+            return;
+        }
+
+        // Ignore too frequent notifications, according to user preference
+        final int notificationsTimeoutSeconds = prefs.getInt("notifications_timeout", 0);
+        long curTime = System.nanoTime();
+        Long notificationBurstPreventionValue = notificationBurstPrevention.get(source);
+
+        // If this notification contains a picture, and we did not yet send a picture inside the timeout interval,
+        // we should still send it (eg. notification updates)
+        final boolean newPicture = hasPicture &&
+                notification.when - lastPictureNotificationTime > TimeUnit.SECONDS.toMillis(notificationsTimeoutSeconds);
+
+        if (notificationBurstPreventionValue != null) {
+            long diff = curTime - notificationBurstPreventionValue;
+            if (diff < TimeUnit.SECONDS.toNanos(notificationsTimeoutSeconds)) {
+                if (!newPicture) {
+                    LOG.info("Ignoring frequent notification, last one was {} ms ago", TimeUnit.NANOSECONDS.toMillis(diff));
+                    deleteNotificationPicture(notificationSpec.getId());
+                    return;
+                } else {
+                    LOG.info("Allowing frequent notification, last one was {} ms ago", TimeUnit.NANOSECONDS.toMillis(diff));
+                }
+            }
+        }
 
         final CompiledNotificationAppConfig allAppsConfig = NotificationAppRepository.INSTANCE.get(NotificationAppConfig.ALL_APPS);
         if (!NotificationAppRules.INSTANCE.passesFilters(allAppsConfig, appConfig, notificationSpec.getTitle(), notificationSpec.getBody())) {
@@ -575,10 +601,14 @@ public class NotificationListener extends NotificationListenerService {
         List<NotificationCompat.Action> wearableActions = wearableExtender.getActions();
 
         // Some apps such as Telegram send both a group + normal notifications, which would get sent in duplicate to the devices
-        // Others only send the group summary, so they need to be whitelisted
-        if (wearableActions.isEmpty() && NotificationCompat.isGroupSummary(notification)
-                && !GROUP_SUMMARY_WHITELIST.contains(source)) { //this could cause #395 to come back
-            LOG.info("Not forwarding notification, FLAG_GROUP_SUMMARY is set and no wearable action present. Notification flags: {}", notification.flags);
+        // Others only send the group summary, so only ignore summary when active child notifications exist
+        if (VitaBridgeNotificationWatchdog.shouldIgnoreGroupSummary(
+                sbn,
+                wearableActions.isEmpty(),
+                GROUP_SUMMARY_WHITELIST,
+                safeGetActiveNotifications())) {
+            LOG.info("Not forwarding notification, FLAG_GROUP_SUMMARY is set with active child notifications. Notification flags: {}", notification.flags);
+            deleteNotificationPicture(notificationSpec.getId());
             return;
         }
 
@@ -665,9 +695,15 @@ public class NotificationListener extends NotificationListenerService {
             // #4327 - Some apps such as outlook send reminder notifications in the future
             // If we add them to the oldRepeatPrevention, they never show up again
             LOG.info("This app might show old/duplicate notifications. notification.when is in the future for {}", source);
-        } else {
-            notificationOldRepeatPrevention.put(source, notification.when);
         }
+        notificationDeduplicator.recordSent(
+                source,
+                sbn.getKey(),
+                notification.when,
+                dedupTitle,
+                dedupBody,
+                System.currentTimeMillis()
+        );
         notificationsActive.add(notificationSpec.getId());
         // NOTE for future developers: this call goes to implementations of DeviceService.onNotification(NotificationSpec), like in GBDeviceService
         // this does NOT directly go to implementations of DeviceSupport.onNotification(NotificationSpec)!
@@ -704,7 +740,7 @@ public class NotificationListener extends NotificationListenerService {
     private void handleCallNotification(StatusBarNotification sbn) {
         String app = sbn.getPackageName();
         LOG.debug("got call from: {}", app);
-        if (PHONE_CALL_APPS.contains(app)) {
+        if (PHONE_CALL_APPS.contains(app) || VitaBridgeNotificationWatchdog.isDomesticPhoneCallApp(app)) {
             LOG.debug("Ignoring non-voip call");
             return;
         }
@@ -787,7 +823,9 @@ public class NotificationListener extends NotificationListenerService {
             notiTitle = noti.extras.getString(Notification.EXTRA_TITLE);
         }
         if (number == null) {
-            number = NOTI_USE_TITLE_APPS.contains(app) ? notiTitle : notiText;
+            boolean useTitle = NOTI_USE_TITLE_APPS.contains(app)
+                    || VitaBridgeNotificationWatchdog.shouldUseTitleForVoipCall(app);
+            number = useTitle ? notiTitle : notiText;
         }
         if (number == null) {
             number = appName != null ? appName : app;
@@ -949,6 +987,13 @@ public class NotificationListener extends NotificationListenerService {
             notificationSpec.setBody(notificationSpec.getTitle());
             notificationSpec.setTitle(null);
         }
+
+        VitaBridgeNotificationWatchdog.applyInboxAndMessagingFallback(
+                notification,
+                notificationSpec,
+                preferBigText,
+                this::sanitizeUnicode
+        );
     }
 
     static void populateNotificationIcon(final Notification notification,
@@ -1076,11 +1121,11 @@ public class NotificationListener extends NotificationListenerService {
             GBApplication.deviceService().onSetCallState(callSpec);
         }
 
-        if (shouldIgnoreNotification(sbn, true, false, settings, appConfig)) return;
+        if (shouldIgnoreNotification(sbn, null, true, false, settings, appConfig)) return;
 
         // Build list of all currently active notifications
         ArrayList<Integer> activeNotificationsIds = new ArrayList<>();
-        for (StatusBarNotification notification : getActiveNotifications()) {
+        for (StatusBarNotification notification : safeGetActiveNotifications()) {
             Integer id = mNotificationHandleLookup.lookupByValue(notification.getPostTime());
             if (id != null) {
                 activeNotificationsIds.add(id);
@@ -1288,6 +1333,7 @@ public class NotificationListener extends NotificationListenerService {
     }
 
     private boolean shouldIgnoreNotification(StatusBarNotification sbn,
+                                             @Nullable RankingMap rankingMap,
                                              boolean remove,
                                              boolean hasPicture,
                                              final NotificationSettings settings,
@@ -1298,13 +1344,7 @@ public class NotificationListener extends NotificationListenerService {
         NotificationType type = AppNotificationType.getInstance().get(source);
         //ignore notifications marked as LocalOnly https://developer.android.com/reference/android/app/Notification.html#FLAG_LOCAL_ONLY
         //some Apps always mark their notifications as read-only
-        if (NotificationCompat.getLocalOnly(notification) &&
-                (appConfig == null || !appConfig.getConfig().getForwardLocalOnly()) &&
-                type != NotificationType.WECHAT &&
-                type != NotificationType.TELEGRAM &&
-                type != NotificationType.OUTLOOK &&
-                type != NotificationType.COL_REMINDER &&
-                type != NotificationType.SKYPE) { //see https://github.com/Freeyourgadget/Gadgetbridge/issues/1109
+        if (VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(notification, appConfig, type)) { //see https://github.com/Freeyourgadget/Gadgetbridge/issues/1109
             LOG.info("Ignoring notification, local only");
             return true;
         }
@@ -1329,28 +1369,13 @@ public class NotificationListener extends NotificationListenerService {
         }
 
         if (settings.getIgnoreLowPriority()) {
-            Boolean isImportant = null;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notification.getChannelId() != null) {
-                String channel_id = notification.getChannelId();
-                try {
-                    List<NotificationChannel> channels = getNotificationChannels(sbn.getPackageName(), Process.myUserHandle());
-                    NotificationChannel channel = null;
-                    for (NotificationChannel c : channels) {
-                        if (channel_id.equals(c.getId())) {
-                            channel = c;
-                            break;
-                        }
-                    }
-                    if (channel != null) {
-                        isImportant = channel.getImportance() >= NotificationManager.IMPORTANCE_DEFAULT;
-                    }
-                } catch (SecurityException ignored) {
-                    LOG.warn("Can't call getNotificationChannels, Gadgetbridge needs to be registered as a companion app");
-                }
-            }
-            if (isImportant == null) {
-                isImportant = notification.priority >= Notification.PRIORITY_DEFAULT;
-            }
+            boolean isImportant = VitaBridgeNotificationWatchdog.isImportantNotification(
+                    sbn,
+                    rankingMap,
+                    (pkg, user) -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                            ? getNotificationChannels(pkg, user)
+                            : null
+            );
             if (!isImportant) {
                 // notification updates with a picture are low priority
                 if (!hasPicture) {

@@ -109,6 +109,9 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
         preferenceScreen.isEnabled = false
         devicesCategory.isVisible = false
         pebbleState.isVisible = false
+        if (VitaBridgeUiMode.isEnabled()) {
+            forwardLocalOnly.isVisible = false
+        }
 
         if (packageName == NotificationAppConfig.ALL_APPS) {
             preferenceScreen.title = getString(R.string.notification_apps_all_apps)

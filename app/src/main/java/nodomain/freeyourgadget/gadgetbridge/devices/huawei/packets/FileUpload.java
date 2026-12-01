@@ -41,6 +41,7 @@ public class FileUpload {
         public static final byte backgroundImage = 3;
         public static final byte app = 6;
         public static final byte firmware = 7;
+        public static final byte notificationIcon = 9;
     }
 
 
@@ -96,7 +97,7 @@ public class FileUpload {
 
             @Override
             public void parseTlv() throws HuaweiPacket.ParseException {
-                this.result = this.tlv.getInteger(0x7f);
+                this.result = this.tlv.getInteger(0x7f, 100000);
             }
         }
     }

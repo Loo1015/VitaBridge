@@ -46,6 +46,15 @@ public class AppNotificationType extends HashMap<String, NotificationType> {
         put("net.thunderbird.android.beta", NotificationType.GENERIC_EMAIL);
         put("net.thunderbird.android.daily", NotificationType.GENERIC_EMAIL);
         put("net.thunderbird.android.debug", NotificationType.GENERIC_EMAIL);
+        put("com.tencent.androidqqmail", NotificationType.GENERIC_EMAIL);
+        put("com.netease.mail", NotificationType.GENERIC_EMAIL);
+        put("com.netease.mobimail", NotificationType.GENERIC_EMAIL);
+        put("com.alibaba.cloudmail", NotificationType.GENERIC_EMAIL);
+        put("com.kingsoft.email", NotificationType.GENERIC_EMAIL);
+        put("com.hihonor.email", NotificationType.GENERIC_EMAIL);
+        put("com.huawei.email", NotificationType.GENERIC_EMAIL);
+        put("com.xiaomi.email", NotificationType.GENERIC_EMAIL);
+        put("com.samsung.android.email.provider", NotificationType.GENERIC_EMAIL);
 
         // Generic SMS
         put("com.moez.QKSMS", NotificationType.GENERIC_SMS);
@@ -53,6 +62,13 @@ public class AppNotificationType extends HashMap<String, NotificationType> {
         put("com.android.messaging", NotificationType.GENERIC_SMS);
         put("com.sonyericsson.conversations", NotificationType.GENERIC_SMS);
         put("org.smssecure.smssecure", NotificationType.GENERIC_SMS);
+        put("com.hihonor.mms", NotificationType.GENERIC_SMS);
+        put("com.huawei.mms", NotificationType.GENERIC_SMS);
+        put("com.oplus.mms", NotificationType.GENERIC_SMS);
+        put("com.coloros.mms", NotificationType.GENERIC_SMS);
+        put("com.oneplus.mms", NotificationType.GENERIC_SMS);
+        put("com.vivo.mms", NotificationType.GENERIC_SMS);
+        put("com.samsung.android.messaging", NotificationType.GENERIC_SMS);
 
         // Generic Calendar
         put("com.android.calendar", NotificationType.GENERIC_CALENDAR);

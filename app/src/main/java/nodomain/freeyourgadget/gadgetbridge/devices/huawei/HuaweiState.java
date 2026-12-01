@@ -212,12 +212,24 @@ public class HuaweiState {
         return false;
     }
 
+    public static boolean supportsNotificationConstraint(ByteBuffer constraints, byte which) {
+        return constraints != null && which >= 0 && which + 2 <= constraints.capacity()
+                && constraints.getShort(which) == 0x01;
+    }
+
+    public static int getNotificationConstraint(ByteBuffer constraints, byte which) {
+        if (constraints == null || which < 0 || which + 2 > constraints.capacity()) {
+            return 0;
+        }
+        return constraints.getShort(which) & 0xFFFF;
+    }
+
     private boolean supportsNotificationConstraint(byte which) {
-        return notificationConstraints.get(which) == 0x01;
+        return supportsNotificationConstraint(notificationConstraints, which);
     }
 
     private int getNotificationConstraint(byte which) {
-        return notificationConstraints.getShort(which);
+        return getNotificationConstraint(notificationConstraints, which);
     }
 
     // Expand-capability bit 56: device accepts a second ("dual") RFCOMM socket.
@@ -305,6 +317,10 @@ public class HuaweiState {
 
     public boolean supportsNotification() {
         return supportsCommandForService(0x02, 0x04);
+    }
+
+    public boolean supportsNotificationRemoveCommand() {
+        return supportsCommandForService(0x02, 0x06);
     }
 
     public boolean supportsWearMessagePush() {

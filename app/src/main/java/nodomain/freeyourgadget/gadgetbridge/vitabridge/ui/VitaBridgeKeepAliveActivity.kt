@@ -59,6 +59,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.CompanionDeviceUtil
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 
 object VitaBridgeKeepAliveHelper {
@@ -67,12 +68,13 @@ object VitaBridgeKeepAliveHelper {
         val notificationListenerOk: Boolean,
         val postNotificationsOk: Boolean,
         val batteryOptimizationIgnored: Boolean,
-        val hcBackgroundReadOk: Boolean
+        val hcBackgroundReadOk: Boolean,
+        val notificationListenerBound: Boolean = true
     ) {
         val pendingCount: Int
             get() = listOf(
                 bluetoothOk,
-                notificationListenerOk,
+                notificationListenerOk && notificationListenerBound,
                 postNotificationsOk,
                 batteryOptimizationIgnored,
                 hcBackgroundReadOk
@@ -87,7 +89,8 @@ object VitaBridgeKeepAliveHelper {
             true
         }
 
-        val listenerOk = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        val listenerOk = VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(context)
+        val listenerBound = listenerOk && VitaBridgeNotificationWatchdog.isListenerConnected()
 
         val postNotifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -103,7 +106,8 @@ object VitaBridgeKeepAliveHelper {
             notificationListenerOk = listenerOk,
             postNotificationsOk = postNotifOk,
             batteryOptimizationIgnored = batteryOk,
-            hcBackgroundReadOk = true
+            hcBackgroundReadOk = true,
+            notificationListenerBound = listenerBound
         )
     }
 
@@ -235,6 +239,17 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(this)
+            && !VitaBridgeNotificationWatchdog.isListenerConnected()
+        ) {
+            if (VitaBridgeNotificationWatchdog.requestRebindIfNeeded(this, "keep_alive_resume", false)) {
+                rootContainer.postDelayed({
+                    if (!isFinishing && !isDestroyed) {
+                        refreshChecks()
+                    }
+                }, 1200L)
+            }
+        }
         refreshChecks()
     }
 
@@ -281,20 +296,53 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                     }
                 }
             ),
-            CheckItem(
-                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1ae29aef),
-                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_87c0df87),
-                ok = status.notificationListenerOk,
-                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_13ec1708),
-                extraTip = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_730aad45),
-                secondaryActionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3705e939),
-                onSecondaryAction = { openAppDetails() },
-                onAction = {
-                    runCatching {
-                        startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-                    }.onFailure { openAppDetails() }
-                }
-            ),
+            if (status.notificationListenerOk && !status.notificationListenerBound) {
+                CheckItem(
+                    title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1ae29aef),
+                    subtitle = "已授予通知使用权，但系统当前未绑定监听服务（杀后台后常见），通知暂时无法送达",
+                    ok = false,
+                    actionLabel = "立即重连",
+                    extraTip = "若点击重连后仍未恢复，请点右侧进入系统开关，关闭后再重新打开一次",
+                    secondaryActionLabel = "系统开关",
+                    onSecondaryAction = {
+                        runCatching {
+                            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                        }.onFailure { openAppDetails() }
+                    },
+                    onAction = {
+                        VitaBridgeNotificationWatchdog.requestRebindIfNeeded(
+                            this@VitaBridgeKeepAliveActivity,
+                            "keep_alive_manual_rebind",
+                            true
+                        )
+                        GB.toast(this@VitaBridgeKeepAliveActivity, "已请求系统重新连接通知监听…", Toast.LENGTH_SHORT, GB.INFO)
+                        rootContainer.postDelayed({
+                            if (!isFinishing && !isDestroyed) {
+                                refreshChecks()
+                            }
+                        }, 1200L)
+                    }
+                )
+            } else {
+                CheckItem(
+                    title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1ae29aef),
+                    subtitle = if (status.notificationListenerOk) {
+                        "通知监听已连接并实时运行，可稳定转发微信、邮件、短信等应用提醒"
+                    } else {
+                        this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_87c0df87)
+                    },
+                    ok = status.notificationListenerOk && status.notificationListenerBound,
+                    actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_13ec1708),
+                    extraTip = if (status.notificationListenerOk) null else this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_730aad45),
+                    secondaryActionLabel = if (status.notificationListenerOk) null else this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3705e939),
+                    onSecondaryAction = if (status.notificationListenerOk) null else ({ openAppDetails() }),
+                    onAction = {
+                        runCatching {
+                            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                        }.onFailure { openAppDetails() }
+                    }
+                )
+            },
             CheckItem(
                 title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_530ebc15),
                 subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_c5431ab8),

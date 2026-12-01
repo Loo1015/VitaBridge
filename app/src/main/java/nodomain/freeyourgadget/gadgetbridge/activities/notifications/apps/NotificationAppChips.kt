@@ -87,7 +87,7 @@ fun notificationAppChips(
             NotificationAppToggleOverride.OFF -> chips.add(context.getString(off))
         }
     }
-    if (config.forwardLocalOnly) {
+    if (config.forwardLocalOnly && !nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
         chips.add(context.getString(R.string.notification_apps_chip_forward_local_only))
     }
     return chips
