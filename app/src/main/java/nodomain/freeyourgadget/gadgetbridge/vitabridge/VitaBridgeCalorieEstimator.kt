@@ -286,10 +286,19 @@ object VitaBridgeCalorieEstimator {
                         DeviceCoordinator.DeviceKind.SCALE
                 }
                 if (scale != null) {
-                    val latest = scale.deviceCoordinator.getWeightSampleProvider(scale, db.daoSession)?.latestSample
+                    val provider = scale.deviceCoordinator.getWeightSampleProvider(scale, db.daoSession)
+                    val latest = provider?.latestSample
                     if (latest != null && latest.weightKg in 30f..250f) {
                         weightKg = latest.weightKg.toDouble()
-                        BodyCompositionEstimates.composition(db.daoSession, latest)?.bodyFatPercent
+                        val lookbackFrom = (latest.timestamp - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS).coerceAtLeast(0L)
+                        val contextSamples = provider.getAllSamples(lookbackFrom, latest.timestamp)
+                        val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(db.daoSession, contextSamples)
+                        val effectiveFat = stabilized
+                            .lastOrNull { it.timestampMs == latest.timestamp && it.effectiveComposition != null }
+                            ?.effectiveComposition?.bodyFatPercent
+                            ?: stabilized.lastOrNull { it.effectiveComposition != null }?.effectiveComposition?.bodyFatPercent
+                            ?: BodyCompositionEstimates.composition(db.daoSession, latest)?.bodyFatPercent
+                        effectiveFat
                             ?.takeIf { it in 4f..60f }
                             ?.let { bodyFatPct = it.toDouble() }
                     }

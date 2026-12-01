@@ -26,7 +26,9 @@ import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession;
 import nodomain.freeyourgadget.gadgetbridge.entities.User;
 import nodomain.freeyourgadget.gadgetbridge.entities.UserAttributes;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
 import nodomain.freeyourgadget.gadgetbridge.model.WeightSample;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleFormulaResolver;
 
 /**
  * Values derived from a weight measurement when it is displayed: BMI from the weight and the
@@ -84,7 +86,8 @@ public final class BodyCompositionEstimates {
         final ActivityUser prefsUser = new ActivityUser();
         final int heightCm = heightCmAt(session, sample.getTimestamp());
         final int age = prefsUser.getAgeAt(Instant.ofEpochMilli(sample.getTimestamp()).atZone(ZoneId.systemDefault()).toLocalDate());
-        return BodyCompositionCalculator.compute(prefsUser.getGender(), age, heightCm, sample.getWeightKg(), sample.getImpedanceOhm());
+        final DeviceType deviceType = VitaBridgeScaleFormulaResolver.resolveDeviceType(session, sample);
+        return VitaBridgeScaleFormulaResolver.compute(deviceType, prefsUser.getGender(), age, heightCm, sample.getWeightKg(), sample.getImpedanceOhm());
     }
 
 }
