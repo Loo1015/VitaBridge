@@ -47,8 +47,13 @@ class HeartRateWidgetTest : TestBase() {
     }
 
     @Test
-    fun heartRateIsShown() {
-        assertEquals("72 ${context.getString(R.string.bpm)}", render(HeartRateWidget.Data(72, 190)))
+    fun averageIsShownWhenRestingIsUnavailable() {
+        assertEquals("72 ${context.getString(R.string.bpm)}", render(HeartRateWidget.Data(95, 190, average = 72)))
+    }
+
+    @Test
+    fun restingIsShownEvenWithoutActivitySamples() {
+        assertEquals("56 ${context.getString(R.string.bpm)}", render(HeartRateWidget.Data(0, 190, resting = 56)))
     }
 
     @Test
@@ -81,7 +86,7 @@ class HeartRateWidgetTest : TestBase() {
 
     @Test
     fun heartRateAboveMaxIsStillShown() {
-        assertEquals("205 ${context.getString(R.string.bpm)}", render(HeartRateWidget.Data(205, 190)))
+        assertEquals("205 ${context.getString(R.string.bpm)}", render(HeartRateWidget.Data(205, 190, average = 205)))
     }
 
     @Test

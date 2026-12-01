@@ -25,6 +25,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -48,21 +49,38 @@ import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import java.util.Locale
 
 /**
- * Searchable Brand -> Models directory dynamically built from all supported DeviceType coordinators.
+ * Categorized & searchable Supported Devices directory:
+ * - Filter pills by DeviceKind (手表 / 手环 / 体脂秤 / 戒指与胸带 / 健康监测 / 耳机与外设)
+ * - 2-column visual mini-cards per brand with each device's vector thumbnail
+ *   (automatically falling back to a generic category icon when unavailable)
+ * - Explicit "实验性" badge for experimental coordinators
  */
 class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
 
-    private data class BrandGroup(
+    enum class Category(val label: String) {
+        ALL("全部"),
+        WATCH("手表"),
+        BAND("手环"),
+        SCALE("体脂秤"),
+        RING_STRAP("戒指与胸带"),
+        MEDICAL("健康监测"),
+        PERIPHERAL("耳机与外设")
+    }
+
+    private data class DeviceEntry(
         val brand: String,
-        val models: List<String>
+        val model: String,
+        val category: Category,
+        val iconRes: Int,
+        val experimental: Boolean
     )
 
+    private lateinit var categoryStrip: LinearLayout
     private lateinit var listContainer: LinearLayout
     private lateinit var countLabel: TextView
-    private var healthGroups: List<BrandGroup> = emptyList()
-    private var peripheralGroups: List<BrandGroup> = emptyList()
+    private var allEntries: List<DeviceEntry> = emptyList()
+    private var selectedCategory: Category = Category.ALL
     private val expandedBrands = mutableSetOf<String>()
-    private var peripheralsExpanded = false
     private var currentQuery: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,7 +160,7 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp(46)
-            ).apply { bottomMargin = dp(14) }
+            ).apply { bottomMargin = dp(10) }
         }
         val searchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -193,6 +211,21 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
         searchCard.addView(searchRow)
         root.addView(searchCard)
 
+        // Category filter strip
+        val catScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        categoryStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        catScroll.addView(categoryStrip)
+        root.addView(catScroll)
+
         listContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -209,365 +242,329 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
         }
 
         lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.IO) { loadSupportedBrandGroups() }
-            healthGroups = loaded.first
-            peripheralGroups = loaded.second
-            val healthBrands = healthGroups.size
-            val healthModels = healthGroups.sumOf { it.models.size }
-            countLabel.text =
-                "收录 $healthBrands 个品牌 · $healthModels 款健康穿戴与监测设备（底部可展开其他兼容外设）"
+            allEntries = withContext(Dispatchers.IO) { loadAllDevices() }
+            val brandCount = allEntries.map { it.brand }.distinct().size
+            val expCount = allEntries.count { it.experimental }
+            countLabel.text = "共收录 $brandCount 个品牌 · ${allEntries.size} 款设备（含 $expCount 款实验性适配）"
+            renderCategoryStrip()
             renderGroups()
         }
     }
 
-    /**
-     * Health/fitness wearables, scales and monitors first; non-health upstream peripherals
-     * (headphones, gamepads, cameras, …) folded into a separate collapsible section.
-     */
-    private fun loadSupportedBrandGroups(): Pair<List<BrandGroup>, List<BrandGroup>> {
-        val healthGrouped = linkedMapOf<String, MutableList<String>>()
-        val peripheralGrouped = linkedMapOf<String, MutableList<String>>()
-
-        for (type in DeviceType.values()) {
-            if (!type.isSupported || type == DeviceType.TEST) continue
-            val kind = resolveDeviceKind(type)
-            val isPeripheral = kind in PERIPHERAL_KINDS ||
-                (kind == DeviceCoordinator.DeviceKind.UNKNOWN && !supportsAnyHealthMetric(type))
-            val brandRaw = runCatching { type.deviceCoordinator.manufacturer }.getOrNull().orEmpty().trim()
-            val brand = normalizeBrand(brandRaw, type.name)
-            val model = formatModelName(type.name)
-            if (isPeripheral) {
-                peripheralGrouped.getOrPut(brand) { mutableListOf() }.add(model)
-            } else {
-                healthGrouped.getOrPut(brand) { mutableListOf() }.add(model)
-            }
-        }
-
-        val priorityBrands = listOf("Honor", "Huawei", "Xiaomi", "Huami / Amazfit", "Garmin", "Samsung", "Withings", "Pebble", "Casio", "Bangle.js")
-        fun build(grouped: Map<String, List<String>>): List<BrandGroup> =
-            grouped.entries
-                .map { (brand, models) -> BrandGroup(brand, models.distinct().sorted()) }
-                .sortedWith(
-                    compareBy<BrandGroup> {
-                        val idx = priorityBrands.indexOf(it.brand)
-                        if (idx >= 0) idx else priorityBrands.size
-                    }.thenBy { it.brand.lowercase(Locale.US) }
-                )
-
-        return build(healthGrouped) to build(peripheralGrouped)
-    }
-
-    private val PERIPHERAL_KINDS = setOf(
-        DeviceCoordinator.DeviceKind.HEADPHONES,
-        DeviceCoordinator.DeviceKind.EARBUDS,
-        DeviceCoordinator.DeviceKind.SPEAKER,
-        DeviceCoordinator.DeviceKind.GAMEPAD,
-        DeviceCoordinator.DeviceKind.CAMERA,
-        DeviceCoordinator.DeviceKind.VACUUM,
-        DeviceCoordinator.DeviceKind.SCOOTER,
-        DeviceCoordinator.DeviceKind.PV_EQUIPMENT,
-        DeviceCoordinator.DeviceKind.BATTERY_MONITOR,
-        DeviceCoordinator.DeviceKind.SMART_DISPLAY,
-        DeviceCoordinator.DeviceKind.SMART_CLOCK,
-        DeviceCoordinator.DeviceKind.SMART_GLASSES,
-        DeviceCoordinator.DeviceKind.HEAD_MOUNTED,
-        DeviceCoordinator.DeviceKind.PHONE
-    )
-
-    /**
-     * getDeviceKind(@NonNull GBDevice) is annotated non-null, so pass a detached dummy device
-     * (address/brand never touch Bluetooth here) and fall back to UNKNOWN defensively.
-     */
-    private fun resolveDeviceKind(type: DeviceType): DeviceCoordinator.DeviceKind {
-        val dummy = GBDevice("00:00:00:00:00:00", type.name, type.name, null, type)
-        return runCatching { type.deviceCoordinator.getDeviceKind(dummy) }
-            .getOrDefault(DeviceCoordinator.DeviceKind.UNKNOWN)
-    }
-
-    private fun supportsAnyHealthMetric(type: DeviceType): Boolean {
-        val dummy = GBDevice("00:00:00:00:00:00", type.name, type.name, null, type)
-        val coordinator = type.deviceCoordinator
-        return runCatching {
-            coordinator.supportsStepCounter(dummy) ||
-                coordinator.supportsSleepMeasurement(dummy) ||
-                coordinator.supportsWeightMeasurement(dummy) ||
-                coordinator.supportsHeartRateMeasurement(dummy) ||
-                coordinator.supportsActivityDistance(dummy) ||
-                coordinator.supportsActiveCalories(dummy) ||
-                coordinator.supportsCharts(dummy)
-        }.getOrDefault(false)
-    }
-
-    private fun normalizeBrand(raw: String, enumName: String): String {
-        val lower = raw.lowercase(Locale.US)
-        return when {
-            lower.contains("honor") || enumName.startsWith("HONOR_") -> "Honor"
-            lower.contains("huawei") || enumName.startsWith("HUAWEI_") -> "Huawei"
-            lower.contains("xiaomi") || enumName.startsWith("XIAOMI_") || enumName.startsWith("MI") -> "Xiaomi"
-            lower.contains("huami") || lower.contains("amazfit") || lower.contains("zepp") -> "Huami / Amazfit"
-            lower.contains("garmin") -> "Garmin"
-            lower.contains("samsung") -> "Samsung"
-            lower.contains("withings") -> "Withings"
-            lower.contains("pebble") -> "Pebble"
-            lower.contains("casio") -> "Casio"
-            lower.contains("bangle") -> "Bangle.js"
-            raw.isNotBlank() -> raw
-            else -> this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_9f91f615)
-        }
-    }
-
-    private fun formatModelName(enumName: String): String {
-        val upperTokens = setOf("GT", "SE", "HR", "GPS", "NFC", "PRO", "BLE", "ECG", "BP", "LTE", "LED", "USB", "GTS", "GTR", "BIP", "MIBCS", "MIBFS")
-        return enumName.split('_')
-            .filter { it.isNotBlank() }
-            .joinToString(" ") { token ->
-                val up = token.uppercase(Locale.US)
-                if (up in upperTokens || token.all { it.isDigit() }) {
-                    up
-                } else {
-                    token.lowercase(Locale.US).replaceFirstChar { it.titlecase(Locale.US) }
+    private fun renderCategoryStrip() {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+        categoryStrip.removeAllViews()
+        Category.values().forEachIndexed { idx, cat ->
+            val count = if (cat == Category.ALL) allEntries.size else allEntries.count { it.category == cat }
+            if (cat != Category.ALL && count == 0) return@forEachIndexed
+            val selected = cat == selectedCategory
+            categoryStrip.addView(
+                TextView(this).apply {
+                    text = "${cat.label} $count"
+                    textSize = 12f
+                    includeFontPadding = false
+                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(
+                        ContextCompat.getColor(
+                            this@VitaBridgeSupportedDevicesActivity,
+                            if (selected) android.R.color.white else R.color.vb_ink2
+                        )
+                    )
+                    setBackgroundResource(
+                        if (selected) R.drawable.vb_bg_pill_teal_solid else R.drawable.vb_bg_tile_12
+                    )
+                    setPadding(dp(12), dp(7), dp(12), dp(7))
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        if (idx > 0) marginStart = dp(8)
+                    }
+                    setOnClickListener {
+                        selectedCategory = cat
+                        renderCategoryStrip()
+                        renderGroups()
+                    }
                 }
-            }
+            )
+        }
     }
 
     private fun renderGroups() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         listContainer.removeAllViews()
-        val q = currentQuery.lowercase(Locale.US)
 
-        fun filter(groups: List<BrandGroup>): List<BrandGroup> =
-            if (q.isEmpty()) {
-                groups
-            } else {
-                groups.mapNotNull { g ->
-                    if (g.brand.lowercase(Locale.US).contains(q)) {
-                        g
-                    } else {
-                        val matched = g.models.filter { it.lowercase(Locale.US).contains(q) }
-                        if (matched.isNotEmpty()) BrandGroup(g.brand, matched) else null
-                    }
-                }
-            }
+        val q = currentQuery.lowercase(Locale.ROOT)
+        val filtered = allEntries.filter { entry ->
+            val catOk = selectedCategory == Category.ALL || entry.category == selectedCategory
+            val qOk = q.isEmpty() ||
+                entry.model.lowercase(Locale.ROOT).contains(q) ||
+                entry.brand.lowercase(Locale.ROOT).contains(q) ||
+                entry.category.label.contains(q)
+            catOk && qOk
+        }
 
-        val visibleHealth = filter(healthGroups)
-        val visiblePeripherals = filter(peripheralGroups)
-
-        if (visibleHealth.isEmpty() && visiblePeripherals.isEmpty()) {
-            listContainer.addView(
-                TextView(this).apply {
-                    text = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_36c4d4b2)
-                    textSize = 14f
-                    gravity = Gravity.CENTER
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-                    setPadding(dp(20), dp(40), dp(20), dp(40))
-                }
-            )
+        if (filtered.isEmpty()) {
+            listContainer.addView(TextView(this).apply {
+                text = "未找到匹配的设备型号"
+                textSize = 13.5f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
+                setPadding(0, dp(32), 0, dp(32))
+            })
             return
         }
 
-        for (group in visibleHealth) {
-            listContainer.addView(buildBrandCard(group, q.isNotEmpty()))
-        }
-
-        if (visiblePeripherals.isNotEmpty()) {
-            if (q.isEmpty()) {
-                listContainer.addView(buildPeripheralSection(visiblePeripherals, dp))
-            } else {
-                // Search matched peripherals: show them below health matches, auto-expanded.
-                listContainer.addView(
-                    TextView(this).apply {
-                        text = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_eec77d2c)
-                        textSize = 13f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink2))
-                        setPadding(dp(2), dp(14), 0, dp(8))
-                    }
-                )
-                for (group in visiblePeripherals) {
-                    listContainer.addView(buildBrandCard(group, true))
-                }
-            }
-        }
-        VitaBridgeUiMode.disableClippingRecursively(listContainer)
-    }
-
-    private fun buildBrandCard(group: BrandGroup, forceExpanded: Boolean): MaterialCardView {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val isExpanded = forceExpanded || group.brand in expandedBrands
-        val card = MaterialCardView(this).apply {
-            radius = dp(18).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(10) }
-        }
-        val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        val headerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            isFocusable = true
-            setPadding(dp(16), dp(14), dp(14), dp(14))
-            setOnClickListener {
-                if (group.brand in expandedBrands) expandedBrands.remove(group.brand)
-                else expandedBrands.add(group.brand)
-                renderGroups()
-            }
-        }
-        headerRow.addView(
-            TextView(this).apply {
-                text = group.brand
-                textSize = 15.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
+        val priorityBrands = listOf("Honor", "Huawei", "Xiaomi", "Huami / Amazfit", "Garmin", "Samsung", "Withings", "Pebble", "Casio", "Bangle.js")
+        val byBrand = filtered.groupBy { it.brand }.entries.sortedWith(
+            compareBy<Map.Entry<String, List<DeviceEntry>>> {
+                val idx = priorityBrands.indexOf(it.key)
+                if (idx >= 0) idx else priorityBrands.size
+            }.thenBy { it.key.lowercase(Locale.US) }
         )
-        headerRow.addView(
-            TextView(this).apply {
-                text = "${group.models.size} 款"
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_teal_ink))
-                setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-                setPadding(dp(9), dp(3), dp(9), dp(3))
+
+        for ((brand, models) in byBrand) {
+            val isExpanded = q.isNotEmpty() || brand in expandedBrands || byBrand.size <= 3
+            val brandCard = MaterialCardView(this).apply {
+                radius = dp(18).toFloat()
+                cardElevation = dp(2).toFloat()
+                setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_sheet))
+                strokeWidth = 0
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(8) }
+                ).apply { bottomMargin = dp(10) }
             }
-        )
-        headerRow.addView(
-            ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                rotation = if (isExpanded) 90f else 0f
-                setImageResource(R.drawable.ic_vb_chev)
-                setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink4))
-            }
-        )
-        inner.addView(headerRow)
-
-        if (isExpanded) {
-            inner.addView(
-                View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                        marginStart = dp(16)
-                        marginEnd = dp(16)
-                    }
-                    setBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_hair))
-                }
-            )
-            val modelsBox = LinearLayout(this).apply {
+            val inner = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(10), dp(16), dp(14))
+                setPadding(dp(14), dp(12), dp(14), dp(12))
             }
-            for (model in group.models) {
-                modelsBox.addView(
-                    TextView(this).apply {
-                        text = "• $model"
-                        textSize = 13f
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink2))
-                        setPadding(0, dp(3), 0, dp(3))
-                    }
-                )
+
+            val headerRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (brand in expandedBrands) expandedBrands.remove(brand) else expandedBrands.add(brand)
+                    renderGroups()
+                }
             }
-            inner.addView(modelsBox)
-        }
-
-        card.addView(inner)
-        return card
-    }
-
-    private fun buildPeripheralSection(groups: List<BrandGroup>, dp: (Int) -> Int): MaterialCardView {
-        val card = MaterialCardView(this).apply {
-            radius = dp(18).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8); bottomMargin = dp(10) }
-        }
-        val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        val brands = groups.size
-        val models = groups.sumOf { it.models.size }
-        val headerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            isFocusable = true
-            setPadding(dp(16), dp(14), dp(14), dp(14))
-            setOnClickListener {
-                peripheralsExpanded = !peripheralsExpanded
-                renderGroups()
-            }
-        }
-        val textCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        textCol.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_231eb6ad)
+            headerRow.addView(TextView(this).apply {
+                text = brand
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
-            }
-        )
-        textCol.addView(
-            TextView(this).apply {
-                text = "基于 Gadgetbridge 开源驱动支持 · 共 $brands 个品牌 $models 款"
-                textSize = 12f
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            val expInBrand = models.count { it.experimental }
+            headerRow.addView(TextView(this).apply {
+                text = if (expInBrand > 0) "${models.size} 款 · 含 $expInBrand 实验" else "${models.size} 款"
+                textSize = 11.5f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
+                setPadding(0, 0, dp(8), 0)
+            })
+            headerRow.addView(ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(15), dp(15))
+                setImageResource(R.drawable.ic_vb_chev)
+                rotation = if (isExpanded) 90f else 0f
+                setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink4))
+            })
+            inner.addView(headerRow)
+
+            if (isExpanded) {
+                val gridWrap = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, dp(10), 0, 0)
+                }
+                models.sortedBy { it.model.lowercase(Locale.US) }.chunked(2).forEach { pair ->
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(8) }
+                    }
+                    pair.forEachIndexed { idx, entry ->
+                        row.addView(buildDeviceMiniCard(entry, marginStartDp = if (idx == 1) 8 else 0))
+                    }
+                    if (pair.size == 1) {
+                        row.addView(View(this).apply {
+                            layoutParams = LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(8) }
+                        })
+                    }
+                    gridWrap.addView(row)
+                }
+                inner.addView(gridWrap)
+            }
+
+            brandCard.addView(inner)
+            listContainer.addView(brandCard)
+        }
+    }
+
+    private fun buildDeviceMiniCard(entry: DeviceEntry, marginStartDp: Int): View {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.vb_bg_tile_12)
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (marginStartDp > 0) marginStart = dp(marginStartDp)
+            }
+
+            addView(ImageView(this@VitaBridgeSupportedDevicesActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) }
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val resolvedRes = runCatching {
+                    setImageResource(entry.iconRes)
+                    entry.iconRes
+                }.getOrElse {
+                    val fb = genericIconForCategory(entry.category)
+                    setImageResource(fb)
+                    fb
+                }
+                // Only tint monochrome metric icons; preserve original colors of multi-color ic_device_* drawables
+                if (resolvedRes == R.drawable.ic_weight || resolvedRes == R.drawable.ic_heartrate) {
+                    setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink2))
+                } else {
+                    clearColorFilter()
+                }
+            })
+
+            val col = LinearLayout(this@VitaBridgeSupportedDevicesActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            col.addView(TextView(this@VitaBridgeSupportedDevicesActivity).apply {
+                text = entry.model
+                textSize = 12f
+                maxLines = 2
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
+            })
+            val metaRow = LinearLayout(this@VitaBridgeSupportedDevicesActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(2), 0, 0)
             }
-        )
-        headerRow.addView(textCol)
-        headerRow.addView(
-            TextView(this).apply {
-                text = if (peripheralsExpanded) this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_5d581564) else this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_b0e24833)
-                textSize = 12.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_teal_ink))
-                setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-                setPadding(dp(10), dp(4), dp(10), dp(4))
+            metaRow.addView(TextView(this@VitaBridgeSupportedDevicesActivity).apply {
+                text = entry.category.label
+                textSize = 10f
+                setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
+            })
+            if (entry.experimental) {
+                metaRow.addView(TextView(this@VitaBridgeSupportedDevicesActivity).apply {
+                    text = "实验性"
+                    textSize = 9.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_amber_ink))
+                    setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
+                    setPadding(dp(5), dp(1), dp(5), dp(1))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = dp(5) }
+                })
             }
-        )
-        inner.addView(headerRow)
-
-        if (peripheralsExpanded) {
-            inner.addView(
-                View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                        marginStart = dp(16)
-                        marginEnd = dp(16)
-                    }
-                    setBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_hair))
-                }
-            )
-            val box = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(4), dp(12), dp(12))
-            }
-            for (group in groups) {
-                box.addView(
-                    TextView(this).apply {
-                        text = "${group.brand} · ${group.models.joinToString("、")}"
-                        textSize = 12.5f
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink2))
-                        setPadding(dp(4), dp(6), dp(4), dp(6))
-                    }
-                )
-            }
-            inner.addView(box)
+            col.addView(metaRow)
+            addView(col)
         }
-
-        card.addView(inner)
-        return card
     }
+
+    private fun loadAllDevices(): List<DeviceEntry> {
+        val entries = mutableListOf<DeviceEntry>()
+        for (type in DeviceType.values()) {
+            if (!type.isSupported || type == DeviceType.TEST) continue
+            val coordinator = runCatching { type.deviceCoordinator }.getOrNull() ?: continue
+            val kind = resolveDeviceKind(type, coordinator)
+            val category = mapKindToCategory(kind, type, coordinator)
+            val brand = normalizeBrand(runCatching { coordinator.manufacturer }.getOrNull().orEmpty().trim(), type.name)
+            val model = runCatching { getString(coordinator.deviceNameResource) }
+                .getOrNull()?.takeIf { it.isNotBlank() } ?: formatModelName(type.name)
+            val rawIcon = runCatching { coordinator.defaultIconResource }.getOrDefault(0)
+            val iconRes = if (rawIcon != 0 && rawIcon != R.drawable.ic_device_default) {
+                rawIcon
+            } else {
+                genericIconForCategory(category)
+            }
+            val experimental = runCatching { coordinator.isExperimental }.getOrDefault(false)
+            entries.add(DeviceEntry(brand, model, category, iconRes, experimental))
+        }
+        return entries.distinctBy { "${it.brand}|${it.model}" }
+    }
+
+    private fun mapKindToCategory(
+        kind: DeviceCoordinator.DeviceKind,
+        type: DeviceType,
+        coordinator: DeviceCoordinator
+    ): Category = when (kind) {
+        DeviceCoordinator.DeviceKind.WATCH -> Category.WATCH
+        DeviceCoordinator.DeviceKind.FITNESS_BAND -> Category.BAND
+        DeviceCoordinator.DeviceKind.SCALE -> Category.SCALE
+        DeviceCoordinator.DeviceKind.RING,
+        DeviceCoordinator.DeviceKind.CHEST_STRAP -> Category.RING_STRAP
+        DeviceCoordinator.DeviceKind.THERMOMETER,
+        DeviceCoordinator.DeviceKind.GLUCOSE_METER,
+        DeviceCoordinator.DeviceKind.BLOOD_PRESSURE_METER -> Category.MEDICAL
+        DeviceCoordinator.DeviceKind.HEADPHONES,
+        DeviceCoordinator.DeviceKind.EARBUDS,
+        DeviceCoordinator.DeviceKind.SPEAKER,
+        DeviceCoordinator.DeviceKind.SMART_DISPLAY,
+        DeviceCoordinator.DeviceKind.SMART_CLOCK,
+        DeviceCoordinator.DeviceKind.SMART_GLASSES,
+        DeviceCoordinator.DeviceKind.HEAD_MOUNTED,
+        DeviceCoordinator.DeviceKind.PHONE,
+        DeviceCoordinator.DeviceKind.PV_EQUIPMENT,
+        DeviceCoordinator.DeviceKind.BATTERY_MONITOR,
+        DeviceCoordinator.DeviceKind.BIKE_COMPUTER -> Category.PERIPHERAL
+        else -> {
+            val dummy = GBDevice("00:00:00:00:00:00", type.name, type.name, null, type)
+            when {
+                runCatching { coordinator.supportsWeightMeasurement(dummy) }.getOrDefault(false) -> Category.SCALE
+                runCatching { coordinator.supportsStepCounter(dummy) || coordinator.supportsHeartRateMeasurement(dummy) }.getOrDefault(false) -> Category.WATCH
+                else -> Category.PERIPHERAL
+            }
+        }
+    }
+
+    private fun genericIconForCategory(category: Category): Int = when (category) {
+        Category.WATCH -> R.drawable.ic_device_amazfit_bip
+        Category.BAND -> R.drawable.ic_device_miband6
+        Category.SCALE -> R.drawable.ic_weight
+        Category.RING_STRAP -> R.drawable.ic_heartrate
+        Category.MEDICAL -> R.drawable.ic_heartrate
+        Category.PERIPHERAL -> R.drawable.ic_device_headphones
+        Category.ALL -> R.drawable.ic_device_default
+    }
+
+    private fun resolveDeviceKind(type: DeviceType, coordinator: DeviceCoordinator): DeviceCoordinator.DeviceKind {
+        val dummy = GBDevice("00:00:00:00:00:00", type.name, type.name, null, type)
+        return runCatching { coordinator.getDeviceKind(dummy) }
+            .getOrDefault(DeviceCoordinator.DeviceKind.UNKNOWN)
+    }
+
+    private fun normalizeBrand(raw: String, enumName: String): String {
+        val s = raw.lowercase(Locale.US)
+        return when {
+            s.contains("honor") || enumName.startsWith("HONOR") -> "Honor"
+            s.contains("huawei") || enumName.startsWith("HUAWEI") -> "Huawei"
+            s.contains("huami") || s.contains("amazfit") || s.contains("zepp") -> "Huami / Amazfit"
+            s.contains("xiaomi") || s.contains("redmi") || enumName.startsWith("MIBAND") -> "Xiaomi"
+            s.contains("garmin") -> "Garmin"
+            s.contains("samsung") -> "Samsung"
+            s.contains("withings") -> "Withings"
+            s.contains("pebble") -> "Pebble"
+            s.contains("casio") -> "Casio"
+            raw.isNotBlank() -> raw
+            else -> "其他品牌"
+        }
+    }
+
+    private fun formatModelName(enumName: String): String =
+        enumName.replace('_', ' ').lowercase(Locale.US)
+            .split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }
 }

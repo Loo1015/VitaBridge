@@ -238,6 +238,7 @@ open class GBApplication : Application() {
         if (!GBEnvironment.env().isTest) {
             if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
                 nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler.reschedulePeriodicSync(this)
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherWorker.install(this)
             }
             PeriodicDbExporter.scheduleNextExecution(this)
             PeriodicZipExporter.scheduleNextExecution(this)

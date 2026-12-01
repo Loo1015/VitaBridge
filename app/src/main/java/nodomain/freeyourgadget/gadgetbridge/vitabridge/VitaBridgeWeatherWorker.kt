@@ -1,0 +1,158 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.location.Geocoder
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import androidx.preference.PreferenceManager
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
+import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import java.time.LocalTime
+import java.util.concurrent.TimeUnit
+
+class VitaBridgeWeatherWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
+    override suspend fun doWork(): Result {
+        val trigger = inputData.getString(TRIGGER)?.let(VitaBridgeWeatherPolicy.Trigger::valueOf)
+            ?: VitaBridgeWeatherPolicy.Trigger.SCHEDULED_POLL
+        refresh(applicationContext, trigger)
+        return Result.success()
+    }
+
+    companion object {
+        const val ENABLED = "vitabridge_builtin_weather"
+        private const val PERIODIC = "VitaBridgeWeatherPeriodic"
+        private const val IMMEDIATE = "VitaBridgeWeatherImmediate"
+        private const val TRIGGER = "trigger"
+        private const val LATITUDE = "location_latitude"
+        private const val LONGITUDE = "location_longitude"
+        private const val AUTO_LOCATION = "use_updated_location_if_available"
+        private val mutex = Mutex()
+
+        fun install(context: Context) {
+            val connected = mutableSetOf<String>()
+            LocalBroadcastManager.getInstance(context).registerReceiver(object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    @Suppress("DEPRECATION")
+                    val device = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE) ?: return
+                    if (!device.isInitialized) {
+                        connected.remove(device.address)
+                    } else if (device.deviceCoordinator.supportsWeather(device) && connected.add(device.address)) {
+                        enqueue(context, VitaBridgeWeatherPolicy.Trigger.DEVICE_RECONNECTED)
+                    }
+                }
+            }, IntentFilter(GBDevice.ACTION_DEVICE_CHANGED))
+            schedule(context)
+        }
+
+        private fun constraints() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+        fun schedule(context: Context) {
+            val manager = WorkManager.getInstance(context)
+            val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+            if (!prefs.getBoolean(ENABLED, false)) {
+                manager.cancelUniqueWork(PERIODIC)
+                manager.cancelUniqueWork(IMMEDIATE)
+                return
+            }
+            val request = PeriodicWorkRequest.Builder(
+                VitaBridgeWeatherWorker::class.java, VitaBridgeWeatherPolicy.getIntervalMinutes(context).toLong(),
+                TimeUnit.MINUTES
+            ).setConstraints(constraints()).build()
+            manager.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+
+        fun enqueue(context: Context, trigger: VitaBridgeWeatherPolicy.Trigger) {
+            if (!PreferenceManager.getDefaultSharedPreferences(context).getBoolean(ENABLED, false)) return
+            val work = OneTimeWorkRequest.Builder(VitaBridgeWeatherWorker::class.java)
+                .setConstraints(constraints())
+                .setInputData(Data.Builder().putString(TRIGGER, trigger.name).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(IMMEDIATE, ExistingWorkPolicy.REPLACE, work)
+        }
+
+        suspend fun refresh(
+            context: Context,
+            trigger: VitaBridgeWeatherPolicy.Trigger
+        ): Boolean = withContext(Dispatchers.IO) {
+            mutex.withLock {
+                val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+                val manual = trigger == VitaBridgeWeatherPolicy.Trigger.MANUAL_REFRESH
+                if (!manual && (!prefs.getBoolean(ENABLED, false) || VitaBridgeWeatherPolicy.isInQuietHours(LocalTime.now()))) {
+                    return@withLock false
+                }
+                val (lastPush, previousCity) = VitaBridgeWeatherPolicy.getLastPushSummary(context)
+                if (!manual && GBApplication.app().deviceManager.devices.none {
+                        it.isInitialized && it.deviceCoordinator.supportsWeather(it)
+                    }) return@withLock false
+
+                val autoLocation = prefs.getBoolean(AUTO_LOCATION, false)
+                val now = System.currentTimeMillis()
+                val savedLocationMs = prefs.getLong(VitaBridgeWeatherPolicy.PREF_LAST_LOC_MS, 0)
+                val freshCached = VitaBridgeWeatherPolicy.shouldReuseCachedLocation(trigger, now, savedLocationMs)
+                if (autoLocation && !manual && !freshCached) {
+                    VitaBridgeLocationHelper.getBestLastKnownLocation(context)
+                        ?.takeIf { now - it.time in 0..VitaBridgeWeatherPolicy.LOCATION_CACHE_TTL_MS }
+                        ?.let(VitaBridgeLocationHelper::persistCoordinates)
+                }
+
+                val lat = prefs.getString(LATITUDE, null)?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 }
+                    ?: return@withLock false
+                val lon = prefs.getString(LONGITUDE, null)?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 }
+                    ?: return@withLock false
+                val cityKey = "$lat,$lon"
+                val sameCoordinates = cityKey == prefs.getString("vitabridge_weather_city_coordinates", null)
+                val city = if (sameCoordinates && !previousCity.isNullOrBlank()) previousCity
+                    else resolveCity(context, lat, lon) ?: previousCity.orEmpty()
+                val effectiveTrigger = if (!manual && city.isNotBlank() && city != previousCity) {
+                    VitaBridgeWeatherPolicy.Trigger.CITY_CHANGED
+                } else trigger
+                val decision = VitaBridgeWeatherPolicy.evaluatePush(
+                    effectiveTrigger, now, LocalTime.now(), lastPush, VitaBridgeWeatherPolicy.getIntervalMinutes(context)
+                )
+                if (!decision.shouldPush) return@withLock false
+                val pushed = VitaBridgeWeatherFetcher.fetchAndPushBlocking(context, lat, lon, city, effectiveTrigger)
+                if (pushed) prefs.edit().putString("vitabridge_weather_city_coordinates", cityKey).apply()
+                pushed
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        private fun resolveCity(context: Context, lat: Double, lon: Double): String? = runCatching {
+            Geocoder(context).getFromLocation(lat, lon, 1)?.firstOrNull()?.let {
+                it.locality ?: it.subAdminArea ?: it.adminArea
+            }
+        }.getOrNull()
+    }
+}

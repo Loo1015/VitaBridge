@@ -37,10 +37,6 @@ import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetDataScope
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetHistory
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetVariant
 import org.slf4j.LoggerFactory
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -63,7 +59,6 @@ object HeartRateWidget : MetricWidget<HeartRateWidget.Data>() {
     private const val GAUGE_MAX = 200
     private const val BUCKET_SECONDS = 15 * 60L
     private const val BUCKETS = 24 * 4
-    private const val STALE_SECONDS = 15 * 60L
     private const val CHART_MIN = 40f
     private const val CHART_MIN_TOP = 160f
     private const val CHART_HEADROOM = 10f
@@ -109,17 +104,11 @@ object HeartRateWidget : MetricWidget<HeartRateWidget.Data>() {
                         latestTimestamp = sample.timestamp
                         latestHeartRate = sample.heartRate
                     }
-                    if (config.needsHistory) {
-                        day += TimedValue(sample.timestamp.toLong(), sample.heartRate.toFloat())
-                    }
+                    day += TimedValue(sample.timestamp.toLong(), sample.heartRate.toFloat())
                 }
             }
         } catch (e: Exception) {
             LOG.error("Could not get heart rate samples", e)
-        }
-
-        if (!config.needsHistory) {
-            return Data(latestHeartRate, maxHeartRate())
         }
 
         day.sortBy { it.seconds }
@@ -131,7 +120,7 @@ object HeartRateWidget : MetricWidget<HeartRateWidget.Data>() {
         return Data(
             heartRate = latestHeartRate,
             maxHeartRate = maxHeartRate(),
-            line = WidgetHistory.bucketAverages(day, scope.dayStart, BUCKET_SECONDS, BUCKETS),
+            line = if (config.needsHistory) WidgetHistory.bucketAverages(day, scope.dayStart, BUCKET_SECONDS, BUCKETS) else null,
             resting = deviceResting(scope) ?: 0,
             minimum = if (hasStats) accumulator.min.roundToInt() else 0,
             maximum = if (hasStats) accumulator.max.roundToInt() else 0,
@@ -160,52 +149,54 @@ object HeartRateWidget : MetricWidget<HeartRateWidget.Data>() {
     override fun model(context: Context, config: WidgetConfig, data: Data): TileModel {
         val floors = zoneFloors(data.maxHeartRate.coerceAtLeast(1))
         val segments = gaugeSegments(floors)
-        if (data.heartRate <= 0) {
+        if (data.resting <= 0 && data.average <= 0) {
             return emptyModel(context, GaugeSpec.Zones(ZONE_COLORS, segments))
         }
 
-        val now = System.currentTimeMillis() / 1000L
-        val stale = data.isToday && data.latestSeconds > 0 && now - data.latestSeconds > STALE_SECONDS
-        val measuredAt = Instant.ofEpochSecond(data.latestSeconds).atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
-        val zone = zoneFor(data.heartRate, data.maxHeartRate.coerceAtLeast(1))
+        val primaryBpm = if (data.resting > 0) data.resting else data.average
+        val primaryLabel = if (data.resting > 0) context.getString(R.string.hr_resting) else context.getString(R.string.hr_average)
+        val zone = zoneFor(primaryBpm, data.maxHeartRate.coerceAtLeast(1))
         val gauge = GaugeSpec.Zones(
             ZONE_COLORS,
             segments,
-            gaugeFraction(data.heartRate),
-            markerColor = if (stale) COLOR_NEUTRAL else ZONE_COLORS[zone],
+            gaugeFraction(primaryBpm),
+            markerColor = ZONE_COLORS[zone],
         )
-        val value = "${data.heartRate} ${context.getString(R.string.bpm)}"
-        val restingChip = data.resting.takeIf { it > 0 }?.let {
-            StatusLine.Chip(COLOR, context.getString(R.string.widget_status_resting, it))
+        val value = "$primaryBpm ${context.getString(R.string.bpm)}"
+        val threeStatSummary = if (data.minimum > 0 && data.maximum > 0) {
+            StatusLine.Text(
+                "$primaryLabel · ${context.getString(R.string.hr_minimum)} ${data.minimum} · " +
+                    "${context.getString(R.string.hr_maximum)} ${data.maximum}"
+            )
+        } else {
+            StatusLine.Chip(COLOR, primaryLabel)
         }
+        val threeMiniStats = listOf(
+            Stat(withUnit(context, primaryBpm), primaryLabel),
+            Stat(withUnit(context, data.minimum), context.getString(R.string.hr_minimum)),
+            Stat(withUnit(context, data.maximum), context.getString(R.string.hr_maximum)),
+        )
         val model = TileModel(
             value = value,
             gauge = gauge,
-            valueNote = if (stale && (config.variant.id == WidgetVariant.NUMBER.id || config.isWide)) {
-                context.getString(R.string.widget_status_at_time, measuredAt)
-            } else {
-                null
-            },
-            contentDescription = describe(context, config, data, stale, measuredAt),
+            valueNote = primaryLabel,
+            contentDescription = "${config.title(context, label)}, $primaryLabel $value, " +
+                "${context.getString(R.string.hr_minimum)} ${withUnit(context, data.minimum)}, " +
+                "${context.getString(R.string.hr_maximum)} ${withUnit(context, data.maximum)}",
         )
         return when {
             config.isLargeStyle -> model.copy(
-                miniStats = listOfNotNull(
-                    data.resting.takeIf { it > 0 }?.let { Stat(withUnit(context, it), context.getString(R.string.hr_resting)) },
-                    Stat(withUnit(context, data.minimum), context.getString(R.string.hr_minimum)),
-                    Stat(withUnit(context, data.maximum), context.getString(R.string.hr_maximum)),
-                ),
+                miniStats = threeMiniStats,
                 largeChart = data.line?.let { dayLine(it, data, withResting = true) },
                 axis = TileAxis.HOURS,
             )
             config.isTall || config.isWide -> model.copy(
-                status = restingChip,
+                status = threeStatSummary,
                 largeChart = data.line?.let { dayLine(it, data, withResting = true) },
                 axis = TileAxis.HOURS,
             )
             else -> model.copy(
-                status = restingChip,
+                status = threeStatSummary,
                 chart = data.line?.let { dayLine(it, data, withResting = false) },
             )
         }
@@ -241,22 +232,6 @@ object HeartRateWidget : MetricWidget<HeartRateWidget.Data>() {
             referenceColor = COLOR_RESTING_LINE,
             lineWidthDp = LINE_WIDTH_DP,
         )
-    }
-
-    private fun describe(context: Context, config: WidgetConfig, data: Data, stale: Boolean, measuredAt: String): String {
-        val parts = mutableListOf(
-            context.getString(R.string.widget_hr_description, config.title(context, label), data.heartRate),
-        )
-        if (data.resting > 0) {
-            parts += context.getString(R.string.widget_hr_description_resting, data.resting)
-        }
-        if (config.isTall && data.minimum > 0) {
-            parts += context.getString(R.string.widget_hr_description_min_max, data.minimum, data.maximum)
-        }
-        if (stale) {
-            parts += context.getString(R.string.widget_hr_description_stale, measuredAt)
-        }
-        return parts.joinToString(", ")
     }
 
     /**

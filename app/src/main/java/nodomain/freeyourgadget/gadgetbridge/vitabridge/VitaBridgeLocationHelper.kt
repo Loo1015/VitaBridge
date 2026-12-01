@@ -33,7 +33,7 @@ import androidx.core.content.edit
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import org.slf4j.LoggerFactory
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
+
 
 /**
  * Reliable modern Android location helper replacing deprecated `getBestProvider` + `requestSingleUpdate`:
@@ -91,6 +91,7 @@ object VitaBridgeLocationHelper {
         GBApplication.getPrefs().preferences.edit {
             putString("location_latitude", lat)
             putString("location_longitude", lng)
+            putLong(VitaBridgeWeatherPolicy.PREF_LAST_LOC_MS, location.time)
         }
         return lat to lng
     }
@@ -130,59 +131,64 @@ object VitaBridgeLocationHelper {
             return
         }
 
-        val finished = AtomicBoolean(false)
-        val mainHandler = Handler(Looper.getMainLooper())
-        val signals = mutableListOf<CancellationSignal>()
-        val activeListeners = mutableListOf<LocationListener>()
+        val handler = Handler(Looper.getMainLooper())
+        val executor = ContextCompat.getMainExecutor(context)
+        val deadline = android.os.SystemClock.elapsedRealtime() + LOCATION_TIMEOUT_MS
+        var index = 0
+        var stopProvider: (() -> Unit)? = null
 
-        fun deliverSuccess(loc: Location) {
-            if (!finished.compareAndSet(false, true)) return
-            signals.forEach { runCatching { it.cancel() } }
-            activeListeners.forEach { runCatching { lm.removeUpdates(it) } }
-            mainHandler.removeCallbacksAndMessages(null)
-            mainHandler.post { callback.onLocationAcquired(loc) }
-        }
-
-        mainHandler.postDelayed({
-            if (!finished.compareAndSet(false, true)) return@postDelayed
-            signals.forEach { runCatching { it.cancel() } }
-            activeListeners.forEach { runCatching { lm.removeUpdates(it) } }
-            val fallback = getBestLastKnownLocation(context)
-            if (fallback != null) {
-                LOG.info("Fresh location timed out; using best last-known location")
-                callback.onLocationAcquired(fallback)
-            } else {
-                callback.onLocationFailed("定位超时（室内 GPS 信号较弱），请确认系统已开启定位与网络定位")
+        fun nextProvider() {
+            stopProvider?.invoke()
+            stopProvider = null
+            val remaining = deadline - android.os.SystemClock.elapsedRealtime()
+            if (index == orderedProviders.size || remaining <= 0) {
+                val fallback = getBestLastKnownLocation(context)
+                if (fallback != null) callback.onLocationAcquired(fallback)
+                else callback.onLocationFailed("定位超时，请检查定位服务或手动设置位置")
+                return
             }
-        }, LOCATION_TIMEOUT_MS)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val executor = ContextCompat.getMainExecutor(context)
-            for (provider in orderedProviders) {
-                val sig = CancellationSignal()
-                signals.add(sig)
-                runCatching {
-                    lm.getCurrentLocation(provider, sig, executor) { loc ->
-                        if (loc != null) {
-                            deliverSuccess(loc)
-                        }
-                    }
-                }.onFailure { LOG.debug("getCurrentLocation failed for {}: {}", provider, it.message) }
+            val budget = remaining / (orderedProviders.size - index)
+            val provider = orderedProviders[index++]
+            var active = true
+            val timeout = Runnable { if (active) nextProvider() }
+            val signal = CancellationSignal()
+            var listener: LocationListener? = null
+            stopProvider = {
+                active = false
+                handler.removeCallbacks(timeout)
+                signal.cancel()
+                listener?.let { runCatching { lm.removeUpdates(it) } }
             }
-        } else {
-            @Suppress("DEPRECATION")
-            for (provider in orderedProviders) {
-                val listener = object : LocationListener {
-                    override fun onLocationChanged(location: Location) {
-                        deliverSuccess(location)
-                    }
+            fun accept(location: Location?) {
+                if (!active) return
+                if (location == null) nextProvider()
+                else {
+                    stopProvider?.invoke()
+                    stopProvider = null
+                    callback.onLocationAcquired(location)
                 }
-                activeListeners.add(listener)
-                runCatching {
-                    lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-                }.onFailure { LOG.debug("requestSingleUpdate failed for {}: {}", provider, it.message) }
+            }
+
+            handler.postDelayed(timeout, budget)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    lm.getCurrentLocation(provider, signal, executor, ::accept)
+                } else {
+                    val legacyListener = object : LocationListener {
+                        override fun onLocationChanged(location: Location) = accept(location)
+                    }
+                    listener = legacyListener
+                    @Suppress("DEPRECATION")
+                    lm.requestSingleUpdate(provider, legacyListener, Looper.getMainLooper())
+                }
+            }.onFailure {
+                LOG.debug("Location provider {} failed", provider, it)
+                nextProvider()
             }
         }
+
+        handler.post { nextProvider() }
     }
 
     private fun isProviderUsable(lm: LocationManager, provider: String): Boolean {
