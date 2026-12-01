@@ -20,6 +20,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
@@ -44,6 +45,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.PreferenceManager
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -245,14 +247,18 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     @SuppressLint("BatteryLife")
     private fun render(status: VitaBridgeKeepAliveHelper.CheckStatus) {
+        val manualPending = listOf(
+            isAutostartConfirmed(),
+            isRecentsLockConfirmed()
+        ).count { !it }
         val pending = status.pendingCount
-        summarySubtitle.text = if (pending == 0) {
-            this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_6b5b71aa)
-        } else {
-            "有 $pending 项待开启 · 开启后可降低后台断连风险"
+        summarySubtitle.text = when {
+            pending > 0 -> "有 $pending 项待开启 · 开启后可降低后台断连风险"
+            manualPending > 0 -> getString(R.string.vb_keepalive_summary_manual_pending, manualPending)
+            else -> getString(R.string.vb_ui_s_6b5b71aa)
         }
         summarySubtitle.setTextColor(
-            ContextCompat.getColor(this, if (pending == 0) R.color.vb_leaf_ink else R.color.vb_amber_ink)
+            ContextCompat.getColor(this, if (pending == 0 && manualPending == 0) R.color.vb_leaf_ink else R.color.vb_amber_ink)
         )
 
         cardsBox.removeAllViews()
@@ -463,6 +469,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         }
 
         renderAdvancedKeepAliveGuide(dp, contrasting)
+        renderManualKeepAliveCards(dp, contrasting)
         VitaBridgeUiMode.disableClippingRecursively(cardsBox)
     }
 
@@ -573,8 +580,55 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             cardsBox.addView(compCard)
         }
 
-        // 2. Recents lock guide card
-        val lockCard = MaterialCardView(this).apply {
+    }
+
+    private fun renderManualKeepAliveCards(dp: (Int) -> Int, contrasting: Boolean) {
+        val autostartConfirmed = isAutostartConfirmed()
+        cardsBox.addView(
+            buildManualCard(
+                dp = dp,
+                contrasting = contrasting,
+                title = getString(R.string.vb_keepalive_autostart_card_title),
+                subtitle = getString(R.string.vb_keepalive_autostart_card_subtitle),
+                tip = autostartTipForDevice(),
+                confirmed = autostartConfirmed,
+                primaryActionLabel = getString(R.string.vb_keepalive_autostart_go_settings),
+                onPrimaryAction = { openAutostartSettings() },
+                confirmLabel = getString(R.string.vb_keepalive_manual_mark_done),
+                onConfirm = { setAutostartConfirmed(!autostartConfirmed) }
+            )
+        )
+
+        val lockConfirmed = isRecentsLockConfirmed()
+        cardsBox.addView(
+            buildManualCard(
+                dp = dp,
+                contrasting = contrasting,
+                title = getString(R.string.vb_ui_s_996a5d49),
+                subtitle = getString(R.string.vb_ui_s_186edf5c),
+                tip = getString(R.string.vb_ui_s_c92e95c4),
+                confirmed = lockConfirmed,
+                primaryActionLabel = getString(R.string.vb_ui_s_3705e939),
+                onPrimaryAction = { openAppDetails() },
+                confirmLabel = getString(R.string.vb_keepalive_lock_mark_done),
+                onConfirm = { setRecentsLockConfirmed(!lockConfirmed) }
+            )
+        )
+    }
+
+    private fun buildManualCard(
+        dp: (Int) -> Int,
+        contrasting: Boolean,
+        title: String,
+        subtitle: String,
+        tip: String,
+        confirmed: Boolean,
+        primaryActionLabel: String?,
+        onPrimaryAction: (() -> Unit)?,
+        confirmLabel: String,
+        onConfirm: () -> Unit
+    ): MaterialCardView {
+        val card = MaterialCardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -582,63 +636,230 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             radius = dp(20).toFloat()
             cardElevation = dp(2).toFloat()
             setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_sheet))
-            strokeWidth = if (contrasting) dp(1) else 0
-            strokeColor = ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_hair)
+            strokeWidth = if (!confirmed || contrasting) dp(1) else 0
+            strokeColor = ContextCompat.getColor(
+                this@VitaBridgeKeepAliveActivity,
+                if (confirmed) R.color.vb_hair else R.color.vb_amber_border
+            )
         }
-        val lockInner = LinearLayout(this).apply {
+        val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        lockInner.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_996a5d49)
-                textSize = 15f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
-            }
-        )
-        lockInner.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_186edf5c)
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
-                setLineSpacing(dp(2).toFloat(), 1f)
-                setPadding(0, dp(4), 0, 0)
-            }
-        )
-        val lockTipRow = LinearLayout(this).apply {
+        val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-        lockTipRow.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_c92e95c4)
-                textSize = 11.5f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink2))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        topRow.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(10)
+                }
+                addView(
+                    TextView(this@VitaBridgeKeepAliveActivity).apply {
+                        text = title
+                        textSize = 15f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
+                    }
+                )
+                addView(
+                    TextView(this@VitaBridgeKeepAliveActivity).apply {
+                        text = subtitle
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
+                        setPadding(0, dp(3), 0, 0)
+                    }
+                )
             }
         )
-        lockTipRow.addView(
+        topRow.addView(
             TextView(this).apply {
-                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3705e939)
+                text = getString(
+                    if (confirmed) R.string.vb_keepalive_manual_confirmed else R.string.vb_keepalive_manual_pending
+                )
                 textSize = 11.5f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_teal_ink))
-                setPadding(dp(8), dp(2), 0, dp(2))
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@VitaBridgeKeepAliveActivity,
+                        if (confirmed) R.color.vb_leaf_ink else R.color.vb_amber_ink
+                    )
+                )
+                setBackgroundResource(
+                    if (confirmed) R.drawable.vb_bg_pill_leaf_tint else R.drawable.vb_bg_pill_amber_tint
+                )
+                setPadding(dp(12), dp(6), dp(12), dp(6))
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { openAppDetails() }
+                VitaBridgeUiMode.applyRippleForeground(this, 18)
+                setOnClickListener { onConfirm() }
             }
         )
-        lockInner.addView(lockTipRow)
-        lockCard.addView(lockInner)
-        cardsBox.addView(lockCard)
+        inner.addView(topRow)
+
+        inner.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+                setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(
+                    TextView(this@VitaBridgeKeepAliveActivity).apply {
+                        text = tip
+                        textSize = 11.5f
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink2))
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                )
+            }
+        )
+
+        inner.addView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(12) }
+                if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
+                    addView(
+                        TextView(this@VitaBridgeKeepAliveActivity).apply {
+                            text = primaryActionLabel
+                            textSize = 12f
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_teal_ink))
+                            setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
+                            setPadding(dp(14), dp(7), dp(14), dp(7))
+                            isClickable = true
+                            isFocusable = true
+                            VitaBridgeUiMode.applyRippleForeground(this, 18)
+                            setOnClickListener { onPrimaryAction() }
+                        }
+                    )
+                }
+                addView(
+                    TextView(this@VitaBridgeKeepAliveActivity).apply {
+                        text = confirmLabel
+                        textSize = 12f
+                        gravity = Gravity.CENTER
+                        includeFontPadding = false
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, android.R.color.white))
+                        setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
+                        setPadding(dp(14), dp(7), dp(14), dp(7))
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { marginStart = dp(8) }
+                        isClickable = true
+                        isFocusable = true
+                        VitaBridgeUiMode.applyRippleForeground(this, 18)
+                        setOnClickListener { onConfirm() }
+                    }
+                )
+            }
+        )
+
+        card.addView(inner)
+        return card
+    }
+
+    private fun autostartTipForDevice(): String {
+        val manufacturer = "${Build.MANUFACTURER.orEmpty()} ${Build.BRAND.orEmpty()}"
+        return when {
+            manufacturer.contains("HUAWEI", ignoreCase = true) ||
+                manufacturer.contains("HONOR", ignoreCase = true) ->
+                getString(R.string.vb_keepalive_autostart_tip_huawei)
+            manufacturer.contains("XIAOMI", ignoreCase = true) ||
+                manufacturer.contains("REDMI", ignoreCase = true) ||
+                manufacturer.contains("POCO", ignoreCase = true) ->
+                getString(R.string.vb_keepalive_autostart_tip_xiaomi)
+            manufacturer.contains("OPPO", ignoreCase = true) ||
+                manufacturer.contains("ONEPLUS", ignoreCase = true) ||
+                manufacturer.contains("REALME", ignoreCase = true) ->
+                getString(R.string.vb_keepalive_autostart_tip_oppo)
+            manufacturer.contains("VIVO", ignoreCase = true) ||
+                manufacturer.contains("IQOO", ignoreCase = true) ->
+                getString(R.string.vb_keepalive_autostart_tip_vivo)
+            else -> getString(R.string.vb_keepalive_autostart_tip_generic)
+        }
+    }
+
+    private fun openAutostartSettings() {
+        val intents = autostartIntentsForDevice()
+        for (intent in intents) {
+            if (runCatching { startActivity(intent) }.isSuccess) return
+        }
+        openAppDetails()
+    }
+
+    private fun autostartIntentsForDevice(): List<Intent> {
+        val manufacturer = "${Build.MANUFACTURER.orEmpty()} ${Build.BRAND.orEmpty()}"
+        return when {
+            manufacturer.contains("HUAWEI", ignoreCase = true) && !manufacturer.contains("HONOR", ignoreCase = true) -> listOf(
+                componentIntent("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                componentIntent("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity")
+            )
+            manufacturer.contains("HONOR", ignoreCase = true) -> listOf(
+                componentIntent("com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                componentIntent("com.honor.systemmanager", "com.honor.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+                componentIntent("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+            )
+            manufacturer.contains("XIAOMI", ignoreCase = true) ||
+                manufacturer.contains("REDMI", ignoreCase = true) ||
+                manufacturer.contains("POCO", ignoreCase = true) -> listOf(
+                componentIntent("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+            )
+            manufacturer.contains("OPPO", ignoreCase = true) ||
+                manufacturer.contains("REALME", ignoreCase = true) -> listOf(
+                componentIntent("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+                componentIntent("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+                componentIntent("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity")
+            )
+            manufacturer.contains("ONEPLUS", ignoreCase = true) -> listOf(
+                componentIntent("com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity")
+            )
+            manufacturer.contains("VIVO", ignoreCase = true) ||
+                manufacturer.contains("IQOO", ignoreCase = true) -> listOf(
+                componentIntent("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+                componentIntent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
+                componentIntent("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity")
+            )
+            else -> emptyList()
+        }
+    }
+
+    private fun componentIntent(packageName: String, className: String): Intent =
+        Intent().setComponent(android.content.ComponentName(packageName, className))
+
+    private fun manualPrefs(): SharedPreferences =
+        PreferenceManager.getDefaultSharedPreferences(this)
+
+    private fun isAutostartConfirmed(): Boolean =
+        manualPrefs().getBoolean(PREF_AUTOSTART_CONFIRMED, false)
+
+    private fun setAutostartConfirmed(confirmed: Boolean) {
+        manualPrefs().edit().putBoolean(PREF_AUTOSTART_CONFIRMED, confirmed).apply()
+        refreshChecks()
+    }
+
+    private fun isRecentsLockConfirmed(): Boolean =
+        manualPrefs().getBoolean(PREF_RECENTS_LOCK_CONFIRMED, false)
+
+    private fun setRecentsLockConfirmed(confirmed: Boolean) {
+        manualPrefs().edit().putBoolean(PREF_RECENTS_LOCK_CONFIRMED, confirmed).apply()
+        refreshChecks()
     }
 
     private fun promptCompanionAssociation(wearables: List<nodomain.freeyourgadget.gadgetbridge.impl.GBDevice>) {
@@ -715,5 +936,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_COMPANION_ASSOCIATE = 0x5643
+        private const val PREF_AUTOSTART_CONFIRMED = "vitabridge_keepalive_autostart_confirmed"
+        private const val PREF_RECENTS_LOCK_CONFIRMED = "vitabridge_keepalive_recents_lock_confirmed"
     }
 }
