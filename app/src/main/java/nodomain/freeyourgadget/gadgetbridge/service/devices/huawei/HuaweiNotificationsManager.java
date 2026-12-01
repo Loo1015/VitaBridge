@@ -38,26 +38,37 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Send
 public class HuaweiNotificationsManager {
     private static final Logger LOG = LoggerFactory.getLogger(HuaweiNotificationsManager.class);
 
+    private static final int NOTIFICATION_CACHE_CAPACITY = 32;
+
+    private static final class CachedNotification {
+        final NotificationSpec spec;
+        final short msgId;
+
+        CachedNotification(NotificationSpec spec, short msgId) {
+            this.spec = spec;
+            this.msgId = msgId;
+        }
+    }
+
     private final HuaweiSupportProvider support;
-    private final Queue<NotificationSpec> notificationSpecCache = new LinkedList<>();
+    private final Queue<CachedNotification> notificationSpecCache = new LinkedList<>();
 
     public HuaweiNotificationsManager(HuaweiSupportProvider support) {
         this.support = support;
     }
 
-    private void addNotificationToCache(NotificationSpec notificationSpec) {
-        // TODO: rewrite this
-        if (notificationSpecCache.size() > 10)
-            notificationSpecCache.poll();
-
-        Iterator<NotificationSpec> iterator = notificationSpecCache.iterator();
+    private void addNotificationToCache(NotificationSpec notificationSpec, short msgId) {
+        Iterator<CachedNotification> iterator = notificationSpecCache.iterator();
         while (iterator.hasNext()) {
-            NotificationSpec e = iterator.next();
-            if (e.getId() == notificationSpec.getId()) {
+            CachedNotification entry = iterator.next();
+            if (entry.spec.getId() == notificationSpec.getId()) {
                 iterator.remove();
             }
         }
-        notificationSpecCache.offer(notificationSpec);
+        while (notificationSpecCache.size() >= NOTIFICATION_CACHE_CAPACITY) {
+            notificationSpecCache.poll();
+        }
+        notificationSpecCache.offer(new CachedNotification(notificationSpec, msgId));
     }
 
     public static String getNotificationKey(NotificationSpec notificationSpec) {
@@ -75,12 +86,10 @@ public class HuaweiNotificationsManager {
     }
 
     public void onNotification(NotificationSpec notificationSpec) {
-
-        addNotificationToCache(notificationSpec);
-
         SendNotificationRequest sendNotificationReq = new SendNotificationRequest(this.support);
         try {
             sendNotificationReq.buildNotificationTLVFromNotificationSpec(notificationSpec);
+            addNotificationToCache(notificationSpec, sendNotificationReq.getSentMsgId());
             sendNotificationReq.doPerform();
         } catch (IOException e) {
             LOG.error("Sending notification failed", e);
@@ -88,32 +97,44 @@ public class HuaweiNotificationsManager {
     }
 
     public void onDeleteNotification(int id) {
-        if (!support.getDeviceState().supportsNotificationsRepeatedNotify() && !support.getDeviceState().supportsNotificationsRemoveSingle()) {
+        final boolean supportsExtendedRemove = support.getDeviceState().supportsNotificationsRepeatedNotify()
+                || support.getDeviceState().supportsNotificationsRemoveSingle();
+        final boolean supportsCompactRemove = support.getDeviceState().supportsNotificationRemoveCommand();
+        if (!supportsExtendedRemove && !supportsCompactRemove) {
             LOG.info("Delete notification is not supported");
             return;
         }
-        NotificationSpec notificationSpec = null;
-        Iterator<NotificationSpec> iterator = notificationSpecCache.iterator();
+        CachedNotification matched = null;
+        Iterator<CachedNotification> iterator = notificationSpecCache.iterator();
         while (iterator.hasNext()) {
-            notificationSpec = iterator.next();
-            if (notificationSpec.getId() == id) {
+            CachedNotification entry = iterator.next();
+            if (entry.spec.getId() == id) {
+                matched = entry;
                 iterator.remove();
                 break;
             }
         }
-        if (notificationSpec == null) {
-            LOG.info("Notification is not found");
+        if (matched == null) {
+            LOG.info("Notification {} is not found in cache", id);
             return;
         }
 
+        final NotificationSpec notificationSpec = matched.spec;
         try {
-            SendNotificationRemoveRequest sendNotificationReq = new SendNotificationRemoveRequest(this.support,
-                    SendNotificationRequest.getNotificationType(notificationSpec.getType()), // notificationType
-                    notificationSpec.getSourceAppId(),
-                    getNotificationKey(notificationSpec),
-                    id,
-                    notificationSpec.getChannelId(),
-                    notificationSpec.getCategory());
+            final SendNotificationRemoveRequest sendNotificationReq;
+            if (supportsExtendedRemove) {
+                sendNotificationReq = new SendNotificationRemoveRequest(this.support,
+                        SendNotificationRequest.getNotificationType(notificationSpec.getType()), // notificationType
+                        notificationSpec.getSourceAppId(),
+                        getNotificationKey(notificationSpec),
+                        id,
+                        notificationSpec.getChannelId(),
+                        notificationSpec.getCategory());
+            } else {
+                sendNotificationReq = new SendNotificationRemoveRequest(this.support,
+                        SendNotificationRequest.getNotificationType(notificationSpec.getType()),
+                        matched.msgId);
+            }
             sendNotificationReq.doPerform();
         } catch (IOException e) {
             LOG.error("Sending notification remove failed", e);
@@ -133,16 +154,16 @@ public class HuaweiNotificationsManager {
 
         NotificationSpec notificationSpec = null;
         if(response.type == 1) { // generic SMS notification reply. Find by phone number
-            for (NotificationSpec spec : notificationSpecCache) {
-                if (spec.getPhoneNumber().equals(response.key)) {
-                    notificationSpec = spec;
+            for (CachedNotification entry : notificationSpecCache) {
+                if (response.key.equals(entry.spec.getPhoneNumber())) {
+                    notificationSpec = entry.spec;
                     break;
                 }
             }
         } else if(response.type == 2) {
-            for (NotificationSpec spec : notificationSpecCache) {
-                if (getNotificationKey(spec).equals(response.key)) {
-                    notificationSpec = spec;
+            for (CachedNotification entry : notificationSpecCache) {
+                if (getNotificationKey(entry.spec).equals(response.key)) {
+                    notificationSpec = entry.spec;
                     break;
                 }
             }

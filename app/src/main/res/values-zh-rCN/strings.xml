@@ -5841,7 +5841,7 @@
     <string name="notification_apps_chip_times_off">通知次数：关</string>
     <string name="notification_apps_chip_low_priority_send">低优先级：发送</string>
     <string name="notification_apps_chip_low_priority_do_not_send">低优先级：不发送</string>
-    <string name="notification_apps_chip_forward_local_only">仅本地：不发送</string>
+    <string name="notification_apps_chip_forward_local_only">仅本地：发送</string>
     <string name="notification_apps_forward_local_only">转发仅本地的通知</string>
     <string name="notification_apps_forward_local_only_summary">也发送应用标记为不转发的通知</string>
     <string name="notification_apps_default_value">默认 (%1$s)</string>

@@ -22,9 +22,9 @@ import org.slf4j.LoggerFactory;
 import java.util.List;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
-import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiNotificationHelper;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider;
 
 public class SetNotificationRequest extends Request {
@@ -43,9 +43,9 @@ public class SetNotificationRequest extends Request {
 
     @Override
     protected List<byte[]> createRequest() throws RequestCreationException {
-        boolean status = GBApplication
-            .getDeviceSpecificSharedPrefs(supportProvider.getDevice().getAddress())
-            .getBoolean(DeviceSettingsPreferenceConst.PREF_NOTIFICATION_ENABLE, false);
+        boolean status = HuaweiNotificationHelper.isNotificationEnabled(
+                GBApplication.getDeviceSpecificSharedPrefs(supportProvider.getDevice().getAddress())
+        );
         try {
             return new Notifications.NotificationStateRequest(paramsProvider, status).serialize();
         } catch (HuaweiPacket.CryptoException e) {

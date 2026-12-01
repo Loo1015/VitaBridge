@@ -88,6 +88,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog;
 
 public class DeviceCommunicationService extends Service implements SharedPreferences.OnSharedPreferenceChangeListener {
     public static class DeviceStruct {
@@ -285,6 +286,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     sendCachedNotifications(device);
                     sendPendingSleepAsAndroidAction(device);
                     new CatimaManager(DeviceCommunicationService.this).autoSync(device);
+                    VitaBridgeNotificationWatchdog.requestRebindIfNeeded(DeviceCommunicationService.this, "device_initialized");
                 } else if (subject == GBDevice.DeviceUpdateSubject.DEVICE_STATE && (device.getState() == GBDevice.State.SCANNED)) {
                     sendDeviceAPIBroadcast(device.getAddress(), API_LEGACY_ACTION_DEVICE_SCANNED);
                 }
@@ -435,6 +437,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
         startForeground();
         updateReceiversState();
+        VitaBridgeNotificationWatchdog.requestRebindIfNeeded(this, "dcs_on_create");
         if (reconnectViaScan) {
             scanAllDevices();
 
@@ -449,6 +452,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 public void onReceive(Context context, Intent intent) {
                     nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
                             .onUserPresentCheck(context);
+                    VitaBridgeNotificationWatchdog.requestRebindIfNeeded(context, "user_present");
                 }
             };
             IntentFilter upFilter = new IntentFilter();

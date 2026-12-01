@@ -341,6 +341,23 @@ public class Notifications {
         public NotificationRemoveAction(
                 ParamsProvider paramsProvider,
                 byte msgType,
+                short msgId
+        ) {
+            super(paramsProvider);
+
+            this.serviceId = Notifications.id;
+            this.commandId = id;
+
+            this.tlv = new HuaweiTLV()
+                    .put(0x01, msgType)
+                    .put(0x02, msgId);
+
+            this.complete = true;
+        }
+
+        public NotificationRemoveAction(
+                ParamsProvider paramsProvider,
+                byte msgType,
                 String sourceAppId,
                 String notificationKey,
                 int notificationId,

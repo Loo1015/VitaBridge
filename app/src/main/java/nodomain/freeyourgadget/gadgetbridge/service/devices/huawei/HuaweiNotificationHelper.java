@@ -1,0 +1,183 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei;
+
+import android.content.SharedPreferences;
+
+import androidx.annotation.Nullable;
+
+import java.nio.charset.StandardCharsets;
+
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications;
+import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
+import nodomain.freeyourgadget.gadgetbridge.model.NotificationType;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
+
+/**
+ * Encapsulates Huawei/Honor notification encoding, type mapping, UTF-8 byte-safe truncation,
+ * and VitaBridge default-enable rules with minimal intrusion into upstream protocol files.
+ */
+public final class HuaweiNotificationHelper {
+    public static final int DEFAULT_MAX_BODY_BYTES = 256;
+    public static final int MAX_TITLE_BYTES = 128;
+    public static final int MAX_SENDER_BYTES = 128;
+    private static final int CONTENT_OVERHEAD_MARGIN_BYTES = 13;
+
+    private HuaweiNotificationHelper() {
+    }
+
+    /**
+     * Maps Gadgetbridge {@link NotificationType} to Huawei/Honor protocol messageType (0x02).
+     * Defaults unknown/calendar/navigation/etc. to generic (0x7F) instead of SMS (0x02).
+     */
+    public static byte resolveNotificationType(@Nullable NotificationType type) {
+        if (type == null) {
+            return Notifications.NotificationType.generic;
+        }
+        if (type == NotificationType.GENERIC_SMS || type == NotificationType.GOOGLE_MESSENGER) {
+            return Notifications.NotificationType.sms;
+        }
+        if ("generic_email".equals(type.getGenericType())) {
+            return Notifications.NotificationType.email;
+        }
+        return Notifications.NotificationType.generic;
+    }
+
+    /**
+     * Resolves the effective UTF-8 byte budget for notification body text based on the device's
+     * advertised {@code contentLength} constraint.
+     */
+    public static int resolveEffectiveBodyLimit(int deviceContentLength) {
+        if (deviceContentLength <= 0) {
+            return DEFAULT_MAX_BODY_BYTES;
+        }
+        if (deviceContentLength <= 16) {
+            return deviceContentLength;
+        }
+        return Math.max(16, deviceContentLength - CONTENT_OVERHEAD_MARGIN_BYTES);
+    }
+
+    /**
+     * Truncates a string so its UTF-8 encoded byte length does not exceed {@code maxBytes},
+     * never splitting multi-byte UTF-8 sequences or UTF-16 surrogate pairs (e.g. Emoji).
+     * When truncation occurs and {@code maxBytes > 3}, appends {@code "..."} within the budget.
+     */
+    @Nullable
+    public static String truncateUtf8Bytes(@Nullable String text, int maxBytes) {
+        if (text == null) {
+            return null;
+        }
+        if (text.isEmpty() || maxBytes <= 0) {
+            return "";
+        }
+        byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
+        if (utf8.length <= maxBytes) {
+            return text;
+        }
+
+        boolean appendEllipsis = maxBytes > 3;
+        int budget = appendEllipsis ? (maxBytes - 3) : maxBytes;
+        int usedBytes = 0;
+        int index = 0;
+        final int len = text.length();
+
+        while (index < len) {
+            int cp = text.codePointAt(index);
+            int charCount = Character.charCount(cp);
+            int cpBytes = utf8ByteLength(cp, charCount);
+            if (usedBytes + cpBytes > budget) {
+                break;
+            }
+            usedBytes += cpBytes;
+            index += charCount;
+        }
+
+        String prefix = text.substring(0, index);
+        return appendEllipsis ? (prefix + "...") : prefix;
+    }
+
+    private static int utf8ByteLength(int codePoint, int charCount) {
+        if (charCount == 1 && Character.isSurrogate((char) codePoint)) {
+            // Unpaired surrogate encodes as '?' (1 byte) in UTF-8.
+            return 1;
+        }
+        if (codePoint <= 0x7F) {
+            return 1;
+        }
+        if (codePoint <= 0x7FF) {
+            return 2;
+        }
+        if (codePoint <= 0xFFFF) {
+            return 3;
+        }
+        return 4;
+    }
+
+    @Nullable
+    public static String resolveTitle(NotificationSpec spec, int deviceContentLength) {
+        String title = firstNonBlank(spec.getTitle(), spec.getConversationTitle(), spec.getSourceName());
+        if (title == null) {
+            return null;
+        }
+        int limit = Math.min(MAX_TITLE_BYTES, resolveEffectiveBodyLimit(deviceContentLength));
+        return truncateUtf8Bytes(title, limit);
+    }
+
+    @Nullable
+    public static String resolveSender(NotificationSpec spec, int deviceContentLength) {
+        String sender = firstNonBlank(spec.getSender(), spec.getConversationSender());
+        if (sender == null) {
+            return null;
+        }
+        int limit = Math.min(MAX_SENDER_BYTES, resolveEffectiveBodyLimit(deviceContentLength));
+        return truncateUtf8Bytes(sender, limit);
+    }
+
+    @Nullable
+    public static String resolveBody(NotificationSpec spec, int deviceContentLength) {
+        String body = firstNonBlank(spec.getBody(), spec.getConversationBody());
+        if (body == null) {
+            return null;
+        }
+        return truncateUtf8Bytes(body, resolveEffectiveBodyLimit(deviceContentLength));
+    }
+
+    public static boolean isNotificationEnabledByDefault() {
+        return VitaBridgeUiMode.isEnabled();
+    }
+
+    public static boolean isNotificationEnabled(SharedPreferences devicePrefs) {
+        return devicePrefs.getBoolean(
+                DeviceSettingsPreferenceConst.PREF_NOTIFICATION_ENABLE,
+                isNotificationEnabledByDefault()
+        );
+    }
+
+    @Nullable
+    private static String firstNonBlank(@Nullable String... candidates) {
+        if (candidates == null) {
+            return null;
+        }
+        for (String value : candidates) {
+            if (value != null && !value.trim().isEmpty()) {
+                return value;
+            }
+        }
+        return null;
+    }
+}

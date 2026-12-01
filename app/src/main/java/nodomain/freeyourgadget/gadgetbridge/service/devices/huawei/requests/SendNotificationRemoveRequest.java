@@ -30,17 +30,35 @@ public class SendNotificationRemoveRequest extends Request {
     private static final Logger LOG = LoggerFactory.getLogger(SendNotificationRemoveRequest.class);
 
     private final byte notificationType;
+    private final boolean compactFormat;
+    private final short msgId;
     private final String sourceAppId;
     private final String notificationKey;
     private final int notificationId;
     private final String notificationChannelId;
     private final String notificationCategory;
 
+    public SendNotificationRemoveRequest(HuaweiSupportProvider support, byte notificationType, short msgId) {
+        super(support);
+        this.serviceId = Notifications.id;
+        this.commandId = Notifications.NotificationRemoveAction.id;
+        this.notificationType = notificationType;
+        this.compactFormat = true;
+        this.msgId = msgId;
+        this.sourceAppId = null;
+        this.notificationKey = null;
+        this.notificationId = -1;
+        this.notificationChannelId = null;
+        this.notificationCategory = null;
+    }
+
     public SendNotificationRemoveRequest(HuaweiSupportProvider support, byte notificationType, String sourceAppId, String notificationKey, int notificationId, String notificationChannelId, String notificationCategory) {
         super(support);
         this.serviceId = Notifications.id;
         this.commandId = Notifications.NotificationRemoveAction.id;
         this.notificationType = notificationType;
+        this.compactFormat = false;
+        this.msgId = -1;
         this.sourceAppId = sourceAppId;
         this.notificationKey = notificationKey;
         this.notificationId = notificationId;
@@ -51,6 +69,12 @@ public class SendNotificationRemoveRequest extends Request {
     @Override
     protected List<byte[]> createRequest() throws RequestCreationException {
         try {
+            if (this.compactFormat) {
+                return new Notifications.NotificationRemoveAction(
+                        paramsProvider,
+                        this.notificationType,
+                        this.msgId).serialize();
+            }
             return new Notifications.NotificationRemoveAction(
                     paramsProvider,
                     this.notificationType,

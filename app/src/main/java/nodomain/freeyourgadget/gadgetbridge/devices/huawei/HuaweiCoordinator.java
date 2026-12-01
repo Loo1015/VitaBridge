@@ -482,7 +482,9 @@ public abstract class HuaweiCoordinator extends AbstractDeviceCoordinator {
         // Notifications
         final List<Integer> notifications = deviceSpecificSettings.addRootScreen(DeviceSpecificSettingsScreen.NOTIFICATIONS);
         notifications.add(R.xml.devicesettings_notifications_enable);
-        if (deviceState.supportsNotificationsRepeatedNotify() || deviceState.supportsNotificationsRemoveSingle()) {
+        if (deviceState.supportsNotificationsRepeatedNotify()
+                || deviceState.supportsNotificationsRemoveSingle()
+                || deviceState.supportsNotificationRemoveCommand()) {
             notifications.add(R.xml.devicesettings_autoremove_notifications);
         }
         if (deviceState.supportsNotificationPicture()) {

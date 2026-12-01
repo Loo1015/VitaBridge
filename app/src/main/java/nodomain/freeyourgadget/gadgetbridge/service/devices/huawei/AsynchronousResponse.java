@@ -127,6 +127,9 @@ public class AsynchronousResponse {
         }
 
         try {
+            if (support.getHonorAppIconSyncManager().handleAsyncPacket(response)) {
+                return;
+            }
             handleFindPhone(response);
             handleMusicControls(response);
             handleCallControls(response);

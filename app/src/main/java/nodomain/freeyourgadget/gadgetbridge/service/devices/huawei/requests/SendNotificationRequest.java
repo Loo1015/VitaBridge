@@ -35,12 +35,14 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications
 import nodomain.freeyourgadget.gadgetbridge.model.CallSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationType;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiNotificationHelper;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider;
 
 public class SendNotificationRequest extends Request {
     private static final Logger LOG = LoggerFactory.getLogger(SendNotificationRequest.class);
 
     private HuaweiPacket packet;
+    private short sentMsgId = -1;
 
     public SendNotificationRequest(HuaweiSupportProvider support) {
         super(support);
@@ -48,27 +50,19 @@ public class SendNotificationRequest extends Request {
         this.commandId = Notifications.NotificationActionRequest.id;
     }
 
+    public short getSentMsgId() {
+        return sentMsgId;
+    }
+
     public static byte getNotificationType(NotificationType type) {
-        return switch (type.getGenericType()) {
-            case "generic", "generic_social", "generic_chat" ->
-                    Notifications.NotificationType.generic;
-            case "generic_email" -> Notifications.NotificationType.email;
-            default -> Notifications.NotificationType.sms;
-        };
+        return HuaweiNotificationHelper.resolveNotificationType(type);
     }
     
     public void buildNotificationTLVFromNotificationSpec(NotificationSpec notificationSpec) {
-        String title;
-        if (notificationSpec.getTitle() != null)
-            title = notificationSpec.getTitle();
-        else
-            title = notificationSpec.getSourceName();
-
-        String body = notificationSpec.getBody();
-        if (body != null && body.length() > supportProvider.getDeviceState().getContentLength()) {
-            body = notificationSpec.getBody().substring(0x0, supportProvider.getDeviceState().getContentLength() - 0xD);
-            body += "...";
-        }
+        final int contentLength = supportProvider.getDeviceState().getContentLength();
+        String title = HuaweiNotificationHelper.resolveTitle(notificationSpec, contentLength);
+        String sender = HuaweiNotificationHelper.resolveSender(notificationSpec, contentLength);
+        String body = HuaweiNotificationHelper.resolveBody(notificationSpec, contentLength);
 
         String replyKey = "";
         final boolean hasActions = (null != notificationSpec.getAttachedActions() && !notificationSpec.getAttachedActions().isEmpty());
@@ -117,7 +111,7 @@ public class SendNotificationRequest extends Request {
                 new Notifications.NotificationActionRequest.TextElement(
                         (byte) Notifications.TextType.sender,
                         (byte)supportProvider.getDeviceState().getContentFormat(),
-                        notificationSpec.getSender())
+                        sender)
         );
         content.add(
                 new Notifications.NotificationActionRequest.TextElement(
@@ -126,9 +120,10 @@ public class SendNotificationRequest extends Request {
                         body)
         );
 
+        this.sentMsgId = supportProvider.getNotificationId();
         this.packet = new Notifications.NotificationActionRequest(
                 paramsProvider,
-                supportProvider.getNotificationId(),
+                this.sentMsgId,
                 getNotificationType(notificationSpec.getType()),
                 content,
                 notificationSpec.getSourceAppId(),
@@ -138,6 +133,10 @@ public class SendNotificationRequest extends Request {
 
     public void buildNotificationTLVFromCallSpec(CallSpec callSpec) {
         byte notificationType = callSpec.getCommand() == CallSpec.CALL_OUTGOING?Notifications.NotificationType.outgoingCall:Notifications.NotificationType.call;
+        final String callerName = HuaweiNotificationHelper.truncateUtf8Bytes(
+                callSpec.getName(),
+                HuaweiNotificationHelper.resolveEffectiveBodyLimit(supportProvider.getDeviceState().getContentLength())
+        );
 
         Notifications.NotificationActionRequest.AdditionalParams params = null;
         String sourceAppId = null;
@@ -147,7 +146,7 @@ public class SendNotificationRequest extends Request {
                 new Notifications.NotificationActionRequest.TextElement(
                         (byte) Notifications.TextType.text,
                         (byte)supportProvider.getDeviceState().getContentFormat(),
-                        callSpec.getName())
+                        callerName)
         );
 
         if(callSpec.isVoip() && callSpec.getCommand() == CallSpec.CALL_INCOMING) {
@@ -179,13 +178,13 @@ public class SendNotificationRequest extends Request {
                         new Notifications.NotificationActionRequest.TextElement(
                                 (byte) Notifications.TextType.title,
                                 (byte) supportProvider.getDeviceState().getContentFormat(),
-                                callSpec.getName())
+                                callerName)
                 );
                 content.add(
                         new Notifications.NotificationActionRequest.TextElement(
                                 (byte) Notifications.TextType.sender,
                                 (byte) supportProvider.getDeviceState().getContentFormat(),
-                                callSpec.getName())
+                                callerName)
                 );
 // TODO: Reject action, need to be parsed from the notification and added here. Then the watch send it back in the service id: 0x2  Command id: 0x11
 //                content.add(
@@ -206,9 +205,10 @@ public class SendNotificationRequest extends Request {
             );
         }
 
+        this.sentMsgId = supportProvider.getNotificationId();
         this.packet = new Notifications.NotificationActionRequest(
                 paramsProvider,
-                supportProvider.getNotificationId(),
+                this.sentMsgId,
                 notificationType,
                 content,
                 sourceAppId,

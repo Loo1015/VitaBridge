@@ -1,0 +1,529 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener
+import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.CompiledNotificationAppConfig
+import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec
+import nodomain.freeyourgadget.gadgetbridge.model.NotificationType
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+import org.slf4j.LoggerFactory
+import java.util.ArrayDeque
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Encapsulates VitaBridge's cross-ROM NotificationListener self-healing watchdog and
+ * notification filtering/parsing improvements with minimal intrusion into upstream
+ * [NotificationListener].
+ */
+object VitaBridgeNotificationWatchdog {
+
+    private val LOG = LoggerFactory.getLogger(VitaBridgeNotificationWatchdog::class.java)
+
+    private const val REBIND_COOLDOWN_MS = 15_000L
+    private const val DISCONNECT_REBIND_DELAY_MS = 3_000L
+    private const val MAX_INBOX_LINES = 5
+
+    private val listenerConnected = AtomicBoolean(false)
+    private val lastConnectedAtMs = AtomicLong(0L)
+    private val lastDisconnectedAtMs = AtomicLong(0L)
+    private val lastRebindRequestAtMs = AtomicLong(0L)
+
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private var pendingDisconnectRebind: Runnable? = null
+
+    /**
+     * Domestic OEM phone dialer / in-call UI packages that should be excluded from VoIP call
+     * classification so cellular calls are not forwarded twice alongside PhoneCallReceiver.
+     */
+    private val DOMESTIC_PHONE_CALL_APPS = setOf(
+        "com.hihonor.contacts",
+        "com.hihonor.incallui",
+        "com.huawei.contacts",
+        "com.huawei.incallui",
+        "com.oplus.dialer",
+        "com.coloros.dialer",
+        "com.vivo.dialer",
+        "com.miui.voip",
+        "com.samsung.android.dialer",
+    )
+
+    /**
+     * Domestic IM/VoIP apps that put the caller's name in EXTRA_TITLE and a generic prompt
+     * (e.g. "邀请你语音通话") in EXTRA_TEXT.
+     */
+    private val DOMESTIC_VOIP_USE_TITLE_APPS = setOf(
+        "com.tencent.mm",
+        "com.tencent.mobileqq",
+        "com.tencent.tim",
+        "com.tencent.wework",
+        "com.alibaba.android.rimet",
+        "com.ss.android.lark",
+    )
+
+    /**
+     * Domestic OEM SMS packages that should be recognized as SMS apps alongside AOSP/Google SMS.
+     */
+    @JvmField
+    val DOMESTIC_SMS_APPS: Set<String> = setOf(
+        "com.hihonor.mms",
+        "com.huawei.mms",
+        "com.oplus.mms",
+        "com.coloros.mms",
+        "com.oneplus.mms",
+        "com.vivo.mms",
+        "com.samsung.android.messaging",
+    )
+
+    @JvmStatic
+    fun onListenerConnected() {
+        listenerConnected.set(true)
+        lastConnectedAtMs.set(System.currentTimeMillis())
+        cancelPendingDisconnectRebind()
+        LOG.info("NotificationListener connected (live binding active)")
+    }
+
+    @JvmStatic
+    fun onListenerDisconnected(context: Context?) {
+        listenerConnected.set(false)
+        lastDisconnectedAtMs.set(System.currentTimeMillis())
+        LOG.warn("NotificationListener disconnected from system NotificationManagerService")
+        val appContext = context?.applicationContext ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && hasNotificationListenerPermission(appContext)) {
+            cancelPendingDisconnectRebind()
+            val runnable = Runnable {
+                if (!listenerConnected.get()) {
+                    requestRebindIfNeeded(appContext, "listener_disconnected_delay", force = false)
+                }
+            }
+            pendingDisconnectRebind = runnable
+            mainHandler.postDelayed(runnable, DISCONNECT_REBIND_DELAY_MS)
+        }
+    }
+
+    @JvmStatic
+    fun onListenerDestroyed() {
+        listenerConnected.set(false)
+        cancelPendingDisconnectRebind()
+    }
+
+    private fun cancelPendingDisconnectRebind() {
+        pendingDisconnectRebind?.let {
+            runCatching { mainHandler.removeCallbacks(it) }
+        }
+        pendingDisconnectRebind = null
+    }
+
+    @JvmStatic
+    fun isListenerConnected(): Boolean = listenerConnected.get()
+
+    @JvmStatic
+    fun hasNotificationListenerPermission(context: Context): Boolean =
+        runCatching {
+            NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        }.getOrDefault(false)
+
+    /**
+     * Requests Android to rebind [NotificationListener] when permission is granted but the service
+     * is currently unbound (e.g., after an OEM background kill/force-stop).
+     *
+     * @return true if [NotificationListenerService.requestRebind] was invoked.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun requestRebindIfNeeded(
+        context: Context,
+        reason: String,
+        force: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return false
+        }
+        val appContext = context.applicationContext
+        if (!hasNotificationListenerPermission(appContext)) {
+            return false
+        }
+        if (!force && listenerConnected.get()) {
+            return false
+        }
+        val lastAttempt = lastRebindRequestAtMs.get()
+        if (!force && lastAttempt > 0L && nowMs - lastAttempt < REBIND_COOLDOWN_MS) {
+            LOG.debug("Skipping NotificationListener rebind ({}): within cooldown", reason)
+            return false
+        }
+        if (!lastRebindRequestAtMs.compareAndSet(lastAttempt, nowMs) && !force) {
+            return false
+        }
+        if (force) {
+            lastRebindRequestAtMs.set(nowMs)
+        }
+        return try {
+            val component = ComponentName(appContext, NotificationListener::class.java)
+            NotificationListenerService.requestRebind(component)
+            LOG.info("Requested NotificationListener rebind (reason={}, force={})", reason, force)
+            true
+        } catch (e: Exception) {
+            LOG.warn("NotificationListener requestRebind failed (reason={}): {}", reason, e.message)
+            false
+        }
+    }
+
+    /**
+     * Determines whether a notification with FLAG_LOCAL_ONLY should be ignored.
+     * In VitaBridge UI mode, domestic OEM push proxies (e.g. HMS/Honor PushAgent) tag real
+     * notifications such as QQ Mail as LOCAL_ONLY; once the user enables an app in VitaBridge,
+     * its notifications are forwarded without requiring an extra per-app LOCAL_ONLY switch.
+     */
+    @JvmStatic
+    fun shouldIgnoreLocalOnly(
+        notification: Notification,
+        appConfig: CompiledNotificationAppConfig?,
+        type: NotificationType?,
+    ): Boolean {
+        return shouldIgnoreLocalOnly(
+            isLocalOnly = NotificationCompat.getLocalOnly(notification),
+            forwardLocalOnly = appConfig?.config?.forwardLocalOnly == true,
+            type = type,
+            vitaBridgeUiEnabled = VitaBridgeUiMode.isEnabled(),
+        )
+    }
+
+    @JvmStatic
+    fun shouldIgnoreLocalOnly(
+        isLocalOnly: Boolean,
+        forwardLocalOnly: Boolean,
+        type: NotificationType?,
+        vitaBridgeUiEnabled: Boolean,
+    ): Boolean {
+        if (!isLocalOnly) {
+            return false
+        }
+        if (vitaBridgeUiEnabled) {
+            return false
+        }
+        if (forwardLocalOnly) {
+            return false
+        }
+        return type != NotificationType.WECHAT &&
+            type != NotificationType.TELEGRAM &&
+            type != NotificationType.OUTLOOK &&
+            type != NotificationType.COL_REMINDER &&
+            type != NotificationType.SKYPE
+    }
+
+    @JvmStatic
+    fun isDomesticPhoneCallApp(packageName: String?): Boolean =
+        packageName != null && packageName in DOMESTIC_PHONE_CALL_APPS
+
+    @JvmStatic
+    fun shouldUseTitleForVoipCall(packageName: String?): Boolean =
+        packageName != null && packageName in DOMESTIC_VOIP_USE_TITLE_APPS
+
+    /**
+     * Resolves whether a notification meets default importance (>= IMPORTANCE_DEFAULT), preferring
+     * the system-provided [NotificationListenerService.RankingMap] so cloned apps / secondary user
+     * profiles (e.g. Honor App Twin user 128) are evaluated accurately without querying user 0.
+     */
+    @JvmStatic
+    fun isImportantNotification(
+        sbn: StatusBarNotification,
+        rankingMap: NotificationListenerService.RankingMap?,
+        channelsLookup: (packageName: String, user: UserHandle) -> List<NotificationChannel>?,
+    ): Boolean {
+        val notification = sbn.notification
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && rankingMap != null) {
+            val ranking = NotificationListenerService.Ranking()
+            if (rankingMap.getRanking(sbn.key, ranking)) {
+                val importance = ranking.importance
+                if (importance != NotificationManager.IMPORTANCE_UNSPECIFIED) {
+                    return importance >= NotificationManager.IMPORTANCE_DEFAULT
+                }
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notification.channelId != null) {
+            val channelId = notification.channelId
+            try {
+                val channels = channelsLookup(sbn.packageName, sbn.user)
+                if (channels != null) {
+                    for (channel in channels) {
+                        if (channelId == channel.id) {
+                            return channel.importance >= NotificationManager.IMPORTANCE_DEFAULT
+                        }
+                    }
+                }
+            } catch (ignored: SecurityException) {
+                LOG.warn("Can't call getNotificationChannels for {} user={}", sbn.packageName, sbn.user)
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        return notification.priority >= Notification.PRIORITY_DEFAULT
+    }
+
+    /**
+     * Only ignore FLAG_GROUP_SUMMARY when there is at least one active non-summary child
+     * notification in the same app/user/group; if an app only posts a standalone summary
+     * notification with no active children, forward it instead of dropping it silently.
+     */
+    @JvmStatic
+    fun shouldIgnoreGroupSummary(
+        sbn: StatusBarNotification,
+        wearableActionsEmpty: Boolean,
+        groupSummaryWhitelist: Set<String>,
+        activeNotifications: Array<StatusBarNotification>?,
+    ): Boolean {
+        val notification = sbn.notification
+        if (!wearableActionsEmpty || !NotificationCompat.isGroupSummary(notification)) {
+            return false
+        }
+        val source = sbn.packageName
+        if (groupSummaryWhitelist.contains(source)) {
+            return false
+        }
+        if (activeNotifications == null) {
+            return true
+        }
+        val groupKey = sbn.groupKey
+        val user = sbn.user
+        for (other in activeNotifications) {
+            if (other == null) continue
+            if (other.key == sbn.key) continue
+            if (other.packageName != source) continue
+            if (user != null && other.user != null && user != other.user) continue
+            if (NotificationCompat.isGroupSummary(other.notification)) continue
+            if (groupKey == null || groupKey == other.groupKey) {
+                return true
+            }
+        }
+        LOG.info("Allowing standalone FLAG_GROUP_SUMMARY notification for {} (no active child notifications)", source)
+        return false
+    }
+
+    /**
+     * Pure helper for testing standalone vs child-backed group summary decisions.
+     */
+    data class GroupNotificationSnapshot(
+        val key: String,
+        val packageName: String,
+        val groupKey: String?,
+        val userId: Int,
+        val isSummary: Boolean,
+    )
+
+    @JvmStatic
+    fun shouldIgnoreGroupSummaryPure(
+        target: GroupNotificationSnapshot,
+        wearableActionsEmpty: Boolean,
+        groupSummaryWhitelist: Set<String>,
+        active: List<GroupNotificationSnapshot>?,
+    ): Boolean {
+        if (!wearableActionsEmpty || !target.isSummary || target.packageName in groupSummaryWhitelist) {
+            return false
+        }
+        if (active == null) {
+            return true
+        }
+        return active.any { other ->
+            other.key != target.key &&
+                other.packageName == target.packageName &&
+                other.userId == target.userId &&
+                !other.isSummary &&
+                (target.groupKey == null || target.groupKey == other.groupKey)
+        }
+    }
+
+    /**
+     * Fills missing or summary-only notification text from InboxStyle (EXTRA_TEXT_LINES) and
+     * MessagingStyle (conversationTitle/Sender/Body) so stacked notifications show real content.
+     */
+    @JvmStatic
+    fun applyInboxAndMessagingFallback(
+        notification: Notification,
+        spec: NotificationSpec,
+        preferBigText: Boolean,
+        sanitizer: (String) -> String,
+    ) {
+        val extras = NotificationCompat.getExtras(notification)
+        val rawLines = extras?.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+        val bigText = extras?.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT)
+
+        val resolvedBody = resolveInboxBody(
+            currentBody = spec.body,
+            bigText = bigText?.toString(),
+            textLines = rawLines?.mapNotNull { it?.toString() },
+            preferBigText = preferBigText,
+        )
+        if (resolvedBody != null && resolvedBody != spec.body) {
+            spec.body = sanitizer(resolvedBody)
+        }
+
+        if (spec.body.isNullOrBlank() && !spec.conversationBody.isNullOrBlank()) {
+            spec.body = spec.conversationBody
+        }
+        if (spec.title.isNullOrBlank()) {
+            when {
+                !spec.conversationTitle.isNullOrBlank() -> spec.title = spec.conversationTitle
+                !spec.conversationSender.isNullOrBlank() -> spec.title = spec.conversationSender
+            }
+        }
+    }
+
+    @JvmStatic
+    fun resolveInboxBody(
+        currentBody: String?,
+        bigText: String?,
+        textLines: List<String>?,
+        preferBigText: Boolean,
+    ): String? {
+        if (textLines.isNullOrEmpty()) {
+            return currentBody
+        }
+        val cleanLines = textLines.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleanLines.isEmpty()) {
+            return currentBody
+        }
+        val tail = if (cleanLines.size > MAX_INBOX_LINES) {
+            cleanLines.subList(cleanLines.size - MAX_INBOX_LINES, cleanLines.size)
+        } else {
+            cleanLines
+        }
+        val joined = tail.joinToString("\n")
+        if (currentBody.isNullOrBlank()) {
+            return joined
+        }
+        if (preferBigText && bigText.isNullOrBlank()) {
+            val lastLine = cleanLines.last()
+            if (!currentBody.contains(lastLine)) {
+                return joined
+            }
+        }
+        return currentBody
+    }
+
+    /**
+     * Content-aware duplicate detector replacing the coarse `when <= lastWhen` per-package check.
+     * Prevents same-second messages or out-of-order emails with distinct content from being dropped,
+     * while still suppressing unchanged notification re-posts from Android's notification shade.
+     */
+    class NotificationDeduplicator(
+        private val maxRecentPerSource: Int = 16,
+        private val maxKeyEntries: Int = 128,
+    ) {
+        private data class SourceHistory(
+            var lastWhen: Long = Long.MIN_VALUE,
+            val recentFingerprints: ArrayDeque<String> = ArrayDeque(),
+        )
+
+        private data class KeyHistory(
+            val whenMs: Long,
+            val fingerprint: String,
+        )
+
+        private val bySource = HashMap<String, SourceHistory>()
+        private val byKey = LinkedHashMap<String, KeyHistory>(64, 0.75f, true)
+
+        @Synchronized
+        fun isDuplicate(
+            source: String,
+            key: String?,
+            whenMs: Long,
+            title: String?,
+            body: String?,
+            hasPicture: Boolean,
+            lastPictureTime: Long,
+        ): Boolean {
+            if (hasPicture && whenMs > lastPictureTime) {
+                return false
+            }
+            val fp = fingerprint(title, body)
+            if (!key.isNullOrEmpty()) {
+                val prevKey = byKey[key]
+                if (prevKey != null && prevKey.fingerprint == fp && (whenMs == 0L || whenMs <= prevKey.whenMs)) {
+                    return true
+                }
+            }
+            val history = bySource[source] ?: return false
+            if (history.lastWhen != Long.MIN_VALUE && whenMs <= history.lastWhen) {
+                return history.recentFingerprints.contains(fp)
+            }
+            return false
+        }
+
+        @Synchronized
+        fun recordSent(
+            source: String,
+            key: String?,
+            whenMs: Long,
+            title: String?,
+            body: String?,
+            nowMs: Long = System.currentTimeMillis(),
+        ) {
+            val fp = fingerprint(title, body)
+            val history = bySource.getOrPut(source) { SourceHistory() }
+            if (whenMs != 0L && (whenMs - nowMs) <= 30_000L && whenMs > history.lastWhen) {
+                history.lastWhen = whenMs
+            }
+            history.recentFingerprints.remove(fp)
+            history.recentFingerprints.addLast(fp)
+            while (history.recentFingerprints.size > maxRecentPerSource) {
+                history.recentFingerprints.removeFirst()
+            }
+            if (!key.isNullOrEmpty()) {
+                byKey[key] = KeyHistory(whenMs, fp)
+                while (byKey.size > maxKeyEntries) {
+                    val oldestKey = byKey.entries.iterator().next().key
+                    byKey.remove(oldestKey)
+                }
+            }
+        }
+
+        @Synchronized
+        fun clear() {
+            bySource.clear()
+            byKey.clear()
+        }
+
+        private fun fingerprint(title: String?, body: String?): String =
+            "${title?.trim().orEmpty()}\u0000${body?.trim().orEmpty()}"
+    }
+
+    /** Test-only helper to reset state between unit tests. */
+    @JvmStatic
+    internal fun resetForTesting() {
+        listenerConnected.set(false)
+        lastConnectedAtMs.set(0L)
+        lastDisconnectedAtMs.set(0L)
+        lastRebindRequestAtMs.set(0L)
+        pendingDisconnectRebind = null
+    }
+}
