@@ -976,11 +976,11 @@ public class HuaweiState {
     }
 
     public short getWidth() {
-        return (short) watchfaceDeviceParams.width;
+        return watchfaceDeviceParams == null ? 0 : (short) watchfaceDeviceParams.width;
     }
 
     public short getHeight() {
-        return (short) watchfaceDeviceParams.height;
+        return watchfaceDeviceParams == null ? 0 : (short) watchfaceDeviceParams.height;
     }
 
     public void setWatchfaceDeviceParams(Watchface.WatchfaceDeviceParams watchfaceDeviceParams) {

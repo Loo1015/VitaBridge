@@ -46,12 +46,14 @@ public class HuaweiInstallHandler implements InstallHandler {
     private static final Logger LOG = LoggerFactory.getLogger(HuaweiInstallHandler.class);
 
     private final Context context;
+    private final Uri uri;
     protected final HuaweiFwHelper helper;
 
     boolean valid = false;
 
     public HuaweiInstallHandler(Uri uri, Context context) {
         this.context = context;
+        this.uri = uri;
         this.helper = new HuaweiFwHelper(uri, context);
     }
 
@@ -216,6 +218,16 @@ public class HuaweiInstallHandler implements InstallHandler {
 
             installItem.setName(description.title);
             installActivity.setInstallItem(installItem);
+            if (nodomain.freeyourgadget.gadgetbridge.BuildConfig.FLAVOR.equals("vitabridge")) {
+                final String reason = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.packageCompatibility(
+                        context, device, uri, description.isHonor, description.screen);
+                if (reason != null) {
+                    this.valid = false;
+                    installActivity.setInfoText(reason);
+                    installActivity.setInstallEnabled(false);
+                    return;
+                }
+            }
             if (device.isBusy()) {
                 installActivity.setInfoText(device.getBusyTask());
                 installActivity.setInstallEnabled(false);

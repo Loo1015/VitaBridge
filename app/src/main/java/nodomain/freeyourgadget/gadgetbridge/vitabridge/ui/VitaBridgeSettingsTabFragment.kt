@@ -390,6 +390,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         grid.removeAllViews()
 
         val items = listOf(
+            GridEntry(R.drawable.ic_vb_palette, "表盘中心", "导入和管理本地表盘") {
+                startActivity(VitaBridgeWatchfaceActivity.intent(ctx))
+            },
             GridEntry(R.drawable.ic_vb_palette, requireContext().getString(R.string.vb_ui_s_ca708436), requireContext().getString(R.string.vb_ui_s_b42519bb)) {
                 startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_THEME))
             },

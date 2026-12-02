@@ -63,6 +63,16 @@ class FileInstallerActivity : AbstractGBActivity() {
 
             else -> listOfNotNull(intent.getParcelableCompat<Uri>(Intent.EXTRA_STREAM))
         }
+        val watchface = files.singleOrNull()
+        if (nodomain.freeyourgadget.gadgetbridge.BuildConfig.FLAVOR == "vitabridge" && watchface != null) {
+            val library = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces
+            if (library.extension(library.fileName(this, watchface)) != null) {
+                startActivity(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWatchfaceActivity
+                    .intent(this).setData(watchface).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                finish()
+                return
+            }
+        }
 
         // Set up the RecyclerView
         deviceAdapter = DeviceInstallAdapter { selectedDevice ->

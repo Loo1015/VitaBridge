@@ -1314,12 +1314,19 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                         }
                     )
                 }
+                val hasWatchfacePage = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.supports(device)
+                if (hasWatchfacePage) {
+                    add(QuickTile(R.drawable.ic_vb_palette, "表盘", "导入和管理设备表盘") {
+                        dialog.dismiss()
+                        startActivity(VitaBridgeWatchfaceActivity.intent(ctx, device.address, false))
+                    })
+                }
                 if (supportsApps) {
                     add(
                         QuickTile(
                             iconRes = R.drawable.ic_vb_palette,
-                            title = requireContext().getString(R.string.vb_ui_s_f687f3e1),
-                            subtitle = requireContext().getString(R.string.vb_ui_s_7d96d633)
+                            title = if (hasWatchfacePage) "应用与文件安装" else requireContext().getString(R.string.vb_ui_s_f687f3e1),
+                            subtitle = if (hasWatchfacePage) "管理设备应用或安装其他文件" else requireContext().getString(R.string.vb_ui_s_7d96d633)
                         ) {
                             dialog.dismiss()
                             startActivity(

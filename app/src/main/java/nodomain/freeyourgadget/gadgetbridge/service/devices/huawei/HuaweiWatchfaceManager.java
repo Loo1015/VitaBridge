@@ -117,6 +117,10 @@ public class HuaweiWatchfaceManager {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             DocumentBuilder builder;
             try {
+                // 表盘中心可导入外部文件，描述文件无需 DTD 或外部实体。
+                if (xmlStr.contains("<!DOCTYPE")) {
+                    return;
+                }
                 builder = factory.newDocumentBuilder();
                 Document doc = builder.parse(new InputSource(new StringReader(
                         xmlStr)));
@@ -146,7 +150,7 @@ public class HuaweiWatchfaceManager {
     }
 
     private List<Watchface.InstalledWatchfaceInfo> installedWatchfaceInfoList;
-    private HashMap<String, String> watchfacesNames;
+    private HashMap<String, String> watchfacesNames = new HashMap<>();
 
     private final HuaweiSupportProvider support;
 
@@ -208,10 +212,18 @@ public class HuaweiWatchfaceManager {
             );
             gbDeviceApps.add(gbDeviceApp);
         }
+        if (nodomain.freeyourgadget.gadgetbridge.BuildConfig.FLAVOR.equals("vitabridge")) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.publish(
+                    support.getContext(), support.getDevice().getAddress(), installedWatchfaceInfoList, watchfacesNames);
+        }
         support.setGbWatchFaces(gbDeviceApps);
     }
 
     public void updateWatchfaceNames() {
+        if (installedWatchfaceInfoList.isEmpty()) {
+            handleWatchfaceList();
+            return;
+        }
         Request.RequestCallback finalizeReq = new Request.RequestCallback() {
             @Override
             public void call() {
@@ -221,6 +233,7 @@ public class HuaweiWatchfaceManager {
             @Override
             public void handleException(Request.ResponseParseException e) {
                 LOG.error("Watchface update list exception", e);
+                handleWatchfaceList();
             }
         };
 
@@ -230,6 +243,7 @@ public class HuaweiWatchfaceManager {
             getWatchfacesNames.doPerform();
         } catch (IOException e) {
             LOG.error("Could not get watchface names", e);
+            handleWatchfaceList();
         }
     }
 
