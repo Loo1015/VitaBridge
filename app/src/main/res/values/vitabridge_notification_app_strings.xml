@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_notif_title">Forwarded apps</string>
+    <string name="vb_notif_back">Back</string>
+    <string name="vb_notif_more">More options</string>
+    <string name="vb_notif_search">Search apps…</string>
+    <string name="vb_notif_allowed_count">%d allowed</string>
+    <string name="vb_notif_filter_blocked">Blocked</string>
+    <string name="vb_notif_hide_system_apps">Hide system apps</string>
+    <string name="vb_notif_reset_all">Reset all app rules</string>
+    <string name="vb_notif_reset_app">Reset app rules</string>
+    <string name="vb_notif_selected_count">%d selected</string>
+    <string name="vb_notif_select_all">Select all</string>
+    <string name="vb_notif_block">Block</string>
+    <string name="vb_notif_defaults">Default rules</string>
+    <string name="vb_notif_default_action_summary">Applies to apps without their own rules</string>
+    <string name="vb_notif_not_installed">Not installed</string>
+</resources>
