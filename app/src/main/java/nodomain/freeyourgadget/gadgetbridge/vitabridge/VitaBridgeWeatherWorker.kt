@@ -20,7 +20,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.location.Address
 import android.location.Geocoder
+import androidx.core.content.edit
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.preference.PreferenceManager
 import androidx.work.Constraints
@@ -58,6 +61,9 @@ class VitaBridgeWeatherWorker(context: Context, parameters: WorkerParameters) : 
         private const val LATITUDE = "location_latitude"
         private const val LONGITUDE = "location_longitude"
         private const val AUTO_LOCATION = "use_updated_location_if_available"
+        // The old city-only coordinate key must not suppress district lookup after upgrading.
+        private const val LOCATION_NAME_COORDINATES = "vitabridge_weather_location_name_coordinates"
+        private const val LOCATION_NAME = "vitabridge_weather_location_name"
         private val mutex = Mutex()
 
         fun install(context: Context) {
@@ -112,7 +118,7 @@ class VitaBridgeWeatherWorker(context: Context, parameters: WorkerParameters) : 
                 if (!manual && (!prefs.getBoolean(ENABLED, false) || VitaBridgeWeatherPolicy.isInQuietHours(LocalTime.now()))) {
                     return@withLock false
                 }
-                val (lastPush, previousCity) = VitaBridgeWeatherPolicy.getLastPushSummary(context)
+                val (lastPush, previousLocationName) = VitaBridgeWeatherPolicy.getLastPushSummary(context)
                 if (!manual && GBApplication.app().deviceManager.devices.none {
                         it.isInitialized && it.deviceCoordinator.supportsWeather(it)
                     }) return@withLock false
@@ -131,28 +137,51 @@ class VitaBridgeWeatherWorker(context: Context, parameters: WorkerParameters) : 
                     ?: return@withLock false
                 val lon = prefs.getString(LONGITUDE, null)?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 }
                     ?: return@withLock false
-                val cityKey = "$lat,$lon"
-                val sameCoordinates = cityKey == prefs.getString("vitabridge_weather_city_coordinates", null)
-                val city = if (sameCoordinates && !previousCity.isNullOrBlank()) previousCity
-                    else resolveCity(context, lat, lon) ?: previousCity.orEmpty()
-                val effectiveTrigger = if (!manual && city.isNotBlank() && city != previousCity) {
+                val locationName = resolveLocationName(prefs, "$lat,$lon", manual) {
+                    reverseGeocode(context, lat, lon)
+                }
+                val effectiveTrigger = if (!manual && locationName != null && locationName != previousLocationName) {
                     VitaBridgeWeatherPolicy.Trigger.CITY_CHANGED
                 } else trigger
                 val decision = VitaBridgeWeatherPolicy.evaluatePush(
                     effectiveTrigger, now, LocalTime.now(), lastPush, VitaBridgeWeatherPolicy.getIntervalMinutes(context)
                 )
                 if (!decision.shouldPush) return@withLock false
-                val pushed = VitaBridgeWeatherFetcher.fetchAndPushBlocking(context, lat, lon, city, effectiveTrigger)
-                if (pushed) prefs.edit().putString("vitabridge_weather_city_coordinates", cityKey).apply()
-                pushed
+                VitaBridgeWeatherFetcher.fetchAndPushBlocking(context, lat, lon, locationName.orEmpty(), effectiveTrigger)
             }
         }
 
-        @Suppress("DEPRECATION")
-        private fun resolveCity(context: Context, lat: Double, lon: Double): String? = runCatching {
-            Geocoder(context).getFromLocation(lat, lon, 1)?.firstOrNull()?.let {
-                it.locality ?: it.subAdminArea ?: it.adminArea
+        internal fun resolveLocationName(
+            prefs: SharedPreferences,
+            coordinates: String,
+            manual: Boolean,
+            lookup: () -> Address?,
+        ): String? {
+            val cached = prefs.getString(LOCATION_NAME, null)
+                .takeIf { prefs.getString(LOCATION_NAME_COORDINATES, null) == coordinates }
+            if (!manual && cached != null) return cached
+
+            val address = lookup() ?: return cached
+            // Android sub-locality may describe a neighborhood. Use city fallback for known names below district level.
+            val subLocality = address.subLocality?.trim()?.takeUnless { name ->
+                listOf("街道", "社区", "小区", "镇", "乡", "村").any { name.endsWith(it) }
             }
+            val localNames = listOfNotNull(subLocality, address.subAdminArea, address.locality)
+                .map { it.trim() }.filter { it.isNotEmpty() }
+            val name = localNames.firstOrNull { it.endsWith('区') || it.endsWith('县') || it.endsWith('旗') }
+                ?: localNames.firstOrNull()
+                ?: address.adminArea?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return cached
+            prefs.edit {
+                putString(LOCATION_NAME_COORDINATES, coordinates)
+                putString(LOCATION_NAME, name)
+            }
+            return name
+        }
+
+        @Suppress("DEPRECATION")
+        private fun reverseGeocode(context: Context, lat: Double, lon: Double): Address? = runCatching {
+            Geocoder(context).getFromLocation(lat, lon, 1)?.firstOrNull()
         }.getOrNull()
     }
 }

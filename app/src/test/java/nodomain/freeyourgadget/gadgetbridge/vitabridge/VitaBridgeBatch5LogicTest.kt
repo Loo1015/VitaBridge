@@ -16,12 +16,16 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.location.Address
+import androidx.preference.PreferenceManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.Locale
 
 class VitaBridgeBatch5LogicTest : nodomain.freeyourgadget.gadgetbridge.test.TestBase() {
 
@@ -77,6 +81,47 @@ class VitaBridgeBatch5LogicTest : nodomain.freeyourgadget.gadgetbridge.test.Test
     }
 
     @Test
+    fun weatherLocationReplacesOldCityCacheWithDistrict() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val coordinates = "22.54,114.05"
+        prefs.edit()
+            .putString("vitabridge_weather_city_coordinates", coordinates)
+            .putString(VitaBridgeWeatherPolicy.PREF_LAST_PUSH_CITY, "深圳市")
+            .apply()
+
+        val name = VitaBridgeWeatherWorker.resolveLocationName(prefs, coordinates, manual = false) {
+            Address(Locale.SIMPLIFIED_CHINESE).apply {
+                subLocality = "福田区"
+                subAdminArea = "深圳市"
+                locality = "深圳市"
+            }
+        }
+
+        assertEquals("福田区", name)
+        assertEquals("福田区", VitaBridgeWeatherWorker.resolveLocationName(prefs, coordinates, manual = false) {
+            error("A scheduled refresh should reuse the name for these coordinates")
+        })
+        assertNull(VitaBridgeWeatherWorker.resolveLocationName(prefs, "22.56,114.12", manual = false) { null })
+    }
+
+    @Test
+    fun weatherLocationPrefersCountyOverNeighborhoodAndFallsBackToCity() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context)
+        val coordinates = "23.0,114.0"
+        val address = Address(Locale.SIMPLIFIED_CHINESE).apply {
+            subLocality = "示例社区"
+            subAdminArea = "博罗县"
+            locality = "惠州市"
+        }
+
+        assertEquals("博罗县", VitaBridgeWeatherWorker.resolveLocationName(prefs, coordinates, manual = false) { address })
+
+        address.subAdminArea = " "
+        assertEquals("惠州市", VitaBridgeWeatherWorker.resolveLocationName(prefs, coordinates, manual = true) { address })
+        assertEquals("惠州市", VitaBridgeWeatherWorker.resolveLocationName(prefs, coordinates, manual = true) { null })
+    }
+
+    @Test
     fun openMeteoJsonParsesIntoStandardWeatherSpec() {
         val sampleJson = """
             {
@@ -101,14 +146,14 @@ class VitaBridgeBatch5LogicTest : nodomain.freeyourgadget.gadgetbridge.test.Test
 
         val spec = VitaBridgeWeatherFetcher.parseOpenMeteoToWeatherSpec(
             jsonText = sampleJson,
-            cityName = "Shenzhen",
+            cityName = "福田区",
             latitude = 22.54,
             longitude = 114.05,
             nowSec = 1_796_000_000,
             zone = ZoneId.of("Asia/Shanghai")
         )
 
-        assertEquals("Shenzhen", spec.location)
+        assertEquals("福田区", spec.location)
         assertEquals(295, spec.currentTemp) // 22 + 273.15
         assertEquals(800, spec.currentConditionCode) // WMO 0 -> OWM 800
         assertEquals(55, spec.currentHumidity)
