@@ -393,8 +393,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 setPadding(0, VitaBridgeUiMode.dp(ctx, 6), 0, VitaBridgeUiMode.dp(ctx, 6))
                 when {
-                    isSelected && isToday -> setBackgroundResource(R.drawable.vb_bg_today_pill)
-                    isSelected -> setBackgroundResource(R.drawable.vb_bg_selected_day_pill)
+                    isSelected -> setBackgroundResource(R.drawable.vb_bg_today_pill)
                     isToday -> setBackgroundResource(R.drawable.vb_bg_today_ring)
                     else -> background = null
                 }
@@ -411,8 +410,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 includeFontPadding = false
                 setTypeface(null, if (isToday || isSelected) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(ContextCompat.getColor(ctx, when {
-                    isSelected && isToday -> R.color.vb_today_pill_dot
-                    isToday || isSelected -> R.color.vb_teal_ink
+                    isSelected -> R.color.vb_today_pill_dot
+                    isToday -> R.color.vb_teal_ink
                     else -> R.color.vb_ink3
                 }))
             })
@@ -425,8 +424,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 includeFontPadding = false
                 setPadding(0, VitaBridgeUiMode.dp(ctx, 3), 0, 0)
                 setTextColor(ContextCompat.getColor(ctx, when {
-                    isSelected && isToday -> R.color.vb_today_pill_day
-                    isToday || isSelected -> R.color.vb_teal_ink
+                    isSelected -> R.color.vb_today_pill_day
+                    isToday -> R.color.vb_teal_ink
                     else -> R.color.vb_ink
                 }))
             })
@@ -437,7 +436,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 setBackgroundResource(R.drawable.vb_bg_dot)
                 background?.mutate()?.setTint(ContextCompat.getColor(ctx,
-                    if (isSelected && isToday) R.color.vb_today_pill_dot else R.color.vb_teal))
+                    if (isSelected) R.color.vb_today_pill_dot else R.color.vb_teal))
                 visibility = if (!isFuture && day in goalMetDays) View.VISIBLE else View.INVISIBLE
             })
             strip.addView(col)
