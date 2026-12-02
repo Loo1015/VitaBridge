@@ -3,6 +3,8 @@ package nodomain.freeyourgadget.gadgetbridge.devices.huawei;
 import org.junit.Test;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 
@@ -47,5 +49,37 @@ public class HuaweiThirdAlgoSleepFrameTest {
     public void awakeAndNapUseExistingStageValues() {
         assertEquals(4, HuaweiThirdAlgoSleepFrame.toSampleStage(0));
         assertEquals(5, HuaweiThirdAlgoSleepFrame.toSampleStage(4));
+    }
+
+    @Test
+    public void computeQueryStartAlignsMidNightWakeupToPreviousEvening() {
+        ZoneId shanghai = ZoneId.of("Asia/Shanghai");
+        int lastWakeup = (int) ZonedDateTime.of(2026, 12, 2, 5, 56, 0, 0, shanghai).toEpochSecond();
+        int now = (int) ZonedDateTime.of(2026, 12, 2, 10, 54, 44, 0, shanghai).toEpochSecond();
+        int expected = (int) ZonedDateTime.of(2026, 12, 1, 20, 0, 0, 0, shanghai).toEpochSecond();
+
+        assertEquals(expected, HuaweiThirdAlgoSleepFrame.computeQueryStart(lastWakeup, now, shanghai));
+    }
+
+    @Test
+    public void computeQueryStartAlignsEveningWatermarkToSameDay20() {
+        ZoneId shanghai = ZoneId.of("Asia/Shanghai");
+        int eveningSync = (int) ZonedDateTime.of(2026, 12, 1, 22, 30, 0, 0, shanghai).toEpochSecond();
+        int exactBoundary = (int) ZonedDateTime.of(2026, 12, 1, 20, 0, 0, 0, shanghai).toEpochSecond();
+        int now = (int) ZonedDateTime.of(2026, 12, 2, 8, 0, 0, 0, shanghai).toEpochSecond();
+
+        assertEquals(exactBoundary, HuaweiThirdAlgoSleepFrame.computeQueryStart(eveningSync, now, shanghai));
+        assertEquals(exactBoundary, HuaweiThirdAlgoSleepFrame.computeQueryStart(exactBoundary, now, shanghai));
+    }
+
+    @Test
+    public void computeQueryStartClampsZeroAndOldWatermarkToTenDayLookback() {
+        ZoneId shanghai = ZoneId.of("Asia/Shanghai");
+        int now = (int) ZonedDateTime.of(2026, 12, 2, 10, 54, 44, 0, shanghai).toEpochSecond();
+        int thirtyDaysAgo = (int) ZonedDateTime.of(2026, 11, 2, 8, 0, 0, 0, shanghai).toEpochSecond();
+        int expectedFloor = (int) ZonedDateTime.of(2026, 11, 21, 20, 0, 0, 0, shanghai).toEpochSecond();
+
+        assertEquals(expectedFloor, HuaweiThirdAlgoSleepFrame.computeQueryStart(0, now, shanghai));
+        assertEquals(expectedFloor, HuaweiThirdAlgoSleepFrame.computeQueryStart(thirtyDaysAgo, now, shanghai));
     }
 }

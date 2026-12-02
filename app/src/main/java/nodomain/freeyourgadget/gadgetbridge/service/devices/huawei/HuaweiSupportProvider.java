@@ -3037,14 +3037,7 @@ public class HuaweiSupportProvider {
     }
 
     private boolean downloadThirdAlgoSleep(int start, int end) {
-        // Match HONOR Health's ten-day lookback, rounded down to the local 20:00 sleep boundary.
-        java.time.ZonedDateTime limit = java.time.Instant.ofEpochSecond(end)
-                .minusSeconds(10L * 24 * 60 * 60).atZone(java.time.ZoneId.systemDefault());
-        java.time.ZonedDateTime boundary = limit.toLocalDate().atTime(20, 0).atZone(limit.getZone());
-        if (boundary.isAfter(limit)) {
-            boundary = boundary.minusDays(1);
-        }
-        int queryStart = Math.max(start, (int) boundary.toEpochSecond());
+        int queryStart = HuaweiThirdAlgoSleepFrame.computeQueryStart(start, end, java.time.ZoneId.systemDefault());
         if (queryStart >= end) {
             return false;
         }

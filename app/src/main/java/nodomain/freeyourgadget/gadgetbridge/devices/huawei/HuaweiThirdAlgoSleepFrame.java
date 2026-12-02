@@ -1,10 +1,38 @@
 package nodomain.freeyourgadget.gadgetbridge.devices.huawei;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 public record HuaweiThirdAlgoSleepFrame(int index, long start, long end, int score, List<Stage> stages) {
+    private static final long LOOKBACK_SECONDS = 10L * 24 * 60 * 60;
+
     public record Stage(long start, int duration, int sampleStage) {}
+
+    /**
+     * Match HONOR Health's sleep-day query window: align both the 10-day lookback floor and the
+     * previous sleep sync watermark down to the local 20:00 sleep-day boundary so mid-night
+     * wakeups or updated sleep segments within the same sleep day are re-fetched completely.
+     */
+    public static int computeQueryStart(int lastSyncSeconds, int endSeconds, ZoneId zone) {
+        long lookbackBoundary = alignToSleepDayStart(Integer.toUnsignedLong(endSeconds) - LOOKBACK_SECONDS, zone);
+        if (lastSyncSeconds <= 0) {
+            return (int) lookbackBoundary;
+        }
+        long alignedStart = alignToSleepDayStart(Integer.toUnsignedLong(lastSyncSeconds), zone);
+        return (int) Math.max(alignedStart, lookbackBoundary);
+    }
+
+    static long alignToSleepDayStart(long epochSeconds, ZoneId zone) {
+        ZonedDateTime time = Instant.ofEpochSecond(epochSeconds).atZone(zone);
+        ZonedDateTime boundary = time.toLocalDate().atTime(20, 0).atZone(zone);
+        if (boundary.isAfter(time)) {
+            boundary = boundary.minusDays(1);
+        }
+        return boundary.toEpochSecond();
+    }
 
     public static HuaweiThirdAlgoSleepFrame parse(HuaweiTLV response) throws HuaweiPacket.MissingTagException {
         int index = Short.toUnsignedInt(response.getShort(0x01));
