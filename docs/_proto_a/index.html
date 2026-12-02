@@ -1,0 +1,1042 @@
+<title>VitaBridge 今日页原型</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ============================================================
+   方向 A 骨架 + B 灯位 · 只做今日页
+   （A/B 对照稿见 docs/vitabridge_ui_directions.html，那是更早的一轮，已过期；
+     本文件是 A 方向吸收 B 的状态灯之后的定稿，不再分两版。）
+   网格与尺寸全部取自源码：
+     WidgetGridLayout  measure：cellSize = (宽 − padding) / 6
+     dashboard_grid_spacing 6dp · 卡片圆角 18dp · 卡片内 padding 12dp
+     WidgetVariant  3列/6列 · 高 127 / 142 / 219 / 373dp
+     MetricWidget   number 30sp · wide 30sp/36dp · large 30sp · gauge 28sp
+   色板取自 res/values(-night)/vitabridge_colors.xml，
+   ink3 加深（对比度修正），状态灯为新增件。
+   ============================================================ */
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6; --ink-dim:#7A8894;
+  --shell:#DFE5EA; --shell-ink:#2A3946; --card-ring:rgba(15,34,48,.03);
+  --teal:#0FB5A6; --teal-ink:#0A857A; --teal-tint:#DDF5F1;
+  --on-solid:#FFFFFF;
+  /* 图表色一律按「对白卡 ≥3:1」取（WCAG 非文本图形下限）。原 #38B95B / #2E9BF0 /
+     #EF7158 / #F2A516 在白卡上只有 1.7–2.9，画出来是糊的。 */
+  --leaf:#2F8E46; --leaf-ink:#1E8742; --leaf-tint:#E4F6E8;
+  --amber:#F2A516; --amber-ink:#9A6100; --amber-tint:#FFF3D9;
+  --sky:#1486D6; --sky-tint:#E5F1FD;
+  --violet:#8E63CE;
+  /* 活动 / 运动 / 步数目标 三个语义各自独立取色，不再散落硬编码 */
+  --activity:#2F8E46; --exercise:#C2691A; --distance:#B37800;
+  /* 睡眠分期取自 chart_deep/light/rem/awake_sleep。深睡从蓝改成靛蓝：原来和浅睡同为
+     蓝色只差一档亮度，ΔE 仅 17.6，两条弧挨着画时读不出层级。靛蓝 ΔE 对浅睡 45、
+     对目标环紫 23，同时保持对白卡 6.65:1。清醒原色 #ff866e 在白卡上太淡，压深一档 */
+  --deep:#3B4DD0; --rem:#E427C7; --awake:#C8432B;
+  --kcal-rest:#3F84E5; --kcal-act:#D93832;
+  --hr-rest:#A85656; --hr-line:#E03B3B;
+  --hrv-good:#0C8A03;
+  --weight:#4CAF50;
+  --shadow-soft:0 1px 1px rgba(15,34,48,.05), 0 4px 12px -8px rgba(15,34,48,.16);
+  --glow-a:radial-gradient(420px 300px at 4% -6%, rgba(15,181,166,.10), transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%, rgba(242,165,22,.08), transparent 70%);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+    --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180; --ink-dim:#6B7D8A;
+    --shell:#060D12; --shell-ink:#DCE6EC; --card-ring:rgba(255,255,255,.04);
+    --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+    --on-solid:#08211F;
+    --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+    --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+    --sky:#4DAEF5; --sky-tint:#132A3D;
+    --violet:#B79BEA;
+    --activity:#4FD172; --exercise:#FB923C; --distance:#F2A93B;
+    --deep:#6E6FE8; --rem:#F05FD8; --awake:#FF9C88;
+    --kcal-rest:#6AA3F0; --kcal-act:#F26457;
+    --hr-rest:#E8A0A0; --hr-line:#F26457;
+    --hrv-good:#4FD172;
+    --weight:#5FD68A;
+    --shadow-soft:0 1px 1px rgba(0,0,0,.3), 0 6px 14px -10px rgba(0,0,0,.6);
+    --glow-a:radial-gradient(420px 300px at 4% -6%, rgba(34,204,188,.10), transparent 70%);
+    --glow-b:radial-gradient(360px 240px at 104% 2%, rgba(246,185,28,.07), transparent 70%);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180; --ink-dim:#6B7D8A;
+  --shell:#060D12; --shell-ink:#DCE6EC; --card-ring:rgba(255,255,255,.04);
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --on-solid:#08211F;
+  --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+  --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+  --sky:#4DAEF5; --sky-tint:#132A3D;
+  --violet:#B79BEA;
+  --activity:#4FD172; --exercise:#FB923C; --distance:#F2A93B;
+  --deep:#6E6FE8; --rem:#F05FD8; --awake:#FF9C88;
+  --kcal-rest:#6AA3F0; --kcal-act:#F26457;
+  --hr-rest:#E8A0A0; --hr-line:#F26457;
+  --hrv-good:#4FD172;
+  --weight:#5FD68A;
+  --shadow-soft:0 1px 1px rgba(0,0,0,.3), 0 6px 14px -10px rgba(0,0,0,.6);
+  --glow-a:radial-gradient(420px 300px at 4% -6%, rgba(34,204,188,.10), transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%, rgba(246,185,28,.07), transparent 70%);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--shell); color:var(--ink);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding-left:max(16px, env(safe-area-inset-left));
+  padding-right:max(16px, env(safe-area-inset-right));
+  padding-block:20px 48px;
+  -webkit-font-smoothing:antialiased;
+}
+
+.stage{max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+/* 显式背景：标题用 --shell-ink，靠继承 body 的背景时静态检查读不到实际底色，
+   会被按「白底 + 深色主题文字」误判。这里声明与 body 相同的底色，语义也更明确。 */
+.tbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--shell)}
+.tbar .ttl{font-size:13px;font-weight:700;color:var(--shell-ink);margin-right:auto}
+.tbar button{
+  font:inherit;font-size:12px;font-weight:700;color:var(--ink2);background:var(--sheet);
+  border:1px solid var(--hair);border-radius:999px;padding:6px 12px;cursor:pointer;
+  min-height:32px;
+}
+.tbar button[aria-pressed="true"]{background:var(--teal-tint);color:var(--teal-ink);border-color:transparent}
+.tbar button:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+/* ---------- 手机壳：宽 412dp → 1dp 按 1px 排版 ---------- */
+.ph{
+  position:relative;width:100%;max-width:412px;margin:0 auto;
+  background:var(--paper);color:var(--ink);
+  border-radius:28px;overflow:hidden;border:1px solid var(--hair);
+  display:flex;flex-direction:column;min-height:760px;
+  box-shadow:0 2px 4px rgba(15,34,48,.05), 0 18px 40px -28px rgba(15,34,48,.35);
+  isolation:isolate;
+}
+.ph::before{content:"";position:absolute;inset:0;background:var(--glow-a),var(--glow-b);pointer-events:none;z-index:0}
+.ph > *{position:relative;z-index:1}
+
+/* 头部：与 fragment_vb_today.xml 一致 —— paddingHorizontal 20dp / paddingTop 12 / bottom 8 */
+.hd{display:flex;align-items:center;padding:12px 20px 8px;gap:12px}
+.dnum{font-family:"Barlow Semi Condensed",sans-serif;font-size:58px;font-weight:700;line-height:1;
+  letter-spacing:-.03em;font-variant-numeric:tabular-nums;padding-bottom:2px}
+.hd .mid{flex:1;min-width:0}
+.hd .mid b{display:block;font-size:16px;font-weight:700;line-height:1.25}
+.hd .mid span{display:block;font-size:13px;color:var(--ink3);margin-top:2px}
+.rbtns{display:flex;gap:8px;flex:0 0 auto}
+.rbtn{width:40px;height:40px;border-radius:50%;background:var(--sheet);border:0;
+  box-shadow:var(--shadow-soft);display:flex;align-items:center;justify-content:center;
+  color:var(--ink);padding:0;cursor:pointer}
+.rbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rbtn:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+/* 7 日条：paddingHorizontal 10dp，箭头 26dp × 44dp 触控 */
+.strip{display:flex;align-items:center;padding:0 10px}
+.arrow{width:26px;height:44px;display:flex;align-items:center;justify-content:center;
+  background:none;border:0;color:var(--ink3);cursor:pointer;padding:0;flex:none}
+.arrow svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.arrow:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px;border-radius:8px}
+.days{flex:1;min-width:0;display:grid;grid-template-columns:repeat(7,1fr);gap:2px;padding:4px 0 10px}
+.days .d{display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 0 6px;
+  border:0;background:none;border-radius:14px;color:var(--ink3);cursor:pointer;
+  font:inherit;font-size:12px;font-variant-numeric:tabular-nums;min-width:0}
+.days .d .n{font-family:"Barlow Semi Condensed",sans-serif;font-size:16px;font-weight:600;line-height:1.1}
+.days .d .dt{width:4px;height:4px;border-radius:50%;background:transparent}
+.days .d[aria-current="date"]{background:var(--ink);color:var(--paper)}
+.days .d[aria-current="date"] .dt{background:var(--teal)}
+.days .d:focus-visible{outline:2px solid var(--teal-ink);outline-offset:1px}
+
+/* ---------- 网格：padding 12dp / 间距 6dp / 6 列 ---------- */
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+  padding:2px 12px 6px;row-gap:0;column-gap:0;align-items:start}
+.cell{padding:3px;min-width:0}
+.c3{grid-column:span 3}
+.c6{grid-column:1/-1}
+
+/* 卡片：圆角 18dp / 零高度阴影 / 内 padding 12dp —— 与 dashboard_widget_card.xml 一致 */
+.card{
+  position:relative;width:100%;background:var(--sheet);border-radius:18px;border:0;
+  padding:12px;text-align:left;font:inherit;color:var(--ink);cursor:pointer;
+  min-height:var(--h,0px);display:flex;flex-direction:column;gap:8px;
+  box-shadow:0 0 0 1px var(--card-ring);
+  transition:box-shadow .16s ease, transform .16s ease;
+}
+.card:hover{box-shadow:var(--shadow-soft)}
+.card:active{transform:scale(.995)}
+.card:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+/* 卡片头：tile_icon 18dp + 6dp 间距 + 13sp 标签 + 右侧编辑按钮 48dp 触控 */
+.chd{display:flex;align-items:center;gap:6px;min-height:18px}
+.chd .ic{width:18px;height:18px;flex:none;color:var(--ink3)}
+.chd .ic svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;display:block}
+.chd .lb{flex:1;min-width:0;font-size:13px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chd .eb{width:26px;height:26px;margin:-4px -6px -4px 0;flex:none;border:0;background:none;
+  color:var(--ink3);display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:50%;padding:0}
+.chd .eb svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.chd .eb:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px}
+.chd .chev{width:16px;height:16px;flex:none;color:var(--ink4)}
+.chd .chev svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+.num{font-family:"Barlow Semi Condensed",sans-serif;font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:-.01em;line-height:1}
+.v30{font-size:30px}
+.wv{font-size:30px;font-weight:700}
+.wv small{font-family:"Noto Sans SC",sans-serif;font-size:13px;font-weight:500;color:var(--ink3);margin-left:3px;letter-spacing:0}
+
+.stt{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);min-width:0}
+.stt .tx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stt .end{margin-left:auto;flex:none;color:var(--ink3);font-variant-numeric:tabular-nums}
+/* 分解读数前的色块（比状态灯小一号，避免与状态灯混淆） */
+.stt .sw{width:8px;height:8px;border-radius:2px;flex:none}
+
+/* large 特有：底部读数行，顶部一条分隔线（照 dashboard_widget_stats_row） */
+.statsrow{display:flex;gap:8px;margin-top:auto;padding-top:8px;border-top:1px solid var(--hair)}
+.statsrow .stat{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.statsrow .stat b{font-family:"Barlow Semi Condensed",sans-serif;font-size:15px;font-weight:700;
+  line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.statsrow .stat span{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ink3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.statsrow .stat span .sw{width:7px;height:7px;border-radius:2px;flex:none}
+
+/* 状态灯（来自 B 方向：形状 + 文字 + 颜色的三重编码） */
+.lamp{width:9px;height:9px;flex:none;border-radius:50%;background:var(--leaf)}
+.lamp.ok{background:var(--leaf);box-shadow:0 0 0 3px var(--leaf-tint)}
+.lamp.warn{background:var(--amber);box-shadow:0 0 0 3px var(--amber-tint)}
+.lamp.info{background:var(--teal);box-shadow:0 0 0 3px var(--teal-tint)}
+.lamp.off{background:var(--ink4)}
+
+.spacer{flex:1;min-height:0}
+
+/* ---- 各卡片的图 ---- */
+/* number：22dp 迷你曲线槽（底部贴边，与 number_tile 的 tile_chart 一致） */
+.slot22{height:22px;margin-top:auto;position:relative}
+.slot22 svg{display:block;width:100%;height:100%;overflow:visible}
+
+/* goals 6×142：照 dashboard_widget_goals_wide —— 左四段圆环，右侧一列读数。
+   原先右侧是 2×2 网格，360dp 时两格互相挤压、数值被裁；改成单列
+   （swatch + 目标名 + 右对齐的「当前 / 目标」），宽度再窄也不会撞在一起。
+   四个目标色取 GoalsWidget.Goal：activity / distance / activeTime / lightSleep。 */
+.gbody{display:flex;align-items:center;gap:14px;flex:1;min-width:0;min-height:0}
+/* 环的直径必须是确定的数：max-height:100% 在「高度由内容撑开」的弹性盒里是循环依赖，不生效，
+   所以按尺寸档位给死值。6×142 的内区只有 91px，环取 84 才不会把卡片撑高。 */
+.gbody .rings{flex:0 0 84px;width:84px;height:84px}
+.gbody .rings svg{display:block;width:100%;height:100%}
+.gbody .right{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:5px}
+/* 窄高（3×296）：环在上、读数在下，环可以放大 */
+.gbody.overview{flex-direction:column;gap:10px;justify-content:center}
+.gbody.overview .rings{flex:0 0 auto;width:min(200px,92%);height:auto;aspect-ratio:1}
+.gbody.overview .right{flex:0 0 auto;width:100%;gap:4px}
+/* 特大（6×373）：整屏大卡。环放到接近 24 小时钟的直径，读数跟下来一行一行排，
+   字号同步放大 —— 这一档换来的是「同一份信息看得更舒服」，不是多一个字段。 */
+.gbody.xlarge{flex-direction:column;gap:12px;justify-content:center}
+.gbody.xlarge .rings{flex:0 0 auto;width:min(196px,72%);height:auto;aspect-ratio:1}
+.gbody.xlarge .right{flex:0 0 auto;width:100%;gap:9px}
+.gbody.xlarge .grow{font-size:12.5px}
+.gbody.xlarge .grow b{font-size:19px}
+.grow{display:flex;align-items:baseline;gap:5px;font-size:12px;color:var(--ink3);min-width:0}
+.grow i{width:7px;height:7px;border-radius:2px;flex:none;transform:translateY(-1px)}
+.grow span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.grow b{margin-left:auto;flex:none;font-family:"Barlow Semi Condensed",sans-serif;font-size:16px;font-weight:700;
+  color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.05}
+.grow em{flex:none;font-style:normal;color:var(--ink3);font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap}
+
+/* today 6×373：24 小时表盘（DayClockView 的骨架：内环 0–12、外环 12–24） */
+.clock{display:flex;flex-direction:column;align-items:center;flex:1;min-height:0;justify-content:center}
+.clock svg{display:block;width:100%;max-width:236px;height:auto;margin:auto}
+/* 窄高（3×296）：表盘放大到整列宽 */
+.card[data-v="overview"] .clock svg{max-width:100%}
+/* small（6×142）：表盘放在右侧一列，高度受限。
+   内区 118 − 头部 18 − 间距 8 = 92，所以表盘最大只能是 88（留 4 呼吸）。
+   之前写 96，卡片被撑到 147，比声明的 142 高出 5 —— 桌面网格里会挤掉下一行。 */
+.card[data-v="small"] .clock{flex:0 0 auto;width:88px}
+.card[data-v="small"] .clock svg{max-width:88px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink3);padding-top:2px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:8px;height:8px;border-radius:2px;flex:none}
+
+/* 带阈值带的曲线（心率 / HRV / 体重） */
+.band{height:var(--bh,52px);position:relative}
+.band svg{display:block;width:100%;height:100%;overflow:visible}
+
+/* wide 6×142：左 112dp 读数列 + 右侧大图 + 轴 */
+.wide{min-height:142px}
+.wbody{display:flex;flex-direction:row;gap:14px;align-items:stretch;flex:1;min-width:0}
+/* 左列竖直居中，不要贴底：贴底会在卡片顶部留一个 39dp 的空洞，
+   而且状态行正好和右列轴标签落在同一条基线上，两个不相干的元素看起来连成了一行。 */
+.wleft{width:112px;flex:none;display:flex;flex-direction:column;justify-content:center;gap:6px}
+/* 左列只有 112dp，而「状态 + 右端读数」这一行在 165dp 的窄卡里装得下、到这里反而装不下
+   （实测睡眠 25/40、HRV 51/77、体重 61/70 都被省略号吃掉）。左列纵向还有 39dp 余量，
+   所以让右端读数折到第二行右对齐 —— 曲线宽度不动，信息一个不丢。
+   关键在于把 .tx 的 min-width 从 0 改回 auto：min-width:0 会让文字一直缩下去，
+   flex 永远不会换行；auto 才让它守住自身宽度，装不下时把 .end 挤到下一行。 */
+.wleft .stt{flex-wrap:wrap;row-gap:2px}
+.wleft .stt .tx{min-width:auto;overflow:visible;text-overflow:clip}
+.wright{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;gap:4px}
+/* 右列曲线吃掉剩余高度。宽卡右列 91dp：轴 16 + 间距 4，曲线应得 71；
+   大卡 118dp 里应得 98。之前写死 52/84，顶部各空出 19/14dp，曲线被压扁成一条细线。
+   两列都是底对齐，轴标签与左列状态落在同一基线是对的 —— 错的是曲线没长满。 */
+.wright .band{flex:1 1 auto;height:auto;min-height:0}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--ink3);font-variant-numeric:tabular-nums}
+
+/* 睡眠分期条 */
+.stages{display:flex;gap:2px;height:14px}
+.stages i{display:block;border-radius:3px}
+.stages-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--ink3)}
+.stages-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.stages-legend i{width:8px;height:8px;border-radius:2px;flex:none}
+.stages-legend b{font-family:"Barlow Semi Condensed",sans-serif;font-size:12.5px;color:var(--ink2);font-weight:600}
+
+/* 添加小组件：虚线槽 */
+.addslot{margin:6px 20px 0;border:1.5px dashed var(--hair);border-radius:18px;display:flex;
+  align-items:center;gap:12px;padding:14px 16px;color:var(--ink2);width:calc(100% - 40px);
+  background:none;font:inherit;cursor:pointer;text-align:left}
+.addslot .ci{width:30px;height:30px;border-radius:50%;background:var(--teal-tint);display:flex;
+  align-items:center;justify-content:center;color:var(--teal-ink);flex:none}
+.addslot .ci svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.addslot b{display:block;font-size:13px;font-weight:700;color:var(--ink2);line-height:1.3}
+.addslot span{display:block;font-size:12px;color:var(--ink3);margin-top:1px}
+.addslot:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+/* 底部桥接状态：46dp / 圆角 23。状态由文字承担——原来那三个永远同色的圆点
+   不表达任何东西，还把时间戳挤成了省略号。 */
+.bridge{margin:12px 20px 0;background:var(--sheet);border-radius:23px;min-height:46px;
+  display:flex;align-items:center;gap:9px;padding:10px 16px;box-shadow:var(--shadow-soft);
+  border:0;width:calc(100% - 40px);font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.bridge b{font-size:14px;white-space:nowrap;flex:none}
+.bridge span{font-size:12px;color:var(--ink3);flex:1 1 auto;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bridge .ch{flex:none;color:var(--ink4)}
+.bridge .ch svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.bridge:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+.footer-spacer{min-height:14px;flex:1}
+
+/* ---------- 底部弹层 ---------- */
+.scrim{position:fixed;inset:0;background:rgba(8,20,28,.42);z-index:40;display:flex;align-items:flex-end;
+  justify-content:center;padding:0}
+.sheet{width:100%;max-width:412px;background:var(--sheet);border-radius:22px 22px 0 0;
+  padding:12px 16px calc(24px + env(safe-area-inset-bottom,0px));max-height:88vh;overflow:auto;
+  box-shadow:0 -8px 40px rgba(8,20,28,.28)}
+.grip{width:40px;height:4px;border-radius:999px;background:var(--sunk);margin:0 auto 14px}
+.sheet h3{margin:0;font-size:18px;font-weight:700;padding:0 4px 2px}
+.sheet .sub{margin:2px 4px 14px;font-size:12.5px;color:var(--ink3);line-height:1.5}
+.vgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:0 0 6px}
+.vitem{position:relative;border:0;background:transparent;padding:3px;cursor:pointer;font:inherit;color:var(--ink)}
+/* 预览盒里放的是真卡片，不是示意图。WidgetPreviews.showVariantPreviews 就是把
+   每个 variant 真实 bind 一次再摆进网格，所以「数值/高/宽/大」的差别必须能直接看出来
+   —— 尤其是哪几个尺寸带曲线。360dp 下 3 列卡片宽 162、6 列宽 330，弹层内容宽 328，
+   两者比例都约 0.994，所以按原尺寸 1:1 渲染即可，无需缩放。 */
+.vitem .box{background:var(--sheet);border-radius:12px;border:1.5px solid var(--hair);
+  overflow:hidden;padding:0;display:block}
+.vitem .pv{pointer-events:none;user-select:none}
+.vitem .pv .card{box-shadow:none;border:0;border-radius:0;cursor:default;height:var(--h);min-height:0}
+.vitem[aria-pressed="true"] .box{border-color:var(--teal-ink);background:var(--teal-tint)}
+.vitem .cap{font-size:12px;color:var(--ink2);text-align:center;padding-top:5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vitem[aria-pressed="true"] .cap{color:var(--teal-ink);font-weight:700}
+.vitem:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px;border-radius:14px}
+.vglyph{display:flex;align-items:center;gap:4px;color:var(--ink3)}
+.vglyph svg{display:block;overflow:visible}
+.arow{display:flex;align-items:center;gap:10px;padding:13px 4px;border-top:1px solid var(--hair);width:100%;
+  background:none;border-left:0;border-right:0;border-bottom:0;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.arow .ci{width:36px;height:36px;border-radius:12px;background:var(--sunk);display:flex;align-items:center;
+  justify-content:center;color:var(--ink2);flex:none}
+.arow.danger .ci{background:var(--amber-tint);color:var(--amber-ink)}
+.arow .ci svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.arow .t{flex:1;min-width:0}
+.arow .t b{display:block;font-size:15px;font-weight:700}
+.arow .t span{display:block;font-size:12px;color:var(--ink3);margin-top:2px}
+.arow.danger .t b{color:var(--amber-ink)}
+.arow:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px;border-radius:10px}
+.err{font-size:12px;color:var(--amber-ink);padding:8px 4px 0}
+
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important;animation:none !important}
+}
+@media (max-width:400px){
+  .dnum{font-size:50px}
+}
+</style>
+
+<div class="stage">
+  <div class="tbar">
+    <span class="ttl">今日页 · 卡片语言 + 灯位 + 曲线</span>
+    <button type="button" id="themeBtn" aria-pressed="false">深色</button>
+  </div>
+
+  <div class="ph" id="phone">
+    <div class="hd">
+      <span class="dnum" id="dayNum">1</span>
+      <div class="mid"><b id="monWeek">12 月 · 周二</b><span>今天 · 早上好</span></div>
+      <div class="rbtns">
+        <button class="rbtn" type="button" aria-label="选择日期">
+          <svg viewBox="0 0 24 24"><path d="M7.5 5.5h9a3.5 3.5 0 0 1 3.5 3.5v7.5a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-7.5A3.5 3.5 0 0 1 7.5 5.5z"/><path d="M8 3.5v4M16 3.5v4M4 10.5h16"/></svg>
+        </button>
+        <button class="rbtn" type="button" aria-label="编辑首页">
+          <svg viewBox="0 0 24 24"><path d="M4.5 19.5h4l10-10-4-4-10 10z"/><path d="M13 7l4 4"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="strip">
+      <button class="arrow" type="button" aria-label="上一周"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <div class="days" role="group" aria-label="本周日期" id="days"></div>
+      <button class="arrow" type="button" aria-label="下一周"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+
+    <div class="grid" id="grid"></div>
+
+    <button class="addslot" type="button" id="addBtn">
+      <span class="ci"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+      <span><b>添加小组件</b><span>HRV · 血氧 · 压力 · 电量</span></span>
+    </button>
+
+    <div class="footer-spacer"></div>
+
+    <button class="bridge" type="button" aria-label="查看同步详情">
+      <b>数据同步正常</b>
+      <span>6 分钟前 · 已同步 14 条</span>
+      <span class="ch"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></svg></span>
+    </button>
+    <div style="height:14px"></div>
+  </div>
+</div>
+
+<script>
+/* ================= 数据（取自各 Widget 的 previewData()） ================= */
+const STEPS_HOURLY = [0,0,0,0,0,0,0,520,1340,310,240,420,1610,830,360,770,0,0,0,0,0,0,0,0];
+const STEPS_GOAL = 8000, STEPS_TOTAL = 6400, STEPS_STARTED = 16;
+
+const HR_LINE = [58,55,53,52,52,54,61,78,86,74,71,76,104,83,75,72];
+const HR = { now: 62, resting: 56, min: 49, max: 118, avg: 68, latest: '09:27' };
+
+const HRV = { weekly: 48, lowUp: 34, balLow: 41, balUp: 56, nights: [44,51,39,47,53,46,49], lastNight: 49 };
+
+const WEIGHT = { kg: 68.4, bodyFat: 18.2, muscle: 51.8, days30: -0.7, trend: [71.2,70.8,70.9,70.4,70.1,69.8,69.5,69.6,69.1,68.9,68.7,68.6,68.4] };
+
+/* 睡眠按「入睡 → 醒来」的真实顺序存一份序列，总时长、各分期、醒来次数全部由它加出来，
+   图例和标题不可能再各说各话。清醒不计入睡眠时长 —— 与 Gadgetbridge 口径一致。
+   这份序列加起来正好是 浅 248 + 深 94 + REM 110 = 452（7:32），清醒 18 另计，
+   卧床 470 分钟，所以窗口是 23:10 → 07:00。 */
+const SLEEP_SEQ = [
+  ['light',40],['deep',34],['light',30],['rem',25],['light',45],['deep',30],['light',33],
+  ['rem',30],['awake',6],['light',50],['deep',30],['light',50],['rem',55],['awake',6],['awake',6]
+];
+const SLEEP = (()=>{ const t={light:0,deep:0,rem:0,awake:0};
+  SLEEP_SEQ.forEach(([k,m])=>{ t[k]+=m; });
+  return { ...t, total: t.light+t.deep+t.rem, score: 84,
+    wakes: SLEEP_SEQ.filter(([k])=>k==='awake').length,
+    inBed: SLEEP_SEQ.reduce((a,[,m])=>a+m,0), from:'23:10', to:'07:00' }; })();
+const hm = m => `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`;
+
+/* ================= 小工具 ================= */
+const W = 24, H = 22;          // 曲线槽的 viewBox：宽 240 高点 22（按 100% 缩放到实际宽度）
+function path(pts){ return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' '); }
+function scale(arr, yMin, yMax, h, x0, x1){
+  const n = arr.length;
+  return arr.map((v,i)=>[x0 + (x1-x0)*i/(n-1), h - (v-yMin)/(yMax-yMin)*h]);
+}
+
+/* 图表函数统一接高度参数 h：number 用 22（贴边迷你图），tall 用 78，
+   wide 用 71，large 用 98。同一份数据、同一个函数，只是画布变高 —— 所以「尺寸变大」
+   就是同一个图变大，不会变成两种不同的图，也就不会出现两级看不出差别。
+   宽/大两级的 h 是按右列实测余量算的，和 CSS 里 .wright .band 的 flex:1 对齐，
+   这样 viewBox 高度 == 渲染高度，柱子圆角不会被纵向拉伸。 */
+
+/* 心率：15 分钟均值压成 16 个点，静息值画一条虚线基准 */
+function hrChart(h){
+  const w=240, pts = scale(HR_LINE, 40, 120, h-4, 0, w).map(p=>[p[0],p[1]+2]);
+  const restY = h - 2 - (HR.resting-40)/(120-40)*(h-4);
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="心率曲线，静息 ${HR.resting}">
+    <line x1="0" y1="${restY.toFixed(1)}" x2="${w}" y2="${restY.toFixed(1)}" stroke="var(--hr-rest)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>
+    <path d="${path(pts)} L${w} ${h-2} L0 ${h-2} Z" fill="var(--hr-line)" opacity=".08"/>
+    <path d="${path(pts)}" fill="none" stroke="var(--hr-line)" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>`;
+}
+
+/* 步数：24 小时柱 + 目标线（MetricWidget.hourlyBars 的形状） */
+function stepBars(h){
+  const w=240,bw=w/24-1,max=Math.max(STEPS_GOAL/8, ...STEPS_HOURLY), goalY=h-(STEPS_GOAL/8)/max*h;
+  let s='';
+  STEPS_HOURLY.forEach((v,i)=>{
+    if(!v) return;
+    const bh=Math.max(1.5, v/max*h);
+    s+=`<rect x="${(i*(w/24)+.5).toFixed(1)}" y="${(h-bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="1" fill="var(--teal)" opacity="${i<STEPS_STARTED?1:.35}"/>`;
+  });
+  s+=`<line x1="0" y1="${goalY.toFixed(1)}" x2="${w}" y2="${goalY.toFixed(1)}" stroke="var(--ink4)" stroke-width="1" stroke-dasharray="2 2" vector-effect="non-scaling-stroke"/>`;
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="步数按小时分布，目标线 ${STEPS_GOAL} 步">${s}</svg>`;
+}
+
+/* HRV：7 夜柱 + 平衡带（HrvWidget.nightBars 的 band） */
+function hrvBars(h){
+  const w=240,n=HRV.nights.length,max=70,min=20;
+  const y=v=>h-2-(v-min)/(max-min)*(h-6);
+  let s=`<rect x="0" y="${y(HRV.balUp).toFixed(1)}" width="${w}" height="${(y(HRV.balLow)-y(HRV.balUp)).toFixed(1)}" fill="var(--hrv-good)" opacity=".07"/>`;
+  [HRV.balUp, HRV.balLow].forEach(v=>{
+    s+=`<line x1="0" y1="${y(v).toFixed(1)}" x2="${w}" y2="${y(v).toFixed(1)}" stroke="var(--hrv-good)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" opacity=".55"/>`;
+  });
+  const bw=w/n*.52;
+  HRV.nights.forEach((v,i)=>{
+    const cx=(i+.5)*w/n, top=y(v);
+    s+=`<rect x="${(cx-bw/2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${(h-2-top).toFixed(1)}" rx="2" fill="var(--hrv-good)" opacity="${i===n-1?1:.75}"/>`;
+  });
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="近 7 夜 HRV，平衡区间 ${HRV.balLow}–${HRV.balUp} 毫秒">${s}</svg>`;
+}
+
+/* 体重：30 天趋势线（WeightWidget.historyLine） */
+function weightLine(h){
+  const w=240, vals=WEIGHT.trend, mn=Math.min(...vals)-.3, mx=Math.max(...vals)+.3;
+  const pts=scale(vals,mn,mx,h-6,0,w).map(p=>[p[0],p[1]+3]);
+  const last=pts[pts.length-1];
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="体重趋势，30 天 ${WEIGHT.days30} 千克">
+    <path d="${path(pts)}" fill="none" stroke="var(--weight)" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="${path(pts)} L${w} ${h} L0 ${h} Z" fill="var(--weight)" opacity=".10"/>
+    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="2.6" fill="var(--weight)"/>
+  </svg>`;
+}
+
+/* 综合热量：休息 + 活动堆叠柱 */
+const KCAL = [0,0,0,0,0,0,6,22,34,18,16,24,30,14,16,20,18,140,180,20,12,0,0,0];
+function kcalBars(h){
+  const w=240,restPerH=1416/20,max=Math.max(...KCAL.map((v,i)=>v+(i<20?restPerH:0)));
+  let s='';
+  KCAL.forEach((v,i)=>{
+    if(!v && i>=20) return;
+    const r=i<20?restPerH:0, tot=r+v;
+    if(tot<=0) return;
+    const bh=tot/max*h, rh=r/max*h;
+    const x=(i*(w/24)+.5).toFixed(1), bw=(w/24-1).toFixed(1);
+    if(rh>.5) s+=`<rect x="${x}" y="${(h-rh).toFixed(1)}" width="${bw}" height="${rh.toFixed(1)}" fill="var(--kcal-rest)" opacity=".55"/>`;
+    if(v>0) s+=`<rect x="${x}" y="${(h-bh).toFixed(1)}" width="${bw}" height="${(bh-rh).toFixed(1)}" rx="1" fill="var(--kcal-act)"/>`;
+  });
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="按小时的活动与休息消耗">${s}</svg>`;
+}
+
+/* 睡眠：真正的睡眠图（hypnogram）。按 SLEEP_SEQ 的顺序画四条泳道，
+   深睡在最下、清醒在最上。缩到 22px 也读得出「什么时候深睡」，
+   撑到 76px 就是标准的睡眠分期图 —— 同一张图，只是变高。 */
+function sleepChart(h){
+  const w=240, lane={deep:0,light:1,rem:2,awake:3};
+  const col={deep:'var(--deep)',light:'var(--sky)',rem:'var(--rem)',awake:'var(--awake)'};
+  const tot=SLEEP_SEQ.reduce((a,[,m])=>a+m,0), lh=h/4;
+  let x=0,s='';
+  SLEEP_SEQ.forEach(([k,m])=>{
+    const bw=m/tot*w;
+    s+=`<rect x="${x.toFixed(1)}" y="${(h-(lane[k]+1)*lh+1).toFixed(1)}" width="${Math.max(bw-.6,1).toFixed(1)}"
+      height="${Math.max(lh-2,1.5).toFixed(1)}" rx="1" fill="${col[k]}"/>`;
+    x+=bw;
+  });
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img"
+    aria-label="睡眠分期时间轴：深睡 ${hm(SLEEP.deep)}、浅睡 ${hm(SLEEP.light)}、REM ${hm(SLEEP.rem)}、清醒 ${hm(SLEEP.awake)}">${s}</svg>`;
+}
+
+/* 24 小时表盘 —— 严格照 DayClockView 的默认画法（mode24h=false）重画：
+   内环 = 00:00–12:00，外环 = 12:00–24:00，两环都从 12 点顺时针。
+   常量与源码一致：CANVAS 300 / CENTER 150 / INNER_RADIUS 74 / OUTER_RADIUS 108 /
+   THIN 8 / THICK 16 / 刻度半径 132 / 文字的 3 小时刻度（内 0 3 6 9，外 12 15 18 21）。
+   每段按 Kind 取色，thick 的（活动/运动/睡眠分期）画在外环的粗带上，
+   thin 的（佩戴/未佩戴）画在内环的细带上。 */
+function clock(){
+  const S=300, C=150, R_IN=74, R_OUT=108, THIN=8, THICK=16;
+  const DUR=86400, HALF=DUR/2;
+  const COL={activity:'var(--activity)', exercise:'var(--exercise)', light:'var(--sky)',
+             deep:'var(--deep)', rem:'var(--rem)', awake:'var(--awake)',
+             worn:'var(--ink4)', notWorn:'var(--sunk)', future:'var(--sunk)'};
+  const THICKKINDS=new Set(['activity','exercise','light','deep','rem','awake']);
+  const NOW=15*3600+30*60;                      // previewData 的 now = 15:30
+  const SEGS=[                                   // 直接取自 TodayWidget.previewData()
+    ['light',0,40],['deep',40,110],['light',110,150],['rem',150,180],['awake',180,190],
+    ['light',190,250],['deep',250,290],['light',290,340],['rem',340,380],['light',380,410],
+    ['worn',410,450],['notWorn',450,475],['worn',475,500],['activity',500,525],
+    ['worn',525,735],['exercise',735,780],['worn',780,850],['activity',850,865],['worn',865,930]
+  ].map(([k,a,b])=>[k,a*60,b*60]);
+
+  // 角度：非 24h 模式下每个半日各转一圈，12 点方向为 -90°
+  const ang=s=>((s%HALF)*360/HALF)-90;
+  const pt=(r,a)=>[C+r*Math.cos(a*Math.PI/180), C+r*Math.sin(a*Math.PI/180)];
+  const drawArc=(x0,x1,r,w,col)=>{
+    const A=ang(x0), B=ang(x1); if(B-A<=0.01) return '';
+    const [sx,sy]=pt(r,A), [ex,ey]=pt(r,B);
+    return `<path d="M${sx.toFixed(1)} ${sy.toFixed(1)} A${r} ${r} 0 ${B-A>180?1:0} 1 ${ex.toFixed(1)} ${ey.toFixed(1)}"
+      fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="butt"/>`;
+  };
+  let s='';
+  const lay=list=>list.forEach(([k,a,b])=>{
+    const w=THICKKINDS.has(k)?THICK:THIN;
+    if(a<HALF) s+=drawArc(a,Math.min(b,HALF),R_IN,w,COL[k]);
+    if(b>HALF) s+=drawArc(Math.max(a,HALF),b,R_OUT,w,COL[k]);
+  });
+  // 底环：与源码一致 —— 0 到当前为「未佩戴」底色，之后为淡化的 future
+  lay([['notWorn',0,NOW]]);
+  lay([['future',NOW,DUR]]);
+  // 与 drawSegments 一致：先全部 thin，再全部 thick
+  lay(SEGS.filter(([k])=>!THICKKINDS.has(k)));
+  lay(SEGS.filter(([k])=>THICKKINDS.has(k)));
+
+  // 3 小时刻度：内环 0 3 6 9，外环 12 15 18 21（showLabels 时才有）
+  const lab=(h,r,size)=>{
+    const a=ang(h*3600);
+    const [x,y]=pt(r,a);
+    return `<text x="${x.toFixed(1)}" y="${(y+size*.36).toFixed(1)}" text-anchor="middle"
+      font-size="${size}" fill="var(--ink3)" font-family="Barlow Semi Condensed,sans-serif">${h}</text>`;
+  };
+  [0,3,6,9].forEach(h=>{ s+=lab(h,50,13); });
+  [12,15,18,21].forEach(h=>{ s+=lab(h,132,13); });
+
+  // 当前时间标记：落在外环半径上的双色圆点
+  const na=ang(NOW), [mx,my]=pt(R_OUT,na);
+  s+=`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="7" fill="var(--sheet)"/>`;
+  s+=`<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5" fill="var(--ink)"/>`;
+  return `<svg viewBox="0 0 ${S} ${S}" role="img" aria-label="24 小时：内环 0–12 点，外环 12–24 点，当前 15:30">${s}</svg>`;
+}
+
+/* 目标圆环：4 段（步数 / 距离 / 活动时间 / 睡眠） */
+/* 四段同心环，照 GoalRingsView：CANVAS 240 / CENTER 120 / STROKE 16 / 半径 104·84·64·44，
+   从 12 点顺时针填充。颜色取 GoalsWidget.Goal 的 activity / distance / activeTime / lightSleep。 */
+function goalRings(){
+  const S=240,c=120,R=[104,84,64,44];
+  const items=[[6400/8000,'var(--activity)'],[4.8/5.0,'var(--distance)'],[42/60,'var(--violet)'],[7.533/7,'var(--sky)']];
+  let s='';
+  items.forEach(([f,col],i)=>{
+    const r=R[i];
+    s+=`<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--sunk)" stroke-width="16"/>`;
+    if(f<=0) return;
+    if(f>=1){ s+=`<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${col}" stroke-width="16"/>`; return; }
+    const a=f*Math.PI*2, p=d=>[c+r*Math.cos(d), c+r*Math.sin(d)];
+    const [x0,y0]=p(-Math.PI/2), [x1,y1]=p(-Math.PI/2+a);
+    s+=`<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${r} ${r} 0 ${a>Math.PI?1:0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}"
+      fill="none" stroke="${col}" stroke-width="16" stroke-linecap="round"/>`;
+  });
+  return `<svg viewBox="0 0 ${S} ${S}" role="img" aria-label="今日目标完成度 步数 80%、距离 96%、活动 70%、睡眠 108%">${s}</svg>`;
+}
+
+/* ================= 图标 ================= */
+const ICON = {
+  steps:'<path d="M8 4.5v11a3 3 0 1 0 2 2.8V8h5.5"/>',
+  sleep:'<path d="M4 14.5a8 8 0 0 1 16 0"/><path d="M2.5 17.5h19"/>',
+  hr:'<path d="M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0"/><path d="M7 12h2.4l1.6-3.2 2 6.4 1.6-3.2H17"/>',
+  hrv:'<path d="M3 19h18"/><path d="M6 15V9M10 15V5M14 15v-5M18 15V7"/>',
+  weight:'<path d="M5 7.5h14l1.5 12h-17z"/><path d="M9 7.5a3 3 0 0 1 6 0"/>',
+  kcal:'<path d="M12 20c3.9 0 6.5-2.6 6.5-6.2 0-4.6-4.3-6.3-4-11.8-2.6 1.2-4.2 4-4.2 6.3 0 1.6.7 2.4.7 2.4-1.4-.4-2.5-1.6-2.8-3.2C6.4 9.2 5.5 11.4 5.5 14c0 3.5 2.6 6 6.5 6z"/>',
+  goals:'<path d="M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0"/><path d="M12 12l4-3"/>',
+  today:'<path d="M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0"/><path d="M12 7.5V12h3"/>'
+};
+const ic = k => `<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
+const editIc = `<svg viewBox="0 0 24 24"><path d="M4.5 19.5h4l10-10-4-4-10 10z"/><path d="M13 7l4 4"/></svg>`;
+
+/* ================= 卡片 =================
+   尺寸阶梯（尺寸取自 WidgetVariant.kt，与 App 一一对应）：
+
+   MetricWidget 子类（步数、心率、HRV、睡眠、体重、热量）
+     数值  3×142   值 + 状态 + 22px 贴边迷你趋势
+     高    3×219   同一份信息，曲线放大到 78px + 时间轴（竖着看峰谷）
+     宽    6×142   同一份信息，值在左、宽而矮的曲线在右（横着看全程）
+     大    6×219   同一份信息，曲线再放大 + 底部一行关键读数
+
+   概览类（今日、目标）
+     小    6×142   图 + 读数
+     窄高  3×296   竖排，图更大
+     特大  6×373   图 + 图例 + 统计行（整屏大卡）
+
+   规则（按两轮纠正定稿）：
+   1. 变大的回报有两种 —— 多一项信息，或者同一份信息看得更舒服。
+      所以「高」「宽」不是给「数值」加料，而是把那条 22px 的线放大，
+      只是放大的方向不同：一个竖着看、一个横着看。
+   2. 信息放在装得下的最小尺寸里。6×142 只装得下「值 + 状态 + 图」，
+      所以分解读数不进「宽」，进「大」的底部 —— 不是从小卡里抽上去的。
+   3. 判级只看尺寸本身（v），不看数据里恰好有什么字段 ——
+      之前按字段判断，导致「高」落进「数值」分支，两级渲染一模一样。 */
+function buildTile(lv, v){
+  const big = `<div class="wv num">${lv.value}${lv.unit?`<small>${lv.unit}</small>`:''}</div>`;
+  const status = lv.status || '';
+  const axis = lv.axis ? `<div class="axis">${lv.axis.map(t=>`<span>${t}</span>`).join('')}</div>` : '';
+  /* 底部读数行：最多四项，可带色块（睡眠分期用） */
+  const stats = lv.stats ? `<div class="statsrow">${lv.stats.map(([a,b,c])=>
+    `<div class="stat"><b>${a}</b><span>${c?`<i class="sw" style="background:${c}"></i>`:''}${b}</span></div>`
+  ).join('')}</div>` : '';
+  const band = h => `<div class="band" style="--bh:${h}px">${lv.chart?lv.chart(h):''}</div>`;
+
+  // 数值 3×142：数 + 状态 + 贴边迷你趋势
+  if(v==='number') return `${big}${status}<div class="slot22">${lv.chart?lv.chart(22):''}</div>`;
+
+  // 高 3×219：同一份信息，纵向放大
+  if(v==='tall') return `${big}${status}${band(78)}${axis}`;
+
+  // 宽 6×142：同一份信息，横向铺开（值在左，曲线在右）。71 = 内区 91 − 轴 16 − 间距 4
+  if(v==='wide') return `<div class="wbody">
+      <div class="wleft">${big}${status}</div>
+      <div class="wright">${band(71)}${axis}</div>
+    </div>`;
+
+  // 大 6×219：宽的版式 + 更高的曲线 + 底部一行关键读数。98 = 右列 118 − 轴 16 − 间距 4
+  return `<div class="wbody">
+      <div class="wleft">${big}${status}</div>
+      <div class="wright">${band(98)}${axis}</div>
+    </div>${stats}`;
+}
+
+const CARDS = {};
+
+CARDS.steps = {
+  title:'步数', icon:'steps', cur:'number',
+  body(v){ return buildTile({
+    value:'6,400', unit:'步',
+    status: v==='number'
+      ? `<div class="stt"><span class="lamp info" aria-hidden="true"></span><span class="tx">目标 8,000</span><span class="end">还差 1,600</span></div>`
+      : `<div class="stt"><span class="lamp info" aria-hidden="true"></span><span class="tx">目标 8,000</span><span class="end">80%</span></div>`,
+    chart: stepBars,
+    axis: ['00','06','12','18','24'],
+    stats: v==='large' ? [['4.8','公里'],['42','活动分'],['6,120','本周日均']] : null
+  }, v); }
+};
+
+CARDS.hr = {
+  title:'心率', icon:'hr', cur:'tall',
+  body(v){ return buildTile({
+    value:String(HR.now), unit:'bpm',
+    status: v==='number'
+      ? `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">静息 ${HR.resting} · 区间 ${HR.min}–${HR.max}</span></div>`
+      : `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">静息 ${HR.resting}</span><span class="end">${HR.latest}</span></div>`,
+    chart: hrChart,
+    axis: ['00','06','12','18','24'],
+    stats: v==='large' ? [['118','最高'],['49','最低'],['68','日均']] : null
+  }, v); }
+};
+
+CARDS.hrv = {
+  title:'HRV', icon:'hrv', cur:'tall',
+  body(v){ return buildTile({
+    value:String(HRV.weekly), unit:'毫秒',
+    status: v==='number'
+      ? `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">平衡 · 昨夜 ${HRV.lastNight}</span></div>`
+      : `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">平衡 · 近 7 夜</span><span class="end">昨夜 ${HRV.lastNight}</span></div>`,
+    chart: hrvBars,
+    axis: ['一','二','三','四','五','六','日'],
+    stats: v==='large' ? [[String(HRV.lastNight),'昨夜'],[`${HRV.balLow}–${HRV.balUp}`,'平衡区间'],['5','连续在区间']] : null
+  }, v); }
+};
+
+CARDS.sleep = {
+  title:'睡眠', icon:'sleep', cur:'number',
+  body(v){ return buildTile({
+    value: hm(SLEEP.total),
+    status: v==='number'
+      ? `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">评分 ${SLEEP.score} · 醒来 ${SLEEP.wakes} 次</span></div>`
+      : `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">评分 ${SLEEP.score}</span><span class="end">${SLEEP.from}–${SLEEP.to}</span></div>`,
+    chart: sleepChart,
+    axis: [SLEEP.from,'01:30','04:00',SLEEP.to],
+    /* 四个分期是睡眠的全部信息，正好塞进「大」的底部一行（带色块对齐图例） */
+    stats: v==='large' ? [
+      [hm(SLEEP.deep),'深睡','var(--deep)'],
+      [hm(SLEEP.light),'浅睡','var(--sky)'],
+      [hm(SLEEP.rem),'REM','var(--rem)'],
+      [hm(SLEEP.awake),'清醒','var(--awake)']] : null
+  }, v); }
+};
+
+CARDS.weight = {
+  title:'体重', icon:'weight', cur:'wide',
+  body(v){ return buildTile({
+    value:'68.4', unit:'kg',
+    status: v==='number'
+      ? `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">体脂 18.2%</span><span class="end">−0.7 kg</span></div>`
+      : `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">30 天趋势</span><span class="end">−0.7 kg</span></div>`,
+    chart: weightLine,
+    axis: ['30 天前','今天'],
+    stats: v==='large' ? [['18.2%','体脂'],['51.8','肌肉 kg'],['22.4','BMI']] : null
+  }, v); }
+};
+
+CARDS.kcal = {
+  title:'综合热量消耗', icon:'kcal', cur:'wide',
+  body(v){ return buildTile({
+    value:'1,986', unit:'kcal',
+    status: v==='number'
+      ? `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">休息 1,416 · 活动 570</span></div>`
+      : `<div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">已消耗</span><span class="end">20 小时</span></div>`,
+    chart: kcalBars,
+    axis: ['00','06','12','18','24'],
+    stats: v==='large' ? [['1,416','休息'],['570','活动'],['1,986','合计']] : null
+  }, v); }
+};
+
+/* ---- 概览类：今日 / 目标 ----
+   只有 small(6×142) / overview(3×296) / xlarge(6×373) 三种，
+   与 GoalsWidget、TodayWidget 的 variants 完全一致。 */
+
+const GOAL_ROWS = `
+  <div class="grow"><i style="background:var(--activity)"></i><span>步数</span><b>6,400</b><em>/8,000</em></div>
+  <div class="grow"><i style="background:var(--distance)"></i><span>距离</span><b>4.8</b><em>/5.0 km</em></div>
+  <div class="grow"><i style="background:var(--violet)"></i><span>活动</span><b>42</b><em>/60 分</em></div>
+  <div class="grow"><i style="background:var(--sky)"></i><span>睡眠</span><b>7:32</b><em>/7:00</em></div>`;
+
+function goalsBody(v){ return `<div class="gbody ${v}">
+    <div class="rings">${goalRings()}</div>
+    <div class="right">${GOAL_ROWS}</div>
+  </div>`; }
+
+CARDS.goals = {
+  title:'今日目标', icon:'goals', cur:'small',
+  body: goalsBody
+};
+
+const DAY_LEGEND = `
+  <div class="legend">
+    <span><i style="background:var(--activity)"></i>活动</span>
+    <span><i style="background:var(--deep)"></i>深睡</span>
+    <span><i style="background:var(--sky)"></i>浅睡</span>
+    <span><i style="background:var(--rem)"></i>REM</span>
+    <span><i style="background:var(--awake)"></i>清醒</span>
+  </div>`;
+
+function todayBody(v){
+  const clockSvg = `<div class="clock">${clock()}</div>`;
+  // small：图在左、文字在右（照 dashboard_widget_day_clock 的横向余量）
+  if(v==='small') return `
+    <div class="wbody">
+      <div class="wleft">
+        <div class="stt"><span class="lamp ok" aria-hidden="true"></span><span class="tx">已记录 16 小时</span></div>
+        <div class="stt"><span class="tx">15:30 此刻</span></div>
+      </div>
+      <div class="wright">${clockSvg}</div>
+    </div>`;
+  // 窄高 3×296：竖排，图更大，图例在下
+  if(v==='overview') return `${clockSvg}${DAY_LEGEND}`;
+  // 特大 6×373：图 + 图例 + 统计行（整屏大卡）
+  return `${clockSvg}${DAY_LEGEND}
+    <div class="statsrow">
+      <div class="stat"><b>8:12</b><span>睡眠</span></div>
+      <div class="stat"><b>42</b><span>活动分</span></div>
+      <div class="stat"><b>2</b><span>运动次</span></div>
+    </div>`;
+}
+
+CARDS.today = {
+  title:'24 小时', icon:'today', cur:'xlarge',
+  body: todayBody
+};
+
+/* 变体定义：与 WidgetVariant 一一对应。尺寸、列数、高度都取自源码。
+   gauge（3×127）不再列出 —— 它比 number 还矮、信息还少，只是换个环，
+   按「尺寸变大总得换来点什么」的规则它不该独立存在；App 里的 CaloriesWidget
+   那个 SEGMENTED 也已经作为 gauge 的变体收在 widget 内。 */
+const VARIANTS = {
+  number:{name:'数值', cols:3, h:142},
+  tall:{name:'高',   cols:3, h:219},
+  wide:{name:'宽',   cols:6, h:142},
+  large:{name:'大',  cols:6, h:219},
+  small:{name:'小',  cols:6, h:142},
+  /* 概览类专用：3 列 296 高 */
+  overview:{name:'窄高', cols:3, h:296},
+  /* 概览类专用：6 列 373 高 —— 整屏大卡 */
+  xlarge:{name:'特大', cols:6, h:373}
+};
+/* 尺寸阶梯的两条设计约束（设计期规矩，不是运行期限制）：
+
+   A. 一个 widget 最多设计两个 6 列宽（站满整行）的尺寸，正常一个就够。
+      6 列卡一屏只能放一两张，给同一张卡设计三四个全宽档位没有意义 ——
+      用户分不出它们为什么值得各占一屏的位置。下面的 SIZES 表按这条卡死。
+   B. 尺寸变大必须换来东西：多一项信息，或者同一份信息看得更舒服。
+
+   默认顺序照抄 DashboardDefaults.placements()（VitaBridge 分支）：
+   今日(LARGE) → 今日目标(SMALL) → 综合热量(WIDE) → 步数/睡眠(NUMBER 成对)
+   → 心率/HRV(TALL 成对)。原型首页按同样的排法，只是去掉了体重（你没有它的数据源）。 */
+const DEFAULT_ORDER = ['today','goals','kcal','steps','sleep','hr','hrv'];
+/* 每个卡片实际提供的尺寸 —— 只列真要给用户的，且严格按「信息量递增」排列。
+   权重：单指标类 = number < tall < wide < large；概览类 = small < overview < xlarge。 */
+const SIZES = {
+  steps:['number','tall','wide','large'],
+  sleep:['number','tall','wide','large'],
+  hr:   ['number','tall','wide','large'],
+  hrv:  ['number','tall','wide','large'],
+  weight:['number','wide','large'],
+  kcal: ['number','wide','large'],
+  goals:['small','overview','xlarge'],
+  today:['small','overview','xlarge']
+};
+/* 约束 A 的机器校验：每个卡片最多 2 个 6 列宽（站满整行）尺寸，正常 1 个就够。
+   这条规则靠注释守不住 —— 改 SIZES 表时很容易顺手又加一个整行档位，
+   所以让它在控制台自己叫出来。 */
+if (typeof console !== 'undefined') {
+  Object.keys(SIZES).forEach(k => {
+    const full = SIZES[k].filter(v => VARIANTS[v].cols === 6);
+    if (full.length > 2) console.error(`[尺寸阶梯] ${k} 有 ${full.length} 个整行尺寸（${full.join('、')}），上限 2`);
+  });
+}
+/* 每张卡的默认尺寸。今日用 xlarge（整屏大卡），其余都是数值/高/宽 ——
+   作为默认排布，首页上只有一张真正占满屏的卡。 */
+const CURSIZE = {
+  steps:'number', sleep:'number', hr:'tall', hrv:'tall',
+  weight:'wide', kcal:'wide', goals:'small', today:'xlarge'
+};
+
+let order = DEFAULT_ORDER.slice();
+let variants = Object.assign({}, CURSIZE);
+
+/* 一张卡片的内部结构（头 + 正文）。首页和尺寸预览共用，避免两边画得不一样。
+   预览嵌在 <button> 里，编辑按钮降级成同款图形的 <span>，避免按钮套按钮。 */
+function cardInner(k, c, v, preview){
+  const eb = preview
+    ? `<span class="eb" aria-hidden="true">${editIc}</span>`
+    : `<button class="eb" type="button" data-edit="${k}" aria-label="编辑 ${c.title}">${editIc}</button>`;
+  return `<div class="chd">
+      <span class="ic">${ic(c.icon)}</span>
+      <span class="lb">${c.title}</span>
+      ${eb}
+    </div>${c.body(v)}`;
+}
+
+/* ================= 渲染 ================= */
+function render(){
+  const grid = document.getElementById('grid');
+  grid.innerHTML = order.map(k=>{
+    const c = CARDS[k], v = variants[k], vs = VARIANTS[v];
+    return `<div class="cell ${vs.cols===3?'c3':'c6'}">
+      <div class="card" style="--h:${vs.h}px" data-k="${k}" data-v="${v}">
+        ${cardInner(k, c, v)}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ================= 日期条 ================= */
+function renderDays(){
+  const wd=['一','二','三','四','五','六','日'], nums=[30,1,2,3,4,5,6];
+  document.getElementById('days').innerHTML = nums.map((n,i)=>
+    `<button class="d" type="button" ${i===1?'aria-current="date"':''}><span>${wd[i]}</span><span class="n num">${n}</span><span class="dt"></span></button>`
+  ).join('');
+}
+
+/* ================= 弹层 ================= */
+let sheetEl = null;
+function closeSheet(){ if(sheetEl){ sheetEl.remove(); sheetEl=null; document.removeEventListener('keydown',onKey); } }
+function onKey(e){ if(e.key==='Escape') closeSheet(); }
+function openSheet(html, labelledBy){
+  closeSheet();
+  sheetEl=document.createElement('div');
+  sheetEl.className='scrim';
+  sheetEl.innerHTML=`<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="${labelledBy}">${html}</div>`;
+  document.body.appendChild(sheetEl);
+  sheetEl.addEventListener('click',e=>{ if(e.target===sheetEl) closeSheet(); });
+  document.addEventListener('keydown',onKey);
+  const first=sheetEl.querySelector('button');
+  if(first) requestAnimationFrame(()=>first.focus());
+  return sheetEl;
+}
+
+function openEdit(k){
+  const c=CARDS[k], cur=variants[k];
+  const vs=SIZES[k]||['number'];
+  const tiles=vs.map(v=>{
+    const def=VARIANTS[v];
+    /* 预览用真卡片、按原尺寸渲染（弹层内容宽 328 ≈ 360dp 网格宽 330）。 */
+    return `<button class="vitem" type="button" data-v="${v}" aria-pressed="${v===cur}" style="grid-column:span ${def.cols}">
+      <span class="box"><span class="pv"><div class="card" style="--h:${def.h}px" data-v="${v}">${cardInner(k, c, v, true)}</div></span></span>
+      <span class="cap">${def.name}${v===cur?' · 当前':''}</span>
+    </button>`;
+  }).join('');
+  const i=order.indexOf(k);
+  const rows=[
+    ['settings','自定义设置','自定义标题、数据来源设备与显示选项',false,''],
+    ['plus','再添加一个','复制这个卡片到首页',false,''],
+    ['trash','从首页移除','可在「添加小组件」里重新加回',true,'']
+  ];
+  const actions=rows.map(([icon,t,s,danger],idx)=>`
+    <button class="arow ${danger?'danger':''}" type="button" data-act="${idx}">
+      <span class="ci">${actionIcon(icon)}</span>
+      <span class="t"><b>${t}</b><span>${s}</span></span>
+    </button>`).join('');
+  const el=openSheet(`
+    <div class="grip"></div>
+    <h3 id="shTitle">${c.title}</h3>
+    <p class="sub">自定义首页卡片尺寸、参数或位置</p>
+    <div class="vgrid">${tiles}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 4px 10px">
+      <button type="button" data-move="-1" ${i<=0?'disabled':''} style="font:inherit;font-size:12.5px;font-weight:700;color:var(--ink2);background:var(--sunk);border:0;border-radius:12px;padding:10px;cursor:pointer;${i<=0?'opacity:.45;cursor:not-allowed':''}">前移一位</button>
+      <button type="button" data-move="1" ${i>=order.length-1?'disabled':''} style="font:inherit;font-size:12.5px;font-weight:700;color:var(--ink2);background:var(--sunk);border:0;border-radius:12px;padding:10px;cursor:pointer;${i>=order.length-1?'opacity:.45;cursor:not-allowed':''}">后移一位</button>
+    </div>
+    ${actions}
+  `,'shTitle');
+  el.addEventListener('click',e=>{
+    const t=e.target.closest('button'); if(!t) return;
+    if(t.dataset.v){ variants[k]=t.dataset.v; render(); closeSheet(); return; }
+    if(t.dataset.move){ const d=+t.dataset.move, j=order.indexOf(k);
+      if(j+d>=0 && j+d<order.length){ order.splice(j,1); order.splice(j+d,0,k); render(); closeSheet(); }
+      return; }
+    if(t.dataset.act){
+      const act=+t.dataset.act;
+      if(act===1){
+        order.splice(order.indexOf(k)+1,0,k); render(); closeSheet();
+      }
+      else if(act===2){ order=order.filter(x=>x!==k); render(); closeSheet(); }
+      return;
+    }
+  });
+}
+
+function actionIcon(k){
+  const p={
+    settings:'<path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l1.7-1.3-1.8-3.1-2 .8a7.5 7.5 0 0 0-2.6-1.5L14.4 3h-3.6l-.3 2.4A7.5 7.5 0 0 0 8 6.9l-2-.8-1.8 3.1 1.7 1.3a7.6 7.6 0 0 0 0 3l-1.7 1.3 1.8 3.1 2-.8a7.5 7.5 0 0 0 2.6 1.5l.3 2.4h3.6l.3-2.4a7.5 7.5 0 0 0 2.6-1.5l2 .8 1.8-3.1z"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>',
+    trash:'<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>'
+  }[k];
+  return `<svg viewBox="0 0 24 24">${p}</svg>`;
+}
+
+/* 小尺寸示意（弹层里的预览）：用与卡片相同的图形语言，缩到 40 多像素 */
+function glyph(icon, kind){
+  const bars = `<rect x="0" y="14" width="4" height="6" rx="1" fill="currentColor" opacity=".45"/><rect x="7" y="8" width="4" height="12" rx="1" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" opacity=".7"/>`;
+  const line = `<path d="M0 13 L7 10 L12 15 L19 5 L26 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const arc  = `<path d="M6 20a9 9 0 1 1 12 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".35"/><path d="M6 20a9 9 0 0 1 7-8.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>`;
+  const inner = (icon==='hr'||icon==='hrv'||icon==='weight') ? line : (icon==='today'||icon==='goals') ? arc : bars;
+  const w = kind==='wide'?44:24, h=kind==='wide'?22:20;
+  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${kind==='wide'?inner:`<g transform="translate(${(w-26)/2>0?(w-26)/2:-1},1)">${inner}</g>`}</svg>`;
+}
+
+/* ================= 主题 ================= */
+const root=document.documentElement, tb=document.getElementById('themeBtn');
+function syncTheme(){
+  const explicit=root.getAttribute('data-theme');
+  const dark = explicit ? explicit==='dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  tb.textContent = dark?'浅色':'深色';
+  tb.setAttribute('aria-pressed', dark?'true':'false');
+}
+tb.addEventListener('click',()=>{
+  const explicit=root.getAttribute('data-theme');
+  const dark = explicit ? explicit==='dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.setAttribute('data-theme', dark?'light':'dark');
+  syncTheme();
+});
+
+/* ================= 绑定 ================= */
+document.getElementById('grid').addEventListener('click',e=>{
+  const eb=e.target.closest('[data-edit]'); if(eb){ e.stopPropagation(); openEdit(eb.dataset.edit); return; }
+  const card=e.target.closest('.card'); if(card) openEdit(card.dataset.k);
+});
+document.getElementById('addBtn').addEventListener('click',()=>{
+  const el=openSheet(`<div class="grip"></div><h3 id="shAdd">添加小组件</h3>
+    <p class="sub">首页固定 6 列。选中的尺寸会贴在空位最高的地方（WidgetGrid.placeAtFirstFree）。</p>
+    <div style="display:grid;gap:8px">
+      ${Object.keys(CARDS).map(k=>`<button class="arow" type="button" data-add="${k}" style="border-top:0;border-radius:12px;background:var(--paper)">
+        <span class="ci">${ic(CARDS[k].icon)}</span>
+        <span class="t"><b>${CARDS[k].title}</b><span>${(SIZES[k]||[]).map(v=>VARIANTS[v].name).join(' · ')||'固定尺寸'}</span></span>
+      </button>`).join('')}
+    </div>`,'shAdd');
+  el.addEventListener('click',e=>{
+    const t=e.target.closest('[data-add]'); if(!t) return;
+    const k=t.dataset.add;
+    if(order.includes(k)){ order.splice(order.indexOf(k)+1,0,k); } else { order.push(k); }
+    render(); closeSheet();
+  });
+});
+
+render(); renderDays(); syncTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+</script>

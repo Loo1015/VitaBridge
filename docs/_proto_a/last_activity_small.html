@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>最后活动 · 小卡方案</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* 色值取自 res/values(-night)/vitabridge_colors.xml 与 colors_vitabridge_override.xml */
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6;
+  --teal:#0FB5A6; --teal-ink:#0A857A; --teal-tint:#DDF5F1;
+  --track:#D8E2E8;
+  --run:#2C8B44; --run-tint:#E4F6E8;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+    --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+    --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+    --track:#2D4150;
+    --run:#4FD172; --run-tint:#15321F;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{
+  margin:0;padding:26px 20px 40px;background:var(--paper);color:var(--ink);
+  font:400 14px/1.5 "Noto Sans SC",system-ui,sans-serif;
+}
+h1{font-size:19px;margin:0 0 4px}
+.lead{color:var(--ink3);font-size:13px;margin:0 0 24px;max-width:66ch}
+h2{font-size:14.5px;margin:30px 0 3px;display:flex;align-items:baseline;gap:8px}
+h2 .tag{font-size:11px;font-weight:400;color:var(--ink3)}
+.note{color:var(--ink3);font-size:12.5px;margin:0 0 12px;max-width:66ch}
+.note code{font-family:ui-monospace,monospace;font-size:11.5px;background:var(--sunk);padding:1px 4px;border-radius:4px}
+
+/* 6 列格宽 = (360 - 2*12 - 5*6) / 6 = 51dp，间距 6dp，卡片内 padding 12dp */
+.grid{
+  display:grid;grid-template-columns:repeat(6,51px);gap:6px;
+  padding:12px;width:max-content;
+}
+.cell{padding:3px}
+.c3{grid-column:span 3}
+.c6{grid-column:1/-1}
+
+.card{
+  background:var(--sheet);border-radius:18px;padding:12px;
+  box-shadow:0 1px 1px rgba(15,34,48,.05),0 4px 12px -8px rgba(15,34,48,.16);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.card.tall{height:142px}
+.card.big{height:142px}
+
+.hd{display:flex;align-items:center;gap:5px;flex:none;margin-bottom:4px}
+.hd .ic{width:13px;height:13px;color:var(--ink3);flex:none;display:flex}
+.hd .ic svg{width:13px;height:13px}
+.hd .lb{font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 内容吃剩余高度，底部对齐 —— 与 Android 里数值贴底的观感一致 */
+.body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end}
+
+/* ---- A：徽章 + 名称 ---- */
+.a-row{display:flex;align-items:center;gap:9px}
+.a-badge{
+  width:30px;height:30px;border-radius:9px;flex:none;
+  background:var(--run-tint);color:var(--run);
+  display:flex;align-items:center;justify-content:center;
+}
+.a-badge svg{width:17px;height:17px}
+.a-badge.mute{background:var(--sunk);color:var(--ink3)}
+.a-txt{min-width:0;flex:1}
+.a-name{font-size:14px;font-weight:700;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a-name.mute{color:var(--ink3);font-weight:600}
+.a-sub{font-size:11px;color:var(--ink3);line-height:1.35;margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- B：一个大数 ---- */
+.b-num{
+  font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;
+  font-size:30px;line-height:1;letter-spacing:-.01em;font-variant-numeric:tabular-nums;
+}
+.b-num .u{font-family:"Noto Sans SC",sans-serif;font-size:12px;font-weight:500;color:var(--ink3);margin-left:3px}
+.b-name{font-size:11px;color:var(--ink3);margin-top:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- C：色条 + 两行 ---- */
+.c-row{display:flex;align-items:stretch;gap:8px}
+.c-rail{width:3px;border-radius:999px;background:var(--run);flex:none}
+.c-rail.mute{background:var(--ink4)}
+.c-txt{min-width:0;flex:1}
+.c-kind{font-size:13px;font-weight:700;line-height:1.25;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-kind.mute{color:var(--ink3)}
+.c-meta{font-size:11px;color:var(--ink3);line-height:1.35;margin-top:2px;
+  display:flex;flex-wrap:wrap;gap:0 3px}
+.c-meta b{font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
+
+.dims{display:flex;flex-direction:column;gap:2px;justify-content:center;
+  font-family:ui-monospace,monospace;font-size:11px;color:var(--ink4);white-space:nowrap}
+.wrap{display:flex;align-items:center;gap:14px}
+</style>
+</head>
+<body>
+
+<h1>最后活动 · 小卡方案</h1>
+<p class="lead">
+现有两档都占满整行（<code>wide</code> 6×142、<code>large</code> 6×219）。
+若加半行档，最合适的是 <b>3 列 × 142</b>，与其他指标卡的 <code>number</code> 同高，
+能和心率、步数排进同一行。三个方案都用这个尺寸，无数据状态一并给出。
+</p>
+
+<h2>方案 A <span class="tag">徽章 + 名称，最省</span></h2>
+<p class="note">只回答「最近一次是什么运动」。徽章取运动类型色，名称一行，副标题「今天 7:20」。</p>
+<div class="wrap">
+<div class="grid">
+  <div class="cell c3"><div class="card tall">
+    <div class="hd"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></span><span class="lb">最后活动</span></div>
+    <div class="body"><div class="a-row">
+      <div class="a-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4l-1.5 6H15l-4 10 1.5-6H9z"/></svg></div>
+      <div class="a-txt"><div class="a-name">晨跑</div><div class="a-sub">今天 7:20</div></div>
+    </div></div>
+  </div></div>
+  <div class="cell c3"><div class="card tall">
+    <div class="hd"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></span><span class="lb">最后活动</span></div>
+    <div class="body"><div class="a-row">
+      <div class="a-badge mute"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4l-1.5 6H15l-4 10 1.5-6H9z"/></svg></div>
+      <div class="a-txt"><div class="a-name mute">暂无活动</div></div>
+    </div></div>
+  </div></div>
+</div>
+<div class="dims"><span>3×142</span><span>有 / 无数据</span></div>
+</div>
+
+<h2>方案 B <span class="tag">一个大数当主角</span></h2>
+<p class="note">主数字是距离（无距离时退成时长），运动名称压缩成一行小字。</p>
+<div class="wrap">
+<div class="grid">
+  <div class="cell c3"><div class="card tall">
+    <div class="hd"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></span><span class="lb">最后活动</span></div>
+    <div class="body">
+      <div class="b-num">5.21<span class="u">公里</span></div>
+      <div class="b-name">晨跑 · 今天 7:20</div>
+    </div>
+  </div></div>
+  <div class="cell c3"><div class="card tall">
+    <div class="hd"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></span><span class="lb">最后活动</span></div>
+    <div class="body">
+      <div class="b-num" style="color:var(--ink3)">—</div>
+      <div class="b-name">暂无活动</div>
+    </div>
+  </div></div>
+</div>
+<div class="dims"><span>3×142</span><span>有 / 无数据</span></div>
+</div>
+
+<h2>方案 C <span class="tag">色条 + 两行指标</span></h2>
+<p class="note">左侧一道运动类型色条，右侧名称与一行指标。信息最多，仍只占半行。</p>
+<div class="wrap">
+<div class="grid">
+  <div class="cell c3"><div class="card tall">
+    <div class="hd"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></span><span class="lb">最后活动</span></div>
+    <div class="body"><div class="c-row">
+      <div class="c-rail"></div>
+      <div class="c-txt">
+        <div class="c-kind">晨跑</div>
+        <div class="c-meta"><b>5.21</b>公里<b>32</b>分<b>148</b>次</div>
+      </div>
+    </div></div>
+  </div></div>
+  <div class="cell c3"><div class="card tall">
+    <div class="hd"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></span><span class="lb">最后活动</span></div>
+    <div class="body"><div class="c-row">
+      <div class="c-rail mute"></div>
+      <div class="c-txt"><div class="c-kind mute">暂无活动</div></div>
+    </div></div>
+  </div></div>
+</div>
+<div class="dims"><span>3×142</span><span>有 / 无数据</span></div>
+</div>
+
+<h2>与现有两档并排 <span class="tag">看比例</span></h2>
+<p class="note">上：现有 <code>wide</code> 6×142。下左：方案 A 的半行档，旁边那格是现在被浪费掉的空间。</p>
+<div class="wrap">
+<div class="grid">
+  <div class="cell c6"><div class="card big">
+    <div class="hd"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></span><span class="lb">最后活动</span></div>
+    <div class="body">
+      <div class="a-row">
+        <div class="a-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4l-1.5 6H15l-4 10 1.5-6H9z"/></svg></div>
+        <div class="a-txt"><div class="a-name">晨跑</div><div class="a-sub">今天 7:20 · 户外跑步</div></div>
+      </div>
+      <div style="display:flex;gap:22px;margin-top:10px;flex:none">
+        <div><div style="font-family:'Barlow Semi Condensed';font-weight:700;font-size:17px">5.21</div><div style="font-size:11px;color:var(--ink3)">公里</div></div>
+        <div><div style="font-family:'Barlow Semi Condensed';font-weight:700;font-size:17px">32:04</div><div style="font-size:11px;color:var(--ink3)">时长</div></div>
+        <div><div style="font-family:'Barlow Semi Condensed';font-weight:700;font-size:17px">148</div><div style="font-size:11px;color:var(--ink3)">平均心率</div></div>
+      </div>
+    </div>
+  </div></div>
+
+  <div class="cell c3"><div class="card tall">
+    <div class="hd"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg></span><span class="lb">最后活动</span></div>
+    <div class="body"><div class="a-row">
+      <div class="a-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4l-1.5 6H15l-4 10 1.5-6H9z"/></svg></div>
+      <div class="a-txt"><div class="a-name">晨跑</div><div class="a-sub">今天 7:20</div></div>
+    </div></div>
+  </div></div>
+  <div class="cell c3" style="display:flex;align-items:center;justify-content:center;
+       border:1px dashed var(--hair);border-radius:18px;height:148px;
+       font-size:11px;color:var(--ink4);text-align:center;line-height:1.5">
+    这半行现在<br>必须留空
+  </div>
+</div>
+<div class="dims"><span>6×142</span><span>3×142</span></div>
+</div>
+
+</body>
+</html>
