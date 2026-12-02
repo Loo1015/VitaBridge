@@ -1,44 +1,257 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.core.content.edit
 import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.huami.HuamiCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiDeviceStateManager
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Watchface
+import nodomain.freeyourgadget.gadgetbridge.devices.miband.MiBandCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.pebble.PebbleCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.qhybrid.QHybridCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiWatchfaceManager
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
+/**
+ * Brand-neutral multi-ecosystem Watchface Center model & capability router.
+ *
+ * - Deep VitaBridge management (snapshot sync, custom cover, notes, switch/delete) is enabled
+ *   where protocol adapters exist (Honor/Huawei).
+ * - All other watchface-capable wearables (Xiaomi/Redmi, Amazfit/Huami/Zepp OS, Pebble, Garmin,
+ *   Fossil Hybrid HR, CMF, Bangle.js, MoYoung, etc.) are first-class citizens routed via
+ *   DeviceCoordinator abstractions (AppManagerActivity / WatchfaceDesigner / FwAppInstallerActivity).
+ */
 object VitaBridgeWatchfaces {
     const val ACTION_UPDATED = "vitabridge.watchfaces.UPDATED"
+
+    enum class WatchfaceFormat(
+        val ext: String,
+        val brandLabel: String,
+        val chipLabel: String,
+        val isZipContainer: Boolean,
+        val isExclusiveWatchface: Boolean,
+    ) {
+        HNT("hnt", "荣耀", "荣耀 .hnt", isZipContainer = true, isExclusiveWatchface = true),
+        HWT("hwt", "华为", "华为 .hwt", isZipContainer = true, isExclusiveWatchface = true),
+        BIN("bin", "小米 / 华米", "小米/华米 .bin", isZipContainer = false, isExclusiveWatchface = false),
+        ZPK("zpk", "Zepp OS", "Zepp OS .zpk", isZipContainer = true, isExclusiveWatchface = true),
+        WFZ("wfz", "Amazfit", "Amazfit .wfz", isZipContainer = true, isExclusiveWatchface = true),
+        ZIP("zip", "通用压缩包", "通用 .zip", isZipContainer = true, isExclusiveWatchface = false),
+        WFB("wfb", "Fossil HR", "Fossil .wfb", isZipContainer = true, isExclusiveWatchface = true),
+        PBW("pbw", "Pebble", "Pebble .pbw", isZipContainer = true, isExclusiveWatchface = true),
+        PRG("prg", "Garmin", "Garmin .prg", isZipContainer = false, isExclusiveWatchface = false);
+
+        val brandAndExt: String get() = "$brandLabel · .$ext"
+
+        companion object {
+            private val byExt = entries.associateBy { it.ext }
+            fun fromExtension(ext: String?): WatchfaceFormat? =
+                ext?.lowercase(Locale.ROOT)?.let(byExt::get)
+        }
+    }
+
+    enum class ManagementMode {
+        /** Deep VitaBridge watchface manager (Honor/Huawei snapshot + switch + delete + cover notes). */
+        VITABRIDGE_NATIVE,
+        /** Upstream coordinator apps/watchface manager activity (Xiaomi, Pebble, Garmin, Bangle.js, etc.). */
+        UPSTREAM_APP_MANAGER,
+        /** Upstream watchface designer activity (e.g. Fossil Hybrid HR). */
+        DESIGNER,
+        /** Direct FwAppInstallerActivity installation (e.g. Huami / Amazfit / Mi Band). */
+        INSTALLER_ONLY,
+    }
+
+    data class DeviceWatchfaceProfile(
+        val mode: ManagementMode,
+        val brandLabel: String,
+        /** Lowercase extensions preferred/accepted for this device; empty means accept any format. */
+        val acceptedExtensions: Set<String>,
+        val formatHint: String,
+        val managementActivity: Class<out Activity>? = null,
+    )
+
+    private val NON_WATCHFACE_DEVICE_KINDS = setOf(
+        DeviceCoordinator.DeviceKind.SCALE,
+        DeviceCoordinator.DeviceKind.PHONE,
+        DeviceCoordinator.DeviceKind.RING,
+        DeviceCoordinator.DeviceKind.CHEST_STRAP,
+        DeviceCoordinator.DeviceKind.SPEAKER,
+        DeviceCoordinator.DeviceKind.HEADPHONES,
+        DeviceCoordinator.DeviceKind.EARBUDS,
+        DeviceCoordinator.DeviceKind.SMART_GLASSES,
+        DeviceCoordinator.DeviceKind.THERMOMETER,
+        DeviceCoordinator.DeviceKind.PV_EQUIPMENT,
+        DeviceCoordinator.DeviceKind.GLUCOSE_METER,
+        DeviceCoordinator.DeviceKind.BLOOD_PRESSURE_METER,
+        DeviceCoordinator.DeviceKind.BATTERY_MONITOR,
+        DeviceCoordinator.DeviceKind.SCOOTER,
+        DeviceCoordinator.DeviceKind.CAMERA,
+        DeviceCoordinator.DeviceKind.VACUUM,
+        DeviceCoordinator.DeviceKind.GAMEPAD,
+        DeviceCoordinator.DeviceKind.GYM_EQUIPMENT,
+    )
+
     private fun prefs(context: Context) = context.getSharedPreferences("vitabridge_watchfaces", Context.MODE_PRIVATE)
     fun directory(context: Context) = File(context.filesDir, "watchface-library").apply { mkdirs() }
     fun libraryUri(context: Context, file: File): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.screenshot_provider", file)
-    fun extension(name: String) = name.substringAfterLast('.', "").lowercase().takeIf { it in setOf("hnt", "hwt") }
+
+    fun extension(name: String): String? =
+        name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+            .takeIf { WatchfaceFormat.fromExtension(it) != null }
+
+    fun formatOf(name: String): WatchfaceFormat? = WatchfaceFormat.fromExtension(extension(name))
+
+    /**
+     * Returns true ONLY for extensions that unambiguously represent a watchface package
+     * (never hijacks generic `.bin` / `.zip` / `.prg` firmware or route files opened externally).
+     */
+    @JvmStatic
+    fun isExclusiveWatchfaceExtension(name: String): Boolean =
+        formatOf(name)?.isExclusiveWatchface == true
+
     fun fileName(context: Context, uri: Uri): String = runCatching {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
     }.getOrNull() ?: uri.lastPathSegment.orEmpty()
-    fun supports(device: GBDevice) = device.deviceCoordinator is HuaweiCoordinator &&
-        device.deviceCoordinator.supportsWatchfaceManagement(device)
+
+    /** Deep Honor/Huawei snapshot-based watchface management capability (backwards-compatible). */
+    fun supports(device: GBDevice): Boolean =
+        device.deviceCoordinator is HuaweiCoordinator &&
+            device.deviceCoordinator.supportsWatchfaceManagement(device)
+
+    /** True if the device supports ANY watchface workflow (deep manager, upstream manager, designer, or installer). */
+    @JvmStatic
+    fun supportsAnyWatchface(device: GBDevice): Boolean = deviceProfile(device) != null
+
+    @JvmStatic
+    fun deviceProfile(device: GBDevice): DeviceWatchfaceProfile? {
+        val coordinator = runCatching { device.deviceCoordinator }.getOrNull() ?: return null
+        val kind = runCatching { coordinator.getDeviceKind(device) }.getOrNull()
+        if (kind in NON_WATCHFACE_DEVICE_KINDS) return null
+
+        val designer = runCatching { coordinator.getWatchfaceDesignerActivity(device) }.getOrNull()
+        val appManager = runCatching { coordinator.getAppsManagementActivity(device) }.getOrNull()
+        val supportsWf = runCatching { coordinator.supportsWatchfaceManagement(device) }.getOrDefault(false)
+        val supportsApps = runCatching { coordinator.supportsAppsManagement(device) }.getOrDefault(false)
+
+        return when {
+            coordinator is HuaweiCoordinator && supportsWf -> {
+                val isHonor = device.type.name.startsWith("HONOR")
+                DeviceWatchfaceProfile(
+                    mode = ManagementMode.VITABRIDGE_NATIVE,
+                    brandLabel = if (isHonor) "荣耀" else "华为",
+                    acceptedExtensions = if (isHonor) setOf("hnt") else setOf("hwt"),
+                    formatHint = if (isHonor) "荣耀 · .hnt" else "华为 · .hwt",
+                    managementActivity = appManager,
+                )
+            }
+            coordinator is XiaomiCoordinator -> {
+                DeviceWatchfaceProfile(
+                    mode = if (supportsWf || (supportsApps && appManager != null)) ManagementMode.UPSTREAM_APP_MANAGER else ManagementMode.INSTALLER_ONLY,
+                    brandLabel = "小米 / Redmi",
+                    acceptedExtensions = setOf("bin", "zip"),
+                    formatHint = "小米 / Redmi · .bin",
+                    managementActivity = appManager,
+                )
+            }
+            coordinator is HuamiCoordinator || coordinator is MiBandCoordinator -> {
+                DeviceWatchfaceProfile(
+                    mode = if (supportsApps && appManager != null) ManagementMode.UPSTREAM_APP_MANAGER else ManagementMode.INSTALLER_ONLY,
+                    brandLabel = "Amazfit / 华米",
+                    acceptedExtensions = setOf("zpk", "wfz", "bin", "zip"),
+                    formatHint = "Amazfit / Zepp OS · .zpk / .wfz / .bin",
+                    managementActivity = appManager,
+                )
+            }
+            coordinator is PebbleCoordinator -> {
+                DeviceWatchfaceProfile(
+                    mode = ManagementMode.UPSTREAM_APP_MANAGER,
+                    brandLabel = "Pebble",
+                    acceptedExtensions = setOf("pbw"),
+                    formatHint = "Pebble · .pbw",
+                    managementActivity = appManager,
+                )
+            }
+            coordinator is GarminCoordinator -> {
+                DeviceWatchfaceProfile(
+                    mode = if (supportsApps && appManager != null) ManagementMode.UPSTREAM_APP_MANAGER else ManagementMode.INSTALLER_ONLY,
+                    brandLabel = "Garmin",
+                    acceptedExtensions = setOf("prg"),
+                    formatHint = "Garmin · .prg",
+                    managementActivity = appManager,
+                )
+            }
+            coordinator is QHybridCoordinator || designer != null -> {
+                DeviceWatchfaceProfile(
+                    mode = ManagementMode.DESIGNER,
+                    brandLabel = "Fossil HR",
+                    acceptedExtensions = setOf("wfb", "bin"),
+                    formatHint = "Fossil HR · .wfb / 表盘设计器",
+                    managementActivity = designer ?: appManager,
+                )
+            }
+            supportsWf || (supportsApps && appManager != null) -> {
+                DeviceWatchfaceProfile(
+                    mode = if (appManager != null) ManagementMode.UPSTREAM_APP_MANAGER else ManagementMode.INSTALLER_ONLY,
+                    brandLabel = "通用穿戴",
+                    acceptedExtensions = emptySet(),
+                    formatHint = "支持表盘与文件安装",
+                    managementActivity = appManager,
+                )
+            }
+            else -> null
+        }
+    }
 
     @JvmStatic
     fun compatibility(device: GBDevice, extension: String, screen: String): String? {
-        if (!supports(device)) return "该设备不支持表盘管理"
-        // 品牌拦截来自表盘中心需求，使用配对型号判定，避免设备别名干扰。
-        val honor = device.type.name.startsWith("HONOR")
-        if (honor != (extension == "hnt")) return if (honor) "荣耀设备需要 .hnt 表盘" else "华为设备需要 .hwt 表盘"
-        val state = HuaweiDeviceStateManager.get(device)
-        if (state.height <= 0 || state.width <= 0) return "连接设备后才能确认屏幕规格"
-        val resolution = "${state.height}*${state.width}"
-        if (!HuaweiWatchfaceManager.Resolution().isValid(screen, resolution)) return "表盘屏幕规格与设备不符"
+        val ext = extension.lowercase(Locale.ROOT)
+        val profile = deviceProfile(device) ?: return "该设备不支持表盘管理"
+
+        if (profile.mode == ManagementMode.VITABRIDGE_NATIVE) {
+            // 品牌拦截来自表盘中心需求，使用配对型号判定，避免设备别名干扰。
+            val honor = device.type.name.startsWith("HONOR")
+            if (honor != (ext == "hnt")) return if (honor) "荣耀设备需要 .hnt 表盘" else "华为设备需要 .hwt 表盘"
+            val state = HuaweiDeviceStateManager.get(device)
+            if (state.height <= 0 || state.width <= 0) return "连接设备后才能确认屏幕规格"
+            val resolution = "${state.height}*${state.width}"
+            if (!HuaweiWatchfaceManager.Resolution().isValid(screen, resolution)) return "表盘屏幕规格与设备不符"
+            return null
+        }
+
+        if (profile.acceptedExtensions.isNotEmpty() && ext !in profile.acceptedExtensions) {
+            val expected = profile.acceptedExtensions.joinToString(" / ") { ".$it" }
+            return "${profile.brandLabel} 设备需要 $expected 表盘"
+        }
         return null
     }
 
@@ -81,6 +294,18 @@ object VitaBridgeWatchfaces {
         putString("note:$address:$id", note.text)
     }
 
+    fun libraryTitle(context: Context, fileName: String): String? =
+        prefs(context).getString("libtitle:$fileName", null)?.takeIf { it.isNotBlank() }
+
+    fun saveLibraryTitle(context: Context, fileName: String, title: String) {
+        if (title.isBlank()) return
+        prefs(context).edit { putString("libtitle:$fileName", title.trim()) }
+    }
+
+    fun removeLibraryMeta(context: Context, fileName: String) {
+        prefs(context).edit { remove("libtitle:$fileName") }
+    }
+
     fun cover(context: Context, address: String, id: String): File {
         val directory = File(context.filesDir, "watchface-covers/${Uri.encode(address)}").apply { mkdirs() }
         return File(directory, "${Uri.encode(id)}.jpg")
@@ -89,7 +314,8 @@ object VitaBridgeWatchfaces {
     @JvmStatic
     fun rememberUpload(context: Context, address: String, id: String, uri: Uri, title: String, bitmap: Bitmap?) {
         val filename = uri.lastPathSegment ?: return
-        if (!filename.matches(Regex("[a-f0-9]{64}\\.(hnt|hwt)"))) return
+        val allowedExts = WatchfaceFormat.entries.joinToString("|") { it.ext }
+        if (!filename.matches(Regex("[a-f0-9]{64}\\.($allowedExts)"))) return
         val file = File(directory(context), filename)
         if (uri != libraryUri(context, file)) return
         val faceId = id.substringBefore('_')

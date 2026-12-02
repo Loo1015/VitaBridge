@@ -1352,7 +1352,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                         }
                     )
                 }
-                val hasWatchfacePage = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.supports(device)
+                val hasWatchfacePage = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.supportsAnyWatchface(device)
                 if (hasWatchfacePage) {
                     add(QuickTile(R.drawable.ic_vb_palette, "表盘", "导入和管理设备表盘") {
                         dialog.dismiss()
