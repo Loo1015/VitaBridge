@@ -86,8 +86,9 @@ object VitaBridgeScalePowerManager {
 
     const val DEFAULT_TEMP_WAKE_MS = 3 * 60 * 1000L
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val tempWakeUntilMs = ConcurrentHashMap<String, Long>()
+    private val wakeTimeoutRunnables = ConcurrentHashMap<String, Runnable>()
     private val pendingSleepRunnables = ConcurrentHashMap<String, Runnable>()
     private val lastHardwareWakeMs = ConcurrentHashMap<String, Long>()
     @Volatile
@@ -105,39 +106,82 @@ object VitaBridgeScalePowerManager {
         }.getOrDefault(false)
     }
 
-    fun loadPolicy(context: Context): ScalePowerPolicy =
-        loadPolicy(PreferenceManager.getDefaultSharedPreferences(context.applicationContext))
+    fun loadPolicy(context: Context): ScalePowerPolicy = loadPolicy(context, null)
 
-    fun loadPolicy(prefs: SharedPreferences): ScalePowerPolicy {
+    fun loadPolicy(context: Context, address: String?): ScalePowerPolicy =
+        loadPolicy(PreferenceManager.getDefaultSharedPreferences(context.applicationContext), address)
+
+    fun loadPolicy(prefs: SharedPreferences): ScalePowerPolicy = loadPolicy(prefs, null)
+
+    fun loadPolicy(prefs: SharedPreferences, address: String?): ScalePowerPolicy {
+        val suffix = addressSuffix(address)
+        // Batch 3: a scale inherits each legacy global value until a device-specific value exists.
+        fun key(global: String): String = (global + suffix).takeIf(prefs::contains) ?: global
+
+        val defaults = ScalePowerPolicy()
         return ScalePowerPolicy(
-            mode = ScalePowerMode.fromPref(prefs.getString(KEY_MODE, ScalePowerMode.ALWAYS_LISTEN.prefValue)),
-            sleepAfterWeigh = prefs.getBoolean(KEY_SLEEP_AFTER_WEIGH, true),
-            sleepDelaySeconds = prefs.getInt(KEY_SLEEP_DELAY_SEC, 15).coerceIn(5, 120),
-            morningEnabled = prefs.getBoolean(KEY_MORNING_ENABLED, true),
-            morningStartMinute = prefs.getInt(KEY_MORNING_START_MIN, 6 * 60 + 30).coerceIn(0, 1439),
-            morningEndMinute = prefs.getInt(KEY_MORNING_END_MIN, 9 * 60 + 30).coerceIn(0, 1439),
-            eveningEnabled = prefs.getBoolean(KEY_EVENING_ENABLED, true),
-            eveningStartMinute = prefs.getInt(KEY_EVENING_START_MIN, 20 * 60).coerceIn(0, 1439),
-            eveningEndMinute = prefs.getInt(KEY_EVENING_END_MIN, 22 * 60 + 30).coerceIn(0, 1439)
+            mode = ScalePowerMode.fromPref(prefs.getString(key(KEY_MODE), defaults.mode.prefValue)),
+            sleepAfterWeigh = prefs.getBoolean(key(KEY_SLEEP_AFTER_WEIGH), defaults.sleepAfterWeigh),
+            sleepDelaySeconds = prefs.getInt(key(KEY_SLEEP_DELAY_SEC), defaults.sleepDelaySeconds).coerceIn(5, 120),
+            morningEnabled = prefs.getBoolean(key(KEY_MORNING_ENABLED), defaults.morningEnabled),
+            morningStartMinute = prefs.getInt(key(KEY_MORNING_START_MIN), defaults.morningStartMinute).coerceIn(0, 1439),
+            morningEndMinute = prefs.getInt(key(KEY_MORNING_END_MIN), defaults.morningEndMinute).coerceIn(0, 1439),
+            eveningEnabled = prefs.getBoolean(key(KEY_EVENING_ENABLED), defaults.eveningEnabled),
+            eveningStartMinute = prefs.getInt(key(KEY_EVENING_START_MIN), defaults.eveningStartMinute).coerceIn(0, 1439),
+            eveningEndMinute = prefs.getInt(key(KEY_EVENING_END_MIN), defaults.eveningEndMinute).coerceIn(0, 1439),
         )
     }
 
-    fun savePolicy(context: Context, policy: ScalePowerPolicy) {
-        savePolicy(PreferenceManager.getDefaultSharedPreferences(context.applicationContext), policy)
+    fun savePolicy(context: Context, policy: ScalePowerPolicy) = savePolicy(context, null, policy)
+
+    fun savePolicy(context: Context, address: String?, policy: ScalePowerPolicy) {
+        savePolicy(PreferenceManager.getDefaultSharedPreferences(context.applicationContext), address, policy)
         syncHardwareScanWatch(context.applicationContext)
     }
 
-    fun savePolicy(prefs: SharedPreferences, policy: ScalePowerPolicy) {
+    fun savePolicy(prefs: SharedPreferences, policy: ScalePowerPolicy) = savePolicy(prefs, null, policy)
+
+    fun savePolicy(prefs: SharedPreferences, address: String?, policy: ScalePowerPolicy) {
+        val suffix = addressSuffix(address)
         prefs.edit {
-            putString(KEY_MODE, policy.mode.prefValue)
-            putBoolean(KEY_SLEEP_AFTER_WEIGH, policy.sleepAfterWeigh)
-            putInt(KEY_SLEEP_DELAY_SEC, policy.sleepDelaySeconds.coerceIn(5, 120))
-            putBoolean(KEY_MORNING_ENABLED, policy.morningEnabled)
-            putInt(KEY_MORNING_START_MIN, policy.morningStartMinute.coerceIn(0, 1439))
-            putInt(KEY_MORNING_END_MIN, policy.morningEndMinute.coerceIn(0, 1439))
-            putBoolean(KEY_EVENING_ENABLED, policy.eveningEnabled)
-            putInt(KEY_EVENING_START_MIN, policy.eveningStartMinute.coerceIn(0, 1439))
-            putInt(KEY_EVENING_END_MIN, policy.eveningEndMinute.coerceIn(0, 1439))
+            putString(KEY_MODE + suffix, policy.mode.prefValue)
+            putBoolean(KEY_SLEEP_AFTER_WEIGH + suffix, policy.sleepAfterWeigh)
+            putInt(KEY_SLEEP_DELAY_SEC + suffix, policy.sleepDelaySeconds.coerceIn(5, 120))
+            putBoolean(KEY_MORNING_ENABLED + suffix, policy.morningEnabled)
+            putInt(KEY_MORNING_START_MIN + suffix, policy.morningStartMinute.coerceIn(0, 1439))
+            putInt(KEY_MORNING_END_MIN + suffix, policy.morningEndMinute.coerceIn(0, 1439))
+            putBoolean(KEY_EVENING_ENABLED + suffix, policy.eveningEnabled)
+            putInt(KEY_EVENING_START_MIN + suffix, policy.eveningStartMinute.coerceIn(0, 1439))
+            putInt(KEY_EVENING_END_MIN + suffix, policy.eveningEndMinute.coerceIn(0, 1439))
+        }
+    }
+
+    private fun addressSuffix(address: String?): String =
+        address?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }?.let { "_$it" }.orEmpty()
+
+    /** Applies a user edit to this scale's connection and the shared BLE scan filters. */
+    fun updateDevicePolicy(context: Context, device: GBDevice, policy: ScalePowerPolicy) {
+        val address = device.address
+        val previous = loadPolicy(context, address)
+        if (previous == policy) return
+        val now = System.currentTimeMillis()
+        val localTime = LocalTime.now()
+        val wakeUntil = tempWakeUntilMs[address] ?: 0L
+        val wasListening = shouldAllowReconnectAt(previous, now, localTime, wakeUntil)
+        if (previous.mode != policy.mode) clearTemporaryWake(address)
+        val cancelledSleep = (previous.mode != policy.mode || !policy.sleepAfterWeigh) && cancelPendingSleep(address)
+        savePolicy(context, address, policy)
+
+        val listening = shouldAllowReconnectAt(policy, now, localTime, tempWakeUntilMs[address] ?: 0L)
+        val service = GBApplication.deviceService(device)
+        if (listening && (!wasListening || previous.mode != policy.mode) &&
+            !device.isConnected && !device.isConnecting && !device.isInitializing
+        ) {
+            service.connect()
+        } else if (!listening && (wasListening || previous.mode != policy.mode || cancelledSleep) &&
+            device.state != GBDevice.State.NOT_CONNECTED
+        ) {
+            service.disconnect()
         }
     }
 
@@ -145,7 +189,7 @@ object VitaBridgeScalePowerManager {
     fun shouldAllowAutoReconnect(device: GBDevice?): Boolean {
         if (device == null) return false
         val ctx = runCatching { GBApplication.getContext() }.getOrNull() ?: return false
-        val policy = loadPolicy(ctx)
+        val policy = loadPolicy(ctx, device.address)
         val addr = device.address.orEmpty()
         val wakeUntil = tempWakeUntilMs[addr] ?: 0L
         return shouldAllowReconnectAt(
@@ -157,12 +201,7 @@ object VitaBridgeScalePowerManager {
     }
 
     fun isTemporarilyAwake(address: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
-        val until = tempWakeUntilMs[address] ?: return false
-        if (until <= nowMillis) {
-            tempWakeUntilMs.remove(address)
-            return false
-        }
-        return true
+        return temporaryWakeRemainingMs(address, nowMillis) > 0L
     }
 
     /**
@@ -179,29 +218,35 @@ object VitaBridgeScalePowerManager {
         device: GBDevice,
         durationMs: Long = DEFAULT_TEMP_WAKE_MS
     ) {
+        val appCtx = context.applicationContext
         val addr = device.address.orEmpty()
         val until = System.currentTimeMillis() + durationMs
         if (addr.isNotBlank()) {
+            clearTemporaryWake(addr)
             tempWakeUntilMs[addr] = until
             cancelPendingSleep(addr)
         }
-        syncHardwareScanWatch(context.applicationContext)
+        syncHardwareScanWatch(appCtx)
         GBApplication.deviceService(device).connect()
 
         // Auto-sleep back to dormant once the wake window expires (unless mode is ALWAYS_LISTEN)
         if (addr.isNotBlank()) {
             val timeoutRunnable = Runnable {
-                val latestUntil = tempWakeUntilMs[addr] ?: 0L
-                if (System.currentTimeMillis() >= latestUntil) {
-                    tempWakeUntilMs.remove(addr)
-                    val policy = loadPolicy(context)
-                    if (!shouldAllowReconnectAt(policy, System.currentTimeMillis(), LocalTime.now(), 0L)) {
+                if (tempWakeUntilMs.remove(addr, until)) {
+                    wakeTimeoutRunnables.remove(addr)
+                    val policy = loadPolicy(appCtx, addr)
+                    syncHardwareScanWatch(appCtx)
+                    // Batch 3: when a weighing finishes near wake expiry, give body composition
+                    // the full configured post-weigh delay before disconnecting.
+                    if (!pendingSleepRunnables.containsKey(addr) &&
+                        !shouldAllowReconnectAt(policy, System.currentTimeMillis(), LocalTime.now(), 0L)
+                    ) {
                         LOG.info("Temporary wake window expired for scale {}, returning to sleep", device.aliasOrName)
                         runCatching { GBApplication.deviceService(device).disconnect() }
                     }
                 }
             }
-            pendingSleepRunnables[addr] = timeoutRunnable
+            wakeTimeoutRunnables[addr] = timeoutRunnable
             mainHandler.postDelayed(timeoutRunnable, durationMs + 500L)
         }
     }
@@ -209,7 +254,8 @@ object VitaBridgeScalePowerManager {
     @JvmStatic
     fun onScaleReadingRecorded(context: Context, device: GBDevice?) {
         if (device == null) return
-        val policy = loadPolicy(context)
+        val appCtx = context.applicationContext
+        val policy = loadPolicy(appCtx, device.address)
         if (!policy.sleepAfterWeigh) return
 
         val addr = device.address.orEmpty()
@@ -228,7 +274,8 @@ object VitaBridgeScalePowerManager {
         val delayMs = policy.sleepDelaySeconds * 1000L
         val sleepRunnable = Runnable {
             pendingSleepRunnables.remove(addr)
-            tempWakeUntilMs.remove(addr)
+            clearTemporaryWake(addr)
+            syncHardwareScanWatch(appCtx)
             LOG.info(
                 "Auto-sleeping scale {} {}s after weigh-in",
                 device.aliasOrName,
@@ -240,8 +287,15 @@ object VitaBridgeScalePowerManager {
         mainHandler.postDelayed(sleepRunnable, delayMs)
     }
 
-    private fun cancelPendingSleep(address: String) {
-        pendingSleepRunnables.remove(address)?.let { mainHandler.removeCallbacks(it) }
+    private fun cancelPendingSleep(address: String): Boolean {
+        val task = pendingSleepRunnables.remove(address) ?: return false
+        mainHandler.removeCallbacks(task)
+        return true
+    }
+
+    private fun clearTemporaryWake(address: String) {
+        tempWakeUntilMs.remove(address)
+        wakeTimeoutRunnables.remove(address)?.let { mainHandler.removeCallbacks(it) }
     }
 
     /**
@@ -261,19 +315,16 @@ object VitaBridgeScalePowerManager {
         if (adapter.state != BluetoothAdapter.STATE_ON) return
         val scanner = adapter.bluetoothLeScanner ?: return
 
-        val policy = loadPolicy(appCtx)
         val nowMs = System.currentTimeMillis()
         val nowTime = LocalTime.now()
 
         val targetScales = runCatching { GBApplication.app().deviceManager.devices }
             .getOrDefault(emptyList())
             .filter { dev ->
-                isScaleDevice(dev) &&
-                    !dev.address.isNullOrBlank() &&
-                    (
-                        policy.mode == ScalePowerMode.ALWAYS_LISTEN ||
-                            shouldAllowReconnectAt(policy, nowMs, nowTime, tempWakeUntilMs[dev.address.orEmpty()] ?: 0L)
-                        )
+                val address = dev.address
+                if (!isScaleDevice(dev) || address.isNullOrBlank()) return@filter false
+                val policy = loadPolicy(appCtx, address)
+                shouldAllowReconnectAt(policy, nowMs, nowTime, tempWakeUntilMs[address] ?: 0L)
             }
 
         val pendingIntent = buildHardwareScanPendingIntent(appCtx)
@@ -390,6 +441,13 @@ object VitaBridgeScalePowerManager {
             }
         }
     }
+
+    fun needsManualWakeAction(
+        policy: ScalePowerPolicy,
+        nowMillis: Long,
+        localTime: LocalTime,
+        wakeUntilMillis: Long
+    ): Boolean = wakeUntilMillis > nowMillis || !shouldAllowReconnectAt(policy, nowMillis, localTime, 0L)
 
     fun isMinuteInWindow(minuteOfDay: Int, startMinute: Int, endMinute: Int): Boolean {
         if (startMinute == endMinute) return true

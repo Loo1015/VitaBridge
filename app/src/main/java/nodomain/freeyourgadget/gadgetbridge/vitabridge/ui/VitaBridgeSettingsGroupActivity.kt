@@ -64,7 +64,6 @@ import nodomain.freeyourgadget.gadgetbridge.activities.elevation.ElevationSettin
 import nodomain.freeyourgadget.gadgetbridge.activities.maps.MapsSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.quicksettings.QuickSettingsPreferencesActivity
-import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
@@ -74,6 +73,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
 import nodomain.freeyourgadget.gadgetbridge.util.ui.swatch
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerPolicy
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherPolicy
@@ -621,27 +621,8 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_3f4b182c),
         ) { prefs.edit { putBoolean("datetime_synconconnect", it) } }
 
-        // Core selling point: Scale power-saving & reconnect strategy
-        val policy = VitaBridgeScalePowerManager.loadPolicy(this)
-        val scales = GBApplication.app().deviceManager.devices.filter { dev ->
-            runCatching { dev.deviceCoordinator.getDeviceKind(dev) }.getOrNull() == DeviceCoordinator.DeviceKind.SCALE
-        }
-        val scaleTitle = if (scales.size == 1) {
-            "${scales[0].aliasOrName} · 省电与唤醒策略"
-        } else {
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_cf1bce15)
-        }
-        val scaleStatus = VitaBridgeScalePowerManager.formatShortStatus(
-            policy,
-            scales.any { VitaBridgeScalePowerManager.isTemporarilyAwake(it.address.orEmpty()) }
-        )
-        val sleepDesc = when {
-            policy.mode == ScalePowerMode.ALWAYS_LISTEN -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_98f4a064)
-            policy.sleepAfterWeigh -> "称重 ${policy.sleepDelaySeconds} 秒后自动休眠"
-            else -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f25b9a5f)
-        }
         val scaleCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_83529b5d))
-        page.choiceRow(scaleCard, scaleTitle, scaleStatus, subtitle = sleepDesc) {
+        page.row(scaleCard, getString(R.string.vb_ui_s_cf1bce15)) {
             startActivity(createIntent(this, MODE_SCALE_POWER))
         }
         page.divider(scaleCard)
@@ -653,17 +634,36 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     }
 
     private fun renderScalePower() {
-        val policy = VitaBridgeScalePowerManager.loadPolicy(this)
-        val scales = GBApplication.app().deviceManager.devices.filter { dev ->
-            runCatching { dev.deviceCoordinator.getDeviceKind(dev) }.getOrNull() == DeviceCoordinator.DeviceKind.SCALE
+        val address = intent.getStringExtra(EXTRA_DEVICE_ADDRESS)
+        val scales = GBApplication.app().deviceManager.devices.filter(VitaBridgeScalePowerManager::isScaleDevice)
+        val scale = if (address == null) scales.singleOrNull()
+        else scales.firstOrNull { it.address.equals(address.trim(), ignoreCase = true) }
+        if (address != null && scale == null) {
+            val card = page.section(getString(R.string.vb_ui_s_cf1bce15))
+            page.row(card, getString(R.string.vb_device_missing), enabled = false)
+            return
         }
-        val anyAwake = scales.any { VitaBridgeScalePowerManager.isTemporarilyAwake(it.address.orEmpty()) }
+        if (address == null && scales.size > 1) {
+            val card = page.section(getString(R.string.vb_ui_s_cf1bce15))
+            scales.forEachIndexed { index, device ->
+                if (index > 0) page.divider(card)
+                val policy = VitaBridgeScalePowerManager.loadPolicy(this, device.address)
+                val awake = VitaBridgeScalePowerManager.isTemporarilyAwake(device.address)
+                page.row(card, device.aliasOrName, VitaBridgeScalePowerManager.formatShortStatus(policy, awake)) {
+                    startActivity(createIntent(this, MODE_SCALE_POWER, device.address))
+                }
+            }
+            return
+        }
+        val policy = VitaBridgeScalePowerManager.loadPolicy(this, scale?.address)
+        val anyAwake = scale?.let { VitaBridgeScalePowerManager.isTemporarilyAwake(it.address) } == true
+        fun save(updated: ScalePowerPolicy) {
+            if (scale == null) VitaBridgeScalePowerManager.savePolicy(this, updated)
+            else VitaBridgeScalePowerManager.updateDevicePolicy(this, scale, updated)
+            renderMode()
+        }
 
-        // Top summary card: current scale(s) + effective policy, then an in-place wake action row.
-        val statusCard = page.section(
-            if (scales.isEmpty()) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f56b4b2d)
-            else scales.joinToString(" / ") { it.aliasOrName }
-        )
+        val statusCard = page.section(scale?.aliasOrName ?: getString(R.string.vb_ui_s_f56b4b2d))
         val modeDesc = VitaBridgeScalePowerManager.formatShortStatus(policy, anyAwake)
         val statusSubtitle = if (policy.sleepAfterWeigh && policy.mode != ScalePowerMode.ALWAYS_LISTEN) {
             "$modeDesc · 称重完成 ${policy.sleepDelaySeconds} 秒后自动断开休眠"
@@ -687,11 +687,11 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             subtitle = statusSubtitle,
             primary = policy.mode != ScalePowerMode.ALWAYS_LISTEN || anyAwake,
         ) {
-            if (scales.isEmpty()) {
+            if (scale == null) {
                 GB.toast(this, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_15435995), Toast.LENGTH_SHORT, GB.INFO)
                 return@actionRow
             }
-            scales.forEach { scale -> VitaBridgeScalePowerManager.triggerTemporaryWake(this, scale) }
+            VitaBridgeScalePowerManager.triggerTemporaryWake(this, scale)
             GB.toast(
                 this,
                 if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_668e334a)
@@ -713,26 +713,21 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                     subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e25493db),
                     selected = policy.mode == ScalePowerMode.ALWAYS_LISTEN
                 ) {
-                    VitaBridgeScalePowerManager.savePolicy(this, policy.copy(mode = ScalePowerMode.ALWAYS_LISTEN))
-                    scales.forEach { runCatching { GBApplication.deviceService(it).connect() } }
-                    renderMode()
+                    save(policy.copy(mode = ScalePowerMode.ALWAYS_LISTEN))
                 },
                 RadioOption(
                     title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_ff2fb081),
                     subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_ec59aa08),
                     selected = policy.mode == ScalePowerMode.SCHEDULED_WINDOWS
                 ) {
-                    VitaBridgeScalePowerManager.savePolicy(this, policy.copy(mode = ScalePowerMode.SCHEDULED_WINDOWS))
-                    renderMode()
+                    save(policy.copy(mode = ScalePowerMode.SCHEDULED_WINDOWS))
                 },
                 RadioOption(
                     title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76ca3f60),
                     subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b25c3f3a),
                     selected = policy.mode == ScalePowerMode.MANUAL_WAKE
                 ) {
-                    VitaBridgeScalePowerManager.savePolicy(this, policy.copy(mode = ScalePowerMode.MANUAL_WAKE))
-                    scales.forEach { runCatching { GBApplication.deviceService(it).disconnect() } }
-                    renderMode()
+                    save(policy.copy(mode = ScalePowerMode.MANUAL_WAKE))
                 }
             )
         )
@@ -749,8 +744,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 policy.morningEnabled,
                 this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b7a97293),
             ) { checked ->
-                VitaBridgeScalePowerManager.savePolicy(this, policy.copy(morningEnabled = checked))
-                renderMode()
+                save(policy.copy(morningEnabled = checked))
             }
             page.divider(windowCard)
             page.choiceRow(
@@ -760,10 +754,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 enabled = policy.morningEnabled,
             ) {
                 pickTimeWindow(policy.morningStartMinute, policy.morningEndMinute) { startMin, endMin ->
-                    VitaBridgeScalePowerManager.savePolicy(
-                        this, policy.copy(morningStartMinute = startMin, morningEndMinute = endMin)
-                    )
-                    renderMode()
+                    save(policy.copy(morningStartMinute = startMin, morningEndMinute = endMin))
                 }
             }
             page.divider(windowCard)
@@ -773,8 +764,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 policy.eveningEnabled,
                 this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_996c3293),
             ) { checked ->
-                VitaBridgeScalePowerManager.savePolicy(this, policy.copy(eveningEnabled = checked))
-                renderMode()
+                save(policy.copy(eveningEnabled = checked))
             }
             page.divider(windowCard)
             page.choiceRow(
@@ -784,10 +774,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 enabled = policy.eveningEnabled,
             ) {
                 pickTimeWindow(policy.eveningStartMinute, policy.eveningEndMinute) { startMin, endMin ->
-                    VitaBridgeScalePowerManager.savePolicy(
-                        this, policy.copy(eveningStartMinute = startMin, eveningEndMinute = endMin)
-                    )
-                    renderMode()
+                    save(policy.copy(eveningStartMinute = startMin, eveningEndMinute = endMin))
                 }
             }
         }
@@ -801,8 +788,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 policy.sleepAfterWeigh,
                 this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_eb88019a),
             ) { checked ->
-                VitaBridgeScalePowerManager.savePolicy(this, policy.copy(sleepAfterWeigh = checked))
-                renderMode()
+                save(policy.copy(sleepAfterWeigh = checked))
             }
             if (policy.sleepAfterWeigh) {
                 page.divider(sleepCard)
@@ -815,23 +801,19 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                     subtitle = "预留体脂测量时间，到点后自动断开休眠",
                     stacked = true,
                 ) { idx ->
-                    VitaBridgeScalePowerManager.savePolicy(this, policy.copy(sleepDelaySeconds = delayChoices[idx]))
-                    renderMode()
+                    save(policy.copy(sleepDelaySeconds = delayChoices[idx]))
                 }
             }
         }
 
         // Hardware settings shortcut
-        if (scales.isNotEmpty()) {
+        if (scale != null && hasDeviceSpecificSettings(scale)) {
             val deviceCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0f1b84d1))
-            scales.forEachIndexed { idx, scale ->
-                if (idx > 0) page.divider(deviceCard)
-                page.row(
-                    deviceCard,
-                    "${scale.aliasOrName} · 设备专属选项",
-                    this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_962b2191),
-                ) { DeviceSettingsActivity.start(this, scale) }
-            }
+            page.row(
+                deviceCard,
+                getString(R.string.vb_devices_hardware_settings),
+                getString(R.string.vb_ui_s_962b2191),
+            ) { DeviceSettingsActivity.start(this, scale) }
         }
     }
 
@@ -1065,6 +1047,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_MODE = "vb_settings_group_mode"
+        const val EXTRA_DEVICE_ADDRESS = "vb_settings_group_device_address"
         // The theme repository stores dynamic colors as a separate mode. Remember the mode to restore.
         private const val PREF_STATIC_THEME = "vitabridge_theme_before_dynamic"
         private const val PREF_AUTO_LOCATION = "use_updated_location_if_available"
@@ -1080,9 +1063,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         const val MODE_OTHER = "other"
         const val MODE_DEVELOPER = "developer"
 
-        fun createIntent(context: Context, mode: String): Intent =
+        fun createIntent(context: Context, mode: String, address: String? = null): Intent =
             Intent(context, VitaBridgeSettingsGroupActivity::class.java).apply {
                 putExtra(EXTRA_MODE, mode)
+                if (address != null) putExtra(EXTRA_DEVICE_ADDRESS, address)
             }
     }
 }

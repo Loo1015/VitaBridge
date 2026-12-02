@@ -23,6 +23,7 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerActivity
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiFwHelper
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiWatchfaceManager
@@ -93,6 +94,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         LocalBroadcastManager.getInstance(this).registerReceiver(receiver, IntentFilter().apply {
             addAction(Faces.ACTION_UPDATED)
             addAction(GBDevice.ACTION_DEVICE_CHANGED)
+            addAction(DeviceManager.ACTION_DEVICES_CHANGED)
         })
         if (savedInstanceState == null) intent.data?.let(::importFile)
     }
@@ -375,7 +377,20 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     }
 
     private fun renderDevice() {
-        val device = target ?: return
+        val device = target
+        if (device == null) {
+            val section = page.section(getString(R.string.vb_devices_installed_watchfaces))
+            page.actionRow(
+                section,
+                getString(R.string.vb_device_missing),
+                getString(R.string.vb_devices_watchface_center),
+                primary = true,
+            ) {
+                startActivity(intent(this))
+                finish()
+            }
+            return
+        }
         val actions = page.section(device.aliasOrName)
         page.row(actions, "从表盘库安装") { startActivity(intent(this, device.address, true)) }
         page.divider(actions)

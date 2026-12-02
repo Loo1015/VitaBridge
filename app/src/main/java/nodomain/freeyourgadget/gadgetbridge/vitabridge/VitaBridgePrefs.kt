@@ -27,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutE
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.SavedTodayPlan
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
+import java.util.Locale
 
 private fun List<String>.toCardIds(): List<TodayCardId> =
     mapNotNull { runCatching { TodayCardId.valueOf(it) }.getOrNull() }
@@ -283,6 +284,18 @@ class VitaBridgePrefs(
     fun isDeviceHidden(address: String?): Boolean =
         !address.isNullOrBlank() && hiddenDeviceAddresses.contains(address)
 
+    fun lastDeviceSyncMs(address: String?): Long =
+        deviceSyncKey(address)?.let { prefs.getLong(it, 0L) } ?: 0L
+
+    internal fun recordDeviceSync(address: String, timestampMs: Long) {
+        val key = deviceSyncKey(address) ?: return
+        prefs.edit { putLong(key, timestampMs) }
+    }
+
+    private fun deviceSyncKey(address: String?): String? =
+        address?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }
+            ?.let { "${KEY_LAST_DEVICE_SYNC}_$it" }
+
     fun hideDevice(address: String?) {
         if (address.isNullOrBlank()) return
         hiddenDeviceAddresses = hiddenDeviceAddresses + address
@@ -328,6 +341,7 @@ class VitaBridgePrefs(
         const val PREF_PICK_SAF_FILE = "vitabridge_saf_pick_file"
 
         private const val KEY_LAST_MORNING_WAKEUP_DATE = "vitabridge_last_morning_wakeup_date"
+        private const val KEY_LAST_DEVICE_SYNC = "vitabridge_last_device_sync_ms"
         private const val KEY_PENDING_MORNING_WAKEUP = "vitabridge_pending_morning_wakeup"
         private const val KEY_CHANGES_TOKEN_PREFIX = "vitabridge_hc_token_"
         private const val KEY_LAST_SYNC_MS_PREFIX = "vitabridge_last_sync_ms_"
