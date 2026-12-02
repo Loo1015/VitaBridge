@@ -33,7 +33,7 @@ object VitaBridgeTodayLayoutEngine {
     ) {
         KCAL(false),
         HR(false),
-        SLEEP(false),
+        SLEEP(true),
         HRV(false),
         STEPS(false),
         DISTANCE(false),

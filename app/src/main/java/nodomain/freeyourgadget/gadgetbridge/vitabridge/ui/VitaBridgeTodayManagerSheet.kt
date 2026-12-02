@@ -106,7 +106,7 @@ object VitaBridgeTodayManagerSheet {
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
         })
         titleCol.addView(TextView(context).apply {
-            text = "按顺序展示 · 无尺寸选择 · 无数据自动隐藏"
+            text = "按顺序展示 · 每日固定模板 · 全天统一排版"
             textSize = 12f
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
             setPadding(0, dp(3), 0, 0)
@@ -369,7 +369,7 @@ object VitaBridgeTodayManagerSheet {
     private fun cardDesc(id: TodayCardId): String = when (id) {
         TodayCardId.KCAL -> "休息与活动消耗拆解"
         TodayCardId.HR -> "实时心率与静息区间"
-        TodayCardId.SLEEP -> "睡眠时长、评分与 4 色分期条"
+        TodayCardId.SLEEP -> "全宽卡 · 起止时间、评分、清醒统计与 4 期拆解"
         TodayCardId.HRV -> "夜间恢复与 7 日均值"
         TodayCardId.STEPS -> "日步数、目标进度与剩余提示"
         TodayCardId.DISTANCE -> "全天步行与散步里程"
