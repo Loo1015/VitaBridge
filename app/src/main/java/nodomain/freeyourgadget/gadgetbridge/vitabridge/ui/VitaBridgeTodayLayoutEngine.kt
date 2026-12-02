@@ -26,6 +26,17 @@ import kotlin.math.roundToInt
  * formatters are unit-testable on the JVM without Robolectric.
  */
 object VitaBridgeTodayLayoutEngine {
+    const val MAX_SAVED_PLANS = 5
+    const val PLAN_PREFIX = "plan:"
+
+    private val defaultPlanNames = listOf("我的方案", "方案二", "方案三", "方案四", "方案五")
+
+    data class SavedTodayPlan(
+        val id: String,
+        val name: String,
+        val order: List<TodayCardId>,
+        val enabled: Set<TodayCardId>,
+    )
 
     /** The 12 fixed metric cards available on the Today tab. */
     enum class TodayCardId(
@@ -136,9 +147,92 @@ object VitaBridgeTodayLayoutEngine {
     }
 
     /** Default full order for each preset, disabled cards appended so the sheet can toggle them. */
-    fun orderedIdsFor(preset: TodayPreset): List<TodayCardId> {
-        val rest = TodayCardId.entries.filterNot { it in preset.enabled }
-        return preset.enabled + rest
+    fun orderedIdsFor(preset: TodayPreset): List<TodayCardId> = normalizeOrder(preset.enabled)
+
+    fun normalizeOrder(order: List<TodayCardId>): List<TodayCardId> =
+        (order + TodayCardId.entries).distinct()
+
+    fun activePlan(activeSelection: String, plans: List<SavedTodayPlan>): SavedTodayPlan? =
+        plans.firstOrNull { activeSelection == PLAN_PREFIX + it.id }
+
+    fun migrateLegacyCustom(
+        presetPref: String?,
+        legacyCardOrder: List<TodayCardId>,
+        existingPlans: List<SavedTodayPlan>,
+    ): Pair<String, List<SavedTodayPlan>> {
+        if (presetPref != "custom" && (existingPlans.isNotEmpty() || legacyCardOrder.isEmpty())) {
+            return presetPref.orEmpty() to existingPlans
+        }
+        val migrated = saveAsNewPlan(existingPlans, defaultPlanNames.first(), legacyCardOrder, legacyCardOrder.toSet())
+            ?: return (PLAN_PREFIX + existingPlans.first().id) to existingPlans
+        return migrated.first to (listOf(migrated.second.last()) + existingPlans)
+    }
+
+    fun nextDefaultName(plans: List<SavedTodayPlan>): String =
+        defaultPlanNames.drop(plans.size).plus(defaultPlanNames.take(plans.size))
+            .firstOrNull { name -> plans.none { it.name == name } } ?: defaultPlanNames.last()
+
+    fun applyUserEdit(
+        activeSelection: String,
+        plans: List<SavedTodayPlan>,
+        newOrder: List<TodayCardId>,
+        newEnabled: Set<TodayCardId>,
+    ): Pair<String, List<SavedTodayPlan>> {
+        val selected = activePlan(activeSelection, plans)
+        if (selected == null) {
+            saveAsNewPlan(plans, nextDefaultName(plans), newOrder, newEnabled)?.let { return it }
+        }
+        // The manager confirms this replacement when editing a template at the five-plan limit.
+        val target = selected ?: plans.last()
+        val updated = target.copy(order = normalizeOrder(newOrder), enabled = newEnabled.toSet())
+        return (PLAN_PREFIX + target.id) to plans.map { if (it.id == target.id) updated else it }
+    }
+
+    fun saveAsNewPlan(
+        plans: List<SavedTodayPlan>,
+        name: String,
+        order: List<TodayCardId>,
+        enabled: Set<TodayCardId>,
+    ): Pair<String, List<SavedTodayPlan>>? {
+        if (plans.size >= MAX_SAVED_PLANS) return null
+        val id = (1..MAX_SAVED_PLANS).map { "plan_$it" }.first { id -> plans.none { it.id == id } }
+        val plan = SavedTodayPlan(id, name, normalizeOrder(order), enabled.toSet())
+        return (PLAN_PREFIX + id) to (plans + plan)
+    }
+
+    fun renamePlan(plans: List<SavedTodayPlan>, id: String, newName: String): List<SavedTodayPlan> =
+        plans.map { if (it.id == id) it.copy(name = newName) else it }
+
+    fun deletePlan(
+        plans: List<SavedTodayPlan>,
+        id: String,
+        activeSelection: String,
+        fallbackPreset: TodayPreset = TodayPreset.WALKER,
+    ): Pair<String, List<SavedTodayPlan>> {
+        val remaining = plans.filterNot { it.id == id }
+        val selection = if (remaining.size != plans.size && activeSelection == PLAN_PREFIX + id) {
+            remaining.firstOrNull()?.let { PLAN_PREFIX + it.id } ?: prefValue(fallbackPreset)
+        } else {
+            activeSelection
+        }
+        return selection to remaining
+    }
+
+    fun resolveActiveEnabledIds(
+        activeSelection: String,
+        plans: List<SavedTodayPlan>,
+        legacyCardOrder: List<TodayCardId>,
+        fallbackPreset: TodayPreset = TodayPreset.WALKER,
+    ): List<TodayCardId> {
+        val (selection, migratedPlans) = migrateLegacyCustom(activeSelection, legacyCardOrder, plans)
+        val plan = activePlan(selection, migratedPlans)
+        return plan?.let { normalizeOrder(it.order).filter(it.enabled::contains) }
+            ?: (presetFromPrefValue(selection) ?: fallbackPreset).enabled
+    }
+
+    fun moveCard(order: List<TodayCardId>, fromIndex: Int, toIndex: Int): List<TodayCardId> {
+        if (fromIndex !in order.indices || toIndex !in order.indices || fromIndex == toIndex) return order
+        return order.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
     }
 
     // ---------- Numeric lamp formatters (no subjective wording) ----------

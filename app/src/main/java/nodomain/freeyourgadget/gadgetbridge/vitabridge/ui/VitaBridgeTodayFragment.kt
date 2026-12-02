@@ -41,6 +41,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
@@ -50,6 +51,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -90,16 +92,19 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private var weekSwipeDetector: GestureDetector? = null
     private var snapshot: TodaySnapshot? = null
     private var loadJob: Job? = null
+    private var weekGoalJob: Job? = null
     private var receiverRegistered = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 GBApplication.ACTION_NEW_DATA -> {
+                    VitaBridgeCalendarSheet.invalidateCache()
                     loadWeekGoalMetDays(selectedDate, force = true)
                     refreshSnapshot()
                 }
                 VitaBridgeHealthStore.ACTION_HEALTH_UPDATED -> {
+                    VitaBridgeCalendarSheet.invalidateCache()
                     renderBridgeStatus()
                     (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
                     refreshSnapshot()
@@ -140,7 +145,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbTodayBtnNextWeek.setOnClickListener { shiftSelectedWeek(+1) }
         binding.vbTodayBtnEdit.setOnClickListener { openManagerSheet() }
         binding.vbTodayGreeting.setOnClickListener {
-            if (selectedDate != LocalDate.now()) selectDate(LocalDate.now())
+            selectDate(LocalDate.now())
         }
         binding.vbTodayPresetHintText.setOnClickListener { openManagerSheet(showHintDismiss = true) }
         binding.vbTodayPresetHintClose.setOnClickListener {
@@ -202,11 +207,14 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         renderBridgeStatus()
         renderHint()
         loadWeekGoalMetDays(selectedDate)
-        refreshSnapshot()
+        if (loadJob?.isActive != true) refreshSnapshot()
     }
 
     override fun onDestroyView() {
         loadJob?.cancel()
+        weekGoalJob?.cancel()
+        snapshot = null
+        loadedWeekMonday = null
         if (receiverRegistered) {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
             receiverRegistered = false
@@ -219,33 +227,52 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     // ---------------- Preset / data ----------------
 
     private fun ensurePresetInitialized() {
-        val prefs = VitaBridgePrefs(requireContext())
-        if (prefs.todayPreset.isNotEmpty()) return
+        val ctx = requireContext()
+        val prefs = VitaBridgePrefs(ctx)
+        if (prefs.readTodayLayout().first.isNotEmpty()) return
         viewLifecycleOwner.lifecycleScope.launch {
             val preset = VitaBridgeTodayLayoutEngine.resolveInitialPreset(
                 hasScaleDevice = withContext(Dispatchers.IO) { hasScaleDevice() },
-                hasRecentStrengthWorkout = withContext(Dispatchers.IO) { hasRecentStrengthWorkout(requireContext()) },
+                hasRecentStrengthWorkout = hasRecentStrengthWorkout(ctx),
             )
-            prefs.todayPreset = when (preset) {
-                VitaBridgeTodayLayoutEngine.TodayPreset.GYM -> "gym"
-                VitaBridgeTodayLayoutEngine.TodayPreset.WALKER -> "walker"
-                VitaBridgeTodayLayoutEngine.TodayPreset.RECOVERY -> "recovery"
-            }
-            refreshSnapshot()
+            if (prefs.todayPreset.isNotEmpty()) return@launch
+            prefs.todayPreset = VitaBridgeTodayLayoutEngine.prefValue(preset)
+            renderHint()
+            snapshot?.takeIf { it.day == selectedDate }?.let(::renderCards)
         }
     }
 
     private fun refreshSnapshot() {
+        val binding = _binding ?: return
+        val context = requireContext()
+        val day = selectedDate
         loadJob?.cancel()
+        val loadingDate = snapshot?.day != day
+        binding.vbTodayProgress.isVisible = loadingDate
+        binding.vbTodayCardsContainer.alpha = if (loadingDate) 0.55f else 1f
+        binding.vbTodayCardsContainer.importantForAccessibility =
+            if (loadingDate) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            val day = selectedDate
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching { VitaBridgeTodaySnapshotLoader.load(requireContext(), day) }.getOrNull()
+            val loaded = try {
+                VitaBridgeTodaySnapshotLoader.load(context, day)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
             }
-            if (loaded != null && day == selectedDate && _binding != null) {
+            if (day != selectedDate || _binding !== binding) return@launch
+            if (loaded != null) {
                 snapshot = loaded
                 renderCards(loaded)
+            } else if (loadingDate) {
+                snapshot = null
+                binding.vbTodayCardsContainer.removeAllViews()
+                binding.vbTodayCardsContainer.addView(todayMessage("无法加载当日指标", "重试" to ::refreshSnapshot))
             }
+            binding.vbTodayProgress.isVisible = false
+            binding.vbTodayCardsContainer.alpha = 1f
+            binding.vbTodayCardsContainer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         }
     }
 
@@ -264,6 +291,12 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbTodayDayNum.text = date.dayOfMonth.toString()
         binding.vbTodayMonthWeekday.text = "${date.monthValue}月 · 周${weekdayShort(date.dayOfWeek)}"
         val isToday = date == LocalDate.now()
+        binding.vbTodayGreeting.apply {
+            isClickable = !isToday
+            isFocusable = !isToday
+            val padding = if (isToday) 0 else VitaBridgeUiMode.dp(context, 8)
+            setPaddingRelative(0, padding, padding, padding)
+        }
         if (isToday) {
             val hour = LocalTime.now().hour
             val res = when {
@@ -319,6 +352,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             val isSelected = day == selectedDate
             val isToday = day == today
             val isFuture = day.isAfter(today)
+            val goalMet = !isFuture && day in goalMetDays
             val col = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -335,6 +369,15 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 isClickable = !isFuture
                 isFocusable = !isFuture
+                isEnabled = !isFuture
+                this.isSelected = isSelected
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                contentDescription = buildList {
+                    add("${day.monthValue}月${day.dayOfMonth}日 周${weekdayShort(day.dayOfWeek)}")
+                    if (isToday) add("今天")
+                    if (isSelected) add("已选中")
+                    if (goalMet) add("步数已达标")
+                }.joinToString("，")
                 alpha = if (isFuture) 0.42f else 1f
                 setOnTouchListener { _, ev -> weekSwipeDetector?.onTouchEvent(ev) == true }
                 if (!isFuture) setOnClickListener { selectDate(day) }
@@ -373,7 +416,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 setBackgroundResource(R.drawable.vb_bg_dot)
                 background?.mutate()?.setTint(ContextCompat.getColor(ctx,
                     if (isSelected && isToday) R.color.vb_today_pill_dot else R.color.vb_teal))
-                visibility = if (!isFuture && day in goalMetDays) View.VISIBLE else View.INVISIBLE
+                visibility = if (goalMet) View.VISIBLE else View.INVISIBLE
             })
             strip.addView(col)
         }
@@ -382,8 +425,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private fun loadWeekGoalMetDays(selectedDate: LocalDate, force: Boolean = false) {
         val monday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         if (!force && loadedWeekMonday == monday) return
+        if (loadedWeekMonday != monday) goalMetDays = emptySet()
         loadedWeekMonday = monday
-        viewLifecycleOwner.lifecycleScope.launch {
+        weekGoalJob?.cancel()
+        weekGoalJob = viewLifecycleOwner.lifecycleScope.launch {
             val met = withContext(Dispatchers.IO) {
                 runCatching {
                     val goal = ActivityUser().stepsGoal
@@ -406,10 +451,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     }
                 }.getOrDefault(emptySet())
             }
-            goalMetDays = met
             if (_binding != null && this@VitaBridgeTodayFragment.selectedDate
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) == monday
             ) {
+                goalMetDays = met
                 renderWeekStrip(this@VitaBridgeTodayFragment.selectedDate)
             }
         }
@@ -425,24 +470,15 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         container.clipChildren = false
         container.clipToPadding = false
 
-        val prefs = VitaBridgePrefs(ctx)
-        val preset = VitaBridgeTodayLayoutEngine.presetFromPrefValue(prefs.todayPreset)
-        val storedOrder = prefs.todayCardOrder.mapNotNull {
-            runCatching { VitaBridgeTodayLayoutEngine.TodayCardId.valueOf(it) }.getOrNull()
-        }
-        val activeOrdered = when {
-            prefs.todayPreset == "custom" -> storedOrder
-            storedOrder.isNotEmpty() -> storedOrder
-            preset != null -> preset.enabled
-            else -> VitaBridgeTodayLayoutEngine.TodayPreset.WALKER.enabled
-        }
+        val (selection, plans) = VitaBridgePrefs(ctx).readTodayLayout()
+        val activeOrdered = VitaBridgeTodayLayoutEngine.resolveActiveEnabledIds(selection, plans, emptyList())
 
         val rows = VitaBridgeTodayLayoutEngine.buildRows(
             activeOrdered,
             snapshot.availableIds,
         )
         if (rows.isEmpty()) {
-            container.addView(emptyState(ctx))
+            container.addView(emptyState(activeOrdered.isEmpty(), snapshot.devices.isNotEmpty()))
             return
         }
         rows.forEachIndexed { idx, row ->
@@ -479,12 +515,58 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private fun emptyState(ctx: Context): View = TextView(ctx).apply {
-        text = "今日暂无可用指标"
-        textSize = 13f
-        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
-        gravity = Gravity.CENTER
-        setPadding(0, VitaBridgeUiMode.dp(ctx, 36), 0, VitaBridgeUiMode.dp(ctx, 36))
+    private fun emptyState(allHidden: Boolean, hasDevices: Boolean): View {
+        val manage = "管理首页指标" to { openManagerSheet() }
+        val ctx = requireContext()
+        return when {
+            allHidden -> todayMessage("已隐藏全部首页指标", manage)
+            !hasDevices -> todayMessage(
+                "今日暂无可用指标",
+                "添加设备" to { requestHealthConnect.launch(Intent(ctx, DiscoveryActivityV2::class.java)) },
+                "Health Connect" to { requestHealthConnect.launch(Intent(ctx, VitaBridgeHealthConnectActivity::class.java)) },
+            )
+            else -> todayMessage(
+                "当日暂无同步数据",
+                "去同步设备" to { (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_DEVICES) },
+                manage,
+            )
+        }
+    }
+
+    private fun todayMessage(message: String, vararg actions: Pair<String, () -> Unit>): View {
+        val ctx = requireContext()
+        fun dp(value: Int) = VitaBridgeUiMode.dp(ctx, value)
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(28), dp(8), dp(28))
+            addView(TextView(ctx).apply {
+                text = message
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                gravity = Gravity.CENTER
+            })
+            addView(LinearLayout(ctx).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(10), 0, 0)
+                actions.forEachIndexed { index, (title, action) ->
+                    addView(AppCompatButton(ctx).apply {
+                        text = title
+                        isAllCaps = false
+                        textSize = 13f
+                        minHeight = dp(48)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                        setPadding(dp(14), dp(4), dp(14), dp(4))
+                        supportBackgroundTintList = null
+                        setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+                        VitaBridgeUiMode.applyRippleForeground(this)
+                        setOnClickListener { if (!binding.vbTodayProgress.isVisible) action() }
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        if (index > 0) marginStart = dp(8)
+                    })
+                }
+            })
+        }
     }
 
     private data class CompactCardSpec(
@@ -1157,6 +1239,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     // ---------------- Navigation ----------------
 
     private fun openDetail(id: VitaBridgeTodayLayoutEngine.TodayCardId, s: TodaySnapshot) {
+        if (s.day != selectedDate) return
         val ctx = requireContext()
         val ts = selectedDate.atStartOfDay(ZoneId.systemDefault()).toEpochSecond().toInt()
         when (id) {
@@ -1259,15 +1342,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private fun renderHint() {
         val binding = _binding ?: return
         val prefs = VitaBridgePrefs(requireContext())
-        binding.vbTodayPresetHint.isVisible = !prefs.todayPresetHintDismissed &&
-            prefs.todayCardOrder.isEmpty()
-        binding.vbTodayPresetHintText.setText(
-            when (prefs.todayPreset) {
-                "gym" -> "可切换首页视图 · 健身 · 体成分 ›"
-                "recovery" -> "可切换首页视图 · 睡眠 · 恢复 ›"
-                else -> "可切换首页视图 · 日常散步党 ›"
-            }
-        )
+        val (selection, plans) = prefs.readTodayLayout()
+        val label = VitaBridgeTodayManagerSheet.selectionLabel(selection, plans)
+        binding.vbTodayPresetHint.isVisible = !prefs.todayPresetHintDismissed
+        binding.vbTodayPresetHintText.text = "可切换首页视图 · $label ›"
     }
 
     private fun openManagerSheet(showHintDismiss: Boolean = false) {
@@ -1275,9 +1353,9 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             VitaBridgePrefs(requireContext()).todayPresetHintDismissed = true
             _binding?.vbTodayPresetHint?.isVisible = false
         }
-        VitaBridgeTodayManagerSheet.show(requireContext()) {
+        VitaBridgeTodayManagerSheet.show(requireContext(), snapshot?.takeIf { it.day == selectedDate }?.availableIds) {
             renderHint()
-            refreshSnapshot()
+            snapshot?.takeIf { it.day == selectedDate }?.let(::renderCards)
         }
     }
 

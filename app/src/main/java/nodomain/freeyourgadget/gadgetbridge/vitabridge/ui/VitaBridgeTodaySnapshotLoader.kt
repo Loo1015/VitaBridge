@@ -140,7 +140,15 @@ object VitaBridgeTodaySnapshotLoader {
         val scope = WidgetDataScope(query, devices)
         val config = summaryConfig()
 
-        val kcal = runCatching { loadKcal(context, scope, config, day, zone) }.getOrNull()
+        val workouts = runCatching {
+            VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
+                context = context,
+                zoneId = zone,
+                weekReferenceDate = day,
+                targetDay = day,
+            ).workouts
+        }.getOrDefault(emptyList())
+        val kcal = runCatching { loadKcal(context, scope, day, zone, workouts) }.getOrNull()
         val hr = runCatching { loadHr(scope, config) }.getOrNull()
         val sleep = runCatching { loadSleep(scope, config) }.getOrNull()
         val hrv = runCatching { loadHrv(scope, config) }.getOrNull()
@@ -150,14 +158,6 @@ object VitaBridgeTodaySnapshotLoader {
         val stress = runCatching { computeStress(scope) }.getOrNull()
         val spo2 = runCatching { loadSpo2(scope, config) }.getOrNull()
         val weight = runCatching { loadWeight(scope) }.getOrNull()
-        val workouts = runCatching {
-            VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
-                context = context,
-                zoneId = zone,
-                weekReferenceDate = day,
-                targetDay = day,
-            ).workouts
-        }.getOrDefault(emptyList())
         val workout = workouts.maxByOrNull { it.startTimeMs }?.let(::mapWorkout)
         val goals = runCatching { loadGoals(steps, distance, activeTime, sleep, scope, day, zone) }.getOrNull()
 
@@ -210,19 +210,14 @@ object VitaBridgeTodaySnapshotLoader {
     private suspend fun loadKcal(
         context: Context,
         scope: WidgetDataScope,
-        config: WidgetConfig,
         day: LocalDate,
         zone: ZoneId,
+        dayWorkouts: List<UnifiedWorkout>,
     ): TodaySnapshot.KcalData? {
         val profile = runCatching { VitaBridgeCalorieEstimator.loadUserProfile(context) }.getOrNull() ?: return null
         val hourlyBand = runCatching {
             CaloriesWidget.hourlyKcal(scope)
         }.getOrElse { FloatArray(24) }
-        val dayWorkouts = runCatching {
-            VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
-                context = context, zoneId = zone, weekReferenceDate = day, targetDay = day
-            ).workouts
-        }.getOrDefault(emptyList())
         val elapsed = if (scope.isToday) {
             val now = LocalTime.now(zone)
             now.hour * 60 + now.minute

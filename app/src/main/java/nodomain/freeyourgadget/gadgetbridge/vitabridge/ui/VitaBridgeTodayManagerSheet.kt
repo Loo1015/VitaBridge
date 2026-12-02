@@ -16,340 +16,549 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.DialogInterface
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
-import androidx.core.widget.NestedScrollView
+import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.DividerItemDecoration
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.textfield.TextInputEditText
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine as Layout
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.SavedTodayPlan
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayPreset
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.orderedIdsFor
 
-/**
- * "管理首页指标" bottom sheet (Direction A styling):
- * - Top 3 audience preset pills (one-tap switch)
- * - Scrollable white 20dp card containing per-metric title, description, ↑/↓ ordering, and switch
- * - Preserves disabled items accurately during reorder and never shows widget size pickers
- */
 object VitaBridgeTodayManagerSheet {
-    private val PRESET_LABELS = listOf(
+    private val presetLabels = linkedMapOf(
         TodayPreset.GYM to "健身 · 体成分",
         TodayPreset.WALKER to "日常散步党",
         TodayPreset.RECOVERY to "睡眠 · 恢复",
     )
 
-    fun show(context: Context, onChanged: (() -> Unit)? = null) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
-        val prefs = VitaBridgePrefs(context)
+    fun selectionLabel(selection: String, plans: List<SavedTodayPlan>): String =
+        Layout.activePlan(selection, plans)?.name
+            ?: presetLabels.getValue(Layout.presetFromPrefValue(selection) ?: TodayPreset.WALKER)
 
-        var currentPreset = VitaBridgeTodayLayoutEngine.presetFromPrefValue(prefs.todayPreset)
-        val storedEnabled = prefs.todayCardOrder
-            .mapNotNull { runCatching { TodayCardId.valueOf(it) }.getOrNull() }
-            .distinct()
+    fun show(context: Context, availableIds: Set<TodayCardId>? = null, onChanged: (() -> Unit)? = null) {
+        Sheet(context, availableIds, onChanged).show()
+    }
 
-        val initialEnabled = when {
-            prefs.todayPreset == "custom" || storedEnabled.isNotEmpty() -> storedEnabled
-            currentPreset != null -> currentPreset.enabled
-            else -> TodayPreset.WALKER.enabled
-        }
-        val enabledSet = initialEnabled.toMutableSet()
-        var order: MutableList<TodayCardId> = (
-            initialEnabled + TodayCardId.entries.filterNot { it in initialEnabled }
-            ).toMutableList()
-
-        val dialog = BottomSheetDialog(context)
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+    private class Sheet(
+        private val context: Context,
+        availableIds: Set<TodayCardId>?,
+        private val onChanged: (() -> Unit)?,
+    ) {
+        private val prefs = VitaBridgePrefs(context)
+        private var layout = prefs.readTodayLayout()
+        private val selection get() = layout.first
+        private val plans get() = layout.second
+        private val dialog = BottomSheetDialog(context)
+        private val adapter = MetricAdapter(availableIds, ::saveEdit, ::moveAccessibly)
+        private val list = RecyclerView(context)
+        private val planSection = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        private val planScroll = HorizontalScrollView(context).apply {
             clipChildren = true
             clipToPadding = true
-            setPadding(dp(18), dp(12), dp(18), dp(20))
+            isHorizontalScrollBarEnabled = false
+        }
+        private val planRow = LinearLayout(context)
+        private val planButtons = mutableMapOf<String, AppCompatButton>()
+        private val presetButtons = mutableMapOf<String, AppCompatButton>()
+        private var shownPlans: List<Pair<String, String>> = emptyList()
+
+        private fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
+
+        fun show() {
+            val root = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                clipChildren = true
+                clipToPadding = true
+                setPadding(dp(18), dp(12), dp(18), dp(20))
+            }
+            root.addView(View(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(12)
+                }
+                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
+            })
+            root.addView(buildHeader())
+            root.addView(planSection.apply {
+                addView(sectionLabel("我的方案", "长按改名/删除"))
+                addView(planScroll.apply { addView(planRow) })
+            })
+            root.addView(sectionLabel("预设模板"))
+            root.addView(buildPresetRow())
+            root.addView(buildListCard())
+
+            showSelection()
+            VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
+            dialog.behavior.isFitToContents = true
+            dialog.behavior.skipCollapsed = true
+            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            dialog.show()
         }
 
-        // Drag handle
-        root.addView(View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(14)
-            }
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-        })
-
-        // Header row: title + subtitle on left, teal "完成" pill on right
-        val headerRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        private fun buildHeader() = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(14) }
-        }
-        val titleCol = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label(context, "管理首页指标", 18f, R.color.vb_ink, bold = true))
+                addView(label(context, "拖动右侧手柄排序 · 无数据自动隐藏", 12f, R.color.vb_ink2).apply {
+                    setPadding(0, dp(3), 0, 0)
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(10)
-            }
+            })
+            addView(pill("完成") { dialog.dismiss() }.also {
+                stylePill(it, selected = false, primary = true)
+            })
         }
-        titleCol.addView(TextView(context).apply {
-            text = "管理首页指标"
-            textSize = 18f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
-        })
-        titleCol.addView(TextView(context).apply {
-            text = "按顺序展示 · 无尺寸选择 · 无数据自动隐藏"
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
-            setPadding(0, dp(3), 0, 0)
-        })
-        val doneBtn = TextView(context).apply {
-            text = "完成"
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.vb_sheet))
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(99).toFloat()
-                setColor(ContextCompat.getColor(context, R.color.vb_teal))
-            }
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { dialog.dismiss() }
-        }
-        headerRow.addView(titleCol)
-        headerRow.addView(doneBtn)
-        root.addView(headerRow)
 
-        // Preset pills row
-        val presetButtons = mutableListOf<TextView>()
-        val presetRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        private fun sectionLabel(title: String, hint: String? = null) = LinearLayout(context).apply {
+            setPadding(0, dp(8), 0, dp(4))
+            addView(label(context, title, 12f, R.color.vb_ink, bold = true),
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            hint?.let { addView(label(context, it, 12f, R.color.vb_ink2)) }
+        }
+
+        private fun buildPresetRow() = LinearLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = dp(12) }
+            presetLabels.entries.forEachIndexed { index, (preset, title) ->
+                val key = Layout.prefValue(preset)
+                val button = pill(title, horizontalPadding = 4) { select(key) }
+                presetButtons[key] = button
+                addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    if (index > 0) marginStart = dp(6)
+                })
+            }
         }
 
-        var redraw: () -> Unit = {}
+        private fun buildListCard(): MaterialCardView {
+            val divider = GradientDrawable().apply {
+                setColor(color(context, R.color.vb_hair))
+                setSize(dp(1), dp(1))
+            }
+            list.apply {
+                layoutManager = LinearLayoutManager(context)
+                adapter = this@Sheet.adapter
+                clipChildren = true
+                clipToPadding = true
+                overScrollMode = View.OVER_SCROLL_NEVER
+                (itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+                addItemDecoration(DividerItemDecoration(context, LinearLayoutManager.VERTICAL).apply {
+                    setDrawable(divider)
+                })
+            }
+            val touchHelper = ItemTouchHelper(MetricDragCallback())
+            touchHelper.attachToRecyclerView(list)
+            adapter.startDrag = { touchHelper.startDrag(it) }
 
-        fun persistCustom() {
-            val activeOrdered = order.filter { it in enabledSet }
-            prefs.todayPreset = "custom"
-            prefs.todayCardOrder = activeOrdered.map(TodayCardId::name)
+            val height = context.resources.displayMetrics.heightPixels
+            val listHeight = minOf(height / 2, (height - dp(250)).coerceAtLeast(dp(64)))
+            return MaterialCardView(context).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listHeight)
+                radius = dp(20).toFloat()
+                cardElevation = dp(1).toFloat()
+                strokeWidth = dp(1)
+                strokeColor = color(context, R.color.vb_hair)
+                setCardBackgroundColor(color(context, R.color.vb_sheet))
+                clipChildren = true
+                clipToPadding = true
+                clipToOutline = true
+                addView(list, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+                ))
+            }
+        }
+
+        private inner class MetricDragCallback : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
+            private var dragStartOrder: List<TodayCardId>? = null
+
+            override fun isLongPressDragEnabled() = false
+
+            override fun onMove(list: RecyclerView, holder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean =
+                adapter.move(holder.bindingAdapterPosition, target.bindingAdapterPosition)
+
+            override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) = Unit
+
+            override fun onSelectedChanged(holder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(holder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
+                    dragStartOrder = adapter.order
+                    dialog.behavior.isDraggable = false
+                    holder.itemView.setBackgroundColor(color(context, R.color.vb_teal_tint))
+                } else if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
+                    dialog.behavior.isDraggable = true
+                    val originalOrder = dragStartOrder
+                    dragStartOrder = null
+                    if (originalOrder != null && originalOrder != adapter.order) saveEdit()
+                }
+            }
+
+            override fun clearView(list: RecyclerView, holder: RecyclerView.ViewHolder) {
+                super.clearView(list, holder)
+                holder.itemView.setBackgroundColor(color(context, R.color.vb_sheet))
+            }
+        }
+
+        private fun moveAccessibly(from: Int, to: Int): Boolean {
+            if (!adapter.move(from, to)) return false
+            list.scrollToPosition(to)
+            saveEdit()
+            return true
+        }
+
+        private fun select(key: String) {
+            if (key == selection) return
+            prefs.todayPreset = key
             prefs.todayPresetHintDismissed = true
-            currentPreset = null
-            refreshPresetButtons(presetButtons, null)
+            layout = key to plans
+            showSelection()
             onChanged?.invoke()
         }
 
-        PRESET_LABELS.forEachIndexed { idx, (preset, label) ->
-            val tv = TextView(context).apply {
-                text = label
-                textSize = 12f
-                maxLines = 1
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setPadding(dp(6), dp(9), dp(6), dp(9))
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    if (idx > 0) marginStart = dp(8)
+        private fun showSelection() {
+            val plan = Layout.activePlan(selection, plans)
+            val preset = Layout.presetFromPrefValue(selection) ?: TodayPreset.WALKER
+            adapter.replace(
+                plan?.let { Layout.normalizeOrder(it.order) } ?: Layout.orderedIdsFor(preset),
+                plan?.enabled ?: preset.enabled.toSet(),
+            )
+            renderPlanControls()
+        }
+
+        private fun renderPlanControls() {
+            planSection.isVisible = plans.isNotEmpty()
+            val planLabels = plans.map { it.id to it.name }
+            if (planLabels != shownPlans) {
+                shownPlans = planLabels
+                planRow.removeAllViews()
+                planButtons.clear()
+                plans.forEach { plan ->
+                    val key = Layout.PLAN_PREFIX + plan.id
+                    val button = pill(plan.name) { select(key) }.apply {
+                        setOnLongClickListener {
+                            plans.firstOrNull { it.id == plan.id }?.let(::showPlanMenu)
+                            true
+                        }
+                    }
+                    planButtons[key] = button
+                    addPlanPill(button)
                 }
-                setOnClickListener {
-                    currentPreset = preset
-                    order = orderedIdsFor(preset).toMutableList()
-                    enabledSet.clear()
-                    enabledSet.addAll(preset.enabled)
-                    prefs.todayPreset = VitaBridgeTodayLayoutEngine.prefValue(preset)
-                    prefs.todayCardOrder = emptyList()
-                    prefs.todayPresetHintDismissed = true
-                    refreshPresetButtons(presetButtons, currentPreset)
-                    redraw()
+                if (plans.size in 1 until Layout.MAX_SAVED_PLANS) {
+                    addPlanPill(pill("+ 另存") { saveAs() }.also { stylePill(it, selected = false) })
+                }
+                planButtons[selection]?.let { button ->
+                    planScroll.post { planScroll.smoothScrollTo(button.right - planScroll.width, 0) }
+                }
+            }
+
+            val presetKey = Layout.prefValue(Layout.presetFromPrefValue(selection) ?: TodayPreset.WALKER)
+            presetButtons.forEach { (key, button) ->
+                stylePill(button, selected = selection !in planButtons && key == presetKey)
+            }
+            planButtons.forEach { (key, button) -> stylePill(button, selected = selection == key) }
+        }
+
+        private fun addPlanPill(button: AppCompatButton) {
+            planRow.addView(button, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { if (planRow.childCount > 0) marginStart = dp(6) })
+        }
+
+        private fun persist(key: String, savedPlans: List<SavedTodayPlan>) {
+            prefs.saveTodayLayout(key, savedPlans)
+            prefs.todayPresetHintDismissed = true
+            layout = key to savedPlans
+        }
+
+        private fun saveEdit() {
+            val (key, savedPlans) = Layout.applyUserEdit(selection, plans, adapter.order, adapter.enabled)
+            if (Layout.activePlan(selection, plans) == null && plans.size == Layout.MAX_SAVED_PLANS) {
+                var confirmed = false
+                MaterialAlertDialogBuilder(context)
+                    .setTitle("更新「${plans.last().name}」？")
+                    .setMessage("已保存 ${Layout.MAX_SAVED_PLANS} 个方案。确认后，用当前指标设置更新最后一条。")
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton("更新") { _, _ ->
+                        confirmed = true
+                        applyEdit(key, savedPlans)
+                    }
+                    .setOnDismissListener { if (!confirmed) showSelection() }
+                    .show()
+                return
+            }
+            applyEdit(key, savedPlans)
+        }
+
+        private fun applyEdit(key: String, savedPlans: List<SavedTodayPlan>) {
+            persist(key, savedPlans)
+            renderPlanControls()
+            onChanged?.invoke()
+        }
+
+        private fun saveAs() {
+            requestName("另存为方案", Layout.nextDefaultName(plans)) { name ->
+                Layout.saveAsNewPlan(plans, name, adapter.order, adapter.enabled)?.let { (key, savedPlans) ->
+                    applyEdit(key, savedPlans)
+                }
+            }
+        }
+
+        private fun showPlanMenu(plan: SavedTodayPlan) {
+            MaterialAlertDialogBuilder(context)
+                .setTitle(plan.name)
+                .setItems(arrayOf("重命名", "删除")) { _, item ->
+                    when (item) {
+                        0 -> requestName("重命名", plan.name) { name ->
+                            applyEdit(selection, Layout.renamePlan(plans, plan.id, name))
+                        }
+                        1 -> confirmDelete(plan)
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+
+        private fun confirmDelete(plan: SavedTodayPlan) {
+            MaterialAlertDialogBuilder(context)
+                .setTitle("删除「${plan.name}」？")
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("删除") { _, _ ->
+                    val (key, savedPlans) = Layout.deletePlan(plans, plan.id, selection)
+                    persist(key, savedPlans)
+                    showSelection()
                     onChanged?.invoke()
                 }
+                .show()
+        }
+
+        private fun requestName(title: String, initialName: String, onSave: (String) -> Unit) {
+            val input = TextInputEditText(context).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                setSingleLine()
+                hint = "方案名称"
+                setText(initialName)
+                setSelectAllOnFocus(true)
+                requestFocus()
             }
-            presetButtons.add(tv)
-            presetRow.addView(tv)
-        }
-        root.addView(presetRow)
-        refreshPresetButtons(presetButtons, currentPreset)
-
-        // Scrollable white 20dp rounded container card for the 12 metrics.
-        // Set capped height upfront and enforce clipChildren=true so the list scrolls
-        // cleanly inside the sheet without ever flying upward over the header.
-        val maxListHeight = (context.resources.displayMetrics.heightPixels * 0.54f).toInt()
-        val scroll = NestedScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, maxListHeight
-            )
-            clipChildren = true
-            clipToPadding = true
-            isNestedScrollingEnabled = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-            isVerticalScrollBarEnabled = false
-        }
-        val listCard = MaterialCardView(context).apply {
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            radius = dp(20).toFloat()
-            cardElevation = dp(1).toFloat()
-            strokeWidth = dp(1)
-            strokeColor = ContextCompat.getColor(context, R.color.vb_hair)
-            setCardBackgroundColor(ContextCompat.getColor(context, R.color.vb_sheet))
-        }
-        val cardList = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        listCard.addView(cardList)
-        scroll.addView(listCard)
-        root.addView(scroll)
-
-        fun moveOrder(index: Int, delta: Int) {
-            val target = index + delta
-            if (target !in order.indices) return
-            val tmp = order[index]
-            order[index] = order[target]
-            order[target] = tmp
-            persistCustom()
-            redraw()
-        }
-
-        redraw = {
-            cardList.removeAllViews()
-            order.forEachIndexed { index, id ->
-                val active = id in enabledSet
-                if (index > 0) {
-                    cardList.addView(View(context).apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
-                        ).apply {
-                            marginStart = dp(14)
-                            marginEnd = dp(14)
-                        }
-                        setBackgroundColor(ContextCompat.getColor(context, R.color.vb_hair))
-                    })
-                }
-                val row = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(14), dp(10), dp(12), dp(10))
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                }
-
-                val textCol = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginEnd = dp(8)
-                    }
-                }
-                textCol.addView(TextView(context).apply {
-                    text = cardLabel(id)
-                    textSize = 13.5f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(context, if (active) R.color.vb_ink else R.color.vb_ink3))
-                    alpha = if (active) 1f else 0.55f
-                })
-                textCol.addView(TextView(context).apply {
-                    text = cardDesc(id)
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                })
-
-                val upBtn = orderPill(context, "↑", dp, index > 0) { moveOrder(index, -1) }
-                val downBtn = orderPill(context, "↓", dp, index < order.lastIndex) { moveOrder(index, +1) }.apply {
-                    (layoutParams as LinearLayout.LayoutParams).marginStart = dp(4)
-                    (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(8)
-                }
-
-                val toggle = MaterialSwitch(context).apply {
-                    isChecked = active
-                    setOnCheckedChangeListener { _, checked ->
-                        if (checked) enabledSet.add(id) else enabledSet.remove(id)
-                        persistCustom()
-                        redraw()
-                    }
-                }
-
-                row.addView(textCol)
-                row.addView(upBtn)
-                row.addView(downBtn)
-                row.addView(toggle)
-                cardList.addView(row)
+            val field = LinearLayout(context).apply {
+                setPadding(dp(24), dp(4), dp(24), 0)
+                addView(input, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-        }
-        redraw()
-
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-        dialog.behavior.isFitToContents = true
-        dialog.behavior.skipCollapsed = true
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-        dialog.show()
-    }
-
-    private fun refreshPresetButtons(buttons: List<TextView>, active: TodayPreset?) {
-        buttons.forEachIndexed { idx, tv ->
-            val preset = PRESET_LABELS[idx].first
-            val selected = preset == active
-            tv.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            tv.setTextColor(
-                ContextCompat.getColor(
-                    tv.context,
-                    if (selected) R.color.vb_teal_ink else R.color.vb_ink2
-                )
-            )
-            val dp = { v: Int -> VitaBridgeUiMode.dp(tv.context, v) }
-            tv.background = GradientDrawable().apply {
-                cornerRadius = dp(99).toFloat()
-                if (selected) {
-                    setColor(ContextCompat.getColor(tv.context, R.color.vb_teal_tint))
+            val prompt = MaterialAlertDialogBuilder(context)
+                .setTitle(title)
+                .setView(field)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton("保存", null)
+                .create()
+            prompt.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            prompt.show()
+            prompt.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+                val name = input.text?.toString().orEmpty().trim()
+                if (name.isEmpty()) {
+                    input.error = "请输入方案名称"
                 } else {
-                    setColor(ContextCompat.getColor(tv.context, R.color.vb_sheet))
-                    setStroke(dp(1), ContextCompat.getColor(tv.context, R.color.vb_hair))
+                    onSave(name)
+                    prompt.dismiss()
                 }
             }
         }
+
+        private fun pill(text: String, horizontalPadding: Int = 12, onClick: () -> Unit) =
+            AppCompatButton(context).apply {
+                this.text = text
+                isAllCaps = false
+                textSize = 12f
+                minimumHeight = dp(48)
+                minWidth = 0
+                minimumWidth = 0
+                maxWidth = dp(180)
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                maxLines = 2
+                supportBackgroundTintList = null
+                setPadding(dp(horizontalPadding), dp(4), dp(horizontalPadding), dp(4))
+                setOnClickListener { onClick() }
+            }
+
+        private fun stylePill(button: AppCompatButton, selected: Boolean, primary: Boolean = false) {
+            button.isSelected = selected
+            button.setTypeface(null, if (selected || primary) Typeface.BOLD else Typeface.NORMAL)
+            button.setTextColor(if (primary) Color.rgb(15, 34, 48) else color(context,
+                if (selected) R.color.vb_teal_ink else R.color.vb_ink,
+            ))
+            val fill = GradientDrawable().apply {
+                cornerRadius = dp(24).toFloat()
+                setColor(color(context, when {
+                    primary -> R.color.vb_teal
+                    selected -> R.color.vb_teal_tint
+                    else -> R.color.vb_sheet
+                }))
+                if (!primary) setStroke(dp(1), color(context, if (selected) R.color.vb_teal_ink else R.color.vb_hair))
+            }
+            button.background = RippleDrawable(ColorStateList.valueOf(color(context, R.color.vb_hair)), fill, null)
+        }
     }
 
-    private fun orderPill(
-        ctx: Context,
-        label: String,
-        dp: (Int) -> Int,
-        enabled: Boolean,
-        onClick: () -> Unit,
-    ): TextView = TextView(ctx).apply {
-        text = label
-        textSize = 12f
-        setTypeface(null, Typeface.BOLD)
-        gravity = Gravity.CENTER
-        includeFontPadding = false
-        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-        alpha = if (enabled) 1f else 0.30f
-        layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(9).toFloat()
-            setColor(ContextCompat.getColor(ctx, R.color.vb_paper))
-            setStroke(dp(1), ContextCompat.getColor(ctx, R.color.vb_hair))
+    private class MetricAdapter(
+        private val availableIds: Set<TodayCardId>?,
+        private val onEdit: () -> Unit,
+        private val onAccessibleMove: (Int, Int) -> Boolean,
+    ) : RecyclerView.Adapter<MetricHolder>() {
+        var startDrag: (RecyclerView.ViewHolder) -> Unit = {}
+        var order: List<TodayCardId> = emptyList()
+            private set
+        var enabled: Set<TodayCardId> = emptySet()
+            private set
+
+        init { setHasStableIds(true) }
+
+        override fun getItemCount(): Int = order.size
+
+        override fun getItemId(position: Int): Long = order[position].ordinal.toLong()
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MetricHolder =
+            MetricHolder(parent.context, { startDrag(it) }, onAccessibleMove).also { holder ->
+                holder.toggle.setOnCheckedChangeListener { _, checked ->
+                    if (holder.bindingSwitch) return@setOnCheckedChangeListener
+                    val id = order.getOrNull(holder.bindingAdapterPosition) ?: return@setOnCheckedChangeListener
+                    enabled = if (checked) enabled + id else enabled - id
+                    onEdit()
+                }
+            }
+
+        override fun onBindViewHolder(holder: MetricHolder, position: Int) {
+            val id = order[position]
+            holder.title.text = cardLabel(id)
+            holder.description.text = if (availableIds != null && id !in availableIds) {
+                "${cardDesc(id)} · 今日无数据"
+            } else {
+                cardDesc(id)
+            }
+            holder.toggle.contentDescription = cardLabel(id)
+            holder.bindingSwitch = true
+            holder.toggle.isChecked = id in enabled
+            holder.bindingSwitch = false
         }
-        isEnabled = enabled
-        isClickable = enabled
-        isFocusable = enabled
-        setOnClickListener { onClick() }
+
+        fun move(from: Int, to: Int): Boolean {
+            val updated = Layout.moveCard(order, from, to)
+            if (updated === order) return false
+            order = updated
+            notifyItemMoved(from, to)
+            return true
+        }
+
+        fun replace(newOrder: List<TodayCardId>, newEnabled: Set<TodayCardId>) {
+            val oldOrder = order
+            val oldEnabled = enabled
+            val changes = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+                override fun getOldListSize() = oldOrder.size
+                override fun getNewListSize() = newOrder.size
+                override fun areItemsTheSame(old: Int, new: Int) = oldOrder[old] == newOrder[new]
+                override fun areContentsTheSame(old: Int, new: Int) =
+                    (oldOrder[old] in oldEnabled) == (newOrder[new] in newEnabled)
+            })
+            order = newOrder
+            enabled = newEnabled
+            changes.dispatchUpdatesTo(this)
+        }
     }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private class MetricHolder(
+        context: Context,
+        startDrag: (RecyclerView.ViewHolder) -> Unit,
+        onMove: (Int, Int) -> Boolean,
+    ) : RecyclerView.ViewHolder(LinearLayout(context)) {
+        val title = label(context, "", 13.5f, R.color.vb_ink, bold = true)
+        val description = label(context, "", 12f, R.color.vb_ink2)
+        val toggle = MaterialSwitch(context)
+        var bindingSwitch = false
+
+        init {
+            val row = itemView as LinearLayout
+            fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            row.setPadding(dp(14), dp(4), dp(6), dp(4))
+            row.setBackgroundColor(color(context, R.color.vb_sheet))
+            ViewCompat.setScreenReaderFocusable(row, true)
+            val textColumn = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(5), dp(8), dp(5))
+                addView(title)
+                addView(description.apply { setPadding(0, dp(2), 0, 0) })
+            }
+            row.addView(textColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(toggle.apply { minHeight = dp(48) })
+            row.addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_vb_drag_handle)
+                imageTintList = ColorStateList.valueOf(color(context, R.color.vb_ink2))
+                scaleType = ImageView.ScaleType.CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                isClickable = true
+                setOnTouchListener { _, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) startDrag(this@MetricHolder)
+                    true
+                }
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+
+            fun addMoveAction(label: String, target: (Int, Int) -> Int) {
+                ViewCompat.addAccessibilityAction(row, label) { _, _ ->
+                    val from = bindingAdapterPosition
+                    val last = bindingAdapter?.itemCount?.minus(1) ?: return@addAccessibilityAction false
+                    from != RecyclerView.NO_POSITION && onMove(from, target(from, last))
+                }
+            }
+            addMoveAction("上移") { from, _ -> from - 1 }
+            addMoveAction("下移") { from, _ -> from + 1 }
+            addMoveAction("移到最前") { _, _ -> 0 }
+            addMoveAction("移到最后") { _, last -> last }
+        }
+    }
+
+    private fun color(context: Context, res: Int) = ContextCompat.getColor(context, res)
+
+    private fun label(context: Context, text: String, size: Float, colorRes: Int, bold: Boolean = false) =
+        TextView(context).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color(context, colorRes))
+            if (bold) setTypeface(null, Typeface.BOLD)
+        }
 
     private fun cardLabel(id: TodayCardId): String = when (id) {
         TodayCardId.KCAL -> "综合热量"

@@ -117,11 +117,11 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="10dp">
+                android:paddingHorizontal="4dp">
 
                 <FrameLayout
                     android:id="@+id/vb_today_btn_prev_week"
-                    android:layout_width="26dp"
+                    android:layout_width="36dp"
                     android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
@@ -148,7 +148,7 @@
 
                 <FrameLayout
                     android:id="@+id/vb_today_btn_next_week"
-                    android:layout_width="26dp"
+                    android:layout_width="36dp"
                     android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
@@ -163,6 +163,17 @@
                         app:tint="@color/vb_ink3" />
                 </FrameLayout>
             </LinearLayout>
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/vb_today_progress"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:layout_marginHorizontal="16dp"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:indicatorColor="@color/vb_teal"
+                app:trackColor="@color/vb_teal_tint"
+                app:trackThickness="2dp" />
 
             <!-- Fixed, curated card grid (2-column compact + full-width cards) -->
             <LinearLayout

@@ -22,7 +22,14 @@ import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import nodomain.freeyourgadget.gadgetbridge.util.gson.GsonSerialized
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.SavedTodayPlan
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
+
+private fun List<String>.toCardIds(): List<TodayCardId> =
+    mapNotNull { runCatching { TodayCardId.valueOf(it) }.getOrNull() }
 
 /**
  * Encrypted storage for user-configured Webhook bearer token and HMAC signing secret.
@@ -212,14 +219,14 @@ class VitaBridgePrefs(
         set(value) = prefs.edit { putStringSet(PREF_HIDDEN_DEVICE_ADDRESSES, value.toSet()) }
 
     /**
-     * Today tab preset id: "gym" / "walker" / "recovery" / "custom".
+     * Today tab selection: "gym" / "walker" / "recovery" / "plan:<id>".
      * Empty means not initialized yet and must be resolved from device/workout history.
      */
     var todayPreset: String
         get() = prefs.getString(PREF_TODAY_PRESET, "").orEmpty()
         set(value) = prefs.edit { putString(PREF_TODAY_PRESET, value) }
 
-    /** Ordered, enabled Today card ids (comma-separated); empty falls back to the active preset. */
+    /** Legacy ordered, enabled Today card ids (comma-separated), read during migration. */
     var todayCardOrder: List<String>
         get() = prefs.getString(PREF_TODAY_CARD_ORDER, null)
             ?.split(',')
@@ -227,6 +234,46 @@ class VitaBridgePrefs(
             ?.filter { it.isNotEmpty() }
             ?: emptyList()
         set(value) = prefs.edit { putString(PREF_TODAY_CARD_ORDER, value.joinToString(",")) }
+
+    private val todaySavedPlansJson: String?
+        get() = prefs.getString(PREF_TODAY_SAVED_PLANS, null)
+
+    fun readTodayLayout(): Pair<String, List<SavedTodayPlan>> {
+        val selection = todayPreset
+        val plans = runCatching {
+            VitaBridgeJson.gson.fromJson(todaySavedPlansJson, Array<StoredTodayPlan>::class.java)
+                .orEmpty().filterNotNull().mapNotNull { it.toPlan() }
+        }.getOrDefault(emptyList())
+        val migrated = VitaBridgeTodayLayoutEngine.migrateLegacyCustom(selection, todayCardOrder.toCardIds(), plans)
+        if (migrated.first != selection || migrated.second != plans) {
+            saveTodayLayout(migrated.first, migrated.second, clearLegacy = true)
+        }
+        return migrated
+    }
+
+    fun saveTodayLayout(selection: String, plans: List<SavedTodayPlan>, clearLegacy: Boolean = false) {
+        val json = VitaBridgeJson.gson.toJson(plans.map { plan ->
+            StoredTodayPlan(plan.id, plan.name, plan.order.map(TodayCardId::name), plan.enabled.map(TodayCardId::name))
+        })
+        prefs.edit {
+            putString(PREF_TODAY_PRESET, selection)
+            putString(PREF_TODAY_SAVED_PLANS, json)
+            if (clearLegacy) remove(PREF_TODAY_CARD_ORDER)
+        }
+    }
+
+    @GsonSerialized
+    private data class StoredTodayPlan(
+        val id: String?,
+        val name: String?,
+        val order: List<String>?,
+        val enabled: List<String>?,
+    ) {
+        fun toPlan(): SavedTodayPlan? {
+            if (id.isNullOrBlank() || name.isNullOrBlank()) return null
+            return SavedTodayPlan(id, name, order.orEmpty().toCardIds(), enabled.orEmpty().toCardIds().toSet())
+        }
+    }
 
     /** One-time "switch home view" hint has been dismissed by the user. */
     var todayPresetHintDismissed: Boolean
@@ -273,6 +320,7 @@ class VitaBridgePrefs(
         const val PREF_HIDDEN_DEVICE_ADDRESSES = "vitabridge_hidden_device_addresses"
         const val PREF_TODAY_PRESET = "vitabridge_today_preset"
         const val PREF_TODAY_CARD_ORDER = "vitabridge_today_card_order"
+        const val PREF_TODAY_SAVED_PLANS = "vitabridge_today_saved_plans"
         const val PREF_TODAY_PRESET_HINT_DISMISSED = "vitabridge_today_preset_hint_dismissed"
         const val PREF_GRANT_HC_READ = "vitabridge_grant_hc_read"
         const val PREF_TEST_WEBHOOK = "vitabridge_test_webhook"

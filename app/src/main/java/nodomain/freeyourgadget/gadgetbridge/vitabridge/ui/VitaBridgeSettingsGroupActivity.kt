@@ -241,13 +241,8 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
 
     private fun renderAppearance() {
         val appearance = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a1d84edf))
-        val presetKey = VitaBridgePrefs(this).todayPreset
-        val presetLabel = when (presetKey) {
-            "gym" -> "健身 · 体成分"
-            "recovery" -> "睡眠 · 恢复"
-            "custom" -> "自定义"
-            else -> "日常散步党"
-        }
+        val (selection, plans) = VitaBridgePrefs(this).readTodayLayout()
+        val presetLabel = VitaBridgeTodayManagerSheet.selectionLabel(selection, plans)
         page.choiceRow(appearance, "首页展示方案", presetLabel) {
             VitaBridgeTodayManagerSheet.show(this) { renderMode() }
         }
