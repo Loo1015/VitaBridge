@@ -42,6 +42,7 @@ import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AboutActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.welcome.VitaBridgeWelcomeDelegate
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.licenses.LicensesActivity
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
@@ -268,6 +269,9 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         // Resources & Help card
         addActionCard(
             listOf(
+                Triple(getString(R.string.vb_welcome_preview), getString(R.string.vb_welcome_preview_description)) {
+                    startActivity(VitaBridgeWelcomeDelegate.previewIntent(this))
+                },
                 Triple(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_20502e27), this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_c3a17b0e)) {
                     startActivity(Intent(this, VitaBridgeSupportedDevicesActivity::class.java))
                 },

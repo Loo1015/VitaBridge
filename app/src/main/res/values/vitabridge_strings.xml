@@ -795,4 +795,47 @@
     <string name="vb_outlet_jsonl_saved">%1$s · Saved %2$d records · %3$s (%4$s)</string>
     <string name="vb_outlet_jsonl_target">%1$s (%2$s)</string>
     <string name="vb_outlet_sync_requested">Health data sync requested</string>
+
+    <!-- Welcome / onboarding (Direction A) -->
+    <string name="vb_welcome_step_number">%1$02d / %2$02d</string>
+    <string name="vb_welcome_step_description">Step %1$d of %2$d</string>
+    <string name="vb_welcome_skip">Skip</string>
+    <string name="vb_welcome_continue">Continue</string>
+
+    <string name="vb_welcome_intro_title">Your wearables and health data, on your terms</string>
+    <string name="vb_welcome_intro_lede">VitaBridge works with wearables and smart scales from any brand. It is local-first, needs no mandatory cloud account, and keeps every health record yours.</string>
+    <string name="vb_welcome_local">Local-first and private</string>
+    <string name="vb_welcome_local_detail">Sync steps, sleep, heart rate and workouts without a vendor account</string>
+    <string name="vb_welcome_open">An open health ecosystem</string>
+    <string name="vb_welcome_open_detail">Bridge Health Connect, webhooks and local JSONL exports freely</string>
+    <string name="vb_welcome_theme">Pick a look that suits you</string>
+    <string name="vb_welcome_theme_system">System</string>
+    <string name="vb_welcome_theme_light">Light</string>
+    <string name="vb_welcome_theme_dark">Dark</string>
+    <string name="vb_welcome_theme_dynamic">Dynamic colors</string>
+
+    <string name="vb_welcome_overview_title">One pipeline you can see and steer</string>
+    <string name="vb_welcome_overview_lede">Collect from bands, watches and scales, read it on the Today dashboard, then send it to the outlets you choose. Every step shows its status at a glance.</string>
+    <string name="vb_welcome_stage_devices">Multi-brand devices</string>
+    <string name="vb_welcome_stage_devices_detail">Bands · watches · scales</string>
+    <string name="vb_welcome_stage_health">Health Connect</string>
+    <string name="vb_welcome_stage_health_detail">Unified health hub</string>
+    <string name="vb_welcome_stage_export">Data outlets</string>
+    <string name="vb_welcome_stage_export_detail">Webhook / JSONL</string>
+    <string name="vb_welcome_today">A dashboard you shape</string>
+    <string name="vb_welcome_today_detail">Switch and reorder metric cards for commuting, workouts or health tracking</string>
+    <string name="vb_welcome_notifications">Fine-grained notification forwarding</string>
+    <string name="vb_welcome_notifications_detail">App allow-lists, keyword filters and quiet hours keep alerts steady</string>
+
+    <string name="vb_welcome_start_title">Ready when you are</string>
+    <string name="vb_welcome_start_lede">Scan and pair your first wearable or scale now, or restore an existing backup and connect later.</string>
+    <string name="vb_welcome_readiness">Bluetooth and background permissions</string>
+    <string name="vb_welcome_readiness_detail">Review Bluetooth, notification access and battery optimisation later in Settings › Background checks</string>
+    <string name="vb_welcome_check">Check now</string>
+    <string name="vb_welcome_add_device">Add my first device</string>
+    <string name="vb_welcome_restore">Restore from a backup</string>
+    <string name="vb_welcome_explore">Look around first</string>
+
+    <string name="vb_welcome_preview">Preview welcome tour</string>
+    <string name="vb_welcome_preview_description">See the three-step Direction A onboarding shown on first launch</string>
 </resources>

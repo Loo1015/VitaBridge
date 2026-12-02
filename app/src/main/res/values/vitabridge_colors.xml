@@ -13,6 +13,8 @@
     <color name="vb_ink4">#8F9CA6</color>
 
     <color name="vb_teal">#0FB5A6</color>
+    <!-- Dark lettering maintains contrast on the onboarding CTA's bright teal in both palettes. -->
+    <color name="vb_welcome_on_teal">#0F2230</color>
     <color name="vb_teal_ink">#07706A</color>
     <color name="vb_teal_tint">#DDF5F1</color>
     <color name="vb_teal_glow">#221FC8C0</color>

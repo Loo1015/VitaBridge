@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.activities.welcome;
 
+import android.content.Context;
 import android.os.Bundle;
 
 import androidx.annotation.NonNull;
@@ -23,21 +24,28 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
 import androidx.viewpager2.adapter.FragmentStateAdapter;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import dagger.hilt.android.AndroidEntryPoint;
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityWelcomeBinding;
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 @AndroidEntryPoint
 public class WelcomeActivity extends AbstractGBActivity {
-    private static final Logger LOG = LoggerFactory.getLogger(WelcomeActivity.class);
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(VitaBridgeUiMode.isEnabled()
+                ? VitaBridgeWelcomeDelegate.withThemeConfiguration(base)
+                : base);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (VitaBridgeUiMode.isEnabled()) {
+            new VitaBridgeWelcomeDelegate(this).show();
+            return;
+        }
         final ActivityWelcomeBinding binding = ActivityWelcomeBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         if (getSupportActionBar() != null) {
@@ -55,6 +63,9 @@ public class WelcomeActivity extends AbstractGBActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (VitaBridgeUiMode.isEnabled() && VitaBridgeWelcomeDelegate.isPreview(this)) {
+            return;
+        }
         final boolean firstRun = GBApplication.getPrefs().getBoolean("first_run", true);
         if (firstRun && !GBApplication.app().getDeviceManager().getDevices().isEmpty()) {
             // A device was added - dismiss the welcome screen

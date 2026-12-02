@@ -775,4 +775,47 @@
     <string name="vb_outlet_jsonl_saved">%1$s 写入 %2$d 条 · %3$s（%4$s）</string>
     <string name="vb_outlet_jsonl_target">%1$s（%2$s）</string>
     <string name="vb_outlet_sync_requested">已触发一次健康数据同步</string>
+
+    <!-- Welcome / onboarding (Direction A) -->
+    <string name="vb_welcome_step_number">%1$02d / %2$02d</string>
+    <string name="vb_welcome_step_description">第 %1$d 步，共 %2$d 步</string>
+    <string name="vb_welcome_skip">跳过</string>
+    <string name="vb_welcome_continue">继续</string>
+
+    <string name="vb_welcome_intro_title">掌控你的穿戴与健康数据</string>
+    <string name="vb_welcome_intro_lede">VitaBridge 面向全品牌穿戴与智能体脂秤，本地优先、零强制云账号，让每一条健康数据真正属于你。</string>
+    <string name="vb_welcome_local">本地优先 · 隐私自主</string>
+    <string name="vb_welcome_local_detail">无需厂商账号即可同步步数、睡眠、心率与运动记录</string>
+    <string name="vb_welcome_open">开放健康生态</string>
+    <string name="vb_welcome_open_detail">自由桥接 Health Connect、Webhook 与本地 JSONL 导出</string>
+    <string name="vb_welcome_theme">先挑一个顺眼的外观</string>
+    <string name="vb_welcome_theme_system">跟随系统</string>
+    <string name="vb_welcome_theme_light">浅色</string>
+    <string name="vb_welcome_theme_dark">深色</string>
+    <string name="vb_welcome_theme_dynamic">动态色彩</string>
+
+    <string name="vb_welcome_overview_title">一条清晰可控的数据链路</string>
+    <string name="vb_welcome_overview_lede">从手环手表与体脂秤采集，到今日看板呈现，再到你指定的目标出口，每一步状态一目了然。</string>
+    <string name="vb_welcome_stage_devices">多品牌设备</string>
+    <string name="vb_welcome_stage_devices_detail">手环 · 手表 · 体脂秤</string>
+    <string name="vb_welcome_stage_health">Health Connect</string>
+    <string name="vb_welcome_stage_health_detail">统一健康中枢</string>
+    <string name="vb_welcome_stage_export">数据出口</string>
+    <string name="vb_welcome_stage_export_detail">Webhook / JSONL</string>
+    <string name="vb_welcome_today">可定制今日看板</string>
+    <string name="vb_welcome_today_detail">按通勤、健身或健康追踪自由切换与排序指标卡</string>
+    <string name="vb_welcome_notifications">精细通知转发</string>
+    <string name="vb_welcome_notifications_detail">按应用白名单、关键词过滤与勿扰时段稳定提醒</string>
+
+    <string name="vb_welcome_start_title">准备就绪，开始连接</string>
+    <string name="vb_welcome_start_lede">你可以立即扫描配对第一台穿戴设备或体脂秤，也可以先导入已有备份稍后再连。</string>
+    <string name="vb_welcome_readiness">蓝牙与后台运行权限</string>
+    <string name="vb_welcome_readiness_detail">稍后可在「设置 › 后台运行检查」一键核对蓝牙、通知监听与电池优化</string>
+    <string name="vb_welcome_check">立即检查</string>
+    <string name="vb_welcome_add_device">添加我的第一台设备</string>
+    <string name="vb_welcome_restore">从已有备份恢复</string>
+    <string name="vb_welcome_explore">先逛逛，稍后配对</string>
+
+    <string name="vb_welcome_preview">预览欢迎引导</string>
+    <string name="vb_welcome_preview_description">查看首次启动时展示的 Direction A 三步引导</string>
 </resources>

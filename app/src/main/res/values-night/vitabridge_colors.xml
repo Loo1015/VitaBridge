@@ -13,6 +13,8 @@
     <color name="vb_ink4">#5D7180</color>
 
     <color name="vb_teal">#22CCBC</color>
+    <!-- Ink on the onboarding CTA. Kept dark on the brighter dark-palette teal (#22CCBC): 8.1:1, white would be 2.2:1. -->
+    <color name="vb_welcome_on_teal">#0F2230</color>
     <color name="vb_teal_ink">#3FE0C8</color>
     <color name="vb_teal_tint">#2E1FC8C0</color>
     <color name="vb_teal_glow">#1A1FC8C0</color>
