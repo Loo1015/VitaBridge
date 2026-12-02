@@ -6,7 +6,7 @@ VitaBridge 的 UI 优化原型。全部是自包含的 HTML，只引 Google Font
 
 **以方向 A（纸张收束）为主，吸纳方向 B 的状态灯**（形状 + 文字 + 颜色三重编码）。
 
-更早的 A/B 对照稿在上一级目录的 `vitabridge_ui_directions.html`，**已过期**，只用于追溯设计取舍。
+更早的 A/B 对照稿已过期，不再随仓库保留。
 
 ## 文件
 
@@ -14,9 +14,6 @@ VitaBridge 的 UI 优化原型。全部是自包含的 HTML，只引 Google Font
 |---|---|---|
 | `index.html` | 今日页 + 小组件尺寸阶梯 | 定稿 |
 | `settings.html` | 设置二级 / 三级页的基础形式 | 定稿 |
-| `last_activity_small.html` | 最后活动卡半行档的三种方案 | 参考，已选方案 A（徽章 + 名称 + 两项统计） |
-| `last_activity_valign.html` | 半行档垂直排法三版对比 | 参考，已选「撑满」 |
-| `../vitabridge_ui_directions.html` | A/B 方向对照稿 | **过期**，仅存档 |
 
 ## 与 App 的对应
 
