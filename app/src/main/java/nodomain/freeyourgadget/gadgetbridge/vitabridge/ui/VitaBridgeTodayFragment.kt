@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity
@@ -86,23 +87,29 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
     private var selectedDate: LocalDate = LocalDate.now()
     private var goalMetDays: Set<LocalDate> = emptySet()
+    private val weekGoalMetCache = HashMap<LocalDate, Set<LocalDate>>()
     private var loadedWeekMonday: LocalDate? = null
     private var weekSwipeDetector: GestureDetector? = null
     private var snapshot: TodaySnapshot? = null
     private var loadJob: Job? = null
+    private var prefetchJob: Job? = null
+    private var initialLoadTriggered = false
     private var receiverRegistered = false
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 GBApplication.ACTION_NEW_DATA -> {
+                    VitaBridgeTodaySnapshotLoader.invalidateCache()
+                    weekGoalMetCache.clear()
                     loadWeekGoalMetDays(selectedDate, force = true)
-                    refreshSnapshot()
+                    refreshSnapshot(forceRefresh = true)
                 }
                 VitaBridgeHealthStore.ACTION_HEALTH_UPDATED -> {
+                    VitaBridgeTodaySnapshotLoader.invalidateCache()
                     renderBridgeStatus()
                     (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
-                    refreshSnapshot()
+                    refreshSnapshot(forceRefresh = true)
                 }
             }
         }
@@ -110,7 +117,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
     private val requestHealthConnect = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { refreshSnapshot() }
+    ) {
+        VitaBridgeTodaySnapshotLoader.invalidateCache()
+        refreshSnapshot(forceRefresh = true)
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -190,23 +200,30 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         renderWeekStrip(selectedDate)
         renderBridgeStatus()
         renderHint()
-        refreshSnapshot()
+        initialLoadTriggered = true
+        loadWeekGoalMetDays(selectedDate)
+        refreshSnapshot(forceRefresh = false)
         return binding.root
     }
 
     override fun onResume() {
         super.onResume()
-        // Recompute on resume so a cross-midnight return or date change is reflected.
+        if (initialLoadTriggered) {
+            initialLoadTriggered = false
+            return
+        }
+        // Recompute on resume so a cross-midnight return, settings edit, or date change is reflected.
         renderDateHeader(selectedDate)
         renderWeekStrip(selectedDate)
         renderBridgeStatus()
         renderHint()
         loadWeekGoalMetDays(selectedDate)
-        refreshSnapshot()
+        refreshSnapshot(forceRefresh = (selectedDate == LocalDate.now()))
     }
 
     override fun onDestroyView() {
         loadJob?.cancel()
+        prefetchJob?.cancel()
         if (receiverRegistered) {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
             receiverRegistered = false
@@ -235,16 +252,64 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private fun refreshSnapshot() {
+    private fun refreshSnapshot(forceRefresh: Boolean = false) {
+        val day = selectedDate
+        val cached = VitaBridgeTodaySnapshotLoader.peekCached(day)
+        if (cached != null && _binding != null) {
+            binding.vbTodayCardsContainer.alpha = 1f
+            if (snapshot != cached.snapshot) {
+                snapshot = cached.snapshot
+                renderCards(cached.snapshot)
+            }
+            if (!forceRefresh && cached.isFresh) {
+                loadJob?.cancel()
+                scheduleAdjacentPrefetch(day)
+                return
+            }
+        } else if (_binding != null && snapshot != null) {
+            // Subtle tactile loading cue on cold cache miss without flashing blank layout.
+            binding.vbTodayCardsContainer.alpha = 0.72f
+        }
+
         loadJob?.cancel()
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            val day = selectedDate
             val loaded = withContext(Dispatchers.IO) {
-                runCatching { VitaBridgeTodaySnapshotLoader.load(requireContext(), day) }.getOrNull()
+                runCatching {
+                    VitaBridgeTodaySnapshotLoader.load(requireContext(), day, forceRefresh = forceRefresh)
+                }.getOrNull()
             }
-            if (loaded != null && day == selectedDate && _binding != null) {
-                snapshot = loaded
-                renderCards(loaded)
+            if (day == selectedDate && _binding != null) {
+                binding.vbTodayCardsContainer.alpha = 1f
+                if (loaded != null && loaded != snapshot) {
+                    snapshot = loaded
+                    renderCards(loaded)
+                }
+                scheduleAdjacentPrefetch(day)
+            }
+        }
+    }
+
+    private fun scheduleAdjacentPrefetch(anchorDay: LocalDate) {
+        val appCtx = context?.applicationContext ?: return
+        val today = LocalDate.now()
+        val monday = anchorDay.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val targets = linkedSetOf<LocalDate>().apply {
+            add(anchorDay.minusDays(1))
+            if (anchorDay.plusDays(1) <= today) add(anchorDay.plusDays(1))
+            add(anchorDay.minusDays(2))
+            for (offset in 6 downTo 0) {
+                val d = monday.plusDays(offset.toLong())
+                if (!d.isAfter(today)) add(d)
+            }
+            remove(anchorDay)
+        }
+        if (targets.isEmpty()) return
+
+        prefetchJob?.cancel()
+        prefetchJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            for (target in targets) {
+                yield()
+                VitaBridgeTodaySnapshotLoader.prefetch(appCtx, target)
             }
         }
     }
@@ -312,7 +377,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbTodayBtnNextWeek.isEnabled = canGoNext
         binding.vbTodayBtnNextWeek.alpha = if (canGoNext) 1f else 0.25f
 
-        if (loadedWeekMonday != monday) loadWeekGoalMetDays(selectedDate)
+        if (loadedWeekMonday != monday) loadWeekGoalMetDays(selectedDate, redrawIfCached = false)
 
         for (i in 0..6) {
             val day = monday.plusDays(i.toLong())
@@ -379,10 +444,22 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private fun loadWeekGoalMetDays(selectedDate: LocalDate, force: Boolean = false) {
+    private fun loadWeekGoalMetDays(
+        selectedDate: LocalDate,
+        force: Boolean = false,
+        redrawIfCached: Boolean = true,
+    ) {
         val monday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         if (!force && loadedWeekMonday == monday) return
         loadedWeekMonday = monday
+        if (!force) {
+            val cachedWeek = weekGoalMetCache[monday]
+            if (cachedWeek != null) {
+                goalMetDays = cachedWeek
+                if (redrawIfCached && _binding != null) renderWeekStrip(this.selectedDate)
+                return
+            }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             val met = withContext(Dispatchers.IO) {
                 runCatching {
@@ -399,13 +476,14 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                             val cal = java.util.GregorianCalendar.getInstance()
                             cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
                             val steps = devices.sumOf { dev ->
-                                DailyTotals.getDailyTotalsForDevice(dev, cal, db).steps.toInt()
+                                DailyTotals.getDailyStepsForDevice(dev, cal, db).toInt()
                             }
                             if (steps >= goal) day else null
                         }.toSet()
                     }
                 }.getOrDefault(emptySet())
             }
+            weekGoalMetCache[monday] = met
             goalMetDays = met
             if (_binding != null && this@VitaBridgeTodayFragment.selectedDate
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) == monday

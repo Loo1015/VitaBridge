@@ -17,44 +17,48 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityAnalysis
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.StepAnalysis
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.StressFragment
+import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
+import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
+import nodomain.freeyourgadget.gadgetbridge.model.HrvSummarySample
+import nodomain.freeyourgadget.gadgetbridge.model.SleepScoreSample
+import nodomain.freeyourgadget.gadgetbridge.model.SleepSession
+import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
-import nodomain.freeyourgadget.gadgetbridge.util.Prefs
+import nodomain.freeyourgadget.gadgetbridge.util.SleepRangeUtils
+import nodomain.freeyourgadget.gadgetbridge.util.TimeWeightedAverageAccumulator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.CalorieUserProfile
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
-import nodomain.freeyourgadget.gadgetbridge.widgets.DashboardQuery
-import nodomain.freeyourgadget.gadgetbridge.widgets.EmptySharedPreferences
-import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetConfig
-import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetDataScope
-import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetInstance
-import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetVariant
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.ActiveTimeWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.CaloriesWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.DistanceWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.GoalsWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.HeartRateWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.HrvWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.SleepScoreWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.SleepWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.Spo2Widget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.StepsWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.StressData
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.WeightWidget
-import nodomain.freeyourgadget.gadgetbridge.widgets.impl.computeStress
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import nodomain.freeyourgadget.gadgetbridge.widgets.TimedValue
+import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetHistory
+import nodomain.freeyourgadget.gadgetbridge.widgets.impl.StressData
 import org.slf4j.LoggerFactory
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.GregorianCalendar
+import kotlin.math.roundToInt
 
 /**
  * Snapshot of every metric the Today cards can show. Any field whose data source has no reading
@@ -87,6 +91,9 @@ data class TodaySnapshot(
         val lightMinutes: Int,
         val remMinutes: Int,
         val awakeMinutes: Int,
+        val startEpochMs: Long? = null,
+        val endEpochMs: Long? = null,
+        val awakeCount: Int = 0,
     )
     data class HrvData(val weeklyAverage: Int, val lastNight: Int)
     data class StepsData(val total: Int, val goal: Int)
@@ -126,215 +133,772 @@ data class TodaySnapshot(
 }
 
 /**
- * Loads [TodaySnapshot] on [Dispatchers.IO] from the project's real widget / store data sources.
- * All lookups are individually guarded: one failing source must not hide the other cards.
+ * Loads [TodaySnapshot] on [Dispatchers.IO] using a single-pass read-only SQLite session in
+ * parallel with a single Health Connect / workout query, backed by an in-memory LRU cache with
+ * in-flight deduplication and adjacent-day prefetch support.
  */
 object VitaBridgeTodaySnapshotLoader {
     private val LOG = LoggerFactory.getLogger(VitaBridgeTodaySnapshotLoader::class.java)
     private const val STREAK_LOOKBACK_DAYS = 60
+    private const val WEIGHT_LOOKBACK_DAYS = 90L
+    private const val WEIGHT_HISTORY_DAYS = 30L
+    private const val SLEEP_SAMPLE_SECONDS = 60L
+    private const val SLEEP_MAX_GAP_SECONDS = 120L
+    private const val SLEEP_LANE_AWAKE = 0
 
-    suspend fun load(context: Context, day: LocalDate): TodaySnapshot = withContext(Dispatchers.IO) {
-        val query = DashboardQuery.forDay(day)
-        val zone = ZoneId.systemDefault()
+    data class CachedSnapshot(
+        val snapshot: TodaySnapshot,
+        val isFresh: Boolean,
+    )
+
+    private val loaderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val cache = VitaBridgeTodaySnapshotCache<TodaySnapshot>(
+        maxEntries = 31,
+        todayFreshMs = 30_000L,
+    )
+
+    @Volatile
+    private var cachedProfileFingerprint: String? = null
+
+    @Volatile
+    private var cachedProfile: CalorieUserProfile? = null
+
+    /**
+     * Synchronous O(1) cache lookup safe to call from the main thread on date selection.
+     */
+    fun peekCached(day: LocalDate): CachedSnapshot? {
         val devices = GBApplication.app().deviceManager.devices
-        val scope = WidgetDataScope(query, devices)
-        val config = summaryConfig()
+        val fp = buildFingerprint(devices)
+        val entry = cache.peek(day, fp) ?: return null
+        return CachedSnapshot(entry.value, entry.isFresh)
+    }
 
-        val kcal = runCatching { loadKcal(context, scope, config, day, zone) }.getOrNull()
-        val hr = runCatching { loadHr(scope, config) }.getOrNull()
-        val sleep = runCatching { loadSleep(scope, config) }.getOrNull()
-        val hrv = runCatching { loadHrv(scope, config) }.getOrNull()
-        val steps = runCatching { loadSteps(scope, config) }.getOrNull()
-        val distance = runCatching { loadDistance(scope, config) }.getOrNull()
-        val activeTime = runCatching { loadActiveTime(scope, config) }.getOrNull()
-        val stress = runCatching { computeStress(scope) }.getOrNull()
-        val spo2 = runCatching { loadSpo2(scope, config) }.getOrNull()
-        val weight = runCatching { loadWeight(scope) }.getOrNull()
-        val workouts = runCatching {
-            VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
-                context = context,
-                zoneId = zone,
-                weekReferenceDate = day,
-                targetDay = day,
-            ).workouts
-        }.getOrDefault(emptyList())
-        val workout = workouts.maxByOrNull { it.startTimeMs }?.let(::mapWorkout)
-        val goals = runCatching { loadGoals(steps, distance, activeTime, sleep, scope, day, zone) }.getOrNull()
+    /**
+     * Clears all cached daily snapshots and derived profile cache. Call whenever new device
+     * sync data or health updates arrive.
+     */
+    fun invalidateCache() {
+        cache.invalidateAll()
+        cachedProfileFingerprint = null
+        cachedProfile = null
+    }
 
-        val available = buildSet {
-            if (kcal != null) add(TodayCardId.KCAL)
-            if (hr != null) add(TodayCardId.HR)
-            if (sleep != null) add(TodayCardId.SLEEP)
-            if (hrv != null) add(TodayCardId.HRV)
-            if (steps != null) add(TodayCardId.STEPS)
-            if (distance != null) add(TodayCardId.DISTANCE)
-            if (activeTime != null) add(TodayCardId.ACTIVE_TIME)
-            if (stress != null) add(TodayCardId.STRESS)
-            if (spo2 != null) add(TodayCardId.SPO2)
-            if (weight != null) add(TodayCardId.WEIGHT)
-            if (workout != null) add(TodayCardId.WORKOUT)
-            if (goals != null) add(TodayCardId.GOALS)
+    /**
+     * Pre-warms [day] in memory if not already freshly cached. Safe to call speculatively;
+     * concurrent foreground requests for the same [day] automatically join this in-flight work.
+     */
+    suspend fun prefetch(context: Context, day: LocalDate) {
+        val appCtx = context.applicationContext
+        val devices = GBApplication.app().deviceManager.devices
+        val fp = buildFingerprint(devices)
+        if (cache.isFreshCached(day, fp)) return
+        runCatching {
+            cache.getOrLoad(day, fp, loaderScope, forceRefresh = false) {
+                loadFresh(appCtx, day, devices, fp)
+            }
+        }
+    }
+
+    suspend fun load(
+        context: Context,
+        day: LocalDate,
+        forceRefresh: Boolean = false,
+    ): TodaySnapshot {
+        val appCtx = context.applicationContext
+        val devices = GBApplication.app().deviceManager.devices
+        val fp = buildFingerprint(devices)
+        return cache.getOrLoad(day, fp, loaderScope, forceRefresh = forceRefresh) {
+            loadFresh(appCtx, day, devices, fp)
+        }
+    }
+
+    private fun buildFingerprint(devices: List<GBDevice>): String {
+        val user = ActivityUser()
+        val devKey = devices.joinToString(",") { it.address }
+        return "$devKey|${user.stepsGoal}|${user.distanceGoalMeters}|${user.activeTimeGoalMinutes}|" +
+            "${user.sleepDurationGoal}|${user.stepLengthCm}|${user.heightCm}|${user.weightKg}|${user.gender}"
+    }
+
+    private fun getOrLoadProfile(context: Context, fingerprint: String): CalorieUserProfile? {
+        if (cachedProfileFingerprint == fingerprint && cachedProfile != null) {
+            return cachedProfile
+        }
+        val loaded = runCatching { VitaBridgeCalorieEstimator.loadUserProfile(context) }.getOrNull()
+        if (loaded != null) {
+            cachedProfileFingerprint = fingerprint
+            cachedProfile = loaded
+        }
+        return loaded
+    }
+
+    private data class CoreDbBundle(
+        val hourlyBand: FloatArray,
+        val hr: TodaySnapshot.HrData?,
+        val sleep: TodaySnapshot.SleepData?,
+        val hrv: TodaySnapshot.HrvData?,
+        val steps: TodaySnapshot.StepsData?,
+        val distance: TodaySnapshot.DistanceData?,
+        val activeTime: TodaySnapshot.ActiveTimeData?,
+        val stress: StressData?,
+        val spo2: TodaySnapshot.Spo2Data?,
+        val weight: TodaySnapshot.WeightData?,
+        val goals: TodaySnapshot.GoalsData?,
+    )
+
+    private suspend fun loadFresh(
+        context: Context,
+        day: LocalDate,
+        devices: List<GBDevice>,
+        fingerprint: String,
+    ): TodaySnapshot = withContext(Dispatchers.IO) {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val isToday = day == today
+        val dayStartSec = day.atStartOfDay(zone).toEpochSecond()
+        val dayEndSec = day.plusDays(1).atStartOfDay(zone).toEpochSecond() - 1L
+        val dayStartMs = dayStartSec * 1000L
+        val dayEndMs = dayEndSec * 1000L
+
+        coroutineScope {
+            // 1. Load workouts (local DB + Health Connect) ONCE in parallel with SQLite metrics.
+            val workoutsDeferred = async {
+                runCatching {
+                    VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
+                        context = context,
+                        zoneId = zone,
+                        weekReferenceDate = day,
+                        targetDay = day,
+                    ).workouts
+                }.getOrDefault(emptyList())
+            }
+
+            // 2. Load user profile (cached across day switches).
+            val profileDeferred = async {
+                getOrLoadProfile(context, fingerprint)
+            }
+
+            // 3. Single-pass read-only SQLite session for all daily metrics.
+            val coreDeferred = async {
+                loadCoreDbBundle(
+                    context = context,
+                    devices = devices,
+                    day = day,
+                    isToday = isToday,
+                    zone = zone,
+                    dayStartSec = dayStartSec,
+                    dayEndSec = dayEndSec,
+                    dayStartMs = dayStartMs,
+                    dayEndMs = dayEndMs,
+                )
+            }
+
+            val workouts = workoutsDeferred.await()
+            val profile = profileDeferred.await()
+            val core = coreDeferred.await()
+
+            val kcal = if (profile != null) {
+                runCatching {
+                    val elapsed = if (isToday) {
+                        val now = LocalTime.now(zone)
+                        now.hour * 60 + now.minute
+                    } else {
+                        1440
+                    }
+                    val est = VitaBridgeCalorieEstimator.estimateDailyEnergy(
+                        date = day,
+                        profile = profile,
+                        elapsedMinutesOfDay = elapsed,
+                        hourlyBandActiveKcal = core.hourlyBand,
+                        dayWorkouts = workouts,
+                        zoneId = zone,
+                    )
+                    TodaySnapshot.KcalData(est.totalKcal, est.totalActiveKcal, est.restingKcal)
+                }.getOrNull()
+            } else {
+                null
+            }
+
+            val workout = workouts.maxByOrNull { it.startTimeMs }?.let(::mapWorkout)
+
+            val available = buildSet {
+                if (kcal != null) add(TodayCardId.KCAL)
+                if (core.hr != null) add(TodayCardId.HR)
+                if (core.sleep != null) add(TodayCardId.SLEEP)
+                if (core.hrv != null) add(TodayCardId.HRV)
+                if (core.steps != null) add(TodayCardId.STEPS)
+                if (core.distance != null) add(TodayCardId.DISTANCE)
+                if (core.activeTime != null) add(TodayCardId.ACTIVE_TIME)
+                if (core.stress != null) add(TodayCardId.STRESS)
+                if (core.spo2 != null) add(TodayCardId.SPO2)
+                if (core.weight != null) add(TodayCardId.WEIGHT)
+                if (workout != null) add(TodayCardId.WORKOUT)
+                if (core.goals != null) add(TodayCardId.GOALS)
+            }
+
+            TodaySnapshot(
+                day = day,
+                devices = devices,
+                availableIds = available,
+                kcal = kcal,
+                hr = core.hr,
+                sleep = core.sleep,
+                hrv = core.hrv,
+                steps = core.steps,
+                distance = core.distance,
+                activeTime = core.activeTime,
+                stress = core.stress,
+                spo2 = core.spo2,
+                weight = core.weight,
+                workout = workout,
+                goals = core.goals,
+            )
+        }
+    }
+
+    private fun loadCoreDbBundle(
+        context: Context,
+        devices: List<GBDevice>,
+        day: LocalDate,
+        isToday: Boolean,
+        zone: ZoneId,
+        dayStartSec: Long,
+        dayEndSec: Long,
+        dayStartMs: Long,
+        dayEndMs: Long,
+    ): CoreDbBundle {
+        val emptyHourly = FloatArray(WidgetHistory.HOURS_PER_DAY)
+        if (devices.isEmpty()) {
+            return CoreDbBundle(emptyHourly, null, null, null, null, null, null, null, null, null, null)
         }
 
-        TodaySnapshot(
-            day = day,
-            devices = devices,
-            availableIds = available,
-            kcal = kcal,
-            hr = hr,
-            sleep = sleep,
-            hrv = hrv,
-            steps = steps,
-            distance = distance,
-            activeTime = activeTime,
-            stress = stress,
-            spo2 = spo2,
-            weight = weight,
-            workout = workout,
-            goals = goals,
+        val user = ActivityUser()
+        val hoursStarted = if (isToday) {
+            WidgetHistory.hoursStarted(dayStartSec, System.currentTimeMillis() / 1000L)
+        } else {
+            WidgetHistory.HOURS_PER_DAY
+        }
+
+        return runCatching {
+            GBApplication.acquireDbReadOnly().use { db ->
+                val dao = db.daoSession
+                val startTsInt = dayStartSec.toInt()
+                val endTsInt = dayEndSec.toInt()
+
+                // --- 1. Read each device's activity samples ONCE ---
+                val samplesByDevice = HashMap<GBDevice, List<ActivitySample>>(devices.size)
+                for (dev in devices) {
+                    val coord = dev.deviceCoordinator
+                    val needsSamples = coord.supportsStepCounter(dev) ||
+                        coord.supportsHeartRateMeasurement(dev) ||
+                        coord.supportsActiveCalories(dev)
+                    if (!needsSamples) continue
+                    val list = runCatching {
+                        coord.getSampleProvider(dev, dao)?.getAllActivitySamples(startTsInt, endTsInt)
+                    }.getOrNull().orEmpty()
+                    samplesByDevice[dev] = list
+                }
+
+                // --- 2. Steps, Distance, Active Time, Hourly Active Kcal from single sample pass ---
+                val stepDevices = devices.filter { it.deviceCoordinator.supportsStepCounter(it) }
+                val stepLengthCm = user.stepLengthCm
+                var totalSteps = 0L
+                var totalDistanceCm = 0L
+                var totalActiveMinutes = 0L
+                val activityAnalysis = ActivityAnalysis()
+                val stepAnalysis = StepAnalysis()
+
+                for (dev in stepDevices) {
+                    val samples = samplesByDevice[dev].orEmpty()
+                    if (samples.isEmpty()) continue
+                    runCatching {
+                        val amounts = activityAnalysis.calculateActivityAmounts(samples)
+                        var devSteps = 0L
+                        var devDistance = 0L
+                        for (amount in amounts.amounts) {
+                            devSteps += amount.totalSteps
+                            devDistance += amount.totalDistance
+                        }
+                        totalSteps += devSteps
+                        totalDistanceCm += if (devSteps > 0L && devDistance > 0L) {
+                            devDistance
+                        } else {
+                            devSteps * stepLengthCm
+                        }
+                    }
+                    runCatching {
+                        val sessions = stepAnalysis.calculateStepSessions(samples, emptyList())
+                        val summary = stepAnalysis.calculateSummary(sessions, sessions.isEmpty())
+                        totalActiveMinutes += (summary.endTime.time - summary.startTime.time) / 1000L / 60L
+                    }
+                }
+
+                val steps = if (stepDevices.isNotEmpty() && totalSteps > 0L) {
+                    TodaySnapshot.StepsData(totalSteps.toInt(), user.stepsGoal)
+                } else {
+                    null
+                }
+                val distanceMeters = totalDistanceCm * 0.01f
+                val distance = if (stepDevices.isNotEmpty() && distanceMeters > 0f) {
+                    TodaySnapshot.DistanceData(distanceMeters, user.distanceGoalMeters)
+                } else {
+                    null
+                }
+                val activeTime = if (stepDevices.isNotEmpty() && totalActiveMinutes > 0L) {
+                    TodaySnapshot.ActiveTimeData(totalActiveMinutes.toInt(), user.activeTimeGoalMinutes)
+                } else {
+                    null
+                }
+
+                val hourlyBand = FloatArray(WidgetHistory.HOURS_PER_DAY)
+                for (dev in devices) {
+                    if (!dev.deviceCoordinator.supportsActiveCalories(dev)) continue
+                    val samples = samplesByDevice[dev].orEmpty()
+                    for (sample in samples) {
+                        val second = WidgetHistory.secondOfDay(sample.timestamp.toLong(), day)
+                        if (second < 0) continue
+                        val hour = second / 3600
+                        if (hour in hourlyBand.indices) {
+                            hourlyBand[hour] += (sample.activeCalories / 1000f).coerceAtLeast(0f)
+                        }
+                    }
+                }
+
+                // --- 3. Heart Rate from the SAME samples + resting HR sample query ---
+                val hr = runCatching {
+                    computeHrFromSamples(devices, samplesByDevice, db, dayStartMs, dayEndMs)
+                }.getOrNull()
+
+                // --- 4. Sleep: single SleepSessionProvider read for stages + bedtime/wake + awake count ---
+                val sleep = runCatching {
+                    computeSleep(devices, db, day, zone, dayStartMs, dayEndMs)
+                }.getOrNull()
+
+                // --- 5. HRV (today's summary only — skip unused 7-night history!) ---
+                val hrv = runCatching {
+                    computeHrv(devices, db, dayStartMs, dayEndMs)
+                }.getOrNull()
+
+                // --- 6. Stress (single pass inside the same DB session) ---
+                val stress = runCatching {
+                    computeStressInDb(devices, db, dayStartMs, dayEndMs, hoursStarted)
+                }.getOrNull()
+
+                // --- 7. SpO2 (single pass inside the same DB session) ---
+                val spo2 = runCatching {
+                    computeSpo2(devices, db, dayStartMs, dayEndMs)
+                }.getOrNull()
+
+                // --- 8. Weight (ONE 104-day scan for latest + 30d sparkline + 7d delta + 14d stabilizer) ---
+                val weight = runCatching {
+                    computeWeight(context, devices, db, day, zone, dayStartSec, dayEndMs)
+                }.getOrNull()
+
+                // --- 9. Goals (built directly from already-computed values; streak only if day met) ---
+                val goals = runCatching {
+                    computeGoals(
+                        devices = devices,
+                        db = db,
+                        user = user,
+                        steps = steps,
+                        distance = distance,
+                        activeTime = activeTime,
+                        sleep = sleep,
+                        day = day,
+                        zone = zone,
+                    )
+                }.getOrNull()
+
+                CoreDbBundle(
+                    hourlyBand = hourlyBand,
+                    hr = hr,
+                    sleep = sleep,
+                    hrv = hrv,
+                    steps = steps,
+                    distance = distance,
+                    activeTime = activeTime,
+                    stress = stress,
+                    spo2 = spo2,
+                    weight = weight,
+                    goals = goals,
+                )
+            }
+        }.getOrElse { e ->
+            LOG.warn("Failed loading core Today snapshot for $day", e)
+            CoreDbBundle(emptyHourly, null, null, null, null, null, null, null, null, null, null)
+        }
+    }
+
+    private fun computeHrFromSamples(
+        devices: List<GBDevice>,
+        samplesByDevice: Map<GBDevice, List<ActivitySample>>,
+        db: DBHandler,
+        dayStartMs: Long,
+        dayEndMs: Long,
+    ): TodaySnapshot.HrData? {
+        val hrDevices = devices.filter { it.deviceCoordinator.supportsHeartRateMeasurement(it) }
+        if (hrDevices.isEmpty()) return null
+
+        val utils = HeartRateUtils.getInstance()
+        var latestHr = 0
+        var latestTs = 0
+        var maxGapMinutes = 0
+        val points = mutableListOf<TimedValue>()
+
+        for (dev in hrDevices) {
+            maxGapMinutes = maxOf(maxGapMinutes, dev.deviceCoordinator.getMaxHeartRateMeasurementsGapMinutes(dev))
+            val samples = samplesByDevice[dev].orEmpty()
+            for (sample in samples) {
+                if (!utils.isValidHeartRateValue(sample.heartRate)) continue
+                if (sample.timestamp > latestTs) {
+                    latestTs = sample.timestamp
+                    latestHr = sample.heartRate
+                }
+                points += TimedValue(sample.timestamp.toLong(), sample.heartRate.toFloat())
+            }
+        }
+        if (latestHr <= 0) return null
+
+        points.sortBy { it.seconds }
+        val acc = TimeWeightedAverageAccumulator(60L * maxGapMinutes.coerceAtLeast(1), 60)
+        for (p in points) {
+            acc.add(p.seconds, p.value.toDouble())
+        }
+        val hasStats = acc.count > 0
+        val avg = if (hasStats) acc.average.roundToInt() else 0
+        val min = if (hasStats) acc.min.roundToInt() else 0
+        val max = if (hasStats) acc.max.roundToInt() else 0
+
+        val restingFromDevice = hrDevices
+            .filter { it.deviceCoordinator.supportsHeartRateRestingMeasurement(it) }
+            .flatMap { dev ->
+                runCatching {
+                    dev.deviceCoordinator.getHeartRateRestingSampleProvider(dev, db.daoSession)
+                        ?.getAllSamples(dayStartMs, dayEndMs)
+                        .orEmpty()
+                }.getOrDefault(emptyList())
+            }
+            .filter { it.heartRate > 0 }
+            .maxByOrNull { it.timestamp }
+            ?.heartRate ?: 0
+
+        return TodaySnapshot.HrData(
+            latest = latestHr,
+            resting = restingFromDevice.takeIf { it > 0 } ?: avg,
+            min = min,
+            max = max,
         )
     }
 
-    private fun summaryConfig(): WidgetConfig {
-        val instance = WidgetInstance("vb_today_summary", "vb_today_summary")
-        // NUMBER enables history for the widgets that gate detail fields on config.needsHistory.
-        return WidgetConfig(
-            instance,
-            Prefs(EmptySharedPreferences),
-            false,
-            emptySet(),
-            WidgetVariant.NUMBER,
-        )
-    }
-
-    private suspend fun loadKcal(
-        context: Context,
-        scope: WidgetDataScope,
-        config: WidgetConfig,
+    private fun computeSleep(
+        devices: List<GBDevice>,
+        db: DBHandler,
         day: LocalDate,
         zone: ZoneId,
-    ): TodaySnapshot.KcalData? {
-        val profile = runCatching { VitaBridgeCalorieEstimator.loadUserProfile(context) }.getOrNull() ?: return null
-        val hourlyBand = runCatching {
-            CaloriesWidget.hourlyKcal(scope)
-        }.getOrElse { FloatArray(24) }
-        val dayWorkouts = runCatching {
-            VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
-                context = context, zoneId = zone, weekReferenceDate = day, targetDay = day
-            ).workouts
-        }.getOrDefault(emptyList())
-        val elapsed = if (scope.isToday) {
-            val now = LocalTime.now(zone)
-            now.hour * 60 + now.minute
-        } else {
-            1440
+        dayStartMs: Long,
+        dayEndMs: Long,
+    ): TodaySnapshot.SleepData? {
+        val sleepDevices = devices.filter { it.deviceCoordinator.supportsSleepMeasurement(it) }
+        if (sleepDevices.isEmpty()) return null
+
+        val cal = GregorianCalendar.getInstance()
+        cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+        val range = SleepRangeUtils.getSleepRange(cal)
+
+        val deviceStageArrays = mutableListOf<LongArray>()
+        var bestSessions: List<SleepSession> = emptyList()
+        var bestSessionTotalSec = 0L
+
+        for (dev in sleepDevices) {
+            val sessions = runCatching {
+                dev.deviceCoordinator.getSleepSessionProvider(dev, db.daoSession)
+                    .getSleepSessionsEndingIn(range[0], range[1])
+            }.getOrDefault(emptyList())
+            if (sessions.isEmpty()) continue
+
+            var lightSec = 0L
+            var deepSec = 0L
+            var remSec = 0L
+            var awakeSec = 0L
+            var sessionSumSec = 0L
+            for (session in sessions) {
+                lightSec += session.lightSleepDuration
+                deepSec += session.deepSleepDuration
+                remSec += session.remSleepDuration
+                awakeSec += session.awakeSleepDuration
+                sessionSumSec += session.totalSleepDuration
+            }
+            val lightMin = lightSec / 60L
+            val deepMin = deepSec / 60L
+            val remMin = remSec / 60L
+            val awakeMin = awakeSec / 60L
+            if (lightMin + deepMin + remMin > 0L) {
+                deviceStageArrays += longArrayOf(lightMin, deepMin, remMin, awakeMin)
+            }
+            if (sessionSumSec > bestSessionTotalSec) {
+                bestSessionTotalSec = sessionSumSec
+                bestSessions = sessions
+            }
         }
-        val est = VitaBridgeCalorieEstimator.estimateDailyEnergy(
-            date = day,
-            profile = profile,
-            elapsedMinutesOfDay = elapsed,
-            hourlyBandActiveKcal = hourlyBand,
-            dayWorkouts = dayWorkouts,
-            zoneId = zone,
-        )
-        return TodaySnapshot.KcalData(est.totalKcal, est.totalActiveKcal, est.restingKcal)
-    }
 
-    private suspend fun loadHr(scope: WidgetDataScope, config: WidgetConfig): TodaySnapshot.HrData? {
-        if (scope.devices.none { it.deviceCoordinator.supportsHeartRateMeasurement(it) }) return null
-        val data = HeartRateWidget.loadData(scope, config)
-        if (data.heartRate <= 0) return null
-        return TodaySnapshot.HrData(
-            latest = data.heartRate,
-            resting = data.resting.takeIf { it > 0 } ?: data.average,
-            min = data.minimum,
-            max = data.maximum,
-        )
-    }
+        if (deviceStageArrays.isEmpty()) return null
 
-    private suspend fun loadSleep(scope: WidgetDataScope, config: WidgetConfig): TodaySnapshot.SleepData? {
-        if (scope.devices.none { it.deviceCoordinator.supportsSleepMeasurement(it) }) return null
-        val data = SleepWidget.loadData(scope, config)
-        if (data.total <= 0L) return null
-        val stages = data.stages ?: LongArray(4)
-        val score = if (data.score > 0) data.score else runCatching { SleepScoreWidget.latestScore(scope) }.getOrDefault(-1)
+        // Match WidgetDataScope: average stage minutes across devices that recorded sleep.
+        val avgStages = LongArray(4) { idx ->
+            deviceStageArrays.map { it[idx] }.average().roundToInt().toLong()
+        }
+        val totalMin = deviceStageArrays.map { it[0] + it[1] + it[2] }.average().roundToInt()
+        if (totalMin <= 0) return null
+
+        var score = -1
+        var latestScoreSample: SleepScoreSample? = null
+        for (dev in sleepDevices) {
+            if (!dev.deviceCoordinator.supportsSleepScore(dev)) continue
+            val sample = runCatching {
+                dev.deviceCoordinator.getSleepScoreProvider(dev, db.daoSession)?.getLatestSample(dayEndMs)
+            }.getOrNull()?.takeIf { it.timestamp >= dayStartMs }
+            if (sample != null && (latestScoreSample == null || sample.timestamp > latestScoreSample.timestamp)) {
+                latestScoreSample = sample
+            }
+        }
+        if (latestScoreSample != null) {
+            score = latestScoreSample.sleepScore
+        }
+
+        var startMs: Long? = null
+        var endMs: Long? = null
+        var awakeCount = 0
+
+        val mainSession = bestSessions.maxByOrNull { it.totalSleepDuration }
+        if (mainSession != null) {
+            startMs = mainSession.startTime
+            endMs = mainSession.endTime
+            awakeCount = bestSessions.sumOf { session ->
+                session.stages.count { st -> st.kind == ActivityKind.AWAKE_SLEEP && st.duration > 0L }
+            }
+        }
+
+        // Fallback to hypnogram stretches for activity-sample-only devices.
+        if (startMs == null || endMs == null) {
+            runCatching {
+                val from = range[0]
+                val to = range[1] - 1
+                val nights = sleepDevices.map { dev ->
+                    val provider = dev.deviceCoordinator.getSampleProvider(dev, db.daoSession)
+                    provider?.getAllActivitySamples(from, to).orEmpty().mapNotNull { sample ->
+                        sleepLane(sample.kind)?.let { sample.timestamp.toLong() to it }
+                    }
+                }
+                val night = nights.maxByOrNull { it.size }.orEmpty()
+                val asleep = night.filter { it.second != SLEEP_LANE_AWAKE }
+                if (asleep.isNotEmpty()) {
+                    val first = asleep.minOf { it.first }
+                    val last = asleep.maxOf { it.first }
+                    val stretches = WidgetHistory.laneStretches(
+                        night.filter { it.first in first..last },
+                        SLEEP_SAMPLE_SECONDS,
+                        SLEEP_MAX_GAP_SECONDS,
+                    )
+                    if (stretches.isNotEmpty()) {
+                        startMs = stretches.first().start * 1000L
+                        endMs = stretches.last().end * 1000L
+                        if (awakeCount == 0) {
+                            awakeCount = stretches.count { it.lane == SLEEP_LANE_AWAKE }
+                        }
+                    }
+                }
+            }
+        }
+
         return TodaySnapshot.SleepData(
-            totalMinutes = data.total.toInt(),
+            totalMinutes = totalMin,
             score = score,
-            deepMinutes = stages.getOrElse(3) { 0L }.toInt(),
-            lightMinutes = stages.getOrElse(2) { 0L }.toInt(),
-            remMinutes = stages.getOrElse(1) { 0L }.toInt(),
-            awakeMinutes = stages.getOrElse(0) { 0L }.toInt(),
+            deepMinutes = avgStages[1].toInt(),
+            lightMinutes = avgStages[0].toInt(),
+            remMinutes = avgStages[2].toInt(),
+            awakeMinutes = avgStages[3].toInt(),
+            startEpochMs = startMs,
+            endEpochMs = endMs,
+            awakeCount = awakeCount,
         )
     }
 
-    private suspend fun loadHrv(scope: WidgetDataScope, config: WidgetConfig): TodaySnapshot.HrvData? {
-        if (scope.devices.none { it.deviceCoordinator.supportsHrvMeasurement(it) }) return null
-        val data = HrvWidget.loadData(scope, config) ?: return null
-        if (data.weeklyAverage <= 0) return null
-        return TodaySnapshot.HrvData(data.weeklyAverage, data.lastNight)
+    private fun sleepLane(kind: ActivityKind): Int? = when (kind) {
+        ActivityKind.AWAKE_SLEEP -> SLEEP_LANE_AWAKE
+        ActivityKind.REM_SLEEP -> 1
+        ActivityKind.LIGHT_SLEEP, ActivityKind.SLEEP_ANY -> 2
+        ActivityKind.DEEP_SLEEP -> 3
+        else -> null
     }
 
-    private suspend fun loadSteps(scope: WidgetDataScope, config: WidgetConfig): TodaySnapshot.StepsData? {
-        if (scope.devices.none { it.deviceCoordinator.supportsStepCounter(it) }) return null
-        val data = StepsWidget.loadData(scope, config)
-        if (data.total <= 0) return null
-        return TodaySnapshot.StepsData(data.total, data.goal)
+    private fun computeHrv(
+        devices: List<GBDevice>,
+        db: DBHandler,
+        dayStartMs: Long,
+        dayEndMs: Long,
+    ): TodaySnapshot.HrvData? {
+        val hrvDevices = devices.filter { it.deviceCoordinator.supportsHrvMeasurement(it) }
+        if (hrvDevices.isEmpty()) return null
+        var latest: HrvSummarySample? = null
+        for (dev in hrvDevices) {
+            val provider = dev.deviceCoordinator.getHrvSummarySampleProvider(dev, db.daoSession) ?: continue
+            val summaries = runCatching { provider.getAllSamples(dayStartMs, dayEndMs) }.getOrNull()
+            if (summaries.isNullOrEmpty()) continue
+            val candidate = summaries.last()
+            if (latest == null || candidate.timestamp >= latest.timestamp) {
+                latest = candidate
+            }
+        }
+        val weekly = latest?.weeklyAverage ?: 0
+        if (weekly <= 0) return null
+        return TodaySnapshot.HrvData(
+            weeklyAverage = weekly,
+            lastNight = latest?.lastNightAverage ?: 0,
+        )
     }
 
-    private suspend fun loadDistance(scope: WidgetDataScope, config: WidgetConfig): TodaySnapshot.DistanceData? {
-        if (scope.devices.none { it.deviceCoordinator.supportsStepCounter(it) }) return null
-        val data = DistanceWidget.loadData(scope, config)
-        if (data.total <= 0f) return null
-        return TodaySnapshot.DistanceData(data.total, data.goalMeters)
+    private fun computeStressInDb(
+        devices: List<GBDevice>,
+        db: DBHandler,
+        dayStartMs: Long,
+        dayEndMs: Long,
+        hoursStarted: Int,
+    ): StressData? {
+        val stressDevices = devices.filter { it.deviceCoordinator.supportsStressMeasurement(it) }
+        if (stressDevices.isEmpty()) return null
+
+        var stressDevice: GBDevice? = null
+        var averageStress = -1.0
+        val totalTime = IntArray(StressFragment.StressType.entries.size)
+
+        for (dev in stressDevices) {
+            val samples = runCatching {
+                dev.deviceCoordinator.getStressSampleProvider(dev, db.daoSession)
+                    ?.getAllSamples(dayStartMs, dayEndMs)
+            }.getOrNull()
+            if (samples.isNullOrEmpty()) continue
+            val valid = samples.filter { it.stress > 0 }
+            if (valid.isEmpty()) continue
+
+            stressDevice = dev
+            val stressRanges = dev.deviceCoordinator.stressRanges
+            for (sample in samples) {
+                val stressType = StressFragment.StressType.fromStress(sample.stress, stressRanges)
+                if (stressType != StressFragment.StressType.UNKNOWN) {
+                    totalTime[stressType.ordinal - 1] += 60
+                }
+            }
+            averageStress = valid.sumOf { it.stress }.toDouble() / valid.size
+        }
+
+        val device = stressDevice ?: return null
+        return StressData(
+            value = averageStress.roundToInt(),
+            ranges = device.deviceCoordinator.stressRanges,
+            totalTime = totalTime,
+            hourly = null,
+            hoursStarted = hoursStarted,
+            quarters = null,
+            latestSeconds = null,
+        )
     }
 
-    private suspend fun loadActiveTime(scope: WidgetDataScope, config: WidgetConfig): TodaySnapshot.ActiveTimeData? {
-        if (scope.devices.none { it.deviceCoordinator.supportsStepCounter(it) }) return null
-        val data = ActiveTimeWidget.loadData(scope, config)
-        if (data.total <= 0L) return null
-        return TodaySnapshot.ActiveTimeData(data.total.toInt(), data.goalMinutes.toInt())
+    private fun computeSpo2(
+        devices: List<GBDevice>,
+        db: DBHandler,
+        dayStartMs: Long,
+        dayEndMs: Long,
+    ): TodaySnapshot.Spo2Data? {
+        val spo2Devices = devices.filter { it.deviceCoordinator.supportsSpo2(it) }
+        if (spo2Devices.isEmpty()) return null
+
+        var latestSpo2 = 0
+        var latestTs = 0L
+        var lowest = Int.MAX_VALUE
+
+        for (dev in spo2Devices) {
+            val provider = dev.deviceCoordinator.getSpo2SampleProvider(dev, db.daoSession) ?: continue
+            val samples = runCatching { provider.getAllSamples(dayStartMs, dayEndMs) }.getOrNull().orEmpty()
+            for (sample in samples) {
+                val v = sample.spo2
+                if (v <= 0) continue
+                if (v < lowest) lowest = v
+                if (sample.timestamp >= latestTs) {
+                    latestTs = sample.timestamp
+                    latestSpo2 = v
+                }
+            }
+        }
+        if (latestSpo2 <= 0) return null
+        return TodaySnapshot.Spo2Data(
+            latest = latestSpo2,
+            lowest = if (lowest == Int.MAX_VALUE) 0 else lowest,
+        )
     }
 
-    private suspend fun loadSpo2(scope: WidgetDataScope, config: WidgetConfig): TodaySnapshot.Spo2Data? {
-        if (scope.devices.none { it.deviceCoordinator.supportsSpo2(it) }) return null
-        val data = Spo2Widget.loadData(scope, config)
-        if (data.spo2 <= 0) return null
-        return TodaySnapshot.Spo2Data(data.spo2, data.lowest)
-    }
+    /**
+     * Loads weight in a single query window covering 90d latest + 14d stabilizer lookback + 30d sparkline.
+     */
+    private fun computeWeight(
+        context: Context,
+        devices: List<GBDevice>,
+        db: DBHandler,
+        day: LocalDate,
+        zone: ZoneId,
+        dayStartSec: Long,
+        dayEndMs: Long,
+    ): TodaySnapshot.WeightData? {
+        val weightDevices = devices.filter { dev ->
+            runCatching {
+                dev.deviceCoordinator.supportsWeightMeasurement(dev) ||
+                    dev.deviceCoordinator.getDeviceKind(dev) == DeviceCoordinator.DeviceKind.SCALE
+            }.getOrDefault(false)
+        }
+        if (weightDevices.isEmpty()) return null
 
-    /** Weight is a last-known measurement within 90 days, matching WeightWidget.latestWeightSample. */
-    private suspend fun loadWeight(scope: WidgetDataScope): TodaySnapshot.WeightData? {
-        val latest = WeightWidget.latestWeightSample(scope) ?: return null
+        val lookbackDays = WEIGHT_LOOKBACK_DAYS + 14L
+        val fromAllMs = day.minusDays(lookbackDays).atStartOfDay(zone).toEpochSecond() * 1000L
+        val latestCutoffMs = day.minusDays(WEIGHT_LOOKBACK_DAYS).atStartOfDay(zone).toEpochSecond() * 1000L
+        val historyFromMs = day.minusDays(WEIGHT_HISTORY_DAYS - 1L).atStartOfDay(zone).toEpochSecond() * 1000L
+        val recent7dFromMs = (dayStartSec - 7L * 86_400L) * 1000L
+
+        val allSamples = mutableListOf<WeightSample>()
+        for (dev in weightDevices) {
+            val provider = dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession) ?: continue
+            val list = runCatching { provider.getAllSamples(fromAllMs, dayEndMs) }.getOrNull().orEmpty()
+            for (s in list) {
+                if (s.weightKg > 0f && !VitaBridgeBodyFatFallback.isDeleted(context, s.timestamp, s.weightKg)) {
+                    allSamples += s
+                }
+            }
+        }
+        if (allSamples.isEmpty()) return null
+        allSamples.sortBy { it.timestamp }
+
+        val latest = allSamples.lastOrNull { it.timestamp >= latestCutoffMs } ?: return null
         val kg = latest.weightKg.takeIf { it in 30f..250f } ?: return null
-        val weightHistory = runCatching {
-            WeightWidget.history(scope) { _, sample -> sample.weightKg.takeIf { it > 0f } }
-        }.getOrDefault(emptyList())
-        val sparkPoints = weightHistory.map { it.value }
-        val recent = weightHistory.filter { it.seconds >= scope.dayStart - 7L * 86400L }.map { it.value }
-        val delta7d = if (recent.size >= 2) recent.last() - recent.first() else null
+
+        val history30d = allSamples.filter { it.timestamp >= historyFromMs }
+        val sparkPoints = history30d.map { it.weightKg }
+        val recent7d = history30d.filter { it.timestamp >= recent7dFromMs }.map { it.weightKg }
+        val delta7d = if (recent7d.size >= 2) recent7d.last() - recent7d.first() else null
 
         var bodyFat: Float? = null
         var muscle: Float? = null
         runCatching {
-            scope.db { db ->
-                val session = db.daoSession
-                val contextSamples = scope.devices.flatMap { dev ->
-                    dev.deviceCoordinator.getWeightSampleProvider(dev, session)
-                        ?.getAllSamples(latest.timestamp - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS, latest.timestamp)
-                        .orEmpty()
-                }
-                val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(session, contextSamples)
-                val effective = stabilized.lastOrNull { it.timestampMs == latest.timestamp }?.effectiveComposition
-                bodyFat = effective?.bodyFatPercent?.takeIf { it in 4f..60f }
-                muscle = effective?.muscleMassKg?.takeIf { it > 0f }
-                if (bodyFat == null) {
-                    val comp = BodyCompositionEstimates.composition(session, latest)
-                    bodyFat = comp?.bodyFatPercent?.takeIf { it in 4f..60f }
-                    muscle = comp?.muscleMassKg?.takeIf { it > 0f }
-                }
+            val session = db.daoSession
+            val stabFromMs = latest.timestamp - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS
+            val contextSamples = allSamples.filter { it.timestamp in stabFromMs..latest.timestamp }
+            val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(session, contextSamples)
+            val effective = stabilized.lastOrNull { it.timestampMs == latest.timestamp }?.effectiveComposition
+            bodyFat = effective?.bodyFatPercent?.takeIf { it in 4f..60f }
+            muscle = effective?.muscleMassKg?.takeIf { it > 0f }
+            if (bodyFat == null) {
+                val comp = BodyCompositionEstimates.composition(session, latest)
+                bodyFat = comp?.bodyFatPercent?.takeIf { it in 4f..60f }
+                muscle = comp?.muscleMassKg?.takeIf { it > 0f }
             }
         }
+
         return TodaySnapshot.WeightData(
             weightKg = kg,
             bodyFatPercent = bodyFat,
@@ -361,40 +925,26 @@ object VitaBridgeTodaySnapshotLoader {
         )
     }
 
-    /** Consecutive days up to and including [day] where all available goals were met. */
-    private suspend fun loadGoals(
+    /**
+     * Builds GoalsData directly from already-computed daily metrics (no duplicate DB queries).
+     * Only inspects prior days inside the same DB session when [day] itself met all goals.
+     */
+    private fun computeGoals(
+        devices: List<GBDevice>,
+        db: DBHandler,
+        user: ActivityUser,
         steps: TodaySnapshot.StepsData?,
         distance: TodaySnapshot.DistanceData?,
         activeTime: TodaySnapshot.ActiveTimeData?,
         sleep: TodaySnapshot.SleepData?,
-        scope: WidgetDataScope,
         day: LocalDate,
         zone: ZoneId,
     ): TodaySnapshot.GoalsData? {
-        val goals = GoalsWidget.loadData(scope, summaryConfig()).goals
-        if (goals.isEmpty()) return null
-        val progress = goals.map { it.fraction }
-        val metCount = goals.count { it.fraction >= 1f }
-        val user = ActivityUser()
+        val supportsSteps = devices.any { it.deviceCoordinator.supportsStepCounter(it) }
+        val supportsSleep = devices.any { it.deviceCoordinator.supportsSleepMeasurement(it) }
+        if (!supportsSteps && !supportsSleep) return null
+
         val sleepGoalMinutes = user.sleepDurationGoal
-        var streak = 0
-        var cursor = day
-        for (i in 0 until STREAK_LOOKBACK_DAYS) {
-            val ds = WidgetDataScope(DashboardQuery.forDay(cursor), scope.devices)
-            val s = if (cursor == day) steps else runCatching { stepsForDay(ds) }.getOrDefault(null)
-            val d = if (cursor == day) distance else runCatching { distanceForDay(ds) }.getOrDefault(null)
-            val a = if (cursor == day) activeTime else runCatching { activeForDay(ds) }.getOrDefault(null)
-            val sl = if (cursor == day) sleep else runCatching { sleepForDay(ds) }.getOrDefault(null)
-            val checks = listOfNotNull(
-                s?.let { it.total >= it.goal && it.goal > 0 },
-                d?.let { it.meters >= it.goalMeters && it.goalMeters > 0 },
-                a?.let { it.minutes >= it.goalMinutes && it.goalMinutes > 0 },
-                sl?.let { it.totalMinutes >= sleepGoalMinutes && sleepGoalMinutes > 0 },
-            )
-            if (checks.isEmpty() || checks.any { !it }) break
-            streak++
-            cursor = cursor.minusDays(1)
-        }
         val E = VitaBridgeTodayLayoutEngine
         val goalItems = buildList {
             steps?.takeIf { it.goal > 0 }?.let {
@@ -446,26 +996,55 @@ object VitaBridgeTodaySnapshotLoader {
                 )
             }
         }
+
         val finalItems = if (goalItems.isNotEmpty()) {
             goalItems
         } else {
-            val fallbackColors = intArrayOf(
-                nodomain.freeyourgadget.gadgetbridge.R.color.vb_leaf,
-                nodomain.freeyourgadget.gadgetbridge.R.color.vb_distance,
-                nodomain.freeyourgadget.gadgetbridge.R.color.vb_violet,
-                nodomain.freeyourgadget.gadgetbridge.R.color.vb_sky,
-            )
-            val fallbackLabels = listOf("步数", "距离", "活动", "睡眠")
-            goals.take(4).mapIndexed { idx, g ->
-                TodaySnapshot.GoalRowItem(
-                    label = fallbackLabels.getOrElse(idx) { "目标" },
-                    valueText = E.formatPercentFraction(g.fraction),
-                    targetText = "",
-                    fraction = g.fraction,
-                    colorRes = fallbackColors[idx % fallbackColors.size],
-                )
+            buildList {
+                if (supportsSteps) {
+                    add(TodaySnapshot.GoalRowItem("步数", "0%", "", 0f, nodomain.freeyourgadget.gadgetbridge.R.color.vb_leaf))
+                    add(TodaySnapshot.GoalRowItem("距离", "0%", "", 0f, nodomain.freeyourgadget.gadgetbridge.R.color.vb_distance))
+                    add(TodaySnapshot.GoalRowItem("活动", "0%", "", 0f, nodomain.freeyourgadget.gadgetbridge.R.color.vb_violet))
+                }
+                if (supportsSleep) {
+                    add(TodaySnapshot.GoalRowItem("睡眠", "0%", "", 0f, nodomain.freeyourgadget.gadgetbridge.R.color.vb_sky))
+                }
             }
         }
+        if (finalItems.isEmpty()) return null
+
+        val todayChecks = listOfNotNull(
+            steps?.let { it.total >= it.goal && it.goal > 0 },
+            distance?.let { it.meters >= it.goalMeters && it.goalMeters > 0 },
+            activeTime?.let { it.minutes >= it.goalMinutes && it.goalMinutes > 0 },
+            sleep?.let { it.totalMinutes >= sleepGoalMinutes && sleepGoalMinutes > 0 },
+        )
+
+        var streak = 0
+        if (todayChecks.isNotEmpty() && todayChecks.all { it }) {
+            streak = 1
+            val stepDevices = devices.filter { it.deviceCoordinator.supportsStepCounter(it) }
+            val sleepDevices = devices.filter { it.deviceCoordinator.supportsSleepMeasurement(it) }
+            val activityAnalysis = ActivityAnalysis()
+            val stepAnalysis = StepAnalysis()
+            var cursor = day.minusDays(1)
+            for (i in 1 until STREAK_LOOKBACK_DAYS) {
+                val met = didDayMeetAllGoalsInDb(
+                    db = db,
+                    day = cursor,
+                    zone = zone,
+                    user = user,
+                    stepDevices = stepDevices,
+                    sleepDevices = sleepDevices,
+                    activityAnalysis = activityAnalysis,
+                    stepAnalysis = stepAnalysis,
+                )
+                if (!met) break
+                streak++
+                cursor = cursor.minusDays(1)
+            }
+        }
+
         val effectiveMet = finalItems.count { it.fraction >= 1f }
         return TodaySnapshot.GoalsData(
             items = finalItems,
@@ -476,24 +1055,74 @@ object VitaBridgeTodaySnapshotLoader {
         )
     }
 
-    private suspend fun stepsForDay(s: WidgetDataScope): TodaySnapshot.StepsData? {
-        val total = s.stepsTotal()
-        return if (total <= 0) null else TodaySnapshot.StepsData(total, ActivityUser().stepsGoal)
-    }
+    private fun didDayMeetAllGoalsInDb(
+        db: DBHandler,
+        day: LocalDate,
+        zone: ZoneId,
+        user: ActivityUser,
+        stepDevices: List<GBDevice>,
+        sleepDevices: List<GBDevice>,
+        activityAnalysis: ActivityAnalysis,
+        stepAnalysis: StepAnalysis,
+    ): Boolean {
+        val dao = db.daoSession
+        val startSec = day.atStartOfDay(zone).toEpochSecond().toInt()
+        val endSec = (day.plusDays(1).atStartOfDay(zone).toEpochSecond() - 1L).toInt()
 
-    private suspend fun distanceForDay(s: WidgetDataScope): TodaySnapshot.DistanceData? {
-        val total = s.distanceTotal()
-        return if (total <= 0f) null else TodaySnapshot.DistanceData(total, ActivityUser().distanceGoalMeters)
-    }
+        var totalSteps = 0L
+        var totalDistanceCm = 0L
+        var totalActiveMin = 0L
+        val stepLengthCm = user.stepLengthCm
 
-    private suspend fun activeForDay(s: WidgetDataScope): TodaySnapshot.ActiveTimeData? {
-        val total = s.activeMinutesTotal()
-        return if (total <= 0L) null else TodaySnapshot.ActiveTimeData(total.toInt(), ActivityUser().activeTimeGoalMinutes)
-    }
+        for (dev in stepDevices) {
+            val samples = runCatching {
+                dev.deviceCoordinator.getSampleProvider(dev, dao)?.getAllActivitySamples(startSec, endSec)
+            }.getOrNull().orEmpty()
+            if (samples.isEmpty()) continue
+            runCatching {
+                val amounts = activityAnalysis.calculateActivityAmounts(samples)
+                var ds = 0L
+                var dd = 0L
+                for (a in amounts.amounts) {
+                    ds += a.totalSteps
+                    dd += a.totalDistance
+                }
+                totalSteps += ds
+                totalDistanceCm += if (ds > 0L && dd > 0L) dd else ds * stepLengthCm
+            }
+            runCatching {
+                val sessions = stepAnalysis.calculateStepSessions(samples, emptyList())
+                val summary = stepAnalysis.calculateSummary(sessions, sessions.isEmpty())
+                totalActiveMin += (summary.endTime.time - summary.startTime.time) / 1000L / 60L
+            }
+        }
 
-    private suspend fun sleepForDay(s: WidgetDataScope): TodaySnapshot.SleepData? {
-        val total = s.sleepMinutesTotal()
-        return if (total <= 0L) null else TodaySnapshot.SleepData(total.toInt(), -1, 0, 0, 0, 0)
+        var sleepMin = 0
+        if (sleepDevices.isNotEmpty()) {
+            val cal = GregorianCalendar.getInstance()
+            cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+            val range = SleepRangeUtils.getSleepRange(cal)
+            val totals = sleepDevices.mapNotNull { dev ->
+                val sessions = runCatching {
+                    dev.deviceCoordinator.getSleepSessionProvider(dev, dao)
+                        .getSleepSessionsEndingIn(range[0], range[1])
+                }.getOrDefault(emptyList())
+                val min = sessions.sumOf { (it.lightSleepDuration + it.deepSleepDuration + it.remSleepDuration) / 60L }
+                min.takeIf { it > 0L }
+            }
+            if (totals.isNotEmpty()) {
+                sleepMin = totals.average().roundToInt()
+            }
+        }
+
+        val checks = buildList {
+            if (totalSteps > 0L && user.stepsGoal > 0) add(totalSteps >= user.stepsGoal)
+            val distM = totalDistanceCm * 0.01f
+            if (distM > 0f && user.distanceGoalMeters > 0) add(distM >= user.distanceGoalMeters)
+            if (totalActiveMin > 0L && user.activeTimeGoalMinutes > 0) add(totalActiveMin >= user.activeTimeGoalMinutes)
+            if (sleepMin > 0 && user.sleepDurationGoal > 0) add(sleepMin >= user.sleepDurationGoal)
+        }
+        return checks.isNotEmpty() && checks.all { it }
     }
 }
 
@@ -514,6 +1143,9 @@ suspend fun hasRecentStrengthWorkout(context: Context): Boolean = withContext(Di
             context = context,
             zoneId = zone,
             weekReferenceDate = today,
-        ).workouts.any { it.category == WorkoutCategory.STRENGTH && it.startTimeMs >= today.minusDays(10).atStartOfDay(zone).toInstant().toEpochMilli() }
+        ).workouts.any {
+            it.category == WorkoutCategory.STRENGTH &&
+                it.startTimeMs >= today.minusDays(10).atStartOfDay(zone).toInstant().toEpochMilli()
+        }
     }.getOrDefault(false)
 }
