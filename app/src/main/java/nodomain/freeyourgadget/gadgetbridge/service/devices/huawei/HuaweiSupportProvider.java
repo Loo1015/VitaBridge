@@ -2658,6 +2658,10 @@ public class HuaweiSupportProvider {
             @Override
             public void onUploadStart() {
                 HuaweiSupportProvider.this.huaweiUploadManager.setDeviceBusy();
+                final int progressRes = fileInfo.getFileType() == nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.FileUpload.Filetype.watchface
+                        ? R.string.uploading_watchface
+                        : R.string.uploading;
+                HuaweiSupportProvider.this.notifyInstallProgress(progressRes, 0, true, false);
             }
 
             @Override
@@ -2667,8 +2671,10 @@ public class HuaweiSupportProvider {
 
             @Override
             public void onUploadComplete() {
-                HuaweiSupportProvider.this.huaweiUploadManager.unsetDeviceBusy();
-                HuaweiSupportProvider.this.onUploadProgress(R.string.updatefirmwareoperation_update_complete, 100, false);
+                final int completeRes = fileInfo.getFileType() == nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.FileUpload.Filetype.firmware
+                        ? R.string.updatefirmwareoperation_update_complete
+                        : R.string.installation_successful;
+                HuaweiSupportProvider.this.notifyInstallProgress(completeRes, 100, false, true);
             }
 
             @Override
@@ -2683,6 +2689,7 @@ public class HuaweiSupportProvider {
                     LOG.error("Insufficient space for upload");
                     HuaweiSupportProvider.this.handleGBDeviceEvent(new GBDeviceEventDisplayMessage(HuaweiSupportProvider.this.getContext().getString(R.string.insufficient_space_for_upload), Toast.LENGTH_LONG, GB.ERROR));
                 }
+                HuaweiSupportProvider.this.notifyInstallProgress(R.string.installation_failed_, 0, false, true);
             }
         });
 
@@ -2694,6 +2701,26 @@ public class HuaweiSupportProvider {
         } catch (IOException e) {
             GB.toast(context, "Failed to send file upload info", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Failed to send file upload info", e);
+            notifyInstallProgress(R.string.installation_failed_, 0, false, true);
+        }
+    }
+
+    private void notifyInstallProgress(int textRes, int progressPercent, boolean indeterminate, boolean finished) {
+        final Context ctx = getContext();
+        final String text = ctx.getString(textRes);
+        final LocalBroadcastManager broadcastManager = LocalBroadcastManager.getInstance(ctx);
+        final Intent barIntent = new Intent(GB.ACTION_SET_PROGRESS_BAR);
+        if (indeterminate) {
+            barIntent.putExtra(GB.PROGRESS_BAR_INDETERMINATE, true);
+        } else {
+            barIntent.putExtra(GB.PROGRESS_BAR_PROGRESS, progressPercent);
+        }
+        broadcastManager.sendBroadcast(barIntent);
+        broadcastManager.sendBroadcast(new Intent(GB.ACTION_SET_PROGRESS_TEXT).putExtra(GB.DISPLAY_MESSAGE_MESSAGE, text));
+        if (finished) {
+            GB.updateInstallNotification(text, false, progressPercent, ctx);
+            broadcastManager.sendBroadcast(new Intent(GB.ACTION_SET_FINISHED));
+            huaweiUploadManager.unsetDeviceBusy();
         }
     }
 

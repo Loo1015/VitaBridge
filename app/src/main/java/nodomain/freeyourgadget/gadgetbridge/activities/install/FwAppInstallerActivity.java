@@ -64,12 +64,14 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
 
     private static final Logger LOG = LoggerFactory.getLogger(FwAppInstallerActivity.class);
     private static final String ITEM_DETAILS = "details";
+    private static final String ITEM_FINISHED = "finished";
 
     private TextView fwAppInstallTextView;
     private ImageView previewImage;
     private Button installButton;
     private CheckBox installConfirmationCheckBox;
     private boolean installRequested;
+    private boolean installFinished;
     private Button closeButton;
     private Uri uri;
     private GBDevice device;
@@ -96,6 +98,9 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
                     return;
                 }
                 device = changedDevice;
+                if (installFinished) {
+                    return;
+                }
                 refreshBusyState(device);
                 if (!device.isInitialized()) {
                     setInstallEnabled(false);
@@ -109,6 +114,9 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
                     validateInstallation();
                 }
             } else if (GB.ACTION_SET_PROGRESS_BAR.equals(action)) {
+                if (installFinished) {
+                    return;
+                }
                 if (intent.hasExtra(GB.PROGRESS_BAR_INDETERMINATE)) {
                     setProgressIndeterminate(intent.getBooleanExtra(GB.PROGRESS_BAR_INDETERMINATE, false));
                 }
@@ -130,6 +138,8 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
                 int severity = intent.getIntExtra(GB.DISPLAY_MESSAGE_SEVERITY, GB.INFO);
                 addMessage(message, severity);
             } else if (GB.ACTION_SET_FINISHED.equals(action)) {
+                installFinished = true;
+                progressBar.setVisibility(View.GONE);
                 setProgressBarVisibility(false);
                 setInstallEnabled(false);
                 setCloseEnabled(true);
@@ -192,6 +202,7 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
         new WifiSessionScreen(this, device);
 
         if (savedInstanceState != null) {
+            installFinished = savedInstanceState.getBoolean(ITEM_FINISHED, false);
             details = savedInstanceState.getParcelableArrayList(ITEM_DETAILS);
             if (details == null) {
                 details = new ArrayList<>();
@@ -262,6 +273,13 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
 
         setInfoText(getString(R.string.installer_activity_wait_while_determining_status));
 
+        if (installFinished) {
+            progressBar.setVisibility(View.GONE);
+            setInstallEnabled(false);
+            setCloseEnabled(true);
+            return;
+        }
+
         if (!device.isConnected()) {
             if (mayConnect) {
                 connect();
@@ -274,6 +292,7 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
     @Override
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
+        outState.putBoolean(ITEM_FINISHED, installFinished);
         outState.putParcelableArrayList(ITEM_DETAILS, details);
     }
 
