@@ -55,7 +55,6 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import android.widget.Toast
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.CompanionDeviceUtil
 import nodomain.freeyourgadget.gadgetbridge.util.GB
@@ -937,14 +936,10 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             startCompanionAssociation(candidates.first())
             return
         }
-        val names = candidates.map { it.aliasOrName }.toTypedArray()
-        MaterialAlertDialogBuilder(this)
-            .setTitle(this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_0f48b082))
-            .setItems(names) { _, which ->
-                startCompanionAssociation(candidates[which])
-            }
-            .setNegativeButton(this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .show()
+        VitaBridgeDialogs.showSingleChoice(
+            this, getText(R.string.vb_ui_s_0f48b082),
+            candidates.map { VitaBridgeDialogs.ChoiceItem(it.aliasOrName) },
+        ) { startCompanionAssociation(candidates[it]) }
     }
 
     private fun startCompanionAssociation(device: nodomain.freeyourgadget.gadgetbridge.impl.GBDevice) {

@@ -7,12 +7,11 @@ import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
-import android.widget.EditText
+import android.text.InputType
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
@@ -262,19 +261,21 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
 
     private fun libraryDetails(file: File, title: String, screen: String, installedOn: List<GBDevice>) {
         val actions = listOf("安装到设备", "从表盘库删除") + installedOn.map { "管理 ${it.aliasOrName}" }
-        AlertDialog.Builder(this).setTitle(title).setItems(actions.toTypedArray()) { _, index ->
+        VitaBridgeDialogs.showActionList(this, title, actions.map { VitaBridgeDialogs.ChoiceItem(it) }) { index ->
             when (index) {
                 0 -> chooseDevice(file, screen, title)
-                1 -> AlertDialog.Builder(this).setTitle("从表盘库删除")
-                    .setMessage("将移除手机上的原始安装包。" +
-                        installedOn.joinToString("、", prefix = if (installedOn.isEmpty()) "" else "以下设备仍可继续使用：") { it.aliasOrName })
-                    .setNegativeButton(android.R.string.cancel, null).setPositiveButton("删除原包") { _, _ ->
-                        if (file.delete()) previews.remove(file) else message("删除原包失败")
-                        render()
-                    }.show()
+                1 -> VitaBridgeDialogs.showConfirm(
+                    this, "从表盘库删除",
+                    "将移除手机上的原始安装包。" +
+                        installedOn.joinToString("、", prefix = if (installedOn.isEmpty()) "" else "以下设备仍可继续使用：") { it.aliasOrName },
+                    "删除原包", destructive = true,
+                ) {
+                    if (file.delete()) previews.remove(file) else message("删除原包失败")
+                    render()
+                }
                 else -> startActivity(intent(this, installedOn[index - 2].address, false))
             }
-        }.show()
+        }
     }
 
     private fun importFile(uri: Uri) {
@@ -331,8 +332,9 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             }
             result.onSuccess { (file, title, screen) ->
                 render()
-                AlertDialog.Builder(this@VitaBridgeWatchfaceActivity).setTitle(title).setMessage("已保存到表盘库")
-                    .setNegativeButton("完成", null).setPositiveButton("安装到设备") { _, _ -> chooseDevice(file, screen, title) }.show()
+                VitaBridgeDialogs.showConfirm(
+                    this@VitaBridgeWatchfaceActivity, title, "已保存到表盘库", "安装到设备", negativeLabel = "完成",
+                ) { chooseDevice(file, screen, title) }
             }.onFailure { message(it.message ?: "无法读取表盘") }
         }
     }
@@ -342,13 +344,13 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         if (selected != null) return install(file, screen, title, selected)
         val candidates = devices
         if (candidates.isEmpty()) return message("请先配对支持表盘安装的设备")
-        val labels = candidates.map { device ->
+        val items = candidates.map { device ->
             val status = Faces.compatibility(device, file.extension, screen) ?: if (!device.isConnected) "未连接" else "可以安装"
-            "${device.aliasOrName} · $status"
+            VitaBridgeDialogs.ChoiceItem(device.aliasOrName, status)
         }
-        AlertDialog.Builder(this).setTitle("选择安装设备").setItems(labels.toTypedArray()) { _, index ->
+        VitaBridgeDialogs.showSingleChoice(this, "选择安装设备", items) { index ->
             install(file, screen, title, candidates[index])
-        }.show()
+        }
     }
 
     private fun install(file: File, screen: String, title: String, device: GBDevice) {
@@ -359,10 +361,11 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             deviceTitle(device, it) == title
         }
         if (hasSameTitle) {
-            AlertDialog.Builder(this).setTitle("设备已有同名表盘")
-                .setMessage("继续安装会保留设备上的原表盘。安装后可以在设备表盘页核对并删除旧版。")
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("继续安装") { _, _ -> openInstaller(file, device) }.show()
+            VitaBridgeDialogs.showConfirm(
+                this, "设备已有同名表盘",
+                "继续安装会保留设备上的原表盘。安装后可以在设备表盘页核对并删除旧版。",
+                "继续安装",
+            ) { openInstaller(file, device) }
         } else {
             openInstaller(file, device)
         }
@@ -490,26 +493,30 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     }
 
     private fun edit(device: GBDevice, face: Faces.Face, note: Faces.Note) {
-        val name = EditText(this).apply { hint = "自定义名称"; setText(note.name); setSingleLine() }
-        val text = EditText(this).apply { hint = "备注"; setText(note.text) }
-        val fields = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(page.dp(24), 0, page.dp(24), 0)
-            addView(name)
-            addView(text)
+        fun save(values: List<String>) {
+            val (name, text) = values
+            Faces.saveNote(this, device.address, face.id, Faces.Note(name.trim(), text.trim()))
+            render()
         }
-        val dialog = AlertDialog.Builder(this).setTitle("编辑表盘").setView(fields)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setNeutralButton("保存并换封面") { _, _ ->
-                Faces.saveNote(this, device.address, face.id, Faces.Note(name.text.toString().trim(), text.text.toString().trim()))
-                render()
+        VitaBridgeDialogs.showMultiTextInput(
+            this, "编辑表盘",
+            fields = listOf(
+                VitaBridgeDialogs.InputFieldSpec(label = "自定义名称", initialText = note.name),
+                VitaBridgeDialogs.InputFieldSpec(
+                    label = "备注", initialText = note.text,
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                ),
+            ),
+            positiveLabel = "保存",
+            alternateAction = "保存并换封面" to { values ->
+                save(values)
                 selectCover(face.id)
-            }
-            .setPositiveButton("保存") { _, _ ->
-                Faces.saveNote(this, device.address, face.id, Faces.Note(name.text.toString().trim(), text.text.toString().trim()))
-                render()
-            }.create()
-        dialog.show()
+                true
+            },
+        ) { values ->
+            save(values)
+            true
+        }
     }
 
     private fun activate(device: GBDevice, id: String, removeAfterSwitch: String? = null) {
@@ -544,28 +551,30 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         val explanation = "将从 ${device.aliasOrName} 移除「$title」。" +
             (if (canReinstall) "可从表盘库重新安装。" else "") +
             if (face.factory) " 这是设备预装表盘，删除后可能无法单独恢复。" else ""
-        AlertDialog.Builder(this).setTitle("从设备删除").setMessage(explanation)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(if (face.current) "选择替换表盘" else "从设备删除") { _, _ ->
-                if (!face.current) {
-                    delete(device, face.id)
-                } else {
-                    val alternatives = all.filter { it.id != face.id }
-                    if (alternatives.isEmpty()) return@setPositiveButton message("请先安装另一个表盘")
-                    val labels = alternatives.map { candidate ->
-                        Faces.note(this, device.address, candidate.id).name.ifBlank {
-                            deviceTitle(device, candidate).ifBlank { "未知表盘 ${candidate.id}" }
-                        }
+        VitaBridgeDialogs.showConfirm(
+            this, "从设备删除", explanation,
+            if (face.current) "选择替换表盘" else "从设备删除", destructive = true,
+        ) {
+            if (!face.current) {
+                delete(device, face.id)
+            } else {
+                val alternatives = all.filter { it.id != face.id }
+                if (alternatives.isEmpty()) return@showConfirm message("请先安装另一个表盘")
+                val items = alternatives.map { candidate ->
+                    val label = Faces.note(this, device.address, candidate.id).name.ifBlank {
+                        deviceTitle(device, candidate).ifBlank { "未知表盘 ${candidate.id}" }
                     }
-                    AlertDialog.Builder(this).setTitle("切换到").setItems(labels.toTypedArray()) { _, index ->
-                        activate(device, alternatives[index].id, face.id)
-                    }.show()
+                    VitaBridgeDialogs.ChoiceItem(label)
                 }
-            }.show()
+                VitaBridgeDialogs.showSingleChoice(this, "切换到", items) { index ->
+                    activate(device, alternatives[index].id, face.id)
+                }
+            }
+        }
     }
 
-    private fun message(text: String) = Unit.also {
-        AlertDialog.Builder(this).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
+    private fun message(text: String) {
+        VitaBridgeDialogs.showConfirm(this, null, text, getText(android.R.string.ok), negativeLabel = null) {}
     }
 
     companion object {

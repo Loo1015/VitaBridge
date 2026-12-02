@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_dialog_clear_input">清空输入</string>
+    <string name="vb_dialog_invalid_value">请输入有效的值。</string>
+    <string name="vb_dialog_action_failed">无法保存修改，请重试。</string>
+    <string name="vb_notification_default_send_hint">发送使用默认设置的应用通知。</string>
+    <string name="vb_notification_default_block_hint">阻止使用默认设置的应用通知。</string>
+</resources>

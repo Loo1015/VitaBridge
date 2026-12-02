@@ -40,7 +40,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.preference.PreferenceManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -326,17 +325,16 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             card, ctx.settingsTitle(Entry.UNITS), unitsSummary(units), getString(R.string.vb_settings_units_hint),
         ) {
             val labelsByUnit = listOf(getString(R.string.vb_ui_s_c56afacf), getString(R.string.vb_ui_s_38161bc2), getString(R.string.vb_ui_s_1afffb44))
-            MaterialAlertDialogBuilder(ctx)
-                .setTitle(ctx.settingsTitle(Entry.UNITS))
-                .setItems(units.zip(labelsByUnit).map { (unit, label) -> "$label · ${unit.label}" }.toTypedArray()) { _, index ->
-                    val unit = units[index]
-                    choose(unit, labelsByUnit[index]) {
-                        GBApplication.deviceService().onSendConfiguration(unit.key)
-                        unitsValue.text = unitsSummary(units)
-                    }
+            VitaBridgeDialogs.showActionList(
+                ctx, ctx.settingsTitle(Entry.UNITS),
+                units.zip(labelsByUnit).map { (unit, label) -> VitaBridgeDialogs.ChoiceItem(label, unit.label) },
+            ) { index ->
+                val unit = units[index]
+                choose(unit, labelsByUnit[index]) {
+                    GBApplication.deviceService().onSendConfiguration(unit.key)
+                    unitsValue.text = unitsSummary(units)
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            }
         }
         rememberRow(card, Entry.UNITS)
         page.divider(card)
@@ -394,14 +392,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun select(title: String, labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(title)
-            .setSingleChoiceItems(labels.toTypedArray(), selected) { dialog, index ->
-                dialog.dismiss()
-                onSelect(index)
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        VitaBridgeDialogs.showSingleChoice(
+            requireContext(), title, labels.map { VitaBridgeDialogs.ChoiceItem(it) }, selected, onSelect = onSelect,
+        )
     }
 
     private fun unitsSummary(settings: List<PreferenceChoices>): String {

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VitaBridge · 通用弹窗体系原型（Direction A）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6;
+  --stage:#E8EEF2; --scrim:rgba(15,34,48,.42);
+  --teal:#0FB5A6; --teal-ink:#0A857A; --teal-tint:#DDF5F1;
+  --danger:#D0503C; --danger-tint:#FCEAE6;
+  --shadow:0 1px 2px rgba(15,34,48,.06), 0 12px 32px -12px rgba(15,34,48,.22);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+  --stage:#091219; --scrim:rgba(0,0,0,.62);
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --danger:#F08573; --danger-tint:#3A1F1A;
+  --shadow:0 2px 4px rgba(0,0,0,.35), 0 16px 36px -12px rgba(0,0,0,.68);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--stage); color:var(--ink);
+  font-family:"Noto Sans SC","PingFang SC",system-ui,sans-serif;
+  padding:28px 20px 72px; -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:980px; margin:0 auto}
+header{display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:24px}
+h1{margin:0; font-size:26px; letter-spacing:-.3px}
+.sub{margin:6px 0 0; color:var(--ink2); font-size:14px}
+.theme-btn{
+  border:1px solid var(--hair); background:var(--sheet); color:var(--ink);
+  border-radius:999px; padding:8px 16px; font-size:13px; font-weight:600; cursor:pointer;
+}
+.grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:20px}
+.stage-card{
+  background:var(--scrim); border-radius:26px; padding:24px 18px;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  min-height:420px; position:relative;
+}
+.stage-tag{
+  position:absolute; top:14px; left:16px; font-size:11.5px; font-weight:700;
+  color:#fff; background:rgba(15,34,48,.55); padding:4px 10px; border-radius:999px;
+}
+/* Direction A Dialog Card */
+.dlg{
+  width:100%; max-width:340px; background:var(--sheet); border-radius:24px;
+  box-shadow:var(--shadow); border:1px solid var(--hair); overflow:hidden;
+  padding:22px 20px 18px;
+}
+.dlg-hd{display:flex; align-items:center; gap:12px; margin-bottom:14px}
+.dlg-ic{
+  width:38px; height:38px; border-radius:12px; display:grid; place-items:center; flex:none;
+}
+.dlg-ic.teal{background:var(--teal-tint); color:var(--teal-ink)}
+.dlg-ic.danger{background:var(--danger-tint); color:var(--danger)}
+.dlg-ic svg{width:19px; height:19px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.dlg-title{font-size:18px; font-weight:700; line-height:1.25; margin:0}
+.dlg-desc{font-size:13px; color:var(--ink3); line-height:1.5; margin:4px 0 0}
+
+/* Single choice list */
+.opt-list{display:flex; flex-direction:column; gap:6px; margin:4px 0 16px}
+.opt{
+  display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:14px;
+  cursor:pointer; transition:background .15s; border:1px solid transparent;
+}
+.opt:hover{background:var(--sunk)}
+.opt.active{background:var(--teal-tint); border-color:rgba(15,181,166,.22)}
+.opt-text{flex:1; min-width:0}
+.opt-text b{display:block; font-size:14.5px; font-weight:600; color:var(--ink)}
+.opt.active .opt-text b{color:var(--teal-ink); font-weight:700}
+.opt-text span{display:block; font-size:12px; color:var(--ink3); margin-top:2px}
+.check-ring{
+  width:20px; height:20px; border-radius:50%; flex:none; display:grid; place-items:center;
+  border:1.5px solid var(--hair); background:transparent;
+}
+.opt.active .check-ring{background:var(--teal); border-color:var(--teal)}
+.check-ring svg{width:12px; height:12px; stroke:#fff; fill:none; stroke-width:2.6; stroke-linecap:round; stroke-linejoin:round; opacity:0}
+.opt.active .check-ring svg{opacity:1}
+
+/* Text input card */
+.info-box{
+  background:var(--sunk); border-radius:14px; padding:11px 14px; margin-bottom:14px;
+  font-size:12.5px; color:var(--ink2); line-height:1.55;
+}
+.field-lbl{display:block; font-size:12.5px; font-weight:700; color:var(--ink2); margin:0 0 6px 2px}
+.field-wrap{
+  display:flex; align-items:center; background:var(--sunk); border-radius:14px;
+  border:1.5px solid var(--hair); padding:0 12px; transition:border-color .15s, background .15s;
+}
+.field-wrap:focus-within{border-color:var(--teal); background:var(--sheet)}
+.field-wrap.error{border-color:var(--danger)}
+.field-wrap input{
+  flex:1; border:0; outline:0; background:transparent; color:var(--ink);
+  font-size:15px; padding:12px 4px; font-family:inherit; min-width:0;
+}
+.clear-btn{
+  width:24px; height:24px; border-radius:50%; border:0; background:var(--hair);
+  color:var(--ink2); font-size:14px; cursor:pointer; display:grid; place-items:center;
+}
+.field-err{font-size:12px; color:var(--danger); margin:6px 0 0 2px; min-height:16px}
+
+/* Action bar */
+.actions{display:flex; gap:10px; margin-top:16px}
+.btn{
+  flex:1; height:44px; border-radius:22px; border:0; font-size:14px; font-weight:700;
+  cursor:pointer; font-family:inherit; transition:opacity .15s;
+}
+.btn:active{opacity:.82}
+.btn-ghost{background:var(--sunk); color:var(--ink2); border:1px solid var(--hair)}
+.btn-primary{background:var(--teal); color:#fff}
+.btn-danger{background:var(--danger); color:#fff}
+.toast{
+  position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+  background:var(--ink); color:var(--sheet); padding:10px 18px; border-radius:999px;
+  font-size:13px; font-weight:600; opacity:0; pointer-events:none; transition:opacity .2s;
+}
+.toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>VitaBridge 通用弹窗三件套（Direction A）</h1>
+      <p class="sub">统一覆盖全 App 点选/单选卡、填空输入卡、确认/危险操作卡与 Preference 对话框 · 24dp 圆角白卡 · 44dp 双胶囊按钮</p>
+    </div>
+    <button class="theme-btn" id="toggleTheme">切换深色 / 浅色</button>
+  </header>
+
+  <div class="grid">
+    <!-- 1. Single Choice Card -->
+    <div class="stage-card">
+      <span class="stage-tag">1 · 点选 / 单选卡</span>
+      <div class="dlg" role="dialog" aria-label="默认操作">
+        <div class="dlg-hd">
+          <div>
+            <h2 class="dlg-title">默认操作</h2>
+            <p class="dlg-desc">针对未单独配置规则的应用，收到通知时如何处理</p>
+          </div>
+        </div>
+        <div class="opt-list" id="singleChoice">
+          <div class="opt active" data-val="推送至设备">
+            <div class="opt-text"><b>推送至设备</b><span>所有新安装应用默认转发通知</span></div>
+            <div class="check-ring"><svg viewBox="0 0 16 16"><polyline points="3.5 8.5 6.8 11.8 12.8 4.6"/></svg></div>
+          </div>
+          <div class="opt" data-val="不推送（白名单模式）">
+            <div class="opt-text"><b>不推送（白名单模式）</b><span>仅手动开启的应用允许转发</span></div>
+            <div class="check-ring"><svg viewBox="0 0 16 16"><polyline points="3.5 8.5 6.8 11.8 12.8 4.6"/></svg></div>
+          </div>
+          <div class="opt" data-val="静默推送（仅亮屏不震动）">
+            <div class="opt-text"><b>静默推送</b><span>保留通知内容但不触发手环强震</span></div>
+            <div class="check-ring"><svg viewBox="0 0 16 16"><polyline points="3.5 8.5 6.8 11.8 12.8 4.6"/></svg></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-ghost" onclick="notify('已关闭点选卡')">取消</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Text Input Card -->
+    <div class="stage-card">
+      <span class="stage-tag">2 · 填空输入卡</span>
+      <div class="dlg" role="dialog" aria-label="设备详情与改名">
+        <div class="dlg-hd">
+          <div class="dlg-ic teal"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div>
+          <div>
+            <h2 class="dlg-title">设备详情与改名</h2>
+            <p class="dlg-desc">自定义名称仅在 VitaBridge 内显示</p>
+          </div>
+        </div>
+        <div class="info-box">
+          原始名称：HONOR Band 10-A3F<br>
+          MAC 地址：C8:2E:47:10:A3:F2<br>
+          固件版本：v2.1.4.88 · 电量 86%
+        </div>
+        <label class="field-lbl" for="aliasInput">显示名称</label>
+        <div class="field-wrap" id="aliasWrap">
+          <input id="aliasInput" type="text" value="日常手环" placeholder="留空则恢复设备原名">
+          <button class="clear-btn" type="button" onclick="clearAlias()" aria-label="清空">×</button>
+        </div>
+        <div class="field-err" id="aliasErr"></div>
+        <div class="actions">
+          <button class="btn btn-ghost" onclick="notify('已取消修改')">取消</button>
+          <button class="btn btn-primary" onclick="saveAlias()">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Confirm / Destructive Card -->
+    <div class="stage-card">
+      <span class="stage-tag">3 · 确认 / 危险操作卡</span>
+      <div class="dlg" role="dialog" aria-label="移除配对设备">
+        <div class="dlg-hd">
+          <div class="dlg-ic danger"><svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></div>
+          <div>
+            <h2 class="dlg-title">移除 / 解除配对</h2>
+          </div>
+        </div>
+        <p class="dlg-desc" style="font-size:14px;color:var(--ink2);margin:0 0 6px">
+          确定要从 VitaBridge 移除「日常手环」吗？<br><br>
+          已写入 Health Connect 与本地数据库的历史健康记录不会被删除。
+        </p>
+        <div class="actions">
+          <button class="btn btn-ghost" onclick="notify('已取消移除')">取消</button>
+          <button class="btn btn-danger" onclick="notify('已确认移除配对')">确认移除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const root = document.documentElement;
+document.getElementById('toggleTheme').onclick = () => {
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+};
+function notify(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(window._tt); window._tt = setTimeout(() => t.classList.remove('show'), 1800);
+}
+document.querySelectorAll('#singleChoice .opt').forEach(el => {
+  el.onclick = () => {
+    document.querySelectorAll('#singleChoice .opt').forEach(x => x.classList.remove('active'));
+    el.classList.add('active');
+    notify('已选择：' + el.dataset.val);
+  };
+});
+function clearAlias(){
+  const inp = document.getElementById('aliasInput');
+  inp.value = ''; inp.focus();
+  document.getElementById('aliasErr').textContent = '';
+  document.getElementById('aliasWrap').classList.remove('error');
+}
+function saveAlias(){
+  const v = document.getElementById('aliasInput').value.trim();
+  notify(v ? '已保存名称：' + v : '已恢复原始名称');
+}
+</script>
+</body>
+</html>

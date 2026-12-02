@@ -70,7 +70,27 @@ public abstract class MaterialPreferenceDialogFragment extends DialogFragment im
     private BitmapDrawable mDialogIcon;
 
     /** Which button was clicked. */
-    private int mWhichButtonClicked;
+    private int mWhichButtonClicked = DialogInterface.BUTTON_NEGATIVE;
+
+    protected CharSequence getDialogTitle() {
+        return mDialogTitle;
+    }
+
+    protected CharSequence getDialogMessage() {
+        return mDialogMessage;
+    }
+
+    protected CharSequence getPositiveButtonText() {
+        return mPositiveButtonText;
+    }
+
+    protected CharSequence getNegativeButtonText() {
+        return mNegativeButtonText;
+    }
+
+    protected Drawable getDialogIcon() {
+        return mDialogIcon;
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {

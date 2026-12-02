@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util.dialogs;
 
+import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -30,8 +31,13 @@ import androidx.annotation.NonNull;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.SubtitleListPreference;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 /**
  * Shows a single-choice picker for a {@link SubtitleListPreference}, rendering each entry as a
@@ -100,19 +106,50 @@ public class MaterialSubtitleListPreferenceDialogFragment extends MaterialPrefer
         return (SubtitleListPreference) getPreference();
     }
 
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(final Bundle savedInstanceState) {
+        if (!VitaBridgeUiMode.isEnabled()) {
+            return super.onCreateDialog(savedInstanceState);
+        }
+        final int itemCount = mEntries.length + (mAllowCustomValue ? 1 : 0);
+        final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(itemCount);
+        for (int i = 0; i < itemCount; i++) {
+            items.add(choiceItem(i));
+        }
+        final int selected = mSelectedIndex < 0 && mAllowCustomValue ? mEntries.length : mSelectedIndex;
+        return VitaBridgeDialogs.createSingleChoiceDialog(requireContext(), getDialogTitle(), items,
+                selected, getDialogMessage(), getNegativeButtonText(), getDialogIcon(), this::selectEntry);
+    }
+
+    private VitaBridgeDialogs.ChoiceItem choiceItem(final int position) {
+        if (position < mEntries.length) {
+            final CharSequence subtitle = mEntrySubtitles != null && position < mEntrySubtitles.length
+                    ? mEntrySubtitles[position] : null;
+            return new VitaBridgeDialogs.ChoiceItem(mEntries[position], subtitle);
+        }
+        final String subtitle = mSelectedIndex < 0 && !TextUtils.isEmpty(mCustomValue)
+                ? mCustomValue : getString(R.string.not_set);
+        return new VitaBridgeDialogs.ChoiceItem(getString(R.string.custom), subtitle);
+    }
+
+    private void selectEntry(final DialogInterface dialog, final int index) {
+        if (index < mEntries.length) {
+            mSelectedIndex = index;
+            onClick(dialog, DialogInterface.BUTTON_POSITIVE);
+        } else {
+            mShowCustomValueDialogRequested = true;
+            onClick(dialog, DialogInterface.BUTTON_NEGATIVE);
+        }
+    }
+
     @Override
     protected void onPrepareDialogBuilder(final MaterialAlertDialogBuilder builder) {
         super.onPrepareDialogBuilder(builder);
 
         final RowAdapter adapter = new RowAdapter();
         builder.setAdapter(adapter, (DialogInterface dialog, int which) -> {
-            if (which < mEntries.length) {
-                mSelectedIndex = which;
-                MaterialSubtitleListPreferenceDialogFragment.this.onClick(dialog, DialogInterface.BUTTON_POSITIVE);
-            } else {
-                mShowCustomValueDialogRequested = true;
-                MaterialSubtitleListPreferenceDialogFragment.this.onClick(dialog, DialogInterface.BUTTON_NEGATIVE);
-            }
+            selectEntry(dialog, which);
             dialog.dismiss();
         });
 
@@ -172,29 +209,16 @@ public class MaterialSubtitleListPreferenceDialogFragment extends MaterialPrefer
             final TextView subtitleView = view.findViewById(R.id.subtitle_picker_item_subtitle);
             final RadioButton radioButton = view.findViewById(R.id.subtitle_picker_item_radio);
 
-            final CharSequence title;
-            final CharSequence subtitle;
-            final boolean checked;
-
-            if (position < mEntries.length) {
-                title = mEntries[position];
-                subtitle = mEntrySubtitles != null && position < mEntrySubtitles.length ? mEntrySubtitles[position] : null;
-                checked = position == mSelectedIndex;
-            } else {
-                title = getString(R.string.custom);
-                final boolean isCustomSelected = mSelectedIndex < 0;
-                subtitle = isCustomSelected && !TextUtils.isEmpty(mCustomValue) ? mCustomValue : getString(R.string.not_set);
-                checked = isCustomSelected;
-            }
-
-            titleView.setText(title);
+            final VitaBridgeDialogs.ChoiceItem item = choiceItem(position);
+            final CharSequence subtitle = item.getSubtitle();
+            titleView.setText(item.getTitle());
             if (TextUtils.isEmpty(subtitle)) {
                 subtitleView.setVisibility(View.GONE);
             } else {
                 subtitleView.setVisibility(View.VISIBLE);
                 subtitleView.setText(subtitle);
             }
-            radioButton.setChecked(checked);
+            radioButton.setChecked(position < mEntries.length ? position == mSelectedIndex : mSelectedIndex < 0);
 
             return view;
         }

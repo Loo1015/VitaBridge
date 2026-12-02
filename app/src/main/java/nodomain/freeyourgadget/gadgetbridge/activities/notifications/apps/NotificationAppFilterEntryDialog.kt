@@ -1,17 +1,13 @@
 package nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps
 
 import android.app.Dialog
-import android.content.DialogInterface
-import android.graphics.Typeface
 import android.os.Bundle
-import android.view.WindowManager
-import androidx.core.widget.doAfterTextChanged
+import android.text.InputType
 import androidx.fragment.app.DialogFragment
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import nodomain.freeyourgadget.gadgetbridge.R
-import nodomain.freeyourgadget.gadgetbridge.databinding.DialogNotificationAppFilterEntryBinding
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppFilterSyntax
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRules
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 
 class NotificationAppFilterEntryDialog : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -19,48 +15,37 @@ class NotificationAppFilterEntryDialog : DialogFragment() {
         val packageName = requireNotNull(arguments.getString(KEY_PACKAGE_NAME))
         val syntax = NotificationAppFilterSyntax.valueOf(requireNotNull(arguments.getString(KEY_SYNTAX)))
         val index = arguments.getInt(KEY_INDEX, NEW)
-        val binding = DialogNotificationAppFilterEntryBinding.inflate(layoutInflater)
-        binding.notificationAppFilterEntryLayout.setHint(syntax.entryHint)
-        if (syntax == NotificationAppFilterSyntax.REGEX) {
-            binding.notificationAppFilterEntry.typeface = Typeface.MONOSPACE
-        }
-        if (savedInstanceState == null) {
-            val entry = arguments.getString(KEY_ENTRY).orEmpty()
-            binding.notificationAppFilterEntry.setText(entry)
-            binding.notificationAppFilterEntry.setSelection(entry.length)
-        }
-        binding.notificationAppFilterEntry.requestFocus()
-
-        val dialog = MaterialAlertDialogBuilder(requireContext())
-            .setTitle(syntax.entriesTitle)
-            .setView(binding.root)
-            .setPositiveButton(R.string.save) { _, _ ->
-                // We trim spaces in words-mode, but not regex since spaces are meaningful there
-                val text = binding.notificationAppFilterEntry.text?.toString().orEmpty()
-                val entry = if (syntax == NotificationAppFilterSyntax.WORDS) text.trim() else text
-                NotificationAppEditor.update(packageName) { config ->
-                    val entries = config.filter.entries
-                    val edited = if (index == NEW || index !in entries.indices) {
-                        entries + entry
-                    } else {
-                        entries.mapIndexed { i, e -> if (i == index) entry else e }
-                    }
-                    config.copy(filter = config.filter.copy(entries = edited))
-                }
+        val regex = syntax == NotificationAppFilterSyntax.REGEX
+        val field = VitaBridgeDialogs.InputFieldSpec(
+            hint = getText(syntax.entryHint),
+            initialText = arguments.getString(KEY_ENTRY).orEmpty(),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+            monospace = regex,
+        ) { text ->
+            when {
+                text.isBlank() -> getText(R.string.subtitle_list_custom_value_required)
+                regex -> NotificationAppRules.regexError(text)
+                else -> null
             }
-            .setNegativeButton(R.string.cancel, null)
-            .create()
-
-        fun refresh() {
-            val text = binding.notificationAppFilterEntry.text?.toString().orEmpty()
-            val error = if (syntax == NotificationAppFilterSyntax.REGEX) NotificationAppRules.regexError(text) else null
-            binding.notificationAppFilterEntryLayout.error = error
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = text.isNotBlank() && error == null
         }
-        binding.notificationAppFilterEntry.doAfterTextChanged { refresh() }
-        dialog.setOnShowListener { refresh() }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-        return dialog
+        return VitaBridgeDialogs.createTextInputDialog(
+            requireContext(), getText(syntax.entriesTitle), field, android.R.id.edit,
+            getText(R.string.save), getText(R.string.cancel),
+            validateWhileTyping = true, showErrorWhenEmpty = false,
+        ) { text ->
+            // Spaces inside a regex are significant.
+            val entry = if (regex) text else text.trim()
+            NotificationAppEditor.update(packageName) { config ->
+                val entries = config.filter.entries
+                val edited = if (index == NEW || index !in entries.indices) {
+                    entries + entry
+                } else {
+                    entries.mapIndexed { i, e -> if (i == index) entry else e }
+                }
+                config.copy(filter = config.filter.copy(entries = edited))
+            }
+            true
+        }
     }
 
     companion object {

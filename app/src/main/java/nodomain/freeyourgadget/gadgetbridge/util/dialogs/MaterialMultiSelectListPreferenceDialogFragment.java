@@ -18,6 +18,7 @@
 
 package nodomain.freeyourgadget.gadgetbridge.util.dialogs;
 
+import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
 
@@ -27,8 +28,15 @@ import androidx.preference.MultiSelectListPreference;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+
+import nodomain.freeyourgadget.gadgetbridge.util.preferences.GroupedMultiSelectListPreference;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class MaterialMultiSelectListPreferenceDialogFragment extends MaterialPreferenceDialogFragment {
 
@@ -100,27 +108,39 @@ public class MaterialMultiSelectListPreferenceDialogFragment extends MaterialPre
     }
 
     @Override
-    protected void onPrepareDialogBuilder(MaterialAlertDialogBuilder builder) {
-        super.onPrepareDialogBuilder(builder);
+    @NonNull
+    public Dialog onCreateDialog(Bundle savedInstanceState) {
+        if (!VitaBridgeUiMode.isEnabled()) {
+            return super.onCreateDialog(savedInstanceState);
+        }
+        final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(mEntries.length);
+        for (CharSequence entry : mEntries) {
+            items.add(new VitaBridgeDialogs.ChoiceItem(entry));
+        }
+        final Map<Integer, CharSequence> groupTitles = getListPreference() instanceof GroupedMultiSelectListPreference grouped
+                ? grouped.getGroupTitles() : Collections.emptyMap();
+        return VitaBridgeDialogs.createMultiChoiceDialog(requireContext(), getDialogTitle(), items,
+                checkedItems(), getDialogMessage(), getPositiveButtonText(), getNegativeButtonText(),
+                getDialogIcon(), groupTitles, this::toggleEntry, this);
+    }
 
-        final int entryCount = mEntryValues.length;
-        final boolean[] checkedItems = new boolean[entryCount];
-        for (int i = 0; i < entryCount; i++) {
+    private boolean[] checkedItems() {
+        final boolean[] checkedItems = new boolean[mEntryValues.length];
+        for (int i = 0; i < checkedItems.length; i++) {
             checkedItems[i] = mNewValues.contains(mEntryValues[i].toString());
         }
-        builder.setMultiChoiceItems(mEntries, checkedItems,
-                new DialogInterface.OnMultiChoiceClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which, boolean isChecked) {
-                        if (isChecked) {
-                            mPreferenceChanged |= mNewValues.add(
-                                    mEntryValues[which].toString());
-                        } else {
-                            mPreferenceChanged |= mNewValues.remove(
-                                    mEntryValues[which].toString());
-                        }
-                    }
-                });
+        return checkedItems;
+    }
+
+    private void toggleEntry(DialogInterface dialog, int index, boolean checked) {
+        final String value = mEntryValues[index].toString();
+        mPreferenceChanged |= checked ? mNewValues.add(value) : mNewValues.remove(value);
+    }
+
+    @Override
+    protected void onPrepareDialogBuilder(MaterialAlertDialogBuilder builder) {
+        super.onPrepareDialogBuilder(builder);
+        builder.setMultiChoiceItems(mEntries, checkedItems(), this::toggleEntry);
     }
 
     @Override

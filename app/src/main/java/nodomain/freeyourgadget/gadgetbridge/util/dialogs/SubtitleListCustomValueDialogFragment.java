@@ -4,11 +4,13 @@ import android.app.Dialog;
 import android.content.Context;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -19,11 +21,12 @@ import androidx.preference.DialogPreference;
 import androidx.preference.Preference;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.SubtitleListPreference;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 /**
  * A small text entry dialog used by {@link MaterialSubtitleListPreferenceDialogFragment}
@@ -39,7 +42,7 @@ public class SubtitleListCustomValueDialogFragment extends DialogFragment {
 
     private static final String SAVE_STATE_TEXT = "SubtitleListCustomValueDialogFragment.text";
 
-    private TextInputEditText editText;
+    private EditText editText;
     private CharSequence text;
 
     public static SubtitleListCustomValueDialogFragment newInstance(final String key,
@@ -69,6 +72,19 @@ public class SubtitleListCustomValueDialogFragment extends DialogFragment {
     public Dialog onCreateDialog(@Nullable final Bundle savedInstanceState) {
         final Context context = requireContext();
 
+        if (VitaBridgeUiMode.isEnabled()) {
+            final VitaBridgeDialogs.InputFieldSpec field = new VitaBridgeDialogs.InputFieldSpec(
+                    null, null, text == null ? "" : text.toString(),
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, false, false,
+                    value -> value.trim().isEmpty() ? getText(R.string.subtitle_list_custom_value_required) : null);
+            return VitaBridgeDialogs.createTextInputDialog(context, requireArguments().getCharSequence(ARG_TITLE),
+                    field, R.id.subtitle_list_custom_value_text, getText(R.string.ok), getText(R.string.cancel),
+                    true, true, value -> {
+                        persistValue(value.trim());
+                        return true;
+                    });
+        }
+
         final View view = getLayoutInflater().inflate(R.layout.dialog_subtitle_list_custom_value, null);
         final TextInputLayout inputLayout = view.findViewById(R.id.subtitle_list_custom_value_layout);
         editText = view.findViewById(R.id.subtitle_list_custom_value_text);
@@ -78,7 +94,7 @@ public class SubtitleListCustomValueDialogFragment extends DialogFragment {
         final AlertDialog dialog = new MaterialAlertDialogBuilder(context)
                 .setTitle(requireArguments().getCharSequence(ARG_TITLE))
                 .setView(view)
-                .setPositiveButton(R.string.ok, (d, which) -> persistValue())
+                .setPositiveButton(R.string.ok, (d, which) -> persistValue(editText.getText().toString().trim()))
                 .setNegativeButton(R.string.cancel, null)
                 .create();
 
@@ -121,12 +137,14 @@ public class SubtitleListCustomValueDialogFragment extends DialogFragment {
     @Override
     public void onSaveInstanceState(@NonNull final Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (editText != null) {
-            outState.putCharSequence(SAVE_STATE_TEXT, editText.getText());
+        final Dialog dialog = getDialog();
+        final EditText current = dialog == null ? null : dialog.findViewById(R.id.subtitle_list_custom_value_text);
+        if (current != null) {
+            outState.putCharSequence(SAVE_STATE_TEXT, current.getText().toString());
         }
     }
 
-    private void persistValue() {
+    private void persistValue(final String value) {
         final Fragment rawFragment = getTargetFragment();
         if (!(rawFragment instanceof DialogPreference.TargetFragment)) {
             return;
@@ -137,7 +155,6 @@ public class SubtitleListCustomValueDialogFragment extends DialogFragment {
             return;
         }
 
-        final String value = editText.getText() != null ? editText.getText().toString().trim() : "";
         if (preference.callChangeListener(value)) {
             ((SubtitleListPreference) preference).setValue(value);
         }

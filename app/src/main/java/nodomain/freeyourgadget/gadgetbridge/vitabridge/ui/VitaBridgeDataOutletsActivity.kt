@@ -43,9 +43,7 @@ import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -387,25 +385,24 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             prefs.safEnabled = true
         }
         if (uri.toString().contains("google.android.apps.docs", ignoreCase = true)) {
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_a917552e))
-                .setMessage(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_256c284e))
-                .setPositiveButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6a7a6365)) { _, _ ->
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                        addFlags(
-                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION or
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                        )
-                    }
-                    safDirLauncher.launch(intent)
-                }
-                .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_63ee9e17)) { _, _ ->
+            VitaBridgeDialogs.showConfirm(
+                this, getText(R.string.vb_ui_s_a917552e), getText(R.string.vb_ui_s_256c284e),
+                getText(R.string.vb_ui_s_6a7a6365), negativeLabel = getText(R.string.vb_ui_s_63ee9e17),
+                onCancel = {
                     VitaBridgeScheduler.reschedulePeriodicSync(this)
                     renderAll()
+                },
+            ) {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addFlags(
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PREFIX_URI_PERMISSION or
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
                 }
-                .show()
+                safDirLauncher.launch(intent)
+            }
             return
         }
         VitaBridgeScheduler.reschedulePeriodicSync(this)
@@ -415,7 +412,6 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     // ---------- Group 2: Webhook ----------
 
     private fun renderWebhookCard() {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val prefs = VitaBridgePrefs(this)
         val secrets = VitaBridgeSecretStore(this)
         val health = VitaBridgeHealthStore(this).getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
@@ -443,31 +439,25 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_eefe7b0b),
             subtitle = prefs.webhookUrl.ifBlank { this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d98b5fcc) }
         ) {
-            val input = TextInputEditText(this).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                setText(prefs.webhookUrl)
-                setPadding(dp(20), dp(12), dp(20), dp(12))
+            val field = VitaBridgeDialogs.InputFieldSpec(
+                hint = "https://",
+                initialText = prefs.webhookUrl,
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            ) { value ->
+                val url = value.trim()
+                if (url.isNotEmpty() && !VitaBridgeWebhookClient.isValidWebhookUrl(url)) {
+                    getText(R.string.vb_ui_s_12907f1d)
+                } else null
             }
-            val frame = FrameLayout(this).apply {
-                setPadding(dp(16), dp(8), dp(16), dp(4))
-                addView(input, FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            VitaBridgeDialogs.showTextInput(
+                this, getText(R.string.vb_ui_s_d0adcf93), field,
+                positiveLabel = getText(R.string.vb_ui_s_fadf24db),
+            ) { value ->
+                prefs.webhookUrl = value.trim()
+                VitaBridgeScheduler.reschedulePeriodicSync(this)
+                renderAll()
+                true
             }
-            MaterialAlertDialogBuilder(this)
-                .setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d0adcf93))
-                .setView(frame)
-                .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-                .setPositiveButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_fadf24db)) { _, _ ->
-                    val raw = input.text?.toString().orEmpty().trim()
-                    if (raw.isNotBlank() && !VitaBridgeWebhookClient.isValidWebhookUrl(raw)) {
-                        Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_12907f1d), Toast.LENGTH_SHORT).show()
-                        return@setPositiveButton
-                    }
-                    prefs.webhookUrl = raw
-                    VitaBridgeScheduler.reschedulePeriodicSync(this)
-                    renderAll()
-                }
-                .show()
         })
         addDivider(box)
 
@@ -564,24 +554,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     }
 
     private fun showSecretDialog(title: String, current: String, onSave: (String) -> Unit) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val input = TextInputEditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(current)
-            setSelection(text?.length ?: 0)
-            setPadding(dp(20), dp(12), dp(20), dp(12))
+        val field = VitaBridgeDialogs.InputFieldSpec(
+            hint = title,
+            initialText = current,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        VitaBridgeDialogs.showTextInput(this, title, field, positiveLabel = getText(R.string.vb_ui_s_fadf24db)) {
+            onSave(it)
+            true
         }
-        val frame = FrameLayout(this).apply {
-            setPadding(dp(16), dp(8), dp(16), dp(4))
-            addView(input, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(frame)
-            .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .setPositiveButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_fadf24db)) { _, _ -> onSave(input.text?.toString().orEmpty()) }
-            .show()
     }
 
     // ---------- Group 3: instant events ----------
@@ -655,19 +636,16 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         ) {
             val labels = arrayOf(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_2a0a052c), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_f6845cc9), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_279e4c24))
             val values = listOf(7, 14, 30)
-            MaterialAlertDialogBuilder(this)
-                .setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_34fe38b7))
-                .setSingleChoiceItems(labels, values.indexOf(prefs.initialLookbackDays).coerceAtLeast(0)) { dialog, idx ->
-                    val days = values[idx]
-                    prefs.initialLookbackDays = days
-                    prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
-                    prefs.setChangesToken(VitaBridgePrefs.SINK_SAF, null)
-                    VitaBridgeScheduler.triggerOneTimeSync(this, delaySeconds = 0)
-                    Toast.makeText(this, "已发起最近 $days 天历史数据补导（不会删除已有文件）", Toast.LENGTH_LONG).show()
-                    dialog.dismiss()
-                }
-                .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-                .show()
+            showSingleChoice(
+                getString(R.string.vb_ui_s_34fe38b7), labels.toList(), values.indexOf(prefs.initialLookbackDays).coerceAtLeast(0),
+            ) { index ->
+                val days = values[index]
+                prefs.initialLookbackDays = days
+                prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
+                prefs.setChangesToken(VitaBridgePrefs.SINK_SAF, null)
+                VitaBridgeScheduler.triggerOneTimeSync(this, delaySeconds = 0)
+                Toast.makeText(this, "已发起最近 $days 天历史数据补导（不会删除已有文件）", Toast.LENGTH_LONG).show()
+            }
         })
         addDivider(box)
 
@@ -887,14 +865,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     }
 
     private fun showSingleChoice(title: String, labels: List<String>, checkedIdx: Int, onPick: (Int) -> Unit) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setSingleChoiceItems(labels.toTypedArray(), checkedIdx) { dialog, idx ->
-                onPick(idx)
-                dialog.dismiss()
-            }
-            .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .show()
+        VitaBridgeDialogs.showSingleChoice(
+            this, title, labels.map { VitaBridgeDialogs.ChoiceItem(it) }, checkedIdx, onSelect = onPick,
+        )
     }
 
     companion object {

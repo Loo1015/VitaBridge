@@ -25,13 +25,11 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
-import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -48,7 +46,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1194,14 +1191,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             rows, getString(R.string.vb_devices_scale_mode),
             value = getString(wakeModeLabel(policy.mode)), chevron = true,
         ) {
-            MaterialAlertDialogBuilder(dialogContext)
-                .setTitle(R.string.vb_devices_scale_mode)
-                .setSingleChoiceItems(modes.map { getString(wakeModeLabel(it)) }.toTypedArray(), modes.indexOf(policy.mode)) { dialog, index ->
-                    dialog.dismiss()
-                    onChange(policy.copy(mode = modes[index]))
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            VitaBridgeDialogs.showSingleChoice(
+                dialogContext, getText(R.string.vb_devices_scale_mode),
+                modes.map { VitaBridgeDialogs.ChoiceItem(getText(wakeModeLabel(it))) },
+                modes.indexOf(policy.mode),
+            ) { index -> onChange(policy.copy(mode = modes[index])) }
         }
         if (policy.mode == ScalePowerMode.SCHEDULED_WINDOWS) {
             addSheetRow(rows, getString(R.string.vb_devices_scale_windows))
@@ -1460,11 +1454,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun showDeviceInfoAndRenameDialog(ctx: Context, device: GBDevice) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(4))
-        }
         val unknown = getString(R.string.unknown)
         val infoLines = buildList {
             add(getString(R.string.vb_devices_detail_name, device.name ?: unknown))
@@ -1478,64 +1467,50 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             val bat = device.getBatteryLevel(0)
             if (bat in 0..100) add(getString(R.string.vb_devices_battery, bat))
         }
-        container.addView(
-            TextView(ctx).apply {
-                text = infoLines.joinToString("\n")
-                textSize = 13f
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-                setLineSpacing(dp(3).toFloat(), 1f)
-            }
-        )
-        val input = EditText(ctx).apply {
-            inputType = InputType.TYPE_CLASS_TEXT
-            hint = requireContext().getString(R.string.vb_ui_s_0fd1d392)
-            setText(device.alias.orEmpty())
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
-        }
-        container.addView(input)
-
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.vb_devices_drawer_details)
-            .setView(container)
-            .setPositiveButton(R.string.save) { _, _ ->
-                val newAlias = input.text?.toString()?.trim().orEmpty()
-                try {
-                    GBApplication.acquireDB().use { dbHandler ->
-                        val session = dbHandler.daoSession
-                        val dbDevice = DBHelper.getDevice(device, session)
-                        dbDevice.alias = newAlias
-                        dbDevice.update()
-                        device.alias = newAlias
-                    }
-                    GB.toast(ctx, requireContext().getString(R.string.vb_ui_s_0fdde09c), Toast.LENGTH_SHORT, GB.INFO)
-                } catch (ex: Exception) {
-                    GB.toast(ctx, getString(R.string.vb_devices_rename_failed), Toast.LENGTH_LONG, GB.ERROR, ex)
-                } finally {
-                    LocalBroadcastManager.getInstance(ctx)
-                        .sendBroadcast(Intent(DeviceManager.ACTION_REFRESH_DEVICELIST))
-                    renderAll()
+        VitaBridgeDialogs.showTextInput(
+            ctx, getText(R.string.vb_devices_drawer_details),
+            field = VitaBridgeDialogs.InputFieldSpec(
+                label = getText(R.string.vb_ui_s_0fd1d392),
+                initialText = device.alias.orEmpty(),
+            ),
+            infoText = infoLines.joinToString("\n"),
+        ) { raw ->
+            val newAlias = raw.trim()
+            try {
+                GBApplication.acquireDB().use { dbHandler ->
+                    val session = dbHandler.daoSession
+                    val dbDevice = DBHelper.getDevice(device, session)
+                    dbDevice.alias = newAlias
+                    dbDevice.update()
+                    device.alias = newAlias
                 }
+                GB.toast(ctx, getString(R.string.vb_ui_s_0fdde09c), Toast.LENGTH_SHORT, GB.INFO)
+                true
+            } catch (ex: Exception) {
+                GB.toast(ctx, getString(R.string.vb_devices_rename_failed), Toast.LENGTH_LONG, GB.ERROR, ex)
+                false
+            } finally {
+                LocalBroadcastManager.getInstance(ctx)
+                    .sendBroadcast(Intent(DeviceManager.ACTION_REFRESH_DEVICELIST))
+                renderAll()
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
     }
 
     private fun confirmRemoveDevice(ctx: Context, device: GBDevice) {
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.vb_devices_remove_pairing)
-            .setMessage(getString(R.string.vb_devices_remove_pairing_message, device.aliasOrName))
-            .setPositiveButton(R.string.vb_devices_remove_pairing) { _, _ ->
-                val intent = Intent(ctx, DeviceDeleteActivity::class.java).apply {
-                    putExtra(DeviceDeleteActivity.EXTRA_DEVICE, device)
-                    putExtra(DeviceDeleteActivity.EXTRA_DELETE_FILES, false)
-                }
-                startActivity(intent)
+        VitaBridgeDialogs.showConfirm(
+            ctx,
+            getText(R.string.vb_devices_remove_pairing),
+            getString(R.string.vb_devices_remove_pairing_message, device.aliasOrName),
+            getText(R.string.vb_devices_remove_pairing),
+            destructive = true,
+        ) {
+            val intent = Intent(ctx, DeviceDeleteActivity::class.java).apply {
+                putExtra(DeviceDeleteActivity.EXTRA_DEVICE, device)
+                putExtra(DeviceDeleteActivity.EXTRA_DELETE_FILES, false)
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            startActivity(intent)
+        }
     }
 
     /** Smooth-scrolls to the pipeline destination and briefly pulses its card. */

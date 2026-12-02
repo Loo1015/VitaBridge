@@ -12,13 +12,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityNotificationAppListBinding
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationDefaultAction
 import nodomain.freeyourgadget.gadgetbridge.util.BarShade
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import android.text.Editable
 import android.text.TextWatcher
@@ -229,12 +229,14 @@ class NotificationAppListActivity : AbstractGBActivity() {
             }
 
             R.id.notification_app_list_reset_all -> {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.notification_apps_reset_all)
-                    .setMessage(R.string.notification_apps_reset_all_confirm)
-                    .setPositiveButton(R.string.reset) { _, _ -> viewModel.resetAll() }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
+                VitaBridgeDialogs.showConfirm(
+                    this,
+                    getText(R.string.notification_apps_reset_all),
+                    getText(R.string.notification_apps_reset_all_confirm),
+                    getText(R.string.reset),
+                    destructive = true,
+                    badgeIcon = R.drawable.ic_vb_info,
+                ) { viewModel.resetAll() }
                 return true
             }
         }
@@ -266,17 +268,16 @@ class NotificationAppListActivity : AbstractGBActivity() {
 
     private fun showDefaultActionDialog(current: NotificationDefaultAction) {
         val actions = NotificationDefaultAction.entries
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.notification_apps_default_action)
-            .setSingleChoiceItems(
-                actions.map { getString(it.label) }.toTypedArray(),
-                actions.indexOf(current),
-            ) { dialog, which ->
-                viewModel.setDefaultAction(actions[which])
-                dialog.dismiss()
+        val items = actions.map { action ->
+            val hint = when (action) {
+                NotificationDefaultAction.SEND -> R.string.vb_notification_default_send_hint
+                NotificationDefaultAction.DO_NOT_SEND -> R.string.vb_notification_default_block_hint
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+            VitaBridgeDialogs.ChoiceItem(getText(action.label), getText(hint))
+        }
+        VitaBridgeDialogs.showSingleChoice(
+            this, getText(R.string.notification_apps_default_action), items, actions.indexOf(current),
+        ) { viewModel.setDefaultAction(actions[it]) }
     }
 
     companion object {

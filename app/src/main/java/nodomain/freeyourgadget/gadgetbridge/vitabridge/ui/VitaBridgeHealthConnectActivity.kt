@@ -23,7 +23,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -305,35 +304,28 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
         }
         val addresses = selectedAddresses()
         val checked = BooleanArray(devices.size) { devices[it].address in addresses }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_b7e9787c))
-            .setMultiChoiceItems(devices.map { it.aliasOrName }.toTypedArray(), checked) { _, index, selected ->
-                checked[index] = selected
-            }
-            .setNegativeButton(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .setPositiveButton(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_fadf24db)) { _, _ ->
-                val selected = devices.filterIndexed { index, _ -> checked[index] }.map { it.address }.toSet()
-                prefs.edit { putStringSet(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION, selected) }
-                refreshDeviceStatus()
-            }
-            .show()
+        VitaBridgeDialogs.showMultiChoice(
+            this, getText(R.string.vb_ui_s_b7e9787c), devices.map { VitaBridgeDialogs.ChoiceItem(it.aliasOrName) },
+            checked, positiveLabel = getText(R.string.vb_ui_s_fadf24db),
+        ) { chosen ->
+            val selected = devices.filterIndexed { index, _ -> chosen[index] }.map { it.address }.toSet()
+            prefs.edit { putStringSet(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION, selected) }
+            refreshDeviceStatus()
+        }
     }
 
     private fun chooseBackfillPeriod() {
         val days = intArrayOf(7, 14, 30)
         val choices = arrayOf(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_2a0a052c), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_f6845cc9), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_279e4c24), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_61aa8a61))
-        var choice = 0
-        MaterialAlertDialogBuilder(this)
-            .setTitle(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_7a1384be))
-            .setSingleChoiceItems(choices, choice) { _, index -> choice = index }
-            .setNegativeButton(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .setPositiveButton(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_51b76ccf)) { _, _ ->
-                val date = days.getOrNull(choice)?.let { LocalDate.now().minusDays(it.toLong() - 1) }
-                val start = date?.atStartOfDay(ZoneId.systemDefault())?.toEpochSecond()
-                    ?: HealthConnectSyncWorker.BACKFILL_ALL_HISTORY
-                enqueueWrite(start)
-            }
-            .show()
+        VitaBridgeDialogs.showSingleChoice(
+            this, getText(R.string.vb_ui_s_7a1384be), choices.map { VitaBridgeDialogs.ChoiceItem(it) },
+            selectedIndex = 0, positiveLabel = getText(R.string.vb_ui_s_51b76ccf),
+        ) { choice ->
+            val date = days.getOrNull(choice)?.let { LocalDate.now().minusDays(it.toLong() - 1) }
+            val start = date?.atStartOfDay(ZoneId.systemDefault())?.toEpochSecond()
+                ?: HealthConnectSyncWorker.BACKFILL_ALL_HISTORY
+            enqueueWrite(start)
+        }
     }
 
     private fun enqueueWrite(backfillStart: Long? = null) = runWhenIdle {

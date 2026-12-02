@@ -21,14 +21,12 @@ import android.location.Location
 import android.text.InputType
 import android.text.format.DateFormat
 import android.view.View
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.edit
 import androidx.core.view.isVisible
 import androidx.preference.PreferenceManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -145,52 +143,40 @@ internal class VitaBridgeWeatherSettings(
                 })
             }
         }
-        MaterialAlertDialogBuilder(context)
-            .setTitle(context.settingsTitle(Entry.WEATHER_LOCATION))
-            .setItems(choices.map { context.getString(it.first) }.toTypedArray()) { _, index ->
-                choices[index].second()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        VitaBridgeDialogs.showSingleChoice(
+            context, context.settingsTitle(Entry.WEATHER_LOCATION),
+            choices.map { VitaBridgeDialogs.ChoiceItem(context.getText(it.first)) },
+            selectedIndex = if (prefs.getBoolean(AUTO_LOCATION, false)) 0 else -1,
+        ) { choices[it].second() }
     }
 
     private fun editCoordinates() {
-        val fields = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(page.dp(24), 0, page.dp(24), 0)
-        }
-        fun field(label: Int, key: String) = EditText(context).apply {
-            hint = context.getString(label)
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-            setText(prefs.getString(key, null))
-            fields.addView(this)
-        }
-        val latitude = field(R.string.vb_ui_s_7e9f7787, LATITUDE)
-        val longitude = field(R.string.vb_ui_s_7cfa2fed, LONGITUDE)
-        val dialog = MaterialAlertDialogBuilder(context)
-            .setTitle(R.string.vb_ui_s_b3421759)
-            .setView(fields)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.vb_ui_s_fadf24db, null)
-            .show()
-        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-            val lat = latitude.text.toString().trim().replace(',', '.').toDoubleOrNull()
-            val lon = longitude.text.toString().trim().replace(',', '.').toDoubleOrNull()
-            when {
-                lat == null || lat !in -90.0..90.0 -> latitude.error = context.getString(R.string.vb_ui_s_1dbc7aa2)
-                lon == null || lon !in -180.0..180.0 -> longitude.error = context.getString(R.string.vb_ui_s_c2d5df8c)
-                else -> {
-                    prefs.edit {
-                        putBoolean(AUTO_LOCATION, false)
-                        putString(LATITUDE, lat.toString())
-                        putString(LONGITUDE, lon.toString())
-                        putLong(VitaBridgeWeatherPolicy.PREF_LAST_LOC_MS, System.currentTimeMillis())
-                    }
-                    updateSummaries()
-                    VitaBridgeWeatherWorker.enqueue(context, VitaBridgeWeatherPolicy.Trigger.CITY_CHANGED)
-                    dialog.dismiss()
-                }
+        fun coordinate(raw: String) = raw.trim().replace(',', '.').toDoubleOrNull()
+        fun field(label: Int, key: String, range: ClosedFloatingPointRange<Double>, error: Int) =
+            VitaBridgeDialogs.InputFieldSpec(
+                label = context.getText(label),
+                initialText = prefs.getString(key, null).orEmpty(),
+                inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED,
+            ) { value ->
+                if (coordinate(value)?.let { it in range } == true) null else context.getText(error)
             }
+        VitaBridgeDialogs.showMultiTextInput(
+            context, context.getText(R.string.vb_ui_s_b3421759),
+            fields = listOf(
+                field(R.string.vb_ui_s_7e9f7787, LATITUDE, -90.0..90.0, R.string.vb_ui_s_1dbc7aa2),
+                field(R.string.vb_ui_s_7cfa2fed, LONGITUDE, -180.0..180.0, R.string.vb_ui_s_c2d5df8c),
+            ),
+            positiveLabel = context.getText(R.string.vb_ui_s_fadf24db),
+        ) { (latitude, longitude) ->
+            prefs.edit {
+                putBoolean(AUTO_LOCATION, false)
+                putString(LATITUDE, coordinate(latitude).toString())
+                putString(LONGITUDE, coordinate(longitude).toString())
+                putLong(VitaBridgeWeatherPolicy.PREF_LAST_LOC_MS, System.currentTimeMillis())
+            }
+            updateSummaries()
+            VitaBridgeWeatherWorker.enqueue(context, VitaBridgeWeatherPolicy.Trigger.CITY_CHANGED)
+            true
         }
     }
 

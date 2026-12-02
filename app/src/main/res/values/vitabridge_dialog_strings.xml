@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_dialog_clear_input">Clear input</string>
+    <string name="vb_dialog_invalid_value">Enter a valid value.</string>
+    <string name="vb_dialog_action_failed">Could not save your changes. Try again.</string>
+    <string name="vb_notification_default_send_hint">Send notifications from apps that use the default setting.</string>
+    <string name="vb_notification_default_block_hint">Block notifications from apps that use the default setting.</string>
+</resources>

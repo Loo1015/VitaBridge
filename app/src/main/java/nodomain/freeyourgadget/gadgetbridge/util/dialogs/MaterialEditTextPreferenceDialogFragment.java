@@ -18,6 +18,7 @@
 
 package nodomain.freeyourgadget.gadgetbridge.util.dialogs;
 
+import android.app.Dialog;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.EditText;
@@ -30,6 +31,9 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class MaterialEditTextPreferenceDialogFragment extends MaterialPreferenceDialogFragment {
     private static final Logger LOG = LoggerFactory.getLogger(MaterialEditTextPreferenceDialogFragment.class);
@@ -65,6 +69,16 @@ public class MaterialEditTextPreferenceDialogFragment extends MaterialPreference
         outState.putCharSequence(SAVE_STATE_TEXT, mText);
     }
 
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(Bundle savedInstanceState) {
+        if (!VitaBridgeUiMode.isEnabled()) {
+            return super.onCreateDialog(savedInstanceState);
+        }
+        return VitaBridgeDialogs.createEditTextPreferenceDialog(requireContext(), getDialogTitle(), getDialogMessage(),
+                mText, getPositiveButtonText(), getNegativeButtonText(), getDialogIcon(), this::bindEditText, this);
+    }
+
     @Override
     protected void onBindDialogView(View view) {
         super.onBindDialogView(view);
@@ -80,10 +94,14 @@ public class MaterialEditTextPreferenceDialogFragment extends MaterialPreference
         mEditText.setText(mText);
         // Place cursor at the end
         mEditText.setSelection(mEditText.getText().length());
+        bindEditText(mEditText);
+    }
+
+    private void bindEditText(EditText editText) {
+        mEditText = editText;
         // Use reflection to be able to call EditTextPreference.getOnBindEditTextListener(), which is package-private
-        Method getOnBindEditTextListener = null;
         try {
-            getOnBindEditTextListener = EditTextPreference.class.getDeclaredMethod("getOnBindEditTextListener");
+            final Method getOnBindEditTextListener = EditTextPreference.class.getDeclaredMethod("getOnBindEditTextListener");
             getOnBindEditTextListener.setAccessible(true);
             EditTextPreference.OnBindEditTextListener listener = (EditTextPreference.OnBindEditTextListener) getOnBindEditTextListener.invoke(getEditTextPreference());
             if (listener != null) {

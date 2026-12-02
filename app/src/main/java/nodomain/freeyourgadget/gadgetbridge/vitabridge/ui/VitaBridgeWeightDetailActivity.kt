@@ -40,7 +40,6 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -556,15 +555,16 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteItem(item: WeightItem, parentSheet: BottomSheetDialog) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("删除这条称重记录？")
-            .setMessage("将删除本地记录，并尝试同步删除由 VitaBridge 写入 Health Connect 的对应记录；若该记录由第三方 App 写入 Health Connect，VitaBridge 将永久忽略它、不再重新读取。")
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("确认删除") { _, _ ->
-                parentSheet.dismiss()
-                deleteItemEverywhere(item)
-            }
-            .show()
+        VitaBridgeDialogs.showConfirm(
+            this,
+            "删除这条称重记录？",
+            "将删除本地记录，并尝试同步删除由 VitaBridge 写入 Health Connect 的对应记录；若该记录由第三方 App 写入 Health Connect，VitaBridge 将永久忽略它、不再重新读取。",
+            "确认删除",
+            destructive = true,
+        ) {
+            parentSheet.dismiss()
+            deleteItemEverywhere(item)
+        }
     }
 
     private fun deleteItemEverywhere(item: WeightItem) {

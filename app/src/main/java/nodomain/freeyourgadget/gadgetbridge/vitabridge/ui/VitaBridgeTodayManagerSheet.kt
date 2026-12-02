@@ -18,7 +18,6 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -29,7 +28,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -47,9 +45,7 @@ import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.textfield.TextInputEditText
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine as Layout
@@ -308,16 +304,15 @@ object VitaBridgeTodayManagerSheet {
             val (key, savedPlans) = Layout.applyUserEdit(selection, plans, adapter.order, adapter.enabled)
             if (Layout.activePlan(selection, plans) == null && plans.size == Layout.MAX_SAVED_PLANS) {
                 var confirmed = false
-                MaterialAlertDialogBuilder(context)
-                    .setTitle("更新「${plans.last().name}」？")
-                    .setMessage("已保存 ${Layout.MAX_SAVED_PLANS} 个方案。确认后，用当前指标设置更新最后一条。")
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton("更新") { _, _ ->
-                        confirmed = true
-                        applyEdit(key, savedPlans)
-                    }
-                    .setOnDismissListener { if (!confirmed) showSelection() }
-                    .show()
+                VitaBridgeDialogs.showConfirm(
+                    context,
+                    "更新「${plans.last().name}」？",
+                    "已保存 ${Layout.MAX_SAVED_PLANS} 个方案。确认后，用当前指标设置更新最后一条。",
+                    "更新",
+                ) {
+                    confirmed = true
+                    applyEdit(key, savedPlans)
+                }.setOnDismissListener { if (!confirmed) showSelection() }
                 return
             }
             applyEdit(key, savedPlans)
@@ -338,62 +333,39 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private fun showPlanMenu(plan: SavedTodayPlan) {
-            MaterialAlertDialogBuilder(context)
-                .setTitle(plan.name)
-                .setItems(arrayOf("重命名", "删除")) { _, item ->
-                    when (item) {
-                        0 -> requestName("重命名", plan.name) { name ->
-                            applyEdit(selection, Layout.renamePlan(plans, plan.id, name))
-                        }
-                        1 -> confirmDelete(plan)
+            VitaBridgeDialogs.showActionList(
+                context, plan.name, listOf("重命名", "删除").map { VitaBridgeDialogs.ChoiceItem(it) },
+            ) { item ->
+                when (item) {
+                    0 -> requestName("重命名", plan.name) { name ->
+                        applyEdit(selection, Layout.renamePlan(plans, plan.id, name))
                     }
+                    1 -> confirmDelete(plan)
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+            }
         }
 
         private fun confirmDelete(plan: SavedTodayPlan) {
-            MaterialAlertDialogBuilder(context)
-                .setTitle("删除「${plan.name}」？")
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("删除") { _, _ ->
-                    val (key, savedPlans) = Layout.deletePlan(plans, plan.id, selection)
-                    persist(key, savedPlans)
-                    showSelection()
-                    onChanged?.invoke()
-                }
-                .show()
+            VitaBridgeDialogs.showConfirm(
+                context, "删除「${plan.name}」？", positiveLabel = "删除", destructive = true,
+            ) {
+                val (key, savedPlans) = Layout.deletePlan(plans, plan.id, selection)
+                persist(key, savedPlans)
+                showSelection()
+                onChanged?.invoke()
+            }
         }
 
         private fun requestName(title: String, initialName: String, onSave: (String) -> Unit) {
-            val input = TextInputEditText(context).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                setSingleLine()
-                hint = "方案名称"
-                setText(initialName)
-                setSelectAllOnFocus(true)
-                requestFocus()
-            }
-            val field = LinearLayout(context).apply {
-                setPadding(dp(24), dp(4), dp(24), 0)
-                addView(input, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            }
-            val prompt = MaterialAlertDialogBuilder(context)
-                .setTitle(title)
-                .setView(field)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton("保存", null)
-                .create()
-            prompt.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
-            prompt.show()
-            prompt.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-                val name = input.text?.toString().orEmpty().trim()
-                if (name.isEmpty()) {
-                    input.error = "请输入方案名称"
-                } else {
-                    onSave(name)
-                    prompt.dismiss()
-                }
+            val field = VitaBridgeDialogs.InputFieldSpec(
+                hint = "方案名称",
+                initialText = initialName,
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+                selectAllOnFocus = true,
+            ) { if (it.isBlank()) "请输入方案名称" else null }
+            VitaBridgeDialogs.showTextInput(context, title, field, positiveLabel = "保存") { value ->
+                onSave(value.trim())
+                true
             }
         }
 
