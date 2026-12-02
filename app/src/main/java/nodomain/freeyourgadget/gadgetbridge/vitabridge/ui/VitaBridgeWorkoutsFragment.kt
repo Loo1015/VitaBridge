@@ -26,28 +26,34 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
-import android.view.GestureDetector
+import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.widget.AppCompatButton
+import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.flexbox.FlexboxLayout
 import com.google.android.material.card.MaterialCardView
+import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
-import nodomain.freeyourgadget.gadgetbridge.activities.workouts.WorkoutDetailsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbWorkoutsBinding
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectWorkoutSync
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.AssembledWorkoutsResult
@@ -61,31 +67,32 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
+import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * VitaBridge Tab 2 ("运动"):
- * - Compact weekly overview card with 4 tabular metrics + 7-day Mon-Sun color-coded bars (no filter pills row)
- * - Reverse-chronological day-grouped single workout cards rendering strictly Health Connect standard fields
- *   and dynamic dataOrigin source badges (+ time-window band HR correlation)
+ * Shows a full-week overview above the reverse-chronological, filterable workout list.
  */
 class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private var _binding: FragmentVbWorkoutsBinding? = null
-    private val binding get() = _binding!!
 
     private var selectedCategory: WorkoutCategory? = null
     private var weekReferenceDate: LocalDate = LocalDate.now()
     private var lastResult: AssembledWorkoutsResult? = null
+    private var loadJob: Job? = null
+    private var filterSnackbar: Snackbar? = null
     private var receiverRegistered = false
     /** Day header views by date, so the 7-day bar strip can scroll the list to its group. */
     private val dayHeaderViews = mutableMapOf<LocalDate, View>()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            VitaBridgeCalendarSheet.invalidateCache()
             reloadData(silent = true)
         }
     }
@@ -102,12 +109,13 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbWorkoutsScroll.background = null
         VitaBridgeUiMode.applySystemTopPadding(binding.vbWorkoutsContent, extraTopDp = 8)
         VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsBtnCalendar)
-        VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsBtnFilter)
+        VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsFilterPill, cornerRadiusDp = 24)
         VitaBridgeUiMode.applyRippleForeground(binding.vbWkBtnPrevWeek)
         VitaBridgeUiMode.applyRippleForeground(binding.vbWkBtnNextWeek)
 
         binding.vbWorkoutsBtnCalendar.setOnClickListener { openWeekPicker() }
-        binding.vbWorkoutsBtnFilter.setOnClickListener { openFilterDialog() }
+        binding.vbWorkoutsFilterPill.setOnClickListener { openFilterMenu(it) }
+        renderFilter(binding)
 
         binding.vbWkBtnPrevWeek.setOnClickListener { shiftWeek(-1) }
         binding.vbWkBtnNextWeek.setOnClickListener { shiftWeek(+1) }
@@ -118,30 +126,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             }
         }
 
-        val weekSwipe = GestureDetector(requireContext(), object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
-
-            override fun onFling(
-                e1: MotionEvent?,
-                e2: MotionEvent,
-                velocityX: Float,
-                velocityY: Float
-            ): Boolean {
-                val start = e1 ?: return false
-                val dx = e2.x - start.x
-                val dy = e2.y - start.y
-                if (kotlin.math.abs(dx) > 90 && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3) {
-                    shiftWeek(if (dx > 0) -1 else +1)
-                    return true
-                }
-                return false
-            }
-        })
-        val weekTouch = View.OnTouchListener { _, event ->
-            weekSwipe.onTouchEvent(event)
-        }
-        binding.vbWkSummaryCard.setOnTouchListener(weekTouch)
-        binding.vbWkBarsRow.setOnTouchListener(weekTouch)
+        binding.vbWkSummaryCard.onWeekSwipe = ::shiftWeek
 
         val filter = IntentFilter().apply {
             addAction(GBApplication.ACTION_NEW_DATA)
@@ -150,16 +135,25 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         LocalBroadcastManager.getInstance(requireContext()).registerReceiver(receiver, filter)
         receiverRegistered = true
 
-        reloadData(silent = false)
         return binding.root
     }
 
     override fun onResume() {
         super.onResume()
-        reloadData(silent = true)
+        reloadData(silent = lastResult != null)
+    }
+
+    override fun onPause() {
+        dismissFilterSnackbar()
+        super.onPause()
     }
 
     override fun onDestroyView() {
+        loadJob?.cancel()
+        loadJob = null
+        dismissFilterSnackbar()
+        dayHeaderViews.clear()
+        lastResult = null
         if (receiverRegistered) {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
             receiverRegistered = false
@@ -173,49 +167,48 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun reloadData(silent: Boolean) {
-        val ctx = context ?: return
+        val binding = _binding ?: return
+        val ctx = binding.root.context.applicationContext
+        val week = weekReferenceDate
+        loadJob?.cancel()
         if (!silent) {
-            _binding?.vbWorkoutsProgress?.isVisible = true
+            binding.vbWorkoutsProgress.isVisible = true
+            dismissFilterSnackbar()
         }
-        val daysBack = ChronoUnit.DAYS.between(weekReferenceDate, LocalDate.now()).toInt().coerceAtLeast(0)
-        viewLifecycleOwner.lifecycleScope.launch {
+        loadJob = viewLifecycleOwner.lifecycleScope.launch {
             val result = VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
                 context = ctx,
-                lookbackDays = maxOf(45, daysBack + 21),
-                weekReferenceDate = weekReferenceDate
+                lookbackDays = 45,
+                weekReferenceDate = week
             )
             lastResult = result
-            _binding?.vbWorkoutsProgress?.isVisible = false
-            render(result)
+            binding.vbWorkoutsProgress.isVisible = false
+            renderWeeklySummary(result.weeklyStats)
+            renderWorkoutList(result)
         }
     }
 
-    private fun render(result: AssembledWorkoutsResult) {
+    private fun renderWorkoutList(result: AssembledWorkoutsResult) {
         val binding = _binding ?: return
-        val ctx = context ?: return
-
-        renderWeeklySummary(result.weeklyStats)
-
-        val filtered = result.workouts.filter { w ->
-            selectedCategory == null || w.category == selectedCategory
+        val ctx = binding.root.context
+        val category = selectedCategory
+        val filtered = if (category == null) result.workouts else result.workouts.filter { it.category == category }
+        binding.vbWorkoutsListTitle.text = if (filtered.isEmpty()) {
+            getString(R.string.vb_workouts_list_title)
+        } else {
+            getString(R.string.vb_workouts_list_title_count, filtered.size)
         }
-
-        binding.vbWorkoutsFilterIcon.setColorFilter(
-            ContextCompat.getColor(
-                ctx,
-                if (selectedCategory != null) R.color.vb_teal_ink else R.color.vb_ink
-            )
-        )
 
         val container = binding.vbWorkoutsListContainer
         container.removeAllViews()
         dayHeaderViews.clear()
 
+        binding.vbWorkoutsEmptyContainer.isVisible = filtered.isEmpty()
+        binding.vbWorkoutsEmptyActions.removeAllViews()
         if (filtered.isEmpty()) {
-            binding.vbWorkoutsEmpty.isVisible = true
+            renderEmptyState(binding, result, category)
             return
         }
-        binding.vbWorkoutsEmpty.isVisible = false
 
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
@@ -244,36 +237,106 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    /** Average HR across the selected week's workouts that carry HR data; null when none do. */
-    private fun averageHeartRateOfWeek(): Int? {
-        val result = lastResult ?: return null
-        val zone = ZoneId.systemDefault()
-        val start = result.weeklyStats.weekStart
-        val end = result.weeklyStats.weekEnd
-        val hrs = result.workouts.mapNotNull { w ->
-            val d = Instant.ofEpochMilli(w.startTimeMs).atZone(zone).toLocalDate()
-            if (d.isBefore(start) || d.isAfter(end)) return@mapNotNull null
-            if (selectedCategory != null && w.category != selectedCategory) return@mapNotNull null
-            w.avgHeartRate?.takeIf { it > 0 }
+    private fun renderEmptyState(
+        binding: FragmentVbWorkoutsBinding,
+        result: AssembledWorkoutsResult,
+        category: WorkoutCategory?
+    ) {
+        val actions = binding.vbWorkoutsEmptyActions
+        val ctx = actions.context
+        when {
+            category != null && result.workouts.isNotEmpty() -> {
+                binding.vbWorkoutsEmptyTitle.text = getString(R.string.vb_workouts_empty_filter_title, categoryLabel(category))
+                val otherCount = result.workouts.size
+                binding.vbWorkoutsEmpty.text = resources.getQuantityString(
+                    R.plurals.vb_workouts_empty_filter_detail, otherCount, otherCount
+                )
+                addEmptyAction(actions, R.string.vb_workouts_show_all_types) { selectCategory(null) }
+            }
+            !result.canReadExerciseSessions && GBApplication.app().deviceManager.devices.isEmpty() -> {
+                binding.vbWorkoutsEmptyTitle.setText(R.string.vb_workouts_empty_setup_title)
+                binding.vbWorkoutsEmpty.setText(R.string.vb_workouts_empty_setup_detail)
+                addEmptyAction(actions, R.string.vb_cd_add_device) {
+                    startActivity(Intent(ctx, DiscoveryActivityV2::class.java))
+                }
+                addEmptyAction(actions, R.string.vb_devices_stage_hc, primary = false) {
+                    startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
+                }
+            }
+            else -> {
+                binding.vbWorkoutsEmptyTitle.setText(R.string.vb_workouts_empty_period_title)
+                binding.vbWorkoutsEmpty.setText(R.string.vb_workouts_empty_period_detail)
+                addEmptyAction(actions, R.string.vb_workouts_sync_device) {
+                    (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_DEVICES)
+                }
+            }
         }
-        return if (hrs.isEmpty()) null else hrs.average().roundToInt()
+    }
+
+    private fun addEmptyAction(
+        actions: FlexboxLayout,
+        labelRes: Int,
+        primary: Boolean = true,
+        onClick: () -> Unit
+    ) {
+        val ctx = actions.context
+        val dp = { value: Int -> VitaBridgeUiMode.dp(ctx, value) }
+        actions.addView(AppCompatButton(ctx).apply {
+            layoutParams = FlexboxLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+                bottomMargin = dp(8)
+            }
+            setText(labelRes)
+            setAllCaps(false)
+            textSize = 13f
+            letterSpacing = 0f
+            setTextColor(ContextCompat.getColor(ctx, if (primary) R.color.vb_teal_ink else R.color.vb_ink2))
+            setBackgroundResource(if (primary) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_sunk_outline)
+            minimumHeight = dp(48)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 24)
+            setOnClickListener { onClick() }
+        })
     }
 
     /** Smooth-scrolls the page so [date]'s day header lands just under the top inset. */
     private fun scrollToDayGroup(date: LocalDate) {
         val binding = _binding ?: return
-        val ctx = context ?: return
-        val header = dayHeaderViews[date] ?: return
-        binding.vbWorkoutsScroll.post {
-            if (_binding == null) return@post
-            // Header offsets are relative to the list container; translate to scroll
-            // coordinates through window positions so intermediate wrappers do not skew it.
-            val headerY = IntArray(2).also { header.getLocationInWindow(it) }[1]
-            val scrollY = IntArray(2).also { binding.vbWorkoutsScroll.getLocationInWindow(it) }[1]
-            val target = (binding.vbWorkoutsScroll.scrollY + (headerY - scrollY) - VitaBridgeUiMode.dp(ctx, 8))
-                .coerceAtLeast(0)
-            binding.vbWorkoutsScroll.smoothScrollTo(0, target)
+        val header = dayHeaderViews[date]
+        if (header == null) {
+            val category = selectedCategory ?: return
+            dismissFilterSnackbar()
+            filterSnackbar = Snackbar.make(
+                binding.root,
+                getString(R.string.vb_workouts_day_filtered, weekdayLabel(date.dayOfWeek), categoryLabel(category)),
+                Snackbar.LENGTH_LONG
+            ).apply {
+                activity?.findViewById<View>(R.id.bottom_nav_bar)?.let { setAnchorView(it) }
+            }.setAction(R.string.vb_workouts_show_all) {
+                selectCategory(null)
+                scrollToDayGroup(date)
+            }.also { it.show() }
+            return
         }
+        val scroll = binding.vbWorkoutsScroll
+        header.doOnLayout {
+            scroll.post {
+                if (_binding !== binding || dayHeaderViews[date] !== header) return@post
+                val headerY = IntArray(2).also { header.getLocationInWindow(it) }[1]
+                val scrollY = IntArray(2).also { scroll.getLocationInWindow(it) }[1]
+                val target = scroll.scrollY + (headerY - scrollY) - VitaBridgeUiMode.dp(scroll.context, 8)
+                scroll.smoothScrollTo(0, target.coerceAtLeast(0))
+            }
+        }
+    }
+
+    private fun dismissFilterSnackbar() {
+        filterSnackbar?.dismiss()
+        filterSnackbar = null
     }
 
     private fun buildEarlierDivider(ctx: Context): View =
@@ -310,12 +373,10 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         } else {
             "${stats.weekStart.monthValue}月${stats.weekStart.dayOfMonth}日 – ${stats.weekEnd.monthValue}月${stats.weekEnd.dayOfMonth}日"
         }
-        binding.vbWorkoutsWeekLabel.text = selectedCategory?.let { "筛选：${categoryLabel(it)}" } ?: requireContext().getString(R.string.vb_ui_s_54fb8e33)
-
         // Quick week navigator label + next-button state
         val today = LocalDate.now()
-        val weekStartMonday = stats.weekStart.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
-        val todayMonday = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+        val weekStartMonday = stats.weekStart
+        val todayMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val onCurrentWeek = !weekStartMonday.isBefore(todayMonday)
         binding.vbWkWeekLabel.text = when {
             onCurrentWeek -> "本周 · $rangeStr"
@@ -334,8 +395,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         // 4th cell: distance when the week actually covered ground; otherwise the
         // strength-only week would read "0.0 km". Fall back to average HR, then hide it
         // so the first three cells share the full width.
-        val hasDistance = stats.totalDistanceKm > 0.05 && selectedCategory != WorkoutCategory.STRENGTH
-        val avgHr = averageHeartRateOfWeek()
+        val hasDistance = stats.totalDistanceKm > 0.05
+        val avgHr = stats.avgHeartRateBpm
         when {
             hasDistance -> {
                 binding.vbWkStatDistCell.isVisible = true
@@ -362,13 +423,21 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
         for (dayBar in stats.dailyBars) {
             val isToday = dayBar.date == today
+            val weekday = weekdayLabel(dayBar.dayOfWeek)
             val col = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
+                gravity = Gravity.CENTER
+                minimumHeight = VitaBridgeUiMode.dp(ctx, 48)
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 if (dayBar.durationMinutes > 0) {
-                    isClickable = true
                     isFocusable = true
+                    contentDescription = resources.getQuantityString(
+                        R.plurals.vb_workouts_day_minutes,
+                        dayBar.durationMinutes,
+                        weekday,
+                        dayBar.durationMinutes
+                    )
+                    VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 8)
                     setOnClickListener { scrollToDayGroup(dayBar.date) }
                 }
             }
@@ -399,7 +468,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             }
 
             val label = TextView(ctx).apply {
-                text = VitaBridgeTodayFragment.weekdayShort(dayBar.dayOfWeek)
+                text = weekday.removePrefix("周")
+                if (dayBar.durationMinutes > 0) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 textSize = 12f
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -814,111 +884,60 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private fun openFilterDialog() {
-        val ctx = requireContext()
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val dialog = BottomSheetDialog(ctx)
-        val items = listOf(
-            null to getString(R.string.vb_workouts_filter_all),
-            WorkoutCategory.STRENGTH to getString(R.string.vb_workouts_filter_strength),
-            WorkoutCategory.RUNNING to getString(R.string.vb_workouts_filter_run),
-            WorkoutCategory.CYCLING to getString(R.string.vb_workouts_filter_cycle),
-            WorkoutCategory.WALKING to requireContext().getString(R.string.vb_ui_s_6ba7664a),
-            WorkoutCategory.SWIMMING to requireContext().getString(R.string.vb_ui_s_b66f447b),
-            WorkoutCategory.OTHER to getString(R.string.vb_workouts_filter_other)
-        )
-
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(28))
-        }
-        root.addView(
-            View(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(14)
-                }
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-            }
-        )
-        root.addView(
-            TextView(ctx).apply {
-                text = getString(R.string.vb_workouts_filter_title)
-                textSize = 19f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
-                setPadding(0, 0, 0, dp(12))
-            }
-        )
-
-        val card = MaterialCardView(ctx).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
-            strokeWidth = 0
-        }
-        val listBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-
-        items.forEachIndexed { idx, (cat, label) ->
-            if (idx > 0) {
-                listBox.addView(
-                    View(ctx).apply {
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                            marginStart = dp(16)
-                            marginEnd = dp(16)
-                        }
-                        setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
+    private fun openFilterMenu(anchor: View) {
+        PopupMenu(anchor.context, anchor, Gravity.END).apply {
+            for (category in listOf(null) + WorkoutCategory.entries) {
+                val label = filterLabel(category)
+                menu.add(if (category == selectedCategory) "✓ $label" else label)
+                    .setOnMenuItemClickListener {
+                        selectCategory(category)
+                        true
                     }
-                )
             }
-            val isSelected = selectedCategory == cat
-            val row = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-                VitaBridgeUiMode.applyRippleForeground(this)
-                setOnClickListener {
-                    selectedCategory = cat
-                    lastResult?.let { render(it) }
-                    dialog.dismiss()
-                }
-            }
-            row.addView(
-                TextView(ctx).apply {
-                    text = label
-                    textSize = 15f
-                    setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
-                    setTextColor(ContextCompat.getColor(ctx, if (isSelected) R.color.vb_teal_ink else R.color.vb_ink))
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
-            )
-            if (isSelected) {
-                row.addView(
-                    ImageView(ctx).apply {
-                        layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
-                        setImageResource(R.drawable.ic_vb_check)
-                        setColorFilter(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
-                    }
-                )
-            }
-            listBox.addView(row)
-        }
-        card.addView(listBox)
-        root.addView(card)
-
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-        dialog.show()
+        }.show()
     }
+
+    private fun selectCategory(category: WorkoutCategory?) {
+        val binding = _binding ?: return
+        if (selectedCategory == category) return
+        selectedCategory = category
+        dismissFilterSnackbar()
+        renderFilter(binding)
+        lastResult?.let(::renderWorkoutList)
+    }
+
+    private fun renderFilter(binding: FragmentVbWorkoutsBinding) {
+        val category = selectedCategory
+        val label = filterLabel(category)
+        val color = ContextCompat.getColor(binding.root.context, if (category == null) R.color.vb_ink2 else R.color.vb_teal_ink)
+        binding.vbWorkoutsFilterText.text = label
+        binding.vbWorkoutsFilterText.setTextColor(color)
+        binding.vbWorkoutsFilterChevron.setColorFilter(color)
+        binding.vbWorkoutsFilterPill.setBackgroundResource(
+            if (category == null) R.drawable.vb_bg_pill_sunk_outline else R.drawable.vb_bg_pill_teal_tint
+        )
+        binding.vbWorkoutsFilterPill.contentDescription = getString(R.string.vb_workouts_filter_current, label)
+    }
+
+    private fun filterLabel(category: WorkoutCategory?): String =
+        category?.let(::categoryLabel) ?: getString(R.string.vb_workouts_filter_all)
 
     private fun categoryLabel(cat: WorkoutCategory): String = when (cat) {
         WorkoutCategory.STRENGTH -> getString(R.string.vb_workouts_filter_strength)
         WorkoutCategory.RUNNING -> getString(R.string.vb_workouts_filter_run)
         WorkoutCategory.CYCLING -> getString(R.string.vb_workouts_filter_cycle)
-        WorkoutCategory.WALKING -> requireContext().getString(R.string.vb_ui_s_6ba7664a)
-        WorkoutCategory.SWIMMING -> requireContext().getString(R.string.vb_ui_s_b66f447b)
+        WorkoutCategory.WALKING -> getString(R.string.vb_workouts_filter_walk)
+        WorkoutCategory.SWIMMING -> getString(R.string.vb_workouts_filter_swim)
         WorkoutCategory.OTHER -> getString(R.string.vb_workouts_filter_other)
+    }
+
+    private fun weekdayLabel(day: DayOfWeek): String {
+        val locale = resources.configuration.locales[0]
+        return if (locale.language == "zh") {
+            "周${VitaBridgeTodayFragment.weekdayShort(day)}"
+        } else {
+            day.getDisplayName(TextStyle.SHORT, locale)
+        }
     }
 
     private fun buildValueWithUnit(ctx: Context, value: String, unit: String, unitSizeSp: Int = 11): CharSequence {
@@ -962,6 +981,68 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
     companion object {
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
-        private val DATE_TIME_FMT = DateTimeFormatter.ofPattern("M月d日 HH:mm")
+    }
+}
+
+/** Intercepts a horizontal drag while letting taps reach the week controls and day columns. */
+class VitaBridgeWorkoutWeekCard(context: Context, attrs: AttributeSet) : MaterialCardView(context, attrs) {
+    var onWeekSwipe: ((Long) -> Unit)? = null
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    // Week turns require a deliberate swipe beyond Android's drag slop.
+    private val weekTurnDistance = max(touchSlop, VitaBridgeUiMode.dp(context, 48))
+    private var startX = 0f
+    private var startY = 0f
+    private var tracking = false
+    private var draggingHorizontally = false
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> beginTracking(event)
+            MotionEvent.ACTION_MOVE -> if (detectHorizontalDrag(event)) return true
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endTracking()
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> detectHorizontalDrag(event)
+            MotionEvent.ACTION_UP -> {
+                val dx = event.x - startX
+                if (tracking && draggingHorizontally && abs(dx) >= weekTurnDistance) {
+                    onWeekSwipe?.invoke(if (dx > 0) -1L else 1L)
+                }
+                endTracking()
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> endTracking()
+        }
+        return true
+    }
+
+    private fun beginTracking(event: MotionEvent) {
+        startX = event.x
+        startY = event.y
+        tracking = true
+        draggingHorizontally = false
+        // The outer ViewPager2 can claim the first horizontal move before the card sees it.
+        parent.requestDisallowInterceptTouchEvent(true)
+    }
+
+    private fun endTracking() {
+        tracking = false
+        draggingHorizontally = false
+        parent.requestDisallowInterceptTouchEvent(false)
+    }
+
+    private fun detectHorizontalDrag(event: MotionEvent): Boolean {
+        if (!tracking || draggingHorizontally) return draggingHorizontally
+        val dx = abs(event.x - startX)
+        val dy = abs(event.y - startY)
+        if (dx > touchSlop && dx > dy * 1.3f) {
+            draggingHorizontally = true
+            return true
+        }
+        if (dy > touchSlop) endTracking()
+        return false
     }
 }

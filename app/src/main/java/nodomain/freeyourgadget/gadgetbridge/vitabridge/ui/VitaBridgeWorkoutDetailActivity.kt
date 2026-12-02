@@ -44,6 +44,7 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.workouts.WorkoutDetailsActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityVbWorkoutDetailBinding
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getSerializableCompat
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ParsedStrengthWorkout
@@ -85,6 +86,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             insets
         }
 
+        binding.vbDetailBack.contentDescription = getString(R.string.vb_workout_detail_back)
         binding.vbDetailBack.setOnClickListener { finish() }
 
         val workout = intent.extras?.getSerializableCompat<UnifiedWorkout>(EXTRA_WORKOUT)
@@ -345,6 +347,25 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             )
             zonesBox.addView(row)
         }
+
+        // ActivityUser supplies a default birthday when the profile preference is absent.
+        val hasProfileBirthday = GBApplication.getPrefs().getString(ActivityUser.PREF_USER_DATE_OF_BIRTH, null) != null
+        val estimateHint = if (hasProfileBirthday) {
+            R.string.vb_workout_detail_hr_estimate_profile
+        } else {
+            R.string.vb_workout_detail_hr_estimate_default
+        }
+        zonesBox.addView(
+            TextView(this).apply {
+                text = getString(estimateHint, profile.ageYears, maxHr.roundToInt())
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+            }
+        )
     }
 
     private fun renderStrengthOrNotes(workout: UnifiedWorkout, parsed: ParsedStrengthWorkout?) {

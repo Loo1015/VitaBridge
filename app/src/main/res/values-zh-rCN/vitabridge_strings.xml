@@ -114,17 +114,39 @@
     <string name="vb_workouts_duration">时长</string>
     <string name="vb_workouts_calories">活动消耗</string>
     <string name="vb_workouts_distance">距离</string>
-    <string name="vb_workouts_empty">暂无运动记录。同步手环或开启 Health Connect 读取权限后将自动汇总。</string>
+    <string name="vb_workouts_list_title">训练记录</string>
+    <string name="vb_workouts_list_title_count">训练记录 · %1$d</string>
+    <string name="vb_workouts_empty_filter_title">暂无「%1$s」记录</string>
+    <plurals name="vb_workouts_empty_filter_detail">
+        <item quantity="other">当前范围内还有 %1$d 条其他类型记录</item>
+    </plurals>
+    <string name="vb_workouts_empty_setup_title">暂无运动记录</string>
+    <string name="vb_workouts_empty_setup_detail">配对穿戴设备或开启 Health Connect 读取权限后将自动汇总</string>
+    <string name="vb_workouts_empty_period_title">当前时段暂无运动记录</string>
+    <string name="vb_workouts_empty_period_detail">同步手环或完成训练后会自动出现在这里</string>
+    <string name="vb_workouts_sync_device">去同步设备</string>
+    <string name="vb_workouts_show_all_types">查看全部类型</string>
+    <string name="vb_workouts_show_all">查看全部</string>
+    <string name="vb_workouts_day_filtered">%1$s的记录不在「%2$s」筛选中</string>
+    <plurals name="vb_workouts_day_minutes">
+        <item quantity="other">%1$s，%2$d 分钟</item>
+    </plurals>
+    <string name="vb_workout_detail_back">返回</string>
+    <string name="vb_workout_detail_hr_estimate_profile">基于个人资料年龄（%1$d 岁）自动估算最大心率 %2$d bpm</string>
+    <string name="vb_workout_detail_hr_estimate_default">按默认年龄（%1$d 岁）自动估算最大心率 %2$d bpm，可在个人资料完善生日</string>
     <string name="vb_workouts_hr_curve">心率曲线</string>
     <string name="vb_workouts_hr_linked">已关联手环心率</string>
     <string name="vb_workouts_merged">已合并 %1$d 个来源</string>
     <string name="vb_workouts_from_source">来自 %1$s</string>
     <string name="vb_workouts_hr_source">心率 · %1$s</string>
     <string name="vb_workouts_filter_title">筛选运动类型</string>
+    <string name="vb_workouts_filter_current">筛选运动类型，%1$s</string>
     <string name="vb_workouts_filter_all">全部类型</string>
     <string name="vb_workouts_filter_strength">力量训练</string>
     <string name="vb_workouts_filter_run">跑步</string>
     <string name="vb_workouts_filter_cycle">骑行</string>
+    <string name="vb_workouts_filter_walk">步行 / 健走</string>
+    <string name="vb_workouts_filter_swim">游泳</string>
     <string name="vb_workouts_filter_other">其他运动</string>
 
     <string name="vb_devices_subtitle">%1$d 台设备 · %2$d 个数据出口</string>

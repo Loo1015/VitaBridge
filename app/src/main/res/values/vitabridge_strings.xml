@@ -129,17 +129,41 @@
     <string name="vb_workouts_duration">Duration</string>
     <string name="vb_workouts_calories">Active cal</string>
     <string name="vb_workouts_distance">Distance</string>
-    <string name="vb_workouts_empty">No workouts recorded yet. Sync your band or allow Health Connect read permissions.</string>
+    <string name="vb_workouts_list_title">Workout records</string>
+    <string name="vb_workouts_list_title_count">Workout records · %1$d</string>
+    <string name="vb_workouts_empty_filter_title">No %1$s workouts</string>
+    <plurals name="vb_workouts_empty_filter_detail">
+        <item quantity="one">There is %1$d workout of another type in this period</item>
+        <item quantity="other">There are %1$d workouts of other types in this period</item>
+    </plurals>
+    <string name="vb_workouts_empty_setup_title">No workouts yet</string>
+    <string name="vb_workouts_empty_setup_detail">Pair a wearable or grant Health Connect read access to see your workouts here</string>
+    <string name="vb_workouts_empty_period_title">No workouts in this period</string>
+    <string name="vb_workouts_empty_period_detail">Workouts appear here after you sync your wearable or finish a workout</string>
+    <string name="vb_workouts_sync_device">Sync a device</string>
+    <string name="vb_workouts_show_all_types">Show all types</string>
+    <string name="vb_workouts_show_all">Show all</string>
+    <string name="vb_workouts_day_filtered">%1$s workouts are outside the %2$s filter</string>
+    <plurals name="vb_workouts_day_minutes">
+        <item quantity="one">%1$s, %2$d minute</item>
+        <item quantity="other">%1$s, %2$d minutes</item>
+    </plurals>
+    <string name="vb_workout_detail_back">Back</string>
+    <string name="vb_workout_detail_hr_estimate_profile">Maximum heart rate is estimated at %2$d bpm using your profile age (%1$d years)</string>
+    <string name="vb_workout_detail_hr_estimate_default">Maximum heart rate is estimated at %2$d bpm using the default age (%1$d years). Set your birthday in your profile.</string>
     <string name="vb_workouts_hr_curve">Heart rate</string>
     <string name="vb_workouts_hr_linked">HR matched by time window</string>
     <string name="vb_workouts_merged">Merged %1$d sources</string>
     <string name="vb_workouts_from_source">From %1$s</string>
     <string name="vb_workouts_hr_source">HR · %1$s</string>
     <string name="vb_workouts_filter_title">Filter workouts</string>
+    <string name="vb_workouts_filter_current">Filter workouts, %1$s</string>
     <string name="vb_workouts_filter_all">All types</string>
     <string name="vb_workouts_filter_strength">Strength</string>
     <string name="vb_workouts_filter_run">Running</string>
     <string name="vb_workouts_filter_cycle">Cycling</string>
+    <string name="vb_workouts_filter_walk">Walking</string>
+    <string name="vb_workouts_filter_swim">Swimming</string>
     <string name="vb_workouts_filter_other">Other</string>
 
     <string name="vb_devices_subtitle">%1$d devices · %2$d outlets</string>

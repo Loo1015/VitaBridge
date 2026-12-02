@@ -78,7 +78,14 @@ object VitaBridgeCalendarSheet {
     private data class MonthData(val days: Map<LocalDate, DayInfo>)
 
     /** Cached per displayed month so flipping months is instant. */
-    private val monthCache = mutableMapOf<YearMonth, MonthData>()
+    @Volatile
+    private var monthCache = java.util.concurrent.ConcurrentHashMap<YearMonth, MonthData>()
+
+    /** Clears cached month dots after new workouts or step data arrive. */
+    fun invalidateCache() {
+        // A pre-invalidation query must not write its stale dots into the new cache.
+        monthCache = java.util.concurrent.ConcurrentHashMap()
+    }
 
     fun show(
         context: Context,
@@ -397,7 +404,8 @@ object VitaBridgeCalendarSheet {
         }
 
         refreshMonth = {
-            val cached = monthCache[displayedMonth]
+            val cache = monthCache
+            val cached = cache[displayedMonth]
             if (cached != null) {
                 monthData = cached
                 renderGrid()
@@ -407,10 +415,14 @@ object VitaBridgeCalendarSheet {
                 val month = displayedMonth
                 scope.launch {
                     val data = withContext(Dispatchers.IO) { loadMonthData(context, month) }
-                    monthCache[month] = data
+                    cache[month] = data
                     if (displayedMonth == month) {
-                        monthData = data
-                        renderGrid()
+                        if (monthCache === cache) {
+                            monthData = data
+                            renderGrid()
+                        } else {
+                            refreshMonth()
+                        }
                     }
                 }
             }
