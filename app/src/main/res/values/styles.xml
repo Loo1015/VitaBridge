@@ -557,6 +557,21 @@
     <style name="AppSwitchPreference" parent="@style/Preference.SwitchPreferenceCompat.Material">
         <item name="widgetLayout">@layout/preference_material_switch</item>
     </style>
+    <style name="ThemeOverlay.VitaBridge.SlimSwitch" parent="">
+        <item name="switchStyle">@style/Widget.VitaBridge.SlimSwitch</item>
+    </style>
+    <style name="Widget.VitaBridge.SlimSwitch" parent="Widget.AppCompat.CompoundButton.Switch">
+        <item name="android:background">@null</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:thumb">@drawable/vb_switch_thumb</item>
+        <item name="track">@drawable/vb_switch_track</item>
+        <item name="thumbTint">@null</item>
+        <item name="trackTint">@null</item>
+        <item name="showText">false</item>
+        <item name="switchMinWidth">44dp</item>
+    </style>
     <style name="GridTile">
         <item name="android:background">?attr/grid_tile_bg</item>
         <item name="android:padding">15dp</item>

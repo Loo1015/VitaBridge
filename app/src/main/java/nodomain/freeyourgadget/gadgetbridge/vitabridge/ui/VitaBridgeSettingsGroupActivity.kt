@@ -20,10 +20,12 @@ import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -39,11 +41,14 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.isVisible
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
@@ -73,9 +78,11 @@ import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
 import nodomain.freeyourgadget.gadgetbridge.util.ui.swatch
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerPolicy
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Entry
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import java.util.Locale
 
 /**
  * Clean VitaBridge-styled grouped settings hub ensuring every P4 settings entry
@@ -89,6 +96,8 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     private val prefs get() = PreferenceManager.getDefaultSharedPreferences(this)
     private lateinit var weather: VitaBridgeWeatherSettings
     private val anchorRows = mutableMapOf<Entry, View>()
+    private var notificationRepair: MaterialCardView? = null
+    private var notificationRepairSummary: TextView? = null
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         weather.onPermissionResult()
     }
@@ -103,6 +112,13 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         contentBox = page.content
         weather = VitaBridgeWeatherSettings(this, page, lifecycleScope) {
             locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+        if (mode == MODE_NOTIFICATIONS) {
+            lifecycleScope.launch {
+                repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    VitaBridgeNotificationWatchdog.listenerBinding.collect { updateNotificationRepair() }
+                }
+            }
         }
     }
 
@@ -137,41 +153,72 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     }
 
     private fun renderNotifications() {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(this)
+        val repairCard = page.section()
+        notificationRepair = (repairCard.parent as MaterialCardView).apply {
+            setCardBackgroundColor(page.color(R.color.vb_amber_wash))
+        }
+        notificationRepairSummary = page.actionRow(
+            repairCard, getString(R.string.vb_settings_fix_listener), getString(R.string.vb_settings_repair), subtitle = "",
+        ) {
+            if (VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(this)) {
+                VitaBridgeSettingsSearchActivity.openPage(this, Entry.KEEP_ALIVE)
+            } else {
+                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                    .onFailure { VitaBridgeSettingsSearchActivity.openPage(this, Entry.KEEP_ALIVE) }
+            }
+        }
+        updateNotificationRepair()
 
         // Top primary entry: App whitelist / filter list
-        val appsCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6bb9e247))
+        val appsCard = page.section(getString(R.string.vb_settings_notification_apps))
         page.row(
             appsCard,
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_13a89c62),
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6899410e),
+            settingsTitle(Entry.FORWARDED_APPS),
+            getString(R.string.vb_settings_notification_apps_hint),
         ) { startActivity(Intent(this, NotificationAppListActivity::class.java)) }
 
         // High-frequency global rules directly accessible on the same screen
         val pushWhenScreenOn = prefs.getBoolean("notifications_generic_whenscreenon", false)
         val callsEnabled = prefs.getString("notification_mode_calls", "always") != "never"
         val voipCalls = prefs.getBoolean("notification_support_voip_calls", false)
-        val notifCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8af2f308))
-        page.toggle(notifCard, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f280e8be), !pushWhenScreenOn, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5c4bc9b8)) { checked ->
+        val notifCard = page.section(getString(R.string.vb_settings_notification_controls))
+        val screenOn = page.toggle(
+            notifCard, settingsTitle(Entry.SCREEN_ON), !pushWhenScreenOn, getString(R.string.vb_settings_notification_screen_hint),
+        ) { checked ->
             prefs.edit { putBoolean("notifications_generic_whenscreenon", !checked) }
         }
+        anchorRows[Entry.SCREEN_ON] = screenOn.parent as View
         page.divider(notifCard)
-        page.toggle(notifCard, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_60e09e76), callsEnabled, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2eec5887)) { checked ->
+        val calls = page.toggle(
+            notifCard, settingsTitle(Entry.CALLS), callsEnabled, getString(R.string.vb_settings_notification_calls_hint),
+        ) { checked ->
             prefs.edit { putString("notification_mode_calls", if (checked) "always" else "never") }
         }
+        anchorRows[Entry.CALLS] = calls.parent as View
         page.divider(notifCard)
-        page.toggle(notifCard, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_3cfaf2d1), voipCalls, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0e4bbfd7)) { checked ->
+        val voip = page.toggle(
+            notifCard, settingsTitle(Entry.VOIP), voipCalls, getString(R.string.vb_settings_notification_voip_hint),
+        ) { checked ->
             prefs.edit { putBoolean("notification_support_voip_calls", checked) }
         }
+        anchorRows[Entry.VOIP] = voip.parent as View
         page.divider(notifCard)
-        page.notificationSchedule(notifCard, prefs)
+        anchorRows[Entry.PUSH_HOURS] = page.notificationSchedule(notifCard, prefs)
 
-        val managementCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_ce31fffc))
+        val managementCard = page.section(getString(R.string.vb_settings_notification_more))
         page.row(
             managementCard,
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_4e556071),
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_da19fd90),
+            settingsTitle(Entry.NOTIFICATION_RULES),
+            getString(R.string.vb_settings_notification_rules_hint),
         ) { startActivity(Intent(this, NotificationManagementActivity::class.java)) }
+    }
+
+    private fun updateNotificationRepair() {
+        val granted = VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(this)
+        notificationRepair?.isVisible = !granted || !VitaBridgeNotificationWatchdog.isListenerConnected()
+        notificationRepairSummary?.setText(
+            if (granted) R.string.vb_settings_rebind_listener else R.string.vb_settings_grant_listener,
+        )
     }
 
     private fun renderAppearance() {
@@ -883,7 +930,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     }
 
     private fun titleForMode(mode: String): String = when (mode) {
-        MODE_NOTIFICATIONS -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_aab63612)
+        MODE_NOTIFICATIONS -> settingsTitle(Entry.NOTIFICATIONS)
         MODE_APPEARANCE -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_29b208b6)
         MODE_THEME -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_ca708436)
         MODE_LANGUAGE_UNITS -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e1fbe90d)
@@ -927,4 +974,43 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 if (address != null) putExtra(EXTRA_DEVICE_ADDRESS, address)
             }
     }
+}
+
+private fun VitaBridgeSettingsPage.notificationSchedule(card: LinearLayout, prefs: SharedPreferences): View {
+    val ctx = card.context
+    val enabledKey = "notification_times_enabled"
+    val times = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(dp(16), 0, dp(16), dp(12))
+        isVisible = prefs.getBoolean(enabledKey, false)
+    }
+    val control = toggle(card, ctx.settingsTitle(Entry.PUSH_HOURS), times.isVisible) {
+        prefs.edit { putBoolean(enabledKey, it) }
+        times.isVisible = it
+    }
+
+    fun addTime(key: String, title: Int, dialogTitle: Int, hour: Int, spacing: Int) {
+        val fallback = String.format(Locale.ROOT, "%02d:00", hour)
+        fun storedTime() = prefs.getString(key, fallback) ?: fallback
+        fun buttonLabel(value: String) = ctx.getString(R.string.vb_settings_time_value, ctx.getString(title), value)
+        lateinit var button: TextView
+        button = pill(buttonLabel(storedTime()), primary = false) {
+            val parts = storedTime().split(':')
+            val hours = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: hour
+            val minutes = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+            TimePickerDialog(ctx, { _, newHour, newMinute ->
+                val value = String.format(Locale.ROOT, "%02d:%02d", newHour, newMinute)
+                prefs.edit { putString(key, value) }
+                button.text = buttonLabel(value)
+            }, hours, minutes, true).apply { setTitle(dialogTitle) }.show()
+        }
+        times.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(spacing)
+        })
+    }
+
+    addTime("notification_times_start", R.string.vb_ui_s_e8868af6, R.string.vb_ui_s_668822a2, 8, 8)
+    addTime("notification_times_end", R.string.vb_ui_s_a0bb9f49, R.string.vb_ui_s_6438a97e, 22, 0)
+    card.addView(times)
+    return control.parent as View
 }

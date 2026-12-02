@@ -36,7 +36,9 @@ import android.widget.TextView
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.view.ContextThemeWrapper
 import androidx.appcompat.widget.AppCompatButton
+import androidx.appcompat.widget.SwitchCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.AccessibilityDelegateCompat
@@ -47,9 +49,11 @@ import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.materialswitch.MaterialSwitch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
+
+internal fun Context.newVitaBridgeSlimSwitch(): SwitchCompat =
+    SwitchCompat(ContextThemeWrapper(this, R.style.ThemeOverlay_VitaBridge_SlimSwitch))
 
 /**
  * Standard VitaBridge settings page grammar (per docs/_proto_a/settings.html):
@@ -273,15 +277,13 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
         badge: IconBadge? = null,
         enabled: Boolean = true,
         onChange: (Boolean) -> Unit,
-    ): MaterialSwitch {
-        val control = MaterialSwitch(activity).apply {
+    ): SwitchCompat {
+        val control = activity.newVitaBridgeSlimSwitch().apply {
             isChecked = checked
             isEnabled = enabled
             isClickable = false
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            minHeight = 0
-            minimumHeight = dp(36)
         }
         row(parent, title, subtitle, trailing = control, badge = badge, enabled = enabled, showChevron = false) {
             control.toggle()

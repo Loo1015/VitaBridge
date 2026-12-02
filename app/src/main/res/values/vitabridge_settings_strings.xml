@@ -45,4 +45,26 @@
     <string name="vb_settings_back">Back</string>
     <string name="vb_settings_bridge_progress">%1$d of 3 steps complete ›</string>
     <string name="vb_settings_bridge_checking">Checking setup progress…</string>
+    <string name="vb_settings_notifications_hint">Forwarded apps, call alerts and push hours</string>
+    <string name="vb_settings_notifications_repair_hint">Notification listener unavailable. Tap to fix.</string>
+    <string name="vb_settings_notifications_enable">Enable access</string>
+    <string name="vb_settings_notifications_reconnect">Reconnect</string>
+    <string name="vb_settings_notification_apps">App filters</string>
+    <string name="vb_settings_notification_apps_hint">Choose which apps can send notifications to your wearable</string>
+    <string name="vb_settings_notification_controls">Forwarding controls</string>
+    <string name="vb_settings_notification_more">More options</string>
+    <string name="vb_settings_notification_rules_hint">Set timeouts, long-message handling and notification filters</string>
+    <string name="vb_settings_notification_screen_hint">Pause forwarding while you use your phone</string>
+    <string name="vb_settings_notification_calls_hint">Send phone call alerts to your wearable</string>
+    <string name="vb_settings_notification_voip_hint">Forward voice and video call alerts from apps</string>
+    <string name="vb_settings_hc_hint">Read &amp; write steps, sleep, heart rate and workouts</string>
+    <string name="vb_settings_bluetooth_reconnect_hint">Automatically reconnect devices when Bluetooth turns on</string>
+    <string name="vb_settings_keep_alive_hint">Notification access, battery &amp; background protection</string>
+    <string name="vb_settings_weather_location_hint">Used for local weather and forecast updates</string>
+    <string name="vb_settings_theme_hint">Light, dark, or follow system appearance</string>
+    <string name="vb_settings_accent_hint">Accent color for buttons and highlights</string>
+    <string name="vb_settings_language_hint">App interface and synced device language</string>
+    <string name="vb_settings_units_hint">Distance, weight and temperature units</string>
+    <string name="vb_settings_screenshot_hint">Block screenshots and hide recents preview</string>
+    <string name="vb_settings_advanced_hint">Autostart, time sync, AMOLED black &amp; diagnostics</string>
 </resources>

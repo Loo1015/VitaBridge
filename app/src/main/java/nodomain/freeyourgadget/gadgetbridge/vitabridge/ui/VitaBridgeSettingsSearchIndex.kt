@@ -33,7 +33,7 @@ internal object VitaBridgeSettingsSearchIndex {
         fun title(chinese: Boolean) = if (chinese) zh else en
     }
 
-    enum class Destination { SETTINGS_ROW, ADVANCED_ROW, PAGE }
+    enum class Destination { SETTINGS_ROW, NOTIFICATION_ROW, ADVANCED_ROW, PAGE }
 
     enum class Entry(
         val area: Area,
@@ -43,11 +43,12 @@ internal object VitaBridgeSettingsSearchIndex {
         val destination: Destination = Destination.PAGE,
     ) {
         PROFILE(Area.PROFILE, "个人资料", "Profile", "身高 体重 步数目标 height weight steps goal"),
+        NOTIFICATIONS(Area.NOTIFICATIONS, "通知转发", "Notification forwarding"),
         FORWARDED_APPS(Area.NOTIFICATIONS, "转发应用", "Forwarded apps", "白名单 黑名单 通知应用 whitelist blacklist"),
-        CALLS(Area.NOTIFICATIONS, "来电提醒", "Incoming calls", "电话 短信 call notification", Destination.SETTINGS_ROW),
-        VOIP(Area.NOTIFICATIONS, "应用语音通话提醒", "App call alerts", "微信语音 语音通话 VoIP voice calls", Destination.SETTINGS_ROW),
-        SCREEN_ON(Area.NOTIFICATIONS, "亮屏时不推送", "Pause while screen is on", "亮屏不推 锁屏 notification screen on", Destination.SETTINGS_ROW),
-        PUSH_HOURS(Area.NOTIFICATIONS, "允许推送时段", "Allowed notification hours", "勿扰 免打扰 静默 quiet hours do not disturb DND", Destination.SETTINGS_ROW),
+        CALLS(Area.NOTIFICATIONS, "来电提醒", "Incoming calls", "电话 短信 call notification", Destination.NOTIFICATION_ROW),
+        VOIP(Area.NOTIFICATIONS, "应用语音通话提醒", "App call alerts", "微信语音 语音通话 VoIP voice calls", Destination.NOTIFICATION_ROW),
+        SCREEN_ON(Area.NOTIFICATIONS, "亮屏时不推送", "Pause while screen is on", "亮屏不推 锁屏 notification screen on", Destination.NOTIFICATION_ROW),
+        PUSH_HOURS(Area.NOTIFICATIONS, "允许推送时段", "Allowed notification hours", "勿扰 免打扰 静默 quiet hours do not disturb DND", Destination.NOTIFICATION_ROW),
         HEALTH_CONNECT(Area.HEALTH, "Health Connect", "Health Connect", "健康互联 健康连接 HC 授权 permissions"),
         OUTLETS(Area.HEALTH, "导出与推送", "Export & push", "数据出口 数据同步 data outlets"),
         JSONL(Area.HEALTH, "JSONL 文件导出", "JSONL file export", "自动导出 SAF 网盘 本地目录 file export"),
@@ -97,6 +98,16 @@ internal object VitaBridgeSettingsSearchIndex {
     val entries: List<Entry> get() = Entry.entries
 
     fun find(id: String?): Entry? = entries.firstOrNull { it.id == id }
+
+    fun originalNotificationEntry(key: String?): Entry? = when (key) {
+        "notification_mode_calls" -> Entry.CALLS
+        "notification_support_voip_calls" -> Entry.VOIP
+        "notifications_generic_whenscreenon" -> Entry.SCREEN_ON
+        "notification_times_enabled", "notification_times_start", "notification_times_end",
+        "notification_times_category" -> Entry.PUSH_HOURS
+        "pref_key_blacklist" -> Entry.FORWARDED_APPS
+        else -> null
+    }
 
     fun search(rawQuery: String): List<Entry> {
         val query = normalize(rawQuery)

@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.edit
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
@@ -23,7 +24,6 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,7 +50,7 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
     private val prefs get() = GBApplication.getPrefs().preferences
     private val workManager by lazy { WorkManager.getInstance(applicationContext) }
     private lateinit var page: VitaBridgeSettingsPage
-    private lateinit var enabledSwitch: MaterialSwitch
+    private lateinit var enabledSwitch: SwitchCompat
     private lateinit var permissionStatus: TextView
     private lateinit var writeStatus: TextView
     private lateinit var deviceStatus: TextView

@@ -202,7 +202,7 @@
     <string name="vb_devices_app_install">Install apps and files</string>
     <string name="vb_devices_bluetooth_pair">System Bluetooth pairing</string>
     <string name="vb_devices_show_device">Restore visibility</string>
-    <string name="vb_devices_hide_device">Hide device</string>
+    <string name="vb_devices_hide_device">Hide this device</string>
     <string name="vb_devices_battery">Battery %1$d%%</string>
     <string name="vb_devices_synced_now">Just synced</string>
     <string name="vb_devices_synced_today">Synced at %1$s</string>
@@ -229,11 +229,11 @@
     <string name="vb_devices_dormant_hint">Auto-wakes on weigh-in</string>
     <string name="vb_devices_empty">No devices paired yet. Tap + to pair a band or scale.</string>
 
-    <string name="vb_outlet_webhook_title">HTTPS Webhook</string>
+    <string name="vb_outlet_webhook_title">Webhook push</string>
     <string name="vb_outlet_jsonl_title">JSONL Auto-Export</string>
     <string name="vb_outlet_needs_action">Action</string>
     <string name="vb_outlet_update_token">Update token</string>
-    <string name="vb_outlet_update_config">更新配置</string>
+    <string name="vb_outlet_update_config">Fix setup</string>
     <string name="vb_outlet_reauth_hc">Grant HC</string>
     <string name="vb_outlet_pick_file">Re-select folder</string>
     <string name="vb_outlet_retry_now">Retry now</string>
@@ -291,8 +291,8 @@
     <string name="vb_ui_s_0f0db6f7" formatted="false">活力橙</string>
     <string name="vb_ui_s_0f1b84d1" formatted="false">体脂秤硬件参数</string>
     <string name="vb_ui_s_0f48b082" formatted="false">选择要关联的穿戴设备</string>
-    <string name="vb_ui_s_0fd1d392" formatted="false">自定义显示名称（留空恢复默认）</string>
-    <string name="vb_ui_s_0fdde09c" formatted="false">已更新设备名称</string>
+    <string name="vb_ui_s_0fd1d392" formatted="false">Display name (leave blank to use the default)</string>
+    <string name="vb_ui_s_0fdde09c" formatted="false">Device name updated</string>
     <string name="vb_ui_s_105a3885" formatted="false">唤醒</string>
     <string name="vb_ui_s_111c777f" formatted="false">移除设备？</string>
     <string name="vb_ui_s_120f2383" formatted="false">朱砂红</string>
@@ -454,11 +454,11 @@
     <string name="vb_ui_s_624050fd" formatted="false">关闭壁纸动态色彩后可选</string>
     <string name="vb_ui_s_62bbbfac" formatted="false">扫描兼容模式、底层配对绑定策略与设备发现选项</string>
     <string name="vb_ui_s_63ee9e17" formatted="false">先取消</string>
-    <string name="vb_ui_s_6438a97e" formatted="false">选择结束时间</string>
+    <string name="vb_ui_s_6438a97e" formatted="false">Choose end time</string>
     <string name="vb_ui_s_64415fab" formatted="false">已唤醒体脂秤 3 分钟，请上秤测量</string>
     <string name="vb_ui_s_649a59b6" formatted="false">缺少 Health Connect 读取权限</string>
     <string name="vb_ui_s_65fe35c4" formatted="false">已连接</string>
-    <string name="vb_ui_s_668822a2" formatted="false">选择开始时间</string>
+    <string name="vb_ui_s_668822a2" formatted="false">Choose start time</string>
     <string name="vb_ui_s_668e334a" formatted="false">已发起连接体脂秤</string>
     <string name="vb_ui_s_672ec38a" formatted="false">" 组"</string>
     <string name="vb_ui_s_673cf911" formatted="false">查看导出日志</string>
@@ -552,7 +552,7 @@
     <string name="vb_ui_s_9e153042" formatted="false">侧载权限、Google 云盘导出、体脂秤省电与保活排查指南</string>
     <string name="vb_ui_s_9f5c1f37" formatted="false">总里程</string>
     <string name="vb_ui_s_9f91f615" formatted="false">其他品牌</string>
-    <string name="vb_ui_s_a0bb9f49" formatted="false">结束时间</string>
+    <string name="vb_ui_s_a0bb9f49" formatted="false">End</string>
     <string name="vb_ui_s_a0de79d8" formatted="false">开机自动启动服务</string>
     <string name="vb_ui_s_a10a811c" formatted="false">HMAC 签名密钥</string>
     <string name="vb_ui_s_a1988454" formatted="false">去关联</string>
@@ -691,7 +691,7 @@
     <string name="vb_ui_s_e6e20ae5" formatted="false">夜间勿扰已开</string>
     <string name="vb_ui_s_e719cfb1" formatted="false">开发者选项（文件日志 / Trace / Intent）</string>
     <string name="vb_ui_s_e860d951" formatted="false">请先选择导出目录</string>
-    <string name="vb_ui_s_e8868af6" formatted="false">开始时间</string>
+    <string name="vb_ui_s_e8868af6" formatted="false">Start</string>
     <string name="vb_ui_s_e910e7cf" formatted="false">称重后不主动断开</string>
     <string name="vb_ui_s_e924e312" formatted="false">在深色模式下使用纯黑背景</string>
     <string name="vb_ui_s_ea880723" formatted="false">读写权限状态</string>
@@ -738,8 +738,8 @@
     <string name="vb_ui_s_ff2fb081" formatted="false">定时监听（高级省电策略）</string>
 
     <!-- Keep-alive manual checklist -->
-    <string name="vb_keepalive_manual_pending">待核对</string>
-    <string name="vb_keepalive_manual_confirmed">已确认</string>
+    <string name="vb_keepalive_manual_pending">Needs review</string>
+    <string name="vb_keepalive_manual_confirmed">Confirmed</string>
     <string name="vb_keepalive_autostart_card_title">自启动与后台运行管理</string>
     <string name="vb_keepalive_autostart_card_subtitle">系统无法自动检测，请根据机型手动确认以下设置</string>
     <string name="vb_keepalive_autostart_tip_huawei">应用启动管理 → 关闭自动管理，开启允许自启动 / 关联启动 / 后台活动</string>
@@ -748,14 +748,51 @@
     <string name="vb_keepalive_autostart_tip_vivo">自启动管理 → 允许 VitaBridge 自启动；后台高耗电 → 允许 VitaBridge 后台运行</string>
     <string name="vb_keepalive_autostart_tip_generic">在系统设置中找到「自启动管理 / 后台运行管理」，允许 VitaBridge 自启动及后台运行；若无法找到，请至少保持「忽略电池优化」已开启并锁定最近任务</string>
     <string name="vb_keepalive_autostart_go_settings">去设置</string>
-    <string name="vb_keepalive_manual_mark_done">我已设置</string>
-    <string name="vb_keepalive_lock_mark_done">我已锁定</string>
+    <string name="vb_keepalive_manual_mark_done">Mark as set</string>
+    <string name="vb_keepalive_lock_mark_done">Mark as locked</string>
     <string name="vb_keepalive_summary_manual_pending">基础权限已就绪 · 还有 %1$d 项防杀后台待手动核对</string>
     <string name="vb_today_manage_cards">管理首页指标</string>
     <string name="vb_workouts_earlier_records">更早记录</string>
     <string name="vb_workouts_hr_linked_suffix">%1$s · 手环心率已关联</string>
-    <string name="vb_scale_listening_count">监听中 %1$s</string>
-    <string name="vb_outlet_status_ok">正常</string>
-    <string name="vb_outlet_status_warn">需处理</string>
-    <string name="vb_outlet_status_off">未开启</string>
+    <string name="vb_scale_listening_count">Listening %1$s</string>
+    <string name="vb_outlet_status_ok">Healthy</string>
+    <string name="vb_outlet_status_warn">Needs attention</string>
+    <string name="vb_outlet_status_off">Off</string>
+    <string name="vb_devices_supported">Supported devices</string>
+    <string name="vb_devices_drawer_functions">Device functions &amp; hardware settings</string>
+    <string name="vb_devices_drawer_display">Device info &amp; visibility</string>
+    <string name="vb_devices_drawer_details">Device details &amp; rename</string>
+    <string name="vb_devices_drawer_details_hint">MAC address, firmware and hardware version</string>
+    <string name="vb_devices_detail_name">Original name: %1$s</string>
+    <string name="vb_devices_detail_address">MAC address: %1$s</string>
+    <string name="vb_devices_detail_firmware">Firmware version: %1$s</string>
+    <string name="vb_devices_detail_hardware">Hardware version: %1$s</string>
+    <string name="vb_devices_rename_failed">Could not update the device name</string>
+    <string name="vb_devices_hardware_hint">Built-in display, monitoring and language options</string>
+    <string name="vb_devices_scale_hardware_hint">Built-in scale options</string>
+    <string name="vb_devices_hide_hint">Hide from the list while keeping the connection</string>
+    <string name="vb_devices_connect_now">Connect now</string>
+    <string name="vb_devices_disconnect">Disconnect</string>
+    <string name="vb_devices_remove_pairing">Remove pairing</string>
+    <string name="vb_devices_remove_pairing_message">Remove %1$s from VitaBridge? Existing history in Health Connect is kept.</string>
+    <string name="vb_devices_find">Find device</string>
+    <string name="vb_devices_find_requested">Find command sent</string>
+    <string name="vb_keepalive_manual_undo">Undo confirmation</string>
+    <string name="vb_keepalive_lock_undo">Undo lock confirmation</string>
+    <string name="vb_outlet_warn_auth">Authentication failed. Check your credentials.</string>
+    <string name="vb_outlet_warn_hc">Health Connect read access is missing</string>
+    <string name="vb_outlet_warn_network">Could not connect. Try again shortly.</string>
+    <string name="vb_outlet_warn_server">The server returned an error</string>
+    <string name="vb_outlet_warn_generic">Delivery needs attention</string>
+    <string name="vb_outlet_warn_file">Check access to the export folder</string>
+    <string name="vb_outlet_webhook_meta">Last success %1$s · %2$d pending · %3$d failed attempts</string>
+    <string name="vb_outlet_webhook_sent">%1$s · Sent %2$d records</string>
+    <string name="vb_outlet_webhook_ready">Ready · Push %1$s</string>
+    <string name="vb_outlet_push_now">Push now</string>
+    <string name="vb_outlet_every_minutes">every %1$d min</string>
+    <string name="vb_outlet_daily_files">daily files</string>
+    <string name="vb_outlet_single_file">legacy single file</string>
+    <string name="vb_outlet_jsonl_saved">%1$s · Saved %2$d records · %3$s (%4$s)</string>
+    <string name="vb_outlet_jsonl_target">%1$s (%2$s)</string>
+    <string name="vb_outlet_sync_requested">Health data sync requested</string>
 </resources>

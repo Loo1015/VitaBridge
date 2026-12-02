@@ -4,6 +4,7 @@
     <color name="vb_paper">#F2F5F7</color>
     <color name="vb_sheet">#FFFFFF</color>
     <color name="vb_sunk">#EBF0F3</color>
+    <color name="vb_switch_track_off">#CFD8DF</color>
     <color name="vb_hair">#DDE4E9</color>
 
     <color name="vb_ink">#0F2230</color>

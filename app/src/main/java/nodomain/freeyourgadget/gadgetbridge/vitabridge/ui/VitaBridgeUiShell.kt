@@ -23,12 +23,16 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.widget.NestedScrollView
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
@@ -249,9 +253,25 @@ object VitaBridgeUiMode {
     fun applyVitaBridgeBottomSheet(dialog: BottomSheetDialog, contentRoot: View) {
         contentRoot.setBackgroundResource(R.drawable.vb_bg_bottom_sheet)
         dialog.setContentView(contentRoot)
+        // Scrollable sheets can use a height cap without hiding fixed content.
+        if (contentRoot is NestedScrollView) {
+            val windowHeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                dialog.window?.windowManager?.currentWindowMetrics?.bounds?.height()
+            } else {
+                null
+            } ?: dp(dialog.context, dialog.context.resources.configuration.screenHeightDp)
+            dialog.behavior.maxHeight = (windowHeight * 0.86f).toInt()
+        }
         dialog.setOnShowListener {
-            val sheet = dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)
-            sheet?.setBackgroundColor(Color.TRANSPARENT)
+            dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                sheet.setBackgroundColor(Color.TRANSPARENT)
+                BottomSheetBehavior.from(sheet).apply {
+                    isFitToContents = true
+                    skipCollapsed = true
+                    state = BottomSheetBehavior.STATE_EXPANDED
+                }
+            }
+            ViewCompat.requestApplyInsets(contentRoot)
         }
     }
 }

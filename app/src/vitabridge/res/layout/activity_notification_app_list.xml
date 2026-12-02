@@ -6,7 +6,6 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/vb_bg_paper_canvas"
-    android:clipChildren="false"
     android:clipToPadding="false"
     android:orientation="vertical"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity">
@@ -191,14 +190,12 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:clipChildren="false"
         android:clipToPadding="false">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/notification_app_list"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:clipChildren="false"
             android:clipToPadding="false"
             android:overScrollMode="never"
             android:paddingTop="4dp"

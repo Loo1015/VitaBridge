@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- VitaBridge Design System Tokens (Dark) -->
+    <color name="vb_switch_track_off">#2E414E</color>
     <color name="vb_paper">#0C1820</color>
     <color name="vb_sheet">#14232D</color>
     <color name="vb_sunk">#1D2E3A</color>

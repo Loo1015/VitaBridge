@@ -18,15 +18,12 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.Manifest
 import android.app.Activity
-import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -73,8 +70,8 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     private var page: VitaBridgeSettingsPage? = null
     private var weather: VitaBridgeWeatherSettings? = null
     private val searchRows = mutableMapOf<Entry, View>()
-    private var notificationRepair: View? = null
-    private var notificationRepairSummary: TextView? = null
+    private var notificationLamp: VitaBridgeStatusLampView? = null
+    private var notificationSummary: TextView? = null
     private var healthLamp: VitaBridgeStatusLampView? = null
     private var outletsLamp: VitaBridgeStatusLampView? = null
     private var outletsSummary: TextView? = null
@@ -129,7 +126,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val footer = settings.section(topMarginDp = 16)
         navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
         settings.divider(footer)
-        navRow(settings, footer, Entry.ADVANCED)
+        navRow(settings, footer, Entry.ADVANCED, getString(R.string.vb_settings_advanced_hint))
 
         val resultKey = VitaBridgeSettingsSearchActivity.EXTRA_ENTRY
         parentFragmentManager.setFragmentResultListener(resultKey, viewLifecycleOwner) { _, result ->
@@ -159,8 +156,8 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         searchRows.clear()
         page = null
         weather = null
-        notificationRepair = null
-        notificationRepairSummary = null
+        notificationLamp = null
+        notificationSummary = null
         healthLamp = null
         outletsLamp = null
         outletsSummary = null
@@ -193,51 +190,32 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun buildNotifications(page: VitaBridgeSettingsPage) {
         val ctx = requireContext()
-        val card = page.section(ctx.settingsTitle(Area.NOTIFICATIONS))
-        val repair = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(page.color(R.color.vb_amber_wash))
-        }
-        notificationRepair = repair
-        card.addView(repair)
-        notificationRepairSummary = page.actionRow(
-            repair, getString(R.string.vb_settings_fix_listener), getString(R.string.vb_settings_repair), subtitle = "",
-        ) {
-            if (VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(ctx)) {
-                openPage(Entry.KEEP_ALIVE)
-            } else {
-                runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-                    .onFailure { openPage(Entry.KEEP_ALIVE) }
-            }
-        }
-        navRow(page, card, Entry.FORWARDED_APPS)
-        page.divider(card)
-        page.toggle(card, ctx.settingsTitle(Entry.CALLS), prefs.getString("notification_mode_calls", "always") != "never") {
-            prefs.edit { putString("notification_mode_calls", if (it) "always" else "never") }
-        }
-        rememberRow(card, Entry.CALLS)
-        page.divider(card)
-        page.toggle(card, ctx.settingsTitle(Entry.VOIP), prefs.getBoolean("notification_support_voip_calls", false)) {
-            prefs.edit { putBoolean("notification_support_voip_calls", it) }
-        }
-        rememberRow(card, Entry.VOIP)
-        page.divider(card)
-        page.toggle(card, ctx.settingsTitle(Entry.SCREEN_ON), !prefs.getBoolean("notifications_generic_whenscreenon", false)) {
-            prefs.edit { putBoolean("notifications_generic_whenscreenon", !it) }
-        }
-        rememberRow(card, Entry.SCREEN_ON)
-        page.divider(card)
-        searchRows[Entry.PUSH_HOURS] = page.notificationSchedule(card, prefs)
+        val card = page.section(topMarginDp = 16)
+        val lamp = VitaBridgeStatusLampView(ctx)
+        notificationLamp = lamp
+        notificationSummary = navRow(
+            page, card, Entry.NOTIFICATIONS, getString(R.string.vb_settings_notifications_hint), lamp,
+        )
         renderNotificationStatus()
     }
 
     private fun renderNotificationStatus() {
         val ctx = context ?: return
         val granted = VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(ctx)
-        notificationRepair?.isVisible = !(granted && VitaBridgeNotificationWatchdog.isListenerConnected())
-        notificationRepairSummary?.setText(
-            if (granted) R.string.vb_settings_rebind_listener else R.string.vb_settings_grant_listener
+        val ready = granted && VitaBridgeNotificationWatchdog.isListenerConnected()
+        val status = when {
+            !granted -> R.string.vb_settings_notifications_enable
+            !ready -> R.string.vb_settings_notifications_reconnect
+            else -> R.string.vb_settings_enabled_outlets
+        }
+        notificationLamp?.setLamp(
+            if (ready) VitaBridgeStatusLampView.Kind.OK else VitaBridgeStatusLampView.Kind.WARN,
+            getString(status),
         )
+        notificationSummary?.apply {
+            setText(if (ready) R.string.vb_settings_notifications_hint else R.string.vb_settings_notifications_repair_hint)
+            setTextColor(page?.color(if (ready) R.color.vb_ink3 else R.color.vb_amber_ink) ?: return@apply)
+        }
     }
 
     private fun buildHealth(page: VitaBridgeSettingsPage) {
@@ -246,7 +224,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val hcLamp = VitaBridgeStatusLampView(ctx)
         healthLamp = hcLamp
         hcLamp.setLamp(VitaBridgeStatusLampView.Kind.OFF, getString(R.string.vb_settings_hc_pending))
-        navRow(page, card, Entry.HEALTH_CONNECT, trailing = hcLamp)
+        navRow(page, card, Entry.HEALTH_CONNECT, getString(R.string.vb_settings_hc_hint), hcLamp)
         page.divider(card)
         val outletState = VitaBridgeStatusLampView(ctx)
         outletsLamp = outletState
@@ -258,7 +236,11 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     private fun buildConnection(page: VitaBridgeSettingsPage) {
         val ctx = requireContext()
         val card = page.section(ctx.settingsTitle(Area.CONNECTION))
-        page.toggle(card, ctx.settingsTitle(Entry.BLUETOOTH_RECONNECT), prefs.getBoolean("general_autoconnectonbluetooth", false)) {
+        page.toggle(
+            card, ctx.settingsTitle(Entry.BLUETOOTH_RECONNECT),
+            prefs.getBoolean("general_autoconnectonbluetooth", false),
+            getString(R.string.vb_settings_bluetooth_reconnect_hint),
+        ) {
             prefs.edit { putBoolean("general_autoconnectonbluetooth", it) }
         }
         rememberRow(card, Entry.BLUETOOTH_RECONNECT)
@@ -266,7 +248,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val lamp = VitaBridgeStatusLampView(ctx)
         keepAliveLamp = lamp
         lamp.setLamp(VitaBridgeStatusLampView.Kind.OFF, getString(R.string.vb_settings_hc_pending))
-        navRow(page, card, Entry.KEEP_ALIVE, trailing = lamp)
+        navRow(page, card, Entry.KEEP_ALIVE, getString(R.string.vb_settings_keep_alive_hint), lamp)
     }
 
     private fun buildPreferences(page: VitaBridgeSettingsPage) {
@@ -277,7 +259,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val labels = listOf(R.string.vb_ui_s_f4bbd91f, R.string.vb_ui_s_80ec9e2b, R.string.vb_ui_s_30b2c979).map(::getString)
         fun themeIndex(): Int = themes.indexOf(repository.getSelectedTheme()).coerceAtLeast(0)
         lateinit var themeValue: TextView
-        themeValue = page.choiceRow(card, ctx.settingsTitle(Entry.THEME), labels[themeIndex()]) {
+        themeValue = page.choiceRow(
+            card, ctx.settingsTitle(Entry.THEME), labels[themeIndex()], getString(R.string.vb_settings_theme_hint),
+        ) {
             select(ctx.settingsTitle(Entry.THEME), labels, themeIndex()) {
                 if (it != themeIndex()) {
                     repository.setSelectedTheme(themes[it])
@@ -294,7 +278,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         fun accentSummary() = if (repository.areDynamicColorsEnabled()) wallpaperLabel
             else accentLabel(repository.getAccentColor())
         lateinit var accentValue: TextView
-        accentValue = page.choiceRow(card, ctx.settingsTitle(Entry.ACCENT), accentSummary()) {
+        accentValue = page.choiceRow(
+            card, ctx.settingsTitle(Entry.ACCENT), accentSummary(), getString(R.string.vb_settings_accent_hint),
+        ) {
             val choices = if (dynamicSupported) listOf(null) + accentPresets else accentPresets
             val current = repository.getAccentColor().takeUnless { repository.areDynamicColorsEnabled() }
             select(ctx.settingsTitle(Entry.ACCENT), choices.map { it?.let(::accentLabel) ?: wallpaperLabel }, choices.indexOf(current)) { index ->
@@ -318,7 +304,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         page.divider(card)
 
         val language = choices(SettingsActivity.PREF_LANGUAGE, "default", R.array.pref_language_options, R.array.pref_language_values)
-        page.choiceRow(card, ctx.settingsTitle(Entry.LANGUAGE), language.label) {
+        page.choiceRow(
+            card, ctx.settingsTitle(Entry.LANGUAGE), language.label, getString(R.string.vb_settings_language_hint),
+        ) {
             choose(language, ctx.settingsTitle(Entry.LANGUAGE)) {
                 GBApplication.setLanguage(it)
                 GBApplication.deviceService().onSendConfiguration(SettingsActivity.PREF_LANGUAGE)
@@ -334,7 +322,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             choices(SettingsActivity.PREF_UNIT_TEMPERATURE, "celsius", R.array.temperature_scales, R.array.temperature_scales_values),
         )
         lateinit var unitsValue: TextView
-        unitsValue = page.choiceRow(card, ctx.settingsTitle(Entry.UNITS), unitsSummary(units)) {
+        unitsValue = page.choiceRow(
+            card, ctx.settingsTitle(Entry.UNITS), unitsSummary(units), getString(R.string.vb_settings_units_hint),
+        ) {
             val labelsByUnit = listOf(getString(R.string.vb_ui_s_c56afacf), getString(R.string.vb_ui_s_38161bc2), getString(R.string.vb_ui_s_1afffb44))
             MaterialAlertDialogBuilder(ctx)
                 .setTitle(ctx.settingsTitle(Entry.UNITS))
@@ -351,7 +341,10 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         rememberRow(card, Entry.UNITS)
         page.divider(card)
 
-        page.toggle(card, ctx.settingsTitle(Entry.SCREENSHOTS), prefs.getBoolean(GBPrefs.BLOCK_SCREENSHOTS, false)) { checked ->
+        page.toggle(
+            card, ctx.settingsTitle(Entry.SCREENSHOTS), prefs.getBoolean(GBPrefs.BLOCK_SCREENSHOTS, false),
+            getString(R.string.vb_settings_screenshot_hint),
+        ) { checked ->
             prefs.edit { putBoolean(GBPrefs.BLOCK_SCREENSHOTS, checked) }
             val window = requireActivity().window
             val flag = WindowManager.LayoutParams.FLAG_SECURE
@@ -485,43 +478,3 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
 
 // Wallpaper colors use the system theme. Keep the prior theme for fixed-color presets.
 internal const val PREF_STATIC_THEME = "vitabridge_theme_before_dynamic"
-
-/** Shared with the compatibility notification settings page. */
-internal fun VitaBridgeSettingsPage.notificationSchedule(card: LinearLayout, prefs: SharedPreferences): View {
-    val ctx = card.context
-    val enabledKey = "notification_times_enabled"
-    val times = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setPadding(dp(16), 0, dp(16), dp(12))
-        isVisible = prefs.getBoolean(enabledKey, false)
-    }
-    val control = toggle(card, ctx.settingsTitle(Entry.PUSH_HOURS), times.isVisible) {
-        prefs.edit { putBoolean(enabledKey, it) }
-        times.isVisible = it
-    }
-
-    fun addTime(key: String, title: Int, dialogTitle: Int, hour: Int, spacing: Int) {
-        val fallback = String.format(Locale.ROOT, "%02d:00", hour)
-        fun storedTime() = prefs.getString(key, fallback) ?: fallback
-        fun buttonLabel(value: String) = ctx.getString(R.string.vb_settings_time_value, ctx.getString(title), value)
-        lateinit var button: TextView
-        button = pill(buttonLabel(storedTime()), primary = false) {
-            val parts = storedTime().split(':')
-            val hours = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: hour
-            val minutes = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-            TimePickerDialog(ctx, { _, newHour, newMinute ->
-                val value = String.format(Locale.ROOT, "%02d:%02d", newHour, newMinute)
-                prefs.edit { putString(key, value) }
-                button.text = buttonLabel(value)
-            }, hours, minutes, true).apply { setTitle(dialogTitle) }.show()
-        }
-        times.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = dp(spacing)
-        })
-    }
-
-    addTime("notification_times_start", R.string.vb_ui_s_e8868af6, R.string.vb_ui_s_668822a2, 8, 8)
-    addTime("notification_times_end", R.string.vb_ui_s_a0bb9f49, R.string.vb_ui_s_6438a97e, 22, 0)
-    card.addView(times)
-    return control.parent as View
-}

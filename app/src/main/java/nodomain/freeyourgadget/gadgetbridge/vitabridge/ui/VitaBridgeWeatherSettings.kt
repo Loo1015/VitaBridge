@@ -72,7 +72,10 @@ internal class VitaBridgeWeatherSettings(
         }
         val automaticRow = automatic.parent as View
         page.divider(card)
-        val location = page.choiceRow(card, context.settingsTitle(Entry.WEATHER_LOCATION), locationSummary()) {
+        val location = page.choiceRow(
+            card, context.settingsTitle(Entry.WEATHER_LOCATION), locationSummary(),
+            context.getString(R.string.vb_settings_weather_location_hint),
+        ) {
             chooseLocation()
         }
         locationView = location

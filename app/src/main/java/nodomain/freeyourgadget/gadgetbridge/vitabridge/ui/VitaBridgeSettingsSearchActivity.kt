@@ -47,6 +47,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWeightSync
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_ADVANCED
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_DIAGNOSTICS
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_NOTIFICATIONS
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_SCALE_POWER
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_THIRD_PARTY
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Area
@@ -140,7 +141,7 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
             Destination.ADVANCED_ROW -> startActivity(
                 VitaBridgeSettingsGroupActivity.createIntent(this, MODE_ADVANCED).putExtra(EXTRA_ENTRY, entry.id)
             )
-            Destination.PAGE -> openPage(this, entry)
+            Destination.NOTIFICATION_ROW, Destination.PAGE -> openPage(this, entry)
         }
     }
 
@@ -150,21 +151,8 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
 
         @JvmStatic
         fun openOriginalNotificationResult(activity: Activity, key: String?): Boolean {
-            val entry = when (key) {
-                "notification_mode_calls" -> Entry.CALLS
-                "notification_support_voip_calls" -> Entry.VOIP
-                "notifications_generic_whenscreenon" -> Entry.SCREEN_ON
-                "notification_times_enabled", "notification_times_start", "notification_times_end",
-                "notification_times_category" -> Entry.PUSH_HOURS
-                "pref_key_blacklist" -> {
-                    openPage(activity, Entry.FORWARDED_APPS)
-                    return true
-                }
-                else -> return false
-            }
-            activity.startActivity(Intent(activity, ControlCenterv2::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_ENTRY, entry.id))
+            val entry = VitaBridgeSettingsSearchIndex.originalNotificationEntry(key) ?: return false
+            openPage(activity, entry)
             return true
         }
 
@@ -185,7 +173,10 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
                     VitaBridgeScaleWeightSync.syncLatestScaleWeightToProfile(context)
                     Intent(context, AboutUserPreferencesActivity::class.java)
                 }
+                Entry.NOTIFICATIONS -> VitaBridgeSettingsGroupActivity.createIntent(context, MODE_NOTIFICATIONS)
                 Entry.FORWARDED_APPS -> Intent(context, NotificationAppListActivity::class.java)
+                Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PUSH_HOURS ->
+                    VitaBridgeSettingsGroupActivity.createIntent(context, MODE_NOTIFICATIONS).putExtra(EXTRA_ENTRY, entry.id)
                 Entry.HEALTH_CONNECT -> Intent(context, VitaBridgeHealthConnectActivity::class.java)
                 Entry.OUTLETS -> VitaBridgeDataOutletsActivity.createIntent(context)
                 Entry.JSONL -> VitaBridgeDataOutletsActivity.createIntent(context, VitaBridgeDataOutletsActivity.SECTION_FILE)
@@ -207,7 +198,7 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
                 Entry.ABOUT -> Intent(context, VitaBridgeAboutActivity::class.java)
                 Entry.FAQ -> Intent(context, VitaBridgeFaqActivity::class.java)
                 Entry.SUPPORTED_DEVICES -> Intent(context, VitaBridgeSupportedDevicesActivity::class.java)
-                Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PUSH_HOURS, Entry.BLUETOOTH_RECONNECT,
+                Entry.BLUETOOTH_RECONNECT,
                 Entry.WEATHER_AUTO, Entry.WEATHER_LOCATION, Entry.WEATHER_INTERVAL, Entry.WEATHER_REFRESH,
                 Entry.THEME, Entry.ACCENT, Entry.LANGUAGE, Entry.UNITS, Entry.SCREENSHOTS,
                 Entry.BOOT, Entry.SYNC_TIME, Entry.AMOLED, Entry.CONTRAST ->

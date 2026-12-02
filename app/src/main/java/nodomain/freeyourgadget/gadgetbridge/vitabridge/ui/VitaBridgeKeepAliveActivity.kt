@@ -48,6 +48,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -145,6 +146,8 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     private lateinit var rootContainer: LinearLayout
     private lateinit var summarySubtitle: TextView
     private lateinit var cardsBox: LinearLayout
+    private var lastCheckStatus: VitaBridgeKeepAliveHelper.CheckStatus? = null
+    private var checkJob: Job? = null
 
     private val permLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -254,10 +257,14 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         refreshChecks()
     }
 
-    private fun refreshChecks() {
-        lifecycleScope.launch {
+    private fun refreshChecks(renderCached: Boolean = false) {
+        val cached = lastCheckStatus.takeIf { renderCached }
+        cached?.let(::render)
+        checkJob?.cancel()
+        checkJob = lifecycleScope.launch {
             val status = VitaBridgeKeepAliveHelper.evaluateFull(this@VitaBridgeKeepAliveActivity)
-            render(status)
+            lastCheckStatus = status
+            if (status != cached) render(status)
         }
     }
 
@@ -643,8 +650,10 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 confirmed = autostartConfirmed,
                 primaryActionLabel = getString(R.string.vb_keepalive_autostart_go_settings),
                 onPrimaryAction = { openAutostartSettings() },
-                confirmLabel = getString(R.string.vb_keepalive_manual_mark_done),
-                onConfirm = { setAutostartConfirmed(!autostartConfirmed) }
+                confirmLabel = getString(
+                    if (autostartConfirmed) R.string.vb_keepalive_manual_undo else R.string.vb_keepalive_manual_mark_done
+                ),
+                onConfirm = { setAutostartConfirmed(!isAutostartConfirmed()) }
             )
         )
 
@@ -659,8 +668,10 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 confirmed = lockConfirmed,
                 primaryActionLabel = getString(R.string.vb_ui_s_3705e939),
                 onPrimaryAction = { openAppDetails() },
-                confirmLabel = getString(R.string.vb_keepalive_lock_mark_done),
-                onConfirm = { setRecentsLockConfirmed(!lockConfirmed) }
+                confirmLabel = getString(
+                    if (lockConfirmed) R.string.vb_keepalive_lock_undo else R.string.vb_keepalive_lock_mark_done
+                ),
+                onConfirm = { setRecentsLockConfirmed(!isRecentsLockConfirmed()) }
             )
         )
     }
@@ -804,8 +815,13 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                         gravity = Gravity.CENTER
                         includeFontPadding = false
                         setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, android.R.color.white))
-                        setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
+                        setTextColor(ContextCompat.getColor(
+                            this@VitaBridgeKeepAliveActivity,
+                            if (confirmed) R.color.vb_ink2 else android.R.color.white,
+                        ))
+                        setBackgroundResource(
+                            if (confirmed) R.drawable.vb_bg_pill_sunk_outline else R.drawable.vb_bg_pill_teal_solid
+                        )
                         setPadding(dp(14), dp(7), dp(14), dp(7))
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -900,7 +916,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     private fun setAutostartConfirmed(confirmed: Boolean) {
         manualPrefs().edit().putBoolean(PREF_AUTOSTART_CONFIRMED, confirmed).apply()
-        refreshChecks()
+        refreshChecks(renderCached = true)
     }
 
     private fun isRecentsLockConfirmed(): Boolean =
@@ -908,7 +924,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     private fun setRecentsLockConfirmed(confirmed: Boolean) {
         manualPrefs().edit().putBoolean(PREF_RECENTS_LOCK_CONFIRMED, confirmed).apply()
-        refreshChecks()
+        refreshChecks(renderCached = true)
     }
 
     private fun promptCompanionAssociation(wearables: List<nodomain.freeyourgadget.gadgetbridge.impl.GBDevice>) {
