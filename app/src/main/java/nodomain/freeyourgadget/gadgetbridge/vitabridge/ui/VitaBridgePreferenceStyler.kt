@@ -27,30 +27,58 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.Checkable
+import android.widget.CompoundButton
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.preference.DialogPreference
+import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroupAdapter
+import androidx.preference.PreferenceScreen
+import androidx.preference.SeekBarPreference
+import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import nodomain.freeyourgadget.gadgetbridge.R
+import java.util.Locale
 
 /**
- * VitaBridge Preference Styler v2:
+ * VitaBridge Preference Styler v4:
  * Globally upgrades all AndroidX PreferenceFragmentCompat secondary & tertiary screens
- * into calm paper/AMOLED canvas + grouped 20dp rounded cards with:
- * - Adapter-position group boundary calculation (zero scroll-time corner slicing)
- * - Per-row rounded background + outline clipping (zero square ripple bleed)
- * - Preserved disabled alpha (0.42f)
- * - Clean trailing chevrons on navigation/picker rows without switch/checkbox widgets
- * - Contrasting-surface stroke & AMOLED pure black compatibility
+ * (Debug, Device Settings, Charts, Maps, Notifications Management, Automations, etc.)
+ * into the exact same standard 5-row settings template as VitaBridgeSettingsPage:
+ * - Strictly clipped RecyclerView viewport (zero card-over-header bleed or flicker)
+ * - Compact single-line (48dp) & two-line (56dp) rows (eliminates AndroidX double padding)
+ * - Pixel-centered 36dp r12 icon tiles (handles both LinearLayout & FrameLayout icon_frame)
+ * - Template-level structural classification of rows:
+ *     * Switch / Slider -> interactive widget only
+ *     * Sub-screen / Fragment / Intent / Dialog -> trailing '>' chevron
+ *     * In-place action (Send / Test / Add / Share / Fetch / Run) -> trailing verb pill, NO chevron
+ *     * Destructive action (Reset / Delete / Empty / Reboot) -> soft coral icon tile + coral verb pill, NO chevron
+ *     * Non-selectable info -> clean text row, neither chevron nor pill
+ * - Adapter-position 20dp grouped card boundaries + 1dp hairline dividers (16dp inset)
  */
 object VitaBridgePreferenceStyler {
 
-    private const val CHEVRON_TAG = "vb_pref_trailing_chevron"
+    private const val TRAILING_WIDGET_TAG = "vb_pref_trailing_widget"
+
+    internal enum class RowKind {
+        CATEGORY,
+        INTERACTIVE,
+        NAVIGATION,
+        ACTION,
+        DANGER_ACTION,
+        INFO,
+    }
+
+    internal data class RowSpec(
+        val kind: RowKind,
+        val actionLabel: String? = null,
+    )
 
     @JvmStatic
     fun apply(fragment: PreferenceFragmentCompat) {
@@ -63,12 +91,14 @@ object VitaBridgePreferenceStyler {
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         rv.setBackgroundColor(VitaBridgeUiMode.canvasColor(ctx))
-        rv.setPadding(dp(20), dp(8), dp(20), dp(36))
+        rv.setPadding(dp(20), dp(4), dp(20), dp(36))
+        // Keep clipChildren=true so scrolled cards never bleed upward into the collapsing header;
+        // 20dp horizontal padding already gives card elevation room inside the viewport.
+        rv.clipChildren = true
         rv.clipToPadding = false
-        rv.clipChildren = false
+        rv.isNestedScrollingEnabled = true
         rv.isVerticalScrollBarEnabled = false
         rv.overScrollMode = View.OVER_SCROLL_NEVER
-        VitaBridgeUiMode.disableClippingRecursively(rv)
 
         // Disable cross-fade change animations so toggling SwitchPreferenceCompat never
         // leaves recycled/transitioning rows in NO_POSITION with stale alpha or missing siblings.
@@ -110,6 +140,13 @@ object VitaBridgePreferenceStyler {
     }
 
     @Suppress("RestrictedApi")
+    private fun preferenceAt(rv: RecyclerView, position: Int): Preference? {
+        val adapter = rv.adapter as? PreferenceGroupAdapter ?: return null
+        if (position < 0 || position >= adapter.itemCount) return null
+        return adapter.getItem(position)
+    }
+
+    @Suppress("RestrictedApi")
     private fun isPositionCategory(rv: RecyclerView, position: Int): Boolean {
         val adapter = rv.adapter ?: return false
         if (position < 0 || position >= adapter.itemCount) return false
@@ -134,9 +171,131 @@ object VitaBridgePreferenceStyler {
         return isStart to isEnd
     }
 
+    /**
+     * Pure structural classifier for AndroidX Preference rows (also unit-tested on JVM).
+     */
+    internal fun classifyMetadata(
+        isCategory: Boolean,
+        isInteractiveWidget: Boolean,
+        isSelectable: Boolean,
+        isNavigationType: Boolean,
+        isPersistent: Boolean,
+        key: String?,
+        dependency: String?,
+        title: String?,
+    ): RowSpec {
+        if (isCategory) return RowSpec(RowKind.CATEGORY)
+        if (isInteractiveWidget) return RowSpec(RowKind.INTERACTIVE)
+        if (!isSelectable) return RowSpec(RowKind.INFO)
+        if (isNavigationType) return RowSpec(RowKind.NAVIGATION)
+
+        val k = key.orEmpty().lowercase(Locale.ROOT)
+        val t = title.orEmpty().lowercase(Locale.ROOT)
+        val dep = dependency.orEmpty().lowercase(Locale.ROOT)
+
+        // Destructive in-place actions (coral icon tile + coral verb pill, no chevron)
+        val isDanger = dep == "dangerous_actions" ||
+            k.contains("factory_reset") ||
+            k.contains("delete") ||
+            k.contains("empty_") ||
+            k.contains("wipe") ||
+            k.contains("reboot") ||
+            k.endsWith("_reset") ||
+            k.contains("clear_cache") ||
+            k.contains("clear_data")
+        if (isDanger) {
+            val verb = when {
+                k.contains("reboot") || t.contains("reboot") || t.contains("重启") -> "重启"
+                k.contains("empty") || t.contains("empty") || t.contains("清空") -> "清空"
+                k.contains("delete") || t.contains("delete") || t.contains("删除") -> "删除"
+                k.contains("clear") || t.contains("clear") || t.contains("清除") -> "清除"
+                else -> "重置"
+            }
+            return RowSpec(RowKind.DANGER_ACTION, verb)
+        }
+
+        // Plain Preferences that navigate to another screen via click listener
+        val isExplicitScreenJump = k.startsWith("pref_debug_activity_") ||
+            k.contains("browse") ||
+            k.contains("world_clock") ||
+            k.contains("contact") ||
+            k.contains("widget") ||
+            k.contains("calendar") ||
+            k.contains("canned") ||
+            k.contains("music_management") ||
+            k.contains("workout_template") ||
+            k.contains("icon_upload")
+        if (isExplicitScreenJump) return RowSpec(RowKind.NAVIGATION)
+
+        // Constructive in-place actions (e.g. Send / Test / Add / Share / Fetch / Restart / Set / Vacuum)
+        val isInPlaceAction = (!isPersistent && k.startsWith("pref_debug_")) ||
+            k.contains("_send") ||
+            k.contains("create_test") ||
+            k.contains("add_test") ||
+            k.contains("share_log") ||
+            k.contains("log_restart") ||
+            k.contains("_fetch") ||
+            k.contains("vacuum") ||
+            k.contains("set_time") ||
+            k.contains("trigger_") ||
+            k.contains("calibrate") ||
+            k.contains("export_") ||
+            k.contains("import_") ||
+            (!isPersistent && (
+                t.startsWith("send ") || t.startsWith("发送") ||
+                    t.startsWith("create test") || t.startsWith("测试") ||
+                    t.startsWith("fetch ") || t.startsWith("获取") ||
+                    t.startsWith("share ") || t.startsWith("分享") ||
+                    t.startsWith("add ") || t.startsWith("添加") ||
+                    t.startsWith("set ") || t.startsWith("defragment")
+                ))
+        if (isInPlaceAction) {
+            val verb = when {
+                k.contains("send") || k.contains("notification") && !k.contains("create_test") && t.contains("send") || t.startsWith("send ") || t.startsWith("发送") -> "发送"
+                k.contains("test") || t.contains("test") || t.contains("测试") -> if (k.contains("add_test") || t.startsWith("add ") || t.contains("添加")) "添加" else "测试"
+                k.contains("share") || t.contains("share") || t.contains("分享") -> "分享"
+                k.contains("fetch") || t.startsWith("fetch") || t.contains("获取") -> "获取"
+                k.contains("add") || t.startsWith("add ") || t.contains("添加") -> "添加"
+                k.contains("restart") || t.contains("restart") || t.contains("重启") -> "重试"
+                k.contains("set_") || t.startsWith("set ") -> "设置"
+                else -> "执行"
+            }
+            return RowSpec(RowKind.ACTION, verb)
+        }
+
+        return RowSpec(RowKind.NAVIGATION)
+    }
+
+    private fun classifyRow(pref: Preference?, hasInteractiveWidget: Boolean, isClickable: Boolean): RowSpec {
+        if (pref == null) {
+            return when {
+                hasInteractiveWidget -> RowSpec(RowKind.INTERACTIVE)
+                isClickable -> RowSpec(RowKind.NAVIGATION)
+                else -> RowSpec(RowKind.INFO)
+            }
+        }
+        val isNavigationType = pref is PreferenceScreen ||
+            pref is DialogPreference ||
+            !pref.fragment.isNullOrBlank() ||
+            pref.intent != null
+        return classifyMetadata(
+            isCategory = pref is PreferenceCategory,
+            isInteractiveWidget = hasInteractiveWidget || pref is TwoStatePreference || pref is SeekBarPreference,
+            isSelectable = pref.isSelectable && isClickable,
+            isNavigationType = isNavigationType,
+            isPersistent = pref.isPersistent,
+            key = pref.key,
+            dependency = pref.dependency,
+            title = pref.title?.toString(),
+        )
+    }
+
     private fun styleRow(ctx: Context, rv: RecyclerView, view: View) {
         val pos = rv.getChildAdapterPosition(view)
-        val isCategory = if (pos != RecyclerView.NO_POSITION) {
+        val pref = if (pos != RecyclerView.NO_POSITION) preferenceAt(rv, pos) else null
+        val isCategory = if (pref != null) {
+            pref is PreferenceCategory
+        } else if (pos != RecyclerView.NO_POSITION) {
             isPositionCategory(rv, pos)
         } else {
             isCategoryHeaderView(view)
@@ -152,34 +311,40 @@ object VitaBridgePreferenceStyler {
             view.elevation = 0f
             view.clipToOutline = false
             view.alpha = 1f
+            view.minimumHeight = 0
             view.findViewById<View?>(androidx.preference.R.id.icon_frame)?.visibility = View.GONE
             view.findViewById<View?>(android.R.id.icon_frame)?.visibility = View.GONE
-            view.setPadding(dp(4), dp(16), dp(4), dp(8))
+            view.setPadding(dp(2), dp(if (pos == 0) 6 else 12), dp(2), dp(6))
             (title?.parent as? View)?.let { parent ->
                 if (parent !== view) {
-                    parent.setPadding(0, 0, 0, 0)
+                    parent.setPaddingRelative(0, 0, 0, 0)
                     (parent.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
                         marginStart = 0
                         marginEnd = 0
+                        parent.layoutParams = this
                     }
                 }
             }
             title?.apply {
-                textSize = 13.5f
+                textSize = 13f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-                setPadding(0, 0, 0, 0)
+                setPaddingRelative(0, 0, 0, 0)
                 alpha = 1f
             }
             summary?.apply {
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
-                setPadding(0, dp(3), 0, 0)
+                setPaddingRelative(0, dp(2), 0, 0)
                 alpha = 1f
             }
-            removeTrailingChevron(view)
+            removeTrailingWidget(view)
             return
         }
+
+        val widgetFrame = view.findViewById<ViewGroup?>(android.R.id.widget_frame)
+        val hasInteractiveWidget = widgetFrame != null && hasCheckableOrControl(widgetFrame)
+        val spec = classifyRow(pref, hasInteractiveWidget, view.isClickable)
 
         // Regular preference row
         val (isStart, isEnd) = computeGroupFlags(rv, pos)
@@ -199,41 +364,159 @@ object VitaBridgePreferenceStyler {
         view.outlineProvider = ViewOutlineProvider.BACKGROUND
         view.clipToOutline = true
         view.elevation = dp(1).toFloat()
-        view.setPadding(dp(16), dp(13), dp(14), dp(13))
 
-        if (view.isClickable && view.isEnabled) {
+        // Strip AndroidX's built-in 16dp top/bottom inner container padding so single-line
+        // rows stay crisp & compact (48dp) instead of bloated 80dp+ blocks.
+        (title?.parent as? View)?.let { textParent ->
+            if (textParent !== view) {
+                textParent.setPaddingRelative(0, 0, 0, 0)
+                (textParent.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
+                    marginStart = 0
+                    marginEnd = dp(8)
+                    topMargin = 0
+                    bottomMargin = 0
+                    textParent.layoutParams = this
+                }
+            }
+        }
+
+        // Unify leading icons into pixel-centered 36dp r12 tiles (soft coral tile on danger actions).
+        styleIconBadge(ctx, view, dp, isDanger = spec.kind == RowKind.DANGER_ACTION)
+
+        val hasSummary = summary != null &&
+            summary.visibility == View.VISIBLE &&
+            !summary.text.isNullOrBlank()
+        view.minimumHeight = dp(if (hasSummary) 56 else 48)
+        view.setPaddingRelative(dp(16), dp(11), dp(14), dp(11))
+
+        if (view.isClickable && view.isEnabled && spec.kind != RowKind.INFO) {
             VitaBridgeUiMode.applyRippleForeground(view)
         } else {
             view.foreground = null
         }
 
         val enabled = view.isEnabled && (title?.isEnabled != false)
-        val rowAlpha = if (enabled) 1f else 0.42f
-        view.alpha = rowAlpha
+        view.alpha = if (enabled) 1f else 0.42f
 
         title?.apply {
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+            setPaddingRelative(0, 0, 0, 0)
         }
         summary?.apply {
-            textSize = 12.5f
+            textSize = 12f
             setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+            setPaddingRelative(0, dp(2), 0, 0)
         }
 
-        val widgetFrame = view.findViewById<ViewGroup?>(android.R.id.widget_frame)
-        val hasInteractiveWidget = widgetFrame != null && hasCheckableOrControl(widgetFrame)
-        if (view.isClickable && !hasInteractiveWidget && widgetFrame != null) {
-            ensureTrailingChevron(ctx, widgetFrame)
+        if (widgetFrame != null) {
+            (widgetFrame.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
+                marginStart = 0
+                marginEnd = 0
+                leftMargin = 0
+                rightMargin = 0
+                widgetFrame.layoutParams = this
+            }
+            widgetFrame.minimumWidth = 0
+            widgetFrame.setPaddingRelative(dp(8), 0, 0, 0)
+            tightenInteractiveControls(widgetFrame, dp)
+        }
+
+        if (widgetFrame == null) {
+            removeTrailingWidget(view)
+            return
+        }
+
+        when (spec.kind) {
+            RowKind.NAVIGATION -> setTrailingChevron(ctx, widgetFrame)
+            RowKind.ACTION -> setTrailingActionPill(ctx, widgetFrame, spec.actionLabel ?: "执行", danger = false)
+            RowKind.DANGER_ACTION -> setTrailingActionPill(ctx, widgetFrame, spec.actionLabel ?: "重置", danger = true)
+            RowKind.INTERACTIVE, RowKind.INFO, RowKind.CATEGORY -> removeTrailingWidget(view)
+        }
+    }
+
+    private fun styleIconBadge(ctx: Context, view: View, dp: (Int) -> Int, isDanger: Boolean) {
+        val iconFrame = view.findViewById<View?>(androidx.preference.R.id.icon_frame)
+            ?: view.findViewById<View?>(android.R.id.icon_frame)
+        val iconView = view.findViewById<ImageView?>(android.R.id.icon)
+        val hasIcon = iconView != null && iconView.drawable != null && iconView.visibility == View.VISIBLE
+
+        if (hasIcon && iconFrame != null) {
+            iconFrame.visibility = View.VISIBLE
+            iconFrame.minimumWidth = dp(36)
+            iconFrame.minimumHeight = dp(36)
+            // Clear BOTH physical and relative padding (AndroidX preference_material.xml sets paddingEnd=12dp!)
+            iconFrame.setPadding(0, 0, 0, 0)
+            iconFrame.setPaddingRelative(0, 0, 0, 0)
+            if (iconFrame is LinearLayout) {
+                iconFrame.gravity = Gravity.CENTER
+            }
+            iconFrame.background = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setColor(ContextCompat.getColor(ctx, if (isDanger) R.color.vb_coral_tint else R.color.vb_sunk))
+            }
+            (iconFrame.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
+                width = dp(36)
+                height = dp(36)
+                marginStart = 0
+                marginEnd = dp(12)
+                leftMargin = 0
+                rightMargin = dp(12)
+                topMargin = 0
+                bottomMargin = 0
+                if (this is LinearLayout.LayoutParams) {
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                iconFrame.layoutParams = this
+            }
+
+            iconView.apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(0, 0, 0, 0)
+                setPaddingRelative(0, 0, 0, 0)
+                maxWidth = dp(18)
+                maxHeight = dp(18)
+                setColorFilter(ContextCompat.getColor(ctx, if (isDanger) R.color.vb_coral else R.color.vb_ink2))
+                val lp = layoutParams
+                if (lp is ViewGroup.MarginLayoutParams) {
+                    lp.width = dp(18)
+                    lp.height = dp(18)
+                    lp.setMargins(0, 0, 0, 0)
+                    lp.marginStart = 0
+                    lp.marginEnd = 0
+                    if (lp is FrameLayout.LayoutParams) lp.gravity = Gravity.CENTER
+                    if (lp is LinearLayout.LayoutParams) lp.gravity = Gravity.CENTER
+                    layoutParams = lp
+                } else if (lp != null) {
+                    lp.width = dp(18)
+                    lp.height = dp(18)
+                    layoutParams = lp
+                }
+            }
         } else {
-            removeTrailingChevron(view)
+            iconFrame?.visibility = View.GONE
+            iconView?.visibility = View.GONE
+        }
+    }
+
+    private fun tightenInteractiveControls(group: ViewGroup, dp: (Int) -> Int) {
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i)
+            if (child.tag == TRAILING_WIDGET_TAG) continue
+            if (child is CompoundButton) {
+                child.minHeight = 0
+                child.minimumHeight = dp(36)
+            } else if (child is ViewGroup) {
+                tightenInteractiveControls(child, dp)
+            }
         }
     }
 
     private fun hasCheckableOrControl(group: ViewGroup): Boolean {
         for (i in 0 until group.childCount) {
             val child = group.getChildAt(i)
-            if (child.tag == CHEVRON_TAG) continue
+            if (child.tag == TRAILING_WIDGET_TAG) continue
             if (child.visibility == View.VISIBLE && (child is Checkable || child is ViewGroup)) {
                 return true
             }
@@ -241,29 +524,63 @@ object VitaBridgePreferenceStyler {
         return false
     }
 
-    private fun ensureTrailingChevron(ctx: Context, widgetFrame: ViewGroup) {
+    private fun setTrailingChevron(ctx: Context, widgetFrame: ViewGroup) {
         widgetFrame.visibility = View.VISIBLE
-        val existing = widgetFrame.findViewWithTag<View?>(CHEVRON_TAG)
-        if (existing != null) {
+        val existing = widgetFrame.findViewWithTag<View?>(TRAILING_WIDGET_TAG)
+        if (existing is ImageView) {
             existing.visibility = View.VISIBLE
             return
         }
+        if (existing != null) widgetFrame.removeView(existing)
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         val chev = ImageView(ctx).apply {
-            tag = CHEVRON_TAG
+            tag = TRAILING_WIDGET_TAG
             layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
                 gravity = Gravity.CENTER_VERTICAL
-                marginStart = dp(8)
             }
             setImageResource(R.drawable.ic_vb_chev)
-            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink4))
+            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         widgetFrame.addView(chev)
     }
 
-    private fun removeTrailingChevron(view: View) {
-        val existing = view.findViewWithTag<View?>(CHEVRON_TAG) ?: return
+    private fun setTrailingActionPill(ctx: Context, widgetFrame: ViewGroup, label: String, danger: Boolean) {
+        widgetFrame.visibility = View.VISIBLE
+        val existing = widgetFrame.findViewWithTag<View?>(TRAILING_WIDGET_TAG)
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val pill = if (existing is TextView) {
+            existing
+        } else {
+            if (existing != null) widgetFrame.removeView(existing)
+            TextView(ctx).apply {
+                tag = TRAILING_WIDGET_TAG
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                isClickable = false
+                isFocusable = false
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+            }.also { widgetFrame.addView(it) }
+        }
+        pill.visibility = View.VISIBLE
+        pill.text = label
+        pill.setTextColor(ContextCompat.getColor(ctx, if (danger) R.color.vb_coral else R.color.vb_teal_ink))
+        pill.background = GradientDrawable().apply {
+            cornerRadius = dp(99).toFloat()
+            setColor(ContextCompat.getColor(ctx, if (danger) R.color.vb_coral_tint else R.color.vb_teal_tint))
+        }
+    }
+
+    private fun removeTrailingWidget(view: View) {
+        val existing = view.findViewWithTag<View?>(TRAILING_WIDGET_TAG) ?: return
         (existing.parent as? ViewGroup)?.removeView(existing)
     }
 
@@ -274,7 +591,7 @@ object VitaBridgePreferenceStyler {
         }
         private val dividerInset = VitaBridgeUiMode.dp(ctx, 16).toFloat()
         private val dividerHeight = VitaBridgeUiMode.dp(ctx, 1).toFloat().coerceAtLeast(1f)
-        private val groupGapBottom = VitaBridgeUiMode.dp(ctx, 12)
+        private val groupGapBottom = VitaBridgeUiMode.dp(ctx, 10)
 
         override fun getItemOffsets(
             outRect: Rect,
@@ -288,7 +605,7 @@ object VitaBridgePreferenceStyler {
                 return
             }
             if (isPositionCategory(parent, pos)) {
-                outRect.set(0, VitaBridgeUiMode.dp(view.context, 4), 0, 0)
+                outRect.set(0, VitaBridgeUiMode.dp(view.context, 2), 0, 0)
                 return
             }
             val (_, isEnd) = computeGroupFlags(parent, pos)
@@ -309,7 +626,6 @@ object VitaBridgePreferenceStyler {
                 if (pos == RecyclerView.NO_POSITION) continue
                 if (isPositionCategory(parent, pos)) continue
 
-                // Re-sync corners in case dataset changed without re-attach
                 val (_, isEnd) = computeGroupFlags(parent, pos)
                 if (!isEnd) {
                     val divY = child.bottom.toFloat()

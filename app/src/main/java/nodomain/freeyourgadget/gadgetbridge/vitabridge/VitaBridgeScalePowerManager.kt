@@ -165,6 +165,15 @@ object VitaBridgeScalePowerManager {
         return true
     }
 
+    /**
+     * Remaining time of the temporary-wake window for [address], or 0 when none is open.
+     * Read-only (does not clear an expired entry) so countdown UIs can poll it every second.
+     */
+    fun temporaryWakeRemainingMs(address: String, nowMillis: Long = System.currentTimeMillis()): Long {
+        val until = tempWakeUntilMs[address] ?: return 0L
+        return (until - nowMillis).coerceAtLeast(0L)
+    }
+
     fun triggerTemporaryWake(
         context: Context,
         device: GBDevice,

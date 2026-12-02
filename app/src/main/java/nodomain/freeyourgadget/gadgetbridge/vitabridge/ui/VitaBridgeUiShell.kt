@@ -69,11 +69,14 @@ object VitaBridgeUiMode {
     @JvmStatic
     fun canvasColor(context: Context): Int {
         if (isAmoledBlack(context)) return Color.BLACK
-        return MaterialColors.getColor(
-            context,
-            android.R.attr.colorBackground,
-            ContextCompat.getColor(context, R.color.vb_paper),
-        )
+        val isDark = runCatching {
+            ThemeEntryPoint.themeRepository(context).themeSettings.value
+                .isDark(context.resources.configuration)
+        }.getOrElse {
+            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
+        return if (isDark) Color.parseColor("#0C1820") else Color.parseColor("#F2F5F7")
     }
 
     @JvmStatic
@@ -127,19 +130,32 @@ object VitaBridgeUiMode {
     fun syncSystemBars(activity: Activity) {
         if (!isEnabled()) return
         val paper = canvasColor(activity)
-        val isDark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        val isDark = runCatching {
+            ThemeEntryPoint.themeRepository(activity).themeSettings.value
+                .isDark(activity.resources.configuration)
+        }.getOrElse {
+            (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
         val window = activity.window ?: return
-        window.statusBarColor = paper
-        window.navigationBarColor = paper
+        window.statusBarColor = if (android.os.Build.VERSION.SDK_INT >= 35) Color.TRANSPARENT else paper
+        window.navigationBarColor = if (android.os.Build.VERSION.SDK_INT >= 35) Color.TRANSPARENT else paper
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         val decor = window.decorView
         val controller = WindowInsetsControllerCompat(window, decor)
         controller.isAppearanceLightStatusBars = !isDark
         controller.isAppearanceLightNavigationBars = !isDark
 
-        // DrawerLayout with fitsSystemWindows draws colorPrimaryDark behind the status bar unless overridden.
+        // Let the continuous VitaBridge paper/glow canvas draw seamlessly behind the status bar
+        // instead of DrawerLayout painting a flat contrasting strip over y = 0..insets.top.
         activity.findViewById<DrawerLayout?>(R.id.drawer_layout)?.let { drawer ->
-            drawer.setStatusBarBackgroundColor(paper)
+            drawer.setStatusBarBackground(null)
+            activity.findViewById<View?>(R.id.main_content)?.let { main ->
+                applyPaperOrBlackBackground(main)
+            }
         }
     }
 
@@ -187,16 +203,28 @@ object VitaBridgeUiMode {
         disableClippingRecursively(view)
     }
 
+    private fun isViewportClipContainer(view: View): Boolean =
+        view is androidx.core.widget.NestedScrollView ||
+            view is android.widget.ScrollView ||
+            view is androidx.recyclerview.widget.RecyclerView ||
+            view is androidx.coordinatorlayout.widget.CoordinatorLayout ||
+            view is DrawerLayout
+
     /**
      * Template-level fix for MaterialCardView elevation shadow clipping:
-     * recursively sets clipChildren=false and clipToPadding=false down the tree,
-     * and disables clipping on immediate ancestor containers so bottom cards never clip.
+     * disables clipping on non-scrolling card container groups while strictly preserving
+     * viewport clipping on scrolling containers (RecyclerView/NestedScrollView/CoordinatorLayout)
+     * so scrolled items never bleed over headers or bottom-sheet chrome.
      */
     @JvmStatic
     fun disableClippingRecursively(view: View) {
         if (view is ViewGroup) {
-            view.clipChildren = false
-            view.clipToPadding = false
+            if (isViewportClipContainer(view)) {
+                view.clipChildren = true
+            } else {
+                view.clipChildren = false
+                view.clipToPadding = false
+            }
             for (i in 0 until view.childCount) {
                 disableClippingRecursively(view.getChildAt(i))
             }
@@ -204,6 +232,7 @@ object VitaBridgeUiMode {
         var p = view.parent
         var hops = 0
         while (p is ViewGroup && hops < 4) {
+            if (isViewportClipContainer(p)) break
             p.clipChildren = false
             p.clipToPadding = false
             p = p.parent
@@ -212,20 +241,16 @@ object VitaBridgeUiMode {
     }
 
     /**
-     * Applies VitaBridge's rounded top corners, calm paper canvas, and unclipped shadows
-     * to any Material BottomSheetDialog.
+     * Applies VitaBridge's rounded top corners and calm paper canvas to any Material BottomSheetDialog
+     * while keeping scrolling children strictly clipped inside the sheet viewport.
      */
     @JvmStatic
     fun applyVitaBridgeBottomSheet(dialog: BottomSheetDialog, contentRoot: View) {
         contentRoot.setBackgroundResource(R.drawable.vb_bg_bottom_sheet)
-        disableClippingRecursively(contentRoot)
         dialog.setContentView(contentRoot)
         dialog.setOnShowListener {
             val sheet = dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)
             sheet?.setBackgroundColor(Color.TRANSPARENT)
-            if (sheet != null) {
-                disableClippingRecursively(sheet)
-            }
         }
     }
 }

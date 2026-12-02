@@ -120,7 +120,7 @@
             android:clickable="true"
             android:focusable="true"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -185,7 +185,7 @@
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:src="@drawable/ic_vb_chev"
-                    app:tint="@color/vb_ink4" />
+                    app:tint="@color/vb_ink3" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -204,7 +204,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 

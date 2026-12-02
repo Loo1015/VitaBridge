@@ -81,6 +81,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private var weekReferenceDate: LocalDate = LocalDate.now()
     private var lastResult: AssembledWorkoutsResult? = null
     private var receiverRegistered = false
+    /** Day header views by date, so the 7-day bar strip can scroll the list to its group. */
+    private val dayHeaderViews = mutableMapOf<LocalDate, View>()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -96,7 +98,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = FragmentVbWorkoutsBinding.inflate(inflater, container, false)
         _binding = binding
 
-        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.vbWorkoutsScroll)
+        // Main shell (main_content) draws the full-bleed paper/glow canvas from y=0 behind the status bar.
+        binding.vbWorkoutsScroll.background = null
         VitaBridgeUiMode.applySystemTopPadding(binding.vbWorkoutsContent, extraTopDp = 8)
         VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsBtnCalendar)
         VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsBtnFilter)
@@ -206,6 +209,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
         val container = binding.vbWorkoutsListContainer
         container.removeAllViews()
+        dayHeaderViews.clear()
 
         if (filtered.isEmpty()) {
             binding.vbWorkoutsEmpty.isVisible = true
@@ -219,15 +223,82 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             Instant.ofEpochMilli(it.startTimeMs).atZone(zone).toLocalDate()
         }
 
+        // Boundary between the week shown in the summary card and any older records kept
+        // in the list for context; a light label keeps the two zones legible.
+        val weekMonday = result.weeklyStats.weekStart
+        var insertedEarlierLabel = false
+
         var firstGroup = true
         for ((date, items) in grouped) {
-            container.addView(buildDayHeader(ctx, date, today, firstGroup))
+            if (!insertedEarlierLabel && date.isBefore(weekMonday)) {
+                container.addView(buildEarlierDivider(ctx))
+                insertedEarlierLabel = true
+            }
+            val header = buildDayHeader(ctx, date, today, firstGroup)
+            dayHeaderViews[date] = header
+            container.addView(header)
             firstGroup = false
             for (workout in items) {
                 container.addView(buildWorkoutCard(ctx, workout, zone))
             }
         }
     }
+
+    /** Average HR across the selected week's workouts that carry HR data; null when none do. */
+    private fun averageHeartRateOfWeek(): Int? {
+        val result = lastResult ?: return null
+        val zone = ZoneId.systemDefault()
+        val start = result.weeklyStats.weekStart
+        val end = result.weeklyStats.weekEnd
+        val hrs = result.workouts.mapNotNull { w ->
+            val d = Instant.ofEpochMilli(w.startTimeMs).atZone(zone).toLocalDate()
+            if (d.isBefore(start) || d.isAfter(end)) return@mapNotNull null
+            if (selectedCategory != null && w.category != selectedCategory) return@mapNotNull null
+            w.avgHeartRate?.takeIf { it > 0 }
+        }
+        return if (hrs.isEmpty()) null else hrs.average().roundToInt()
+    }
+
+    /** Smooth-scrolls the page so [date]'s day header lands just under the top inset. */
+    private fun scrollToDayGroup(date: LocalDate) {
+        val binding = _binding ?: return
+        val ctx = context ?: return
+        val header = dayHeaderViews[date] ?: return
+        binding.vbWorkoutsScroll.post {
+            if (_binding == null) return@post
+            // Header offsets are relative to the list container; translate to scroll
+            // coordinates through window positions so intermediate wrappers do not skew it.
+            val headerY = IntArray(2).also { header.getLocationInWindow(it) }[1]
+            val scrollY = IntArray(2).also { binding.vbWorkoutsScroll.getLocationInWindow(it) }[1]
+            val target = (binding.vbWorkoutsScroll.scrollY + (headerY - scrollY) - VitaBridgeUiMode.dp(ctx, 8))
+                .coerceAtLeast(0)
+            binding.vbWorkoutsScroll.smoothScrollTo(0, target)
+        }
+    }
+
+    private fun buildEarlierDivider(ctx: Context): View =
+        LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = VitaBridgeUiMode.dp(ctx, 18) }
+            addView(View(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(0, VitaBridgeUiMode.dp(ctx, 1), 1f)
+                setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
+            })
+            addView(TextView(ctx).apply {
+                text = getString(R.string.vb_workouts_earlier_records)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                setPadding(VitaBridgeUiMode.dp(ctx, 10), 0, VitaBridgeUiMode.dp(ctx, 10), 0)
+            })
+            addView(View(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(0, VitaBridgeUiMode.dp(ctx, 1), 1f)
+                setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
+            })
+        }
 
     private fun renderWeeklySummary(stats: WeeklyWorkoutStats) {
         val binding = _binding ?: return
@@ -259,7 +330,28 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val mins = stats.totalMinutes % 60
         binding.vbWkStatDuration.text = String.format(Locale.US, "%d:%02d", hrs, mins)
         binding.vbWkStatKcal.text = buildValueWithUnit(ctx, numFmt.format(stats.totalCaloriesKcal), " kcal")
-        binding.vbWkStatDist.text = buildValueWithUnit(ctx, String.format(Locale.US, "%.1f", stats.totalDistanceKm), " km")
+
+        // 4th cell: distance when the week actually covered ground; otherwise the
+        // strength-only week would read "0.0 km". Fall back to average HR, then hide it
+        // so the first three cells share the full width.
+        val hasDistance = stats.totalDistanceKm > 0.05 && selectedCategory != WorkoutCategory.STRENGTH
+        val avgHr = averageHeartRateOfWeek()
+        when {
+            hasDistance -> {
+                binding.vbWkStatDistCell.isVisible = true
+                binding.vbWkStatDistLabel.setText(R.string.vb_workouts_distance)
+                binding.vbWkStatDist.text =
+                    buildValueWithUnit(ctx, String.format(Locale.US, "%.1f", stats.totalDistanceKm), " km")
+            }
+            avgHr != null -> {
+                binding.vbWkStatDistCell.isVisible = true
+                binding.vbWkStatDistLabel.text = getString(R.string.vb_ui_s_87c943d5)
+                binding.vbWkStatDist.text = buildValueWithUnit(ctx, avgHr.toString(), " bpm")
+            }
+            else -> {
+                binding.vbWkStatDistCell.isVisible = false
+            }
+        }
 
         // 7-day Mon-Sun color-coded vertical bar strip
         val barsRow = binding.vbWkBarsRow
@@ -274,6 +366,11 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                if (dayBar.durationMinutes > 0) {
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { scrollToDayGroup(dayBar.date) }
+                }
             }
 
             val track = FrameLayout(ctx).apply {
@@ -303,7 +400,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
             val label = TextView(ctx).apply {
                 text = VitaBridgeTodayFragment.weekdayShort(dayBar.dayOfWeek)
-                textSize = 11f
+                textSize = 12f
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -370,7 +467,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             ).apply {
                 bottomMargin = dp(10)
             }
-            radius = dp(22).toFloat()
+            radius = dp(20).toFloat()
             cardElevation = dp(2).toFloat()
             setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
             strokeWidth = 0
@@ -429,7 +526,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         titleCol.addView(
             TextView(ctx).apply {
                 text = subText
-                textSize = 12.5f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 setPadding(0, dp(2), 0, 0)
             }
@@ -443,7 +540,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 header.addView(
                     TextView(ctx).apply {
                         text = "已合并 ${workout.mergedSourceCount} 个来源"
-                        textSize = 11f
+                        textSize = 12f
                         gravity = Gravity.CENTER
                         includeFontPadding = false
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
@@ -478,7 +575,9 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         // Source plates + pure HC HR curve when external workout has linked band HR or HR curve
         if (workout.hrLinkedByTimeWindow || workout.hrSeries.size >= 4) {
             if (!workout.isLocalDb) {
-                val platesRow = LinearLayout(ctx).apply {
+                // Restrained single-line attribution instead of two side-by-side colour pills:
+                // "Open Gym · 手环心率已关联" with an ACTIVE lamp.
+                val linkLine = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     layoutParams = LinearLayout.LayoutParams(
@@ -486,37 +585,17 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { topMargin = dp(10) }
                 }
-                platesRow.addView(
-                    buildSourcePlate(
-                        ctx,
-                        R.drawable.ic_vb_cloud,
-                        getString(R.string.vb_workouts_from_source, workout.sourceLabel),
-                        R.color.vb_cloud,
-                        R.drawable.vb_bg_pill_cloud_tint
-                    )
-                )
-                if (workout.hrSourceLabel != null) {
-                    platesRow.addView(
-                        ImageView(ctx).apply {
-                            layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply {
-                                marginStart = dp(6)
-                                marginEnd = dp(6)
-                            }
-                            setImageResource(R.drawable.ic_vb_link)
-                            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                linkLine.addView(
+                    VitaBridgeStatusLampView(ctx).apply {
+                        val linkedLabel = if (workout.hrLinkedByTimeWindow) {
+                            getString(R.string.vb_workouts_hr_linked_suffix, workout.sourceLabel)
+                        } else {
+                            getString(R.string.vb_workouts_from_source, workout.sourceLabel)
                         }
-                    )
-                    platesRow.addView(
-                        buildSourcePlate(
-                            ctx,
-                            R.drawable.ic_vb_tab_devices,
-                            getString(R.string.vb_workouts_hr_source, workout.hrSourceLabel),
-                            R.color.vb_teal_ink,
-                            R.drawable.vb_bg_pill_teal_tint
-                        )
-                    )
-                }
-                root.addView(platesRow)
+                        setLamp(VitaBridgeStatusLampView.Kind.ACTIVE, linkedLabel)
+                    }
+                )
+                root.addView(linkLine)
             }
 
             // Pure HC Heart Rate curve header + sparkline (zero private exercise/rep labels)
@@ -531,7 +610,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             hrHeader.addView(
                 TextView(ctx).apply {
                     text = getString(R.string.vb_workouts_hr_curve)
-                    textSize = 11f
+                    textSize = 12f
                     setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
@@ -597,7 +676,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 footer.addView(
                     TextView(ctx).apply {
                         text = requireContext().getString(R.string.vb_ui_s_af5be013)
-                        textSize = 11f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
                     }
                 )
@@ -645,7 +724,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 cell.addView(
                     TextView(ctx).apply {
                         text = label
-                        textSize = 10.5f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                     }
                 )
@@ -691,7 +770,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             addView(
                 TextView(ctx).apply {
                     text = label
-                    textSize = 11.5f
+                    textSize = 12f
                     gravity = Gravity.CENTER_VERTICAL
                     includeFontPadding = false
                     setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))

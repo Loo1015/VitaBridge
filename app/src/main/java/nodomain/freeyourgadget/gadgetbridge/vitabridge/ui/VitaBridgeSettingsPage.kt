@@ -1,3 +1,19 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.res.ColorStateList
@@ -5,6 +21,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -13,85 +30,130 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatButton
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
+import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
 
+/**
+ * Standard VitaBridge settings page grammar (per docs/_proto_a/settings.html):
+ * Single hierarchy: Paper Canvas -> Section Label (13sp bold ink2) -> 20dp White Card -> 5 Standard Rows:
+ *   1. toggle()       - switch row (supports 42% alpha disabled state without changing text color)
+ *   2. row()          - navigation row (optional icon badge + summary + right chevron)
+ *   3. choiceRow()    - single-choice row (right-aligned current value directly before chevron)
+ *   4. segmentedRow() - inline or stacked 2-4 option segmented pill track
+ *   5. actionRow()    - in-place action row (verb pill at trailing end, no chevron; danger icon tint only)
+ */
 internal class VitaBridgeSettingsPage(private val activity: AppCompatActivity, title: String) {
     val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val theme = ThemeEntryPoint.themeRepository(activity).themeSettings.value
     val isDark = theme.isDark(activity.resources.configuration)
 
+    data class IconBadge(
+        @DrawableRes val iconRes: Int,
+        @ColorRes val iconColorRes: Int = R.color.vb_ink2,
+        @ColorRes val bgColorRes: Int = R.color.vb_sunk,
+    )
+
     init {
+        activity.supportActionBar?.hide()
         val header = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(10))
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            layoutParams = AppBarLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
+                    AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS or
+                    AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP
+            }
             addView(FrameLayout(activity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                setBackgroundResource(R.drawable.vb_bg_round_btn)
+                elevation = dp(2).toFloat()
                 contentDescription = "返回"
                 setOnClickListener { activity.finish() }
                 isFocusable = true
-                foreground = ripple()
+                isClickable = true
+                VitaBridgeUiMode.applyRippleForeground(this, 20)
                 addView(ImageView(activity).apply {
-                    setBackgroundResource(R.drawable.vb_bg_round_btn)
                     setImageResource(R.drawable.ic_vb_back)
                     setColorFilter(color(R.color.vb_ink))
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    layoutParams = FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER)
+                    layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
                 })
             })
-            addView(label(title, 22f, R.color.vb_ink, bold = true).apply {
+            addView(label(title, 20f, R.color.vb_ink, bold = true).apply {
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(8)
+                    marginStart = dp(12)
                 }
                 ViewCompat.setAccessibilityHeading(this, true)
             })
         }
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), dp(36))
+
+        val appBar = AppBarLayout(activity).apply {
+            layoutParams = CoordinatorLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            setBackgroundColor(VitaBridgeUiMode.canvasColor(activity))
+            elevation = 0f
+            stateListAnimator = null
+            outlineProvider = null
+            isLiftOnScroll = false
             addView(header)
-            addView(content)
         }
+
+        content.setPadding(dp(20), dp(4), dp(20), dp(36))
+        content.clipChildren = false
+        content.clipToPadding = false
+
         val scroll = NestedScrollView(activity).apply {
-            if (isDark && theme.amoledBlack) {
-                setBackgroundColor(Color.BLACK)
-            } else {
-                setBackgroundResource(R.drawable.vb_bg_paper_canvas)
+            layoutParams = CoordinatorLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
+                behavior = AppBarLayout.ScrollingViewBehavior()
             }
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            this.clipToPadding = false
-            addView(root)
+            clipChildren = true
+            clipToPadding = true
+            addView(content)
         }
-        activity.setContentView(scroll)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+
+        val coordinator = CoordinatorLayout(activity).apply {
+            setBackgroundColor(VitaBridgeUiMode.canvasColor(activity))
+            clipChildren = true
+            clipToPadding = true
+            addView(appBar)
+            addView(scroll)
+        }
+
+        activity.setContentView(coordinator)
+        ViewCompat.setOnApplyWindowInsetsListener(coordinator) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(dp(20) + bars.left, dp(10) + bars.top, dp(20) + bars.right, dp(36) + bars.bottom)
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        VitaBridgeUiMode.disableClippingRecursively(root)
     }
 
     fun dp(value: Int): Int = VitaBridgeUiMode.dp(activity, value)
-    fun color(res: Int): Int = ContextCompat.getColor(activity, res)
+    fun color(@ColorRes res: Int): Int = ContextCompat.getColor(activity, res)
 
-    fun label(text: String, size: Float, colorRes: Int, bold: Boolean = false) = TextView(activity).apply {
+    fun label(text: String, size: Float, @ColorRes colorRes: Int, bold: Boolean = false) = TextView(activity).apply {
         this.text = text
         textSize = size
         setTextColor(color(colorRes))
         if (bold) setTypeface(null, Typeface.BOLD)
     }
 
+    /** Creates a section label (13sp bold ink2) followed by a single 20dp rounded white card. */
     fun section(title: String): LinearLayout {
         content.addView(label(title, 13f, R.color.vb_ink2, bold = true).apply {
             setPadding(dp(2), dp(14), 0, dp(8))
@@ -110,6 +172,7 @@ internal class VitaBridgeSettingsPage(private val activity: AppCompatActivity, t
         return rows
     }
 
+    /** 1dp hairline divider with 16dp horizontal inset; never placed after the last row in a card. */
     fun divider(parent: LinearLayout) {
         parent.addView(View(activity).apply {
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply {
@@ -121,35 +184,58 @@ internal class VitaBridgeSettingsPage(private val activity: AppCompatActivity, t
         })
     }
 
+    fun iconTile(badge: IconBadge): FrameLayout = FrameLayout(activity).apply {
+        layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(12) }
+        background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(color(badge.bgColorRes))
+        }
+        addView(ImageView(activity).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER)
+            setImageResource(badge.iconRes)
+            setColorFilter(color(badge.iconColorRes))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        })
+    }
+
+    /** Standard Row 2 (Navigation / Custom Trailing Row). */
     fun row(
         parent: LinearLayout,
         title: String,
         subtitle: String? = null,
         trailing: View? = null,
-        onClick: (() -> Unit)? = null
+        badge: IconBadge? = null,
+        enabled: Boolean = true,
+        onClick: (() -> Unit)? = null,
     ): TextView? {
-        val subtitleView = subtitle?.let { label(it, 12f, R.color.vb_ink2) }
+        val subtitleView = subtitle?.let {
+            label(it, 12f, R.color.vb_ink3).apply {
+                setPadding(0, dp(3), 0, 0)
+            }
+        }
         val line = LinearLayout(activity).apply {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
-            setPadding(dp(16), dp(12), dp(14), dp(12))
+            minimumHeight = dp(if (subtitleView == null) 48 else 56)
+            setPadding(dp(16), dp(11), dp(14), dp(11))
+            alpha = if (enabled) 1f else 0.42f
+            isEnabled = enabled
+            if (badge != null) addView(iconTile(badge))
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(10) }
                 addView(label(title, 15f, R.color.vb_ink, bold = true))
-                subtitleView?.let {
-                    it.setPadding(0, dp(3), 0, 0)
-                    addView(it)
-                }
+                subtitleView?.let { addView(it) }
             })
             if (trailing != null) addView(trailing)
             if (onClick != null) {
-                setOnClickListener { onClick() }
-                isFocusable = true
-                foreground = ripple()
+                if (enabled) {
+                    setOnClickListener { onClick() }
+                    isFocusable = true
+                    foreground = ripple()
+                }
                 addView(ImageView(activity).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
-                        if (trailing != null) marginStart = dp(10)
+                        if (trailing != null) marginStart = dp(8)
                     }
                     setImageResource(R.drawable.ic_vb_chev)
                     setColorFilter(color(R.color.vb_ink3))
@@ -161,21 +247,177 @@ internal class VitaBridgeSettingsPage(private val activity: AppCompatActivity, t
         return subtitleView
     }
 
+    /** Standard Row 1: Switch row (state is conveyed by the switch; disabled uses 42% alpha). */
     fun toggle(
         parent: LinearLayout,
         title: String,
         checked: Boolean,
         subtitle: String? = null,
-        onChange: (Boolean) -> Unit
+        badge: IconBadge? = null,
+        enabled: Boolean = true,
+        onChange: (Boolean) -> Unit,
     ): MaterialSwitch {
         val control = MaterialSwitch(activity).apply {
             isChecked = checked
-            minimumHeight = dp(48)
+            isEnabled = enabled
+            minHeight = 0
+            minimumHeight = dp(36)
             contentDescription = title
             setOnCheckedChangeListener { _, value -> onChange(value) }
         }
-        row(parent, title, subtitle, control)
+        row(parent, title, subtitle, trailing = control, badge = badge, enabled = enabled)
         return control
+    }
+
+    /**
+     * Standard Row 3: Single-choice row.
+     * Right-aligns the current [value] directly before the chevron instead of repeating it in subtitle.
+     */
+    fun choiceRow(
+        parent: LinearLayout,
+        title: String,
+        value: String,
+        subtitle: String? = null,
+        badge: IconBadge? = null,
+        enabled: Boolean = true,
+        onClick: () -> Unit,
+    ): TextView {
+        val valueView = label(value, 13.5f, R.color.vb_ink3, bold = true).apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.END
+        }
+        row(parent, title, subtitle, trailing = valueView, badge = badge, enabled = enabled, onClick = onClick)
+        return valueView
+    }
+
+    /**
+     * Standard Row 4: Segmented pill row for 2-4 mutually exclusive immediate-effect options.
+     * Set [stacked] = true when labels are long or there are 4 options so nothing truncates.
+     */
+    fun segmentedRow(
+        parent: LinearLayout,
+        title: String,
+        options: List<String>,
+        selectedIndex: Int,
+        subtitle: String? = null,
+        stacked: Boolean = options.size >= 4,
+        onSelect: (Int) -> Unit,
+    ) {
+        val track = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply {
+                cornerRadius = dp(11).toFloat()
+                setColor(color(R.color.vb_sunk))
+            }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val itemViews = mutableListOf<TextView>()
+        fun styleItems(activeIdx: Int) {
+            itemViews.forEachIndexed { idx, tv ->
+                val selected = idx == activeIdx
+                tv.setTextColor(color(if (selected) R.color.vb_ink else R.color.vb_ink3))
+                tv.setTypeface(null, Typeface.BOLD)
+                tv.elevation = if (selected) dp(1).toFloat() else 0f
+                tv.background = if (selected) {
+                    GradientDrawable().apply {
+                        cornerRadius = dp(9).toFloat()
+                        setColor(color(R.color.vb_sheet))
+                    }
+                } else {
+                    null
+                }
+            }
+        }
+        options.forEachIndexed { idx, text ->
+            val tv = TextView(activity).apply {
+                this.text = text
+                textSize = 12f
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                isClickable = true
+                isFocusable = true
+                layoutParams = if (stacked) {
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+                } else {
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                }
+                setOnClickListener {
+                    styleItems(idx)
+                    onSelect(idx)
+                }
+            }
+            itemViews.add(tv)
+            track.addView(tv)
+        }
+        styleItems(selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)))
+
+        if (stacked) {
+            val block = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(13), dp(16), dp(14))
+                addView(label(title, 15f, R.color.vb_ink, bold = true))
+                subtitle?.let {
+                    addView(label(it, 12f, R.color.vb_ink3).apply { setPadding(0, dp(3), 0, 0) })
+                }
+                addView(track.apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        topMargin = dp(10)
+                    }
+                })
+            }
+            parent.addView(block)
+        } else {
+            row(parent, title, subtitle, trailing = track)
+        }
+    }
+
+    /**
+     * Standard Row 5: In-place action row (verb pill at trailing end, NO chevron).
+     * Destructive actions use [danger] = true (soft coral icon tile only, never a full red row).
+     */
+    fun actionRow(
+        parent: LinearLayout,
+        title: String,
+        actionLabel: String,
+        subtitle: String? = null,
+        @DrawableRes iconRes: Int? = null,
+        danger: Boolean = false,
+        primary: Boolean = false,
+        onClick: () -> Unit,
+    ) {
+        val badge = iconRes?.let {
+            if (danger) IconBadge(it, R.color.vb_coral, R.color.vb_coral_tint)
+            else IconBadge(it, R.color.vb_ink2, R.color.vb_sunk)
+        }
+        val btn = TextView(activity).apply {
+            text = actionLabel
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(
+                when {
+                    primary -> Color.rgb(15, 34, 48)
+                    danger -> color(R.color.vb_coral)
+                    else -> color(R.color.vb_ink)
+                }
+            )
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            minimumHeight = dp(34)
+            isClickable = true
+            isFocusable = true
+            val bg = ContextCompat.getDrawable(
+                activity,
+                if (primary) R.drawable.vb_bg_pill_teal_solid else R.drawable.vb_bg_pill_sunk
+            )
+            background = RippleDrawable(ColorStateList.valueOf(color(R.color.vb_hair)), bg, null)
+            setOnClickListener { onClick() }
+        }
+        row(parent, title, subtitle, trailing = btn, badge = badge)
     }
 
     fun pill(text: String, primary: Boolean, onClick: () -> Unit) = AppCompatButton(activity).apply {
@@ -197,7 +439,7 @@ internal class VitaBridgeSettingsPage(private val activity: AppCompatActivity, t
         setOnClickListener { onClick() }
     }
 
-    fun dot(colorRes: Int) = View(activity).apply {
+    fun dot(@ColorRes colorRes: Int) = View(activity).apply {
         layoutParams = LinearLayout.LayoutParams(dp(10), dp(10))
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL

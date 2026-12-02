@@ -8,8 +8,8 @@
 
     <color name="vb_ink">#E8EEF2</color>
     <color name="vb_ink2">#A9B8C2</color>
-    <color name="vb_ink3">#7F919E</color>
-    <color name="vb_ink4">#4E6270</color>
+    <color name="vb_ink3">#8FA0AC</color>
+    <color name="vb_ink4">#5D7180</color>
 
     <color name="vb_teal">#22CCBC</color>
     <color name="vb_teal_ink">#3FE0C8</color>
@@ -19,7 +19,7 @@
 
     <color name="vb_sky">#4DAEF5</color>
     <color name="vb_sky_tint">#2E2E9BF0</color>
-    <color name="vb_deep">#4D7FF0</color>
+    <color name="vb_deep">#7E7DF8</color>
 
     <color name="vb_cloud">#55BDF0</color>
     <color name="vb_cloud_tint">#2E3AADE9</color>
@@ -38,7 +38,17 @@
     <color name="vb_orange">#FF8E42</color>
     <color name="vb_orange_tint">#2EFF7A1F</color>
     <color name="vb_coral">#F26457</color>
+    <color name="vb_coral_tint">#33F26457</color>
     <color name="vb_dormant_moon">#8CA3C9</color>
+
+    <!-- Calibrated semantic metric / stage tokens (Dark sheet) -->
+    <color name="vb_stage_deep">#7E7DF8</color>
+    <color name="vb_stage_light">#4DAEF5</color>
+    <color name="vb_stage_rem">#F05FD8</color>
+    <color name="vb_stage_awake">#FF9C88</color>
+    <color name="vb_kcal_rest">#6AA3F0</color>
+    <color name="vb_violet">#B79BEA</color>
+    <color name="vb_distance">#F2A93B</color>
 
     <color name="vb_today_pill_bg">#E8EEF2</color>
     <color name="vb_today_pill_weekday">#4B5C68</color>

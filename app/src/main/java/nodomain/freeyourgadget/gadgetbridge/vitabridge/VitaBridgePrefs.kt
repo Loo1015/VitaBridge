@@ -211,6 +211,28 @@ class VitaBridgePrefs(
         get() = prefs.getStringSet(PREF_HIDDEN_DEVICE_ADDRESSES, emptySet())?.toSet() ?: emptySet()
         set(value) = prefs.edit { putStringSet(PREF_HIDDEN_DEVICE_ADDRESSES, value.toSet()) }
 
+    /**
+     * Today tab preset id: "gym" / "walker" / "recovery" / "custom".
+     * Empty means not initialized yet and must be resolved from device/workout history.
+     */
+    var todayPreset: String
+        get() = prefs.getString(PREF_TODAY_PRESET, "").orEmpty()
+        set(value) = prefs.edit { putString(PREF_TODAY_PRESET, value) }
+
+    /** Ordered, enabled Today card ids (comma-separated); empty falls back to the active preset. */
+    var todayCardOrder: List<String>
+        get() = prefs.getString(PREF_TODAY_CARD_ORDER, null)
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?: emptyList()
+        set(value) = prefs.edit { putString(PREF_TODAY_CARD_ORDER, value.joinToString(",")) }
+
+    /** One-time "switch home view" hint has been dismissed by the user. */
+    var todayPresetHintDismissed: Boolean
+        get() = prefs.getBoolean(PREF_TODAY_PRESET_HINT_DISMISSED, false)
+        set(value) = prefs.edit { putBoolean(PREF_TODAY_PRESET_HINT_DISMISSED, value) }
+
     fun isDeviceHidden(address: String?): Boolean =
         !address.isNullOrBlank() && hiddenDeviceAddresses.contains(address)
 
@@ -249,6 +271,9 @@ class VitaBridgePrefs(
 
         const val PREF_STATUS_SUMMARY = "vitabridge_status_summary"
         const val PREF_HIDDEN_DEVICE_ADDRESSES = "vitabridge_hidden_device_addresses"
+        const val PREF_TODAY_PRESET = "vitabridge_today_preset"
+        const val PREF_TODAY_CARD_ORDER = "vitabridge_today_card_order"
+        const val PREF_TODAY_PRESET_HINT_DISMISSED = "vitabridge_today_preset_hint_dismissed"
         const val PREF_GRANT_HC_READ = "vitabridge_grant_hc_read"
         const val PREF_TEST_WEBHOOK = "vitabridge_test_webhook"
         const val PREF_SYNC_NOW = "vitabridge_sync_now"

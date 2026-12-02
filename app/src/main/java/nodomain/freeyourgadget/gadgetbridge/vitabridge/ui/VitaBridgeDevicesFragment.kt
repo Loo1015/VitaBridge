@@ -88,6 +88,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var receiverRegistered = false
     private var grantedHcTypes: Int = -1
     private var hiddenSectionExpanded = false
+    /** Per-address countdown jobs for scale temporary-wake pills; cancelled on destroy. */
+    private val wakeCountdownJobs = mutableMapOf<String, kotlinx.coroutines.Job>()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -103,7 +105,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = FragmentVbDevicesBinding.inflate(inflater, container, false)
         _binding = binding
 
-        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.vbDevicesScroll)
+        // Main shell (main_content) draws the full-bleed paper/glow canvas from y=0 behind the status bar.
+        binding.vbDevicesScroll.background = null
         VitaBridgeUiMode.applySystemTopPadding(binding.vbDevicesContent, extraTopDp = 8)
         VitaBridgeUiMode.applyRippleForeground(binding.vbDevicesBtnAdd)
 
@@ -157,6 +160,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     override fun onDestroyView() {
+        cancelWakeCountdowns()
         if (receiverRegistered) {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
             receiverRegistered = false
@@ -237,11 +241,41 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
+    /**
+     * Drives the in-place "监听中 mm:ss" countdown for a temporarily-awake scale. Ticks every
+     * second, restoring the idle pill once the real power-manager deadline passes.
+     */
+    private fun startWakeCountdown(address: String, label: TextView) {
+        if (address.isBlank()) return
+        wakeCountdownJobs[address]?.cancel()
+        wakeCountdownJobs[address] = viewLifecycleOwner.lifecycleScope.launch {
+            while (true) {
+                val remaining = VitaBridgeScalePowerManager.temporaryWakeRemainingMs(address)
+                if (remaining <= 0L) {
+                    wakeCountdownJobs.remove(address)
+                    renderMyDevicesCard()
+                    break
+                }
+                val totalSec = (remaining + 999L) / 1000L
+                val clock = String.format(Locale.US, "%02d:%02d", totalSec / 60, totalSec % 60)
+                label.text = requireContext().getString(R.string.vb_scale_listening_count, clock)
+                kotlinx.coroutines.delay(1000L)
+            }
+        }
+    }
+
+    private fun cancelWakeCountdowns() {
+        wakeCountdownJobs.values.forEach { it.cancel() }
+        wakeCountdownJobs.clear()
+    }
+
     private fun renderMyDevicesCard() {
         val binding = _binding ?: return
         val ctx = context ?: return
         val container = binding.vbDevicesCardContainer
         container.removeAllViews()
+        // Any wake pill from the previous render is detached; stop its ticker before rebuilding.
+        cancelWakeCountdowns()
 
         val prefs = VitaBridgePrefs(ctx)
         val devices = GBApplication.app().deviceManager.devices
@@ -379,7 +413,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                     dev.isConnecting || dev.isInitializing -> requireContext().getString(R.string.vb_ui_s_9d02d121)
                     else -> requireContext().getString(R.string.vb_ui_s_5fce4fb2)
                 }
-                textSize = 11f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 setPadding(0, 0, dp(10), 0)
             }
@@ -387,7 +421,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         row.addView(
             TextView(ctx).apply {
                 text = requireContext().getString(R.string.vb_ui_s_cd2b69b9)
-                textSize = 11.5f
+                textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
                 setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
@@ -458,37 +492,25 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             ).apply { topMargin = dp(4) }
         }
         val busyTask = device.busyTask
-        val (dotColor, baseStatus) = when {
-            device.isBusy -> R.color.vb_teal to
+        // Unified Direction-B lamp: OK = connected, ACTIVE = syncing/connecting, WARN = offline.
+        val (lampKind, baseStatus) = when {
+            device.isBusy -> VitaBridgeStatusLampView.Kind.ACTIVE to
                 if (!busyTask.isNullOrBlank()) busyTask else getString(R.string.vb_devices_syncing)
-            device.isInitialized -> R.color.vb_leaf to getString(R.string.vb_devices_connected)
+            device.isInitialized -> VitaBridgeStatusLampView.Kind.OK to getString(R.string.vb_devices_connected)
             device.isConnecting ||
                 device.isInitializing ||
                 device.state == GBDevice.State.CONNECTED ||
                 device.state == GBDevice.State.AUTHENTICATING ->
-                R.color.vb_teal to getString(R.string.vb_devices_connecting)
+                VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_connecting)
             device.state == GBDevice.State.WAITING_FOR_RECONNECT ||
                 device.state == GBDevice.State.WAITING_FOR_SCAN ->
-                R.color.vb_teal to getString(R.string.vb_devices_waiting_reconnect)
-            else -> R.color.vb_amber to getString(R.string.vb_devices_disconnected)
+                VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_waiting_reconnect)
+            else -> VitaBridgeStatusLampView.Kind.WARN to getString(R.string.vb_devices_disconnected)
         }
         val battery = device.getBatteryLevel(0)
         val statusText = if (battery in 0..100) "$baseStatus · $battery%" else baseStatus
         statusRow.addView(
-            View(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(6) }
-                setBackgroundResource(R.drawable.vb_bg_dot)
-                background?.mutate()?.setTint(ContextCompat.getColor(ctx, dotColor))
-            }
-        )
-        statusRow.addView(
-            TextView(ctx).apply {
-                text = statusText
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }
+            VitaBridgeStatusLampView(ctx).apply { setLamp(lampKind, statusText) }
         )
         mid.addView(statusRow)
 
@@ -615,42 +637,22 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
         // Live device state first: scales actively connecting during weigh-in wake
         // must show 连接中…/已连接 instead of the dormant standby label.
-        val liveStatus: Pair<Int, String>? = when {
-            device.isInitialized -> R.color.vb_leaf to
+        val liveLamp: Pair<VitaBridgeStatusLampView.Kind, String>? = when {
+            device.isInitialized -> VitaBridgeStatusLampView.Kind.OK to
                 (if (device.isBusy) requireContext().getString(R.string.vb_ui_s_f917c048) else requireContext().getString(R.string.vb_ui_s_65fe35c4))
             device.isConnecting ||
                 device.isInitializing ||
                 device.state == GBDevice.State.CONNECTED ||
                 device.state == GBDevice.State.AUTHENTICATING ->
-                R.color.vb_teal to getString(R.string.vb_devices_connecting)
+                VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_connecting)
             else -> null
         }
-        if (liveStatus != null) {
-            val (dotColor, statusLabel) = liveStatus
+        if (liveLamp != null) {
+            val (lampKind, statusLabel) = liveLamp
             dormantRow.addView(
-                View(ctx).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(6) }
-                    setBackgroundResource(R.drawable.vb_bg_dot)
-                    background?.mutate()?.setTint(ContextCompat.getColor(ctx, dotColor))
-                }
-            )
-            dormantRow.addView(
-                TextView(ctx).apply {
-                    text = statusLabel
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                }
+                VitaBridgeStatusLampView(ctx).apply { setLamp(lampKind, statusLabel) }
             )
         } else {
-            dormantRow.addView(
-                ImageView(ctx).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginEnd = dp(5) }
-                    setImageResource(R.drawable.ic_vb_moon)
-                    setColorFilter(ContextCompat.getColor(ctx, R.color.vb_dormant_moon))
-                }
-            )
             val powerStatus = VitaBridgeScalePowerManager.formatShortStatus(scalePolicy, isTempAwake)
             val dormantLabel = if (snap != null && snap.timestampMs > 0L) {
                 val t = TIME_FMT.format(Instant.ofEpochMilli(snap.timestampMs).atZone(ZoneId.systemDefault()))
@@ -658,18 +660,14 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             } else {
                 powerStatus
             }
+            // Dormant scale: OFF while idle, ACTIVE while a temporary wake window is open.
             dormantRow.addView(
-                TextView(ctx).apply {
-                    text = dormantLabel
-                    textSize = 12f
-                    setTextColor(
-                        ContextCompat.getColor(
-                            ctx,
-                            if (isTempAwake) R.color.vb_teal_ink else R.color.vb_ink2
-                        )
+                VitaBridgeStatusLampView(ctx).apply {
+                    setLamp(
+                        if (isTempAwake) VitaBridgeStatusLampView.Kind.ACTIVE
+                        else VitaBridgeStatusLampView.Kind.OFF,
+                        dormantLabel,
                     )
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
                 }
             )
         }
@@ -680,7 +678,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             } else {
                 getString(R.string.vb_devices_dormant_hint)
             }
-            textSize = 11f
+            textSize = 12f
             setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
             setPadding(0, dp(2), 0, 0)
             maxLines = 1
@@ -691,7 +689,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         mid.addView(dormantRow)
         mid.addView(hintTv)
 
-        // Compact "唤醒" capsule
+        // Compact "唤醒" capsule; while a temporary wake is open it stays in place and
+        // becomes a live countdown pill (● 监听中 02:45) driven by a 1s coroutine.
         val wakePill = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -706,26 +705,37 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 renderMyDevicesCard()
             }
         }
-        val wakeIconColor = ContextCompat.getColor(ctx, if (isTempAwake) R.color.vb_teal_ink else R.color.vb_ink2)
-        val wakeTextColor = ContextCompat.getColor(ctx, if (isTempAwake) R.color.vb_teal_ink else R.color.vb_ink)
         VitaBridgeUiMode.applyRippleForeground(wakePill)
-        wakePill.addView(
-            ImageView(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(12), dp(12))
-                setImageResource(R.drawable.ic_vb_bolt)
-                setColorFilter(wakeIconColor)
-            }
-        )
-        wakePill.addView(
-            TextView(ctx).apply {
-                text = if (isTempAwake) requireContext().getString(R.string.vb_ui_s_28ffd935) else requireContext().getString(R.string.vb_ui_s_105a3885)
-                textSize = 12f
-                includeFontPadding = false
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(wakeTextColor)
-                setPadding(dp(4), 0, 0, 0)
-            }
-        )
+        val wakeLabel = TextView(ctx).apply {
+            textSize = 12f
+            includeFontPadding = false
+            setTypeface(null, Typeface.BOLD)
+            setPadding(dp(4), 0, 0, 0)
+        }
+        if (isTempAwake) {
+            val address = device.address.orEmpty()
+            wakePill.addView(
+                View(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(7), dp(7))
+                    setBackgroundResource(R.drawable.vb_bg_dot)
+                    background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_teal))
+                }
+            )
+            wakeLabel.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+            wakePill.addView(wakeLabel)
+            startWakeCountdown(address, wakeLabel)
+        } else {
+            wakePill.addView(
+                ImageView(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(12), dp(12))
+                    setImageResource(R.drawable.ic_vb_bolt)
+                    setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                }
+            )
+            wakeLabel.setText(R.string.vb_ui_s_105a3885)
+            wakeLabel.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+            wakePill.addView(wakeLabel)
+        }
 
         // Direct 1-tap Settings gear button
         val settingsBtn = buildDirectSettingsButton(ctx, device)
@@ -823,17 +833,25 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             binding.vbOutletDivider.setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
         }
 
-        // Webhook status + fix actions
-        binding.vbOutletWebhookBadge.isVisible = whWarn
+        // Webhook status + fix actions. The unified lamp carries state colour; in the
+        // warning state "立即重试" is the single primary emphasis and the deeper fixes
+        // (更新配置 / 查看日志) demote to outlined / text buttons.
         when {
             !whActive -> {
-                binding.vbOutletWebhookStatus.setText(R.string.vb_outlet_not_enabled)
-                binding.vbOutletWebhookStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                binding.vbOutletWebhookLamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.OFF,
+                    getString(R.string.vb_outlet_status_off),
+                )
+                binding.vbOutletWebhookStatus.isVisible = false
                 binding.vbOutletWebhookMeta.isVisible = false
                 binding.vbOutletWebhookPrimaryBtn.isVisible = false
                 binding.vbOutletWebhookRetryBtn.isVisible = false
             }
             whWarn -> {
+                binding.vbOutletWebhookLamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.WARN,
+                    getString(R.string.vb_outlet_status_warn),
+                )
                 val errPrefix = wh.httpCode?.let { "HTTP $it · " }.orEmpty()
                 val errHint = when (wh.errorKind) {
                     SinkErrorKind.AUTH -> requireContext().getString(R.string.vb_ui_s_4d726c80)
@@ -842,6 +860,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                     SinkErrorKind.SERVER -> requireContext().getString(R.string.vb_ui_s_489d611a)
                     else -> wh.lastMessage.ifBlank { requireContext().getString(R.string.vb_ui_s_eb6e8f87) }
                 }
+                binding.vbOutletWebhookStatus.isVisible = true
                 binding.vbOutletWebhookStatus.text = "$errPrefix$errHint"
                 binding.vbOutletWebhookStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
 
@@ -853,47 +872,57 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 binding.vbOutletWebhookMeta.isVisible = true
                 binding.vbOutletWebhookMeta.text = "上次成功 $lastOk · 待推送 ${wh.pendingCount} 条 · 已重试 ${wh.consecutiveFailures} 次"
 
+                // Primary: one-tap retry, the single emphasised pill.
                 binding.vbOutletWebhookPrimaryBtn.isVisible = true
+                binding.vbOutletWebhookPrimaryIcon.setImageResource(R.drawable.ic_vb_sync)
+                binding.vbOutletWebhookPrimaryText.setText(R.string.vb_outlet_retry_now)
+                binding.vbOutletWebhookPrimaryBtn.setOnClickListener { triggerSyncNow(ctx) }
+
+                // Secondary: the deeper fix (token / HC permission), outlined and quiet.
                 binding.vbOutletWebhookRetryBtn.isVisible = true
-                binding.vbOutletWebhookRetryBtn.setText(R.string.vb_outlet_retry_now)
                 (binding.vbOutletWebhookRetryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
                     lp.marginStart = VitaBridgeUiMode.dp(ctx, 8)
                     binding.vbOutletWebhookRetryBtn.layoutParams = lp
                 }
                 when (wh.errorKind) {
+                    SinkErrorKind.HC_PERMISSION -> {
+                        binding.vbOutletWebhookRetryBtn.setText(R.string.vb_outlet_reauth_hc)
+                        binding.vbOutletWebhookRetryBtn.setOnClickListener {
+                            startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
+                        }
+                    }
                     SinkErrorKind.AUTH, SinkErrorKind.CONFIG -> {
-                        binding.vbOutletWebhookPrimaryIcon.setImageResource(R.drawable.ic_vb_key)
-                        binding.vbOutletWebhookPrimaryText.setText(R.string.vb_outlet_update_token)
-                        binding.vbOutletWebhookPrimaryBtn.setOnClickListener {
+                        binding.vbOutletWebhookRetryBtn.setText(R.string.vb_outlet_update_token)
+                        binding.vbOutletWebhookRetryBtn.setOnClickListener {
                             startActivity(
                                 VitaBridgeDataOutletsActivity.createIntent(ctx, VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
                             )
                         }
                     }
-                    SinkErrorKind.HC_PERMISSION -> {
-                        binding.vbOutletWebhookPrimaryIcon.setImageResource(R.drawable.ic_vb_hc)
-                        binding.vbOutletWebhookPrimaryText.setText(R.string.vb_outlet_reauth_hc)
-                        binding.vbOutletWebhookPrimaryBtn.setOnClickListener {
-                            startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
+                    else -> {
+                        binding.vbOutletWebhookRetryBtn.setText(R.string.vb_outlet_update_config)
+                        binding.vbOutletWebhookRetryBtn.setOnClickListener {
+                            startActivity(
+                                VitaBridgeDataOutletsActivity.createIntent(ctx, VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
+                            )
                         }
                     }
-                    else -> {
-                        binding.vbOutletWebhookPrimaryIcon.setImageResource(R.drawable.ic_vb_sync)
-                        binding.vbOutletWebhookPrimaryText.setText(R.string.vb_outlet_retry_now)
-                        binding.vbOutletWebhookPrimaryBtn.setOnClickListener { triggerSyncNow(ctx) }
-                    }
                 }
-                binding.vbOutletWebhookRetryBtn.setOnClickListener { triggerSyncNow(ctx) }
             }
             else -> {
+                binding.vbOutletWebhookLamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.OK,
+                    getString(R.string.vb_outlet_status_ok),
+                )
                 val okText = if (wh.lastSuccessMs > 0L) {
                     val t = TIME_FMT.format(Instant.ofEpochMilli(wh.lastSuccessMs).atZone(ZoneId.systemDefault()))
-                    "正常 · $t 推送 ${wh.lastRecordCount} 条"
+                    "$t 推送 ${wh.lastRecordCount} 条"
                 } else {
                     "已就绪 · 每 ${VitaBridgeUiMode.formatIntervalMinutes(prefs.webhookIntervalMinutes)}推送"
                 }
+                binding.vbOutletWebhookStatus.isVisible = true
                 binding.vbOutletWebhookStatus.text = okText
-                binding.vbOutletWebhookStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_leaf_ink))
+                binding.vbOutletWebhookStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 binding.vbOutletWebhookMeta.isVisible = false
                 binding.vbOutletWebhookPrimaryBtn.isVisible = false
                 binding.vbOutletWebhookRetryBtn.isVisible = true
@@ -913,19 +942,28 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
         when {
             !safActive -> {
-                binding.vbOutletJsonlDot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_ink4))
-                binding.vbOutletJsonlStatus.setText(R.string.vb_outlet_not_enabled)
+                binding.vbOutletJsonlLamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.OFF,
+                    getString(R.string.vb_outlet_status_off),
+                )
+                binding.vbOutletJsonlStatus.text = ""
                 binding.vbOutletJsonlNext.text = ""
             }
             safWarn -> {
-                binding.vbOutletJsonlDot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_amber))
-                binding.vbOutletJsonlStatus.text = "需处理 · ${saf.lastMessage.ifBlank { "导出目录可能已失效" }}"
+                binding.vbOutletJsonlLamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.WARN,
+                    getString(R.string.vb_outlet_status_warn),
+                )
+                binding.vbOutletJsonlStatus.text = saf.lastMessage.ifBlank { "导出目录可能已失效" }
                 binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
                 binding.vbOutletJsonlNext.text = getString(R.string.vb_outlet_pick_file)
                 binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
             }
             else -> {
-                binding.vbOutletJsonlDot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_leaf))
+                binding.vbOutletJsonlLamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.OK,
+                    getString(R.string.vb_outlet_status_ok),
+                )
                 binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
                 binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 val isTreeTarget = prefs.safTreeUri.isNotBlank() &&
@@ -933,12 +971,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 val retentionLabel = if (isTreeTarget) requireContext().getString(R.string.vb_ui_s_cf29ce3e) else requireContext().getString(R.string.vb_ui_s_0a832ba1)
                 if (saf.lastSuccessMs > 0L) {
                     val t = TIME_FMT.format(Instant.ofEpochMilli(saf.lastSuccessMs).atZone(ZoneId.systemDefault()))
-                    binding.vbOutletJsonlStatus.text = "正常 · $t 写入 ${saf.lastRecordCount} 条 · $targetLabel（$retentionLabel）"
+                    binding.vbOutletJsonlStatus.text = "$t 写入 ${saf.lastRecordCount} 条 · $targetLabel（$retentionLabel）"
                     val nextMs = saf.lastSuccessMs + prefs.safIntervalMinutes * 60_000L
                     val nextStr = TIME_FMT.format(Instant.ofEpochMilli(nextMs).atZone(ZoneId.systemDefault()))
                     binding.vbOutletJsonlNext.text = getString(R.string.vb_outlet_next_run, nextStr)
                 } else {
-                    binding.vbOutletJsonlStatus.text = "正常 · $targetLabel（$retentionLabel）"
+                    binding.vbOutletJsonlStatus.text = "$targetLabel（$retentionLabel）"
                     binding.vbOutletJsonlNext.text = "每 ${VitaBridgeUiMode.formatIntervalMinutes(prefs.safIntervalMinutes)}"
                 }
             }
@@ -1175,7 +1213,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 addView(
                     TextView(ctx).apply {
                         text = requireContext().getString(R.string.vb_ui_s_3a36c41a)
-                        textSize = 11.5f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                         setPadding(0, dp(2), 0, 0)
                     }
@@ -1404,7 +1442,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 inner.addView(
                     TextView(ctx).apply {
                         text = item.subtitle
-                        textSize = 11.5f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                         setPadding(0, dp(2), 0, 0)
                         maxLines = 1
@@ -1458,7 +1496,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 addView(
                     TextView(ctx).apply {
                         text = requireContext().getString(R.string.vb_ui_s_7ec57a52)
-                        textSize = 11.5f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                         setPadding(0, dp(2), 0, 0)
                     }
@@ -1512,7 +1550,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 addView(
                     TextView(ctx).apply {
                         text = requireContext().getString(R.string.vb_ui_s_a5ab2602)
-                        textSize = 11.5f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                         setPadding(0, dp(2), 0, 0)
                     }

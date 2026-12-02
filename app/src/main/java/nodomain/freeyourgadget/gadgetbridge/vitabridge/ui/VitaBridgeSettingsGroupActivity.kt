@@ -75,6 +75,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
 import nodomain.freeyourgadget.gadgetbridge.util.ui.swatch
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherPolicy
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherWorker
 import androidx.lifecycle.lifecycleScope
@@ -141,15 +142,12 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
         // Top primary entry: App whitelist / filter list
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6bb9e247))
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_13a89c62),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6899410e)
-                ) { startActivity(Intent(this, NotificationAppListActivity::class.java)) }
-            )
-        )
+        val appsCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6bb9e247))
+        page.row(
+            appsCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_13a89c62),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6899410e),
+        ) { startActivity(Intent(this, NotificationAppListActivity::class.java)) }
 
         // High-frequency global rules directly accessible on the same screen
         val pushWhenScreenOn = prefs.getBoolean("notifications_generic_whenscreenon", false)
@@ -233,31 +231,36 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         timeBar.addView(endPill)
         notifCard.addView(timeBar)
 
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_ce31fffc))
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_4e556071),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_da19fd90)
-                ) { startActivity(Intent(this, NotificationManagementActivity::class.java)) }
-            )
-        )
+        val managementCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_ce31fffc))
+        page.row(
+            managementCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_4e556071),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_da19fd90),
+        ) { startActivity(Intent(this, NotificationManagementActivity::class.java)) }
     }
 
     private fun renderAppearance() {
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a1d84edf))
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7f3d667a),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f77f5850)
-                ) { startActivity(createIntent(this, MODE_THEME)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2e8f1ac5),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8572b96f)
-                ) { startActivity(createIntent(this, MODE_LANGUAGE_UNITS)) }
-            )
-        )
+        val appearance = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a1d84edf))
+        val presetKey = VitaBridgePrefs(this).todayPreset
+        val presetLabel = when (presetKey) {
+            "gym" -> "健身 · 体成分"
+            "recovery" -> "睡眠 · 恢复"
+            "custom" -> "自定义"
+            else -> "日常散步党"
+        }
+        page.choiceRow(appearance, "首页展示方案", presetLabel) {
+            VitaBridgeTodayManagerSheet.show(this) { renderMode() }
+        }
+        page.divider(appearance)
+        page.row(appearance, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7f3d667a),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f77f5850)) {
+            startActivity(createIntent(this, MODE_THEME))
+        }
+        page.divider(appearance)
+        page.row(appearance, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2e8f1ac5),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8572b96f)) {
+            startActivity(createIntent(this, MODE_LANGUAGE_UNITS))
+        }
     }
 
     private fun renderTheme() {
@@ -267,41 +270,34 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         val dark = page.isDark
 
         val modeCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b8325f05))
-        val segments = LinearLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(page.dp(16), page.dp(14), page.dp(16), page.dp(12)) }
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-            setPadding(page.dp(3), page.dp(3), page.dp(3), page.dp(3))
-        }
         val staticSelection = if (dynamic) AppTheme.SYSTEM else selectedTheme
-        val modes = listOf(AppTheme.SYSTEM to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f4bbd91f), AppTheme.LIGHT to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_80ec9e2b), AppTheme.DARK to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_30b2c979))
-        modes.forEach { (theme, name) ->
-            val selected = staticSelection == theme
-            segments.addView(page.pill(name, primary = false) {
-                if (!selected) repository.setSelectedTheme(theme)
-            }.apply {
-                isSelected = selected
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setPadding(page.dp(4), 0, page.dp(4), 0)
-                if (selected) setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-            })
+        val modes = listOf(AppTheme.SYSTEM, AppTheme.LIGHT, AppTheme.DARK)
+        val modeLabels = listOf(
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f4bbd91f),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_80ec9e2b),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_30b2c979),
+        )
+        page.segmentedRow(
+            modeCard,
+            "主题模式",
+            modeLabels,
+            selectedIndex = modes.indexOf(staticSelection).coerceAtLeast(0),
+            stacked = false,
+        ) { idx ->
+            val target = modes[idx]
+            if (target != staticSelection) repository.setSelectedTheme(target)
         }
-        modeCard.addView(segments)
         page.divider(modeCard)
         val themePrefs = ThemeSettingsDataSource(prefs)
         val amoledAvailable = dynamic || staticSelection != AppTheme.LIGHT
-        val amoledSwitch = page.toggle(
+        page.toggle(
             modeCard,
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_33ff1d3a),
             themePrefs.isAmoledBlack(),
-            if (amoledAvailable) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e924e312) else this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7b681e76)
+            if (amoledAvailable) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e924e312) else this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7b681e76),
+            enabled = amoledAvailable,
         ) {
             prefs.edit { putBoolean(ThemeSettingsDataSource.PREF_AMOLED_BLACK, it) }
-        }
-        if (!amoledAvailable) {
-            amoledSwitch.isEnabled = false
-            (amoledSwitch.parent as? View)?.alpha = 0.45f
         }
 
         val colorCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_362ec039))
@@ -318,14 +314,24 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             page.divider(colorCard)
         }
         val accent = repository.getAccentColor()
-        val allColors = page.pill(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_08c86780), primary = false) {
-            VitaBridgeAccentColorSheet.show(this, dark, accent) { repository.setAccentColor(it) }
-        }.apply {
-            isEnabled = !dynamic
-            alpha = if (dynamic) 0.45f else 1f
+        if (dynamic) {
+            // Dynamic colors own the accent; the row is present but inert (42% via enabled=false).
+            page.row(
+                colorCard,
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6f67371e),
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_624050fd),
+                enabled = false,
+            )
+        } else {
+            page.actionRow(
+                colorCard,
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6f67371e),
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_08c86780),
+                subtitle = VitaBridgeAccentColorSheet.labelFor(accent),
+            ) {
+                VitaBridgeAccentColorSheet.show(this, dark, accent) { repository.setAccentColor(it) }
+            }
         }
-        val accentSummary = if (dynamic) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_624050fd) else VitaBridgeAccentColorSheet.labelFor(accent)
-        page.row(colorCard, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6f67371e), accentSummary, allColors)
         addAccentSwatches(colorCard, accent, dark, dynamic) { repository.setAccentColor(it) }
 
         val displayCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_735a46c3))
@@ -417,7 +423,11 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             if (it) requestCoordinates()
         }
         page.divider(location)
-        coordinatesStatus = page.row(location, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fd1b64db), coordinateSummary()) { chooseCoordinates() }
+        coordinatesStatus = page.choiceRow(
+            location,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fd1b64db),
+            coordinateSummary(),
+        ) { chooseCoordinates() }
 
         val weather = page.section("天气")
         page.toggle(weather, "内置天气自动推送", prefs.getBoolean(VitaBridgeWeatherWorker.ENABLED, false),
@@ -426,17 +436,16 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             VitaBridgeWeatherWorker.schedule(this)
         }
         page.divider(weather)
-        page.row(weather, "推送间隔", "${VitaBridgeWeatherPolicy.getIntervalMinutes(this) / 60} 小时") {
-            val choices = intArrayOf(60, 120, 240)
-            MaterialAlertDialogBuilder(this)
-                .setTitle("推送间隔")
-                .setSingleChoiceItems(arrayOf("1 小时", "2 小时", "4 小时"),
-                    choices.indexOf(VitaBridgeWeatherPolicy.getIntervalMinutes(this))) { dialog, index ->
-                    prefs.edit { putInt(VitaBridgeWeatherPolicy.PREF_WEATHER_INTERVAL_MIN, choices[index]) }
-                    VitaBridgeWeatherWorker.schedule(this)
-                    dialog.dismiss()
-                    renderMode()
-                }.show()
+        val intervalChoices = listOf(60, 120, 240)
+        page.segmentedRow(
+            weather,
+            "推送间隔",
+            listOf("1 小时", "2 小时", "4 小时"),
+            selectedIndex = intervalChoices.indexOf(VitaBridgeWeatherPolicy.getIntervalMinutes(this)).coerceAtLeast(0),
+            stacked = false,
+        ) { idx ->
+            prefs.edit { putInt(VitaBridgeWeatherPolicy.PREF_WEATHER_INTERVAL_MIN, intervalChoices[idx]) }
+            VitaBridgeWeatherWorker.schedule(this)
         }
         page.divider(weather)
         val (lastPush, city) = VitaBridgeWeatherPolicy.getLastPushSummary(this)
@@ -444,7 +453,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             "${city.orEmpty()} · ${android.text.format.DateFormat.getDateFormat(this).format(java.util.Date(lastPush))} " +
                 android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(lastPush))
         } else "尚未更新天气"
-        page.row(weather, "立即刷新天气", last) {
+        page.actionRow(weather, "立即刷新天气", "刷新", subtitle = last) {
             if (!locating) {
                 refreshWeatherAfterLocation = true
                 requestCoordinates()
@@ -477,8 +486,8 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         val entries = resources.getStringArray(values).zip(resources.getStringArray(labels)).toMap()
         val options = entries.filterKeys { visibleValues == null || it in visibleValues }.toList()
         var selected = prefs.getString(key, default)?.takeIf(entries::containsKey) ?: default
-        var subtitle: TextView? = null
-        subtitle = page.row(card, title, entries.getValue(selected)) {
+        var valueView: TextView? = null
+        valueView = page.choiceRow(card, title, entries.getValue(selected)) {
             MaterialAlertDialogBuilder(this)
                 .setTitle(title)
                 .setSingleChoiceItems(options.map { it.second }.toTypedArray(), options.indexOfFirst { it.first == selected }) {
@@ -488,7 +497,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                     if (value != selected) {
                         prefs.edit { putString(key, value) }
                         selected = value
-                        subtitle?.text = label
+                        valueView?.text = label
                         onChange(value)
                     }
                 }
@@ -595,35 +604,29 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     private fun renderConnection() {
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_46b95e64))
-        addSwitchCard(
-            listOf(
-                SwitchRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a0de79d8),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a470be50),
-                    checked = prefs.getBoolean("general_autostartonboot", true)
-                ) { checked ->
-                    prefs.edit { putBoolean("general_autostartonboot", checked) }
-                },
-                SwitchRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fa61b6f6),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_bdb2a616),
-                    checked = prefs.getBoolean("general_autoconnectonbluetooth", false)
-                ) { checked ->
-                    prefs.edit { putBoolean("general_autoconnectonbluetooth", checked) }
-                },
-                SwitchRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e622f84e),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_3f4b182c),
-                    checked = prefs.getBoolean("datetime_synconconnect", true)
-                ) { checked ->
-                    prefs.edit { putBoolean("datetime_synconconnect", checked) }
-                }
-            )
-        )
+        val behaviorCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_46b95e64))
+        page.toggle(
+            behaviorCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a0de79d8),
+            prefs.getBoolean("general_autostartonboot", true),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a470be50),
+        ) { prefs.edit { putBoolean("general_autostartonboot", it) } }
+        page.divider(behaviorCard)
+        page.toggle(
+            behaviorCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fa61b6f6),
+            prefs.getBoolean("general_autoconnectonbluetooth", false),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_bdb2a616),
+        ) { prefs.edit { putBoolean("general_autoconnectonbluetooth", it) } }
+        page.divider(behaviorCard)
+        page.toggle(
+            behaviorCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e622f84e),
+            prefs.getBoolean("datetime_synconconnect", true),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_3f4b182c),
+        ) { prefs.edit { putBoolean("datetime_synconconnect", it) } }
 
         // Core selling point: Scale power-saving & reconnect strategy
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_83529b5d))
         val policy = VitaBridgeScalePowerManager.loadPolicy(this)
         val scales = GBApplication.app().deviceManager.devices.filter { dev ->
             runCatching { dev.deviceCoordinator.getDeviceKind(dev) }.getOrNull() == DeviceCoordinator.DeviceKind.SCALE
@@ -642,117 +645,73 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             policy.sleepAfterWeigh -> "称重 ${policy.sleepDelaySeconds} 秒后自动休眠"
             else -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f25b9a5f)
         }
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = scaleTitle,
-                    subtitle = "$scaleStatus · $sleepDesc"
-                ) {
-                    startActivity(createIntent(this, MODE_SCALE_POWER))
-                },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5ae09ffd),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c62521b5)
-                ) { startActivity(Intent(this, VitaBridgeDataOutletsActivity::class.java)) }
-            )
-        )
+        val scaleCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_83529b5d))
+        page.choiceRow(scaleCard, scaleTitle, scaleStatus, subtitle = sleepDesc) {
+            startActivity(createIntent(this, MODE_SCALE_POWER))
+        }
+        page.divider(scaleCard)
+        page.row(
+            scaleCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5ae09ffd),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c62521b5),
+        ) { startActivity(Intent(this, VitaBridgeDataOutletsActivity::class.java)) }
     }
 
     private fun renderScalePower() {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val policy = VitaBridgeScalePowerManager.loadPolicy(this)
         val scales = GBApplication.app().deviceManager.devices.filter { dev ->
             runCatching { dev.deviceCoordinator.getDeviceKind(dev) }.getOrNull() == DeviceCoordinator.DeviceKind.SCALE
         }
         val anyAwake = scales.any { VitaBridgeScalePowerManager.isTemporarilyAwake(it.address.orEmpty()) }
 
-        // Top summary & instant wake card
-        val heroCard = MaterialCardView(this).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(4) }
-        }
-        val heroInner = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-        }
-        heroInner.addView(
-            TextView(this).apply {
-                text = if (scales.isEmpty()) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f56b4b2d) else scales.joinToString(" / ") { it.aliasOrName }
-                textSize = 17f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink))
-            }
+        // Top summary card: current scale(s) + effective policy, then an in-place wake action row.
+        val statusCard = page.section(
+            if (scales.isEmpty()) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f56b4b2d)
+            else scales.joinToString(" / ") { it.aliasOrName }
         )
-        heroInner.addView(
-            TextView(this).apply {
-                val modeDesc = VitaBridgeScalePowerManager.formatShortStatus(policy, anyAwake)
-                val sleepDesc = if (policy.sleepAfterWeigh && policy.mode != ScalePowerMode.ALWAYS_LISTEN) {
-                    "称重完成 ${policy.sleepDelaySeconds} 秒后自动断开休眠"
-                } else if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) {
-                    this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2fabace1)
-                } else {
-                    this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e910e7cf)
-                }
-                text = "当前生效：$modeDesc\n$sleepDesc"
-                textSize = 12.5f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink2))
-                setPadding(0, dp(5), 0, dp(14))
-            }
-        )
-        val wakeBtn = TextView(this).apply {
-            text = if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) {
-                if (anyAwake) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c66442a8) else this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2d3cf304)
-            } else if (anyAwake) {
-                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_352b1da2)
-            } else {
-                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5998849a)
-            }
-            textSize = 13.5f
-            setTypeface(null, Typeface.BOLD)
-            val isOutlined = policy.mode == ScalePowerMode.ALWAYS_LISTEN && !anyAwake
-            setTextColor(
-                if (isOutlined) ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink)
-                else android.graphics.Color.rgb(15, 34, 48)
-            )
-            gravity = Gravity.CENTER
-            setBackgroundResource(
-                if (isOutlined) R.drawable.vb_bg_pill_sunk_outline else R.drawable.vb_bg_pill_teal_solid
-            )
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            isClickable = true
-            isFocusable = true
-            VitaBridgeUiMode.applyRippleForeground(this, 20)
-            setOnClickListener {
-                if (scales.isEmpty()) {
-                    GB.toast(this@VitaBridgeSettingsGroupActivity, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_15435995), Toast.LENGTH_SHORT, GB.INFO)
-                    return@setOnClickListener
-                }
-                scales.forEach { scale ->
-                    VitaBridgeScalePowerManager.triggerTemporaryWake(this@VitaBridgeSettingsGroupActivity, scale)
-                }
-                GB.toast(
-                    this@VitaBridgeSettingsGroupActivity,
-                    if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_668e334a) else this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_64415fab),
-                    Toast.LENGTH_SHORT,
-                    GB.INFO
-                )
-                renderMode()
-            }
+        val modeDesc = VitaBridgeScalePowerManager.formatShortStatus(policy, anyAwake)
+        val statusSubtitle = if (policy.sleepAfterWeigh && policy.mode != ScalePowerMode.ALWAYS_LISTEN) {
+            "$modeDesc · 称重完成 ${policy.sleepDelaySeconds} 秒后自动断开休眠"
+        } else if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) {
+            "$modeDesc · ${this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2fabace1)}"
+        } else {
+            "$modeDesc · ${this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e910e7cf)}"
         }
-        heroInner.addView(wakeBtn)
-        heroCard.addView(heroInner)
-        contentBox.addView(heroCard)
+        val wakeLabel = when {
+            policy.mode == ScalePowerMode.ALWAYS_LISTEN && anyAwake ->
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c66442a8)
+            policy.mode == ScalePowerMode.ALWAYS_LISTEN ->
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2d3cf304)
+            anyAwake -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_352b1da2)
+            else -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5998849a)
+        }
+        page.actionRow(
+            statusCard,
+            "当前状态",
+            wakeLabel,
+            subtitle = statusSubtitle,
+            primary = policy.mode != ScalePowerMode.ALWAYS_LISTEN || anyAwake,
+        ) {
+            if (scales.isEmpty()) {
+                GB.toast(this, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_15435995), Toast.LENGTH_SHORT, GB.INFO)
+                return@actionRow
+            }
+            scales.forEach { scale -> VitaBridgeScalePowerManager.triggerTemporaryWake(this, scale) }
+            GB.toast(
+                this,
+                if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_668e334a)
+                else this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_64415fab),
+                Toast.LENGTH_SHORT,
+                GB.INFO
+            )
+            renderMode()
+        }
 
         // Mode radio card: auto-wake is the recommended default; wake-driven modes below are
         // advanced power-saving strategies.
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_420db60c))
+        val modeCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_420db60c))
         addRadioCard(
+            box = modeCard,
             options = listOf(
                 RadioOption(
                     title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e05d8289),
@@ -783,107 +742,101 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             )
         )
 
-        // Scheduled window customization (visible when SCHEDULED_WINDOWS selected)
+        // Scheduled window customization (visible when SCHEDULED_WINDOWS selected).
+        // One card: enable toggles + right-aligned time range choice rows, hairline separated.
         if (policy.mode == ScalePowerMode.SCHEDULED_WINDOWS) {
-            addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c5fe6dea))
+            val windowCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c5fe6dea))
             val morningRange = "${VitaBridgeScalePowerManager.formatMinute(policy.morningStartMinute)} – ${VitaBridgeScalePowerManager.formatMinute(policy.morningEndMinute)}"
             val eveningRange = "${VitaBridgeScalePowerManager.formatMinute(policy.eveningStartMinute)} – ${VitaBridgeScalePowerManager.formatMinute(policy.eveningEndMinute)}"
-            addSwitchCard(
-                listOf(
-                    SwitchRow(
-                        title = "早间称重时段（$morningRange）",
-                        subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b7a97293),
-                        checked = policy.morningEnabled
-                    ) { checked ->
-                        VitaBridgeScalePowerManager.savePolicy(this, policy.copy(morningEnabled = checked))
-                        renderMode()
-                    },
-                    SwitchRow(
-                        title = "晚间称重时段（$eveningRange）",
-                        subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_996c3293),
-                        checked = policy.eveningEnabled
-                    ) { checked ->
-                        VitaBridgeScalePowerManager.savePolicy(this, policy.copy(eveningEnabled = checked))
-                        renderMode()
-                    }
-                )
-            )
-            addActionCard(
-                listOf(
-                    ActionRow(
-                        title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_53b5eb5e),
-                        subtitle = "当前：$morningRange（依次选择开始与结束时间）"
-                    ) {
-                        pickTimeWindow(policy.morningStartMinute, policy.morningEndMinute) { startMin, endMin ->
-                            VitaBridgeScalePowerManager.savePolicy(
-                                this,
-                                policy.copy(morningStartMinute = startMin, morningEndMinute = endMin)
-                            )
-                            renderMode()
-                        }
-                    },
-                    ActionRow(
-                        title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8c50e372),
-                        subtitle = "当前：$eveningRange（依次选择开始与结束时间）"
-                    ) {
-                        pickTimeWindow(policy.eveningStartMinute, policy.eveningEndMinute) { startMin, endMin ->
-                            VitaBridgeScalePowerManager.savePolicy(
-                                this,
-                                policy.copy(eveningStartMinute = startMin, eveningEndMinute = endMin)
-                            )
-                            renderMode()
-                        }
-                    }
-                )
-            )
+            page.toggle(
+                windowCard,
+                "早间称重时段",
+                policy.morningEnabled,
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b7a97293),
+            ) { checked ->
+                VitaBridgeScalePowerManager.savePolicy(this, policy.copy(morningEnabled = checked))
+                renderMode()
+            }
+            page.divider(windowCard)
+            page.choiceRow(
+                windowCard,
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_53b5eb5e),
+                morningRange,
+                enabled = policy.morningEnabled,
+            ) {
+                pickTimeWindow(policy.morningStartMinute, policy.morningEndMinute) { startMin, endMin ->
+                    VitaBridgeScalePowerManager.savePolicy(
+                        this, policy.copy(morningStartMinute = startMin, morningEndMinute = endMin)
+                    )
+                    renderMode()
+                }
+            }
+            page.divider(windowCard)
+            page.toggle(
+                windowCard,
+                "晚间称重时段",
+                policy.eveningEnabled,
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_996c3293),
+            ) { checked ->
+                VitaBridgeScalePowerManager.savePolicy(this, policy.copy(eveningEnabled = checked))
+                renderMode()
+            }
+            page.divider(windowCard)
+            page.choiceRow(
+                windowCard,
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8c50e372),
+                eveningRange,
+                enabled = policy.eveningEnabled,
+            ) {
+                pickTimeWindow(policy.eveningStartMinute, policy.eveningEndMinute) { startMin, endMin ->
+                    VitaBridgeScalePowerManager.savePolicy(
+                        this, policy.copy(eveningStartMinute = startMin, eveningEndMinute = endMin)
+                    )
+                    renderMode()
+                }
+            }
         }
 
-        // Post-weighing sleep policy
+        // Post-weighing sleep policy: one card, toggle + stacked 4-option delay segmented row.
         if (policy.mode != ScalePowerMode.ALWAYS_LISTEN) {
-            addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76edd0a4))
-            addSwitchCard(
-                listOf(
-                    SwitchRow(
-                        title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_683317c6),
-                        subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_eb88019a),
-                        checked = policy.sleepAfterWeigh
-                    ) { checked ->
-                        VitaBridgeScalePowerManager.savePolicy(this, policy.copy(sleepAfterWeigh = checked))
-                        renderMode()
-                    }
-                )
-            )
+            val sleepCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76edd0a4))
+            page.toggle(
+                sleepCard,
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_683317c6),
+                policy.sleepAfterWeigh,
+                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_eb88019a),
+            ) { checked ->
+                VitaBridgeScalePowerManager.savePolicy(this, policy.copy(sleepAfterWeigh = checked))
+                renderMode()
+            }
             if (policy.sleepAfterWeigh) {
+                page.divider(sleepCard)
                 val delayChoices = listOf(10, 15, 30, 60)
-                addActionCard(
-                    listOf(
-                        ActionRow(
-                            title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_228d4591),
-                            subtitle = "当前：${policy.sleepDelaySeconds} 秒（预留体脂测量时间，点击切换）"
-                        ) {
-                            val nextIdx = (delayChoices.indexOf(policy.sleepDelaySeconds) + 1) % delayChoices.size
-                            VitaBridgeScalePowerManager.savePolicy(
-                                this,
-                                policy.copy(sleepDelaySeconds = delayChoices[nextIdx])
-                            )
-                            renderMode()
-                        }
-                    )
-                )
+                page.segmentedRow(
+                    sleepCard,
+                    "称重后等待时长",
+                    delayChoices.map { "$it 秒" },
+                    selectedIndex = delayChoices.indexOf(policy.sleepDelaySeconds).coerceAtLeast(0),
+                    subtitle = "预留体脂测量时间，到点后自动断开休眠",
+                    stacked = true,
+                ) { idx ->
+                    VitaBridgeScalePowerManager.savePolicy(this, policy.copy(sleepDelaySeconds = delayChoices[idx]))
+                    renderMode()
+                }
             }
         }
 
         // Hardware settings shortcut
         if (scales.isNotEmpty()) {
-            addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0f1b84d1))
-            addActionCard(
-                scales.map { scale ->
-                    ActionRow(
-                        title = "${scale.aliasOrName} · 设备专属选项",
-                        subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_962b2191)
-                    ) { DeviceSettingsActivity.start(this, scale) }
-                }
-            )
+            val deviceCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0f1b84d1))
+            scales.forEachIndexed { idx, scale ->
+                if (idx > 0) page.divider(deviceCard)
+                page.row(
+                    deviceCard,
+                    "${scale.aliasOrName} · 设备专属选项",
+                    this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_962b2191),
+                ) { DeviceSettingsActivity.start(this, scale) }
+            }
         }
     }
 
@@ -913,20 +866,20 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         ).apply { setTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_668822a2)) }.show()
     }
 
-    private fun addRadioCard(options: List<RadioOption>) {
+    private fun addRadioCard(box: LinearLayout, options: List<RadioOption>) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val card = MaterialCardView(this).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(8) }
-        }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         options.forEachIndexed { idx, opt ->
+            if (idx > 0) {
+                box.addView(
+                    View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                            marginStart = dp(48)
+                            marginEnd = dp(16)
+                        }
+                        setBackgroundColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_hair))
+                    }
+                )
+            }
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -979,121 +932,112 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             item.addView(dotOuter)
             item.addView(col)
             box.addView(item)
-            if (idx < options.lastIndex) {
-                box.addView(
-                    View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                            marginStart = dp(48)
-                            marginEnd = dp(16)
-                        }
-                        setBackgroundColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_hair))
-                    }
-                )
-            }
         }
-        card.addView(box)
-        contentBox.addView(card)
     }
 
     private fun renderDataBackup() {
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fdab5c08))
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0f08e2a7),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8c5d6617)
-                ) { startActivity(Intent(this, DataManagementActivity::class.java)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5ad2c9cb),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_9b7b73e0)
-                ) { startActivity(Intent(this, AutomationsSettingsActivity::class.java)) }
-            )
-        )
+        val backupCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fdab5c08))
+        page.row(
+            backupCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0f08e2a7),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8c5d6617),
+        ) { startActivity(Intent(this, DataManagementActivity::class.java)) }
+        page.divider(backupCard)
+        page.row(
+            backupCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5ad2c9cb),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_9b7b73e0),
+        ) { startActivity(Intent(this, AutomationsSettingsActivity::class.java)) }
     }
 
     private fun renderOther() {
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8bd5dfbc))
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c63ea434),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_03961319)
-                ) { startActivity(Intent(this, ChartsPreferencesActivity::class.java)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f1b3535d),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_369f5860)
-                ) { startActivity(Intent(this, MapsSettingsActivity::class.java)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7e66723e),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6ccb02fa)
-                ) { startActivity(Intent(this, ElevationSettingsActivity::class.java)) }
-            )
-        )
+        val chartsCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8bd5dfbc))
+        page.row(
+            chartsCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c63ea434),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_03961319),
+        ) { startActivity(Intent(this, ChartsPreferencesActivity::class.java)) }
+        page.divider(chartsCard)
+        page.row(
+            chartsCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f1b3535d),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_369f5860),
+        ) { startActivity(Intent(this, MapsSettingsActivity::class.java)) }
+        page.divider(chartsCard)
+        page.row(
+            chartsCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7e66723e),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6ccb02fa),
+        ) { startActivity(Intent(this, ElevationSettingsActivity::class.java)) }
 
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0ed5b14d))
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76aaed91),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2e6ebb58)
-                ) { openSettingsScreen("pref_screen_external_integrations") },
-                ActionRow(
-                    title = "Sleep as Android",
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f7a5881b)
-                ) { startActivity(Intent(this, SleepAsAndroidPreferencesActivity::class.java)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76881e45),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_467171fe)
-                ) { startActivity(Intent(this, QuickSettingsPreferencesActivity::class.java)) }
-            )
-        )
+        val integrationsCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0ed5b14d))
+        page.row(
+            integrationsCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76aaed91),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2e6ebb58),
+        ) { openSettingsScreen("pref_screen_external_integrations") }
+        page.divider(integrationsCard)
+        page.row(
+            integrationsCard,
+            "Sleep as Android",
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f7a5881b),
+        ) { startActivity(Intent(this, SleepAsAndroidPreferencesActivity::class.java)) }
+        page.divider(integrationsCard)
+        page.row(
+            integrationsCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76881e45),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_467171fe),
+        ) { startActivity(Intent(this, QuickSettingsPreferencesActivity::class.java)) }
 
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_3595f6a7))
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8bd5c789),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_44e3d9c4)
-                ) { startActivity(Intent(this, VitaBridgeSupportedDevicesActivity::class.java)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_45a0172d),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_577d6ee0)
-                ) { startActivity(Intent(this, VitaBridgeFaqActivity::class.java)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_bfc5a1a0),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_84af9707)
-                ) {
-                    val intent = Intent(this, SettingsActivity::class.java).apply {
-                        putExtra(VitaBridgeUiMode.EXTRA_OPEN_SEARCH, true)
-                    }
-                    startActivity(intent)
-                }
-            )
-        )
+        val supportCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_3595f6a7))
+        page.row(
+            supportCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8bd5c789),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_44e3d9c4),
+        ) { startActivity(Intent(this, VitaBridgeSupportedDevicesActivity::class.java)) }
+        page.divider(supportCard)
+        page.row(
+            supportCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_45a0172d),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_577d6ee0),
+        ) { startActivity(Intent(this, VitaBridgeFaqActivity::class.java)) }
+        page.divider(supportCard)
+        page.row(
+            supportCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_bfc5a1a0),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_84af9707),
+        ) {
+            startActivity(Intent(this, SettingsActivity::class.java).apply {
+                putExtra(VitaBridgeUiMode.EXTRA_OPEN_SEARCH, true)
+            })
+        }
     }
 
     private fun renderDeveloper() {
-        addSectionTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_85888b3b))
-        addActionCard(
-            listOf(
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b7e23ca4),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_dc1e7013)
-                ) { startActivity(Intent(this, DebugActivityV2::class.java)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_40d4a5f9),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_62bbbfac)
-                ) { startActivity(Intent(this, DiscoveryPairingPreferenceActivity::class.java)) },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e719cfb1),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5d91a360)
-                ) { openSettingsScreen("pref_key_development") },
-                ActionRow(
-                    title = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e2174995),
-                    subtitle = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_d5553ea4)
-                ) { startActivity(Intent(this, SettingsActivity::class.java)) }
-            )
-        )
+        val devCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_85888b3b))
+        page.row(
+            devCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b7e23ca4),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_dc1e7013),
+        ) { startActivity(Intent(this, DebugActivityV2::class.java)) }
+        page.divider(devCard)
+        page.row(
+            devCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_40d4a5f9),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_62bbbfac),
+        ) { startActivity(Intent(this, DiscoveryPairingPreferenceActivity::class.java)) }
+        page.divider(devCard)
+        page.row(
+            devCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e719cfb1),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5d91a360),
+        ) { openSettingsScreen("pref_key_development") }
+        page.divider(devCard)
+        page.row(
+            devCard,
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e2174995),
+            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_d5553ea4),
+        ) { startActivity(Intent(this, SettingsActivity::class.java)) }
     }
 
     private fun openSettingsScreen(screenKey: String) {
@@ -1102,153 +1046,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 putExtra(AbstractSettingsActivityV2.EXTRA_PREF_SCREEN, screenKey)
             }
         )
-    }
-
-    private fun addSectionTitle(title: String) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        contentBox.addView(
-            TextView(this).apply {
-                text = title
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink2))
-                setPadding(dp(2), dp(14), 0, dp(8))
-            }
-        )
-    }
-
-    private fun addActionCard(rows: List<ActionRow>) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val card = MaterialCardView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(4) }
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_sheet))
-            strokeWidth = 0
-        }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        rows.forEachIndexed { idx, row ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this)
-                setPadding(dp(16), dp(14), dp(14), dp(14))
-                setOnClickListener { row.onClick() }
-            }
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(10)
-                }
-            }
-            col.addView(
-                TextView(this).apply {
-                    text = row.title
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink))
-                }
-            )
-            col.addView(
-                TextView(this).apply {
-                    text = row.subtitle
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink3))
-                    setPadding(0, dp(3), 0, 0)
-                }
-            )
-            item.addView(col)
-            item.addView(
-                ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                    setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink4))
-                }
-            )
-            box.addView(item)
-            if (idx < rows.lastIndex) {
-                box.addView(
-                    View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                            marginStart = dp(16)
-                            marginEnd = dp(16)
-                        }
-                        setBackgroundColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_hair))
-                    }
-                )
-            }
-        }
-        card.addView(box)
-        contentBox.addView(card)
-    }
-
-    private fun addSwitchCard(rows: List<SwitchRow>) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val card = MaterialCardView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(4) }
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_sheet))
-            strokeWidth = 0
-        }
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        rows.forEachIndexed { idx, row ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16), dp(12), dp(14), dp(12))
-            }
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(12)
-                }
-            }
-            col.addView(
-                TextView(this).apply {
-                    text = row.title
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink))
-                }
-            )
-            col.addView(
-                TextView(this).apply {
-                    text = row.subtitle
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink3))
-                    setPadding(0, dp(2), 0, 0)
-                }
-            )
-            val sw = MaterialSwitch(this).apply {
-                isChecked = row.checked
-                setOnCheckedChangeListener { _, isChecked -> row.onToggle(isChecked) }
-            }
-            item.addView(col)
-            item.addView(sw)
-            box.addView(item)
-            if (idx < rows.lastIndex) {
-                box.addView(
-                    View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                            marginStart = dp(16)
-                            marginEnd = dp(16)
-                        }
-                        setBackgroundColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_hair))
-                    }
-                )
-            }
-        }
-        card.addView(box)
-        contentBox.addView(card)
     }
 
     private fun titleForMode(mode: String): String = when (mode) {
@@ -1263,19 +1060,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         MODE_DEVELOPER -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e3046cc9)
         else -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7debf9cb)
     }
-
-    private data class ActionRow(
-        val title: String,
-        val subtitle: String,
-        val onClick: () -> Unit
-    )
-
-    private data class SwitchRow(
-        val title: String,
-        val subtitle: String,
-        val checked: Boolean,
-        val onToggle: (Boolean) -> Unit
-    )
 
     private data class RadioOption(
         val title: String,

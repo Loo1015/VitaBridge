@@ -75,7 +75,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -134,7 +134,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <!-- Stage 2: Health Connect -->
@@ -177,7 +177,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <!-- Stage 3: Outlets -->
@@ -238,7 +238,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
             </FrameLayout>
@@ -267,7 +267,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/vb_ink3"
-                android:textSize="11.5sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Consolidated Card 1: 我的设备 (always-on bands + dormant scales) -->
@@ -277,7 +277,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -325,7 +325,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeColor="@android:color/transparent"
             app:strokeWidth="1dp">
@@ -388,21 +388,14 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:textColor="@color/vb_ink2"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                android:visibility="gone" />
                         </LinearLayout>
 
-                        <TextView
-                            android:id="@+id/vb_outlet_webhook_badge"
+                        <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+                            android:id="@+id/vb_outlet_webhook_lamp"
                             android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/vb_bg_pill_amber_tint"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="3dp"
-                            android:text="@string/vb_outlet_needs_action"
-                            android:textColor="@color/vb_amber_ink"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            android:visibility="gone" />
+                            android:layout_height="wrap_content" />
                     </LinearLayout>
 
                     <TextView
@@ -544,7 +537,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:textColor="@color/vb_ink3"
-                                android:textSize="11.5sp" />
+                                android:textSize="12sp" />
                         </LinearLayout>
 
                         <LinearLayout
@@ -554,17 +547,16 @@
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
-                            <View
-                                android:id="@+id/vb_outlet_jsonl_dot"
-                                android:layout_width="7dp"
-                                android:layout_height="7dp"
-                                android:layout_marginEnd="6dp"
-                                android:background="@drawable/vb_bg_dot" />
+                            <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+                                android:id="@+id/vb_outlet_jsonl_lamp"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
 
                             <TextView
                                 android:id="@+id/vb_outlet_jsonl_status"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
                                 android:layout_weight="1"
                                 android:ellipsize="end"
                                 android:maxLines="2"

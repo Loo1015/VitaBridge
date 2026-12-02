@@ -273,3 +273,310 @@ class VitaBridgeBridgeIndicatorView @JvmOverloads constructor(
         }
     }
 }
+
+/**
+ * Unified Direction-B status lamp (halo dot or amber triangle + concise label).
+ * Metric cards pair this with concrete numeric values; system status bars pair it with state labels.
+ */
+class VitaBridgeStatusLampView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : android.widget.LinearLayout(context, attrs, defStyleAttr) {
+
+    enum class Kind { OK, ACTIVE, WARN, OFF }
+
+    private val density = resources.displayMetrics.density
+    private val glyph: LampGlyphView
+    private val label: android.widget.TextView
+
+    init {
+        orientation = HORIZONTAL
+        gravity = android.view.Gravity.CENTER_VERTICAL
+        glyph = LampGlyphView(context).apply {
+            val size = (14f * density).toInt()
+            layoutParams = LayoutParams(size, size).apply {
+                marginEnd = (4f * density).toInt()
+            }
+        }
+        label = android.widget.TextView(context).apply {
+            textSize = 12f
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            fontFeatureSettings = "tnum"
+        }
+        addView(glyph)
+        addView(label)
+        setLamp(Kind.OK, "")
+    }
+
+    fun setLamp(kind: Kind, text: CharSequence, bold: Boolean = false) {
+        glyph.kind = kind
+        glyph.invalidate()
+        label.text = text
+        val textColorRes = when (kind) {
+            Kind.WARN -> R.color.vb_amber_ink
+            Kind.OFF -> R.color.vb_ink3
+            Kind.OK, Kind.ACTIVE -> R.color.vb_ink2
+        }
+        label.setTextColor(ContextCompat.getColor(context, textColorRes))
+        label.setTypeface(null, if (bold || kind == Kind.WARN) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        visibility = if (text.isBlank()) GONE else VISIBLE
+    }
+
+    private class LampGlyphView(context: Context) : View(context) {
+        var kind: Kind = Kind.OK
+        private val density = resources.displayMetrics.density
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val triPath = Path()
+
+        override fun onDraw(canvas: Canvas) {
+            val cx = width / 2f
+            val cy = height / 2f
+            if (kind == Kind.WARN) {
+                val halfW = 4.5f * density
+                val halfH = 4f * density
+                fillPaint.color = ContextCompat.getColor(context, R.color.vb_amber_tint)
+                canvas.drawCircle(cx, cy, 6.5f * density, fillPaint)
+                triPath.reset()
+                triPath.moveTo(cx, cy - halfH)
+                triPath.lineTo(cx - halfW, cy + halfH)
+                triPath.lineTo(cx + halfW, cy + halfH)
+                triPath.close()
+                fillPaint.color = ContextCompat.getColor(context, R.color.vb_amber)
+                canvas.drawPath(triPath, fillPaint)
+            } else {
+                val (coreRes, haloRes) = when (kind) {
+                    Kind.OK -> R.color.vb_leaf to R.color.vb_leaf_tint
+                    Kind.ACTIVE -> R.color.vb_teal to R.color.vb_teal_tint
+                    Kind.OFF -> R.color.vb_ink4 to R.color.vb_sunk
+                    Kind.WARN -> R.color.vb_amber to R.color.vb_amber_tint
+                }
+                fillPaint.color = ContextCompat.getColor(context, haloRes)
+                canvas.drawCircle(cx, cy, 6.2f * density, fillPaint)
+                fillPaint.color = ContextCompat.getColor(context, coreRes)
+                canvas.drawCircle(cx, cy, 3.4f * density, fillPaint)
+            }
+        }
+    }
+}
+
+/**
+ * Slim 5dp semantic bar used at the bottom of Today compact cards:
+ * supports single progress, multi-segment breakdown (sleep stages / resting vs active kcal),
+ * or a range marker segment (intraday heart rate span).
+ */
+class VitaBridgeSegmentedBarView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    data class Segment(val weight: Float, val colorRes: Int, val alpha: Int = 255)
+
+    private val density = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val rect = android.graphics.RectF()
+    private var segments: List<Segment> = emptyList()
+    private var rangeStart: Float = -1f
+    private var rangeEnd: Float = -1f
+    private var rangeColorRes: Int = R.color.vb_coral
+
+    fun setProgress(fraction: Float, colorRes: Int) {
+        val f = fraction.coerceIn(0f, 1f)
+        rangeStart = -1f
+        segments = if (f <= 0f) emptyList() else listOf(Segment(f, colorRes))
+        invalidate()
+    }
+
+    fun setSegments(items: List<Segment>) {
+        rangeStart = -1f
+        segments = items.filter { it.weight > 0f }
+        invalidate()
+    }
+
+    fun setRange(startFraction: Float, endFraction: Float, colorRes: Int) {
+        segments = emptyList()
+        rangeStart = startFraction.coerceIn(0f, 0.92f)
+        rangeEnd = endFraction.coerceIn(rangeStart + 0.08f, 1f)
+        rangeColorRes = colorRes
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val r = h / 2f
+
+        paint.color = ContextCompat.getColor(context, R.color.vb_sunk)
+        paint.alpha = 255
+        rect.set(0f, 0f, w, h)
+        canvas.drawRoundRect(rect, r, r, paint)
+
+        if (rangeStart >= 0f) {
+            paint.color = ContextCompat.getColor(context, rangeColorRes)
+            paint.alpha = 255
+            rect.set(w * rangeStart, 0f, w * rangeEnd, h)
+            canvas.drawRoundRect(rect, r, r, paint)
+            return
+        }
+
+        if (segments.isEmpty()) return
+        if (segments.size == 1) {
+            val seg = segments.first()
+            val fillW = (w * seg.weight.coerceIn(0f, 1f)).coerceAtLeast(h)
+            paint.color = ContextCompat.getColor(context, seg.colorRes)
+            paint.alpha = seg.alpha
+            rect.set(0f, 0f, fillW, h)
+            canvas.drawRoundRect(rect, r, r, paint)
+            return
+        }
+
+        val total = segments.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(0.001f)
+        val gap = 1.5f * density
+        val usableW = (w - gap * (segments.size - 1)).coerceAtLeast(1f)
+        var x = 0f
+        segments.forEach { seg ->
+            val sw = (usableW * (seg.weight / total)).coerceAtLeast(2f * density)
+            paint.color = ContextCompat.getColor(context, seg.colorRes)
+            paint.alpha = seg.alpha
+            rect.set(x, 0f, (x + sw).coerceAtMost(w), h)
+            canvas.drawRoundRect(rect, 2f * density, 2f * density, paint)
+            x += sw + gap
+        }
+    }
+}
+
+/**
+ * Compact smooth sparkline with soft fill and endpoint ring for the Today Weight wide card.
+ */
+class VitaBridgeMiniSparkView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    private var points: List<Float> = emptyList()
+    private val density = resources.displayMetrics.density
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val dotBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val linePath = Path()
+    private val fillPath = Path()
+    private var colorRes: Int = R.color.vb_teal
+
+    fun setPoints(values: List<Float>, accentColorRes: Int = R.color.vb_teal) {
+        points = values
+        colorRes = accentColorRes
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f || points.size < 2) return
+
+        val pad = 4f * density
+        val minV = (points.minOrNull() ?: 0f) - 0.2f
+        val maxV = (points.maxOrNull() ?: 1f) + 0.2f
+        val span = (maxV - minV).coerceAtLeast(0.4f)
+        val stepX = (w - pad * 2f) / (points.size - 1).toFloat()
+
+        linePath.reset()
+        fillPath.reset()
+        var lastX = pad
+        var lastY = h / 2f
+        points.forEachIndexed { i, v ->
+            val x = pad + i * stepX
+            val norm = ((v - minV) / span).coerceIn(0f, 1f)
+            val y = pad + (1f - norm) * (h - pad * 2f)
+            if (i == 0) {
+                linePath.moveTo(x, y)
+                fillPath.moveTo(x, h)
+                fillPath.lineTo(x, y)
+            } else {
+                linePath.lineTo(x, y)
+                fillPath.lineTo(x, y)
+            }
+            lastX = x
+            lastY = y
+        }
+        fillPath.lineTo(lastX, h)
+        fillPath.close()
+
+        val accent = ContextCompat.getColor(context, colorRes)
+        linePaint.color = accent
+        fillPaint.shader = LinearGradient(
+            0f, pad, 0f, h,
+            (accent and 0x00FFFFFF) or 0x38000000,
+            accent and 0x00FFFFFF,
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(fillPath, fillPaint)
+        canvas.drawPath(linePath, linePaint)
+
+        dotBgPaint.color = ContextCompat.getColor(context, R.color.vb_sheet)
+        canvas.drawCircle(lastX, lastY, 3.2f * density, dotBgPaint)
+        canvas.drawCircle(lastX, lastY, 3.2f * density, linePaint)
+    }
+}
+
+/**
+ * Compact 4-ring daily goals graphic for the Today Goals wide card (Steps / Distance / Active / Sleep).
+ */
+class VitaBridgeCompactGoalRingsView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    data class Ring(val fraction: Float, val colorRes: Int)
+
+    private val density = resources.displayMetrics.density
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val bounds = android.graphics.RectF()
+    private var rings: List<Ring> = emptyList()
+
+    fun setRings(items: List<Ring>) {
+        rings = items.take(4)
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val size = minOf(width, height).toFloat()
+        if (size <= 0f || rings.isEmpty()) return
+        val cx = width / 2f
+        val cy = height / 2f
+        val stroke = 5.2f * density
+        val gap = 2.6f * density
+        trackPaint.strokeWidth = stroke
+        trackPaint.color = ContextCompat.getColor(context, R.color.vb_sunk)
+        arcPaint.strokeWidth = stroke
+
+        rings.forEachIndexed { idx, ring ->
+            val radius = (size / 2f) - stroke / 2f - idx * (stroke + gap)
+            if (radius <= stroke * 0.6f) return@forEachIndexed
+            bounds.set(cx - radius, cy - radius, cx + radius, cy + radius)
+            canvas.drawCircle(cx, cy, radius, trackPaint)
+            val sweep = 360f * ring.fraction.coerceIn(0f, 1f)
+            if (sweep > 0.5f) {
+                arcPaint.color = ContextCompat.getColor(context, ring.colorRes)
+                canvas.drawArc(bounds, -90f, sweep, false, arcPaint)
+            }
+        }
+    }
+}

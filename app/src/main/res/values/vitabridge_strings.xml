@@ -172,6 +172,7 @@
     <string name="vb_outlet_jsonl_title">JSONL Auto-Export</string>
     <string name="vb_outlet_needs_action">Action</string>
     <string name="vb_outlet_update_token">Update token</string>
+    <string name="vb_outlet_update_config">更新配置</string>
     <string name="vb_outlet_reauth_hc">Grant HC</string>
     <string name="vb_outlet_pick_file">Re-select folder</string>
     <string name="vb_outlet_retry_now">Retry now</string>
@@ -689,4 +690,11 @@
     <string name="vb_keepalive_manual_mark_done">我已设置</string>
     <string name="vb_keepalive_lock_mark_done">我已锁定</string>
     <string name="vb_keepalive_summary_manual_pending">基础权限已就绪 · 还有 %1$d 项防杀后台待手动核对</string>
+    <string name="vb_today_manage_cards">管理首页指标</string>
+    <string name="vb_workouts_earlier_records">更早记录</string>
+    <string name="vb_workouts_hr_linked_suffix">%1$s · 手环心率已关联</string>
+    <string name="vb_scale_listening_count">监听中 %1$s</string>
+    <string name="vb_outlet_status_ok">正常</string>
+    <string name="vb_outlet_status_warn">需处理</string>
+    <string name="vb_outlet_status_off">未开启</string>
 </resources>

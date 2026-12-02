@@ -86,7 +86,8 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = FragmentVbSettingsBinding.inflate(inflater, container, false)
         _binding = binding
 
-        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.vbSettingsScroll)
+        // Main shell (main_content) draws the full-bleed paper/glow canvas from y=0 behind the status bar.
+        binding.vbSettingsScroll.background = null
         VitaBridgeUiMode.applySystemTopPadding(binding.vbSettingsContent, extraTopDp = 8)
 
         binding.vbSettingsSearchPill.setOnClickListener {
@@ -205,10 +206,10 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             else -> requireContext().getString(R.string.vb_ui_s_97e9368b)
         }
 
-        // 4. Health Connect
+        // 4. Health Connect — concrete numeric lamp, so the subtitle explains purpose only.
         val hcTotal = VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size
         val hcSub = if (hcGrantedCount > 0) {
-            "已授权 $hcGrantedCount/$hcTotal 类 · 与第三方运动和体征双向互通"
+            "与第三方运动和体征双向互通"
         } else {
             requireContext().getString(R.string.vb_ui_s_33fa6626)
         }
@@ -223,7 +224,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val keepAliveSub = if (pendingChecks == 0) {
             requireContext().getString(R.string.vb_ui_s_6b5b71aa)
         } else {
-            "有 $pendingChecks 项待开启 · 保障后台稳定运行"
+            "保障后台稳定运行"
         }
 
         val rows = listOf(
@@ -233,7 +234,8 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 iconColorRes = R.color.vb_orange,
                 title = requireContext().getString(R.string.vb_ui_s_7a66c0d0),
                 subtitle = notifSub,
-                badge = RowBadge.NONE
+                lampKind = null,
+                lampText = null
             ) {
                 startActivity(
                     VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_NOTIFICATIONS)
@@ -245,7 +247,16 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 iconColorRes = R.color.vb_cloud,
                 title = requireContext().getString(R.string.vb_ui_s_e2296972),
                 subtitle = outletsSub,
-                badge = if (whWarn || safWarn) RowBadge.WARN else if (whActive || safActive) RowBadge.OK else RowBadge.NONE
+                lampKind = when {
+                    whWarn || safWarn -> VitaBridgeStatusLampView.Kind.WARN
+                    whActive || safActive -> VitaBridgeStatusLampView.Kind.OK
+                    else -> null
+                },
+                lampText = when {
+                    whWarn || safWarn -> "需处理"
+                    whActive || safActive -> "运行中"
+                    else -> null
+                }
             ) { startActivity(Intent(ctx, VitaBridgeDataOutletsActivity::class.java)) },
             FrequentRow(
                 iconRes = R.drawable.ic_vb_hc,
@@ -253,7 +264,8 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 iconColorRes = R.color.vb_teal_ink,
                 title = "Health Connect",
                 subtitle = hcSub,
-                badge = if (hcOk) RowBadge.OK else RowBadge.NONE
+                lampKind = if (hcOk) VitaBridgeStatusLampView.Kind.OK else null,
+                lampText = if (hcOk) "$hcGrantedCount/$hcTotal 类" else null
             ) { startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java)) },
             FrequentRow(
                 iconRes = R.drawable.ic_vb_bolt,
@@ -261,7 +273,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 iconColorRes = if (pendingChecks == 0) R.color.vb_leaf_ink else R.color.vb_amber_ink,
                 title = requireContext().getString(R.string.vb_ui_s_1d755b4b),
                 subtitle = keepAliveSub,
-                badge = if (pendingChecks == 0) RowBadge.OK else RowBadge.WARN
+                lampKind = if (pendingChecks == 0) VitaBridgeStatusLampView.Kind.OK
+                    else VitaBridgeStatusLampView.Kind.WARN,
+                lampText = if (pendingChecks == 0) "已就绪" else "$pendingChecks 项待办"
             ) { startActivity(Intent(ctx, VitaBridgeKeepAliveActivity::class.java)) }
         )
 
@@ -324,47 +338,26 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             item.addView(tile)
             item.addView(textCol)
 
-            when (row.badge) {
-                RowBadge.WARN -> {
+            when {
+                row.lampKind != null && row.lampText != null -> {
                     item.addView(
-                        TextView(ctx).apply {
-                            text = getString(R.string.vb_outlet_needs_action)
-                            textSize = 11f
-                            gravity = Gravity.CENTER
-                            includeFontPadding = false
-                            setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
-                            setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
-                            setPadding(dp(10), dp(4), dp(10), dp(4))
+                        VitaBridgeStatusLampView(ctx).apply {
+                            setLamp(row.lampKind, row.lampText)
                             layoutParams = LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT,
                                 ViewGroup.LayoutParams.WRAP_CONTENT
-                            ).apply { marginEnd = dp(6) }
+                            ).apply { marginEnd = dp(8) }
                         }
                     )
                 }
-                RowBadge.OK -> {
-                    val okCircle = FrameLayout(ctx).apply {
-                        layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(8) }
-                        setBackgroundResource(R.drawable.vb_bg_pill_leaf_tint)
-                    }
-                    okCircle.addView(
-                        ImageView(ctx).apply {
-                            layoutParams = FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER)
-                            setImageResource(R.drawable.ic_vb_check)
-                            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_leaf_ink))
-                        }
-                    )
-                    item.addView(okCircle)
-                }
-                RowBadge.NONE -> Unit
+                else -> Unit
             }
 
             item.addView(
                 ImageView(ctx).apply {
                     layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
                     setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink4))
+                    setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 }
             )
 
@@ -390,6 +383,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         grid.removeAllViews()
 
         val items = listOf(
+            GridEntry(R.drawable.ic_vb_sliders, "首页展示方案", "选择人群预设 · 调整卡片显隐与顺序") {
+                VitaBridgeTodayManagerSheet.show(ctx)
+            },
             GridEntry(R.drawable.ic_vb_palette, "表盘中心", "导入和管理本地表盘") {
                 startActivity(VitaBridgeWatchfaceActivity.intent(ctx))
             },
@@ -419,6 +415,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             }
         )
 
+        val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)
         items.chunked(2).forEachIndexed { rowIdx, rowEntries ->
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -436,10 +433,11 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (colIdx > 0) marginStart = dp(10)
                     }
-                    radius = dp(18).toFloat()
+                    radius = dp(20).toFloat()
                     cardElevation = dp(2).toFloat()
                     setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
-                    strokeWidth = 0
+                    strokeWidth = if (contrasting) dp(1) else 0
+                    strokeColor = ContextCompat.getColor(ctx, R.color.vb_hair)
                     isClickable = true
                     isFocusable = true
                     setOnClickListener { entry.onClick() }
@@ -475,7 +473,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 col.addView(
                     TextView(ctx).apply {
                         text = entry.caption
-                        textSize = 11f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                         maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
@@ -511,15 +509,14 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private enum class RowBadge { NONE, OK, WARN }
-
     private data class FrequentRow(
         val iconRes: Int,
         val tintColorRes: Int,
         val iconColorRes: Int,
         val title: String,
         val subtitle: String,
-        val badge: RowBadge,
+        val lampKind: VitaBridgeStatusLampView.Kind?,
+        val lampText: String?,
         val onClick: () -> Unit
     )
 

@@ -1,0 +1,354 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VitaBridge flavor override for activity_alarm_details.
+     ViewBinding field parity (ActivityAlarmDetailsBinding):
+       card_label(MaterialCardView) · card_label_content(LinearLayout)
+       preset_label_layout(TextInputLayout) · preset_label_spinner(AutoCompleteTextView)
+       title_layout(TextInputLayout) · title(TextInputEditText)
+       description_layout(TextInputLayout) · description(TextInputEditText)
+       card_time(MaterialCardView) · alarm_time(TextView)
+       dowSelector(ConstraintLayout) · dow_flow(Flow)
+       cb_<monday..sunday>(Chip)
+       card_options(MaterialCardView) · card_options_content(LinearLayout)
+       sound_mode_layout(TextInputLayout) · sound_mode_spinner(AutoCompleteTextView)
+       cb_snooze / cb_backlight / cb_smart_wakeup(MaterialSwitch)
+       smart_wakeup_interval_layout(TextInputLayout) · cb_smart_wakeup_interval(TextInputEditText)
+       tv_smart_wakeup_description(TextView)
+     card_label_content / card_options_content keep their controls as direct children so the
+     activity's hasVisibleChild() collapsing still works (no divider Views inside them). -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/vb_bg_paper_canvas"
+    android:fillViewport="true"
+    tools:context="nodomain.freeyourgadget.gadgetbridge.activities.AlarmDetails">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="32dp">
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeColor="@android:color/transparent"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="14dp"
+                    android:text="标签"
+                    android:textColor="@color/vb_ink2"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/card_label_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="16dp">
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/preset_label_layout"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="@string/world_clock_label"
+                    android:labelFor="@+id/preset_label_spinner">
+
+                    <AutoCompleteTextView
+                        android:id="@+id/preset_label_spinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:focusable="false"
+                        android:inputType="none" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/title_layout"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="@string/title"
+                    android:labelFor="@+id/title">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="text"
+                        android:maxLength="32" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/description_layout"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="@string/description"
+                    android:labelFor="@+id/description">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/description"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="start|top"
+                        android:inputType="textMultiLine"
+                        android:maxLength="256" />
+                </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:paddingBottom="8dp"
+            android:paddingStart="2dp"
+            android:text="时间"
+            android:textColor="@color/vb_ink2"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_time"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeColor="@android:color/transparent"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="16dp"
+                android:paddingBottom="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/reminder_time"
+                    android:textColor="@color/vb_ink3"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/alarm_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="@font/vb_num"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="44sp"
+                    android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:background="@color/vb_hair" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/reminder_repeat"
+                    android:textColor="@color/vb_ink3"
+                    android:textSize="12sp" />
+
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/dowSelector"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/cb_monday"
+                        style="@style/Widget.App.Chip.Weekday" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/cb_tuesday"
+                        style="@style/Widget.App.Chip.Weekday" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/cb_wednesday"
+                        style="@style/Widget.App.Chip.Weekday" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/cb_thursday"
+                        style="@style/Widget.App.Chip.Weekday" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/cb_friday"
+                        style="@style/Widget.App.Chip.Weekday" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/cb_saturday"
+                        style="@style/Widget.App.Chip.Weekday" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/cb_sunday"
+                        style="@style/Widget.App.Chip.Weekday" />
+
+                    <androidx.constraintlayout.helper.widget.Flow
+                        android:id="@+id/dow_flow"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        app:constraint_referenced_ids="cb_monday,cb_tuesday,cb_wednesday,cb_thursday,cb_friday,cb_saturday,cb_sunday"
+                        app:flow_horizontalStyle="spread_inside"
+                        app:flow_wrapMode="none"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent" />
+                </androidx.constraintlayout.widget.ConstraintLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_options"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeColor="@android:color/transparent"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="14dp"
+                    android:text="选项"
+                    android:textColor="@color/vb_ink2"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:id="@+id/card_options_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="4dp"
+                    android:paddingBottom="10dp">
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/sound_mode_layout"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="8dp"
+                    android:hint="@string/pref_header_sound_vibration"
+                    android:labelFor="@+id/sound_mode_spinner">
+
+                    <AutoCompleteTextView
+                        android:id="@+id/sound_mode_spinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:focusable="false"
+                        android:inputType="none" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/cb_snooze"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawableStart="@drawable/ic_activity_sleep"
+                    android:drawablePadding="16dp"
+                    android:drawableTint="@color/vb_ink3"
+                    android:minHeight="48dp"
+                    android:text="@string/alarm_snooze"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="15sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/cb_backlight"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawableStart="@drawable/ic_wb_sunny"
+                    android:drawablePadding="16dp"
+                    android:drawableTint="@color/vb_ink3"
+                    android:minHeight="48dp"
+                    android:text="@string/watchface_setting_button_toggle_backlight"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="15sp" />
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/cb_smart_wakeup"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:drawableStart="@drawable/ic_alarm_smart_wake"
+                    android:drawablePadding="16dp"
+                    android:drawableTint="@color/vb_ink3"
+                    android:minHeight="48dp"
+                    android:text="@string/alarm_smart_wakeup"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="15sp" />
+
+                <com.google.android.material.textfield.TextInputLayout
+                    android:id="@+id/smart_wakeup_interval_layout"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="8dp"
+                    android:hint="@string/alarm_smart_wakeup_interval_minutes"
+                    android:labelFor="@+id/cb_smart_wakeup_interval"
+                    app:placeholderText="@string/alarm_smart_wakeup_interval_default">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/cb_smart_wakeup_interval"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:inputType="number" />
+                </com.google.android.material.textfield.TextInputLayout>
+
+                <TextView
+                    android:id="@+id/tv_smart_wakeup_description"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
+                    android:textColor="@color/vb_ink3"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</ScrollView>

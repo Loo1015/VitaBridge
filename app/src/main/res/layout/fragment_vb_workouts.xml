@@ -185,17 +185,19 @@
 
                     <!-- Count -->
                     <LinearLayout
+                        android:id="@+id/vb_wk_stat_count_cell"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="0.85"
+                        android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/vb_wk_stat_count_label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/vb_workouts_count"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
 
                         <TextView
                             android:id="@+id/vb_wk_stat_count"
@@ -212,17 +214,19 @@
 
                     <!-- Duration -->
                     <LinearLayout
+                        android:id="@+id/vb_wk_stat_duration_cell"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/vb_wk_stat_duration_label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/vb_workouts_duration"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
 
                         <TextView
                             android:id="@+id/vb_wk_stat_duration"
@@ -239,17 +243,19 @@
 
                     <!-- Calories -->
                     <LinearLayout
+                        android:id="@+id/vb_wk_stat_kcal_cell"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1.2"
+                        android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/vb_wk_stat_kcal_label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/vb_workouts_calories"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
 
                         <TextView
                             android:id="@+id/vb_wk_stat_kcal"
@@ -264,19 +270,21 @@
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <!-- Distance -->
+                    <!-- Distance / avg HR (swapped at runtime when the week has no distance) -->
                     <LinearLayout
+                        android:id="@+id/vb_wk_stat_dist_cell"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/vb_wk_stat_dist_label"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/vb_workouts_distance"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
 
                         <TextView
                             android:id="@+id/vb_wk_stat_dist"

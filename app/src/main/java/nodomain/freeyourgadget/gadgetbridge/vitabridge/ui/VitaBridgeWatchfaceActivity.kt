@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import kotlinx.coroutines.Dispatchers
@@ -20,11 +21,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
-import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerActivity
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiFwHelper
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiWatchfaceManager
+import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfacePreviewResolver
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces as Faces
 import java.io.File
@@ -32,13 +34,20 @@ import java.security.MessageDigest
 import java.text.DateFormat
 import java.util.Date
 
-class VitaBridgeWatchfaceActivity : AbstractGBActivity() {
+class VitaBridgeWatchfaceActivity : AppCompatActivity() {
+    private enum class FormatFilter(val ext: String?, val label: String) {
+        ALL(null, "全部"),
+        HONOR("hnt", "荣耀 .hnt"),
+        HUAWEI("hwt", "华为 .hwt"),
+    }
+
     private val address get() = intent.getStringExtra("address")
     private val isLibrary get() = intent.getBooleanExtra("library", true)
     private val devices get() = GBApplication.app().deviceManager.devices.filter(Faces::supports)
     private val target get() = devices.firstOrNull { it.address == address }
     private lateinit var page: VitaBridgeSettingsPage
     private var coverId: String? = null
+    private var formatFilter: FormatFilter = FormatFilter.ALL
     private data class Change(val id: String, val remove: Boolean, val removeAfterSwitch: String? = null)
     private var pendingChange: Change? = null
     private val loadingPreviews = mutableSetOf<File>()
@@ -73,8 +82,13 @@ class VitaBridgeWatchfaceActivity : AbstractGBActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ActivityTheme.apply(this, true)
+        AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
         coverId = savedInstanceState?.getString("cover")
+        formatFilter = savedInstanceState?.getString("formatFilter")
+            ?.let { name -> FormatFilter.entries.firstOrNull { it.name == name } }
+            ?: FormatFilter.ALL
         page = VitaBridgeSettingsPage(this, if (isLibrary) "表盘中心" else "表盘管理")
         LocalBroadcastManager.getInstance(this).registerReceiver(receiver, IntentFilter().apply {
             addAction(Faces.ACTION_UPDATED)
@@ -85,6 +99,7 @@ class VitaBridgeWatchfaceActivity : AbstractGBActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("cover", coverId)
+        outState.putString("formatFilter", formatFilter.name)
         super.onSaveInstanceState(outState)
     }
 
@@ -110,16 +125,93 @@ class VitaBridgeWatchfaceActivity : AbstractGBActivity() {
 
     private fun renderLibrary() {
         val actions = page.section(target?.aliasOrName ?: "手机表盘库")
-        page.row(actions, "导入表盘", "选择 .hnt 或 .hwt 文件") { picker.launch(arrayOf("*/*")) }
+        page.actionRow(actions, "导入表盘", "导入", subtitle = "支持 .hnt（荣耀）与 .hwt（华为）表盘文件", primary = true) {
+            picker.launch(arrayOf("*/*"))
+        }
         target?.let { device ->
             page.divider(actions)
-            page.row(actions, "管理设备表盘") { startActivity(intent(this, device.address, false)) }
+            val snapCount = Faces.snapshot(this, device.address)?.faces?.size
+            val sub = when {
+                snapCount != null -> "已缓存 $snapCount 个表盘 · 切换、备注或删除"
+                device.isConnected -> "查看并管理设备已安装表盘"
+                else -> "连接设备后可同步最新表盘列表"
+            }
+            val lamp = VitaBridgeStatusLampView(this).apply {
+                setLamp(
+                    if (device.isConnected) VitaBridgeStatusLampView.Kind.OK else VitaBridgeStatusLampView.Kind.OFF,
+                    if (device.isConnected) "已连接" else "未连接"
+                )
+            }
+            page.row(actions, "管理设备表盘", sub, trailing = lamp) {
+                startActivity(intent(this, device.address, false))
+            }
         }
+
+        // When entered from Settings (no target device bound), list all watchface-capable paired devices
+        // so the user can view and manage device watchfaces directly from Watchface Center.
+        if (target == null) {
+            val deviceSection = page.section("设备表盘")
+            val paired = devices
+            if (paired.isEmpty()) {
+                page.row(deviceSection, "暂无支持表盘管理的设备", "配对荣耀或华为穿戴设备后可在此管理", enabled = false)
+            } else {
+                paired.forEachIndexed { idx, device ->
+                    if (idx > 0) page.divider(deviceSection)
+                    val snapCount = Faces.snapshot(this, device.address)?.faces?.size
+                    val brandHint = if (device.type.name.startsWith("HONOR")) "荣耀 · .hnt" else "华为 · .hwt"
+                    val sub = listOfNotNull(
+                        brandHint,
+                        snapCount?.let { "$it 个已同步表盘" } ?: "点击查看与管理"
+                    ).joinToString(" · ")
+                    val lamp = VitaBridgeStatusLampView(this).apply {
+                        setLamp(
+                            if (device.isConnected) VitaBridgeStatusLampView.Kind.OK else VitaBridgeStatusLampView.Kind.OFF,
+                            if (device.isConnected) "已连接" else "未连接"
+                        )
+                    }
+                    page.row(deviceSection, device.aliasOrName, sub, trailing = lamp) {
+                        startActivity(intent(this, device.address, false))
+                    }
+                }
+            }
+        }
+
         val list = page.section("已保存的表盘")
-        val files = Faces.directory(this).listFiles().orEmpty().filter { Faces.extension(it.name) != null }
+        val allFiles = Faces.directory(this).listFiles().orEmpty().filter { Faces.extension(it.name) != null }
             .sortedByDescending { it.lastModified() }
+
+        if (target == null) {
+            val hntCount = allFiles.count { Faces.extension(it.name) == "hnt" }
+            val hwtCount = allFiles.count { Faces.extension(it.name) == "hwt" }
+            val filterOptions = listOf(
+                if (allFiles.isNotEmpty()) "全部 (${allFiles.size})" else "全部",
+                if (hntCount > 0) "荣耀 .hnt ($hntCount)" else "荣耀 .hnt",
+                if (hwtCount > 0) "华为 .hwt ($hwtCount)" else "华为 .hwt",
+            )
+            page.segmentedRow(
+                list,
+                "按品牌与格式筛选",
+                filterOptions,
+                selectedIndex = FormatFilter.entries.indexOf(formatFilter).coerceAtLeast(0),
+                stacked = true,
+            ) { idx ->
+                val chosen = FormatFilter.entries[idx]
+                if (chosen != formatFilter) {
+                    formatFilter = chosen
+                    render()
+                }
+            }
+            page.divider(list)
+        }
+
+        val filteredFiles = if (target != null || formatFilter.ext == null) {
+            allFiles
+        } else {
+            allFiles.filter { Faces.extension(it.name) == formatFilter.ext }
+        }
+
         var shown = 0
-        for (file in files) {
+        for (file in filteredFiles) {
             val preview = previews[file] ?: VitaBridgeWatchfacePreviewResolver.getCached(file)?.also { previews[file] = it }
             val device = target
             if (preview == null) {
@@ -133,7 +225,13 @@ class VitaBridgeWatchfaceActivity : AbstractGBActivity() {
             if (device != null && Faces.compatibility(device, file.extension, preview.screenSpec.orEmpty()) != null) continue
             if (shown++ > 0) page.divider(list)
             val installedOn = installedDevices(file)
-            val details = listOfNotNull(preview.version, ".${file.extension}", preview.screenSpec,
+            val extLower = Faces.extension(file.name)
+            val brandFormat = when (extLower) {
+                "hnt" -> "荣耀 · .hnt"
+                "hwt" -> "华为 · .hwt"
+                else -> ".${file.extension}"
+            }
+            val details = listOfNotNull(brandFormat, preview.screenSpec, preview.version,
                 installedOn.takeIf { it.isNotEmpty() }?.joinToString("、") {
                     if (it.isConnected) it.aliasOrName else "${it.aliasOrName}（上次同步）"
                 }).joinToString(" · ")
@@ -144,7 +242,14 @@ class VitaBridgeWatchfaceActivity : AbstractGBActivity() {
                     setImageBitmap(bitmap)
                 } }) { libraryDetails(file, preview.title ?: file.name, preview.screenSpec.orEmpty(), installedOn) }
         }
-        if (shown == 0) page.row(list, if (loadingPreviews.isNotEmpty()) "正在读取表盘…" else "暂无可用表盘")
+        if (shown == 0) {
+            val emptyLabel = when {
+                loadingPreviews.isNotEmpty() -> "正在读取表盘…"
+                formatFilter != FormatFilter.ALL && allFiles.isNotEmpty() -> "暂无 ${formatFilter.label} 表盘"
+                else -> "暂无可用表盘"
+            }
+            page.row(list, emptyLabel, enabled = false)
+        }
     }
 
     private fun installedDevices(file: File) = devices.filter { device ->
