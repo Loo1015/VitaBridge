@@ -178,15 +178,16 @@ object VitaBridgeUiMode {
         val prefs = VitaBridgePrefs(context)
         val store = VitaBridgeHealthStore(context)
         val needsAction = store.hasAnyActionNeeded(prefs)
+        nav.removeBadge(R.id.bottom_nav_devices)
         if (needsAction) {
-            val badge = nav.getOrCreateBadge(R.id.bottom_nav_devices)
+            val badge = nav.getOrCreateBadge(R.id.bottom_nav_settings)
             badge.isVisible = true
-            badge.backgroundColor = ContextCompat.getColor(context, R.color.vb_amber)
+            badge.backgroundColor = ContextCompat.getColor(context, R.color.vb_coral)
             badge.clearNumber()
             badge.verticalOffset = dp(context, 4)
             badge.horizontalOffset = dp(context, 4)
         } else {
-            nav.removeBadge(R.id.bottom_nav_devices)
+            nav.removeBadge(R.id.bottom_nav_settings)
         }
     }
 

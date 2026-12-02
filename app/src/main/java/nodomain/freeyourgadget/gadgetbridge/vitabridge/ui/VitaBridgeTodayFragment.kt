@@ -93,6 +93,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private var snapshot: TodaySnapshot? = null
     private var loadJob: Job? = null
     private var weekGoalJob: Job? = null
+    private var bridgePermissionJob: Job? = null
+    private var bridgeHasReadPermission: Boolean? = null
     private var receiverRegistered = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -109,6 +111,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
                     refreshSnapshot()
                 }
+                GBDevice.ACTION_DEVICE_CHANGED -> renderBridgeStatus()
             }
         }
     }
@@ -156,10 +159,11 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             val ctx = requireContext()
             val prefs = VitaBridgePrefs(ctx)
             val devices = GBApplication.app().deviceManager.devices
-            if (devices.isEmpty() && !prefs.hasAnyActiveSink()) {
-                showQuickSetupDialog()
-            } else {
-                (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_DEVICES)
+            when {
+                VitaBridgeHealthStore(ctx).hasAnyActionNeeded(prefs) ->
+                    requestHealthConnect.launch(VitaBridgeDataOutletsActivity.createIntent(ctx))
+                devices.isEmpty() && !prefs.hasAnyActiveSink() -> showQuickSetupDialog()
+                else -> (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_DEVICES)
             }
         }
 
@@ -185,6 +189,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         val filter = IntentFilter().apply {
             addAction(GBApplication.ACTION_NEW_DATA)
             addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED)
+            addAction(GBDevice.ACTION_DEVICE_CHANGED)
         }
         LocalBroadcastManager.getInstance(requireContext()).registerReceiver(receiver, filter)
         receiverRegistered = true
@@ -205,6 +210,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         renderDateHeader(selectedDate)
         renderWeekStrip(selectedDate)
         renderBridgeStatus()
+        if (bridgeHasReadPermission != null) refreshBridgePermissionStatus()
         renderHint()
         loadWeekGoalMetDays(selectedDate)
         if (loadJob?.isActive != true) refreshSnapshot()
@@ -213,6 +219,9 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     override fun onDestroyView() {
         loadJob?.cancel()
         weekGoalJob?.cancel()
+        bridgePermissionJob?.cancel()
+        bridgePermissionJob = null
+        bridgeHasReadPermission = null
         snapshot = null
         loadedWeekMonday = null
         if (receiverRegistered) {
@@ -1296,6 +1305,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         val whActive = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
         val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
         val warnCount = store.countActionNeededSinks(prefs)
+        val setupProgress = listOf(devices.isNotEmpty(), bridgeHasReadPermission == true, whActive || safActive)
 
         when {
             warnCount > 0 -> {
@@ -1314,8 +1324,12 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 binding.vbTodayBridgeLamp.setLamp(VitaBridgeStatusLampView.Kind.OFF, "待设置")
                 binding.vbTodayBridgeCard.strokeColor = Color.TRANSPARENT
                 binding.vbTodayBridgeCard.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
-                val done = (if (devices.isNotEmpty()) 1 else 0) + (if (whActive || safActive) 1 else 0)
-                binding.vbTodayBridgeDetail.text = "已完成 $done / 3 项 ›"
+                binding.vbTodayBridgeDetail.text = if (bridgeHasReadPermission == null) {
+                    refreshBridgePermissionStatus()
+                    getString(R.string.vb_settings_bridge_checking)
+                } else {
+                    getString(R.string.vb_settings_bridge_progress, setupProgress.count { it })
+                }
                 binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
             }
             else -> {
@@ -1336,6 +1350,18 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 }
             }
+        }
+    }
+
+    private fun refreshBridgePermissionStatus() {
+        val ctx = context ?: return
+        if (bridgePermissionJob?.isActive == true ||
+            GBApplication.app().deviceManager.devices.isNotEmpty() ||
+            VitaBridgePrefs(ctx).hasAnyActiveSink()
+        ) return
+        bridgePermissionJob = viewLifecycleOwner.lifecycleScope.launch {
+            bridgeHasReadPermission = VitaBridgeHealthConnectUiHelper.readPermissionCount(ctx) > 0
+            renderBridgeStatus()
         }
     }
 

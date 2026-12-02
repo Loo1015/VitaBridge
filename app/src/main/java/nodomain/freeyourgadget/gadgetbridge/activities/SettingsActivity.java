@@ -88,6 +88,10 @@ import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AccentColor;
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AppTheme;
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeRepository;
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchActivity;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 @AndroidEntryPoint
 public class SettingsActivity extends AbstractSettingsActivityV2 implements ActivityCompat.OnRequestPermissionsResultCallback {
@@ -95,6 +99,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
     public static final String PREF_UNIT_WEIGHT = "unit_weight";
     public static final String PREF_UNIT_TEMPERATURE = "unit_temperature";
     public static final String PREF_UNIT_DISTANCE = "unit_distance";
+    public static final String EXTRA_OPEN_TRACKS_ONLY = "openTracksOnly";
 
     public static final int COMAPS_PERMISSION_REQUEST_CODE = 1;
     private boolean openedDirectlyForSearch = false;
@@ -121,6 +126,9 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
 
     @Override
     public void onSearchResultClicked(final SearchPreferenceResult result) {
+        if (VitaBridgeUiMode.isEnabled() && openVitaBridgeSearchResult(result)) {
+            return;
+        }
         if (result.getResourceFile() == R.xml.dashboard_preferences) {
             open(DashboardPreferencesActivity.class, result);
         } else if (result.getResourceFile() == R.xml.about_user) {
@@ -140,22 +148,33 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
         } else if (result.getResourceFile() == R.xml.automations_settings) {
             open(AutomationsSettingsActivity.class, result);
         } else if (result.getResourceFile() == R.xml.preferences_vitabridge) {
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                startActivity(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.Companion.createIntent(this, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.SECTION_WEBHOOK));
-            } else {
-                open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class, result);
-            }
+            open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class, result);
         } else if (result.getResourceFile() == R.xml.preferences_vitabridge_saf) {
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                startActivity(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.Companion.createIntent(this, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.SECTION_FILE));
-            } else {
-                open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity.class, result);
-            }
+            open(nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity.class, result);
         } else if (result.getResourceFile() == R.xml.internethelper_preferences) {
             open(InternetHelperPreferencesActivity.class, result);
         } else {
             super.onSearchResultClicked(result);
         }
+    }
+
+    private boolean openVitaBridgeSearchResult(final SearchPreferenceResult result) {
+        final int file = result.getResourceFile();
+        final String key = result.getKey();
+        final Intent intent;
+        if (file == R.xml.preferences_vitabridge || "pref_category_vitabridge_webhook".equals(key)) {
+            intent = VitaBridgeDataOutletsActivity.Companion.createIntent(this, VitaBridgeDataOutletsActivity.SECTION_WEBHOOK);
+        } else if (file == R.xml.preferences_vitabridge_saf) {
+            intent = VitaBridgeDataOutletsActivity.Companion.createIntent(this, VitaBridgeDataOutletsActivity.SECTION_FILE);
+        } else if (file == R.xml.health_connect_preferences || "pref_category_healthconnect".equals(key)) {
+            intent = new Intent(this, VitaBridgeHealthConnectActivity.class);
+        } else if (file == R.xml.notifications_preferences) {
+            return VitaBridgeSettingsSearchActivity.openOriginalNotificationResult(this, key);
+        } else {
+            return false;
+        }
+        startActivity(intent);
+        return true;
     }
 
     @Override
@@ -217,10 +236,9 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             index(R.xml.map_settings, R.string.maps_settings);
             index(R.xml.elevation_settings, R.string.elevation_correction);
             index(R.xml.automations_settings, R.string.pref_header_automations);
-            if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                index(R.xml.preferences_vitabridge_saf, R.string.vitabridge_saf_nav_title);
-                if (GBApplication.hasDirectInternetAccess())
-                    index(R.xml.preferences_vitabridge, R.string.vitabridge_webhook_nav_title);
+            index(R.xml.preferences_vitabridge_saf, R.string.vitabridge_saf_nav_title);
+            if (GBApplication.hasDirectInternetAccess()) {
+                index(R.xml.preferences_vitabridge, R.string.vitabridge_webhook_nav_title);
             }
             if (!GBApplication.hasDirectInternetAccess())
                 index(R.xml.internethelper_preferences, R.string.prefs_internet_helper_title);
@@ -723,6 +741,16 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             }
 
             nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsRefiner.refine(this, rootKey);
+
+            if ("pref_screen_external_integrations".equals(rootKey)
+                    && requireActivity().getIntent().getBooleanExtra(EXTRA_OPEN_TRACKS_ONLY, false)) {
+                final androidx.preference.PreferenceScreen screen = getPreferenceScreen();
+                screen.setTitle(R.string.pref_title_opentracks_packagename);
+                for (int i = 0; i < screen.getPreferenceCount(); i++) {
+                    final Preference integration = screen.getPreference(i);
+                    integration.setVisible("opentracks_packagename".equals(integration.getKey()));
+                }
+            }
         }
 
         /*

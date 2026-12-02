@@ -19,20 +19,16 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Context
-import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.location.Location
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -42,6 +38,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.view.doOnPreDraw
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -65,6 +63,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.maps.MapsSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.quicksettings.QuickSettingsPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.externalevents.TimeChangeReceiver
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AccentColor
@@ -74,12 +73,8 @@ import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
 import nodomain.freeyourgadget.gadgetbridge.util.ui.swatch
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerPolicy
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherPolicy
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherWorker
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Entry
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 
 /**
@@ -92,19 +87,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     private lateinit var page: VitaBridgeSettingsPage
     private var mode: String = MODE_NOTIFICATIONS
     private val prefs get() = PreferenceManager.getDefaultSharedPreferences(this)
-    private var locating = false
-    private var refreshWeatherAfterLocation = false
-    private var coordinatesStatus: TextView? = null
+    private lateinit var weather: VitaBridgeWeatherSettings
+    private val anchorRows = mutableMapOf<Entry, View>()
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (VitaBridgeLocationHelper.hasLocationPermission(this)) fetchCoordinates()
-        else {
-            if (refreshWeatherAfterLocation) {
-                refreshWeatherAfterLocation = false
-                refreshWeather()
-            } else {
-                Toast.makeText(this, getString(R.string.vb_ui_s_4c9ddd58), Toast.LENGTH_SHORT).show()
-            }
-        }
+        weather.onPermissionResult()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -115,15 +101,24 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_NOTIFICATIONS
         page = VitaBridgeSettingsPage(this, titleForMode(mode))
         contentBox = page.content
+        weather = VitaBridgeWeatherSettings(this, page, lifecycleScope) {
+            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
     }
 
     override fun onResume() {
         super.onResume()
         renderMode()
+        val entry = VitaBridgeSettingsSearchIndex.find(intent.getStringExtra(VitaBridgeSettingsSearchActivity.EXTRA_ENTRY))
+        entry?.let(anchorRows::get)?.let { row ->
+            intent.removeExtra(VitaBridgeSettingsSearchActivity.EXTRA_ENTRY)
+            contentBox.doOnPreDraw { page.reveal(row) }
+        }
     }
 
     private fun renderMode() {
         contentBox.removeAllViews()
+        anchorRows.clear()
         when (mode) {
             MODE_NOTIFICATIONS -> renderNotifications()
             MODE_APPEARANCE -> renderAppearance()
@@ -133,7 +128,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             MODE_SCALE_POWER -> renderScalePower()
             MODE_DATA_BACKUP -> renderDataBackup()
             MODE_OTHER -> renderOther()
-            MODE_DEVELOPER -> renderDeveloper()
+            MODE_DEVELOPER -> renderDiagnostics(includeLegacyWeather = false)
+            MODE_ADVANCED -> renderAdvanced()
+            MODE_THIRD_PARTY -> renderThirdParty()
+            MODE_DIAGNOSTICS -> renderDiagnostics(includeLegacyWeather = true)
         }
         VitaBridgeUiMode.disableClippingRecursively(contentBox)
     }
@@ -153,10 +151,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         val pushWhenScreenOn = prefs.getBoolean("notifications_generic_whenscreenon", false)
         val callsEnabled = prefs.getString("notification_mode_calls", "always") != "never"
         val voipCalls = prefs.getBoolean("notification_support_voip_calls", false)
-        val quietHoursEnabled = prefs.getBoolean("notification_times_enabled", false)
-        val startStr = prefs.getString("notification_times_start", "08:00") ?: "08:00"
-        val endStr = prefs.getString("notification_times_end", "22:00") ?: "22:00"
-
         val notifCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8af2f308))
         page.toggle(notifCard, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f280e8be), !pushWhenScreenOn, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5c4bc9b8)) { checked ->
             prefs.edit { putBoolean("notifications_generic_whenscreenon", !checked) }
@@ -170,66 +164,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             prefs.edit { putBoolean("notification_support_voip_calls", checked) }
         }
         page.divider(notifCard)
-        page.toggle(notifCard, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2e59b525), quietHoursEnabled, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_35a3129f)) { checked ->
-            prefs.edit { putBoolean("notification_times_enabled", checked) }
-            renderMode()
-        }
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val timeBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            alpha = if (quietHoursEnabled) 1f else 0.45f
-            setPadding(dp(16), dp(2), dp(16), dp(14))
-        }
-        fun parseHHmm(raw: String, defH: Int, defM: Int): Pair<Int, Int> {
-            val parts = raw.split(":")
-            val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: defH
-            val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: defM
-            return h to m
-        }
-        fun timePill(label: String, value: String, onClick: () -> Unit): TextView = TextView(this).apply {
-            text = "$label  $value"
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(this@VitaBridgeSettingsGroupActivity, R.color.vb_ink))
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-            setPadding(dp(12), dp(9), dp(12), dp(9))
-            isClickable = true
-            isFocusable = true
-            VitaBridgeUiMode.applyRippleForeground(this, 18)
-            setOnClickListener { onClick() }
-        }
-        val startPill = timePill(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e8868af6), startStr) {
-            val (h, m) = parseHHmm(startStr, 8, 0)
-            TimePickerDialog(this, { _, nh, nm ->
-                val formatted = String.format(java.util.Locale.US, "%02d:%02d", nh, nm)
-                prefs.edit {
-                    putBoolean("notification_times_enabled", true)
-                    putString("notification_times_start", formatted)
-                }
-                renderMode()
-            }, h, m, true).apply { setTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_668822a2)) }.show()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(8)
-            }
-        }
-        val endPill = timePill(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a0bb9f49), endStr) {
-            val (h, m) = parseHHmm(endStr, 22, 0)
-            TimePickerDialog(this, { _, nh, nm ->
-                val formatted = String.format(java.util.Locale.US, "%02d:%02d", nh, nm)
-                prefs.edit {
-                    putBoolean("notification_times_enabled", true)
-                    putString("notification_times_end", formatted)
-                }
-                renderMode()
-            }, h, m, true).apply { setTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6438a97e)) }.show()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        timeBar.addView(startPill)
-        timeBar.addView(endPill)
-        notifCard.addView(timeBar)
+        page.notificationSchedule(notifCard, prefs)
 
         val managementCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_ce31fffc))
         page.row(
@@ -412,57 +347,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         addUnit(units, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_1afffb44), SettingsActivity.PREF_UNIT_TEMPERATURE, "celsius",
             R.array.temperature_scales, R.array.temperature_scales_values)
 
-        val location = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_914c8971))
-        page.toggle(location, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_44ea2ece), prefs.getBoolean(PREF_AUTO_LOCATION, false), this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_215f712a)) {
-            prefs.edit { putBoolean(PREF_AUTO_LOCATION, it) }
-            if (it) requestCoordinates()
-        }
-        page.divider(location)
-        coordinatesStatus = page.choiceRow(
-            location,
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fd1b64db),
-            coordinateSummary(),
-        ) { chooseCoordinates() }
-
-        val weather = page.section("天气")
-        page.toggle(weather, "内置天气自动推送", prefs.getBoolean(VitaBridgeWeatherWorker.ENABLED, false),
-            "向 Open-Meteo 请求当前位置的天气，23:00–06:30 暂停自动推送") {
-            prefs.edit { putBoolean(VitaBridgeWeatherWorker.ENABLED, it) }
-            VitaBridgeWeatherWorker.schedule(this)
-        }
-        page.divider(weather)
-        val intervalChoices = listOf(60, 120, 240)
-        page.segmentedRow(
-            weather,
-            "推送间隔",
-            listOf("1 小时", "2 小时", "4 小时"),
-            selectedIndex = intervalChoices.indexOf(VitaBridgeWeatherPolicy.getIntervalMinutes(this)).coerceAtLeast(0),
-            stacked = false,
-        ) { idx ->
-            prefs.edit { putInt(VitaBridgeWeatherPolicy.PREF_WEATHER_INTERVAL_MIN, intervalChoices[idx]) }
-            VitaBridgeWeatherWorker.schedule(this)
-        }
-        page.divider(weather)
-        val (lastPush, city) = VitaBridgeWeatherPolicy.getLastPushSummary(this)
-        val last = if (lastPush > 0) {
-            "${city.orEmpty()} · ${android.text.format.DateFormat.getDateFormat(this).format(java.util.Date(lastPush))} " +
-                android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(lastPush))
-        } else "尚未更新天气"
-        page.actionRow(weather, "立即刷新天气", "刷新", subtitle = last) {
-            if (!locating) {
-                refreshWeatherAfterLocation = true
-                requestCoordinates()
-            }
-        }
-    }
-
-    private fun refreshWeather() {
-        lifecycleScope.launch {
-            val success = VitaBridgeWeatherWorker.refresh(applicationContext, VitaBridgeWeatherPolicy.Trigger.MANUAL_REFRESH)
-            Toast.makeText(this@VitaBridgeSettingsGroupActivity,
-                if (success) "天气已更新" else "无法更新天气，请检查网络和位置设置", Toast.LENGTH_SHORT).show()
-            renderMode()
-        }
+        weather.render(page.section(settingsTitle(VitaBridgeSettingsSearchIndex.Area.WEATHER)))
     }
 
     private fun addUnit(
@@ -501,101 +386,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         }
     }
 
-    private fun coordinateSummary(): String {
-        if (locating) return this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_1d6a3bfa)
-        val latitude = prefs.getString(PREF_LATITUDE, null)
-        val longitude = prefs.getString(PREF_LONGITUDE, null)
-        return if (latitude.isNullOrBlank() || longitude.isNullOrBlank() || (latitude == "0" && longitude == "0")) {
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_dca61f3c)
-        } else {
-            "$latitude, $longitude"
-        }
-    }
-
-    private fun chooseCoordinates() {
-        if (locating) return
-        MaterialAlertDialogBuilder(this)
-            .setTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fd1b64db))
-            .setItems(arrayOf(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c51e7413), this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b3421759))) { _, index ->
-                if (index == 0) requestCoordinates() else editCoordinates()
-            }
-            .setNegativeButton(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .show()
-    }
-
-    private fun requestCoordinates() {
-        if (VitaBridgeLocationHelper.hasLocationPermission(this)) fetchCoordinates()
-        else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-    }
-
-    private fun fetchCoordinates() {
-        if (locating) return
-        locating = true
-        coordinatesStatus?.text = coordinateSummary()
-        VitaBridgeLocationHelper.requestFreshLocation(applicationContext, object : VitaBridgeLocationHelper.Callback {
-            override fun onLocationAcquired(location: Location) {
-                if (isFinishing || isDestroyed) return
-                VitaBridgeLocationHelper.persistCoordinates(location)
-                locating = false
-                coordinatesStatus?.text = coordinateSummary()
-                if (refreshWeatherAfterLocation) {
-                    refreshWeatherAfterLocation = false
-                    refreshWeather()
-                } else {
-                    VitaBridgeWeatherWorker.enqueue(this@VitaBridgeSettingsGroupActivity, VitaBridgeWeatherPolicy.Trigger.SCHEDULED_POLL)
-                }
-            }
-
-            override fun onLocationFailed(reason: String) {
-                if (isFinishing || isDestroyed) return
-                locating = false
-                coordinatesStatus?.text = coordinateSummary()
-                if (refreshWeatherAfterLocation) {
-                    refreshWeatherAfterLocation = false
-                    refreshWeather()
-                } else {
-                    Toast.makeText(this@VitaBridgeSettingsGroupActivity, reason, Toast.LENGTH_SHORT).show()
-                }
-            }
-        })
-    }
-
-    private fun editCoordinates() {
-        val inputs = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(page.dp(24), 0, page.dp(24), 0)
-        }
-        fun field(label: String, key: String) = EditText(this).apply {
-            hint = label
-            contentDescription = label
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED
-            setText(prefs.getString(key, null))
-            inputs.addView(this)
-        }
-        val latitude = field(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7e9f7787), PREF_LATITUDE)
-        val longitude = field(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7cfa2fed), PREF_LONGITUDE)
-        val dialog = MaterialAlertDialogBuilder(this).setTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b3421759)).setView(inputs)
-            .setNegativeButton(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_4d0b4688), null).setPositiveButton(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_fadf24db), null).show()
-        dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener {
-            val lat = latitude.text.toString().trim().replace(',', '.').toDoubleOrNull()
-            val lon = longitude.text.toString().trim().replace(',', '.').toDoubleOrNull()
-            if (lat == null || lat !in -90.0..90.0) {
-                latitude.error = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_1dbc7aa2)
-            } else if (lon == null || lon !in -180.0..180.0) {
-                longitude.error = this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c2d5df8c)
-            } else {
-                prefs.edit {
-                    putString(PREF_LATITUDE, lat.toString())
-                    putString(PREF_LONGITUDE, lon.toString())
-                    putLong(VitaBridgeWeatherPolicy.PREF_LAST_LOC_MS, System.currentTimeMillis())
-                }
-                coordinatesStatus?.text = coordinateSummary()
-                VitaBridgeWeatherWorker.enqueue(this, VitaBridgeWeatherPolicy.Trigger.CITY_CHANGED)
-                dialog.dismiss()
-            }
-        }
-    }
-
     private fun renderConnection() {
         val prefs = PreferenceManager.getDefaultSharedPreferences(this)
 
@@ -619,7 +409,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e622f84e),
             prefs.getBoolean("datetime_synconconnect", true),
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_3f4b182c),
-        ) { prefs.edit { putBoolean("datetime_synconconnect", it) } }
+        ) { setSyncTime(it) }
 
         val scaleCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_83529b5d))
         page.row(scaleCard, getString(R.string.vb_ui_s_cf1bce15)) {
@@ -927,7 +717,53 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         ) { startActivity(Intent(this, AutomationsSettingsActivity::class.java)) }
     }
 
-    private fun renderOther() {
+    private fun renderAdvanced() {
+        val basics = page.section(getString(R.string.vb_settings_advanced_basics))
+        val repository = ThemeEntryPoint.themeRepository(this)
+        val themePrefs = ThemeSettingsDataSource(prefs)
+        val boot = page.toggle(
+            basics, settingsTitle(Entry.BOOT), prefs.getBoolean("general_autostartonboot", true),
+            getString(R.string.vb_ui_s_a470be50),
+        ) { prefs.edit { putBoolean("general_autostartonboot", it) } }
+        anchorRows[Entry.BOOT] = boot.parent as View
+        page.divider(basics)
+        val time = page.toggle(
+            basics, settingsTitle(Entry.SYNC_TIME), prefs.getBoolean("datetime_synconconnect", true),
+            getString(R.string.vb_ui_s_3f4b182c),
+        ) { setSyncTime(it) }
+        anchorRows[Entry.SYNC_TIME] = time.parent as View
+        page.divider(basics)
+        val dark = page.isDark
+        val amoled = page.toggle(
+            basics, settingsTitle(Entry.AMOLED), themePrefs.isAmoledBlack(),
+            getString(if (dark) R.string.vb_ui_s_e924e312 else R.string.vb_ui_s_7b681e76),
+            enabled = dark,
+        ) { prefs.edit { putBoolean(ThemeSettingsDataSource.PREF_AMOLED_BLACK, it) } }
+        anchorRows[Entry.AMOLED] = amoled.parent as View
+        page.divider(basics)
+        val contrast = page.toggle(
+            basics, settingsTitle(Entry.CONTRAST), repository.areContrastingSurfacesEnabled(dark),
+            getString(R.string.vb_ui_s_54df3576),
+        ) { repository.setContrastingSurfacesEnabled(it) }
+        anchorRows[Entry.CONTRAST] = contrast.parent as View
+
+        val entries = page.section(topMarginDp = 16)
+        listOf(Entry.TILES, Entry.NOTIFICATION_RULES, Entry.AUTOMATIONS, Entry.INTEGRATIONS, Entry.DIAGNOSTICS)
+            .forEachIndexed { index, entry ->
+                if (index > 0) page.divider(entries)
+                page.row(entries, settingsTitle(entry)) { VitaBridgeSettingsSearchActivity.openPage(this, entry) }
+            }
+    }
+
+    private fun setSyncTime(enabled: Boolean) {
+        prefs.edit { putBoolean("datetime_synconconnect", enabled) }
+        if (enabled) {
+            TimeChangeReceiver.scheduleNextDstChangeOrPeriodicSync(this)
+            GBApplication.deviceService().onSetTime()
+        }
+    }
+
+    private fun renderThirdParty(legacy: Boolean = false) {
         val chartsCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8bd5dfbc))
         page.row(
             chartsCard,
@@ -947,25 +783,38 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6ccb02fa),
         ) { startActivity(Intent(this, ElevationSettingsActivity::class.java)) }
 
-        val integrationsCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0ed5b14d))
-        page.row(
-            integrationsCard,
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76aaed91),
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2e6ebb58),
-        ) { openSettingsScreen("pref_screen_external_integrations") }
+        val integrationsCard = page.section(getString(R.string.vb_ui_s_0ed5b14d))
+        if (legacy) {
+            page.row(integrationsCard, getString(R.string.vb_ui_s_76aaed91), getString(R.string.vb_ui_s_2e6ebb58)) {
+                openSettingsScreen("pref_screen_external_integrations")
+            }
+        } else {
+            page.row(integrationsCard, getString(R.string.pref_title_nagivation_apps)) {
+                openSettingsScreen("navigation_settings")
+            }
+            page.divider(integrationsCard)
+            page.row(integrationsCard, "OpenTracks") {
+                openSettingsScreen(
+                    "pref_screen_external_integrations",
+                    highlight = "opentracks_packagename",
+                    openTracksOnly = true,
+                )
+            }
+        }
         page.divider(integrationsCard)
-        page.row(
-            integrationsCard,
-            "Sleep as Android",
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f7a5881b),
-        ) { startActivity(Intent(this, SleepAsAndroidPreferencesActivity::class.java)) }
-        page.divider(integrationsCard)
-        page.row(
-            integrationsCard,
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_76881e45),
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_467171fe),
-        ) { startActivity(Intent(this, QuickSettingsPreferencesActivity::class.java)) }
+        page.row(integrationsCard, "Sleep as Android", getString(R.string.vb_ui_s_f7a5881b)) {
+            startActivity(Intent(this, SleepAsAndroidPreferencesActivity::class.java))
+        }
+        if (legacy) {
+            page.divider(integrationsCard)
+            page.row(integrationsCard, settingsTitle(Entry.TILES)) {
+                startActivity(Intent(this, QuickSettingsPreferencesActivity::class.java))
+            }
+        }
+    }
 
+    private fun renderOther() {
+        renderThirdParty(legacy = true)
         val supportCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_3595f6a7))
         page.row(
             supportCard,
@@ -990,7 +839,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderDeveloper() {
+    private fun renderDiagnostics(includeLegacyWeather: Boolean) {
         val devCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_85888b3b))
         page.row(
             devCard,
@@ -1009,6 +858,12 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e719cfb1),
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5d91a360),
         ) { openSettingsScreen("pref_key_development") }
+        if (includeLegacyWeather) {
+            page.divider(devCard)
+            page.row(
+                devCard, getString(R.string.vb_settings_legacy_weather), getString(R.string.vb_settings_legacy_weather_hint),
+            ) { openSettingsScreen("pref_screen_weather") }
+        }
         page.divider(devCard)
         page.row(
             devCard,
@@ -1017,10 +872,12 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         ) { startActivity(Intent(this, SettingsActivity::class.java)) }
     }
 
-    private fun openSettingsScreen(screenKey: String) {
+    private fun openSettingsScreen(screenKey: String, highlight: String? = null, openTracksOnly: Boolean = false) {
         startActivity(
             Intent(this, SettingsActivity::class.java).apply {
                 putExtra(AbstractSettingsActivityV2.EXTRA_PREF_SCREEN, screenKey)
+                if (highlight != null) putExtra(AbstractSettingsActivityV2.EXTRA_PREF_HIGHLIGHT, highlight)
+                if (openTracksOnly) putExtra(SettingsActivity.EXTRA_OPEN_TRACKS_ONLY, true)
             }
         )
     }
@@ -1035,6 +892,9 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         MODE_DATA_BACKUP -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_9199a160)
         MODE_OTHER -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2d93308f)
         MODE_DEVELOPER -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e3046cc9)
+        MODE_ADVANCED -> settingsTitle(Entry.ADVANCED)
+        MODE_THIRD_PARTY -> settingsTitle(Entry.INTEGRATIONS)
+        MODE_DIAGNOSTICS -> settingsTitle(Entry.DIAGNOSTICS)
         else -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7debf9cb)
     }
 
@@ -1048,11 +908,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_MODE = "vb_settings_group_mode"
         const val EXTRA_DEVICE_ADDRESS = "vb_settings_group_device_address"
-        // The theme repository stores dynamic colors as a separate mode. Remember the mode to restore.
-        private const val PREF_STATIC_THEME = "vitabridge_theme_before_dynamic"
-        private const val PREF_AUTO_LOCATION = "use_updated_location_if_available"
-        private const val PREF_LATITUDE = "location_latitude"
-        private const val PREF_LONGITUDE = "location_longitude"
         const val MODE_NOTIFICATIONS = "notifications"
         const val MODE_APPEARANCE = "appearance"
         const val MODE_THEME = "theme"
@@ -1062,6 +917,9 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         const val MODE_DATA_BACKUP = "data_backup"
         const val MODE_OTHER = "other"
         const val MODE_DEVELOPER = "developer"
+        const val MODE_ADVANCED = "advanced"
+        const val MODE_THIRD_PARTY = "third_party"
+        const val MODE_DIAGNOSTICS = "diagnostics"
 
         fun createIntent(context: Context, mode: String, address: String? = null): Intent =
             Intent(context, VitaBridgeSettingsGroupActivity::class.java).apply {

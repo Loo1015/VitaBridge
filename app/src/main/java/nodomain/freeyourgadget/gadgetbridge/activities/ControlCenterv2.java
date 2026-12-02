@@ -98,6 +98,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDevicesFragment;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScrollableTab;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsTabFragment;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchActivity;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTabHost;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayFragment;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
@@ -673,7 +674,14 @@ public class ControlCenterv2 extends AppCompatActivity
             isLayoutInvalid = false;
             recreate();
         }
+        VitaBridgeSettingsSearchActivity.handleControlCenterIntent(this, getIntent());
         refreshVitaBridgeBadge();
+    }
+
+    @Override
+    protected void onNewIntent(final Intent intent) {
+        super.onNewIntent(intent);
+        VitaBridgeSettingsSearchActivity.handleControlCenterIntent(this, intent);
     }
 
     @Override

@@ -116,6 +116,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
                 setBackgroundResource(R.drawable.vb_bg_round_btn)
                 elevation = dp(2).toFloat()
+                contentDescription = getString(R.string.vb_settings_back)
                 isClickable = true
                 isFocusable = true
                 VitaBridgeUiMode.applyRippleForeground(this, 20)

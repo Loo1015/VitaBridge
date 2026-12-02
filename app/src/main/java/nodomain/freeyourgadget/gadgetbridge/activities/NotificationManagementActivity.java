@@ -36,6 +36,7 @@ import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class NotificationManagementActivity extends AbstractSettingsActivityV2 {
     private static final int RINGTONE_REQUEST_CODE = 4712;
@@ -84,6 +85,13 @@ public class NotificationManagementActivity extends AbstractSettingsActivityV2 {
         @Override
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.notifications_preferences, rootKey);
+
+            if (VitaBridgeUiMode.isEnabled()) {
+                final Preference times = findPreference("notification_times_category");
+                if (times != null) {
+                    times.setVisible(false);
+                }
+            }
 
             Preference pref = findPreference("notifications_generic");
             pref.setOnPreferenceClickListener(preference -> {
