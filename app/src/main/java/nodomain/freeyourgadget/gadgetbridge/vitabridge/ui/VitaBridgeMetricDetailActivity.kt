@@ -44,6 +44,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricPeriodSummary
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.RowGoalState
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceCapabilityRouter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
@@ -377,7 +378,10 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
 
     private fun openUpstreamCharts() {
         val (tab, title) = repository.upstreamRouteFor(cardId) ?: return
-        val device: GBDevice? = GBApplication.app().deviceManager.devices.firstOrNull()
+        val device: GBDevice? = VitaBridgeDeviceCapabilityRouter.selectChartDevice(
+            GBApplication.app().deviceManager.devices,
+            cardId,
+        ) { it.getDeviceCoordinator() }
         if (device == null) {
             VitaBridgeDialogs.showConfirm(
                 this, title = null, message = getText(R.string.no_supported_devices_found),
