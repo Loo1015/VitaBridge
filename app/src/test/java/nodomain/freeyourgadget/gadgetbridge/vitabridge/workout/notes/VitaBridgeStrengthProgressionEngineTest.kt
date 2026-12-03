@@ -129,4 +129,61 @@ class VitaBridgeStrengthProgressionEngineTest {
         assertNull(progression.previousBestEpley1Rm)
         assertFalse(progression.isNewPr)
     }
+
+    @Test
+    fun `formats delta volume chip with sign unit and threshold`() {
+        val gain = VitaBridgeStrengthProgressionEngine.compareExercise(
+            weightedExercise("Bench Press", 60.0 to 10, 60.0 to 10),
+            "kg",
+            listOf(workout(weightedExercise("Bench Press", 50.0 to 10, 50.0 to 10)))
+        )
+        assertEquals("+200 kg", VitaBridgeStrengthProgressionEngine.formatDeltaVolumeChip(gain))
+
+        val loss = VitaBridgeStrengthProgressionEngine.compareExercise(
+            weightedExercise("Bench Press", 40.0 to 10),
+            "kg",
+            listOf(workout(weightedExercise("Bench Press", 50.0 to 10)))
+        )
+        assertEquals("-100 kg", VitaBridgeStrengthProgressionEngine.formatDeltaVolumeChip(loss))
+
+        val tiny = VitaBridgeStrengthProgressionEngine.compareExercise(
+            weightedExercise("Bench Press", 50.0 to 10),
+            "kg",
+            listOf(workout(weightedExercise("Bench Press", 50.0 to 10)))
+        )
+        assertNull(VitaBridgeStrengthProgressionEngine.formatDeltaVolumeChip(tiny)) // below 0.5 threshold
+
+        val historyLess = VitaBridgeStrengthProgressionEngine.compareExercise(
+            weightedExercise("Bench Press", 50.0 to 10), "kg", emptyList()
+        )
+        assertNull(VitaBridgeStrengthProgressionEngine.formatDeltaVolumeChip(historyLess))
+    }
+
+    @Test
+    fun `compareWorkout preserves exercise order and uses workout unit`() {
+        val current = ParsedStrengthWorkout(
+            exercises = listOf(
+                weightedExercise("Bench Press", 60.0 to 5),
+                weightedExercise("Squat", 80.0 to 5)
+            ),
+            weightUnit = " lb "
+        )
+        val history = listOf(
+            ParsedStrengthWorkout(
+                exercises = listOf(
+                    weightedExercise("Bench Press", 50.0 to 5),
+                    weightedExercise("Squat", 70.0 to 5)
+                ),
+                weightUnit = "LB"
+            )
+        )
+
+        val progressions = VitaBridgeStrengthProgressionEngine.compareWorkout(current, history)
+        assertEquals(2, progressions.size)
+        assertEquals("bench press", progressions[0].normalizedName)
+        assertEquals("squat", progressions[1].normalizedName)
+        assertEquals("lb", progressions[0].unit)
+        assertEquals(50.0, progressions[0].deltaVolume ?: 0.0, 0.001)
+        assertEquals("+50 lb", VitaBridgeStrengthProgressionEngine.formatDeltaVolumeChip(progressions[0]))
+    }
 }

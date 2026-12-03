@@ -16,6 +16,9 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes
 
+import java.util.Locale
+import kotlin.math.abs
+
 /** Volume and estimated-1RM progression of one exercise against the most recent comparable session. */
 data class StrengthExerciseProgression(
     val exerciseName: String,
@@ -96,4 +99,27 @@ internal object VitaBridgeStrengthProgressionEngine {
         .filter { (it.weight ?: 0.0) > 0.0 }
         .mapNotNull { estimateEpley1Rm(it.weight!!, it.reps) }
         .maxOrNull()
+
+    /**
+     * Compares every exercise of [current] against matching exercises in [historyWorkouts]
+     * (most-recent-first). The list follows [current] exercise order; names without a match
+     * still get a progression with null deltas for a clean initial render.
+     */
+    fun compareWorkout(
+        current: ParsedStrengthWorkout,
+        historyWorkouts: List<ParsedStrengthWorkout>
+    ): List<StrengthExerciseProgression> = current.exercises.map { exercise ->
+        compareExercise(exercise, current.weightUnit, historyWorkouts)
+    }
+
+    /** Compact label for a delta-volume chip; null when the change is below the 0.5 display threshold. */
+    fun formatDeltaVolumeChip(progression: StrengthExerciseProgression): String? {
+        val delta = progression.deltaVolume ?: return null
+        if (abs(delta) < 0.5) return null
+        val rounded = delta.roundToInt()
+        val sign = if (delta > 0.0) "+" else ""
+        return String.format(Locale.US, "%s%d %s", sign, rounded, progression.unit)
+    }
+
+    private fun Double.roundToInt(): Int = Math.round(this).toInt()
 }
