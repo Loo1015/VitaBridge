@@ -7,7 +7,12 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/ecg_records"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="@dimen/chart_section_spacing"
+        android:paddingBottom="@dimen/chart_section_spacing"
+        android:clipToPadding="false" />
 
     <TextView
         android:id="@+id/ecg_records_empty"
