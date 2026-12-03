@@ -140,6 +140,4 @@
         <item name="android:paddingHorizontal">14dp</item>
         <item name="android:textSize">12.5sp</item>
     </style>
-    <item name="vb_button_pill" type="id" />
-    <item name="vb_button_icon" type="id" />
 </resources>
