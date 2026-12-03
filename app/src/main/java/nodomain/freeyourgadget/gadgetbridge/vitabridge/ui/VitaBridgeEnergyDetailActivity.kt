@@ -196,40 +196,49 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         contentRoot.addView(buildHeader("综合热量消耗"))
         val selected = days.getOrNull(selectedIndex) ?: return
 
-        // 1. Primary Summary Card
-        val summaryCard = makeCard()
-        val sumBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
+        // 1. Selected day — W5 精读卡 (B1 VitaBridgeDetailCardView)
+        val prev = days.getOrNull(selectedIndex - 1)
+        val dayDelta = if (prev != null) selected.totalKcal - prev.totalKcal else null
+        val detailCard = VitaBridgeDetailCardView(this).apply {
+            setContent(
+                label = "当日总消耗",
+                meta = "${selected.date.format(mdFmt)} · 零重复计算",
+                heroValue = numFmt.format(selected.totalKcal),
+                heroUnit = "kcal",
+                deltaText = dayDelta?.let { "${if (it <= 0) "↓" else "↑"} ${numFmt.format(kotlin.math.abs(it))} kcal 较前一日" },
+                deltaPositive = dayDelta == null || dayDelta <= 0f,
+                lampState = VitaBridgeStatusLampView.Kind.ACTIVE to
+                        "运动 ${numFmt.format(selected.workoutKcal)} kcal · 占 ${
+                            if (selected.totalKcal > 0) selected.workoutKcal * 100 / selected.totalKcal else 0
+                        }%",
+                stats = listOf(
+                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.restingKcal), "基础代谢 BMR"),
+                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.neatKcal), "日常 NEAT"),
+                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.workoutKcal), "运动消耗"),
+                    VitaBridgeDetailCardView.Stat(
+                        if (selected.totalKcal > 0) "${selected.restingKcal * 100 / selected.totalKcal}%" else "--",
+                        "基础代谢占比"
+                    ),
+                ),
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        sumBox.addView(
-            TextView(this).apply {
-                text = "${selected.date.format(mdFmt)} 总消耗（零重复计算）"
-                textSize = 12.5f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink3))
-            }
-        )
-        sumBox.addView(
-            TextView(this).apply {
-                text = "${numFmt.format(selected.totalKcal)} kcal"
-                textSize = 30f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink))
-                setPadding(0, dp(4), 0, dp(12))
-            }
-        )
+        contentRoot.addView(detailCard)
 
-        // Stacked breakdown bar
-        val totalSafe = selected.totalKcal.coerceAtLeast(1).toFloat()
+        // Stacked composition bar, kept as a slim visual under the card
+        val barTotalSafe = selected.totalKcal.coerceAtLeast(1).toFloat()
         val barRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(10)
+            ).apply { topMargin = dp(10) }
         }
         fun addBarSeg(kcal: Int, colorRes: Int) {
             if (kcal <= 0) return
             barRow.addView(
                 View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, kcal / totalSafe)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, kcal / barTotalSafe)
                     setBackgroundColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, colorRes))
                 }
             )
@@ -237,52 +246,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         addBarSeg(selected.restingKcal, R.color.vb_sky)
         addBarSeg(selected.neatKcal, R.color.vb_teal)
         addBarSeg(selected.workoutKcal, R.color.vb_orange)
-        sumBox.addView(barRow)
-
-        // Three breakdown pills
-        val metricRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(12) }
-        }
-        listOf(
-            Triple("基础代谢 BMR", selected.restingKcal, R.color.vb_sky),
-            Triple("日常 NEAT", selected.neatKcal, R.color.vb_teal),
-            Triple("运动消耗", selected.workoutKcal, R.color.vb_orange)
-        ).forEachIndexed { idx, (label, kcal, colorRes) ->
-            metricRow.addView(
-                LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setBackgroundResource(R.drawable.vb_bg_tile_12)
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (idx > 0) marginStart = dp(8)
-                    }
-                    addView(
-                        TextView(this@VitaBridgeEnergyDetailActivity).apply {
-                            text = label
-                            textSize = 11f
-                            setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, colorRes))
-                        }
-                    )
-                    addView(
-                        TextView(this@VitaBridgeEnergyDetailActivity).apply {
-                            text = numFmt.format(kcal)
-                            textSize = 14f
-                            setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink))
-                            setPadding(0, dp(2), 0, 0)
-                        }
-                    )
-                }
-            )
-        }
-        sumBox.addView(metricRow)
-        summaryCard.addView(sumBox)
-        contentRoot.addView(summaryCard)
+        contentRoot.addView(barRow)
 
         // 2. 7-Day Stacked Bar Chart Card
         val chartCard = makeCard(topMarginDp = 12)
@@ -290,12 +254,23 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
+        // W5 one-line conclusion above the 7-day bars
+        val avgTotal = if (days.isNotEmpty()) days.sumOf { it.totalKcal } / days.size else 0
+        val avgWorkout = if (days.isNotEmpty()) days.sumOf { it.workoutKcal } / days.size else 0
+        chartBox.addView(VitaBridgeConclusionView(this).apply {
+            setContent(
+                avgText = "近 7 日均耗 ${numFmt.format(avgTotal)} kcal",
+                changeText = "日均运动 ${numFmt.format(avgWorkout)} kcal",
+                positive = true,
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        })
         chartBox.addView(
             TextView(this).apply {
-                text = "近 7 天构成对比（点击柱子切换当天）"
-                textSize = 13.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink))
+                text = "构成对比（点击柱子切换当天）"
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink3))
                 setPadding(0, 0, 0, dp(12))
             }
         )
