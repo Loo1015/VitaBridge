@@ -21,6 +21,10 @@ import java.time.YearMonth
  * goal line and tap-to-select-day. Time always flows left-to-right regardless of input order.
  */
 class VitaBridgePeriodTrendStripView(context: Context) : View(context) {
+    init {
+        isClickable = true
+    }
+
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val baselinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -111,11 +115,16 @@ class VitaBridgePeriodTrendStripView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked != MotionEvent.ACTION_UP) return super.onTouchEvent(event)
-        val index = hitIndexForX(event.x) ?: return false
-        onSelectDate(sortedRows[index].date)
-        performClick()
-        return true
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> return hitIndexForX(event.x) != null
+            MotionEvent.ACTION_UP -> {
+                val index = hitIndexForX(event.x) ?: return false
+                onSelectDate(sortedRows[index].date)
+                performClick()
+                return true
+            }
+            else -> return super.onTouchEvent(event)
+        }
     }
 
     override fun performClick(): Boolean {

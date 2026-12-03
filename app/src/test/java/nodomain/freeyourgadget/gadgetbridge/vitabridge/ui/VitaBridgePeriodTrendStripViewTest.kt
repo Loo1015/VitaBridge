@@ -10,6 +10,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDailyRow
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.RowGoalState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -71,7 +72,10 @@ class VitaBridgePeriodTrendStripViewTest {
             row(LocalDate.of(2026, 1, 2)),
             row(LocalDate.of(2026, 1, 3)),
         ))
-        view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, view.width / 6f, 10f, 0))
+        val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, view.width / 6f, 10f, 0)
+        assertTrue("ACTION_DOWN must be consumed so ACTION_UP is delivered", view.dispatchTouchEvent(down))
+        val up = MotionEvent.obtain(0, 1, MotionEvent.ACTION_UP, view.width / 6f, 10f, 0)
+        assertTrue(view.dispatchTouchEvent(up))
         assertEquals(listOf(LocalDate.of(2026, 1, 1)), picks)
     }
 
@@ -79,7 +83,8 @@ class VitaBridgePeriodTrendStripViewTest {
     fun emptyRowsReturnNullHitAndIgnoreTaps() {
         val (view, picks) = strip(emptyList())
         assertNull(view.hitIndexForX(view.width / 2f))
-        view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, view.width / 2f, 10f, 0))
+        assertFalse(view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, view.width / 2f, 10f, 0)))
+        view.dispatchTouchEvent(MotionEvent.obtain(0, 1, MotionEvent.ACTION_UP, view.width / 2f, 10f, 0))
         assertTrue(picks.isEmpty())
     }
 
@@ -87,7 +92,8 @@ class VitaBridgePeriodTrendStripViewTest {
     fun singleRowMapsToItself() {
         val (view, picks) = strip(listOf(row(LocalDate.of(2026, 1, 2))))
         assertEquals(LocalDate.of(2026, 1, 2), view.hitDateForX(view.width / 2f))
-        view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_UP, view.width / 2f, 10f, 0))
+        assertTrue(view.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, view.width / 2f, 10f, 0)))
+        view.dispatchTouchEvent(MotionEvent.obtain(0, 1, MotionEvent.ACTION_UP, view.width / 2f, 10f, 0))
         assertEquals(listOf(LocalDate.of(2026, 1, 2)), picks)
     }
 
