@@ -183,11 +183,27 @@ class VitaBridgeTodayLayoutEngineTest {
     @Test
     fun wideCardsOccupyWholeRowsAndCompactCardsPairInOrder() {
         val result = E.buildRows(
+            listOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.STEPS, TodayCardId.HRV),
+            setOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.STEPS, TodayCardId.HRV),
+        )
+        assertEquals(
+            listOf(TodayRow.Pair(TodayCardId.KCAL, TodayCardId.HR), TodayRow.Pair(TodayCardId.STEPS, TodayCardId.HRV)),
+            result,
+        )
+    }
+
+    @Test
+    fun sleepIsAlwaysFullWidthWideCard() {
+        val result = E.buildRows(
             listOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.SLEEP, TodayCardId.HRV),
             setOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.SLEEP, TodayCardId.HRV),
         )
         assertEquals(
-            listOf(TodayRow.Pair(TodayCardId.KCAL, TodayCardId.HR), TodayRow.Pair(TodayCardId.SLEEP, TodayCardId.HRV)),
+            listOf(
+                TodayRow.Pair(TodayCardId.KCAL, TodayCardId.HR),
+                TodayRow.Wide(TodayCardId.SLEEP),
+                TodayRow.Wide(TodayCardId.HRV),
+            ),
             result,
         )
     }
@@ -195,30 +211,30 @@ class VitaBridgeTodayLayoutEngineTest {
     @Test
     fun missingDataIdsAreSkippedWithoutHoles() {
         val result = E.buildRows(
-            listOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.SLEEP, TodayCardId.HRV),
-            setOf(TodayCardId.KCAL, TodayCardId.SLEEP),
+            listOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.STEPS, TodayCardId.HRV),
+            setOf(TodayCardId.KCAL, TodayCardId.STEPS),
         )
-        assertEquals(listOf(TodayRow.Pair(TodayCardId.KCAL, TodayCardId.SLEEP)), result)
-        assertEquals(listOf(TodayCardId.KCAL, TodayCardId.SLEEP), E.flattenRows(result))
+        assertEquals(listOf(TodayRow.Pair(TodayCardId.KCAL, TodayCardId.STEPS)), result)
+        assertEquals(listOf(TodayCardId.KCAL, TodayCardId.STEPS), E.flattenRows(result))
     }
 
     @Test
     fun oddTrailingCompactCardIsPromotedToWide() {
         val result = E.buildRows(
-            listOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.SLEEP),
-            setOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.SLEEP),
+            listOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.HRV),
+            setOf(TodayCardId.KCAL, TodayCardId.HR, TodayCardId.HRV),
         )
-        assertEquals(listOf(TodayRow.Pair(TodayCardId.KCAL, TodayCardId.HR), TodayRow.Wide(TodayCardId.SLEEP)), result)
+        assertEquals(listOf(TodayRow.Pair(TodayCardId.KCAL, TodayCardId.HR), TodayRow.Wide(TodayCardId.HRV)), result)
     }
 
     @Test
     fun fullWidthCardInTheMiddleBreaksAndRepairsPairing() {
         val result = E.buildRows(
-            listOf(TodayCardId.KCAL, TodayCardId.WEIGHT, TodayCardId.HR, TodayCardId.SLEEP),
-            setOf(TodayCardId.KCAL, TodayCardId.WEIGHT, TodayCardId.HR, TodayCardId.SLEEP),
+            listOf(TodayCardId.KCAL, TodayCardId.WEIGHT, TodayCardId.HR, TodayCardId.HRV),
+            setOf(TodayCardId.KCAL, TodayCardId.WEIGHT, TodayCardId.HR, TodayCardId.HRV),
         )
         assertEquals(
-            listOf(TodayRow.Wide(TodayCardId.KCAL), TodayRow.Wide(TodayCardId.WEIGHT), TodayRow.Pair(TodayCardId.HR, TodayCardId.SLEEP)),
+            listOf(TodayRow.Wide(TodayCardId.KCAL), TodayRow.Wide(TodayCardId.WEIGHT), TodayRow.Pair(TodayCardId.HR, TodayCardId.HRV)),
             result,
         )
     }

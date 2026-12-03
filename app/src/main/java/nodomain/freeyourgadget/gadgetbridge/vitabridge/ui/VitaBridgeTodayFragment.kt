@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity
@@ -86,6 +87,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
     private var selectedDate: LocalDate = LocalDate.now()
     private var goalMetDays: Set<LocalDate> = emptySet()
+    private val weekGoalMetCache = HashMap<LocalDate, Set<LocalDate>>()
     private var loadedWeekMonday: LocalDate? = null
     private var weekSwipeDetector: GestureDetector? = null
     private var snapshot: TodaySnapshot? = null
@@ -93,6 +95,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private var weekGoalJob: Job? = null
     private var bridgePermissionJob: Job? = null
     private var bridgeHasReadPermission: Boolean? = null
+    private var prefetchJob: Job? = null
+    private var initialLoadTriggered = false
     private var receiverRegistered = false
 
     private val receiver = object : BroadcastReceiver() {
@@ -100,14 +104,17 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             when (intent.action) {
                 GBApplication.ACTION_NEW_DATA -> {
                     VitaBridgeCalendarSheet.invalidateCache()
+                    VitaBridgeTodaySnapshotLoader.invalidateCache()
+                    weekGoalMetCache.clear()
                     loadWeekGoalMetDays(selectedDate, force = true)
-                    refreshSnapshot()
+                    refreshSnapshot(forceRefresh = true)
                 }
                 VitaBridgeHealthStore.ACTION_HEALTH_UPDATED -> {
                     VitaBridgeCalendarSheet.invalidateCache()
+                    VitaBridgeTodaySnapshotLoader.invalidateCache()
                     renderBridgeStatus()
                     (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
-                    refreshSnapshot()
+                    refreshSnapshot(forceRefresh = true)
                 }
                 GBDevice.ACTION_DEVICE_CHANGED -> renderBridgeStatus()
             }
@@ -116,7 +123,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
     private val requestHealthConnect = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
-    ) { refreshSnapshot() }
+    ) {
+        VitaBridgeTodaySnapshotLoader.invalidateCache()
+        refreshSnapshot(forceRefresh = true)
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -198,26 +208,33 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         renderWeekStrip(selectedDate)
         renderBridgeStatus()
         renderHint()
-        refreshSnapshot()
+        initialLoadTriggered = true
+        loadWeekGoalMetDays(selectedDate)
+        refreshSnapshot(forceRefresh = false)
         return binding.root
     }
 
     override fun onResume() {
         super.onResume()
-        // Recompute on resume so a cross-midnight return or date change is reflected.
+        if (initialLoadTriggered) {
+            initialLoadTriggered = false
+            return
+        }
+        // Recompute on resume so a cross-midnight return, settings edit, or date change is reflected.
         renderDateHeader(selectedDate)
         renderWeekStrip(selectedDate)
         renderBridgeStatus()
         if (bridgeHasReadPermission != null) refreshBridgePermissionStatus()
         renderHint()
         loadWeekGoalMetDays(selectedDate)
-        if (loadJob?.isActive != true) refreshSnapshot()
+        refreshSnapshot(forceRefresh = (selectedDate == LocalDate.now()))
     }
 
     override fun onDestroyView() {
         loadJob?.cancel()
         weekGoalJob?.cancel()
         bridgePermissionJob?.cancel()
+        prefetchJob?.cancel()
         bridgePermissionJob = null
         bridgeHasReadPermission = null
         snapshot = null
@@ -249,10 +266,26 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private fun refreshSnapshot() {
+    private fun refreshSnapshot(forceRefresh: Boolean = false) {
         val binding = _binding ?: return
         val context = requireContext()
         val day = selectedDate
+        val cached = VitaBridgeTodaySnapshotLoader.peekCached(day)
+        if (cached != null) {
+            binding.vbTodayProgress.isVisible = false
+            binding.vbTodayCardsContainer.alpha = 1f
+            binding.vbTodayCardsContainer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            if (snapshot != cached.snapshot) {
+                snapshot = cached.snapshot
+                renderCards(cached.snapshot)
+            }
+            if (!forceRefresh && cached.isFresh) {
+                loadJob?.cancel()
+                scheduleAdjacentPrefetch(day)
+                return
+            }
+        }
+
         loadJob?.cancel()
         val loadingDate = snapshot?.day != day
         binding.vbTodayProgress.isVisible = loadingDate
@@ -262,7 +295,9 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
             val loaded = try {
-                VitaBridgeTodaySnapshotLoader.load(context, day)
+                withContext(Dispatchers.IO) {
+                    VitaBridgeTodaySnapshotLoader.load(context, day, forceRefresh = forceRefresh)
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -270,16 +305,46 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             }
             if (day != selectedDate || _binding !== binding) return@launch
             if (loaded != null) {
-                snapshot = loaded
-                renderCards(loaded)
+                if (loaded != snapshot) {
+                    snapshot = loaded
+                    renderCards(loaded)
+                }
+                scheduleAdjacentPrefetch(day)
             } else if (loadingDate) {
                 snapshot = null
                 binding.vbTodayCardsContainer.removeAllViews()
-                binding.vbTodayCardsContainer.addView(todayMessage("无法加载当日指标", "重试" to ::refreshSnapshot))
+                binding.vbTodayCardsContainer.addView(
+                    todayMessage("无法加载当日指标", "重试" to { refreshSnapshot(forceRefresh = true) })
+                )
             }
             binding.vbTodayProgress.isVisible = false
             binding.vbTodayCardsContainer.alpha = 1f
             binding.vbTodayCardsContainer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        }
+    }
+
+    private fun scheduleAdjacentPrefetch(anchorDay: LocalDate) {
+        val appCtx = context?.applicationContext ?: return
+        val today = LocalDate.now()
+        val monday = anchorDay.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val targets = linkedSetOf<LocalDate>().apply {
+            add(anchorDay.minusDays(1))
+            if (anchorDay.plusDays(1) <= today) add(anchorDay.plusDays(1))
+            add(anchorDay.minusDays(2))
+            for (offset in 6 downTo 0) {
+                val d = monday.plusDays(offset.toLong())
+                if (!d.isAfter(today)) add(d)
+            }
+            remove(anchorDay)
+        }
+        if (targets.isEmpty()) return
+
+        prefetchJob?.cancel()
+        prefetchJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            for (target in targets) {
+                yield()
+                VitaBridgeTodaySnapshotLoader.prefetch(appCtx, target)
+            }
         }
     }
 
@@ -352,7 +417,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbTodayBtnNextWeek.isEnabled = canGoNext
         binding.vbTodayBtnNextWeek.alpha = if (canGoNext) 1f else 0.25f
 
-        if (loadedWeekMonday != monday) loadWeekGoalMetDays(selectedDate)
+        if (loadedWeekMonday != monday) loadWeekGoalMetDays(selectedDate, redrawIfCached = false)
 
         for (i in 0..6) {
             val day = monday.plusDays(i.toLong())
@@ -369,8 +434,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 setPadding(0, VitaBridgeUiMode.dp(ctx, 6), 0, VitaBridgeUiMode.dp(ctx, 6))
                 when {
-                    isSelected && isToday -> setBackgroundResource(R.drawable.vb_bg_today_pill)
-                    isSelected -> setBackgroundResource(R.drawable.vb_bg_selected_day_pill)
+                    isSelected -> setBackgroundResource(R.drawable.vb_bg_today_pill)
                     isToday -> setBackgroundResource(R.drawable.vb_bg_today_ring)
                     else -> background = null
                 }
@@ -396,8 +460,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 includeFontPadding = false
                 setTypeface(null, if (isToday || isSelected) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(ContextCompat.getColor(ctx, when {
-                    isSelected && isToday -> R.color.vb_today_pill_dot
-                    isToday || isSelected -> R.color.vb_teal_ink
+                    isSelected -> R.color.vb_today_pill_dot
+                    isToday -> R.color.vb_teal_ink
                     else -> R.color.vb_ink3
                 }))
             })
@@ -410,8 +474,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 includeFontPadding = false
                 setPadding(0, VitaBridgeUiMode.dp(ctx, 3), 0, 0)
                 setTextColor(ContextCompat.getColor(ctx, when {
-                    isSelected && isToday -> R.color.vb_today_pill_day
-                    isToday || isSelected -> R.color.vb_teal_ink
+                    isSelected -> R.color.vb_today_pill_day
+                    isToday -> R.color.vb_teal_ink
                     else -> R.color.vb_ink
                 }))
             })
@@ -422,19 +486,31 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 setBackgroundResource(R.drawable.vb_bg_dot)
                 background?.mutate()?.setTint(ContextCompat.getColor(ctx,
-                    if (isSelected && isToday) R.color.vb_today_pill_dot else R.color.vb_teal))
+                    if (isSelected) R.color.vb_today_pill_dot else R.color.vb_teal))
                 visibility = if (goalMet) View.VISIBLE else View.INVISIBLE
             })
             strip.addView(col)
         }
     }
 
-    private fun loadWeekGoalMetDays(selectedDate: LocalDate, force: Boolean = false) {
+    private fun loadWeekGoalMetDays(
+        selectedDate: LocalDate,
+        force: Boolean = false,
+        redrawIfCached: Boolean = true,
+    ) {
         val monday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         if (!force && loadedWeekMonday == monday) return
         if (loadedWeekMonday != monday) goalMetDays = emptySet()
         loadedWeekMonday = monday
         weekGoalJob?.cancel()
+        if (!force) {
+            val cachedWeek = weekGoalMetCache[monday]
+            if (cachedWeek != null) {
+                goalMetDays = cachedWeek
+                if (redrawIfCached && _binding != null) renderWeekStrip(this.selectedDate)
+                return
+            }
+        }
         weekGoalJob = viewLifecycleOwner.lifecycleScope.launch {
             val met = withContext(Dispatchers.IO) {
                 runCatching {
@@ -451,13 +527,14 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                             val cal = java.util.GregorianCalendar.getInstance()
                             cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
                             val steps = devices.sumOf { dev ->
-                                DailyTotals.getDailyTotalsForDevice(dev, cal, db).steps.toInt()
+                                DailyTotals.getDailyStepsForDevice(dev, cal, db).toInt()
                             }
                             if (steps >= goal) day else null
                         }.toSet()
                     }
                 }.getOrDefault(emptySet())
             }
+            weekGoalMetCache[monday] = met
             if (_binding != null && this@VitaBridgeTodayFragment.selectedDate
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) == monday
             ) {
@@ -480,9 +557,12 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         val (selection, plans) = VitaBridgePrefs(ctx).readTodayLayout()
         val activeOrdered = VitaBridgeTodayLayoutEngine.resolveActiveEnabledIds(selection, plans, emptyList())
 
+        // Keep the Today tab compact by hiding cards with no data for the selected day.
+        val visibleIds = snapshot.availableIds
+
         val rows = VitaBridgeTodayLayoutEngine.buildRows(
             activeOrdered,
-            snapshot.availableIds,
+            visibleIds,
         )
         if (rows.isEmpty()) {
             container.addView(emptyState(activeOrdered.isEmpty(), snapshot.devices.isNotEmpty()))
@@ -577,8 +657,17 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private data class CompactCardSpec(
         val title: String,
         val valueSpannable: CharSequence,
-        val lampText: String,
+        val lampText: String?,
         val subtitle: String,
+        val hasData: Boolean = true,
+    )
+
+    private fun placeholderSpec(ctx: Context, title: String): CompactCardSpec = CompactCardSpec(
+        title = title,
+        valueSpannable = styledValueUnit(ctx, "--", ""),
+        lampText = null,
+        subtitle = "当日暂无记录",
+        hasData = false,
     )
 
     private fun compactCard(
@@ -591,8 +680,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         val E = VitaBridgeTodayLayoutEngine
         val spec = when (id) {
             TodayCardId.KCAL -> {
-                val k = s.kcal ?: return missingCard(ctx, id)
-                CompactCardSpec(
+                val k = s.kcal
+                if (k == null) placeholderSpec(ctx, "综合热量") else CompactCardSpec(
                     title = "综合热量",
                     valueSpannable = styledValueUnit(ctx, E.formatCount(k.total), "kcal"),
                     lampText = E.kcalLamp(k.active),
@@ -600,26 +689,17 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 )
             }
             TodayCardId.HR -> {
-                val h = s.hr ?: return missingCard(ctx, id)
-                CompactCardSpec(
+                val h = s.hr
+                if (h == null) placeholderSpec(ctx, "心率") else CompactCardSpec(
                     title = "心率",
                     valueSpannable = styledValueUnit(ctx, "${h.latest}", "bpm"),
                     lampText = E.hrLamp(h.resting),
                     subtitle = "区间 ${h.min}–${h.max} bpm",
                 )
             }
-            TodayCardId.SLEEP -> {
-                val sl = s.sleep ?: return missingCard(ctx, id)
-                CompactCardSpec(
-                    title = "睡眠",
-                    valueSpannable = styledHoursMinutes(ctx, sl.totalMinutes / 60, sl.totalMinutes % 60),
-                    lampText = if (sl.score > 0) E.sleepLamp(sl.score) else E.sleepDurationLamp(sl.totalMinutes),
-                    subtitle = "深睡 ${minutesLabel(sl.deepMinutes)} · REM ${minutesLabel(sl.remMinutes)}",
-                )
-            }
             TodayCardId.HRV -> {
-                val h = s.hrv ?: return missingCard(ctx, id)
-                CompactCardSpec(
+                val h = s.hrv
+                if (h == null) placeholderSpec(ctx, "HRV") else CompactCardSpec(
                     title = "HRV",
                     valueSpannable = styledValueUnit(ctx, "${h.weeklyAverage}", "ms"),
                     lampText = E.hrvLamp(h.lastNight - h.weeklyAverage),
@@ -627,60 +707,68 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 )
             }
             TodayCardId.STEPS -> {
-                val st = s.steps ?: return missingCard(ctx, id)
-                val remaining = (st.goal - st.total).coerceAtLeast(0)
-                val sub = if (remaining > 0) {
-                    "目标 ${E.formatCount(st.goal)} · 还差 ${E.formatCount(remaining)}"
-                } else {
-                    "目标 ${E.formatCount(st.goal)} · 超出 ${E.formatCount(st.total - st.goal)}"
+                val st = s.steps
+                if (st == null) placeholderSpec(ctx, "步数") else {
+                    val remaining = (st.goal - st.total).coerceAtLeast(0)
+                    val sub = if (remaining > 0) {
+                        "目标 ${E.formatCount(st.goal)} · 还差 ${E.formatCount(remaining)}"
+                    } else {
+                        "目标 ${E.formatCount(st.goal)} · 超出 ${E.formatCount(st.total - st.goal)}"
+                    }
+                    CompactCardSpec(
+                        title = "步数",
+                        valueSpannable = styledValueUnit(ctx, E.formatCount(st.total), ""),
+                        lampText = E.stepsLamp(st.total / st.goal.coerceAtLeast(1).toFloat()),
+                        subtitle = sub,
+                    )
                 }
-                CompactCardSpec(
-                    title = "步数",
-                    valueSpannable = styledValueUnit(ctx, E.formatCount(st.total), ""),
-                    lampText = E.stepsLamp(st.total / st.goal.coerceAtLeast(1).toFloat()),
-                    subtitle = sub,
-                )
             }
             TodayCardId.DISTANCE -> {
-                val d = s.distance ?: return missingCard(ctx, id)
-                val km = d.meters / 1000f
-                val goalKm = d.goalMeters / 1000f
-                val pct = E.formatPercentFraction(d.meters / d.goalMeters.coerceAtLeast(1).toFloat())
-                CompactCardSpec(
-                    title = "步行距离",
-                    valueSpannable = styledValueUnit(ctx, E.formatDecimal(km), "km"),
-                    lampText = if (km >= goalKm && goalKm > 0f) E.distanceLamp(km - goalKm) else pct,
-                    subtitle = "目标 ${E.formatDecimal(goalKm)} km · $pct",
-                )
+                val d = s.distance
+                if (d == null) placeholderSpec(ctx, "步行距离") else {
+                    val km = d.meters / 1000f
+                    val goalKm = d.goalMeters / 1000f
+                    val pct = E.formatPercentFraction(d.meters / d.goalMeters.coerceAtLeast(1).toFloat())
+                    CompactCardSpec(
+                        title = "步行距离",
+                        valueSpannable = styledValueUnit(ctx, E.formatDecimal(km), "km"),
+                        lampText = if (km >= goalKm && goalKm > 0f) E.distanceLamp(km - goalKm) else pct,
+                        subtitle = "目标 ${E.formatDecimal(goalKm)} km · $pct",
+                    )
+                }
             }
             TodayCardId.ACTIVE_TIME -> {
-                val a = s.activeTime ?: return missingCard(ctx, id)
-                val pct = E.formatPercentFraction(a.minutes / a.goalMinutes.coerceAtLeast(1).toFloat())
-                CompactCardSpec(
-                    title = "活动时长",
-                    valueSpannable = styledValueUnit(ctx, "${a.minutes}", "分"),
-                    lampText = if (a.goalMinutes > 0) pct else E.activeTimeLamp(a.minutes),
-                    subtitle = "目标 ${a.goalMinutes} 分",
-                )
+                val a = s.activeTime
+                if (a == null) placeholderSpec(ctx, "活动时长") else {
+                    val pct = E.formatPercentFraction(a.minutes / a.goalMinutes.coerceAtLeast(1).toFloat())
+                    CompactCardSpec(
+                        title = "活动时长",
+                        valueSpannable = styledValueUnit(ctx, "${a.minutes}", "分"),
+                        lampText = if (a.goalMinutes > 0) pct else E.activeTimeLamp(a.minutes),
+                        subtitle = "目标 ${a.goalMinutes} 分",
+                    )
+                }
             }
             TodayCardId.STRESS -> {
-                val st = s.stress ?: return missingCard(ctx, id)
-                val nonZero = st.hourly?.filter { it > 0f }.orEmpty()
-                val sub = if (nonZero.isNotEmpty()) {
-                    "全天波动 ${nonZero.min().toInt()}–${nonZero.max().toInt()}"
-                } else {
-                    "当日压力"
+                val st = s.stress
+                if (st == null) placeholderSpec(ctx, "压力") else {
+                    val nonZero = st.hourly?.filter { it > 0f }.orEmpty()
+                    val sub = if (nonZero.isNotEmpty()) {
+                        "全天波动 ${nonZero.min().toInt()}–${nonZero.max().toInt()}"
+                    } else {
+                        "当日压力"
+                    }
+                    CompactCardSpec(
+                        title = "压力",
+                        valueSpannable = styledValueUnit(ctx, "${st.value}", "分"),
+                        lampText = E.stressLamp(st.value),
+                        subtitle = sub,
+                    )
                 }
-                CompactCardSpec(
-                    title = "压力",
-                    valueSpannable = styledValueUnit(ctx, "${st.value}", "分"),
-                    lampText = E.stressLamp(st.value),
-                    subtitle = sub,
-                )
             }
             TodayCardId.SPO2 -> {
-                val sp = s.spo2 ?: return missingCard(ctx, id)
-                CompactCardSpec(
+                val sp = s.spo2
+                if (sp == null) placeholderSpec(ctx, "血氧") else CompactCardSpec(
                     title = "血氧",
                     valueSpannable = styledValueUnit(ctx, "${sp.latest}", "%"),
                     lampText = E.spo2Lamp(sp.lowest),
@@ -724,12 +812,14 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     marginEnd = dp(4)
                 }
             })
-            addView(VitaBridgeStatusLampView(ctx).apply {
-                setLamp(lampState.toViewKind(), spec.lampText)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
-            })
+            spec.lampText?.let { lamp ->
+                addView(VitaBridgeStatusLampView(ctx).apply {
+                    setLamp(lampState.toViewKind(), lamp)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                })
+            }
         })
 
         // Big numeral + smaller muted unit
@@ -737,7 +827,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             text = spec.valueSpannable
             typeface = ResourcesCompat.getFont(ctx, R.font.vb_num_bold)
             fontFeatureSettings = "tnum"
-            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+            setTextColor(ContextCompat.getColor(ctx, if (spec.hasData) R.color.vb_ink else R.color.vb_ink3))
             includeFontPadding = false
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(
@@ -763,7 +853,11 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(5)
             ).apply { topMargin = dp(9) }
-            configureBar(id, s, this)
+            if (spec.hasData) {
+                configureBar(id, s, this)
+            } else {
+                setProgress(0f, R.color.vb_sunk)
+            }
         })
 
         card.addView(inner)
@@ -786,8 +880,202 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             setPadding(dp(15), dp(14), dp(15), dp(13))
         }
         when (id) {
+            TodayCardId.SLEEP -> {
+                val sl = s.sleep
+                // Header: [icon + 睡眠 + score badge right beside title] on left, [bedtime – wake time] flush right
+                inner.addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    addView(ImageView(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(6) }
+                        setImageResource(R.drawable.ic_vb_moon)
+                        setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                    })
+                    addView(TextView(ctx).apply {
+                        text = "睡眠"
+                        textSize = 12.5f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                        includeFontPadding = false
+                    })
+                    if (sl != null && sl.score > 0) {
+                        addView(VitaBridgeStatusLampView(ctx).apply {
+                            setLamp(VitaBridgeStatusLampView.Kind.OK, VitaBridgeTodayLayoutEngine.sleepLamp(sl.score))
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { marginStart = dp(8) }
+                        })
+                    }
+                    addView(View(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                    })
+                    if (sl != null && sl.startEpochMs != null && sl.endEpochMs != null) {
+                        val zone = ZoneId.systemDefault()
+                        val startStr = TIME_FMT.format(Instant.ofEpochMilli(sl.startEpochMs).atZone(zone))
+                        val endStr = TIME_FMT.format(Instant.ofEpochMilli(sl.endEpochMs).atZone(zone))
+                        addView(TextView(ctx).apply {
+                            text = "$startStr – $endStr"
+                            textSize = 12.5f
+                            setTypeface(null, Typeface.BOLD)
+                            fontFeatureSettings = "tnum"
+                            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                            includeFontPadding = false
+                        })
+                    }
+                })
+
+                if (sl == null) {
+                    inner.addView(TextView(ctx).apply {
+                        text = styledValueUnit(ctx, "--", "")
+                        typeface = ResourcesCompat.getFont(ctx, R.font.vb_num_bold)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        includeFontPadding = false
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8) }
+                    })
+                    inner.addView(TextView(ctx).apply {
+                        text = "当日暂无睡眠记录"
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        includeFontPadding = false
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(4) }
+                    })
+                    inner.addView(VitaBridgeSegmentedBarView(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(6)
+                        ).apply { topMargin = dp(10) }
+                        setProgress(0f, R.color.vb_sunk)
+                    })
+                } else {
+                    // Hero duration on left + awake episode count & duration on right
+                    val awakeText = when {
+                        sl.awakeCount > 0 && sl.awakeMinutes > 0 -> "清醒 ${sl.awakeCount} 次 · ${minutesLabel(sl.awakeMinutes)}"
+                        sl.awakeCount > 0 -> "清醒 ${sl.awakeCount} 次"
+                        sl.awakeMinutes > 0 -> "清醒 ${minutesLabel(sl.awakeMinutes)}"
+                        else -> "全程未醒"
+                    }
+                    inner.addView(LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.BOTTOM
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8) }
+                        addView(TextView(ctx).apply {
+                            text = styledHoursMinutes(ctx, sl.totalMinutes / 60, sl.totalMinutes % 60)
+                            typeface = ResourcesCompat.getFont(ctx, R.font.vb_num_bold)
+                            fontFeatureSettings = "tnum"
+                            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+                            includeFontPadding = false
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        })
+                        addView(TextView(ctx).apply {
+                            text = awakeText
+                            textSize = 12f
+                            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                            includeFontPadding = false
+                            setPadding(0, 0, 0, dp(4))
+                        })
+                    })
+
+                    // 4-stage full-width breakdown row: 深睡 · 浅睡 · REM · 清醒
+                    val stageItems = listOf(
+                        Triple("深睡", sl.deepMinutes, R.color.vb_stage_deep),
+                        Triple("浅睡", sl.lightMinutes, R.color.vb_stage_light),
+                        Triple("REM", sl.remMinutes, R.color.vb_stage_rem),
+                        Triple("清醒", sl.awakeMinutes, R.color.vb_stage_awake),
+                    )
+                    inner.addView(LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(10) }
+                        stageItems.forEachIndexed { idx, (stageLabel, mins, colorRes) ->
+                            addView(LinearLayout(ctx).apply {
+                                orientation = LinearLayout.VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    if (idx > 0) marginStart = dp(6)
+                                }
+                                addView(LinearLayout(ctx).apply {
+                                    orientation = LinearLayout.HORIZONTAL
+                                    gravity = Gravity.CENTER_VERTICAL
+                                    addView(View(ctx).apply {
+                                        layoutParams = LinearLayout.LayoutParams(dp(6), dp(6)).apply { marginEnd = dp(4) }
+                                        background = GradientDrawable().apply {
+                                            shape = GradientDrawable.OVAL
+                                            setColor(ContextCompat.getColor(ctx, colorRes))
+                                        }
+                                    })
+                                    addView(TextView(ctx).apply {
+                                        text = stageLabel
+                                        textSize = 12f
+                                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                                        includeFontPadding = false
+                                    })
+                                })
+                                addView(TextView(ctx).apply {
+                                    text = if (mins > 0) minutesLabel(mins) else "0 分"
+                                    textSize = 12.5f
+                                    setTypeface(null, Typeface.BOLD)
+                                    fontFeatureSettings = "tnum"
+                                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                                    includeFontPadding = false
+                                    setPadding(dp(10), dp(2), 0, 0)
+                                })
+                            })
+                        }
+                    })
+
+                    // Bottom 6dp 4-color segmented bar
+                    inner.addView(VitaBridgeSegmentedBarView(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(6)
+                        ).apply { topMargin = dp(10) }
+                        configureBar(TodayCardId.SLEEP, s, this)
+                    })
+                }
+            }
             TodayCardId.WEIGHT -> {
-                val w = s.weight ?: return missingCard(ctx, id)
+                val w = s.weight
+                if (w == null) {
+                    inner.addView(LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(ImageView(ctx).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(6) }
+                            setImageResource(R.drawable.ic_vb_scale)
+                            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        })
+                        addView(TextView(ctx).apply {
+                            text = "体重与体成分"
+                            textSize = 12.5f
+                            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                            includeFontPadding = false
+                        })
+                    })
+                    inner.addView(TextView(ctx).apply {
+                        text = styledValueUnit(ctx, "--", "kg")
+                        typeface = ResourcesCompat.getFont(ctx, R.font.vb_num_bold)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        includeFontPadding = false
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8) }
+                    })
+                    inner.addView(TextView(ctx).apply {
+                        text = "暂无近期称重记录"
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        includeFontPadding = false
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(4) }
+                    })
+                } else {
                 val timeLabel = formatWeighTime(w.timestampMs)
                 // Header: icon + title left, real weigh-in time right
                 inner.addView(LinearLayout(ctx).apply {
@@ -863,6 +1151,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     })
                 }
                 inner.addView(main)
+                }
             }
             TodayCardId.WORKOUT -> {
                 val w = s.workout ?: return missingCard(ctx, id)
@@ -940,7 +1229,33 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 inner.addView(row)
             }
             TodayCardId.GOALS -> {
-                val g = s.goals ?: return missingCard(ctx, id)
+                val g = s.goals
+                if (g == null) {
+                    inner.addView(LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        addView(ImageView(ctx).apply {
+                            layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(6) }
+                            setImageResource(R.drawable.ic_done_all)
+                            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        })
+                        addView(TextView(ctx).apply {
+                            text = "今日目标"
+                            textSize = 12.5f
+                            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                            includeFontPadding = false
+                        })
+                    })
+                    inner.addView(TextView(ctx).apply {
+                        text = "当日暂无目标数据"
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        includeFontPadding = false
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(8) }
+                    })
+                } else {
                 // Header: icon + 今日目标 on left, [连续 N 天 pill + numeric lamp] flush right
                 inner.addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1048,6 +1363,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 body.addView(rows)
                 inner.addView(body)
+                }
             }
             else -> return missingCard(ctx, id)
         }
@@ -1457,7 +1773,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
         VitaBridgeTodayManagerSheet.show(requireContext(), snapshot?.takeIf { it.day == selectedDate }?.availableIds) {
             renderHint()
-            snapshot?.takeIf { it.day == selectedDate }?.let(::renderCards)
+            val current = snapshot?.takeIf { it.day == selectedDate }
+            if (current != null) renderCards(current) else refreshSnapshot()
         }
     }
 

@@ -119,6 +119,14 @@ class StepsDailyFragment : AbstractCoroutineChartFragment<StepsDailyFragment.Scr
     private fun showTotals(totals: StepsDailyChartData.DailyTotals) {
         binding.stepsDateView.text = SimpleDateFormat("E, MMM dd", Locale.getDefault()).format(chartsHost().endDate)
 
+        // VitaBridge W5: one-line conclusion above the gauge/chart
+        val fmt = NumberFormat.getInstance()
+        binding.stepsConclusion.text = if (totals.steps >= stepsGoal) {
+            getString(R.string.steps_conclusion_reached, fmt.format(totals.steps), fmt.format(stepsGoal))
+        } else {
+            getString(R.string.steps_conclusion_pending, fmt.format(totals.steps), fmt.format(stepsGoal - totals.steps))
+        }
+
         val width = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             GAUGE_WIDTH_DP,

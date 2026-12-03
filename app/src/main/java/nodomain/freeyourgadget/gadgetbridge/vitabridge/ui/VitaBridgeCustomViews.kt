@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.drawable.GradientDrawable
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
@@ -25,6 +26,10 @@ import android.graphics.Path
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import nodomain.freeyourgadget.gadgetbridge.R
 
@@ -577,6 +582,203 @@ class VitaBridgeCompactGoalRingsView @JvmOverloads constructor(
                 arcPaint.color = ContextCompat.getColor(context, ring.colorRes)
                 canvas.drawArc(bounds, -90f, sweep, false, arcPaint)
             }
+        }
+    }
+}
+
+/**
+ * Detail-page hero card: label + meta, big number + unit + delta, status lamp,
+ * source tags, and a hairline-separated stat row. Presentation only — no data
+ * loading and no chart. Mirrors the W5 "单次精读卡" in docs/_proto_a/.
+ */
+class VitaBridgeDetailCardView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : LinearLayout(context, attrs, defStyleAttr) {
+
+    data class Stat(val value: CharSequence, val label: CharSequence, val accentColorRes: Int? = null)
+
+    private val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
+    private val title: TextView
+    private val meta: TextView
+    private val hero: TextView
+    private val delta: TextView
+    private val lamp: VitaBridgeStatusLampView
+    private val tagsRow: LinearLayout
+    private val statsRow: LinearLayout
+
+    init {
+        orientation = VERTICAL
+        background = GradientDrawable().apply {
+            setColor(ContextCompat.getColor(context, R.color.vb_sheet))
+            cornerRadius = dp(20).toFloat()
+        }
+        setPadding(dp(16), dp(15), dp(16), dp(15))
+        elevation = dp(2).toFloat()
+
+        val head = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        title = TextView(context).apply {
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
+            maxLines = 1
+        }
+        meta = TextView(context).apply {
+            textSize = 11.5f
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
+            gravity = Gravity.END
+            maxLines = 1
+        }
+        head.addView(title, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(meta, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(head, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        val heroRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.BOTTOM
+            setPadding(0, dp(9), 0, 0)
+        }
+        hero = TextView(context).apply {
+            setTextAppearance(R.style.TextAppearance_VitaBridge_Num)
+            textSize = 44f
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
+            includeFontPadding = false
+            maxLines = 1
+        }
+        delta = TextView(context).apply {
+            textSize = 11.5f
+            gravity = Gravity.END
+            maxLines = 1
+            setPadding(dp(6), 0, 0, 0)
+        }
+        heroRow.addView(hero, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        heroRow.addView(delta, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(heroRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        lamp = VitaBridgeStatusLampView(context)
+        addView(lamp, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+
+        tagsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        addView(tagsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+
+        statsRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            setPadding(0, dp(11), 0, 0)
+        }
+        addView(statsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+    }
+
+    fun setContent(
+        label: CharSequence,
+        meta: CharSequence? = null,
+        heroValue: CharSequence,
+        heroUnit: CharSequence? = null,
+        deltaText: CharSequence? = null,
+        deltaPositive: Boolean = true,
+        lampState: Pair<VitaBridgeStatusLampView.Kind, CharSequence>? = null,
+        tags: List<CharSequence> = emptyList(),
+        stats: List<Stat> = emptyList(),
+    ) {
+        title.text = label
+        this.meta.text = meta ?: ""
+        hero.text = if (heroUnit.isNullOrBlank()) heroValue else "$heroValue ${heroUnit}"
+        if (deltaText.isNullOrBlank()) {
+            delta.visibility = GONE
+        } else {
+            delta.visibility = VISIBLE
+            delta.text = deltaText
+            delta.setTextColor(ContextCompat.getColor(context,
+                if (deltaPositive) R.color.vb_leaf_ink else R.color.vb_amber_ink))
+        }
+        if (lampState == null || lampState.second.isBlank()) {
+            lamp.visibility = GONE
+        } else {
+            lamp.visibility = VISIBLE
+            lamp.setLamp(lampState.first, lampState.second)
+        }
+        tagsRow.removeAllViews()
+        tags.forEach { t ->
+            val tag = TextView(context).apply {
+                text = t
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(context, R.color.vb_sky))
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = GradientDrawable().apply {
+                    setColor(ContextCompat.getColor(context, R.color.vb_sky_tint))
+                    cornerRadius = dp(8).toFloat()
+                }
+            }
+            tagsRow.addView(tag, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(5) })
+        }
+        statsRow.removeAllViews()
+        stats.take(4).forEachIndexed { idx, st ->
+            val cell = LinearLayout(context).apply { orientation = VERTICAL }
+            val v = TextView(context).apply {
+                text = st.value
+                setTextAppearance(R.style.TextAppearance_VitaBridge_Num)
+                textSize = 17f
+                setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
+                maxLines = 1
+            }
+            val l = TextView(context).apply {
+                text = st.label
+                textSize = 11.5f
+                setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
+                maxLines = 1
+            }
+            cell.addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+            cell.addView(l, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+            statsRow.addView(cell, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                if (idx > 0) leftMargin = dp(4)
+            })
+        }
+    }
+}
+
+/**
+ * One-line trend conclusion: period average + change + range.
+ * Mirrors the "月均 70.2 kg -0.6 kg 环比" line in docs/_proto_a/.
+ */
+class VitaBridgeConclusionView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : LinearLayout(context, attrs, defStyleAttr) {
+
+    private val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
+    private val avg: TextView
+    private val change: TextView
+
+    init {
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(2), dp(4), dp(2), dp(6))
+        avg = TextView(context).apply {
+            textSize = 11.5f
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
+            maxLines = 1
+        }
+        change = TextView(context).apply {
+            textSize = 11.5f
+            maxLines = 1
+            setPadding(dp(6), 0, 0, 0)
+        }
+        addView(avg, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(change, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    }
+
+    fun setContent(avgText: CharSequence, changeText: CharSequence? = null, positive: Boolean = true) {
+        avg.text = avgText
+        if (changeText.isNullOrBlank()) {
+            change.visibility = GONE
+        } else {
+            change.visibility = VISIBLE
+            change.text = changeText
+            change.setTextColor(ContextCompat.getColor(context,
+                if (positive) R.color.vb_leaf_ink else R.color.vb_amber_ink))
         }
     }
 }

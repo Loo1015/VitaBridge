@@ -37,6 +37,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.heartrate.HeartRateChartData;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartSelection;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.DaySelections;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.ChartSeries;
@@ -201,6 +202,15 @@ public class HeartRatePeriodFragment extends AbstractChartFragment<HeartRatePeri
     }
 
     private void setStatistics(int average, int minimum, int maximum, int resting) {
+        // VitaBridge W5: one-line trend conclusion above the chart
+        final TextView conclusion = getView().findViewById(R.id.hr_conclusion);
+        if (conclusion != null) {
+            final String avgText = average > 0 ? average + " bpm" : getString(R.string.stats_empty_value);
+            final String restText = resting > 0 ? resting + " bpm" : getString(R.string.stats_empty_value);
+            conclusion.setText(TOTAL_DAYS == 1
+                    ? getString(R.string.hr_avg_label, avgText)
+                    : getString(R.string.hr_conclusion_period, avgText, restText));
+        }
         hrStatsContainer.removeAllViews();
 
         final WorkoutValueFormatter workoutValueFormatter = new WorkoutValueFormatter();
@@ -266,9 +276,11 @@ public class HeartRatePeriodFragment extends AbstractChartFragment<HeartRatePeri
         setStatistics(data.average, data.minimum, data.maximum, data.restingHeartRate);
 
         final boolean showAverage = GBApplication.getPrefs().getBoolean("charts_show_average", true);
-        final ChartSpec spec = HeartRateChartData.daySpec(
-                startTs, seconds, bpm, 60 * maxHRGapMinutes, data.average, showAverage, getTitle(), HEARTRATE_COLOR, Color.RED
-        );
+        final ChartSpec spec = VitaBridgeUiMode.isEnabled()
+                ? HeartRateChartData.vbDaySpec(
+                        startTs, seconds, bpm, 60 * maxHRGapMinutes, data.average, showAverage, getTitle(), HEARTRATE_COLOR, Color.RED)
+                : HeartRateChartData.daySpec(
+                        startTs, seconds, bpm, 60 * maxHRGapMinutes, data.average, showAverage, getTitle(), HEARTRATE_COLOR, Color.RED);
         final WorkoutValueFormatter formatter = new WorkoutValueFormatter();
         hrLineChart.setSelectionContent(x -> {
             final long time = Math.round(x);

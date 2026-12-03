@@ -14,7 +14,14 @@ VitaBridge 的 UI 优化原型。全部是自包含的 HTML，只引 Google Font
 |---|---|---|
 | `today_a_lamp.html` | 今日页（方向 A + B 数值灯位 · 健身/散步双人群定稿） | **最新定稿** |
 | `settings.html` | 设置二级 / 三级页的基础形式 | 定稿 |
+| `detail_weight.html` | 体重 + 体脂详情（W1–W5 五版对比，W5 采纳） | 定稿 |
+| `detail_metrics.html` | 12 个按天聚合指标的统一骨架 | 定稿 |
+| `detail_single.html` | 血糖 / 血氧 / 体温 / 血压 四个按次测量 | 定稿 |
+| `detail_special.html` | 8 个套不进趋势线的特殊形态 | 定稿 |
+| `hr_ecg_wave.html` | 全天心率降采样 + 平滑（已实现） | 定稿 |
+| `live_heart_rate.html` | 实时心率交互 · 四类设备行为 | 定稿（未实现） |
 | `index.html` | 早期小组件尺寸阶梯参考稿 | 已归档 |
+| `docs/widget-cards/` | **详情页这轮的设计决策、批次记录、下一版本边界** | 见该目录 README |
 
 ## 与 App 的对应
 
@@ -31,9 +38,9 @@ VitaBridge 的 UI 优化原型。全部是自包含的 HTML，只引 Google Font
 
 ## 注意
 
-**原型不是配色的权威。** 原型里有些色值是为了在浏览器里好看而临时取的字面量，App 里的 `vb_chart_*` 是**按真实底色重新校准过**的（含轨道环）。两者有出入时以 `vitabridge_colors.xml` 为准。
+**原型不是配色的权威。** 原型里有些色值是为了在浏览器里好看而临时取的字面量。两者有出入时，以 `app/src/main/res/values(-night)/vitabridge_colors.xml` 的 `vb_*` token 为准；图表色实际由 `activities/charts/spec/ChartTheme.kt` 从偏好色和 `chart_*` 资源解析。
 
-例：原型深色 `--deep #6E6FE8` 对真实轨道 `#2D4150` 只有 2.57:1，App 的 `#7E7DF8` 是 3.11:1。
+注意：早期文档提到的 `vb_chart_*` token **在代码库中并不存在**（只有本文件提到），不要再引用它。深色图表色示例：`vb_deep #7E7DF8` 对真实轨道底色 `#2D4150` 为 3.11:1。
 
 ## 不要放进这里的东西
 

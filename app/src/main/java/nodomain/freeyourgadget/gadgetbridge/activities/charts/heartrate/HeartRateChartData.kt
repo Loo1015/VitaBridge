@@ -9,6 +9,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.LimitLineSpec
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.LineCurve
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.SeriesStyle
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeChartSmoothing
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHrDownsample
 
 object HeartRateChartData {
     private const val SECONDS_PER_DAY = 24 * 60 * 60
@@ -47,6 +48,57 @@ object HeartRateChartData {
                 maximum = (startTs + SECONDS_PER_DAY).toDouble(),
             ),
             yAxis = yAxis(points.map { it.y }),
+            limitLines = if (showAverage && average > 0) {
+                listOf(LimitLineSpec(value = average.toDouble(), color = averageColor))
+            } else {
+                emptyList()
+            },
+        )
+    }
+
+    /**
+     * VitaBridge day view: deadband-denoised + LTTB-downsampled so the day reads as a calm
+     * baseline with real peaks standing out, instead of a needle-studded staircase.
+     * Drawn as a monotone-cubic curve so peak flanks slope instead of jumping vertically.
+     */
+    @JvmStatic
+    fun vbDaySpec(
+        startTs: Long,
+        sampleSeconds: LongArray,
+        bpm: IntArray,
+        maxGapSeconds: Int,
+        average: Int,
+        showAverage: Boolean,
+        label: String,
+        color: Int,
+        averageColor: Int,
+    ): ChartSpec {
+        val raw = sampleSeconds.indices
+            .filter { bpm[it] > 0 }
+            .map { ChartPoint(sampleSeconds[it].toDouble(), bpm[it].toDouble()) }
+        if (raw.isEmpty()) {
+            return ChartSpec.EMPTY
+        }
+        val dayPoints = VitaBridgeHrDownsample.dayView(raw)
+        // Re-smooth within each continuous run so gap handling still breaks the line.
+        val smoothed = VitaBridgeChartSmoothing.smoothConformal(dayPoints, maxGapSeconds.toDouble(), 3)
+        return ChartSpec(
+            series = listOf(
+                ChartSeries(
+                    "hr", label, smoothed,
+                    SeriesStyle.Line(
+                        color, filled = true,
+                        curve = LineCurve.SMOOTH,
+                        maxGap = maxGapSeconds.toDouble(),
+                    ),
+                ),
+            ),
+            xAxis = AxisSpec(
+                format = ChartValueFormat.TIME_OF_DAY,
+                minimum = startTs.toDouble(),
+                maximum = (startTs + SECONDS_PER_DAY).toDouble(),
+            ),
+            yAxis = yAxis(raw.map { it.y }),
             limitLines = if (showAverage && average > 0) {
                 listOf(LimitLineSpec(value = average.toDouble(), color = averageColor))
             } else {

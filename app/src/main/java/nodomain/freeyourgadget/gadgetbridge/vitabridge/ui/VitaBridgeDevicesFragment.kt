@@ -1091,7 +1091,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val coordinator = device.deviceCoordinator
         val find = device.isInitialized && coordinator.supportsFindDevice(device)
         val alarms = coordinator.getAlarmSlotCount(device) > 0
-        val watchfaces = VitaBridgeWatchfaces.supports(device)
+        val watchfaces = VitaBridgeWatchfaces.supportsAnyWatchface(device)
         val apps = coordinator.supportsAppsManagement(device)
         if (!find && !alarms && !watchfaces && !apps && !hasDeviceSpecificSettings(device)) return
 

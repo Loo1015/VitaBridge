@@ -520,7 +520,7 @@ object VitaBridgeTodayManagerSheet {
     private fun cardDesc(id: TodayCardId): String = when (id) {
         TodayCardId.KCAL -> "休息与活动消耗拆解"
         TodayCardId.HR -> "实时心率与静息区间"
-        TodayCardId.SLEEP -> "睡眠时长、评分与 4 色分期条"
+        TodayCardId.SLEEP -> "全宽卡 · 起止时间、评分、清醒统计与 4 期拆解"
         TodayCardId.HRV -> "夜间恢复与 7 日均值"
         TodayCardId.STEPS -> "日步数、目标进度与剩余提示"
         TodayCardId.DISTANCE -> "全天步行与散步里程"
