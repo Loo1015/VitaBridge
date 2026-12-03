@@ -578,7 +578,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 addView(
                     TextView(this@VitaBridgeKeepAliveActivity).apply {
                         text = tip
-                        textSize = 11.5f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink2))
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     }
