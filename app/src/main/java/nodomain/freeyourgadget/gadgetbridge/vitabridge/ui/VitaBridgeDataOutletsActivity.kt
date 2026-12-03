@@ -346,7 +346,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         box.addView(statusRow(health, isWebhook = false))
 
         box.addView(buttonBar(
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6ca53cdd), R.drawable.vb_bg_pill_teal_solid) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6ca53cdd), VitaBridgeButtons.Tone.PRIMARY) {
                 if (prefs.safTreeUri.isBlank()) {
                     Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e860d951), Toast.LENGTH_SHORT).show()
                 } else {
@@ -365,7 +365,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     }
                 }
             },
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_673cf911), R.drawable.vb_bg_pill_sunk) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_673cf911), VitaBridgeButtons.Tone.SECONDARY) {
                 VitaBridgeDeliveryLogSheet.show(this, VitaBridgePrefs.SINK_SAF)
             }
         ))
@@ -505,7 +505,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         box.addView(statusRow(health, isWebhook = true))
 
         box.addView(buttonBar(
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_26c11506), R.drawable.vb_bg_pill_sunk) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_26c11506), VitaBridgeButtons.Tone.SECONDARY) {
                 if (prefs.webhookUrl.isBlank()) {
                     Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d2d8c37b), Toast.LENGTH_SHORT).show()
                 } else {
@@ -529,7 +529,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     }
                 }
             },
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d904865), R.drawable.vb_bg_pill_teal_solid) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d904865), VitaBridgeButtons.Tone.PRIMARY) {
                 if (prefs.webhookUrl.isBlank()) {
                     Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d2d8c37b), Toast.LENGTH_SHORT).show()
                 } else {
@@ -548,7 +548,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     }
                 }
             },
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b923b26d), R.drawable.vb_bg_pill_sunk) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b923b26d), VitaBridgeButtons.Tone.SECONDARY) {
                 VitaBridgeDeliveryLogSheet.show(this, VitaBridgePrefs.SINK_WEBHOOK)
             }
         ))
@@ -840,32 +840,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         }
     }
 
-    /** Pill button bar; each entry is (label, background drawable, onClick). */
-    private fun buttonBar(vararg buttons: Triple<String, Int, () -> Unit>): View {
+    /** Capsule action bar; each entry is (label, tone, onClick). 2-3 equal-width tier-2 capsules. */
+    private fun buttonBar(vararg buttons: Triple<String, VitaBridgeButtons.Tone, () -> Unit>): View {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            buttons.forEachIndexed { idx, (label, bg, onClick) ->
-                addView(TextView(this@VitaBridgeDataOutletsActivity).apply {
-                    text = label
-                    textSize = 12.5f
-                    setTypeface(null, Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setTextColor(
-                        if (bg == R.drawable.vb_bg_pill_teal_solid) {
-                            android.graphics.Color.rgb(15, 34, 48)
-                        } else {
-                            ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink)
-                        }
-                    )
-                    setBackgroundResource(bg)
-                    setPadding(dp(10), dp(9), dp(10), dp(9))
-                    isClickable = true
-                    isFocusable = true
-                    VitaBridgeUiMode.applyRippleForeground(this, 19)
-                    setOnClickListener { onClick() }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            buttons.forEachIndexed { idx, (label, tone, onClick) ->
+                addView(VitaBridgeButtons.rowCapsule(this@VitaBridgeDataOutletsActivity, label, tone, onClick = onClick).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (idx > 0) marginStart = dp(8)
                     }
                 })

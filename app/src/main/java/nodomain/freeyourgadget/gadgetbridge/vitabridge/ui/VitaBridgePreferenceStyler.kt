@@ -547,35 +547,22 @@ object VitaBridgePreferenceStyler {
 
     private fun setTrailingActionPill(ctx: Context, widgetFrame: ViewGroup, label: String, danger: Boolean) {
         widgetFrame.visibility = View.VISIBLE
+        val tone = if (danger) VitaBridgeButtons.Tone.DANGER_TONAL else VitaBridgeButtons.Tone.TONAL
         val existing = widgetFrame.findViewWithTag<View?>(TRAILING_WIDGET_TAG)
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val pill = if (existing is TextView) {
-            existing
+        if (existing is FrameLayout && existing.findViewById<TextView?>(R.id.vb_button_pill) != null) {
+            VitaBridgeButtons.updateRowCapsule(existing, label, tone)
         } else {
             if (existing != null) widgetFrame.removeView(existing)
-            TextView(ctx).apply {
-                tag = TRAILING_WIDGET_TAG
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                isClickable = false
-                isFocusable = false
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                }
-            }.also { widgetFrame.addView(it) }
+            widgetFrame.addView(VitaBridgeButtons.rowCapsule(ctx, label, tone).also { it.tag = TRAILING_WIDGET_TAG })
         }
-        pill.visibility = View.VISIBLE
-        pill.text = label
-        pill.setTextColor(ContextCompat.getColor(ctx, if (danger) R.color.vb_coral else R.color.vb_teal_ink))
-        pill.background = GradientDrawable().apply {
-            cornerRadius = dp(99).toFloat()
-            setColor(ContextCompat.getColor(ctx, if (danger) R.color.vb_coral_tint else R.color.vb_teal_tint))
+        // Decorative, non-interactive capsule: the whole preference row owns the click.
+        widgetFrame.findViewWithTag<View?>(TRAILING_WIDGET_TAG)?.apply {
+            visibility = View.VISIBLE
+            isClickable = false
+            isFocusable = false
+            isEnabled = false
+            alpha = 1f
+            (layoutParams as? LinearLayout.LayoutParams)?.gravity = Gravity.CENTER_VERTICAL
         }
     }
 

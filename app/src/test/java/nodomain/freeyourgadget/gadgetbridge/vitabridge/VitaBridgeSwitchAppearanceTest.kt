@@ -12,6 +12,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.databinding.ItemAlarmBinding
 import nodomain.freeyourgadget.gadgetbridge.databinding.QuickControlSwitchBinding
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.actionPill
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.primaryButton
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
@@ -46,13 +47,13 @@ class VitaBridgeSwitchAppearanceTest {
         val context = themed(R.style.GadgetbridgeTheme)
         val grant = context.actionPill("Grant") {}
         measureAndLayout(grant)
-        assertEquals(48, grant.measuredHeight)
-        val pill = grant.getChildAt(0) as TextView
+        assertEquals("Tier-2 touch wrapper", 48, grant.measuredHeight)
+        val pill = VitaBridgeButtons.pillOf(grant)
         assertEquals("${pill.lineCount} lines, ${pill.lineHeight}px line height", 32, pill.height)
 
         val requestAll = context.primaryButton("Request all permissions") {}
         measureAndLayout(requestAll)
-        assertEquals(44, requestAll.measuredHeight)
+        assertEquals(VitaBridgeButtons.DEFAULT_FULL_HEIGHT_DP, requestAll.measuredHeight)
     }
 
     private fun checkSwitches(context: Context) {

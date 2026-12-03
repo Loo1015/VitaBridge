@@ -110,15 +110,16 @@
                     android:layout_marginTop="12dp"
                     android:orientation="horizontal">
 
-                    <Button
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/pairing_dont_bond"
-                        style="@style/Widget.Material3.Button.TextButton"
+                        style="@style/Widget.VitaBridge.Button.Text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/discovery_dont_pair" />
 
-                    <Button
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/pairing_bond"
+                        style="@style/Widget.VitaBridge.Button.Primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
@@ -162,17 +163,18 @@
                     android:layout_marginTop="12dp"
                     android:orientation="horizontal">
 
-                    <Button
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/pairing_change_auth_key"
-                        style="@style/Widget.Material3.Button.TextButton"
+                        style="@style/Widget.VitaBridge.Button.Text"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/pairing_change_auth_key"
                         android:visibility="gone"
                         tools:visibility="visible" />
 
-                    <Button
+                    <com.google.android.material.button.MaterialButton
                         android:id="@+id/pairing_retry"
+                        style="@style/Widget.VitaBridge.Button.Primary"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="8dp"
@@ -181,9 +183,9 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/pairing_cancel"
-            style="@style/Widget.Material3.Button.TextButton"
+            style="@style/Widget.VitaBridge.Button.Text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="end"

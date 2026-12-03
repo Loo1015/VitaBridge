@@ -2,6 +2,8 @@
 <resources>
     <!-- Batch 3 requires white text on solid teal pills. Use a darker teal for their small labels. -->
     <color name="vb_notif_pill_active">#08746D</color>
+    <!-- Ink on that darker solid teal (same value as vb_on_danger; both are white-on-saturated). -->
+    <color name="vb_on_dark_accent">@color/vb_on_danger</color>
 
     <style name="Widget.VitaBridge.NotificationFilter" parent="Widget.MaterialComponents.Chip.Choice">
         <item name="android:textColor">@color/vb_notif_filter_text</item>

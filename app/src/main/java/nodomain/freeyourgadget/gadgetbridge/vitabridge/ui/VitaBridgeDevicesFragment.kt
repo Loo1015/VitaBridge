@@ -625,22 +625,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             }
         )
         row.addView(
-            TextView(ctx).apply {
-                text = getString(R.string.vb_devices_show_device)
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
-                setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-                minimumHeight = dp(48)
-                gravity = Gravity.CENTER
-                setPadding(dp(10), 0, dp(10), 0)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
+            VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_show_device),
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = {
                     prefs.unhideDevice(dev.address)
                     GB.toast(ctx, "已恢复显示 ${dev.aliasOrName}", Toast.LENGTH_SHORT, GB.INFO)
                     renderAll()
-                }
+                },
+            ).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8)
             }
         )
         return row
@@ -675,21 +670,27 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             isConnecting(device) -> R.string.vb_devices_connecting
             else -> R.string.vb_devices_action_connect
         }
-        row.addView(deviceActionPill(
+        row.addView(VitaBridgeButtons.rowCapsule(
             ctx,
             getString(label),
-            if (syncAction) R.drawable.ic_vb_sync else R.drawable.ic_vb_link,
-            enabled = !device.isBusy && (!isConnecting(device) || device.isInitialized),
-        ) {
-            val current = GBApplication.app().deviceManager.getDeviceByAddress(device.address)
-                ?: return@deviceActionPill
-            if (current.isBusy) return@deviceActionPill
-            val service = GBApplication.deviceService(current)
-            if (current.isInitialized) {
-                service.onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
-            } else if (!isConnecting(current)) {
-                service.connect()
-            }
+            tone = VitaBridgeButtons.Tone.TONAL,
+            onClick = {
+                val current = GBApplication.app().deviceManager.getDeviceByAddress(device.address)
+                    ?: return@rowCapsule
+                if (current.isBusy) return@rowCapsule
+                val service = GBApplication.deviceService(current)
+                if (current.isInitialized) {
+                    service.onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
+                } else if (!isConnecting(current)) {
+                    service.connect()
+                }
+            },
+            leadingIconRes = if (syncAction) R.drawable.ic_vb_sync else R.drawable.ic_vb_link,
+        ).apply {
+            val enabled = !device.isBusy && (!isConnecting(device) || device.isInitialized)
+            isEnabled = enabled
+            alpha = if (enabled) 1f else VitaBridgeButtons.DISABLED_ALPHA
+            isFocusable = enabled
         })
         return row
     }
@@ -735,9 +736,13 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 })
                 startWakeCountdown(address, countdown)
             } else {
-                row.addView(deviceActionPill(ctx, getString(R.string.vb_devices_wake_weigh), R.drawable.ic_vb_bolt) {
-                    wakeScale(ctx, address)
-                })
+                row.addView(VitaBridgeButtons.rowCapsule(
+                    ctx,
+                    getString(R.string.vb_devices_wake_weigh),
+                    tone = VitaBridgeButtons.Tone.TONAL,
+                    onClick = { wakeScale(ctx, address) },
+                    leadingIconRes = R.drawable.ic_vb_bolt,
+                ))
             }
         }
         return row
@@ -795,47 +800,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         textSize = 12f
         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
         setPadding(0, VitaBridgeUiMode.dp(ctx, 3), 0, 0)
-    }
-
-    private fun deviceActionPill(
-        ctx: Context,
-        label: String,
-        icon: Int,
-        enabled: Boolean = true,
-        onClick: () -> Unit,
-    ): View {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        return FrameLayout(ctx).apply {
-            minimumHeight = dp(48)
-            minimumWidth = dp(48)
-            isEnabled = enabled
-            alpha = if (enabled) 1f else 0.48f
-            isFocusable = enabled
-            if (enabled) {
-                setOnClickListener { onClick() }
-                VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 24)
-            }
-            addView(LinearLayout(ctx).apply {
-                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
-                minimumHeight = dp(32)
-                gravity = Gravity.CENTER
-                setPadding(dp(10), dp(3), dp(10), dp(3))
-                setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-                addView(ImageView(ctx).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(13), dp(13))
-                    setImageResource(icon)
-                    setColorFilter(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                })
-                addView(TextView(ctx).apply {
-                    text = label
-                    textSize = 12f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
-                    setPadding(dp(4), 0, 0, 0)
-                })
-            })
-        }
     }
 
     private fun isConnecting(device: GBDevice): Boolean =
@@ -981,7 +945,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             countdown?.cancel()
             val wakePill = addDeviceQuickActions(root, dialog, current, policy != null, needsWake, remaining)
             countdown = if (wakePill != null && remaining > 0L) {
-                launchWakeCountdown(address, onTick = { wakePill.text = it }, onEnd = ::refresh)
+                launchWakeCountdown(address, onTick = { VitaBridgeButtons.pillOf(wakePill).text = it }, onEnd = ::refresh)
             } else {
                 null
             }
@@ -1078,7 +1042,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         isScale: Boolean,
         needsWake: Boolean,
         remaining: Long,
-    ): TextView? {
+    ): FrameLayout? {
         val ctx = root.context
         val row = LinearLayout(ctx).apply {
             clipChildren = false
@@ -1091,8 +1055,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             sheetActionPill(
                 ctx,
                 getString(if (disconnect) R.string.vb_devices_disconnect else R.string.vb_devices_connect_now),
-                if (disconnect) R.drawable.vb_bg_pill_sunk_outline else R.drawable.vb_bg_pill_teal_tint,
-                if (disconnect) R.color.vb_ink else R.color.vb_teal_ink,
+                if (disconnect) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
             ) {
                 val service = GBApplication.deviceService(device)
                 if (disconnect) service.disconnect() else service.connect()
@@ -1101,15 +1064,14 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             sheetActionPill(
                 ctx,
                 if (remaining > 0L) formatWakeCountdown(remaining) else getString(R.string.vb_devices_wake_weigh),
-                R.drawable.vb_bg_pill_teal_tint,
-                R.color.vb_teal_ink,
+                VitaBridgeButtons.Tone.TONAL,
             ) { wakeScale(ctx, device.address) }
         } else {
             null
         }
         if (connectionPill != null) row.addView(connectionPill)
         row.addView(sheetActionPill(
-            ctx, getString(R.string.vb_devices_remove_pairing), R.drawable.vb_bg_pill_sunk_outline, R.color.vb_coral,
+            ctx, getString(R.string.vb_devices_remove_pairing), VitaBridgeButtons.Tone.DANGER_TONAL,
         ) {
             dialog.dismiss()
             confirmRemoveDevice(ctx, device)
@@ -1122,22 +1084,16 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         return connectionPill.takeIf { isScale }
     }
 
-    private fun sheetActionPill(ctx: Context, label: String, backgroundRes: Int, textColorRes: Int, onClick: () -> Unit) =
-        TextView(ctx).apply {
+    /** Tier-2 capsule stretched to an equal share of the sheet action row. */
+    private fun sheetActionPill(ctx: Context, label: String, tone: VitaBridgeButtons.Tone, onClick: () -> Unit) =
+        VitaBridgeButtons.rowCapsule(
+            ctx,
+            label,
+            tone = tone,
+            horizontalPaddingDp = 8,
+            onClick = onClick,
+        ).apply {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            minimumHeight = VitaBridgeUiMode.dp(ctx, 48)
-            setPadding(VitaBridgeUiMode.dp(ctx, 8), 0, VitaBridgeUiMode.dp(ctx, 8), 0)
-            gravity = Gravity.CENTER
-            text = label
-            textSize = 13f
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(ctx, textColorRes))
-            setBackgroundResource(backgroundRes)
-            isFocusable = true
-            setOnClickListener { onClick() }
-            VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 24)
         }
 
     private fun addWearableFunctions(root: LinearLayout, dialog: BottomSheetDialog, device: GBDevice) {

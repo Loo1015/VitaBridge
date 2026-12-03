@@ -461,7 +461,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             addView(if (item.ok) {
                 grantedPill(getText(R.string.vb_ui_s_d78cde07))
             } else {
-                actionPill(item.actionLabel, action = item.onAction).apply {
+                actionPill(item.actionLabel, VitaBridgeButtons.Tone.TONAL, action = item.onAction).apply {
                     contentDescription = getString(R.string.vb_permissions_action_named, item.actionLabel, item.title)
                 }
             })
@@ -478,7 +478,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 ).apply { topMargin = dp(10) })
                 if (item.secondaryActionLabel != null && item.onSecondaryAction != null) {
                     addView(
-                        actionPill(item.secondaryActionLabel, R.drawable.vb_bg_pill_sunk_outline, action = item.onSecondaryAction),
+                        actionPill(item.secondaryActionLabel, VitaBridgeButtons.Tone.SECONDARY, action = item.onSecondaryAction),
                         LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                         ).apply {
@@ -522,7 +522,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             addView(if (allAssociated) {
                 grantedPill(getText(R.string.vb_ui_s_1efeec44))
             } else {
-                actionPill(getText(R.string.vb_ui_s_a1988454)) { promptCompanionAssociation(wearables) }
+                actionPill(getText(R.string.vb_ui_s_a1988454), VitaBridgeButtons.Tone.TONAL) { promptCompanionAssociation(wearables) }
             })
         }
         cardsBox.addView(card(content))
@@ -624,12 +624,12 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 )
             }
         )
-        topRow.addView(actionPill(
-            text = getText(if (confirmed) R.string.vb_keepalive_manual_confirmed else R.string.vb_keepalive_manual_pending),
-            background = if (confirmed) R.drawable.vb_bg_pill_leaf_tint else R.drawable.vb_bg_pill_amber_tint,
-            ink = if (confirmed) R.color.vb_leaf_ink else R.color.vb_amber_ink,
-            action = onConfirm,
-        ))
+        // Confirmed state is a read-only success badge; pending state stays an actionable capsule.
+        topRow.addView(if (confirmed) {
+            grantedPill(getText(R.string.vb_keepalive_manual_confirmed))
+        } else {
+            actionPill(getText(R.string.vb_keepalive_manual_pending), VitaBridgeButtons.Tone.TONAL, action = onConfirm)
+        })
         inner.addView(topRow)
 
         inner.addView(
@@ -662,13 +662,12 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(4) }
                 if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
-                    addView(context.actionPill(primaryActionLabel, R.drawable.vb_bg_pill_sunk_outline, action = onPrimaryAction))
+                    addView(context.actionPill(primaryActionLabel, VitaBridgeButtons.Tone.SECONDARY, action = onPrimaryAction))
                 }
                 addView(
                     context.actionPill(
-                        text = confirmLabel,
-                        background = if (confirmed) R.drawable.vb_bg_pill_sunk_outline else R.drawable.vb_bg_pill_teal_tint,
-                        ink = if (confirmed) R.color.vb_ink2 else R.color.vb_teal_ink,
+                        confirmLabel,
+                        if (confirmed) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
                         action = onConfirm,
                     ),
                     LinearLayout.LayoutParams(

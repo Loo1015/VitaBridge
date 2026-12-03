@@ -106,6 +106,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/backupToZipButton"
+                        style="@style/Widget.VitaBridge.Button.Primary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
@@ -115,7 +116,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/restoreFromZipButton"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.VitaBridge.Button.Tonal"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
@@ -170,7 +171,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/vendorImportButton"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.VitaBridge.Button.Tonal"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
@@ -207,7 +208,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/showContentDataButton"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                    style="@style/Widget.VitaBridge.Button.Tonal"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -300,7 +301,7 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/exportDataButton"
-                            style="@style/Widget.Material3.Button.TonalButton"
+                            style="@style/Widget.VitaBridge.Button.Tonal"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="6dp"
@@ -310,7 +311,7 @@
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/importDataButton"
-                            style="@style/Widget.Material3.Button.TonalButton"
+                            style="@style/Widget.VitaBridge.Button.Tonal"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_marginStart="6dp"

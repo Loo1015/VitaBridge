@@ -19,20 +19,18 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
 import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -95,8 +93,8 @@ object VitaBridgeTodayManagerSheet {
             // Phase 3 shadow audit: include the edge gutters in the scrollable content.
             setPadding(dp(4), dp(2), dp(4), dp(2))
         }
-        private val planButtons = mutableMapOf<String, AppCompatButton>()
-        private val presetButtons = mutableMapOf<String, AppCompatButton>()
+        private val planButtons = mutableMapOf<String, FrameLayout>()
+        private val presetButtons = mutableMapOf<String, FrameLayout>()
         private var shownPlans: List<Pair<String, String>> = emptyList()
 
         private fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
@@ -145,9 +143,7 @@ object VitaBridgeTodayManagerSheet {
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                 marginEnd = dp(10)
             })
-            addView(pill("完成") { dialog.dismiss() }.also {
-                stylePill(it, selected = false, primary = true)
-            })
+            addView(pill("完成", primary = true) { dialog.dismiss() })
         }
 
         private fun sectionLabel(title: String, hint: String? = null) = LinearLayout(context).apply {
@@ -165,7 +161,7 @@ object VitaBridgeTodayManagerSheet {
             ).apply { bottomMargin = dp(12) }
             presetLabels.entries.forEachIndexed { index, (preset, title) ->
                 val key = Layout.prefValue(preset)
-                val button = pill(title, horizontalPadding = 4) { select(key) }
+                val button = pill(title) { select(key) }
                 presetButtons[key] = button
                 addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (index > 0) marginStart = dp(6)
@@ -277,6 +273,11 @@ object VitaBridgeTodayManagerSheet {
                 plans.forEach { plan ->
                     val key = Layout.PLAN_PREFIX + plan.id
                     val button = pill(plan.name) { select(key) }.apply {
+                        // Long-press opens rename/delete; the inner pill must not swallow the press.
+                        findViewById<TextView>(R.id.vb_button_pill)?.setOnLongClickListener {
+                            plans.firstOrNull { it.id == plan.id }?.let(::showPlanMenu)
+                            true
+                        }
                         setOnLongClickListener {
                             plans.firstOrNull { it.id == plan.id }?.let(::showPlanMenu)
                             true
@@ -286,7 +287,7 @@ object VitaBridgeTodayManagerSheet {
                     addPlanPill(button)
                 }
                 if (plans.size in 1 until Layout.MAX_SAVED_PLANS) {
-                    addPlanPill(pill("+ 另存") { saveAs() }.also { stylePill(it, selected = false) })
+                    addPlanPill(pill("+ 另存") { saveAs() })
                 }
                 planButtons[selection]?.let { button ->
                     planScroll.post { planScroll.smoothScrollTo(button.right - planScroll.width, 0) }
@@ -300,7 +301,7 @@ object VitaBridgeTodayManagerSheet {
             planButtons.forEach { (key, button) -> stylePill(button, selected = selection == key) }
         }
 
-        private fun addPlanPill(button: AppCompatButton) {
+        private fun addPlanPill(button: View) {
             planRow.addView(button, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { if (planRow.childCount > 0) marginStart = dp(6) })
@@ -381,38 +382,21 @@ object VitaBridgeTodayManagerSheet {
             }
         }
 
-        private fun pill(text: String, horizontalPadding: Int = 12, onClick: () -> Unit) =
-            AppCompatButton(context).apply {
-                this.text = text
-                isAllCaps = false
-                textSize = 12f
-                minimumHeight = dp(48)
-                minWidth = 0
-                minimumWidth = 0
-                maxWidth = dp(180)
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                maxLines = 2
-                supportBackgroundTintList = null
-                setPadding(dp(horizontalPadding), dp(4), dp(horizontalPadding), dp(4))
-                setOnClickListener { onClick() }
-            }
+        /** Tier-2 capsule. Selection only swaps the tone: TONAL when picked, SECONDARY otherwise. */
+        private fun pill(text: String, primary: Boolean = false, onClick: () -> Unit): FrameLayout =
+            VitaBridgeButtons.rowCapsule(
+                context,
+                text,
+                tone = if (primary) VitaBridgeButtons.Tone.PRIMARY else VitaBridgeButtons.Tone.SECONDARY,
+                onClick = onClick,
+            )
 
-        private fun stylePill(button: AppCompatButton, selected: Boolean, primary: Boolean = false) {
-            button.isSelected = selected
-            button.setTypeface(null, if (selected || primary) Typeface.BOLD else Typeface.NORMAL)
-            button.setTextColor(if (primary) Color.rgb(15, 34, 48) else color(context,
-                if (selected) R.color.vb_teal_ink else R.color.vb_ink,
-            ))
-            val fill = GradientDrawable().apply {
-                cornerRadius = dp(24).toFloat()
-                setColor(color(context, when {
-                    primary -> R.color.vb_teal
-                    selected -> R.color.vb_teal_tint
-                    else -> R.color.vb_sheet
-                }))
-                if (!primary) setStroke(dp(1), color(context, if (selected) R.color.vb_teal_ink else R.color.vb_hair))
-            }
-            button.background = RippleDrawable(ColorStateList.valueOf(color(context, R.color.vb_hair)), fill, null)
+        private fun stylePill(button: View, selected: Boolean) {
+            VitaBridgeButtons.updateRowCapsule(
+                button,
+                VitaBridgeButtons.pillOf(button).text,
+                if (selected) VitaBridgeButtons.Tone.TONAL else VitaBridgeButtons.Tone.SECONDARY,
+            )
         }
     }
 

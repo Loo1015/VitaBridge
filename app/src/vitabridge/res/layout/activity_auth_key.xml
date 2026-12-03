@@ -71,6 +71,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/submit_auth_key_button"
+                    style="@style/Widget.VitaBridge.Button.Primary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"

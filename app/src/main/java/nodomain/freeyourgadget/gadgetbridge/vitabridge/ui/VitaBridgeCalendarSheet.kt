@@ -143,21 +143,9 @@ object VitaBridgeCalendarSheet {
                 )
 
                 addView(
-                    TextView(context).apply {
-                        text = "回到今天"
-                        textSize = 12.5f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(context, R.color.vb_teal_ink))
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-                        setPadding(dp(13), dp(7), dp(13), dp(7))
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener {
-                            onDatePicked(LocalDate.now())
-                            dialog.dismiss()
-                        }
+                    VitaBridgeButtons.inline(context, "回到今天", VitaBridgeButtons.Tone.TONAL) {
+                        onDatePicked(LocalDate.now())
+                        dialog.dismiss()
                     }
                 )
             }

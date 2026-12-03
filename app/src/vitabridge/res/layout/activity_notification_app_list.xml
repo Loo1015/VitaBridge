@@ -320,7 +320,7 @@
                 android:layout_weight="1"
                 android:background="@drawable/vb_bg_pill_teal_solid"
                 android:text="@string/notification_apps_action_allow"
-                android:textColor="@android:color/white"
+                android:textColor="@color/vb_on_dark_accent"
                 app:backgroundTint="@color/vb_notif_pill_active" />
 
             <androidx.appcompat.widget.AppCompatButton

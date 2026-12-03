@@ -1,0 +1,288 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
+import androidx.appcompat.widget.AppCompatButton
+import androidx.core.content.ContextCompat
+import nodomain.freeyourgadget.gadgetbridge.R
+
+/**
+ * Direction A single source of truth for VitaBridge buttons.
+ *
+ * Three strict tiers, each pairing a touch target with a visual pill:
+ *
+ * - [full]        Tier 1, full / modal / CTA. 44dp visual & touch (onboarding CTA may pass 48).
+ * - [rowCapsule]  Tier 2, row / card inline action. 32dp visual pill inside a 48dp touch wrapper.
+ * - [inline]      Tier 3, compact micro-pill. 28dp visual pill inside a 48dp touch wrapper.
+ *
+ * All tiers use full-pill 99dp corners, bold weight, allCaps = false, elevation 0 and a hairline
+ * ripple foreground. [Tone] maps 1:1 onto the semantic colour tokens, so call sites never pick raw
+ * colours: [Tone.PRIMARY] is `vb_on_accent` on `vb_teal`, [Tone.DANGER_SOLID] is `vb_on_danger` on
+ * `vb_coral`, and so on.
+ */
+object VitaBridgeButtons {
+    enum class Tone {
+        PRIMARY,        // vb_bg_pill_teal_solid + vb_on_accent
+        TONAL,          // vb_bg_pill_teal_tint  + vb_teal_ink
+        SECONDARY,      // vb_bg_pill_sunk_outline + vb_ink2
+        DANGER_SOLID,   // vb_bg_pill_coral_solid + vb_on_danger
+        DANGER_TONAL,   // vb_bg_pill_coral_tint + vb_coral
+    }
+
+    const val PILL_CORNER_DP = 99
+    const val TOUCH_TARGET_DP = 48
+    const val DEFAULT_FULL_HEIGHT_DP = 44
+    const val ROW_CAPSULE_VISUAL_HEIGHT_DP = 32
+    const val INLINE_VISUAL_HEIGHT_DP = 28
+    const val DISABLED_ALPHA = 0.45f
+
+    @DrawableRes
+    private fun backgroundRes(tone: Tone): Int = when (tone) {
+        Tone.PRIMARY -> R.drawable.vb_bg_pill_teal_solid
+        Tone.TONAL -> R.drawable.vb_bg_pill_teal_tint
+        Tone.SECONDARY -> R.drawable.vb_bg_pill_sunk_outline
+        Tone.DANGER_SOLID -> R.drawable.vb_bg_pill_coral_solid
+        Tone.DANGER_TONAL -> R.drawable.vb_bg_pill_coral_tint
+    }
+
+    @ColorRes
+    private fun inkRes(tone: Tone): Int = when (tone) {
+        Tone.PRIMARY -> R.color.vb_on_accent
+        Tone.TONAL -> R.color.vb_teal_ink
+        Tone.SECONDARY -> R.color.vb_ink2
+        Tone.DANGER_SOLID -> R.color.vb_on_danger
+        Tone.DANGER_TONAL -> R.color.vb_coral
+    }
+
+    /**
+     * Tier 1: Full / Modal / CTA button.
+     * 44dp default visual & touch height, full-pill corners, 14sp Bold, allCaps = false.
+     * The onboarding full-width CTA may pass `heightDp = 48`.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun full(
+        context: Context,
+        text: CharSequence,
+        tone: Tone = Tone.PRIMARY,
+        heightDp: Int = DEFAULT_FULL_HEIGHT_DP,
+        horizontalPaddingDp: Int = 18,
+        onClick: (() -> Unit)? = null,
+    ): AppCompatButton {
+        val height = VitaBridgeUiMode.dp(context, heightDp)
+        val padH = VitaBridgeUiMode.dp(context, horizontalPaddingDp)
+        return AppCompatButton(context, null, 0).apply {
+            this.text = text
+            isAllCaps = false
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            supportBackgroundTintList = null
+            stateListAnimator = null
+            elevation = 0f
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = height
+            minimumHeight = height
+            setPadding(padH, 0, padH, 0)
+            applyTone(this, tone)
+            VitaBridgeUiMode.applyRippleForeground(this, PILL_CORNER_DP)
+            if (onClick != null) setOnClickListener { onClick() }
+        }
+    }
+
+    /**
+     * Tier 2: Row / Card inline action capsule.
+     * 32dp visual pill inside a transparent 48dp touch wrapper. Click, focus and accessibility
+     * live on the wrapper so the whole touch target is actionable; the inner pill is decorative.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun rowCapsule(
+        context: Context,
+        text: CharSequence,
+        tone: Tone = Tone.TONAL,
+        horizontalPaddingDp: Int = 14,
+        onClick: (() -> Unit)? = null,
+        @DrawableRes leadingIconRes: Int? = null,
+    ): FrameLayout = capsule(
+        context = context,
+        text = text,
+        tone = tone,
+        visualHeightDp = ROW_CAPSULE_VISUAL_HEIGHT_DP,
+        textSizeSp = 12.5f,
+        horizontalPaddingDp = horizontalPaddingDp,
+        onClick = onClick,
+        leadingIconRes = leadingIconRes,
+    )
+
+    /**
+     * Update an existing [rowCapsule] (dynamic states such as Connect/Disconnect or Grant/Granted).
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun updateRowCapsule(
+        wrapper: View,
+        text: CharSequence,
+        tone: Tone,
+        enabled: Boolean = true,
+        onClick: (() -> Unit)? = null,
+    ) {
+        val pill = pillOf(wrapper)
+        pill.text = text
+        val visualParent = pill.parent
+        val ink = ContextCompat.getColor(wrapper.context, inkRes(tone))
+        if (visualParent is LinearLayout) {
+            visualParent.setBackgroundResource(backgroundRes(tone))
+            pill.setTextColor(ink)
+            pill.setBackgroundColor(Color.TRANSPARENT)
+        } else {
+            applyTone(pill, tone)
+        }
+        wrapper.findViewById<ImageView?>(R.id.vb_button_icon)?.setColorFilter(ink)
+        wrapper.contentDescription = text
+        wrapper.isEnabled = enabled
+        wrapper.alpha = if (enabled) 1f else DISABLED_ALPHA
+        wrapper.isFocusable = enabled
+        wrapper.isClickable = enabled
+        if (onClick != null) wrapper.setOnClickListener { onClick() }
+    }
+
+    /**
+     * Tier 3: compact inline micro-pill (Calendar "回到今天", small secondary triggers).
+     * 28dp visual pill inside a 48dp touch wrapper, 12sp Bold.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun inline(
+        context: Context,
+        text: CharSequence,
+        tone: Tone = Tone.TONAL,
+        horizontalPaddingDp: Int = 12,
+        onClick: (() -> Unit)? = null,
+    ): FrameLayout = capsule(
+        context = context,
+        text = text,
+        tone = tone,
+        visualHeightDp = INLINE_VISUAL_HEIGHT_DP,
+        textSizeSp = 12f,
+        horizontalPaddingDp = horizontalPaddingDp,
+        onClick = onClick,
+    )
+
+    /** Shared styling helper: applies the [tone] fill, ink colour and pill shape. */
+    @JvmStatic
+    fun applyTone(view: TextView, tone: Tone) {
+        val ctx = view.context
+        view.setTextColor(ContextCompat.getColor(ctx, inkRes(tone)))
+        view.setBackgroundResource(backgroundRes(tone))
+    }
+
+    /** Resolves the inner visual pill of a [rowCapsule] / [inline] wrapper. */
+    @JvmStatic
+    fun pillOf(wrapper: View): TextView = requireNotNull(wrapper.findViewById(R.id.vb_button_pill)) {
+        "View is not a VitaBridgeButtons capsule"
+    }
+
+    private fun capsule(
+        context: Context,
+        text: CharSequence,
+        tone: Tone,
+        visualHeightDp: Int,
+        textSizeSp: Float,
+        horizontalPaddingDp: Int,
+        onClick: (() -> Unit)?,
+        @DrawableRes leadingIconRes: Int? = null,
+    ): FrameLayout {
+        val visualHeight = VitaBridgeUiMode.dp(context, visualHeightDp)
+        val padH = VitaBridgeUiMode.dp(context, horizontalPaddingDp)
+        val ink = ContextCompat.getColor(context, inkRes(tone))
+        val pill = TextView(context).apply {
+            id = R.id.vb_button_pill
+            this.text = text
+            textSize = textSizeSp
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = visualHeight
+            minimumHeight = visualHeight
+            setPadding(padH, 0, padH, 0)
+            applyTone(this, tone)
+        }
+        val visual: View = if (leadingIconRes == null) {
+            pill
+        } else {
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                minimumHeight = visualHeight
+                setPadding(padH, 0, padH, 0)
+                setBackgroundResource(backgroundRes(tone))
+                addView(ImageView(context).apply {
+                    id = R.id.vb_button_icon
+                    layoutParams = LinearLayout.LayoutParams(
+                        VitaBridgeUiMode.dp(context, 13), VitaBridgeUiMode.dp(context, 13),
+                    )
+                    setImageResource(leadingIconRes)
+                    setColorFilter(ink)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                })
+                addView(pill.apply {
+                    setBackgroundColor(Color.TRANSPARENT)
+                    setPadding(VitaBridgeUiMode.dp(context, 4), 0, 0, 0)
+                })
+            }
+        }
+        return object : FrameLayout(context) {
+            override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
+        }.apply {
+            minimumHeight = VitaBridgeUiMode.dp(context, TOUCH_TARGET_DP)
+            minimumWidth = VitaBridgeUiMode.dp(context, TOUCH_TARGET_DP)
+            isFocusable = true
+            isClickable = onClick != null
+            isEnabled = true
+            contentDescription = text
+            addView(
+                visual,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, visualHeight, Gravity.CENTER),
+            )
+            VitaBridgeUiMode.applyRippleForeground(this, PILL_CORNER_DP)
+            if (onClick != null) setOnClickListener { onClick() }
+        }
+    }
+}

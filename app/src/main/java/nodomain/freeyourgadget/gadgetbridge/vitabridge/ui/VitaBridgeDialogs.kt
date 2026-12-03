@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -31,7 +30,6 @@ import android.widget.TextView
 import androidx.annotation.ColorRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.appcompat.widget.AppCompatImageButton
 import androidx.core.content.ContextCompat
@@ -726,33 +724,18 @@ object VitaBridgeDialogs {
             }
         }
 
-        private fun actionButton(label: CharSequence, primary: Boolean) = object : AppCompatButton(context, null, 0) {
-            override fun setEnabled(enabled: Boolean) {
-                super.setEnabled(enabled)
-                alpha = if (enabled) 1f else 0.5f
-            }
-        }.apply {
-            text = label
-            isAllCaps = false
-            gravity = Gravity.CENTER
-            textSize = 14f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(if (primary) Color.WHITE else context.color(R.color.vb_ink2))
-            minWidth = 0
-            minimumWidth = 0
-            minHeight = context.dp(48)
-            minimumHeight = context.dp(48)
-            backgroundTintList = null
-            val resource = when {
-                !primary -> R.drawable.vb_bg_pill_sunk_outline
-                danger -> R.drawable.vb_bg_pill_coral_solid
-                else -> R.drawable.vb_bg_pill_teal_solid
-            }
-            background = InsetDrawable(ContextCompat.getDrawable(context, resource), 0, context.dp(2), 0, context.dp(2))
-            setPadding(context.dp(10), context.dp(8), context.dp(10), context.dp(8))
-            stateListAnimator = null
-            VitaBridgeUiMode.applyRippleForeground(this, 22)
-        }
+        private fun actionButton(label: CharSequence, primary: Boolean) =
+            VitaBridgeButtons.full(
+                context,
+                label,
+                tone = when {
+                    !primary -> VitaBridgeButtons.Tone.SECONDARY
+                    danger -> VitaBridgeButtons.Tone.DANGER_SOLID
+                    else -> VitaBridgeButtons.Tone.PRIMARY
+                },
+                heightDp = 48,
+                horizontalPaddingDp = 10,
+            )
     }
 
     private class DirectionDialog(context: Context, private val card: View, private val hasInput: Boolean) : AlertDialog(context) {

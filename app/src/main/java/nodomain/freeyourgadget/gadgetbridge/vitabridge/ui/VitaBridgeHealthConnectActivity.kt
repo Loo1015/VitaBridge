@@ -147,7 +147,12 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
 
     private fun addWriteSection() {
         val card = page.section(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_b1b8d55b))
-        card.addView(page.pill(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_866e1c6e), primary = true) { enqueueWrite() }.apply {
+        card.addView(VitaBridgeButtons.full(
+            this@VitaBridgeHealthConnectActivity,
+            getString(R.string.vb_ui_s_866e1c6e),
+            tone = VitaBridgeButtons.Tone.PRIMARY,
+            onClick = { enqueueWrite() },
+        ).apply {
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 setMargins(page.dp(16), page.dp(16), page.dp(16), page.dp(6))
             }
@@ -183,7 +188,12 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
 
     private fun addReadSection() {
         val card = page.section(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_688fe144))
-        val pull = page.pill(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_b38d8013), primary = true) { pullExternalData() }
+        val pull = VitaBridgeButtons.rowCapsule(
+            this@VitaBridgeHealthConnectActivity,
+            getString(R.string.vb_ui_s_b38d8013),
+            tone = VitaBridgeButtons.Tone.TONAL,
+            onClick = { pullExternalData() },
+        )
         page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_8e33adca), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_5480e0ad), trailing = pull)
         page.divider(card)
         page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_52a69b5c)) { openSystemSettings() }

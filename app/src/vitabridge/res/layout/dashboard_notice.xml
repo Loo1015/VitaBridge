@@ -44,25 +44,25 @@
             app:flexWrap="wrap"
             app:justifyContent="flex_end">
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/dashboard_notice_dismiss"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.VitaBridge.Button.TextInner"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/dismiss"
                 android:textColor="@color/vb_ink3" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/dashboard_notice_secondary"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.VitaBridge.Button.TextInner"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/vb_ink2"
                 android:visibility="gone" />
 
-            <Button
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/dashboard_notice_primary"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.VitaBridge.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/vb_teal_ink" />

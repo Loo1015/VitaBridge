@@ -2,12 +2,10 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -61,43 +59,31 @@ internal object VitaBridgePermissionViews {
             setPadding(dp(14), dp(5), dp(14), dp(5))
         }
 
+    /** Read-only success badge: never clickable, visually distinct from [actionPill]. */
     fun Context.grantedPill(text: CharSequence) = pill(text, R.drawable.vb_bg_pill_leaf_tint, R.color.vb_leaf_ink)
+
+    /** Maps the legacy (drawable, ink) pair onto the VitaBridgeButtons tone vocabulary. */
+    private fun toneOf(@DrawableRes background: Int, @ColorRes ink: Int): VitaBridgeButtons.Tone = when {
+        background == R.drawable.vb_bg_pill_sunk_outline -> VitaBridgeButtons.Tone.SECONDARY
+        ink == R.color.vb_coral -> VitaBridgeButtons.Tone.DANGER_TONAL
+        else -> VitaBridgeButtons.Tone.TONAL
+    }
 
     fun Context.actionPill(
         text: CharSequence,
         @DrawableRes background: Int = R.drawable.vb_bg_pill_teal_tint,
         @ColorRes ink: Int = R.color.vb_teal_ink,
         action: () -> Unit,
-    ): FrameLayout = object : FrameLayout(this) {
-        override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
-    }.apply {
-        minimumHeight = dp(48)
-        minimumWidth = dp(48)
-        isFocusable = true
-        contentDescription = text
-        addView(context.pill(text, background, ink).apply {
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-        VitaBridgeUiMode.applyRippleForeground(this, 24)
-        setOnClickListener { action() }
-    }
+    ): FrameLayout = VitaBridgeButtons.rowCapsule(this, text, toneOf(background, ink), onClick = action)
+
+    fun Context.actionPill(
+        text: CharSequence,
+        tone: VitaBridgeButtons.Tone,
+        action: () -> Unit,
+    ): FrameLayout = VitaBridgeButtons.rowCapsule(this, text, tone, onClick = action)
 
     fun Context.primaryButton(label: CharSequence, action: () -> Unit) =
-        AppCompatButton(this, null, 0).apply {
-            text = label
-            isAllCaps = false
-            textSize = 14f
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.vb_welcome_on_teal))
-            setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
-            (background.mutate() as GradientDrawable).cornerRadius = dp(22).toFloat()
-            minimumHeight = dp(44)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            VitaBridgeUiMode.applyRippleForeground(this, 22)
-            setOnClickListener { action() }
-        }
+        VitaBridgeButtons.full(this, label, tone = VitaBridgeButtons.Tone.PRIMARY, onClick = action)
 
     fun LinearLayout.addPrimaryButton(button: AppCompatButton) {
         addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {

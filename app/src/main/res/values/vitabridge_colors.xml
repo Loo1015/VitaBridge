@@ -13,8 +13,11 @@
     <color name="vb_ink4">#8F9CA6</color>
 
     <color name="vb_teal">#0FB5A6</color>
+    <!-- Semantic on-color pairs. Ink on filled accent fills (teal / danger) keeps WCAG AA in both palettes. -->
+    <color name="vb_on_accent">#0F2230</color>   <!-- 6.33:1 on vb_teal -->
+    <color name="vb_on_danger">#FFFFFF</color>   <!-- 4.28:1 on vb_coral -->
     <!-- Dark lettering maintains contrast on the onboarding CTA's bright teal in both palettes. -->
-    <color name="vb_welcome_on_teal">#0F2230</color>
+    <color name="vb_welcome_on_teal">@color/vb_on_accent</color>
     <color name="vb_teal_ink">#07706A</color>
     <color name="vb_teal_tint">#DDF5F1</color>
     <color name="vb_teal_glow">#221FC8C0</color>

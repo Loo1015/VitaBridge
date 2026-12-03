@@ -36,13 +36,14 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/device_permissions_done"
-                style="@style/Widget.Material3.Button.TextButton"
+                style="@style/Widget.VitaBridge.Button.Text"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/done" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/device_permissions_grant_recommended"
+                style="@style/Widget.VitaBridge.Button.Primary"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"

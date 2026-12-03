@@ -41,7 +41,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
@@ -563,18 +562,12 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 clipToPadding = false
                 setPadding(0, dp(10), 0, 0)
                 actions.forEachIndexed { index, (title, action) ->
-                    addView(AppCompatButton(ctx).apply {
-                        text = title
-                        isAllCaps = false
-                        textSize = 13f
-                        minHeight = dp(48)
-                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
-                        setPadding(dp(14), dp(4), dp(14), dp(4))
-                        supportBackgroundTintList = null
-                        setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-                        VitaBridgeUiMode.applyRippleForeground(this)
-                        setOnClickListener { if (!binding.vbTodayProgress.isVisible) action() }
-                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    addView(VitaBridgeButtons.rowCapsule(
+                        ctx,
+                        title,
+                        tone = VitaBridgeButtons.Tone.TONAL,
+                        onClick = { if (!binding.vbTodayProgress.isVisible) action() },
+                    ), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                         if (index > 0) marginStart = dp(8)
                     })
                 }

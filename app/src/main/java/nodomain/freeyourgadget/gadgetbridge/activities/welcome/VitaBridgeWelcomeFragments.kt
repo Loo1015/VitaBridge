@@ -23,7 +23,6 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
 import androidx.annotation.StringRes
-import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatRadioButton
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -45,6 +44,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AppTheme
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeKeepAliveActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionCatalog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePrivacyTransparencyCard
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
@@ -350,33 +350,21 @@ internal fun Context.welcomeButton(
     @StringRes label: Int,
     style: WelcomeButtonStyle,
     action: () -> Unit,
-) = AppCompatButton(this).apply {
-    setText(label)
-    isAllCaps = false
-    minWidth = dp(48)
-    minHeight = dp(48)
-    setPadding(dp(12), dp(6), dp(12), dp(6))
-    textSize = if (style == WelcomeButtonStyle.QUIET) 14f else 15f
-    typeface = Typeface.DEFAULT_BOLD
-    backgroundTintList = null
-    when (style) {
-        WelcomeButtonStyle.PRIMARY -> {
-            setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
-            setTextColor(context.getColor(R.color.vb_welcome_on_teal))
-        }
-        WelcomeButtonStyle.OUTLINE -> {
-            val capsule = context.getDrawable(R.drawable.vb_bg_pill_sunk_outline)!!.mutate() as GradientDrawable
-            capsule.setColor(context.getColor(R.color.vb_sheet))
-            background = capsule
-            setTextColor(context.getColor(R.color.vb_ink))
-        }
-        WelcomeButtonStyle.QUIET -> {
-            background = null
-            setTextColor(context.getColor(R.color.vb_teal_ink))
-        }
+) = VitaBridgeButtons.full(
+    this,
+    getText(label),
+    tone = if (style == WelcomeButtonStyle.PRIMARY) VitaBridgeButtons.Tone.PRIMARY else VitaBridgeButtons.Tone.SECONDARY,
+    heightDp = 48,
+    horizontalPaddingDp = 12,
+    onClick = action,
+).apply {
+    if (style == WelcomeButtonStyle.QUIET) {
+        // Quiet link action: no fill, teal ink, still a 48dp touch target.
+        background = null
+        setTextColor(context.getColor(R.color.vb_teal_ink))
+        foreground = null
     }
-    VitaBridgeUiMode.applyRippleForeground(this, 24)
-    setOnClickListener { action() }
+    textSize = if (style == WelcomeButtonStyle.QUIET) 14f else 15f
 }
 
 private fun Context.card() = LinearLayout(this).apply {

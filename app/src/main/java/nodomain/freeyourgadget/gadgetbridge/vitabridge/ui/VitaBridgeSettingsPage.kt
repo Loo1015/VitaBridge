@@ -37,7 +37,6 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.view.ContextThemeWrapper
-import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.SwitchCompat
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
@@ -442,51 +441,26 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
             if (danger) IconBadge(it, R.color.vb_coral, R.color.vb_coral_tint)
             else IconBadge(it, R.color.vb_ink2, R.color.vb_sunk)
         }
-        val btn = TextView(activity).apply {
-            text = actionLabel
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            setTextColor(
-                when {
-                    primary -> Color.rgb(15, 34, 48)
-                    danger -> color(R.color.vb_coral)
-                    else -> color(R.color.vb_ink)
-                }
-            )
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            minimumHeight = dp(34)
-            isClickable = true
-            isFocusable = true
-            val bg = ContextCompat.getDrawable(
-                activity,
-                if (primary) R.drawable.vb_bg_pill_teal_solid else R.drawable.vb_bg_pill_sunk
-            )
-            background = RippleDrawable(ColorStateList.valueOf(color(R.color.vb_hair)), bg, null)
-            setOnClickListener { onClick() }
-        }
+        val btn = VitaBridgeButtons.rowCapsule(
+            activity,
+            actionLabel,
+            tone = when {
+                primary -> VitaBridgeButtons.Tone.PRIMARY
+                danger -> VitaBridgeButtons.Tone.DANGER_TONAL
+                else -> VitaBridgeButtons.Tone.TONAL
+            },
+            onClick = onClick,
+        )
         return row(parent, title, subtitle, trailing = btn, badge = badge)
     }
 
-    fun pill(text: String, primary: Boolean, onClick: () -> Unit) = AppCompatButton(activity).apply {
-        this.text = text
-        isAllCaps = false
-        textSize = 13f
-        setTypeface(null, Typeface.BOLD)
-        setTextColor(if (primary) Color.rgb(15, 34, 48) else color(R.color.vb_ink))
-        setPadding(dp(14), 0, dp(14), 0)
-        minimumHeight = dp(48)
-        minWidth = 0
-        minimumWidth = 0
-        supportBackgroundTintList = null
-        val fill = ContextCompat.getDrawable(
-            activity,
-            if (primary) R.drawable.vb_bg_pill_teal_solid else R.drawable.vb_bg_pill_sunk
-        )
-        background = RippleDrawable(ColorStateList.valueOf(color(R.color.vb_hair)), fill, null)
-        setOnClickListener { onClick() }
-    }
+    fun pill(text: String, primary: Boolean, onClick: () -> Unit) = VitaBridgeButtons.full(
+        activity,
+        text,
+        tone = if (primary) VitaBridgeButtons.Tone.PRIMARY else VitaBridgeButtons.Tone.SECONDARY,
+        heightDp = 48,
+        onClick = onClick,
+    )
 
     fun dot(@ColorRes colorRes: Int) = View(activity).apply {
         layoutParams = LinearLayout.LayoutParams(dp(10), dp(10))

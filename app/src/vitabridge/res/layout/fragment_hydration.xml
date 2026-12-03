@@ -61,7 +61,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_remove_increment"
-                        style="?attr/materialButtonOutlinedStyle"
+                        style="@style/Widget.VitaBridge.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
@@ -72,6 +72,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add"
+                        style="@style/Widget.VitaBridge.Button.Primary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="3dp"
@@ -82,7 +83,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add_increment"
-                        style="@style/Widget.Material3.Button.TonalButton"
+                        style="@style/Widget.VitaBridge.Button.Tonal"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
@@ -100,7 +101,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add_container_1"
-                        style="?attr/materialButtonOutlinedStyle"
+                        style="@style/Widget.VitaBridge.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
@@ -110,7 +111,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add_container_2"
-                        style="?attr/materialButtonOutlinedStyle"
+                        style="@style/Widget.VitaBridge.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="3dp"
@@ -120,7 +121,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add_container_3"
-                        style="?attr/materialButtonOutlinedStyle"
+                        style="@style/Widget.VitaBridge.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"

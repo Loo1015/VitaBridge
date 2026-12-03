@@ -78,7 +78,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/device_candidate_details_read_gatt"
-                    style="@style/Widget.Material3.Button.TonalButton.Icon"
+                    style="@style/Widget.VitaBridge.Button.Tonal"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"

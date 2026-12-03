@@ -37,7 +37,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -281,7 +280,13 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     ) {
         val ctx = actions.context
         val dp = { value: Int -> VitaBridgeUiMode.dp(ctx, value) }
-        actions.addView(AppCompatButton(ctx).apply {
+        actions.addView(VitaBridgeButtons.rowCapsule(
+            ctx,
+            ctx.getText(labelRes),
+            tone = if (primary) VitaBridgeButtons.Tone.TONAL else VitaBridgeButtons.Tone.SECONDARY,
+            horizontalPaddingDp = 16,
+            onClick = onClick,
+        ).apply {
             layoutParams = FlexboxLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -290,16 +295,6 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 marginEnd = dp(4)
                 bottomMargin = dp(8)
             }
-            setText(labelRes)
-            setAllCaps(false)
-            textSize = 13f
-            letterSpacing = 0f
-            setTextColor(ContextCompat.getColor(ctx, if (primary) R.color.vb_teal_ink else R.color.vb_ink2))
-            setBackgroundResource(if (primary) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_sunk_outline)
-            minimumHeight = dp(48)
-            setPadding(dp(16), dp(8), dp(16), dp(8))
-            VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 24)
-            setOnClickListener { onClick() }
         })
     }
 

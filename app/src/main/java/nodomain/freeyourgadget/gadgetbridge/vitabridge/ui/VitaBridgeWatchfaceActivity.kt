@@ -426,14 +426,24 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         }
         val tools = LinearLayout(this).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(page.pill("编辑", false) { edit(device, face, note) })
+            addView(VitaBridgeButtons.rowCapsule(
+                this@VitaBridgeWatchfaceActivity, "编辑", tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { edit(device, face, note) },
+            ))
             addView(cover)
         }
         page.row(section, title, listOf(face.version, note.text, if (face.factory) "设备预装" else "")
             .filter { it.isNotBlank() }.joinToString(" · "), tools)
         val controls = LinearLayout(this).apply { setPadding(page.dp(12), 0, page.dp(12), page.dp(8)) }
-        if (!face.current) controls.addView(page.pill("设为当前", false) { activate(device, face.id) })
-        val more = page.pill("更多", false) {}
+        if (!face.current) controls.addView(
+            VitaBridgeButtons.rowCapsule(
+                this@VitaBridgeWatchfaceActivity, "设为当前", tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { activate(device, face.id) },
+            )
+        )
+        val more = VitaBridgeButtons.rowCapsule(
+            this@VitaBridgeWatchfaceActivity, "更多", tone = VitaBridgeButtons.Tone.SECONDARY,
+        )
         more.setOnClickListener {
             PopupMenu(this, more).apply {
                 menu.add("从设备删除").setOnMenuItemClickListener {
