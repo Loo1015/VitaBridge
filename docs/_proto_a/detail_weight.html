@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VitaBridge 体重与体脂详情 · 专属趋势版</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ============================================================
+   体重 / 体脂详情页 · 特例专属
+   - 沿用 detail_final.html 的纸张卡片 + B 灯位 + 顶部日期切换
+   - 体重和体脂同屏，但坚决不做双轴：
+     体重曲线在上、体脂曲线在下，各自独立刻度（小多图）
+   - 体脂区分「实测」「沿用上次实测」「暂无」，用形状 + 文字编码
+   - 色值全部来自 res/values(-night)/vitabridge_colors.xml
+   ============================================================ */
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6;
+  --board:#E5EBF0; --board-ink:#243542; --board-dim:#5B6A76;
+  --teal:#0FB5A6; --teal-ink:#07706A; --teal-tint:#DDF5F1;
+  --leaf:#2F9E4E; --leaf-ink:#1E8742; --leaf-tint:#E4F6E8;
+  --amber:#E5960B; --amber-ink:#8A5600; --amber-tint:#FFF3D9;
+  --coral:#DC4339; --coral-tint:#FDECEB;
+  --sky:#1E8EE0; --sky-tint:#E5F1FD;
+  --shadow:0 1px 2px rgba(15,34,48,.06),0 8px 20px -12px rgba(15,34,48,.18);
+  --shadow-soft:0 1px 1px rgba(15,34,48,.05),0 4px 12px -8px rgba(15,34,48,.16);
+  --glow-a:radial-gradient(420px 300px at 4% -6%,rgba(15,181,166,.10),transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%,rgba(229,150,11,.08),transparent 70%);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+  --board:#081117; --board-ink:#DCE6EC; --board-dim:#8B9BA6;
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+  --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+  --coral:#F26457; --coral-tint:#331A19;
+  --sky:#4DAEF5; --sky-tint:#132A3D;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 24px -14px rgba(0,0,0,.7);
+  --shadow-soft:0 1px 1px rgba(0,0,0,.3),0 6px 14px -10px rgba(0,0,0,.6);
+  --glow-a:radial-gradient(420px 300px at 4% -6%,rgba(34,204,188,.10),transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%,rgba(246,185,28,.07),transparent 70%);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--board);color:var(--board-ink);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:20px max(16px,env(safe-area-inset-right)) 56px max(16px,env(safe-area-inset-left));
+  -webkit-font-smoothing:antialiased}
+.num{font-family:"Barlow Semi Condensed","Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums lining-nums}
+
+.stage{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.tbar{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 16px}
+.tbar h1{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.tbar p{margin:3px 0 0;font-size:12px;color:var(--ink3);line-height:1.55;max-width:860px}
+.acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:11px}
+.pill{font:inherit;font-size:12px;font-weight:600;color:var(--ink2);background:var(--paper);
+  border:1px solid var(--hair);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:32px;white-space:nowrap}
+.pill[aria-pressed="true"]{background:var(--teal-tint);color:var(--teal-ink);border-color:transparent}
+.pill:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+.showcase{display:flex;flex-wrap:wrap;gap:18px;justify-content:center;align-items:flex-start}
+.opt{width:min(420px,100%);display:flex;flex-direction:column;gap:9px}
+.opt-cap{padding:0 4px;min-height:44px}
+.opt-cap b{display:block;font-size:13.5px;color:var(--board-ink);line-height:1.35}
+.opt-cap span{display:block;font-size:11.5px;color:var(--board-dim);margin-top:2px;line-height:1.4}
+.opt-cap em{font-style:normal;color:var(--teal-ink);font-weight:700}
+
+.ph{position:relative;width:100%;max-width:420px;margin:0 auto;background:var(--paper);color:var(--ink);
+  border-radius:32px;border:1px solid var(--hair);overflow:hidden;display:flex;flex-direction:column;
+  min-height:1120px;box-shadow:0 2px 4px rgba(15,34,48,.05),0 22px 46px -28px rgba(15,34,48,.34);isolation:isolate}
+.ph::before{content:"";position:absolute;inset:0;background:var(--glow-a),var(--glow-b);pointer-events:none;z-index:0}
+.ph>*{position:relative;z-index:1}
+.pbar{display:flex;align-items:center;justify-content:space-between;padding:12px 22px 6px;font-size:12px;font-weight:600}
+.pbody{flex:1;padding:4px 0 14px;display:flex;flex-direction:column;min-height:0}
+.hd{display:flex;align-items:center;padding:6px 18px 8px;gap:10px}
+.hd .ttl{flex:1;min-width:0;font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbtn{width:38px;height:38px;border-radius:50%;background:var(--sheet);border:0;box-shadow:var(--shadow-soft);
+  display:flex;align-items:center;justify-content:center;color:var(--ink);padding:0;cursor:pointer;flex:none}
+.rbtn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rbtn:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+.datebar{display:flex;align-items:center;gap:8px;margin:0 16px 12px}
+.ranges{display:flex;gap:2px;padding:3px;background:var(--sunk);border-radius:999px;flex:1;min-width:0}
+.ranges button{flex:1;min-width:0;border:0;background:none;border-radius:999px;padding:6px 0;
+  font:inherit;font-size:12px;font-weight:600;color:var(--ink3);cursor:pointer;min-height:28px}
+.ranges button[aria-selected="true"]{background:var(--sheet);color:var(--ink);box-shadow:var(--shadow-soft)}
+.ranges button:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px}
+.stepper{display:flex;align-items:center;border-radius:999px;background:var(--sheet);box-shadow:var(--shadow-soft);flex:none}
+.stepper button{width:30px;height:32px;border:0;background:none;color:var(--ink2);cursor:pointer;padding:0;
+  display:flex;align-items:center;justify-content:center}
+.stepper button:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px;border-radius:999px}
+.stepper button svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.stepper b{font-size:12px;font-weight:700;color:var(--ink);white-space:nowrap;padding:0 2px;min-width:64px;text-align:center}
+
+.body{padding:0 16px;display:flex;flex-direction:column;gap:10px;flex:1}
+.sec{font-size:12px;color:var(--ink3);padding:1px 4px 0;display:flex;align-items:center;justify-content:space-between}
+.sec b{font-weight:600;color:var(--ink2)}
+.sec span{font-size:11.5px}
+.card{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:16px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-hd .lb{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.card-hd .more{font-size:11.5px;color:var(--ink3)}
+.lamp{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--ink2);white-space:nowrap}
+.lamp i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--leaf);box-shadow:0 0 0 3px var(--leaf-tint)}
+.lamp.act i{background:var(--teal);box-shadow:0 0 0 3px var(--teal-tint)}
+.lamp.warn i{width:0;height:0;border-radius:0;background:transparent;box-shadow:none;
+  border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:8px solid var(--amber)}
+.lamp.warn{color:var(--amber-ink);font-weight:700}
+.hero{display:flex;align-items:flex-end;gap:6px;margin-top:10px}
+.hero .v{font-family:"Barlow Semi Condensed",sans-serif;font-size:48px;font-weight:700;line-height:.92;
+  letter-spacing:-.02em;color:var(--ink);font-variant-numeric:proportional-nums}
+.hero .u{font-size:13px;font-weight:500;color:var(--ink3);padding-bottom:5px}
+.delta{margin-left:auto;align-self:center;font-size:11.5px;font-weight:700;color:var(--leaf-ink);
+  background:var(--leaf-tint);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.delta.up{color:var(--amber-ink);background:var(--amber-tint)}
+.hero-sub{margin-top:9px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.src{font-size:11.5px;font-weight:600;color:var(--sky);background:none;border:1px solid var(--hair);
+  border-radius:999px;padding:3px 8px;white-space:nowrap}
+.src::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--sky);margin-right:5px;vertical-align:1px}
+.src.carry::before{background:var(--sheet);border:1.5px solid var(--sky)}
+
+.stats{margin-top:13px;padding-top:12px;border-top:1px solid var(--hair);display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.stat{min-width:0;padding:0 6px}
+.stat:first-child{padding-left:0}
+.stat+.stat{border-left:1px solid var(--hair)}
+.stat b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:17px;font-weight:700;
+  line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.stat b small{font-family:"Noto Sans SC",sans-serif;font-size:10.5px;font-weight:500;color:var(--ink3);margin-left:1px}
+.stat span{display:block;margin-top:3px;font-size:11.5px;color:var(--ink3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ===== 趋势：上下独立刻度，不共享 Y 轴 ===== */
+.trend-card{padding:14px 12px 12px}
+.smooth-note{display:flex;align-items:center;gap:6px;padding:7px 4px 0;font-size:11.5px;color:var(--ink3)}
+.smooth-note i{width:10px;height:3px;border-radius:99px;background:var(--leaf);flex:none}
+.smooth-note i.bf{background:var(--sky);opacity:.55}
+/* ===== W4：指标胶囊 + 一句话结论 ===== */
+.metric-tabs{display:flex;gap:4px;padding:3px;background:var(--sunk);border-radius:999px;margin:0 16px 12px}
+.metric-tabs button{flex:1;min-width:0;border:0;background:none;border-radius:999px;padding:7px 4px;
+  font:inherit;font-size:12px;font-weight:600;color:var(--ink3);cursor:pointer;min-height:30px}
+.metric-tabs button[aria-pressed="true"]{background:var(--sheet);color:var(--ink);box-shadow:var(--shadow-soft)}
+.metric-tabs button:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px}
+.concl{display:flex;align-items:flex-start;gap:12px}
+.concl .main{flex:none}
+.concl .main b{font-family:"Barlow Semi Condensed",sans-serif;font-size:38px;font-weight:700;
+  line-height:1;color:var(--ink);font-variant-numeric:proportional-nums}
+.concl .main span{display:block;font-size:11.5px;color:var(--ink3);margin-top:4px}
+.concl .side{min-width:0;padding-top:2px}
+.concl .side .chg{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;
+  color:var(--leaf-ink);background:var(--leaf-tint);border-radius:999px;padding:4px 9px}
+.concl .side .chg.up{color:var(--amber-ink);background:var(--amber-tint)}
+.concl .side .rng{display:block;margin-top:7px;font-size:11.5px;color:var(--ink3)}
+.w4-band{fill:var(--leaf);opacity:.07}
+.w4-gap{stroke:var(--ink4);stroke-width:1.5;stroke-dasharray:3 4;vector-effect:non-scaling-stroke;opacity:.5}
+.w4-raw{fill:var(--sky);opacity:.42}
+.w4-line{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.w4-peer{fill:none;stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round;opacity:.32}
+/* ===== W5：上单次、下趋势 ===== */
+.timecaps{display:flex;gap:4px;padding:2px;background:var(--sunk);border-radius:999px}
+.timecaps button{border:0;background:none;border-radius:999px;padding:4px 9px;min-height:26px;
+  font:inherit;font-size:11.5px;font-weight:600;color:var(--ink3);cursor:pointer;font-variant-numeric:tabular-nums}
+.timecaps button[aria-pressed="true"]{background:var(--sheet);color:var(--ink);box-shadow:var(--shadow-soft)}
+.timecaps button:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px}
+.single-card .hero{margin-top:8px}
+.single-actions{display:flex;gap:6px;margin-top:11px;padding-top:10px;border-top:1px solid var(--hair)}
+.mini-btn{font:inherit;font-size:11.5px;font-weight:600;color:var(--ink2);background:var(--paper);
+  border:1px solid var(--hair);border-radius:999px;padding:5px 11px;min-height:28px;cursor:pointer}
+.mini-btn.danger{color:var(--coral);border-color:transparent;background:var(--coral-tint)}
+.mini-btn:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+.single-actions .measured-at{margin-left:auto;align-self:center;font-size:11px;color:var(--ink4)}
+.trendhead{display:flex;align-items:center;gap:8px;padding:0 0 2px}
+.trendhead .seg{display:flex;gap:2px;padding:2px;background:var(--sunk);border-radius:999px;flex:1;min-width:0}
+.trendhead .seg button{flex:1;min-width:0;border:0;background:none;border-radius:999px;padding:5px 2px;min-height:26px;
+  font:inherit;font-size:11.5px;font-weight:600;color:var(--ink3);cursor:pointer}
+.trendhead .seg button[aria-pressed="true"]{background:var(--sheet);color:var(--ink);box-shadow:var(--shadow-soft)}
+.trendhead .seg button:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px}
+.trendline{font-size:11.5px;color:var(--ink2);padding:3px 0 4px}
+.trendline b{color:var(--ink);font-weight:700}
+.trendline em{font-style:normal;color:var(--leaf-ink);font-weight:700;margin-left:6px}
+.trendline em.up{color:var(--amber-ink)}
+.w4-sel{stroke:var(--ink4);stroke-width:1;vector-effect:non-scaling-stroke;opacity:.32}
+.w4-sel-dot{fill:var(--leaf);stroke:var(--sheet);stroke-width:2;vector-effect:non-scaling-stroke}
+.tip-hint{display:block;margin-top:3px;padding-top:3px;border-top:1px solid rgba(255,255,255,.2);opacity:.72}
+.more-row{width:100%;border:0;background:none;border-top:1px solid var(--hair);color:var(--teal-ink);
+  font:inherit;font-size:12px;font-weight:700;padding:11px 2px;cursor:pointer;text-align:center}
+.more-row:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px}
+.chart-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px}
+.chart-head b{font-size:12.5px;font-weight:700;color:var(--ink)}
+.chart-head span{font-size:11.5px;color:var(--ink3)}
+.chartwrap{position:relative;outline:none}
+.chartwrap:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px;border-radius:10px}
+.plot{margin-top:6px}
+.plot svg{display:block;width:100%;height:auto;overflow:visible}
+.plot svg text{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--ink4);font-size:11px;font-variant-numeric:tabular-nums}
+.plot .grid{stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
+.plot .cross{stroke:var(--ink4);stroke-width:1;vector-effect:non-scaling-stroke;opacity:0}
+.plot .cross.on{opacity:1}
+.plot .band{fill:var(--teal-tint);opacity:.6}
+.plot .line{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.plot .dot{stroke:var(--sheet);stroke-width:2;vector-effect:non-scaling-stroke}
+.plot .hollow{fill:var(--sheet)}
+.plot .endlabel{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--ink);font-size:12px;font-weight:700}
+.split{height:1px;background:var(--hair);margin:8px 4px 10px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:9px 4px 0;border-top:1px solid var(--hair);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ink3)}
+.legend i{width:8px;height:8px;border-radius:50%;flex:none;background:var(--sky)}
+.legend i.hollow{background:var(--sheet);border:1.5px solid var(--sky)}
+.tooltip{position:absolute;top:4px;left:0;z-index:5;pointer-events:none;opacity:0;transform:translateX(-50%);
+  background:var(--ink);color:var(--sheet);border-radius:10px;padding:8px 10px;min-width:126px;
+  box-shadow:var(--shadow);font-size:11.5px;line-height:1.5;transition:opacity .12s}
+.tooltip.on{opacity:1}
+.tooltip b{display:block;font-size:12px;margin-bottom:2px}
+.tooltip span{display:block;white-space:nowrap;color:var(--sheet);opacity:.86}
+
+/* ===== 汇总数值 / 身体组成：只用细线分隔，不做卡中卡 ===== */
+.summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+.summary.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi{padding:2px 10px 12px 0;min-width:0}
+.summary.four .kpi{padding:2px 3px 12px}
+.summary.four .kpi:first-child{padding-left:0}
+.summary.four .kpi:last-child{padding-right:0}
+.summary:not(.four) .kpi:nth-child(even){padding-left:12px;border-left:1px solid var(--hair)}
+.summary:not(.four) .kpi:nth-child(n+3){padding-top:12px;border-top:1px solid var(--hair)}
+.summary.four .kpi+.kpi{border-left:1px solid var(--hair)}
+.kpi span{display:block;font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:25px;font-weight:700;
+  color:var(--ink);line-height:1.15;margin-top:3px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.summary.four .kpi b{font-size:20px}
+.kpi b small{font-family:"Noto Sans SC",sans-serif;font-size:10.5px;font-weight:500;color:var(--ink3);margin-left:2px}
+.verdict{margin-top:12px;padding-top:11px;border-top:1px solid var(--hair);font-size:12px;color:var(--ink2);line-height:1.6}
+.verdict b{color:var(--ink);font-weight:700}
+
+/* ===== 逐次称重 ===== */
+.list{display:flex;flex-direction:column}
+.lrow{display:flex;align-items:center;gap:8px;padding:10px 2px;border-top:1px solid var(--hair);width:100%;
+  font:inherit;text-align:left;color:var(--ink);background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer}
+.lrow:first-child{border-top:0}
+.lrow:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px;border-radius:8px}
+.lrow .d{font-size:12px;color:var(--ink2);min-width:58px;white-space:nowrap}
+.lrow .d b{font-weight:700;color:var(--ink)}
+.lrow .track{flex:1;height:5px;border-radius:99px;background:var(--sunk);overflow:hidden;min-width:0}
+.lrow .track i{display:block;height:100%;border-radius:99px;background:var(--leaf)}
+.lrow .w{font-family:"Barlow Semi Condensed",sans-serif;font-size:15px;font-weight:700;color:var(--ink);
+  min-width:58px;text-align:right;font-variant-numeric:tabular-nums}
+.lrow .w small,.lrow .bf small{font-family:"Noto Sans SC",sans-serif;font-size:10.5px;color:var(--ink3);font-weight:500;margin-left:2px}
+.lrow .bf{font-family:"Barlow Semi Condensed",sans-serif;font-size:14px;font-weight:700;color:var(--ink);
+  min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.lrow .ck{width:7px;height:7px;border-radius:50%;flex:none;background:var(--leaf)}
+.lrow .ck.carry{background:var(--sheet);border:1.5px solid var(--sky)}
+.lrow .ck.none{background:var(--sunk)}
+
+.datecap{margin:14px 16px 0;background:var(--sheet);border-radius:23px;box-shadow:var(--shadow-soft);
+  display:flex;align-items:center;gap:9px;padding:0 15px;height:44px;font:inherit;color:var(--ink);
+  cursor:pointer;text-align:left;width:calc(100% - 32px)}
+.datecap b{font-size:13px;white-space:nowrap}
+.datecap span{font-size:11.5px;color:var(--ink3);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.datecap svg{width:15px;height:15px;stroke:var(--ink4);fill:none;stroke-width:2;stroke-linecap:round;flex:none}
+
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:980px){.notes{grid-template-columns:1fr}}
+.note{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.note h2{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.note ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.65;color:var(--ink2)}
+.note strong{color:var(--ink)}
+.note code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--sunk);padding:1px 4px;border-radius:4px}
+@media(prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="tbar">
+    <h1>体重与体脂详情 · 专属趋势版</h1>
+    <p>体重和体脂进同一个页面。W1–W3 用上下双图对照趋势表达；W4 是胶囊单图版；W5（最新推荐）按「上单次、下趋势」重排：上面只展示选中日的单次记录（含时间胶囊切换），中间动态刻度的趋势图，选中日在图上高亮，点图联动刷新上面的卡片，历史明细可展开。四版都沿用同一套色值和卡片语言。</p>
+    <div class="acts" id="acts">
+      <button class="pill" type="button" id="themeBtn" aria-pressed="false">深色</button>
+    </div>
+  </header>
+
+  <main class="showcase" id="showcase"></main>
+
+  <section class="notes">
+    <div class="note"><h2>为什么不做双轴</h2><ul>
+      <li>体重是 kg、体脂是 %，量纲不同。塞进一张图会让人误读两条线的相对高低。</li>
+      <li>改成上下两块、各自刻度的小多图：体重回答「在不在目标区间、往哪走」，体脂回答「有没有跟着降」。</li>
+      <li>两块图共用横轴日期，鼠标/键盘移动时同一条竖线同时定位两个读数。</li>
+    </ul></div>
+    <div class="note"><h2>体脂缺测怎么处理</h2><ul>
+      <li>App 里 <code>effectiveBodyFatPercent</code> 会沿用上次实测，所以原型用<strong>实心点 = 实测、空心点 = 沿用</strong>，并配文字标签。</li>
+      <li>「近 7 天均值」只统计有效次数，写明「5 次有效测量」，不把沿用值当新测量凑数。</li>
+      <li>完全没有历史体脂时显示「暂无体脂」，不画虚构的点。</li>
+    </ul></div>
+    <div class="note"><h2>为什么推荐 W3：趋势体重</h2><ul>
+      <li>体重每天会被水分、进食、排便影响 ±0.5 kg 很正常，原始点连成的锯齿线在讲噪声。</li>
+      <li>Apple 健康之外，减重圈主流（TrendWeight / Happy Scale / Libra）都把<strong>加权平均线</strong>当主角，原始点退成背景小点。</li>
+      <li>这条线压掉日波动但不压掉真实下降，正好符合你说的「只有下降的线才好看」。</li>
+    </ul></div>
+    <div class="note"><h2>W5：上单次、下趋势</h2><ul>
+      <li>上半区只放<strong>当前选中日的单次记录</strong>，不再堆长列表；同一天称多次时顶部用时间胶囊切换。</li>
+      <li>趋势图选中日画实心点 + 淡竖线；点/左右滑趋势图联动刷新上面的单次卡片，tooltip 同时给三个数。</li>
+      <li>趋势卡顶栏一行放下指标切换与周期切换，次行一句话结论，图表仍是动态刻度 + 目标色带 + 断档虚线。</li>
+      <li>一天多次称重：上面保留每条精确时间，下面按<strong>当天最后一次</strong>取一个点，横轴严格按天对齐。</li>
+    </ul></div>
+    <div class="note"><h2>W4 采纳的四条建议</h2><ul>
+      <li><strong>动态 Y 轴</strong>：按当前周期 Min−0.5 / Max+0.5 缩放，体脂在 18~19% 波动时不再是一条死直线。</li>
+      <li><strong>隐形参考带</strong>：目标/健康区间的极浅薄荷绿色带（7% 透明度），给趋势锚点但不抢戏。</li>
+      <li><strong>一句话结论</strong>：图上方放周期均值 + 环比变化 + 波动范围，点进来先回答「有没有成效」。</li>
+      <li><strong>断档虚线</strong>：漏测几天时用浅灰虚线跨过空白，不把缺测日掉到 0；体脂淡趋势线只用实测点。</li>
+    </ul></div>
+    <div class="note"><h2>为什么没完全照搬胶囊 Tab</h2><ul>
+      <li>胶囊切「主图看哪个」，但另一个指标的淡线留在图里陪衬 —— 用户问的是「体重涨了是长肉还是长脂肪」，两个指标同屏才能答。</li>
+      <li>周视图也用淡点 + 深色趋势线，而不是把 2~4 个实测点连成平滑曲线：一周只称几次，连曲线是在假装连续。</li>
+      <li>趋势体重用指数加权而不是严格 7 日移动平均：漏测多时 7 日窗口里可能只有两三个点，加权更稳。</li>
+    </ul></div>
+    <div class="note"><h2>和普通详情页的差异</h2><ul>
+      <li>汇总卡不写「合计」——体重相加没有意义；改成 <strong>30 天变化 / 最低 / 最高 / 平均</strong>。</li>
+      <li>明细按「每次称重」而不是「每天」排列，体脂缺失的那次照样保留体重。</li>
+      <li>色值沿用 <code>vitabridge_colors.xml</code>，状态灯仍是形状 + 文字 + 颜色三重编码。</li>
+    </ul></div>
+  </section>
+</div>
+
+<script>
+/* ============ 数据：90 天称重记录 ============ */
+const TODAY=89;
+function rng(seed){let s=seed>>>0;return ()=>((s=(s*1103515245+12345)&0x7fffffff)/0x7fffffff);}
+const DAYS=(()=>{const a=[],r=rng(20261203);for(let i=0;i<90;i++){const d=new Date(2026,8,5+i);
+  a.push({i,mo:d.getMonth()+1,day:d.getDate(),wd:d.getDay()});}return a;})();
+const RECORDS=(()=>{
+  const a=[],r=rng(20261203);let w=71.2,bf=21.0;
+  for(let i=0;i<90;i++){
+    if(i%3!==0 && i!==TODAY) continue;
+    w += (i<60?-0.035:-0.012)+(r()-.5)*0.28;
+    /* 最后几周走一段平缓下降，避免末点突然断崖 */
+    if(i>=78) w=70.5-(i-78)*0.23+(r()-.5)*0.10;
+    if(i===TODAY) w=68.4;
+    const measured=(i%6===0||i===TODAY);
+    if(measured){bf += (i<60?-0.045:-0.015)+(r()-.5)*0.30;if(i===TODAY)bf=18.2;}
+    a.push({i,kg:+w.toFixed(1),bfMeasured:measured?+bf.toFixed(1):null,
+      muscle:+(49.2+(21-bf)*0.42).toFixed(1),bone:2.4});
+  }
+  return a;
+})();
+function effBf(i){
+  const recAt=RECORDS.find(r=>r.i===i);
+  const from=recAt?recAt.i:(RECORDS.length?RECORDS[RECORDS.length-1].i:i);
+  for(let k=from;k>=0;k--){const rec=RECORDS.find(r=>r.i===k);if(rec&&rec.bfMeasured!=null){
+    return {v:rec.bfMeasured,measured:!!recAt&&k===i,src:(recAt&&k===i)?'实测体脂':'沿用 '+DAYS[k].mo+'/'+DAYS[k].day};}}
+  return {v:null,measured:false,src:'暂无体脂'};
+}
+const D=i=>DAYS[i], sign=v=>(v>0?'+':'')+v.toFixed(1);
+const KG=v=>v.toFixed(1)+' kg', PC=v=>v.toFixed(1)+'%';
+const ICON={back:'<path d="M15 5l-7 7 7 7"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>',
+  left:'<path d="M15 6l-6 6 6 6"/>',right:'<path d="M9 6l6 6-6 6"/>',chev:'<path d="M9.5 6l6 6-6 6"/>'};
+const ic=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
+
+/* ============ 状态 ============ */
+const VW=320;
+let range=30, anchor=TODAY;
+/* W5 状态：当前选中日 + 同日第几次称重（模拟一天多次） */
+let selectedDay=TODAY, slot=0, historyAll=false;
+const RECORDS_BY_DAY=(()=>{const m={};RECORDS.forEach(r=>{(m[r.i]=m[r.i]||[]).push(r);});return m;})();
+/* 额外造几条同日多次称重，用于展示时间胶囊切换 */
+RECORDS_BY_DAY[TODAY].push({i:TODAY,kg:68.6,bfMeasured:null,muscle:50.2,bone:2.4,time:'08:15'});
+RECORDS_BY_DAY[TODAY].forEach((r,k)=>r.time=r.time||(k===0?'21:30':'08:15'));
+RECORDS_BY_DAY[84].push({i:84,kg:70.4,bfMeasured:null,muscle:49.2,bone:2.4,time:'08:20'});
+RECORDS_BY_DAY[84].forEach((r,k)=>r.time=r.time||(k===0?'21:10':'08:20'));
+function dayPoint(i){const a=RECORDS_BY_DAY[i];return a?a[a.length-1]:null;}
+function windowDays(){const end=Math.min(TODAY,anchor);const start=Math.max(0,end-range+1);return {start,end};}
+function windowIdx(){return windowDays();}
+function points(){const {start,end}=windowDays();return RECORDS.filter(r=>r.i>=start&&r.i<=end).map(r=>({...r,b:effBf(r.i)}));}
+/* 近 7 天体脂均值：只统计实测记录，沿用值不参与——与 App 的
+   sevenDayAvgBodyFatPercent / sevenDayValidCount 语义一致 */
+function bf7(end){
+  const s=Math.max(0,end-6);
+  const v=RECORDS.filter(r=>r.i>=s&&r.i<=end&&r.bfMeasured!=null);
+  return {avg:v.length?v.reduce((a,r)=>a+r.bfMeasured,0)/v.length:null,count:v.length};
+}
+
+/* ============ 图表 ============ */
+function smooth(pts){if(pts.length<3)return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
+  let d='M'+pts[0][0].toFixed(1)+' '+pts[0][1].toFixed(1);
+  for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||pts[i+1];
+    d+=' C'+(p1[0]+(p2[0]-p0[0])/6).toFixed(1)+' '+(p1[1]+(p2[1]-p0[1])/6).toFixed(1)+' '+
+       (p2[0]-(p3[0]-p1[0])/6).toFixed(1)+' '+(p2[1]-(p3[1]-p1[1])/6).toFixed(1)+' '+p2[0].toFixed(1)+' '+p2[1].toFixed(1);}
+  return d;}
+function paths(ps,start,end,W,L,R,T,B,H){
+  return ps.map(p=>[L+(W-L-R)*(p.i-start)/(end-start||1),T+(H-T-B)]);
+}
+function weightSvg(pts,kind){
+  const {start,end}=windowIdx(),H=150,L=32,R=8,T=10,B=28;
+  const vals=pts.map(p=>p.kg),lo=Math.floor(Math.min(...vals,68.5)-0.6),hi=Math.ceil(Math.max(...vals)+0.6);
+  const y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  const px=p=>L+(VW-L-R)*(p.i-start)/(end-start||1);
+  let s='';
+  const gy=[hi,(hi+lo)/2,lo];
+  gy.forEach(v=>{const yy=y(v);s+='<line class="grid" x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(VW-R)+'" y2="'+yy.toFixed(1)+'"/>'+
+    '<text x="2" y="'+(yy+3.5).toFixed(1)+'">'+v.toFixed(0)+'</text>';});
+  s+='<rect class="band" x="'+L+'" y="'+y(69).toFixed(1)+'" width="'+(VW-L-R)+'" height="'+(y(67)-y(69)).toFixed(1)+'"/>';
+  s+='<text x="'+(L+4)+'" y="'+(y(69)-5).toFixed(1)+'" text-anchor="start">目标 67–69</text>';
+  const raw=pts.map(p=>[px(p),y(p.kg)]);
+  if(kind===3){
+    /* 推荐版：加权移动平均做主角，原始称重退到背景。
+       权重按时间点距离做指数衰减，和 TrendWeight/减重 App 的
+       「趋势体重」思路一致；不平滑掉长期下降，只压掉日波动。 */
+    const span=Math.max(3,Math.round(pts.length/5));
+    const trend=pts.map((p,i)=>{
+      let num=0,den=0;
+      for(let k=Math.max(0,i-span);k<=Math.min(pts.length-1,i+span);k++){
+        const w=Math.exp(-Math.abs(k-i)/Math.max(1,span/2));
+        num+=pts[k].kg*w;den+=w;
+      }
+      return [px(p),y(num/den)];
+    });
+    s+='<path d="'+smooth(trend)+' L'+trend[trend.length-1][0].toFixed(1)+' '+(H-B)+' L'+trend[0][0].toFixed(1)+' '+(H-B)+' Z" fill="var(--leaf)" fill-opacity=".10"/>';
+    s+='<path class="line" d="'+smooth(trend)+'" stroke="var(--leaf)" stroke-width="3"/>';
+    raw.forEach(([x,yy],i)=>{s+='<circle class="dot" cx="'+x.toFixed(1)+'" cy="'+yy.toFixed(1)+'" r="2.6" fill="var(--leaf)" opacity=".38"><title>'+D(pts[i].i).mo+'/'+D(pts[i].i).day+' '+KG(pts[i].kg)+'</title></circle>';});
+  }else{
+    const d=kind===1?smooth(raw):raw.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
+    if(kind===1)s+='<path d="'+d+' L'+raw[raw.length-1][0].toFixed(1)+' '+(H-B)+' L'+raw[0][0].toFixed(1)+' '+(H-B)+' Z" fill="var(--leaf)" fill-opacity=".10"/>';
+    s+='<path class="line" d="'+d+'" stroke="var(--leaf)"/>';
+    raw.forEach(([x,yy],i)=>{s+='<circle class="dot" cx="'+x.toFixed(1)+'" cy="'+yy.toFixed(1)+'" r="'+(kind===1?3.5:4)+'" fill="var(--leaf)"><title>'+D(pts[i].i).mo+'/'+D(pts[i].i).day+' '+KG(pts[i].kg)+'</title></circle>';});
+  }
+  const last=raw[raw.length-1];
+  s+='<text class="endlabel" x="'+(last[0]-8).toFixed(1)+'" y="'+(last[1]-8).toFixed(1)+'" text-anchor="end">'+KG(pts[pts.length-1].kg)+'</text>';
+  s+='<line class="cross" x1="0" y1="'+T+'" x2="0" y2="'+(H-B)+'"/>';
+  [start,Math.floor((start+end)/2),end].forEach((i,n)=>{const x=L+(VW-L-R)*(i-start)/(end-start||1);
+    s+='<text x="'+x.toFixed(1)+'" y="'+(H-8)+'" text-anchor="'+(n===0?'start':n===2?'end':'middle')+'">'+D(i).mo+'/'+D(i).day+'</text>';});
+  return '<svg viewBox="0 0 '+VW+' '+H+'" role="img" aria-label="体重趋势，当前范围 '+KG(vals[0])+' 到 '+KG(vals[vals.length-1])+'">'+s+'</svg>';
+}
+function bfSvg(pts,kind){
+  const {start,end}=windowIdx(),H=88,L=32,R=8,T=8,B=18;
+  const av=pts.filter(p=>p.b.v!=null).map(p=>p.b.v);
+  if(!av.length)return '<svg viewBox="0 0 '+VW+' '+H+'" role="img" aria-label="暂无体脂数据"><text x="8" y="42">暂无体脂数据</text></svg>';
+  const lo=Math.floor(Math.min(...av)-0.5),hi=Math.ceil(Math.max(...av)+0.5);
+  const y=v=>T+(H-T-B)*(hi-v)/(hi-lo),px=p=>L+(VW-L-R)*(p.i-start)/(end-start||1);
+  let s='';
+  [hi,lo].forEach(v=>{const yy=y(v);s+='<line class="grid" x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(VW-R)+'" y2="'+yy.toFixed(1)+'"/>'+
+    '<text x="2" y="'+(yy+3.5).toFixed(1)+'">'+v.toFixed(0)+'</text>';});
+  const valid=pts.filter(p=>p.b.v!=null),raw=valid.map(p=>[px(p),y(p.b.v)]);
+  if(kind===1){
+    s+='<path class="line" d="'+smooth(raw)+'" stroke="var(--sky)"/>';
+  }else if(kind===3){
+    /* 体脂是 BIA 估算值，锯齿线是在假装精确：
+       只画一条很淡的估算趋势线 + 实测点，沿用值不参与平滑。 */
+    const span=Math.max(2,Math.round(valid.length/3));
+    const trend=valid.map((p,i)=>{
+      let num=0,den=0;
+      for(let k=Math.max(0,i-span);k<=Math.min(valid.length-1,i+span);k++){
+        const w=Math.exp(-Math.abs(k-i)/Math.max(1,span/2));
+        num+=valid[k].b.v*w;den+=w;
+      }
+      return [raw[i][0],y(num/den)];
+    });
+    s+='<path class="line" d="'+smooth(trend)+'" stroke="var(--sky)" stroke-width="2" opacity=".45"/>';
+  }else{
+    /* 方案 2 不连线，只保留实测点，避免把沿用值连成假趋势 */
+    s+='<line class="grid" x1="'+L+'" y1="'+y(valid[valid.length-1].b.v).toFixed(1)+'" x2="'+(VW-R)+'" y2="'+y(valid[valid.length-1].b.v).toFixed(1)+'" stroke-opacity=".5"/>';
+  }
+  valid.forEach((p,i)=>{const [x,yy]=raw[i],carry=!p.b.measured;
+    s+='<circle class="dot'+(carry?' hollow':'')+'" cx="'+x.toFixed(1)+'" cy="'+yy.toFixed(1)+'" r="3.6" fill="'+(carry?'var(--sheet)':'var(--sky)')+'" stroke="'+(carry?'var(--sky)':'var(--sheet)')+'"><title>'+D(p.i).mo+'/'+D(p.i).day+' '+PC(p.b.v)+' · '+p.b.src+'</title></circle>';});
+  const last=raw[raw.length-1],lp=valid[valid.length-1];
+  s+='<text class="endlabel" x="'+(last[0]-7).toFixed(1)+'" y="'+(last[1]-8).toFixed(1)+'" text-anchor="end">'+PC(lp.b.v)+'</text>';
+  s+='<line class="cross" x1="0" y1="'+T+'" x2="0" y2="'+(H-B)+'"/>';
+  return '<svg viewBox="0 0 '+VW+' '+H+'" role="img" aria-label="体脂率趋势，最近一次 '+PC(lp.b.v)+'">'+s+'</svg>';
+}
+function tipHtml(p,w5){
+  return '<b>'+D(p.i).mo+' 月 '+D(p.i).day+' 日</b>'+
+    '<span>体重 '+KG(p.kg)+'</span>'+
+    '<span>体脂 '+(p.b.v==null?'—':PC(p.b.v))+'</span>'+
+    '<span>肌肉 '+p.muscle.toFixed(1)+' kg</span>'+
+    '<span>'+p.b.src+'</span>'+
+    (w5?'<span class="tip-hint">松手即切换上方记录</span>':'');
+}
+
+/* ============ W4：单图胶囊版 ============ */
+let primary='weight';
+const W4M={
+  weight:{label:'体重',unit:'kg',color:'var(--leaf)',down:true,band:[67,69],pad:.5,
+    fmt:v=>v.toFixed(1),get:p=>p.kg},
+  bf:{label:'体脂',unit:'%',color:'var(--sky)',down:true,band:[18,20],pad:.5,
+    fmt:v=>v.toFixed(1),get:p=>p.b.measured?p.b.v:null},
+  muscle:{label:'肌肉',unit:'kg',color:'var(--teal)',down:false,band:[49,52],pad:.4,
+    fmt:v=>v.toFixed(1),get:p=>p.muscle}
+};
+function w4Trend(vals,span){
+  const first=vals.findIndex(v=>v!=null),last=vals.length-1-([...vals].reverse().findIndex(v=>v!=null));
+  const out=vals.map((v,i)=>{
+    if(v==null)return null;
+    let num=0,den=0;
+    for(let k=Math.max(0,i-span);k<=Math.min(vals.length-1,i+span);k++){
+      if(vals[k]==null)continue;
+      const w=Math.exp(-Math.abs(k-i)/Math.max(1,span/2));
+      num+=vals[k]*w;den+=w;
+    }
+    return den?num/den:v;
+  });
+  /* 首尾钉在真实读数上：中间是平滑趋势，末端不滞后、不留孤立点 */
+  if(first>=0)out[first]=vals[first];
+  if(last>=0)out[last]=vals[last];
+  return out;
+}
+function w4MetricSvg(pts,key,sel){
+  const cfg=W4M[key],H=176,L=32,R=8,T=10,B=26;
+  const valEntries=pts.map((p,i)=>({i,x:L+(VW-L-R)*(p.i-windowIdx().start)/(windowIdx().end-windowIdx().start||1),v:cfg.get(p)}));
+  const good=valEntries.filter(e=>e.v!=null);
+  if(good.length<2)return '<svg viewBox="0 0 '+VW+' '+H+'" role="img" aria-label="暂无'+cfg.label+'趋势"><text x="8" y="42">暂无'+cfg.label+'趋势</text></svg>';
+  const vs=good.map(e=>e.v),pad=cfg.pad;
+  let lo=Math.min(...vs)-pad,hi=Math.max(...vs)+pad;
+  if(hi-lo<pad*2){const mid=(hi+lo)/2;lo=mid-pad;hi=mid+pad;}
+  const y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  let s='';
+  /* 目标 / 健康区间：极浅薄荷绿色带，仅在和数据有交集时画 */
+  const b0=Math.max(cfg.band[0],lo),b1=Math.min(cfg.band[1],hi);
+  if(b1>b0)s+='<rect class="w4-band" x="'+L+'" y="'+y(b1).toFixed(1)+'" width="'+(VW-L-R)+'" height="'+(y(b0)-y(b1)).toFixed(1)+'"/>';
+  [hi,(hi+lo)/2,lo].forEach(v=>{const yy=y(v);
+    s+='<line class="grid" x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(VW-R)+'" y2="'+yy.toFixed(1)+'"/>'+
+       '<text x="2" y="'+(yy+3.5).toFixed(1)+'">'+v.toFixed(1)+'</text>';});
+  /* 一条平滑的加权平均趋势线，穿过整段数据；实测点退到背景，不把点逐个硬连 */
+  const raw=good.map(e=>[e.x,y(e.v)]);
+  const span=Math.max(2,Math.round(good.length/4));
+  const trend=w4Trend(good.map(e=>e.v),span);
+  const tpts=good.map((e,i)=>[e.x,y(trend[i])]);
+  s+='<path class="w4-line" d="'+smooth(tpts)+'" stroke="'+cfg.color+'" stroke-width="2.5"/>';
+  /* 另一指标淡线陪衬：各自的独立刻度，不共享 Y 轴 */
+  const peerKey=key==='bf'?'weight':key==='muscle'?'weight':'bf';
+  const peerCfg=W4M[peerKey];
+  const peerGood=valEntries.map((e,i)=>({e,p:pts.find(x=>x.i===e.i)})).filter(x=>x.p&&peerCfg.get(x.p)!=null);
+  if(peerGood.length>1){
+    const pv=peerGood.map(x=>peerCfg.get(x.p));
+    const plo=Math.min(...pv)-peerCfg.pad,phi=Math.max(...pv)+peerCfg.pad;
+    const py=v=>T+(H-T-B)*(phi-v)/(phi-plo);
+    const seg=peerGood.map(x=>[x.e.x,py(peerCfg.get(x.p))]);
+    s+='<path class="w4-peer" d="'+smooth(seg)+'" stroke="'+peerCfg.color+'"/>';
+  }
+  good.forEach((e,i)=>{s+='<circle class="w4-raw" cx="'+e.x.toFixed(1)+'" cy="'+raw[i][1].toFixed(1)+'" r="2.6" fill="'+cfg.color+'" opacity=".55"><title>'+D(e.i).mo+'/'+D(e.i).day+' '+cfg.fmt(e.v)+' '+cfg.unit+'</title></circle>';});
+  const end=tpts[tpts.length-1];
+  s+='<text class="endlabel" x="'+(end[0]-7).toFixed(1)+'" y="'+(end[1]-9).toFixed(1)+'" text-anchor="end">'+cfg.fmt(good[good.length-1].v)+'</text>';
+  /* W5 联动：选中日淡竖线 + 实心高亮点 */
+  if(sel!=null){
+    const near=good.reduce((a,b)=>Math.abs(b.i-sel)<Math.abs(a.i-sel)?b:a,good[0]);
+    if(near){
+      const ni=good.findIndex(e=>e.i===near.i),sx=near.x;
+      s+='<line class="w4-sel" x1="'+sx.toFixed(1)+'" y1="'+T+'" x2="'+sx.toFixed(1)+'" y2="'+(H-B)+'"/>';
+      s+='<circle class="w4-sel-dot" cx="'+sx.toFixed(1)+'" cy="'+tpts[ni][1].toFixed(1)+'" r="5.5"/>';
+    }
+  }
+  s+='<line class="cross" x1="0" y1="'+T+'" x2="0" y2="'+(H-B)+'"/>';
+  const {start,end:endDay}=windowIdx();
+  [start,Math.floor((start+endDay)/2),endDay].forEach((i,n)=>{const x=L+(VW-L-R)*(i-start)/(endDay-start||1);
+    s+='<text x="'+x.toFixed(1)+'" y="'+(H-8)+'" text-anchor="'+(n===0?'start':n===2?'end':'middle')+'">'+D(i).mo+'/'+D(i).day+'</text>';});
+  return '<svg viewBox="0 0 '+VW+' '+H+'" role="img" aria-label="'+cfg.label+'趋势，周期均值 '+cfg.fmt(vs.reduce((a,b)=>a+b,0)/vs.length)+' '+cfg.unit+'">'+s+'</svg>';
+}
+function w4Conclusion(pts){
+  const cfg=W4M[primary],cap=range===7?'7 天':range===30?'30 天':'90 天';
+  const vals=pts.map(p=>cfg.get(p)).filter(v=>v!=null);
+  if(!vals.length)return '<div class="card"><div class="concl"><div class="main"><b>—</b><span>暂无'+cfg.label+'数据</span></div></div></div>';
+  const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+  const {start,end}=windowDays();
+  const prevRange=RECORDS.filter(r=>r.i>=Math.max(0,start-range)&&r.i<start).map(cfg.get).filter(v=>v!=null);
+  const chg=prevRange.length?avg-prevRange.reduce((a,b)=>a+b,0)/prevRange.length:null;
+  const goodChg=chg!=null&&(cfg.down?chg<=0:chg>=0);
+  const cmp=range===7?'较上周':range===30?'较上月':'较上季';
+  return '<div class="sec"><b>周期结论</b><span>'+cap+' · 均值优先</span></div>'+
+    '<div class="card"><div class="concl"><div class="main"><b>'+cfg.fmt(avg)+'</b><span>均'+cfg.label+' · '+cfg.unit+'</span></div>'+
+    '<div class="side">'+(chg==null?'<span class="rng">暂无对比周期</span>':'<span class="chg'+(goodChg?'':' up')+'">'+(chg>0?'+':'')+chg.toFixed(1)+' '+cfg.unit+' · '+cmp+'</span>')+
+    '<span class="rng">波动范围 '+cfg.fmt(Math.min(...vals))+'–'+cfg.fmt(Math.max(...vals))+' '+cfg.unit+'</span></div></div>'+
+    '<div class="verdict">近 '+cap+'共 '+vals.length+' 次有效读数，'+cfg.label+(goodChg?'下降':'上升')+' '+Math.abs(chg||0).toFixed(1)+' '+cfg.unit+'；均值比单日更值得看。</div></div>';
+}
+function w4TrendCard(pts,w5){
+  const cfg=W4M[primary],peerKey=primary==='bf'?'weight':primary==='muscle'?'weight':'bf',peer=W4M[peerKey];
+  if(w5){
+    const cap=range===7?'周':range===30?'月':'季';
+    const cfg2=W4M[primary],vals2=pts.map(p=>cfg2.get(p)).filter(v=>v!=null);
+    const avg2=vals2.length?vals2.reduce((a,b)=>a+b,0)/vals2.length:0;
+    const {start,end}=windowDays();
+    const prev=RECORDS.filter(r=>r.i>=Math.max(0,start-range)&&r.i<start).map(cfg.get).filter(v=>v!=null);
+    const chg=prev.length?avg2-prev.reduce((a,b)=>a+b,0)/prev.length:null;
+    return '<div class="card trend-card">'+
+      '<div class="trendhead"><div class="seg" role="group" aria-label="趋势指标">'+
+        Object.keys(W4M).map(k=>'<button type="button" data-primary="'+k+'" aria-pressed="'+(primary===k)+'">'+W4M[k].label+'</button>').join('')+
+      '</div><div class="seg" role="group" aria-label="趋势周期">'+
+        '<button type="button" data-range="7" aria-pressed="'+(range===7)+'">周</button>'+
+        '<button type="button" data-range="30" aria-pressed="'+(range===30)+'">月</button>'+
+        '<button type="button" data-range="90" aria-pressed="'+(range===90)+'">季</button>'+
+      '</div></div>'+
+      '<div class="trendline">'+cap+'均 '+cfg.label+' <b>'+cfg.fmt(avg2)+' '+cfg.unit+'</b>'+
+        (chg==null?'':'<em class="'+(cfg.down?chg>0?'up':'':chg<0?'up':'')+'">'+(chg>0?'+':'')+chg.toFixed(1)+' '+cfg.unit+' 环比</em>')+'</div>'+
+      '<div class="chartwrap" data-wrap data-w5="1" tabindex="0" role="group" aria-label="'+cfg.label+'趋势，点按或左右方向键联动上方记录">'+
+        '<div class="plot">'+w4MetricSvg(pts,primary,selectedDay)+'</div>'+
+        '<div class="tooltip" data-tip></div>'+
+      '</div>'+
+      '<div class="legend"><span><i aria-hidden="true" style="background:'+cfg.color+'"></i>'+cfg.label+'趋势</span>'+
+      '<span><i aria-hidden="true" style="background:'+peer.color+';opacity:.4"></i>'+peer.label+'对照</span>'+
+      '<span><i class="hollow" aria-hidden="true"></i>实测点</span></div>'+
+    '</div>';
+  }
+  return '<div class="sec"><b>'+cfg.label+'趋势</b><span>动态刻度 · 目标色带</span></div>'+
+    '<div class="card trend-card">'+
+      '<div class="chart-head"><b>'+cfg.label+' · '+cfg.unit+'</b><span>目标 '+cfg.band.join('–')+'</span></div>'+
+      '<div class="chartwrap" data-wrap tabindex="0" role="group" aria-label="'+cfg.label+'趋势，左右方向键查看读数">'+
+        '<div class="plot">'+w4MetricSvg(pts,primary)+'</div>'+
+        '<div class="tooltip" data-tip></div>'+
+      '</div>'+
+      '<div class="legend"><span><i aria-hidden="true" style="background:'+cfg.color+'"></i>'+cfg.label+'趋势</span>'+
+      '<span><i aria-hidden="true" style="background:'+peer.color+';opacity:.4"></i>'+peer.label+'（独立刻度对照）</span>'+
+      '<span><i class="hollow" aria-hidden="true"></i>实测点</span></div>'+
+    '</div>';
+}
+
+/* ============ 卡片 ============ */
+function datebar(){
+  const {start,end}=windowIdx();
+  return '<div class="datebar"><div class="ranges" role="tablist" aria-label="观察范围">'+
+    [7,30,90].map(n=>'<button type="button" role="tab" aria-selected="'+(range===n)+'" data-range="'+n+'">'+n+' 天</button>').join('')+
+    '</div><div class="stepper"><button type="button" data-step="-7" '+(start===0?'disabled':'')+' aria-label="往前挪一周">'+ic('left')+'</button>'+
+    '<b>截至 '+D(end).mo+'/'+D(end).day+'</b>'+
+    '<button type="button" data-step="7" '+(end===TODAY?'disabled':'')+' aria-label="往后挪一周">'+ic('right')+'</button></div></div>';
+}
+function heroCard(){
+  const latest=RECORDS.find(r=>r.i===TODAY),prev=RECORDS[RECORDS.length-2],b=effBf(TODAY);
+  const d=latest.kg-prev.kg,down=d<=0;
+  const bmi=22.4;
+  return '<div class="card"><div class="card-hd"><span class="lb">最近一次称重</span><span class="more">'+D(TODAY).mo+' 月 '+D(TODAY).day+' 日 · 周'+'日一二三四五六'[D(TODAY).wd]+'</span></div>'+
+    '<div class="hero"><span class="v">'+latest.kg.toFixed(1)+'</span><span class="u">kg</span>'+
+    '<span class="delta'+(down?'':' up')+'">较上次 '+sign(d)+' kg</span></div>'+
+    '<div class="hero-sub"><span class="lamp '+(down?'ok':'warn')+'"><i aria-hidden="true"></i>目标区间 67–69 kg · '+(latest.kg<=69&&latest.kg>=67?'在区间内':(latest.kg>69?'高出 '+KG(latest.kg-69):'低于 '+KG(69-latest.kg)))+'</span>'+
+    '<span class="src'+(b.measured?'':' carry')+'">'+b.src+(b.v==null?'':' '+PC(b.v))+'</span></div>'+
+    '<div class="stats">'+
+      '<div class="stat"><b>'+bmi.toFixed(1)+'</b><span>BMI</span></div>'+
+      '<div class="stat"><b>'+(b.v==null?'—':b.v.toFixed(1))+'<small>%</small></b><span>体脂率</span></div>'+
+      '<div class="stat"><b>'+latest.muscle.toFixed(1)+'<small>kg</small></b><span>肌肉量</span></div>'+
+      '<div class="stat"><b>'+latest.bone.toFixed(1)+'<small>kg</small></b><span>骨量</span></div>'+
+    '</div></div>';
+}
+function trendCard(pts,kind){
+  const cap=kind===1?'平滑曲线':kind===3?'趋势优先（推荐）':'实测点为主';
+  const note=kind===3?'<div class="smooth-note"><i aria-hidden="true"></i>趋势体重（加权平均）　<i class="bf" aria-hidden="true"></i>体脂估算趋势 · 仅实测点</div>':'';
+  return '<div class="sec"><b>体重趋势</b><span>'+cap+' · 每次称重一个点</span></div>'+
+    '<div class="card trend-card">'+
+      '<div class="chart-head"><b>体重 · kg</b><span>目标 67–69 kg</span></div>'+
+      '<div class="chartwrap" data-wrap tabindex="0" role="group" aria-label="体重与体脂趋势，左右方向键查看读数">'+
+        '<div class="plot">'+weightSvg(pts,kind)+'</div>'+
+        '<div class="split"></div>'+
+        '<div class="chart-head"><b>体脂率 · %</b><span>独立刻度</span></div>'+
+        '<div class="plot">'+bfSvg(pts,kind)+'</div>'+
+        '<div class="tooltip" data-tip></div>'+
+      '</div>'+
+      note+
+      '<div class="legend"><span><i aria-hidden="true"></i>实测体脂</span><span><i class="hollow" aria-hidden="true"></i>沿用上次实测</span></div>'+
+    '</div>';
+}
+function summaryCard(pts){
+  const {end}=windowDays();
+  const vals=pts.map(p=>p.kg),first=vals[0],last=vals[vals.length-1],chg=last-first;
+  const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+  const recent=bf7(end);
+  const bfAvg=recent.avg, recentCount=recent.count;
+  const bfs=pts.filter(p=>p.b.measured);
+  const cap=range===7?'7 天':range===30?'30 天':'90 天';
+  return '<div class="sec"><b>'+cap+'汇总</b><span>按称重记录</span></div>'+
+    '<div class="card"><div class="summary four">'+
+      '<div class="kpi"><span>'+cap+'变化</span><b>'+sign(chg)+'<small>kg</small></b></div>'+
+      '<div class="kpi"><span>最低</span><b>'+Math.min(...vals).toFixed(1)+'<small>kg</small></b></div>'+
+      '<div class="kpi"><span>最高</span><b>'+Math.max(...vals).toFixed(1)+'<small>kg</small></b></div>'+
+      '<div class="kpi"><span>平均</span><b>'+avg.toFixed(1)+'<small>kg</small></b></div>'+
+    '</div><div class="verdict">'+cap+'体重'+(chg<=0?'下降':'上升')+' <b>'+Math.abs(chg).toFixed(1)+' kg</b>；最近 7 天体脂均值 <b>'+(bfAvg==null?'暂无':bfAvg.toFixed(1)+'%')+'</b>（'+recentCount+' 次有效测量，共 '+bfs.length+' 次有体脂记录）。</div></div>';
+}
+function compositionCard(){
+  const latest=RECORDS.find(r=>r.i===TODAY),b=effBf(TODAY),recent=bf7(TODAY);
+  const avg=recent.avg;
+  return '<div class="sec"><b>身体组成</b><span>最近一次 + 近 7 天</span></div>'+
+    '<div class="card"><div class="summary four">'+
+      '<div class="kpi"><span>体脂率</span><b>'+(b.v==null?'—':b.v.toFixed(1))+'<small>%</small></b></div>'+
+      '<div class="kpi"><span>近 7 天均值 '+recent.count+' 次</span><b>'+(avg==null?'—':avg.toFixed(1))+'<small>%</small></b></div>'+
+      '<div class="kpi"><span>肌肉量</span><b>'+latest.muscle.toFixed(1)+'<small>kg</small></b></div>'+
+      '<div class="kpi"><span>骨量</span><b>'+latest.bone.toFixed(1)+'<small>kg</small></b></div>'+
+    '</div></div>';
+}
+function detailCard(pts){
+  const {start,end}=windowIdx();
+  const rows=pts.slice().reverse().map(p=>{
+    const b=p.b;
+    return '<button class="lrow" type="button" data-goto="'+p.i+'" aria-label="'+D(p.i).mo+'月'+D(p.i).day+'日称重 '+KG(p.kg)+'">'+
+      '<span class="d"><b>'+D(p.i).mo+'/'+D(p.i).day+'</b> 周'+'日一二三四五六'[D(p.i).wd]+'</span>'+
+      '<span class="track"><i style="width:'+Math.max(6,(p.kg-67)/(71.5-67)*100).toFixed(0)+'%"></i></span>'+
+      '<span class="w">'+p.kg.toFixed(1)+'<small>kg</small></span>'+
+      '<span class="bf">'+(b.v==null?'—':b.v.toFixed(1)+'%')+'<small>'+(b.measured?'实测':b.v==null?'':'沿用')+'</small></span>'+
+      '<span class="ck'+(b.v==null?' none':b.measured?'':' carry')+'" aria-hidden="true"></span></button>';
+  }).join('');
+  return '<div class="sec"><b>逐次称重</b><span>'+pts.length+' 条 · 点条目定位</span></div>'+
+    '<div class="card"><div class="list">'+rows+'</div></div>';
+}
+function w5Single(pts){
+  const recs=RECORDS_BY_DAY[selectedDay]||[dayPoint(selectedDay)||RECORDS[0]];
+  const r=recs[Math.min(slot,recs.length-1)],b=effBf(r.i);
+  const d=D(selectedDay);
+  return '<div class="sec"><b>单次记录</b><span>'+d.mo+' 月 '+d.day+' 日 · 周'+'日一二三四五六'[d.wd]+'</span></div>'+
+    '<div class="card single-card"><div class="card-hd"><span class="lb">体重与身体组成</span>'+
+      (recs.length>1?'<div class="timecaps" role="group" aria-label="当天称重时间">'+
+        recs.map((x,i)=>'<button type="button" data-slot="'+i+'" aria-pressed="'+(i===Math.min(slot,recs.length-1))+'">'+(x.time||'--:--')+'</button>').join('')+
+      '</div>':'<span class="more">'+(r.time||'20:00')+'</span>')+'</div>'+
+    '<div class="hero"><span class="v">'+r.kg.toFixed(1)+'</span><span class="u">kg</span>'+
+      '<span class="lamp '+(r.kg<=69?'ok':'warn')+'"><i aria-hidden="true"></i>目标 67–69 kg · '+(r.kg<=69&&r.kg>=67?'在区间内':(r.kg>69?'高出 '+(r.kg-69).toFixed(1)+' kg':'低于 '+(69-r.kg).toFixed(1)+' kg'))+'</span></div>'+
+    '<div class="hero-sub"><span class="src'+(b.measured?'':' carry')+'">'+b.src+(b.v==null?'':' '+PC(b.v))+'</span></div>'+
+    '<div class="stats">'+
+      '<div class="stat"><b>'+(b.v==null?'—':b.v.toFixed(1))+'<small>%</small></b><span>体脂率</span></div>'+
+      '<div class="stat"><b>'+r.muscle.toFixed(1)+'<small>kg</small></b><span>肌肉量</span></div>'+
+      '<div class="stat"><b>'+r.bone.toFixed(1)+'<small>kg</small></b><span>骨量</span></div>'+
+      '<div class="stat"><b>22.4</b><span>BMI</span></div>'+
+    '</div><div class="single-actions">'+
+      '<button class="mini-btn" type="button" data-edit>编辑</button>'+
+      '<button class="mini-btn danger" type="button" data-del>删除</button>'+
+      '<span class="measured-at">测量时间 '+(r.time||'20:00')+'</span>'+
+    '</div></div>';
+}
+function w5Detail(pts,all){
+  const rows=(all?pts:pts.slice().reverse().slice(0,5)).map(p=>{
+    const b=p.b,at=RECORDS_BY_DAY[p.i]&&RECORDS_BY_DAY[p.i].length>1?' · '+RECORDS_BY_DAY[p.i].length+' 次':'';
+    return '<button class="lrow'+(p.i===selectedDay?' sel':'')+'" type="button" data-goto="'+p.i+'" aria-label="查看 '+D(p.i).mo+'月'+D(p.i).day+'日记录">'+
+      '<span class="d"><b>'+D(p.i).mo+'/'+D(p.i).day+'</b> 周'+'日一二三四五六'[D(p.i).wd]+at+'</span>'+
+      '<span class="track"><i style="width:'+Math.max(6,(p.kg-67)/(71.5-67)*100).toFixed(0)+'%"></i></span>'+
+      '<span class="w">'+p.kg.toFixed(1)+'<small>kg</small></span>'+
+      '<span class="bf">'+(b.v==null?'—':b.v.toFixed(1)+'%')+'<small>'+(b.measured?'实测':b.v==null?'':'沿用')+'</small></span>'+
+      '<span class="ck'+(b.v==null?' none':b.measured?'':' carry')+'" aria-hidden="true"></span></button>';
+  }).join('');
+  return '<div class="sec"><b>历史记录</b><span>'+pts.length+' 条</span></div>'+
+    '<div class="card"><div class="list">'+rows+'</div>'+
+      '<button class="more-row" type="button" data-more>'+(all?'收起':'查看全部 '+pts.length+' 条记录')+'</button></div>';
+}
+function phoneHtml(kind){
+  const pts=points();
+  if(kind===5){
+    return '<div class="pbar"><span>9:41</span><span>▮▮▮ ▰</span></div>'+
+      '<div class="pbody"><div class="hd"><button class="rbtn" type="button" aria-label="返回">'+ic('back')+'</button>'+
+      '<span class="ttl">体重与体脂</span><button class="rbtn" type="button" aria-label="设置">'+ic('set')+'</button></div>'+
+      datebar()+'<div class="body">'+w5Single(pts)+w4TrendCard(pts,true)+w5Detail(pts,historyAll)+'</div>'+
+      '<button class="datecap" type="button"><b>数据同步正常</b><span>6 分钟前 · 已同步 14 条</span>'+ic('chev')+'</button></div>';
+  }
+  if(kind===4){
+    return '<div class="pbar"><span>9:41</span><span>▮▮▮ ▰</span></div>'+
+      '<div class="pbody"><div class="hd"><button class="rbtn" type="button" aria-label="返回">'+ic('back')+'</button>'+
+      '<span class="ttl">体重与体脂</span><button class="rbtn" type="button" aria-label="设置">'+ic('set')+'</button></div>'+
+      '<div class="metric-tabs" role="group" aria-label="主图指标">'+
+        Object.keys(W4M).map(k=>'<button type="button" data-primary="'+k+'" aria-pressed="'+(primary===k)+'">'+W4M[k].label+'</button>').join('')+
+      '</div>'+datebar()+'<div class="body">'+w4Conclusion(pts)+w4TrendCard(pts)+heroCard()+summaryCard(pts)+compositionCard()+detailCard(pts)+'</div>'+
+      '<button class="datecap" type="button"><b>数据同步正常</b><span>6 分钟前 · 已同步 14 条</span>'+ic('chev')+'</button></div>';
+  }
+  return '<div class="pbar"><span>9:41</span><span>▮▮▮ ▰</span></div>'+
+    '<div class="pbody"><div class="hd"><button class="rbtn" type="button" aria-label="返回">'+ic('back')+'</button>'+
+    '<span class="ttl">体重与体脂</span><button class="rbtn" type="button" aria-label="设置">'+ic('set')+'</button></div>'+
+    datebar()+'<div class="body">'+heroCard()+trendCard(pts,kind)+summaryCard(pts)+compositionCard()+detailCard(pts)+'</div>'+
+    '<button class="datecap" type="button"><b>数据同步正常</b><span>6 分钟前 · 已同步 14 条</span>'+ic('chev')+'</button></div>';
+}
+function render(){
+  document.getElementById('showcase').innerHTML=
+    '<section class="opt"><div class="opt-cap"><b>W1 · <em>平滑趋势线</em></b><span>体重走连续曲线，体脂跟随有效点连线；适合看整体方向</span></div><div class="ph" data-kind="1">'+phoneHtml(1)+'</div></section>'+
+    '<section class="opt"><div class="opt-cap"><b>W2 · <em>实测点为主</em></b><span>体重不平滑、体脂不连线，空心点明确标出沿用值；适合看每次称重</span></div><div class="ph" data-kind="2">'+phoneHtml(2)+'</div></section>'+
+    '<section class="opt"><div class="opt-cap"><b>W3 · <em>趋势优先</em></b><span>加权平均的「趋势体重」做主角，原始点退到背景；体脂只画淡估算线，不假装精确</span></div><div class="ph" data-kind="3">'+phoneHtml(3)+'</div></section>'+
+    '<section class="opt"><div class="opt-cap"><b>W4 · <em>胶囊单图 + 一句话结论</em></b><span>动态 Y 轴、目标色带、断档虚线、图上方一句话结论；胶囊切主图指标，另一指标淡线陪衬</span></div><div class="ph" data-kind="4">'+phoneHtml(4)+'</div></section>'+
+    '<section class="opt"><div class="opt-cap"><b>W5 · <em>上单次、下趋势（最新推荐）</em></b><span>选中日单次卡（时间胶囊切换）→ 趋势图（选中日高亮、点图联动）→ 历史可展开</span></div><div class="ph" data-kind="5">'+phoneHtml(5)+'</div></section>';
+}
+/* ============ 交互 ============ */
+document.getElementById('acts').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.id!=='themeBtn')return;
+  const on=document.documentElement.dataset.theme!=='dark';
+  document.documentElement.dataset.theme=on?'dark':'light';
+  b.setAttribute('aria-pressed',String(on));b.textContent=on?'浅色':'深色';
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.range){range=+b.dataset.range;anchor=TODAY;render();return;}
+  if(b.dataset.step){const {start,end}=windowIdx();anchor=Math.max(0,Math.min(TODAY,end+ +b.dataset.step));render();return;}
+  if(b.dataset.goto){anchor=+b.dataset.goto;render();return;}
+  if(b.dataset.primary){primary=b.dataset.primary;render();return;}
+  if(b.dataset.slot!=null){slot=+b.dataset.slot;render();return;}
+  if(b.hasAttribute('data-more')){historyAll=!historyAll;render();return;}
+  if(b.hasAttribute('data-edit')||b.hasAttribute('data-del')){return;}
+});
+function bindHover(wrap){
+  const pts=points();if(!pts.length)return;
+  const tip=wrap.querySelector('[data-tip]'),cross=wrap.querySelectorAll('.cross');
+  const {start,end}=windowIdx();
+  function show(i,scrollTip=false){
+    const p=pts.reduce((a,b)=>Math.abs(b.i-i)<Math.abs(a.i-i)?b:a,pts[0]);
+    const x=32+(VW-40)*(p.i-start)/(end-start||1);
+    cross.forEach(c=>{c.setAttribute('x1',x.toFixed(1));c.setAttribute('x2',x.toFixed(1));c.classList.add('on');});
+    tip.innerHTML=tipHtml(p,!!wrap.dataset.w5);tip.classList.add('on');
+    const plotW=wrap.querySelector('.plot svg').getBoundingClientRect().width||VW;
+    tip.style.left=Math.max(70,Math.min(plotW-70,x/VW*plotW))+'px';
+    if(scrollTip){
+      const r=wrap.getBoundingClientRect();
+      if(r.top<0||r.bottom>innerHeight)wrap.scrollIntoView({block:'center',behavior:'instant'});
+    }
+  }
+  function hide(){cross.forEach(c=>c.classList.remove('on'));tip.classList.remove('on');}
+  wrap.addEventListener('pointermove',e=>{
+    const svg=wrap.querySelector('.plot svg'),r=svg.getBoundingClientRect();
+    const vx=(e.clientX-r.left)/r.width*VW;
+    show(start+(end-start)*Math.max(0,Math.min(1,(vx-32)/(VW-40))));
+  });
+  wrap.addEventListener('pointerleave',hide);
+  /* W5：点击趋势图联动上方单次卡片 */
+  if(wrap.dataset.w5){
+    wrap.addEventListener('click',e=>{
+      const svg=wrap.querySelector('.plot svg'),r=svg.getBoundingClientRect();
+      const vx=(e.clientX-r.left)/r.width*VW;
+      const day=start+(end-start)*Math.max(0,Math.min(1,(vx-32)/(VW-40)));
+      const p=pts.reduce((a,b)=>Math.abs(b.i-day)<Math.abs(a.i-day)?b:a,pts[0]);
+      if(p){selectedDay=p.i;slot=0;render();}
+    });
+  }
+  wrap.addEventListener('focus',()=>show(end,true));
+  wrap.addEventListener('blur',hide);
+  wrap.addEventListener('keydown',e=>{
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'&&e.key!=='Escape')return;
+    e.preventDefault();if(e.key==='Escape'){hide();return;}
+    const cur=wrap.dataset.idx?+wrap.dataset.idx:end;
+    const idx=Math.max(0,Math.min(pts.length-1,cur+(e.key==='ArrowLeft'?-1:1)));
+    wrap.dataset.idx=idx;show(pts[idx].i);
+  });
+}
+function bindAll(){document.querySelectorAll('[data-wrap]').forEach(bindHover);}
+render();bindAll();
+/* render 后重新绑定：用一个轻量代理包装 */
+const _render=render;
+render=function(){_render();bindAll();};
+</script>
+</body>
+</html>

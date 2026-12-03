@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VitaBridge 指标详情页 · 统一骨架（全指标）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ============================================================
+   指标详情页统一骨架 · 沿用 detail_weight.html 的 W5 结构
+   上：当日/当次精读卡 → 中：趋势卡（一句话结论 + 平滑趋势线）→ 下：逐日明细
+   口径全部对照 App 源码，见页面底部说明。
+   ============================================================ */
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6;
+  --board:#E5EBF0; --board-ink:#243542; --board-dim:#5B6A76;
+  --teal:#0FB5A6; --teal-ink:#07706A; --teal-tint:#DDF5F1;
+  --leaf:#2F9E4E; --leaf-ink:#1E8742; --leaf-tint:#E4F6E8;
+  --amber:#E5960B; --amber-ink:#8A5600; --amber-tint:#FFF3D9;
+  --coral:#DC4339; --coral-tint:#FDECEB;
+  --sky:#1E8EE0; --sky-tint:#E5F1FD; --deep:#3B4DD0; --violet:#855CC8;
+  --rem:#D12CB8; --awake:#D14A32;
+  --shadow:0 1px 2px rgba(15,34,48,.06),0 8px 20px -12px rgba(15,34,48,.18);
+  --shadow-soft:0 1px 1px rgba(15,34,48,.05),0 4px 12px -8px rgba(15,34,48,.16);
+  --glow-a:radial-gradient(420px 300px at 4% -6%,rgba(15,181,166,.10),transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%,rgba(229,150,11,.08),transparent 70%);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+  --board:#081117; --board-ink:#DCE6EC; --board-dim:#8B9BA6;
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+  --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+  --coral:#F26457; --coral-tint:#331A19;
+  --sky:#4DAEF5; --sky-tint:#132A3D; --deep:#7E7DF8; --violet:#B79BEA;
+  --rem:#F05FD8; --awake:#FF9C88;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 24px -14px rgba(0,0,0,.7);
+  --shadow-soft:0 1px 1px rgba(0,0,0,.3),0 6px 14px -10px rgba(0,0,0,.6);
+  --glow-a:radial-gradient(420px 300px at 4% -6%,rgba(34,204,188,.10),transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%,rgba(246,185,28,.07),transparent 70%);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--board);color:var(--board-ink);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:20px max(16px,env(safe-area-inset-right)) 56px max(16px,env(safe-area-inset-left));
+  -webkit-font-smoothing:antialiased}
+.num{font-family:"Barlow Semi Condensed","Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums lining-nums}
+
+.stage{max-width:1680px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.tbar{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 16px}
+.tbar h1{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.tbar p{margin:3px 0 0;font-size:12px;color:var(--ink3);line-height:1.55;max-width:1100px}
+.acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:11px}
+.pill{font:inherit;font-size:12px;font-weight:600;color:var(--ink2);background:var(--paper);
+  border:1px solid var(--hair);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:32px;white-space:nowrap}
+.pill[aria-pressed="true"]{background:var(--teal-tint);color:var(--teal-ink);border-color:transparent}
+.pill:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+.showcase{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:1360px){.showcase{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.showcase{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;flex-direction:column;gap:8px;min-width:0}
+.opt-cap{padding:0 4px;min-height:44px}
+.opt-cap b{display:block;font-size:13.5px;color:var(--board-ink);line-height:1.35}
+.opt-cap span{display:block;font-size:11.5px;color:var(--board-dim);margin-top:2px;line-height:1.4}
+
+.ph{position:relative;width:100%;background:var(--paper);color:var(--ink);
+  border-radius:28px;border:1px solid var(--hair);overflow:hidden;display:flex;flex-direction:column;
+  min-height:1060px;box-shadow:0 2px 4px rgba(15,34,48,.05),0 22px 46px -28px rgba(15,34,48,.34);isolation:isolate}
+.ph::before{content:"";position:absolute;inset:0;background:var(--glow-a),var(--glow-b);pointer-events:none;z-index:0}
+.ph>*{position:relative;z-index:1}
+.pbar{display:flex;align-items:center;justify-content:space-between;padding:11px 18px 5px;font-size:12px;font-weight:600}
+.pbody{flex:1;padding:4px 0 14px;display:flex;flex-direction:column;min-height:0}
+.hd{display:flex;align-items:center;padding:6px 16px 8px;gap:8px}
+.hd .ttl{flex:1;min-width:0;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbtn{width:36px;height:36px;border-radius:50%;background:var(--sheet);border:0;box-shadow:var(--shadow-soft);
+  display:flex;align-items:center;justify-content:center;color:var(--ink);padding:0;cursor:pointer;flex:none}
+.rbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rbtn:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+.ranges{display:flex;gap:2px;padding:3px;background:var(--sunk);border-radius:999px;margin:0 14px 12px}
+.ranges button{flex:1;border:0;background:none;border-radius:999px;padding:6px 0;min-height:28px;
+  font:inherit;font-size:12px;font-weight:600;color:var(--ink3);cursor:pointer}
+.ranges button[aria-selected="true"]{background:var(--sheet);color:var(--ink);box-shadow:var(--shadow-soft)}
+.ranges button:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px}
+
+.body{padding:0 14px;display:flex;flex-direction:column;gap:10px;flex:1}
+.sec{font-size:12px;color:var(--ink3);padding:1px 3px 0;display:flex;align-items:center;justify-content:space-between}
+.sec b{font-weight:600;color:var(--ink2)} .sec span{font-size:11.5px}
+.card{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-hd .lb{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.card-hd .more{font-size:11.5px;color:var(--ink3)}
+.lamp{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--ink2);white-space:nowrap}
+.lamp i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--leaf);box-shadow:0 0 0 3px var(--leaf-tint)}
+.lamp.warn i{width:0;height:0;border-radius:0;background:transparent;box-shadow:none;
+  border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:8px solid var(--amber)}
+.lamp.warn{color:var(--amber-ink);font-weight:700}
+.hero{display:flex;align-items:flex-end;gap:5px;margin-top:9px;flex-wrap:wrap}
+.hero .v{font-family:"Barlow Semi Condensed",sans-serif;font-size:44px;font-weight:700;line-height:.92;
+  letter-spacing:-.02em;color:var(--ink);font-variant-numeric:proportional-nums}
+.hero .u{font-size:12.5px;font-weight:500;color:var(--ink3);padding-bottom:5px}
+.delta{margin-left:auto;align-self:center;font-size:11.5px;font-weight:700;color:var(--leaf-ink);
+  background:var(--leaf-tint);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.delta.up{color:var(--amber-ink);background:var(--amber-tint)}
+.hero-sub{margin-top:8px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.stats{margin-top:12px;padding-top:11px;border-top:1px solid var(--hair);display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.stat{min-width:0;padding:0 4px}
+.stat:first-child{padding-left:0}
+.stat+.stat{border-left:1px solid var(--hair)}
+.stat b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:16px;font-weight:700;
+  line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat b small{font-family:"Noto Sans SC",sans-serif;font-size:10.5px;font-weight:500;color:var(--ink3);margin-left:1px}
+.stat span{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:11.5px;color:var(--ink3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat i{width:6px;height:6px;border-radius:2px;flex:none;display:inline-block}
+
+.trendline{font-size:11.5px;color:var(--ink2);padding:4px 2px 6px}
+.trendline b{color:var(--ink);font-weight:700}
+.trendline em{font-style:normal;color:var(--leaf-ink);font-weight:700;margin-left:6px}
+.trendline em.up{color:var(--amber-ink)}
+.chartwrap{position:relative;outline:none}
+.chartwrap:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px;border-radius:10px}
+.plot svg{display:block;width:100%;height:auto;overflow:visible}
+.plot svg text{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--ink4);font-size:11px;font-variant-numeric:tabular-nums}
+.grid{stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
+.band{fill:var(--teal);opacity:.07}
+.target{stroke:var(--teal);stroke-width:1.2;vector-effect:non-scaling-stroke;opacity:.6}
+.line{fill:none;stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.peer{fill:none;stroke-width:1.4;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round;opacity:.3}
+.raw{opacity:.5}
+.sel{stroke:var(--ink4);stroke-width:1;vector-effect:non-scaling-stroke;opacity:.32}
+.sel-dot{stroke:var(--sheet);stroke-width:2;vector-effect:non-scaling-stroke}
+.cross{stroke:var(--ink4);stroke-width:1;vector-effect:non-scaling-stroke;opacity:0}
+.cross.on{opacity:1}
+.endlabel{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--ink);font-size:12px;font-weight:700}
+.tooltip{position:absolute;top:4px;left:0;z-index:5;pointer-events:none;opacity:0;transform:translateX(-50%);
+  background:var(--ink);color:var(--sheet);border-radius:10px;padding:8px 10px;min-width:120px;
+  box-shadow:var(--shadow);font-size:11.5px;line-height:1.5;transition:opacity .12s}
+.tooltip.on{opacity:1}
+.tooltip b{display:block;font-size:12px;margin-bottom:2px}
+.tooltip span{display:block;white-space:nowrap;color:var(--sheet);opacity:.86}
+.legend{display:flex;gap:10px;flex-wrap:wrap;padding-top:8px;margin-top:6px;border-top:1px solid var(--hair)}
+.legend span{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--ink3)}
+.legend i{width:8px;height:8px;border-radius:50%;flex:none;display:inline-block}
+
+.list{display:flex;flex-direction:column}
+.lrow{display:flex;align-items:center;gap:7px;padding:9px 2px;border-top:1px solid var(--hair);width:100%;
+  font:inherit;text-align:left;color:var(--ink);background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer}
+.lrow:first-child{border-top:0}
+.lrow:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px;border-radius:8px}
+.lrow.sel{background:var(--teal-tint);border-radius:10px;margin:0 -6px;padding-left:8px;padding-right:8px}
+.lrow .d{font-size:11.5px;color:var(--ink2);min-width:58px;white-space:nowrap}
+.lrow .d b{font-weight:700;color:var(--ink)}
+.lrow .track{flex:1;height:5px;border-radius:99px;background:var(--sunk);overflow:hidden;min-width:0}
+.lrow .track i{display:block;height:100%;border-radius:99px}
+.lrow .n{font-family:"Barlow Semi Condensed",sans-serif;font-size:14px;font-weight:700;color:var(--ink);
+  min-width:60px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lrow .n small{font-family:"Noto Sans SC",sans-serif;font-size:10.5px;color:var(--ink3);font-weight:500;margin-left:1px}
+.lrow .sub{font-size:11px;color:var(--ink3);min-width:46px;text-align:right;white-space:nowrap}
+.lrow .ck{width:7px;height:7px;border-radius:50%;flex:none;background:var(--sunk)}
+.lrow .ck.ok{background:var(--leaf)} .lrow .ck.warn{background:var(--amber)}
+
+.datecap{margin:14px 14px 0;background:var(--sheet);border-radius:23px;box-shadow:var(--shadow-soft);
+  display:flex;align-items:center;gap:8px;padding:0 14px;height:42px;font:inherit;color:var(--ink);
+  cursor:pointer;text-align:left;width:calc(100% - 28px)}
+.datecap b{font-size:12.5px;white-space:nowrap}
+.datecap span{font-size:11.5px;color:var(--ink3);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.datecap svg{width:15px;height:15px;stroke:var(--ink4);fill:none;stroke-width:2;stroke-linecap:round;flex:none}
+
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.notes{grid-template-columns:1fr}}
+.note{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.note h2{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.note ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.65;color:var(--ink2)}
+.note strong{color:var(--ink)}
+.note code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--sunk);padding:1px 4px;border-radius:4px}
+@media(prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="tbar">
+    <h1>指标详情页 · 统一骨架（全指标）</h1>
+    <p>把体重页定下来的 W5 结构推广到所有小组件详情页：<strong>上面当日/当次精读卡 → 中间趋势卡（一句话结论 + 平滑趋势线）→ 下面逐日明细</strong>。所有指标共用同一套卡片、灯位、趋势卡语言；各指标只保留自己该有的语义。字段和统计口径全部对照 App 源码，见页面底部说明。</p>
+    <div class="acts" id="acts">
+      <button class="pill" type="button" id="themeBtn" aria-pressed="false">深色</button>
+    </div>
+  </header>
+
+  <main class="showcase" id="showcase"></main>
+
+  <section class="notes">
+    <div class="note"><h2>统一的骨架</h2><ul>
+      <li>顶部只有范围切换（周 7 天 / 月 30 天）；下面依次是<strong>当日精读卡 → 趋势卡 → 逐日明细</strong>，和体重页 W5 完全一致。</li>
+      <li>趋势卡都是「一句话结论（周期均值 + 环比）+ 一条平滑趋势线 + 淡实测点 + 动态 Y 轴」，选中日有竖线和高亮点，点图或点列表会联动上面的精读卡。</li>
+      <li>状态灯继续用形状 + 文字 + 颜色；HRV 是唯一有真实状态枚举的指标，其余三个只描述数值和差值。</li>
+    </ul></div>
+    <div class="note"><h2>各指标保留的语义</h2><ul>
+      <li><strong>心率</strong>：日均是时间加权平均，最低/最高同源，静息取当天最后一条样本。</li>
+      <li><strong>睡眠</strong>：按夜归档（起床那天），深/浅/REM/清醒分段求和，评分取当天最后一个样本。</li>
+      <li><strong>步数</strong>：按天聚合，目标差额用虚线标出；距离可由步数 × 步长估算。</li>
+      <li><strong>HRV</strong>：摘要按天、细节按夜；平衡基线区间是现成的叠加元素。</li>
+    </ul></div>
+    <div class="note"><h2>口径诚实</h2><ul>
+      <li>心率日均/睡眠日均/步数日均的除数不同（时间加权 / 有效天数 / 有步数天数），原型分别按源码口径写结论。</li>
+      <li>四个详情页<strong>都没有</strong>「来源 / 沿用」徽标——那是体重页体脂独有的，这里不乱加。</li>
+      <li>色值沿用 <code>vitabridge_colors.xml</code>；本文件只是原型，不动 App。</li>
+    </ul></div>
+  </section>
+</div>
+
+<script>
+/* ============ 基础 ============ */
+const TODAY=29,DAYS=['日','一','二','三','四','五','六'];
+/* 用 Math.imul 做 32 位 LCG：原写法 & 0x7fffffff 在大数上丢精度，会让随机数卡住 */
+function rng(seed){let s=seed>>>0;return ()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);}
+const DATES=(()=>{const a=[],r=rng(20261203);for(let i=0;i<30;i++){
+  const d=new Date(2026,10,1+i);a.push({i,mo:d.getMonth()+1,day:d.getDate(),wd:d.getDay()});}return a;})();
+const D=i=>DATES[i],hm=v=>{const h=Math.floor(v/60),m=Math.round(v)%60;return h+':'+String(m).padStart(2,'0');};
+const sign=(v,u)=> (v>0?'+':'')+ (Number.isInteger(v)?v.toLocaleString():v.toFixed(1)) + (u?' '+u:'');
+const ICON={back:'<path d="M15 5l-7 7 7 7"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>',chev:'<path d="M9.5 6l6 6-6 6"/>'};
+const ic=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
+
+/* ============ 造数据（口径见底部说明） ============ */
+const HR=(()=>{const r=rng(11),a=[];let avg=70;
+  for(let i=0;i<30;i++){
+    avg=68+(r()-.5)*7-i*.08;
+    a.push({avg:+avg.toFixed(0),min:+(avg-9-r()*4).toFixed(0),max:+(avg+24+r()*12).toFixed(0),
+      rest:+(54+(r()-.5)*6).toFixed(0),samples:900+Math.round(r()*600)});
+  }return a;})();
+const SLEEP=(()=>{const r=rng(23),a=[];
+  for(let i=0;i<30;i++){
+    const deep=78+Math.round(r()*35),light=215+Math.round(r()*50),rem=78+Math.round(r()*42),awake=10+Math.round(r()*22);
+    a.push({deep,light,rem,awake,total:deep+light+rem,score:78+Math.round(r()*13)});
+  }return a;})();
+const STEPS=(()=>{const r=rng(37),a=[];
+  for(let i=0;i<30;i++){
+    const s=Math.round(4200+r()*7600);
+    a.push({steps:s,km:+(s/1333.3).toFixed(1),active:Math.round(s/152),minutes:Math.round(s/95)});
+  }return a;})();
+const HRV=(()=>{const r=rng(53),a=[];
+  for(let i=0;i<30;i++){
+    const night=+(40+r()*14+i*.12).toFixed(0);
+    a.push({night,day:+(night-2+r()*5).toFixed(0),max5:+(night+8+r()*8).toFixed(0)});
+  }
+  a.forEach((x,i)=>{
+    const w=a.slice(Math.max(0,i-6),i+1);
+    x.avg7=+(w.reduce((s,y)=>s+y.night,0)/w.length).toFixed(0);
+    x.status=x.avg7<35?'较差':x.avg7<40?'偏低':x.avg7<45?'待平衡':'平衡';
+  });
+  return a;})();
+/* 第二批：压力 / 卡路里 / 呼吸率 / 饮水（口径见底部说明） */
+const STRESS=(()=>{const r=rng(71),a=[];
+  for(let i=0;i<30;i++){
+    const avg=Math.round(12+r()*55),relaxed=Math.round((1-r()*.4)*180),mild=Math.round((r()*.6+1)*110),
+      moderate=Math.round(r()*80),high=Math.round(r()*50);
+    a.push({avg,relaxed,mild,moderate,high});
+  }
+  a.forEach(x=>{x.status=x.avg<25?'放松':x.avg<40?'轻微':x.avg<60?'中等':'高压';});
+  return a;})();
+const CAL=(()=>{const r=rng(89),a=[];
+  for(let i=0;i<30;i++){
+    const active=Math.round(320+r()*520),rest=Math.round(1450+r()*120),bmr=Math.round(1350+r()*90);
+    a.push({active,rest,bmr,total:active+rest,goal:2200});
+  }return a;})();
+const RR=(()=>{const r=rng(97),a=[];
+  for(let i=0;i<30;i++){
+    const sleep=+(14+r()*2.4).toFixed(1),awake=+(16+r()*1.6).toFixed(1);
+    a.push({sleep,awake,low:+(sleep-2.2).toFixed(1),high:+(awake+2.4).toFixed(1)});
+  }return a;})();
+const WATER=(()=>{const r=rng(113),a=[];
+  for(let i=0;i<30;i++){
+    a.push({ml:Math.round(1200+r()*1300),goal:2000});
+  }return a;})();
+/* 第三批：VO2Max / 训练准备度 / 训练负荷 / PAI */
+const VO2=(()=>{const r=rng(131),a=[];
+  for(let i=0;i<30;i++){
+    const v=+(43+i*.12+(r()-.5)*2.2).toFixed(1);
+    a.push({v,percentile:Math.round(58+i*.4+(r()-.5)*8)});
+  }
+  a.forEach(x=>{x.level=x.v>=51?'优秀':x.v>=45?'良好':x.v>=41?'一般':'偏低';});
+  return a;})();
+const READY=(()=>{const r=rng(149),a=[];
+  for(let i=0;i<30;i++){
+    const s=Math.round(48+r()*42);
+    a.push({score:s,hrv:s>65?'平衡':'偏低',acute:Math.round(180+r()*160),chronic:Math.round(260+r()*130),
+      sleep:70+Math.round(r()*22),recovery:Math.round(20+r()*50)});
+  }
+  a.forEach(x=>{x.zone=x.score>=95?'极佳':x.score>=75?'高':x.score>=50?'中':x.score>=25?'低':'很差';});
+  return a;})();
+const LOAD=(()=>{const r=rng(167),a=[];
+  for(let i=0;i<30;i++){
+    const acute=Math.round(180+r()*180),chronic=Math.round(250+r()*130);
+    a.push({acute,chronic,ratio:+(acute/chronic).toFixed(2)});
+  }
+  a.forEach(x=>{x.status=x.ratio<0.8?'欠训练':x.ratio<=1.3?'最佳':x.ratio<=1.5?'偏高':'过载';});
+  return a;})();
+const PAI=(()=>{const r=rng(181),a=[];
+  for(let i=0;i<30;i++){
+    a.push({v:Math.round(28+i*.7+(r()-.5)*22)});
+  }
+  a.forEach(x=>{x.status=x.v>=100?'良好':x.v>=50?'达标':'不足';});
+  return a;})();
+
+/* ============ 每指标配置 ============ */
+const M={
+  hr:{label:'心率',color:'var(--coral)',unit:'bpm',seed:11,band:[60,80],bandLabel:'日均参考 60–80',
+    yFmt:v=>Math.round(v)+'',val:i=>HR[i].avg,
+    good:i=>HR[i].rest<=60,
+    single(i){
+      const d=HR[i],p=i>0?HR[i-1]:d,dv=d.avg-p.avg;
+      return {value:String(d.avg),unit:'bpm',delta:'较昨日 '+sign(dv,'bpm'),up:dv>0,
+        lamp:(d.rest<=60?'静息 '+d.rest+' bpm · 平衡':'静息 '+d.rest+' bpm · 偏高'),warn:d.rest>60,
+        stats:[['最低',String(d.min),''],['最高',String(d.max),''],['静息',String(d.rest),''],['样本',d.samples.toLocaleString(),'']],
+        legend:'时间加权日均 · 淡点为每日日均'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:avg+' bpm',chg:chg==null?null:sign(chg,'bpm'),good:chg!=null&&chg<=0};
+    },
+    row(i){const d=HR[i];return {v:String(d.avg),u:'bpm',sub:'静息 '+d.rest,ok:d.rest<=60,pct:(d.avg-45)/(95-45)};}
+  },
+  sleep:{label:'睡眠',color:'var(--deep)',unit:'',seed:23,band:[420,540],bandLabel:'目标 7–9 小时',
+    yFmt:v=>Math.floor(v/60)+'h',val:i=>SLEEP[i].total,
+    good:i=>SLEEP[i].score>=80,
+    single(i){
+      const d=SLEEP[i];
+      return {value:hm(d.total),unit:'',delta:'评分 '+d.score,up:false,
+        lamp:'评分 '+d.score+' · 醒来 '+(d.awake>=18?'2 次':'1 次'),warn:d.score<80,
+        stats:[['深睡',hm(d.deep),'var(--deep)'],['浅睡',hm(d.light),'var(--sky)'],
+               ['REM',hm(d.rem),'var(--rem)'],['清醒',hm(d.awake),'var(--awake)']],
+        legend:'总睡眠不含清醒 · 按夜归档'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:hm(avg),chg:chg==null?null:sign(chg,'分'),good:chg!=null&&chg>=0};
+    },
+    row(i){const d=SLEEP[i];return {v:hm(d.total),u:'',sub:'评分 '+d.score,ok:d.score>=80,pct:(d.total-300)/(600-300)};}
+  },
+  steps:{label:'步数',color:'var(--teal)',unit:'步',seed:37,band:[8000,10000],bandLabel:'目标 ≥8,000',
+    yFmt:v=>v>=1000?(v/1000).toFixed(0)+'k':Math.round(v)+'',val:i=>STEPS[i].steps,
+    good:i=>STEPS[i].steps>=8000,
+    single(i){
+      const d=STEPS[i],p=i>0?STEPS[i-1]:d,dv=d.steps-p.steps;
+      return {value:d.steps.toLocaleString(),unit:'步',delta:'较昨日 '+sign(dv,'步'),up:dv<0,
+        lamp:'目标 8,000 · '+(d.steps>=8000?'已达标':'还差 '+(8000-d.steps).toLocaleString()),warn:d.steps<8000,
+        stats:[['距离',d.km.toFixed(1),'','km'],['活动分',String(d.active),''],['活跃时长',String(d.minutes),'','分'],['达标',d.steps>=8000?'是':'否','']],
+        legend:'日均只除有步数的天数'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:avg.toLocaleString()+' 步',chg:chg==null?null:sign(chg,'步'),good:chg!=null&&chg>=0};
+    },
+    row(i){const d=STEPS[i];return {v:d.steps.toLocaleString(),u:'步',sub:d.km.toFixed(1)+'km',ok:d.steps>=8000,pct:d.steps/12000};}
+  },
+  hrv:{label:'HRV',color:'var(--leaf)',unit:'ms',seed:53,band:[34,56],bandLabel:'平衡区间 34–56',
+    yFmt:v=>Math.round(v)+'',val:i=>HRV[i].night,
+    good:i=>HRV[i].status==='平衡',
+    single(i){
+      const d=HRV[i],p=i>0?HRV[i-1]:d,dv=d.night-p.night;
+      return {value:String(d.night),unit:'ms',delta:'较昨夜 '+sign(dv,'ms'),up:dv<0,
+        lamp:'7 天均值 '+d.avg7+' · '+d.status,warn:d.status!=='平衡',
+        stats:[['7 天均值',String(d.avg7),''],['平衡区间','34–56',''],['昨夜 5 分最高',String(d.max5),''],['当日均值',String(d.day),'']],
+        legend:'摘要按天 · 昨夜按睡眠 session'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:avg+' ms',chg:chg==null?null:sign(chg,'ms'),good:chg!=null&&chg>=0};
+    },
+    row(i){const d=HRV[i];return {v:String(d.night),u:'ms',sub:d.status,ok:d.status==='平衡',pct:(d.night-30)/(65-30)};}
+  },
+  stress:{label:'压力',color:'var(--amber)',unit:'',seed:71,band:[20,40],bandLabel:'设备阈值 4 段',
+    yFmt:v=>Math.round(v)+'',val:i=>STRESS[i].avg,
+    good:i=>STRESS[i].avg<40,
+    single(i){
+      const d=STRESS[i],p=i>0?STRESS[i-1]:d,dv=d.avg-p.avg;
+      return {value:String(d.avg),unit:'',delta:'较昨日 '+sign(dv,''),up:dv>0,
+        lamp:'状态 '+d.status+' · 设备阈值判定',warn:d.status==='高压',
+        stats:[['放松',String(d.relaxed),'','分'],['轻微',String(d.mild),'','分'],
+               ['中等',String(d.moderate),'','分'],['高压',String(d.high),'','分']],
+        legend:'5 档状态来自设备 stressRanges · 淡点每日均值'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:avg+'',chg:chg==null?null:sign(chg,''),good:chg!=null&&chg<=0};
+    },
+    row(i){const d=STRESS[i];return {v:String(d.avg),u:'',sub:d.status,ok:d.avg<40,pct:d.avg/90};}
+  },
+  calories:{label:'卡路里',color:'var(--coral)',unit:'kcal',seed:89,band:[1800,2400],bandLabel:'目标 2,200 kcal',
+    yFmt:v=>v>=1000?(v/1000).toFixed(1)+'k':Math.round(v)+'',val:i=>CAL[i].total,
+    good:i=>CAL[i].total>=CAL[i].goal,
+    single(i){
+      const d=CAL[i],p=i>0?CAL[i-1]:d,dv=d.total-p.total;
+      return {value:d.total.toLocaleString(),unit:'kcal',delta:'较昨日 '+sign(dv,'kcal'),up:dv<0,
+        lamp:'目标 2,200 · '+(d.total>=d.goal?'已达标':'还差 '+(d.goal-d.total).toLocaleString()),warn:d.total<d.goal,
+        stats:[['活动',d.active.toLocaleString(),'','kcal'],['静息',d.rest.toLocaleString(),'','kcal'],
+               ['基础代谢',d.bmr.toLocaleString(),'','kcal'],['目标',d.goal.toLocaleString(),'','kcal']],
+        legend:'活动卡路里原始单位 mcal ÷ 1000 = kcal'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:avg.toLocaleString()+' kcal',chg:chg==null?null:sign(chg,'kcal'),good:chg!=null&&chg>=0};
+    },
+    row(i){const d=CAL[i];return {v:d.total.toLocaleString(),u:'kcal',sub:'活动 '+d.active,ok:d.total>=d.goal,pct:d.total/3000};}
+  },
+  respiratory:{label:'呼吸率',color:'var(--sky)',unit:'次/分',seed:97,band:[14,20],bandLabel:'参考 14–20',
+    yFmt:v=>v.toFixed(0)+'',val:i=>RR[i].sleep,
+    good:i=>RR[i].sleep>=12&&RR[i].sleep<=20,
+    single(i){
+      const d=RR[i];
+      return {value:d.sleep.toFixed(1),unit:'次/分',delta:'清醒 '+d.awake.toFixed(1),up:false,
+        lamp:'睡眠均值 '+d.sleep.toFixed(1)+' · '+(d.sleep>=12&&d.sleep<=20?'正常':'偏离参考'),warn:d.sleep<12||d.sleep>20,
+        stats:[['清醒均值',d.awake.toFixed(1),'','次/分'],['睡眠均值',d.sleep.toFixed(1),'','次/分'],
+               ['最低',d.low.toFixed(1),'','次/分'],['最高',d.high.toFixed(1),'','次/分']],
+        legend:'每日样本取清醒/睡眠均值与极值'};
+    },
+    conclusion(vals,prev){
+      const avg=(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1);
+      const chg=prev.length?+(vals.reduce((a,b)=>a+b,0)/vals.length-prev.reduce((a,b)=>a+b,0)/prev.length).toFixed(1):null;
+      return {avg:avg+' 次/分',chg:chg==null?null:sign(chg,'次/分'),good:chg!=null&&chg<=0};
+    },
+    row(i){const d=RR[i];return {v:d.sleep.toFixed(1),u:'次/分',sub:'清醒 '+d.awake.toFixed(1),ok:d.sleep>=12&&d.sleep<=20,pct:(d.sleep-9)/(26-9)};}
+  },
+  hydration:{label:'饮水',color:'var(--teal)',unit:'ml',seed:113,band:[1500,2000],bandLabel:'目标 2,000 ml',
+    yFmt:v=>v>=1000?(v/1000).toFixed(1)+'L':Math.round(v)+'',val:i=>WATER[i].ml,
+    good:i=>WATER[i].ml>=WATER[i].goal,
+    single(i){
+      const d=WATER[i],p=i>0?WATER[i-1]:d,dv=d.ml-p.ml;
+      return {value:d.ml.toLocaleString(),unit:'ml',delta:'较昨日 '+sign(dv,'ml'),up:dv<0,
+        lamp:'目标 2,000 ml · '+(d.ml>=d.goal?'已达标':'还差 '+(d.goal-d.ml).toLocaleString()),warn:d.ml<d.goal,
+        stats:[['目标',d.goal.toLocaleString(),'','ml'],['完成率',Math.round(d.ml/d.goal*100)+'%',''],
+               ['快捷杯 1','250','','ml'],['快捷杯 2','500','','ml']],
+        legend:'容器快捷按钮可增/减记录 · 按日合计'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:avg.toLocaleString()+' ml',chg:chg==null?null:sign(chg,'ml'),good:chg!=null&&chg>=0};
+    },
+    row(i){const d=WATER[i];return {v:d.ml.toLocaleString(),u:'ml',sub:Math.round(d.ml/d.goal*100)+'%',ok:d.ml>=d.goal,pct:d.ml/3000};}
+  },
+  vo2max:{label:'VO2Max',color:'var(--violet)',unit:'ml/kg/min',seed:131,band:[41,51],bandLabel:'同龄参考 41–51',
+    yFmt:v=>v.toFixed(0)+'',val:i=>VO2[i].v,
+    good:i=>VO2[i].percentile>=60,
+    single(i){
+      const d=VO2[i],p=i>0?VO2[i-1]:d,dv=d.v-p.v;
+      return {value:d.v.toFixed(1),unit:'ml/kg/min',delta:'较昨日 '+sign(+dv.toFixed(1),''),up:dv<0,
+        lamp:'同龄百分位 '+d.percentile+' · '+d.level,warn:d.percentile<40,
+        stats:[['等级',d.level,''],['百分位',String(d.percentile),'','%'],
+               ['优秀线','51.0','','ml/kg/min'],['年龄组','30–39','']],
+        legend:'阈值按年龄性别动态计算 · 淡点每日值'};
+    },
+    conclusion(vals,prev){
+      const avg=(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(1);
+      const chg=prev.length?+((vals.reduce((a,b)=>a+b,0)/vals.length)-(prev.reduce((a,b)=>a+b,0)/prev.length)).toFixed(1):null;
+      return {avg:avg+' ml/kg/min',chg:chg==null?null:sign(chg,''),good:chg!=null&&chg>=0};
+    },
+    row(i){const d=VO2[i];return {v:d.v.toFixed(1),u:'',sub:'P'+d.percentile,ok:d.percentile>=60,pct:(d.v-32)/(58-32)};}
+  },
+  readiness:{label:'训练准备度',color:'var(--leaf)',unit:'分',seed:149,band:[50,75],bandLabel:'5 区：1–24 至 95–100',
+    yFmt:v=>Math.round(v)+'',val:i=>READY[i].score,
+    good:i=>READY[i].score>=50,
+    single(i){
+      const d=READY[i],p=i>0?READY[i-1]:d,dv=d.score-p.score;
+      return {value:String(d.score),unit:'分',delta:'较昨日 '+sign(dv,'分'),up:dv<0,
+        lamp:'区间 '+d.zone+' · HRV '+d.hrv,warn:d.score<50,
+        stats:[['HRV',d.hrv,''],['急性负荷',String(d.acute),''],['慢性负荷',String(d.chronic),''],
+               ['恢复时长',String(d.recovery),'','分']],
+        legend:'5 区 · 分数由 HRV/负荷/睡眠/压力综合计算'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:avg+' 分',chg:chg==null?null:sign(chg,'分'),good:chg!=null&&chg>=0};
+    },
+    row(i){const d=READY[i];return {v:String(d.score),u:'分',sub:d.zone,ok:d.score>=50,pct:d.score/100};}
+  },
+  load:{label:'训练负荷',color:'var(--amber)',unit:'',seed:167,band:[0.8,1.3],bandLabel:'急慢性比 0.8–1.3 为最佳',
+    yFmt:v=>v.toFixed(1)+'',val:i=>LOAD[i].ratio,
+    good:i=>LOAD[i].ratio>=0.8&&LOAD[i].ratio<=1.3,
+    single(i){
+      const d=LOAD[i],p=i>0?LOAD[i-1]:d,dv=d.ratio-p.ratio;
+      return {value:d.ratio.toFixed(2),unit:'倍',delta:'较昨日 '+sign(+dv.toFixed(2),''),up:dv>0,
+        lamp:'状态 '+d.status+' · 急慢性负荷比',warn:d.status==='过载'||d.status==='欠训练',
+        stats:[['急性负荷',String(d.acute),''],['慢性负荷',String(d.chronic),''],
+               ['最佳下限','0.80','倍'],['最佳上限','1.30','倍']],
+        legend:'急性负荷 / 慢性负荷 · 比值判定训练状态'};
+    },
+    conclusion(vals,prev){
+      const avg=(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2);
+      const chg=prev.length?+((vals.reduce((a,b)=>a+b,0)/vals.length)-(prev.reduce((a,b)=>a+b,0)/prev.length)).toFixed(2):null;
+      return {avg:avg+' 倍',chg:chg==null?null:sign(chg,''),good:chg!=null&&chg<=0};
+    },
+    row(i){const d=LOAD[i];return {v:d.ratio.toFixed(2),u:'倍',sub:d.status,ok:d.status==='最佳',pct:d.ratio/2};}
+  },
+  pai:{label:'PAI',color:'var(--coral)',unit:'',seed:181,band:[50,100],bandLabel:'目标 ≥50 · 良好 ≥100',
+    yFmt:v=>Math.round(v)+'',val:i=>PAI[i].v,
+    good:i=>PAI[i].v>=50,
+    single(i){
+      const d=PAI[i],p=i>0?PAI[i-1]:d,dv=d.v-p.v;
+      return {value:String(d.v),unit:'PAI',delta:'较昨日 '+sign(dv,''),up:dv<0,
+        lamp:'状态 '+d.status+' · 目标 50',warn:d.v<50,
+        stats:[['目标','50','PAI'],['良好线','100','PAI'],
+               ['近 7 日','—',''],['趋势','上升','' ]],
+        legend:'个人活动智能指数 · 7 日滚动窗口'};
+    },
+    conclusion(vals,prev){
+      const avg=Math.round(vals.reduce((a,b)=>a+b,0)/vals.length);
+      const chg=prev.length?avg-Math.round(prev.reduce((a,b)=>a+b,0)/prev.length):null;
+      return {avg:avg+' PAI',chg:chg==null?null:sign(chg,''),good:chg!=null&&chg>=0};
+    },
+    row(i){const d=PAI[i];return {v:String(d.v),u:'PAI',sub:d.status,ok:d.v>=50,pct:d.v/150};}
+  }
+};
+const KEYS=['hr','sleep','steps','hrv','stress','calories','respiratory','hydration','vo2max','readiness','load','pai'];
+const STATE={};KEYS.forEach(k=>STATE[k]={range:30,sel:TODAY});
+
+/* ============ 图表 ============ */
+const VW=320;
+function smooth(pts){if(pts.length<3)return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
+  let d='M'+pts[0][0].toFixed(1)+' '+pts[0][1].toFixed(1);
+  for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||pts[i+1];
+    d+=' C'+(p1[0]+(p2[0]-p0[0])/6).toFixed(1)+' '+(p1[1]+(p2[1]-p0[1])/6).toFixed(1)+' '+
+       (p2[0]-(p3[0]-p1[0])/6).toFixed(1)+' '+(p2[1]-(p3[1]-p1[1])/6).toFixed(1)+' '+p2[0].toFixed(1)+' '+p2[1].toFixed(1);}
+  return d;}
+function trend(vals,span){
+  const first=vals.findIndex(v=>v!=null),last=vals.length-1-[...vals].reverse().findIndex(v=>v!=null);
+  const out=vals.map((v,i)=>{
+    if(v==null)return null;let num=0,den=0;
+    for(let k=Math.max(0,i-span);k<=Math.min(vals.length-1,i+span);k++){
+      if(vals[k]==null)continue;
+      const w=Math.exp(-Math.abs(k-i)/Math.max(1,span/2));num+=vals[k]*w;den+=w;
+    }return den?num/den:v;
+  });
+  if(first>=0)out[first]=vals[first];
+  if(last>=0)out[last]=vals[last];
+  return out;
+}
+function chartSvg(key,idx){
+  const m=M[key],H=150,L=34,R=8,T=10,B=26;
+  const vals=idx.map(i=>m.val(i)),lo0=Math.min(...vals,m.band[0]),hi0=Math.max(...vals,m.band[1]);
+  const pad=(hi0-lo0)*.12||1,lo=lo0-pad,hi=hi0+pad;
+  const y=v=>T+(H-T-B)*(hi-v)/(hi-lo);
+  const X=i=>L+(VW-L-R)*(i-idx[0])/(idx[idx.length-1]-idx[0]||1);
+  let s='';
+  const b0=Math.max(m.band[0],lo),b1=Math.min(m.band[1],hi);
+  if(b1>b0)s+='<rect class="band" x="'+L+'" y="'+y(b1).toFixed(1)+'" width="'+(VW-L-R)+'" height="'+(y(b0)-y(b1)).toFixed(1)+'"/>'+
+    '<text x="'+(VW-R-4)+'" y="'+(y(b1)+12).toFixed(1)+'" text-anchor="end" fill="var(--ink3)" style="font-size:11px">'+m.bandLabel+'</text>';
+  [hi,(hi+lo)/2,lo].forEach(v=>{const yy=y(v);
+    s+='<line class="grid" x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(VW-R)+'" y2="'+yy.toFixed(1)+'"/>'+
+       '<text x="2" y="'+(yy+3.5).toFixed(1)+'">'+m.yFmt(v)+'</text>';});
+  const t=trend(vals,Math.max(2,Math.round(vals.length/5)));
+  const tp=idx.map((i,n)=>[X(i),y(t[n])]);
+  s+='<path class="line" d="'+smooth(tp)+'" stroke="'+m.color+'"/>';
+  idx.forEach((i,n)=>{s+='<circle class="raw" cx="'+X(i).toFixed(1)+'" cy="'+y(vals[n]).toFixed(1)+'" r="2.6" fill="'+m.color+'"><title>'+D(i).mo+'/'+D(i).day+' '+m.label+' '+m.yFmt(vals[n])+'</title></circle>';});
+  const sel=STATE[key].sel,si=idx.indexOf(sel),near=si>=0?si:idx.reduce((a,b,k)=>Math.abs(idx[k]-sel)<Math.abs(idx[a]-sel)?k:a,0);
+  s+='<line class="sel" x1="'+tp[near][0].toFixed(1)+'" y1="'+T+'" x2="'+tp[near][0].toFixed(1)+'" y2="'+(H-B)+'"/>'+
+     '<circle class="sel-dot" cx="'+tp[near][0].toFixed(1)+'" cy="'+tp[near][1].toFixed(1)+'" r="5.5" fill="'+m.color+'"/>';
+  const last=tp[tp.length-1];
+  s+='<text class="endlabel" x="'+(last[0]-7).toFixed(1)+'" y="'+(last[1]-9).toFixed(1)+'" text-anchor="end">'+m.yFmt(vals[vals.length-1])+'</text>';
+  s+='<line class="cross" x1="0" y1="'+T+'" x2="0" y2="'+(H-B)+'"/>';
+  [0,Math.floor((idx.length-1)/2),idx.length-1].forEach((n,k)=>{
+    const i=idx[n];s+='<text x="'+X(i).toFixed(1)+'" y="'+(H-8)+'" text-anchor="'+(k===0?'start':k===2?'end':'middle')+'">'+D(i).mo+'/'+D(i).day+'</text>';});
+  return '<svg viewBox="0 0 '+VW+' '+H+'" role="img" aria-label="'+m.label+'趋势，周期均值 '+m.conclusion(vals,[]).avg+'">'+s+'</svg>';
+}
+
+/* ============ 卡片 ============ */
+function singleCard(key,idx){
+  const m=M[key],i=STATE[key].sel===TODAY?TODAY:STATE[key].sel,d=D(i),s=m.single(i);
+  return '<div class="sec"><b>当日精读</b><span>'+d.mo+' 月 '+d.day+' 日 · 周'+DAYS[d.wd]+'</span></div>'+
+    '<div class="card"><div class="card-hd"><span class="lb">'+m.label+'</span><span class="more">'+(i===TODAY?'今天':'历史')+'</span></div>'+
+    '<div class="hero"><span class="v">'+s.value+'</span>'+(s.unit?'<span class="u">'+s.unit+'</span>':'')+
+      '<span class="delta'+(s.up?' up':'')+'">'+s.delta+'</span></div>'+
+    '<div class="hero-sub"><span class="lamp'+(s.warn?' warn':'')+'"><i aria-hidden="true"></i>'+s.lamp+'</span></div>'+
+    '<div class="stats">'+s.stats.map(([k,v,c,u])=>'<div class="stat"><b>'+v+(u?'<small>'+u+'</small>':'')+'</b><span>'+(c?'<i style="background:'+c+'"></i>':'')+k+'</span></div>').join('')+'</div></div>';
+}
+function trendCard(key,idx){
+  const m=M[key],vals=idx.map(i=>m.val(i));
+  const {start}=windowIdx(key),prev=idx.filter(i=>i<start).map(i=>m.val(i));
+  const c=m.conclusion(vals,prev);
+  return '<div class="card">'+
+    '<div class="trendline">'+(STATE[key].range===7?'周':'月')+'均 '+m.label+' <b>'+c.avg+'</b>'+
+      (c.chg?'<em class="'+(c.good?'':'up')+'">'+c.chg+' 环比</em>':'')+'</div>'+
+    '<div class="chartwrap" data-wrap data-key="'+key+'" tabindex="0" role="group" aria-label="'+m.label+'趋势，点按或左右方向键切换日期">'+
+      '<div class="plot">'+chartSvg(key,idx)+'</div><div class="tooltip" data-tip></div></div>'+
+    '<div class="legend"><span><i style="background:'+m.color+'"></i>'+m.single(STATE[key].sel).legend+'</span></div></div>';
+}
+function detailCard(key,idx){
+  const m=M[key];
+  return '<div class="sec"><b>逐日明细</b><span>'+idx.length+' 天 · 点条目查看</span></div>'+
+    '<div class="card"><div class="list">'+idx.slice().reverse().map(i=>{
+      const r=m.row(i),d=D(i);
+      return '<button class="lrow'+(i===STATE[key].sel?' sel':'')+'" type="button" data-day="'+i+'" data-key="'+key+'">'+
+        '<span class="d"><b>'+d.mo+'/'+d.day+'</b> 周'+DAYS[d.wd]+'</span>'+
+        '<span class="track"><i style="width:'+Math.max(6,Math.min(100,r.pct*100)).toFixed(0)+'%;background:'+m.color+'"></i></span>'+
+        '<span class="n">'+r.v+(r.u?'<small>'+r.u+'</small>':'')+'</span>'+
+        '<span class="sub">'+r.sub+'</span><span class="ck '+(r.ok?'ok':'warn')+'"></span></button>';
+    }).join('')+'</div></div>';
+}
+function windowIdx(key){
+  const n=STATE[key].range;
+  return Array.from({length:n},(_,k)=>TODAY-n+1+k);
+}
+function phoneHtml(key){
+  const m=M[key],idx=windowIdx(key),st=STATE[key];
+  return '<div class="pbar"><span>9:41</span><span>▮▮▮ ▰</span></div>'+
+    '<div class="pbody"><div class="hd"><button class="rbtn" type="button" aria-label="返回">'+ic('back')+'</button>'+
+      '<span class="ttl">'+m.label+'详情</span><button class="rbtn" type="button" aria-label="设置">'+ic('set')+'</button></div>'+
+    '<div class="ranges" role="tablist" aria-label="观察范围">'+
+      [[7,'周'],[30,'月']].map(([n,t])=>'<button type="button" role="tab" aria-selected="'+(st.range===n)+'" data-range="'+n+'" data-key="'+key+'">'+t+'</button>').join('')+
+    '</div><div class="body">'+singleCard(key,idx)+trendCard(key,idx)+detailCard(key,idx)+'</div>'+
+    '<button class="datecap" type="button"><b>数据同步正常</b><span>6 分钟前 · 已同步 14 条</span>'+ic('chev')+'</button></div>';
+}
+function render(){
+  document.getElementById('showcase').innerHTML=KEYS.map(k=>{
+    const m=M[k];
+    return '<section class="opt"><div class="opt-cap"><b>'+m.label+'详情</b><span>'+
+      (k==='hr'?'时间加权日均 · 静息取最后一条':k==='sleep'?'按夜归档 · 深/浅/REM 分段':k==='steps'?'按天聚合 · 目标差额':'摘要按天 · 昨夜按 session')+
+      '</span></div><div class="ph" data-phone="'+k+'">'+phoneHtml(k)+'</div></section>';
+  }).join('');
+  bindAll();
+}
+
+/* ============ 交互 ============ */
+document.getElementById('acts').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.id!=='themeBtn')return;
+  const on=document.documentElement.dataset.theme!=='dark';
+  document.documentElement.dataset.theme=on?'dark':'light';
+  b.setAttribute('aria-pressed',String(on));b.textContent=on?'浅色':'深色';
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.range){STATE[b.dataset.key].range=+b.dataset.range;render();return;}
+  if(b.dataset.day){STATE[b.dataset.key].sel=+b.dataset.day;render();return;}
+});
+function tipHtml(key,i){
+  const m=M[key],d=D(i);
+  return '<b>'+d.mo+' 月 '+d.day+' 日</b>'+
+    (key==='hr'?'<span>日均 '+HR[i].avg+' bpm</span><span>最低 '+HR[i].min+' · 最高 '+HR[i].max+'</span><span>静息 '+HR[i].rest+'</span>':
+     key==='sleep'?'<span>总睡眠 '+hm(SLEEP[i].total)+'</span><span>深睡 '+hm(SLEEP[i].deep)+' · REM '+hm(SLEEP[i].rem)+'</span><span>评分 '+SLEEP[i].score+'</span>':
+     key==='steps'?'<span>步数 '+STEPS[i].steps.toLocaleString()+'</span><span>距离 '+STEPS[i].km+' km</span><span>活动分 '+STEPS[i].active+'</span>':
+     '<span>昨夜 '+HRV[i].night+' ms</span><span>7 天均值 '+HRV[i].avg7+'</span><span>状态 '+HRV[i].status+'</span>');
+}
+function bindHover(wrap){
+  const key=wrap.dataset.key,idx=windowIdx(key),tip=wrap.querySelector('[data-tip]'),cross=wrap.querySelector('.cross');
+  function show(i){
+    const near=idx.reduce((a,b)=>Math.abs(b-i)<Math.abs(a-i)?b:a,idx[0]);
+    const x=34+(VW-42)*(idx.indexOf(near))/(idx.length-1||1);
+    cross.setAttribute('x1',x.toFixed(1));cross.setAttribute('x2',x.toFixed(1));cross.classList.add('on');
+    tip.innerHTML=tipHtml(key,near);tip.classList.add('on');
+    const svg=wrap.querySelector('.plot svg'),r=svg.getBoundingClientRect();
+    tip.style.left=Math.max(68,Math.min(r.width-68,x/VW*r.width))+'px';
+  }
+  function hide(){cross.classList.remove('on');tip.classList.remove('on');}
+  wrap.addEventListener('pointermove',e=>{
+    const r=wrap.querySelector('.plot svg').getBoundingClientRect();
+    const vx=(e.clientX-r.left)/r.width*VW;
+    show(idx[Math.max(0,Math.min(idx.length-1,Math.round((vx-34)/(VW-42)*(idx.length-1))))]);
+  });
+  wrap.addEventListener('pointerleave',hide);
+  wrap.addEventListener('click',e=>{
+    const r=wrap.querySelector('.plot svg').getBoundingClientRect();
+    const vx=(e.clientX-r.left)/r.width*VW;
+    const n=Math.max(0,Math.min(idx.length-1,Math.round((vx-34)/(VW-42)*(idx.length-1))));
+    STATE[key].sel=idx[n];render();
+  });
+  wrap.addEventListener('focus',()=>show(STATE[key].sel));
+  wrap.addEventListener('blur',hide);
+  wrap.addEventListener('keydown',e=>{
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'&&e.key!=='Escape')return;
+    e.preventDefault();if(e.key==='Escape'){hide();return;}
+    const n=Math.max(0,Math.min(idx.length-1,idx.indexOf(STATE[key].sel)+(e.key==='ArrowLeft'?-1:1)));
+    STATE[key].sel=idx[n];render();
+    const w=document.querySelector('[data-wrap][data-key="'+key+'"]');if(w)w.focus();
+  });
+}
+function bindAll(){document.querySelectorAll('[data-wrap]').forEach(bindHover);}
+render();
+</script>
+</body>
+</html>

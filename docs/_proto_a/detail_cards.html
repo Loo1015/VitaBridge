@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VitaBridge 指标详情页 · 统一卡片语言 · 三方案对比</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ============================================================
+   指标详情页（点小组件进入的二级页）统一卡片语言 · 三方案对比
+
+   沿用的是 today_a_lamp.html 的定稿语言，不另起一套：
+     · 纸底 #F2F5F7 / 深 #0C1820，20dp 白卡，青色主色
+     · Barlow Semi Condensed 只用于数字，正文 Noto Sans SC
+     · 方向 B 的灯位：形状 + 文字 + 颜色三重编码，能写数值不写「良好/正常」
+   色值全部取 res/values(-night)/vitabridge_colors.xml 已入库的值。
+
+   三方案共用：页头、日期段选、图表实现、图例、tooltip、状态灯、日期胶囊。
+   唯一差别是「指标头 / 图 / 读数」这三块怎么装进卡片：
+     A 整卡收束  B 三段档案  C 图优先
+   ============================================================ */
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6;
+  --board:#E5EBF0; --board-ink:#243542; --board-dim:#5B6A76;
+
+  --teal:#0FB5A6; --teal-ink:#07706A; --teal-tint:#DDF5F1;
+  --leaf:#2F9E4E; --leaf-ink:#1E8742; --leaf-tint:#E4F6E8;
+  --amber:#E5960B; --amber-ink:#8A5600; --amber-tint:#FFF3D9;
+  --coral:#DC4339; --coral-tint:#FDECEB;
+
+  /* 语义色：已按真实卡底校准过，直接照抄 App 的 vb_stage_* / vb_* */
+  --sky:#1E8EE0; --sky-tint:#E5F1FD;
+  --deep:#3B4DD0; --rem:#D12CB8; --awake:#D14A32;
+  --kcal-rest:#4B8BE6; --violet:#855CC8; --distance:#C28200;
+
+  --shadow:0 1px 2px rgba(15,34,48,.06), 0 8px 20px -12px rgba(15,34,48,.18);
+  --shadow-soft:0 1px 1px rgba(15,34,48,.05), 0 4px 12px -8px rgba(15,34,48,.16);
+  --glow-a:radial-gradient(420px 300px at 4% -6%, rgba(15,181,166,.10), transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%, rgba(229,150,11,.08), transparent 70%);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+  --board:#081117; --board-ink:#DCE6EC; --board-dim:#8B9BA6;
+
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+  --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+  --coral:#F26457; --coral-tint:#331A19;
+
+  --sky:#4DAEF5; --sky-tint:#132A3D;
+  --deep:#7E7DF8; --rem:#F05FD8; --awake:#FF9C88;
+  --kcal-rest:#6AA3F0; --violet:#B79BEA; --distance:#F2A93B;
+
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 24px -14px rgba(0,0,0,.7);
+  --shadow-soft:0 1px 1px rgba(0,0,0,.3), 0 6px 14px -10px rgba(0,0,0,.6);
+  --glow-a:radial-gradient(420px 300px at 4% -6%, rgba(34,204,188,.10), transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%, rgba(246,185,28,.07), transparent 70%);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--board); color:var(--board-ink);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:20px max(16px,env(safe-area-inset-right)) 56px max(16px,env(safe-area-inset-left));
+  -webkit-font-smoothing:antialiased;
+}
+.num{font-family:"Barlow Semi Condensed","Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums lining-nums}
+
+/* ---------- 外部演示栏 ---------- */
+.stage{max-width:1300px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.tbar{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 16px}
+.tbar-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.tbar h1{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.tbar p{margin:3px 0 0;font-size:12px;color:var(--ink3);line-height:1.55;max-width:760px}
+.acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pill{
+  font:inherit;font-size:12px;font-weight:600;color:var(--ink2);background:var(--paper);
+  border:1px solid var(--hair);border-radius:999px;padding:6px 12px;cursor:pointer;
+  min-height:32px;white-space:nowrap;
+}
+.pill[aria-pressed="true"]{background:var(--teal-tint);color:var(--teal-ink);border-color:transparent}
+.pill:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+.acts .sep{width:1px;height:20px;background:var(--hair);margin:0 4px}
+
+/* ---------- 三方案并排 ---------- */
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,410px));gap:18px;justify-content:center;align-items:start}
+.opts.single{grid-template-columns:minmax(0,410px)}
+@media(max-width:1280px){.opts{grid-template-columns:repeat(2,minmax(0,410px))}}
+@media(max-width:860px){.opts,.opts.single{grid-template-columns:minmax(0,410px)}}
+.opt{min-width:0;display:flex;flex-direction:column;gap:9px}
+.opt-cap{display:flex;align-items:flex-start;gap:8px;padding:0 4px;min-height:42px}
+.opt-cap .tag{
+  font-family:"Barlow Semi Condensed",sans-serif;font-size:17px;font-weight:700;color:var(--teal-ink);
+  background:var(--teal-tint);border-radius:8px;padding:0 8px;line-height:24px;flex:none;
+}
+.opt-cap b{display:block;font-size:13.5px;color:var(--board-ink);line-height:1.35}
+.opt-cap span{display:block;font-size:11.5px;color:var(--board-dim);margin-top:2px;line-height:1.4}
+.opt-cap .rec{font-size:10.5px;font-weight:700;color:var(--amber-ink);background:var(--amber-tint);
+  border-radius:999px;padding:2px 7px;flex:none;white-space:nowrap;margin-top:2px}
+
+/* ---------- 手机壳 ---------- */
+.ph{
+  position:relative;width:100%;max-width:410px;margin:0 auto;background:var(--paper);color:var(--ink);
+  border-radius:32px;border:1px solid var(--hair);overflow:hidden;display:flex;flex-direction:column;
+  min-height:830px;box-shadow:0 2px 4px rgba(15,34,48,.05),0 22px 46px -28px rgba(15,34,48,.34);
+  isolation:isolate;
+}
+.ph::before{content:"";position:absolute;inset:0;background:var(--glow-a),var(--glow-b);pointer-events:none;z-index:0}
+.ph>*{position:relative;z-index:1}
+.pbar{display:flex;align-items:center;justify-content:space-between;padding:12px 22px 6px;font-size:12px;font-weight:600}
+.pbar .ric{display:flex;align-items:center;gap:5px}
+.pbody{flex:1;padding:4px 0 12px;display:flex;flex-direction:column;min-height:0}
+
+/* 页头：与 activity_charts.xml 的 vb_charts_header 一致 */
+.hd{display:flex;align-items:center;padding:6px 18px 10px;gap:10px}
+.hd .ttl{flex:1;min-width:0;font-size:19px;font-weight:700;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbtn{width:38px;height:38px;border-radius:50%;background:var(--sheet);border:0;box-shadow:var(--shadow-soft);
+  display:flex;align-items:center;justify-content:center;color:var(--ink);padding:0;cursor:pointer;flex:none}
+.rbtn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.rbtn:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+
+/* 日期段选：沿用 TabLayout pill 的位置，换成更轻的分段控件 */
+.tabs{display:flex;gap:4px;margin:0 16px 12px;padding:3px;background:var(--sunk);border-radius:999px}
+.tabs button{flex:1;min-width:0;border:0;background:none;border-radius:999px;padding:7px 0;
+  font:inherit;font-size:12.5px;font-weight:600;color:var(--ink3);cursor:pointer;min-height:30px}
+.tabs button[aria-selected="true"]{background:var(--sheet);color:var(--ink);box-shadow:var(--shadow-soft)}
+.tabs button:focus-visible{outline:2px solid var(--teal-ink);outline-offset:-2px}
+
+.body{padding:0 16px;display:flex;flex-direction:column;gap:10px;flex:1}
+.sec{font-size:12px;color:var(--ink3);padding:2px 4px 0}
+
+/* 统一灯位（照 today_a_lamp.html 原样搬过来） */
+.lamp{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:var(--ink2);white-space:nowrap}
+.lamp i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--leaf);box-shadow:0 0 0 3px var(--leaf-tint)}
+.lamp.act i{background:var(--teal);box-shadow:0 0 0 3px var(--teal-tint)}
+.lamp.warn i{width:0;height:0;border-radius:0;background:transparent;box-shadow:none;
+  border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:8px solid var(--amber);
+  filter:drop-shadow(0 0 3px var(--amber-tint))}
+.lamp.warn{color:var(--amber-ink);font-weight:700}
+.lamp.off i{background:var(--ink4);box-shadow:0 0 0 3px var(--sunk)}
+
+/* 公共卡片：20dp（详情页比首页的 18dp 再收一档，和设置页一致） */
+.card{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:16px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-hd .lb{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.card-hd .more{font-size:11.5px;color:var(--ink3)}
+
+/* 指标头：方案 A/B 的大数 */
+.hero{display:flex;align-items:flex-end;gap:6px;margin-top:10px}
+.hero .v{font-family:"Barlow Semi Condensed",sans-serif;font-size:48px;font-weight:700;line-height:.92;
+  letter-spacing:-.02em;color:var(--ink);font-variant-numeric:proportional-nums}
+.hero .u{font-size:13px;font-weight:500;color:var(--ink3);padding-bottom:5px}
+.delta{margin-left:auto;align-self:center;font-size:11.5px;font-weight:700;color:var(--leaf-ink);
+  background:var(--leaf-tint);border-radius:999px;padding:4px 9px;white-space:nowrap}
+.hero-sub{margin-top:9px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* 图表容器 */
+.plot{margin-top:12px}
+.plot-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.plot-hd b{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.plot-hd span{font-size:11.5px;color:var(--ink3)}
+.plot svg{display:block;width:100%;height:auto;overflow:visible;touch-action:none}
+.plot svg:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px;border-radius:4px}
+.plot svg text{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--ink4);font-size:11px;
+  font-variant-numeric:tabular-nums}
+.plot .grid{stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
+.plot .base{stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
+.plot .ref{stroke:var(--ink4);stroke-width:1;vector-effect:non-scaling-stroke}
+.plot .xg{opacity:0}
+.plot .cross{stroke:var(--ink4);stroke-width:1;vector-effect:non-scaling-stroke}
+.plot .cross-dot{fill:var(--sheet);stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}
+.plot .hit{fill:transparent;cursor:crosshair}
+
+/* 图例：≥2 序列必有，且顺序固定 */
+.legend{display:flex;flex-wrap:wrap;gap:5px 14px;margin-top:9px;font-size:11.5px;color:var(--ink3)}
+.legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.legend i{width:8px;height:8px;border-radius:2px;flex:none}
+.legend i.dot{border-radius:50%}
+
+/* 读数行：方案 A/B 用顶部发丝线分区，方案 C 用左右基线 */
+.stats{margin-top:13px;padding-top:12px;border-top:1px solid var(--hair);display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.stat{min-width:0}
+.stat b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:17px;font-weight:700;
+  line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.stat span{display:flex;align-items:center;gap:4px;margin-top:3px;font-size:11.5px;color:var(--ink3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat span i{width:7px;height:7px;border-radius:2px;flex:none}
+
+/* 方案 B：三段之间放段落标签 */
+.card.sparkcard .hero{margin-top:8px}
+.spark{width:96px;height:46px;flex:none;align-self:center}
+.spark svg{display:block;width:100%;height:100%;overflow:visible}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+.tiles .tile{padding:12px 2px;min-width:0}
+.tiles .tile:nth-child(odd){border-right:1px solid var(--hair);padding-right:12px}
+.tiles .tile:nth-child(even){padding-left:14px}
+.tiles .tile:nth-child(n+3){border-top:1px solid var(--hair)}
+
+/* 方案 C：图优先，读数走左标签右数值的基线行 */
+.card.chartfirst{padding-bottom:10px}
+.cf-top{display:flex;align-items:center;gap:9px}
+.cf-top .v{font-family:"Barlow Semi Condensed",sans-serif;font-size:32px;font-weight:700;line-height:1;color:var(--ink)}
+.cf-top .u{font-size:12px;color:var(--ink3);align-self:flex-end;padding-bottom:2px}
+.rows{margin-top:2px}
+.row{display:flex;align-items:baseline;gap:10px;padding:11px 4px;border-top:1px solid var(--hair)}
+.row:first-child{border-top:0}
+.row .k{font-size:12.5px;color:var(--ink2);display:inline-flex;align-items:center;gap:6px;min-width:0}
+.row .k i{width:8px;height:8px;border-radius:2px;flex:none}
+.row .v{margin-left:auto;font-family:"Barlow Semi Condensed",sans-serif;font-size:16px;font-weight:700;
+  color:var(--ink);font-variant-numeric:tabular-nums;flex:none}
+.row .u{font-size:11px;color:var(--ink3);flex:none}
+
+/* 底部日期胶囊 */
+.datecap{margin:14px 16px 0;background:var(--sheet);border-radius:23px;box-shadow:var(--shadow-soft);
+  display:flex;align-items:center;gap:9px;padding:0 15px;height:44px;font:inherit;color:var(--ink);
+  cursor:pointer;text-align:left;width:calc(100% - 32px)}
+.datecap b{font-size:13px;white-space:nowrap}
+.datecap span{font-size:11.5px;color:var(--ink3);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.datecap svg{width:15px;height:15px;stroke:var(--ink4);fill:none;stroke-width:2;stroke-linecap:round;flex:none}
+
+/* ---------- tooltip ---------- */
+.tip{position:fixed;z-index:90;pointer-events:none;background:var(--sheet);color:var(--ink);
+  border-radius:10px;box-shadow:var(--shadow);padding:9px 11px;min-width:104px;opacity:0;
+  transition:opacity .1s ease;font-size:12px;max-width:220px}
+.tip.on{opacity:1}
+.tip .t{font-size:11px;color:var(--ink3);margin-bottom:4px;white-space:nowrap}
+.tip .r{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tip .r i{width:8px;height:8px;border-radius:2px;flex:none}
+.tip .r b{font-family:"Barlow Semi Condensed",sans-serif;font-size:15px;font-weight:700;margin-left:auto;
+  font-variant-numeric:tabular-nums}
+
+/* ---------- 跨指标一致性 + 数据表 ---------- */
+.panel{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:16px}
+.panel h2{margin:0 0 3px;font-size:14px;font-weight:700;color:var(--ink)}
+.panel .sub{margin:0 0 14px;font-size:12px;color:var(--ink3);line-height:1.55}
+.minis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media(max-width:900px){.minis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.mini{background:var(--paper);border-radius:16px;padding:12px;min-width:0}
+.mini .mh{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11.5px;color:var(--ink2)}
+.mini .mv{font-family:"Barlow Semi Condensed",sans-serif;font-size:27px;font-weight:700;line-height:1;margin-top:9px;color:var(--ink)}
+.mini .mv small{font-size:11px;font-family:"Noto Sans SC",sans-serif;color:var(--ink3);margin-left:3px;font-weight:500}
+.mini .ms{margin-top:4px;font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini svg{display:block;width:100%;height:34px;margin-top:9px;overflow:visible}
+.mini svg path{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.mini svg rect{stroke:none}
+table.dt{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+table.dt th,table.dt td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--hair);color:var(--ink2)}
+table.dt th{font-weight:700;color:var(--ink3);font-size:11.5px}
+table.dt td:last-child,table.dt th:last-child{text-align:right}
+.dtwrap{max-height:300px;overflow:auto;border-radius:12px;border:1px solid var(--hair)}
+.hidden{display:none !important}
+
+/* ---------- 设计说明 ---------- */
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.notes{grid-template-columns:1fr}}
+.note{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.note h3{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.note ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:6px;
+  font-size:12px;line-height:1.65;color:var(--ink2)}
+.note strong{color:var(--ink)}
+.note code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--sunk);
+  padding:1px 4px;border-radius:4px;color:var(--ink2)}
+
+@media(prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="tbar">
+    <div class="tbar-top">
+      <div>
+        <h1>指标详情页 · 统一卡片语言 · 三方案对比</h1>
+        <p>点首页小组件进入的二级页，目前心率 / 睡眠 / 步数各画各的（有的先来一个 180dp 环，有的先来一条 240dp 曲线）。下面三方案共用今日页已定稿的 A 骨架 + B 灯位、同一套色值与图表，只比较「指标头 / 图 / 读数」怎么装进卡片。</p>
+      </div>
+      <div class="acts" id="acts">
+        <button class="pill" type="button" data-m="hr" aria-pressed="true">心率</button>
+        <button class="pill" type="button" data-m="sleep" aria-pressed="false">睡眠</button>
+        <button class="pill" type="button" data-m="steps" aria-pressed="false">步数</button>
+        <button class="pill" type="button" data-m="hrv" aria-pressed="false">HRV</button>
+        <button class="pill" type="button" data-m="weight" aria-pressed="false">体重</button>
+        <span class="sep"></span>
+        <button class="pill" type="button" id="singleBtn" aria-pressed="false">只看 A</button>
+        <button class="pill" type="button" id="tableBtn" aria-pressed="false">数据表</button>
+        <button class="pill" type="button" id="themeBtn" aria-pressed="false">深色</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="opts" id="opts">
+    <section class="opt">
+      <div class="opt-cap"><span class="tag">A</span><div><b>整卡收束</b><span>一张卡装完指标头、图和读数，只用发丝线分层</span></div><span class="rec">推荐</span></div>
+      <div class="ph" data-opt="A"></div>
+    </section>
+    <section class="opt">
+      <div class="opt-cap"><span class="tag">B</span><div><b>三段档案</b><span>概览 / 趋势 / 读数各一张卡，中间放段落标签</span></div></div>
+      <div class="ph" data-opt="B"></div>
+    </section>
+    <section class="opt">
+      <div class="opt-cap"><span class="tag">C</span><div><b>图优先</b><span>曲线占主位，数字退到图内，读数走左右基线</span></div></div>
+      <div class="ph" data-opt="C"></div>
+    </section>
+  </main>
+
+  <section class="panel" id="tablePanel" hidden>
+    <h2>当前指标 · 数据表</h2>
+    <p class="sub">图表都有对应的可读表格，颜色不是唯一的信息通道。</p>
+    <div class="dtwrap" id="dtwrap"></div>
+  </section>
+
+  <section class="panel">
+    <h2>跨指标一致性检视</h2>
+    <p class="sub">同一套方案 A 套到五类指标上：头部结构、灯位、数字字体、图表容器、图例、读数行全部同构，只有图表形态随数据性质变化。</p>
+    <div class="minis" id="minis"></div>
+  </section>
+
+  <section class="notes">
+    <div class="note">
+      <h3>统一了什么</h3>
+      <ul>
+        <li><strong>页头</strong>：返回 / 标题 / 日历 / 设置，沿用 <code>activity_charts.xml</code> 的 38dp 圆形按钮与 20sp 标题。</li>
+        <li><strong>指标头</strong>：小标签 + 状态灯 + 大数 + 单位 + 变化量，三方案完全一致，只是字号按容器缩放。</li>
+        <li><strong>图</strong>：同一套绘图函数、同一套 2px 线宽 / ≤24px 柱宽 / 2px 表面间隙 / 10% 面积洗色。</li>
+        <li><strong>读数</strong>：标签用正文色，数值用 <code>vb_num</code> 等宽列对齐，色块只做身份标记，不给文字上色。</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>心率曲线为什么重画</h3>
+      <ul>
+        <li>旧的问题是点太密、实色面积太重、没有参照线，于是看起来像一团抖动的色带。</li>
+        <li>现在按小时聚合 24 点，用经过所有点的 Catmull–Rom 平滑（不改值），2px 线 + 10% 洗色。</li>
+        <li>静息值改为一条<strong>实线细参照线</strong>并在末端直接写数值，不再用悬浮虚线。</li>
+        <li>末端点带 2px 卡底描边，悬停/键盘走同一套十字准星与 tooltip；不再靠图例猜哪条线是什么。</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>取舍与边界</h3>
+      <ul>
+        <li><strong>推荐 A</strong>：切换指标时页面骨架不变，学习成本最低；B 层级更清楚但一屏只能看到一块；C 适合看形状，但大数字被削弱。</li>
+        <li>睡眠分期用<strong>泳道位置 + 色块 + 图例 + 左侧行名</strong>四重编码；深色主题下浅睡与 REM 的色差不够，位置是不依赖颜色的第二通道。</li>
+        <li>色值全部来自 <code>vitabridge_colors.xml</code>，未引入新色；本文件只是原型，不改 App。</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+
+<script>
+/* ================= 数据（沿用 _proto_a/index.html 的 previewData 口径） ================= */
+const HR_PTS = [56,54,52,50,49,51,55,63,78,92,84,76,72,118,88,79,74,72,70,68,66,64,62,60];
+const HR_REST = 56;
+const STEPS_HOURLY = [0,0,0,0,0,0,0,520,1340,310,240,420,1610,830,360,770,0,0,0,0,0,0,0,0];
+const HRV_NIGHTS = [44,51,39,47,53,46,49];
+const WEIGHT_TREND = [71.2,70.8,70.9,70.4,70.1,69.8,69.5,69.6,69.1,68.9,68.7,68.6,68.4];
+const SLEEP_SEQ = [
+  ['awake',6],['rem',25],['light',33],['deep',30],['light',50],['deep',30],['light',45],
+  ['rem',30],['awake',6],['light',50],['rem',55],['light',40],['deep',34],['light',40],['awake',6]
+];
+const SLEEP_TOTAL = SLEEP_SEQ.reduce((a,[,m])=>a+m,0);
+const hm = m => Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+const STAGE = {
+  deep:{name:'深睡',color:'var(--deep)',v:94}, light:{name:'浅睡',color:'var(--sky)',v:248},
+  rem:{name:'REM',color:'var(--rem)',v:110}, awake:{name:'清醒',color:'var(--awake)',v:18}
+};
+
+const METRICS = {
+  hr:{ label:'心率', value:'62', unit:'bpm', lamp:'ok', lampText:'静息 56 · 区间 49–118',
+       delta:'较昨日 −3', stats:[['118','最高'],['49','最低'],['69','日均']],
+       chartTitle:'全天心率', chartNote:'24 小时 · 每小时均值',
+       legend:[['心率','var(--coral)','dot'],['静息 56','var(--ink4)','line']] },
+  sleep:{ label:'睡眠', value:hm(452), unit:'', lamp:'ok', lampText:'评分 84 · 醒来 2 次',
+       delta:'比目标多 32 分', stats:[['1:34','深睡','--deep'],['4:08','浅睡','--sky'],['1:50','REM','--rem'],['0:18','清醒','--awake']],
+       chartTitle:'睡眠分期', chartNote:'23:10 – 07:00',
+       legend:[['深睡','var(--deep)'],['浅睡','var(--sky)'],['REM','var(--rem)'],['清醒','var(--awake)']] },
+  steps:{ label:'步数', value:'6,400', unit:'步', lamp:'act', lampText:'目标 8,000 · 还差 1,600',
+       delta:'完成 80%', stats:[['4.8','公里'],['42','活动分'],['6,120','本周日均']],
+       chartTitle:'每小时步数', chartNote:'00:00 – 24:00',
+       legend:[['步数','var(--teal)'],['目标线','var(--ink4)','line']] },
+  hrv:{ label:'HRV', value:'48', unit:'毫秒', lamp:'ok', lampText:'平衡 · 昨夜 49',
+       delta:'近 7 夜稳定', stats:[['49','昨夜'],['34–56','平衡区间'],['5','连续在区间']],
+       chartTitle:'近 7 夜 HRV', chartNote:'周一起',
+       legend:[['夜均值','var(--leaf)'],['平衡区间','var(--leaf)','line']] },
+  weight:{ label:'体重', value:'68.4', unit:'kg', lamp:'ok', lampText:'体脂 18.2% · 30 天 −0.7 kg',
+       delta:'30 天 −0.7', stats:[['18.2%','体脂'],['51.8','肌肉 kg'],['22.4','BMI']],
+       chartTitle:'30 天体重趋势', chartNote:'7/2 – 12/3',
+       legend:[['体重','var(--leaf)','dot']] }
+};
+
+const ICON = {
+  back:'<path d="M15 5l-7 7 7 7"/>',
+  cal:'<rect x="3.5" y="5.5" width="17" height="15" rx="3"/><path d="M8 3.5v4M16 3.5v4M3.5 10.5h17"/>',
+  set:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>',
+  chev:'<path d="M9.5 6l6 6-6 6"/>'
+};
+const svgIc = k => '<svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
+
+/* ================= 绘图工具 ================= */
+const VW = 320;
+let chartSeq = 0;
+const REGISTRY = {};
+
+function path(pts){ return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' '); }
+function scale(arr,min,max,h,top,bottom,x0,x1){
+  const n=arr.length;
+  return arr.map((v,i)=>[x0+(x1-x0)*i/(n-1), top+(h-top-bottom)-(v-min)/(max-min)*(h-top-bottom)]);
+}
+/* Catmull–Rom → 三次贝塞尔：曲线经过每个原始数据点，不改变数值，只去掉折线的刺 */
+function smooth(pts){
+  if(pts.length<3) return path(pts);
+  let d='M'+pts[0][0].toFixed(1)+' '+pts[0][1].toFixed(1);
+  for(let i=0;i<pts.length-1;i++){
+    const p0=pts[i-1]||pts[i], p1=pts[i], p2=pts[i+1], p3=pts[i+2]||pts[i+1];
+    const c1=[p1[0]+(p2[0]-p0[0])/6, p1[1]+(p2[1]-p0[1])/6];
+    const c2=[p2[0]-(p3[0]-p1[0])/6, p2[1]-(p3[1]-p1[1])/6];
+    d+=' C'+c1[0].toFixed(1)+' '+c1[1].toFixed(1)+' '+c2[0].toFixed(1)+' '+c2[1].toFixed(1)+
+       ' '+p2[0].toFixed(1)+' '+p2[1].toFixed(1);
+  }
+  return d;
+}
+function niceTicks(min,max){
+  const lo=Math.floor(min/20)*20, hi=Math.ceil(max/20)*20;
+  return [lo,Math.round((lo+hi)/2),hi];
+}
+function reg(chart){
+  const k='c'+(++chartSeq); REGISTRY[k]=chart; return k;
+}
+function axisLabels(labels,y){
+  return labels.map((t,i)=>'<text x="'+(i===0?2:i===labels.length-1?VW-2:VW*i/(labels.length-1)).toFixed(1)+
+    '" y="'+y+'" text-anchor="'+(i===0?'start':i===labels.length-1?'end':'middle')+'">'+t+'</text>').join('');
+}
+function legendHtml(items){
+  return '<div class="legend">'+items.map(([t,c,shape])=>
+    '<span><i class="'+(shape==='dot'?'dot':shape==='line'?'line':'')+'" style="background:'+c+
+    (shape==='line'?';height:2px;width:12px;border-radius:0':'')+'"></i>'+t+'</span>').join('')+'</div>';
+}
+function crossGroup(){
+  return '<g class="xg"><line class="cross" x1="0" y1="8" x2="0" y2="0"/><circle class="cross-dot" cx="0" cy="0" r="4"/></g>';
+}
+
+/* 折线：心率 / 体重 */
+function lineChart(values, min, max, h, color, labels, ref, formatter){
+  const top=12,bottom=20, pts=scale(values,min,max,h,top,bottom,2,VW-28);
+  const d=smooth(pts), ticks=niceTicks(min,max);
+  let s='';
+  ticks.forEach(t=>{
+    const y=scale([t],min,max,h,top,bottom,2,VW-28)[0][1];
+    s+='<line class="grid" x1="2" y1="'+y.toFixed(1)+'" x2="'+(VW-28)+'" y2="'+y.toFixed(1)+'"/>'+
+       '<text x="'+(VW-24)+'" y="'+(y+3.5).toFixed(1)+'">'+t+'</text>';
+  });
+  if(ref!=null){
+    const ry=scale([ref],min,max,h,top,bottom,2,VW-28)[0][1];
+    s+='<line class="ref" x1="2" y1="'+ry.toFixed(1)+'" x2="'+(VW-28)+'" y2="'+ry.toFixed(1)+'"/>';
+  }
+  const last=pts[pts.length-1];
+  s+='<path d="'+d+' L'+(VW-28)+' '+(h-bottom)+' L2 '+(h-bottom)+' Z" fill="'+color+'" fill-opacity=".10"/>'+
+     '<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="2" vector-effect="non-scaling-stroke" '+
+     'stroke-linecap="round" stroke-linejoin="round"/>'+
+     '<circle cx="'+last[0].toFixed(1)+'" cy="'+last[1].toFixed(1)+'" r="4" fill="'+color+'" stroke="var(--sheet)" stroke-width="2" vector-effect="non-scaling-stroke"/>'+
+     axisLabels(labels,h-4)+crossGroup();
+  const k=reg({kind:'line',pts:pts.map((p,i)=>({x:p[0],y:p[1],label:formatter.title(i),value:formatter.value(values[i]),color:color})),h:top,bottom:bottom});
+  return '<svg viewBox="0 0 '+VW+' '+h+'" data-chart="'+k+'" tabindex="0" role="img" aria-label="'+formatter.aria+'">'+s+'</svg>';
+}
+
+/* 柱状：步数 / HRV。柱宽封顶 24，相邻柱之间留 2px 卡底间隙 */
+function barPath(x,y,w,h,r){
+  r=Math.min(r,w/2,h);
+  return 'M'+x.toFixed(1)+' '+(y+h).toFixed(1)+' L'+x.toFixed(1)+' '+(y+r).toFixed(1)+
+    ' Q'+x.toFixed(1)+' '+y.toFixed(1)+' '+(x+r).toFixed(1)+' '+y.toFixed(1)+
+    ' L'+(x+w-r).toFixed(1)+' '+y.toFixed(1)+' Q'+(x+w).toFixed(1)+' '+y.toFixed(1)+' '+(x+w).toFixed(1)+' '+(y+r).toFixed(1)+
+    ' L'+(x+w).toFixed(1)+' '+(y+h).toFixed(1)+' Z';
+}
+function barChart(values,h,color,labels,formatter,opt){
+  const top=10,bottom=20, base=h-bottom, usable=base-top;
+  const max=opt&&opt.max!=null?opt.max:Math.max(...values)*1.1;
+  const slot=VW/values.length, bw=Math.min(24,slot-2);
+  let s='<line class="base" x1="2" y1="'+base+'" x2="'+(VW-2)+'" y2="'+base+'"/>';
+  if(opt&&opt.band){
+    const y1=base-(opt.band[1]/max)*usable, y2=base-(opt.band[0]/max)*usable;
+    s+='<rect x="2" y="'+y1.toFixed(1)+'" width="'+(VW-4)+'" height="'+(y2-y1).toFixed(1)+'" fill="'+color+'" fill-opacity=".08"/>'+
+       '<line class="ref" x1="2" y1="'+y1.toFixed(1)+'" x2="'+(VW-2)+'" y2="'+y1.toFixed(1)+'"/>'+
+       '<line class="ref" x1="2" y1="'+y2.toFixed(1)+'" x2="'+(VW-2)+'" y2="'+y2.toFixed(1)+'"/>';
+  }
+  if(opt&&opt.refLine){
+    const ry=base-(opt.refLine/max)*usable;
+    s+='<line class="ref" x1="2" y1="'+ry.toFixed(1)+'" x2="'+(VW-2)+'" y2="'+ry.toFixed(1)+'"/>';
+  }
+  const regions=[];
+  values.forEach((v,i)=>{
+    const x=(i*slot+(slot-bw)/2), bh=Math.max(v>0?2:0,(v/max)*usable);
+    if(bh>0) s+='<path d="'+barPath(x,base-bh,bw,bh,Math.min(4,bw/2))+'" fill="'+color+'" opacity="'+(i===values.length-1?1:.82)+'"/>';
+    regions.push({x0:i*slot,x1:(i+1)*slot,label:formatter.title(i),value:formatter.value(v),color:color});
+  });
+  s+=axisLabels(labels,h-4)+crossGroup();
+  const k=reg({kind:'bars',regions:regions,h:top,bottom:bottom});
+  return '<svg viewBox="0 0 '+VW+' '+h+'" data-chart="'+k+'" tabindex="0" role="img" aria-label="'+formatter.aria+'">'+s+'</svg>';
+}
+
+/* 睡眠分期：泳道顺序固定，位置本身就是不依赖颜色的编码 */
+function stageChart(h){
+  const top=8,bottom=18, laneH=(h-top-bottom)/4;
+  const order=['awake','rem','light','deep'];
+  const gutter=38;                       // 左侧留给泳道名，文字不压在色块上
+  let x=gutter,s='',regions=[],t=0;
+  const totalW=VW-gutter-4;
+  SLEEP_SEQ.forEach(([k,m],i)=>{
+    const w=m/SLEEP_TOTAL*totalW, lane=order.indexOf(k);
+    const y=top+lane*laneH+1;
+    s+='<rect x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+Math.max(w-2,1).toFixed(1)+
+       '" height="'+Math.max(laneH-2,3).toFixed(1)+'" rx="2" fill="'+STAGE[k].color+'"/>';
+    regions.push({x0:x,x1:x+w,label:hm(t)+' · '+STAGE[k].name,value:hm(m),color:STAGE[k].name});
+    x+=w; t+=m;
+  });
+  order.forEach((k,i)=>{
+    const y=top+i*laneH+laneH/2+3.5;
+    s+='<text x="2" y="'+y.toFixed(1)+'" text-anchor="start" style="font-size:11px;fill:var(--ink3)">'+STAGE[k].name+'</text>';
+  });
+  s+=axisLabels(['23:10','01:30','04:00','07:00'],h-3).replace(/(<text x="[0-9.]+"[^>]*>)/g,(m)=>m)+crossGroup();
+  const k=reg({kind:'bars',regions:regions,h:top,bottom:bottom});
+  return '<svg viewBox="0 0 '+VW+' '+h+'" data-chart="'+k+'" tabindex="0" role="img" '+
+    'aria-label="睡眠分期时间轴，深睡 '+hm(94)+'、浅睡 '+hm(248)+'、REM '+hm(110)+'、清醒 '+hm(18)+'">'+s+'</svg>';
+}
+
+function chartFor(m,h){
+  if(typeof m==='object') m={ '心率':'hr','睡眠':'sleep','步数':'steps','HRV':'hrv','体重':'weight' }[m.label];
+  switch(m){
+    case 'hr': return lineChart(HR_PTS,40,120,h,'var(--coral)',
+      ['00','06','12','18','24'],HR_REST,
+      {title:i=>String(i).padStart(2,'0')+':00',value:v=>v+' bpm',aria:'全天心率曲线，静息 '+HR_REST+' bpm'});
+    case 'steps': return barChart(STEPS_HOURLY,h,'var(--teal)',['00','06','12','18','24'],
+      {title:i=>String(i).padStart(2,'0')+':00',value:v=>v.toLocaleString()+' 步',aria:'每小时步数，全天 6,400 步'},
+      {refLine:1000});
+    case 'sleep': return stageChart(h);
+    case 'hrv': return barChart(HRV_NIGHTS,h,'var(--leaf)',['一','二','三','四','五','六','日'],
+      {title:i=>'周'+['一','二','三','四','五','六','日'][i],value:v=>v+' 毫秒',aria:'近 7 夜 HRV，平衡区间 34 到 56 毫秒'},
+      {max:70,band:[34,56]});
+    case 'weight': return lineChart(WEIGHT_TREND,68,72,h,'var(--leaf)',['30 天前','15 天前','今天'],null,
+      {title:i=>i===0?'30 天前':i===6?'15 天前':i===12?'今天':'第 '+(i+1)+' 次',value:v=>v.toFixed(1)+' kg',aria:'30 天体重趋势，从 71.2 降到 68.4 千克'});
+  }
+}
+
+/* ================= 三方案外壳 ================= */
+function lampHtml(m){ return '<span class="lamp '+m.lamp+'"><i aria-hidden="true"></i>'+m.lampText+'</span>'; }
+function statsHtml(m,four){
+  return '<div class="stats'+(four?' four':'')+'">'+m.stats.map(([v,k,c])=>
+    '<div class="stat"><b>'+v+'</b><span>'+(c?'<i style="background:var('+c+')"></i>':'')+k+'</span></div>').join('')+'</div>';
+}
+function plotHtml(m,h){
+  return '<div class="plot"><div class="plot-hd"><b>'+m.chartTitle+'</b><span>'+m.chartNote+'</span></div>'+
+    chartFor(m,h)+legendHtml(m.legend)+'</div>';
+}
+function heroWhere(m,withDelta){
+  return '<div class="hero"><span class="v">'+m.value+'</span>'+(m.unit?'<span class="u">'+m.unit+'</span>':'')+
+    (withDelta?'<span class="delta">'+m.delta+'</span>':'')+'</div><div class="hero-sub">'+lampHtml(m)+'</div>';
+}
+
+function shell(m,opt){
+  const four=m.stats.length===4;
+  let body='';
+  if(opt==='A'){
+    body='<div class="card"><div class="card-hd"><span class="lb">'+m.label+'</span><span class="more">今日</span></div>'+
+      heroWhere(m,true)+plotHtml(m,168)+statsHtml(m,four)+'</div>';
+  }else if(opt==='B'){
+    body='<div class="card sparkcard"><div class="card-hd"><span class="lb">'+m.label+'</span>'+lampHtml(m)+'</div>'+
+      '<div class="hero" style="margin-top:8px"><span class="v">'+m.value+'</span>'+
+      (m.unit?'<span class="u">'+m.unit+'</span>':'')+'<span class="delta">'+m.delta+'</span></div></div>'+
+      '<div class="sec">趋势</div>'+
+      '<div class="card">'+plotHtml(m,150)+'</div>'+
+      '<div class="sec">读数</div>'+
+      '<div class="card"><div class="tiles">'+m.stats.map(([v,k,c])=>
+        '<div class="tile"><b class="num" style="font-size:18px;font-weight:700;color:var(--ink)">'+
+        (c?'<i style="display:inline-block;width:7px;height:7px;border-radius:2px;background:var('+c+');margin-right:5px"></i>':'')+
+        v+'</b><span style="display:block;font-size:11.5px;color:var(--ink3);margin-top:3px">'+k+'</span></div>').join('')+'</div></div>';
+  }else{
+    body='<div class="card chartfirst"><div class="card-hd"><span class="lb">'+m.label+'</span><span class="more">'+m.chartNote+'</span></div>'+
+      plotHtml(m,210)+'</div>'+
+      '<div class="card"><div class="cf-top"><span class="v">'+m.value+'</span>'+
+      (m.unit?'<span class="u">'+m.unit+'</span>':'')+'<span style="margin-left:auto">'+lampHtml(m)+'</span></div>'+
+      '<div class="rows">'+m.stats.map(([v,k,c])=>
+        '<div class="row"><span class="k">'+(c?'<i style="background:var('+c+')"></i>':'')+k+'</span>'+
+        '<span class="v">'+v+'</span></div>').join('')+'</div>'+
+      '<div class="row" style="padding-top:9px"><span class="k">'+m.delta+'</span></div></div>';
+  }
+  return '<div class="pbar"><span>9:41</span><span class="ric">▮▮▮ ▰</span></div>'+
+    '<div class="pbody"><div class="hd"><button class="rbtn" type="button" aria-label="返回">'+svgIc('back')+'</button>'+
+    '<span class="ttl">'+m.label+'详情</span>'+
+    '<button class="rbtn" type="button" aria-label="日历">'+svgIc('cal')+'</button>'+
+    '<button class="rbtn" type="button" aria-label="设置">'+svgIc('set')+'</button></div>'+
+    '<div class="tabs" role="tablist" aria-label="时间范围">'+
+      ['日','周','月','年'].map((t,i)=>'<button type="button" role="tab" aria-selected="'+(i===0)+'">'+t+'</button>').join('')+
+    '</div><div class="body">'+body+'</div>'+
+    '<button class="datecap" type="button"><b>12 月 3 日</b><span>今日 · 数据已同步</span>'+svgIc('chev')+'</button></div>';
+}
+
+/* ================= 渲染 & 交互 ================= */
+let currentMetric='hr', single=false;
+function render(){
+  tip.classList.remove('on'); tip.innerHTML='';
+  for(const k of Object.keys(REGISTRY)) delete REGISTRY[k];
+  document.querySelectorAll('.ph').forEach(ph=>{ ph.innerHTML=shell(METRICS[currentMetric],ph.dataset.opt); });
+  document.querySelectorAll('[data-chart]').forEach(svg=>attach(svg,REGISTRY[svg.dataset.chart]));
+  renderMinis();
+  renderTable();
+  document.getElementById('opts').classList.toggle('single',single);
+  document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===currentMetric)));
+  document.getElementById('singleBtn').textContent=single?'恢复并排':'只看 A';
+  document.querySelector('.opt:nth-child(2)').classList.toggle('hidden',single);
+  document.querySelector('.opt:nth-child(3)').classList.toggle('hidden',single);
+}
+function renderMinis(){
+  document.getElementById('minis').innerHTML=Object.keys(METRICS).map(k=>{
+    const m=METRICS[k];
+    return '<div class="mini"><div class="mh"><span>'+m.label+'</span><span class="lamp '+m.lamp+'"><i></i></span></div>'+
+      '<div class="mv">'+m.value+(m.unit?'<small>'+m.unit+'</small>':'')+'</div>'+
+      '<div class="ms">'+m.lampText+'</div>'+chartFor(k,34)+'</div>';
+  }).join('');
+}
+function renderTable(){
+  const m=METRICS[currentMetric];
+  let rows='';
+  if(currentMetric==='sleep'){
+    let t=0; rows=SLEEP_SEQ.map(([k,v])=>{const r='<tr><td>'+hm(t)+'</td><td>'+STAGE[k].name+'</td><td>'+hm(v)+'</td></tr>';t+=v;return r;}).join('');
+  }else if(currentMetric==='hr'){
+    rows=HR_PTS.map((v,i)=>'<tr><td>'+String(i).padStart(2,'0')+':00</td><td>心率</td><td>'+v+' bpm</td></tr>').join('');
+  }else if(currentMetric==='steps'){
+    rows=STEPS_HOURLY.map((v,i)=>'<tr><td>'+String(i).padStart(2,'0')+':00</td><td>步数</td><td>'+v.toLocaleString()+'</td></tr>').join('');
+  }else if(currentMetric==='hrv'){
+    rows=HRV_NIGHTS.map((v,i)=>'<tr><td>周'+['一','二','三','四','五','六','日'][i]+'</td><td>HRV</td><td>'+v+' 毫秒</td></tr>').join('');
+  }else{
+    rows=WEIGHT_TREND.map((v,i)=>'<tr><td>第 '+(i+1)+' 次</td><td>体重</td><td>'+v.toFixed(1)+' kg</td></tr>').join('');
+  }
+  document.getElementById('dtwrap').innerHTML='<table class="dt"><thead><tr><th>时间</th><th>指标</th><th>数值</th></tr></thead><tbody>'+rows+'</tbody></table>';
+}
+const tip=document.getElementById('tip');
+function attach(svg,cfg){
+  if(!cfg) return;
+  const group=svg.querySelector('.xg'), line=group.querySelector('.cross'), dot=group.querySelector('.cross-dot');
+  const vb=svg.viewBox.baseVal;
+  function hide(){ group.style.opacity=0; tip.classList.remove('on'); svg.dataset.idx=''; }
+  function show(hit,cx,cy,clientX,clientY){
+    line.setAttribute('x1',hit.x); line.setAttribute('x2',hit.x);
+    line.setAttribute('y1',cfg.h); line.setAttribute('y2',vb.height-cfg.bottom+4);
+    dot.setAttribute('cx',hit.x); dot.setAttribute('cy',cy);
+    group.style.opacity=1;
+    tip.innerHTML='<div class="t">'+hit.label+'</div><div class="r">'+
+      (hit.color&&hit.color.startsWith('var(')?'<i style="background:'+hit.color+'"></i>':'')+
+      '<span>'+(hit.color&&!hit.color.startsWith('var(')?hit.color+' · ':'')+'</span><b>'+hit.value+'</b></div>';
+    tip.classList.add('on');
+    const w=tip.offsetWidth, ht=tip.offsetHeight;
+    tip.style.left=Math.min(window.innerWidth-w-10,clientX+14)+'px';
+    tip.style.top=Math.max(8,Math.min(window.innerHeight-ht-10,clientY-ht-8))+'px';
+  }
+  function nearest(vx,vy){
+    if(cfg.kind==='line'){
+      let best=null,bd=1e9;
+      cfg.pts.forEach(p=>{const d=Math.abs(p.x-vx);if(d<bd){bd=d;best=p;}});
+      return bd<=VW/cfg.pts.length?best:null;
+    }
+    return cfg.regions.find(r=>vx>=r.x0&&vx<=r.x1)||null;
+  }
+  function move(e){
+    const r=svg.getBoundingClientRect(), vx=(e.clientX-r.left)/r.width*vb.width;
+    const hit=nearest(vx,0);
+    if(!hit){hide();return;}
+    show(hit,hit.x!=null?hit.x:(hit.x0+hit.x1)/2,hit.y!=null?hit.y:vb.height-cfg.bottom-10,e.clientX,e.clientY);
+  }
+  svg.addEventListener('pointermove',move);
+  svg.addEventListener('pointerleave',hide);
+  svg.addEventListener('blur',hide);
+  svg.addEventListener('keydown',e=>{
+    if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();
+    const list=cfg.kind==='line'?cfg.pts:cfg.regions;
+    let i=parseInt(svg.dataset.idx||'0',10);
+    i=(i+(e.key==='ArrowRight'?1:-1)+list.length)%list.length;
+    svg.dataset.idx=String(i);
+    const r=svg.getBoundingClientRect(), hit=list[i];
+    show(hit,hit.x!=null?hit.x:(hit.x0+hit.x1)/2,hit.y!=null?hit.y:vb.height-cfg.bottom-10,
+      r.left+r.width*(hit.x!=null?hit.x:(hit.x0+hit.x1)/2)/vb.width,r.top+r.height*.5);
+  });
+}
+
+/* 控件 */
+document.getElementById('acts').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  if(b.dataset.m){ currentMetric=b.dataset.m; render(); return; }
+  if(b.id==='singleBtn'){ single=!single; render(); return; }
+  if(b.id==='tableBtn'){
+    const p=document.getElementById('tablePanel'), on=p.hidden;
+    p.hidden=!on; b.setAttribute('aria-pressed',String(on)); return;
+  }
+  if(b.id==='themeBtn'){
+    const on=document.documentElement.dataset.theme!=='dark';
+    document.documentElement.dataset.theme=on?'dark':'light';
+    b.setAttribute('aria-pressed',String(on)); b.textContent=on?'浅色':'深色';
+  }
+});
+render();
+</script>
+</body>
+</html>
