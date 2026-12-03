@@ -71,7 +71,7 @@
                     android:fontFamily="monospace"
                     android:maxLines="1"
                     android:textColor="@color/vb_ink3"
-                    android:textSize="11.5sp"
+                    android:textSize="12sp"
                     tools:text="AA:BB:CC:DD:EE:FF" />
 
                 <TextView
@@ -83,7 +83,7 @@
                     android:paddingHorizontal="8dp"
                     android:paddingVertical="2dp"
                     android:textColor="@color/vb_amber_ink"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold"
                     android:visibility="gone"
                     tools:text="@string/device_experimental"

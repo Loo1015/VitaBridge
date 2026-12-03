@@ -6,5 +6,5 @@
     android:paddingHorizontal="7dp"
     android:paddingVertical="2dp"
     android:textColor="@color/vb_teal_ink"
-    android:textSize="11sp"
+    android:textSize="12sp"
     android:textStyle="bold" />
