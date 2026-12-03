@@ -525,17 +525,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         val numTypeface = ResourcesCompat.getFont(ctx, R.font.vb_num)
 
-        val card = MaterialCardView(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = dp(10)
-            }
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
-            strokeWidth = 0
+        val card = VitaBridgeSurfaces.card(ctx, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = 10).apply {
             isClickable = true
             isFocusable = true
             setOnClickListener { openWorkoutDetail(workout) }

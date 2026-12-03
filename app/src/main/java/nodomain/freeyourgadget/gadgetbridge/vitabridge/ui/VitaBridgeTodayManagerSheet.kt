@@ -191,13 +191,11 @@ object VitaBridgeTodayManagerSheet {
 
             val height = context.resources.displayMetrics.heightPixels
             val listHeight = minOf(height / 2, (height - dp(250)).coerceAtLeast(dp(64)))
-            return MaterialCardView(context).apply {
+            return VitaBridgeSurfaces.card(context, VitaBridgeSurfaces.Level.NESTED).apply {
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listHeight)
-                radius = dp(20).toFloat()
-                cardElevation = dp(1).toFloat()
+                // The list card always carries the hairline frame (it bounds a scrolling viewport).
                 strokeWidth = dp(1)
                 strokeColor = color(context, R.color.vb_hair)
-                setCardBackgroundColor(color(context, R.color.vb_sheet))
                 clipChildren = true
                 clipToPadding = true
                 clipToOutline = true

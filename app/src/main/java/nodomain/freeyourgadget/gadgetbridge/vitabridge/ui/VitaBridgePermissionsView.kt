@@ -1,15 +1,10 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.app.Activity
-import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
-import androidx.core.content.ContextCompat
-import androidx.core.widget.NestedScrollView
+import androidx.appcompat.app.AppCompatActivity
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
@@ -37,22 +32,32 @@ class VitaBridgePermissionsView(private val activity: Activity) : LinearLayout(a
         orientation = VERTICAL
         clipChildren = false
         clipToPadding = false
-        addView(header(), MATCH_PARENT, WRAP_CONTENT)
-        addView(NestedScrollView(activity).apply {
-            id = R.id.permissions_list
-            clipChildren = true
-            clipToPadding = true
-            isFillViewport = true
-            addView(activity.column().apply {
-                setPadding(dp(20), dp(5), dp(20), dp(20))
-                addPrimaryButton(requestAll)
-                addView(VitaBridgePrivacyTransparencyCard.create(activity), MATCH_PARENT, WRAP_CONTENT)
-                for (group in PermissionGroup.entries) {
-                    addView(groupCard(group))
-                }
-            }, MATCH_PARENT, WRAP_CONTENT)
-        }, LayoutParams(MATCH_PARENT, 0, 1f))
+        // Always the exact scaffold skeleton (CoordinatorLayout + collapsing AppBar + strict
+        // NestedScrollView), whether this view is the whole page or host chrome wraps it. When the
+        // host still shows its ActionBar the in-view header would duplicate the title, so it collapses.
+        val root = VitaBridgePageScaffold.buildRoot(
+            activity,
+            headerHandle = headerHandle(),
+            content = permissionContent(),
+        )
+        root.scrollView.id = R.id.permissions_list
+        if ((activity as? AppCompatActivity)?.supportActionBar?.isShowing == true) {
+            root.header.visibility = GONE
+        }
+        addView(root.root, MATCH_PARENT, MATCH_PARENT)
         refresh()
+    }
+
+    private fun permissionContent(): LinearLayout = VitaBridgePageScaffold.newContent(
+        activity,
+        paddingTopDp = 5,
+        paddingBottomDp = 20,
+    ).apply {
+        addPrimaryButton(requestAll)
+        addView(VitaBridgePrivacyTransparencyCard.create(activity), MATCH_PARENT, WRAP_CONTENT)
+        for (group in PermissionGroup.entries) {
+            addView(groupCard(group))
+        }
     }
 
     fun resumeRequests() {
@@ -69,36 +74,16 @@ class VitaBridgePermissionsView(private val activity: Activity) : LinearLayout(a
         requestAll.alpha = if (requestAll.isEnabled) 1f else 0.55f
     }
 
-    private fun header() = LinearLayout(activity).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        clipChildren = false
-        clipToPadding = false
-        setPadding(dp(16), dp(6), dp(20), dp(8))
-        addView(FrameLayout(activity).apply {
-            clipChildren = false
-            clipToPadding = false
-            val icon = ImageView(activity).apply {
-                setImageResource(R.drawable.ic_vb_back)
-                setColorFilter(ContextCompat.getColor(activity, R.color.vb_ink))
-                setBackgroundResource(R.drawable.vb_bg_round_btn)
-                elevation = dp(2).toFloat()
-                setPadding(dp(11), dp(11), dp(11), dp(11))
-                isDuplicateParentStateEnabled = true
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            addView(icon, FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER))
-            VitaBridgeUiMode.applyRippleForeground(icon, 20)
-            contentDescription = activity.getText(R.string.vb_settings_back)
-            isFocusable = true
-            setOnClickListener { activity.finish() }
-        }, LayoutParams(dp(48), dp(48)))
-        addView(activity.heading(activity.getText(R.string.vb_permissions_manage_all), 21f),
-            LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                marginStart = dp(8)
-                marginEnd = dp(8)
-            })
-        addView(grantedSummary)
-    }
+    /** Same single header implementation as every other page; granted summary rides the trailing slot. */
+    private fun headerHandle(): VitaBridgePageScaffold.HeaderHandle =
+        VitaBridgePageScaffold.buildHeader(
+            activity,
+            title = activity.getText(R.string.vb_permissions_manage_all),
+            onBack = { activity.finish() },
+        ).let { handle ->
+            handle.header.addView(grantedSummary, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            handle
+        }
 
     private fun groupCard(group: PermissionGroup) = activity.card(activity.column().apply {
         setPadding(dp(16), dp(14), dp(16), dp(6))

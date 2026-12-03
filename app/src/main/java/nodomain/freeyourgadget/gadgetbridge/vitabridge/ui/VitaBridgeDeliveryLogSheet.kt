@@ -32,7 +32,6 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.DeliveryLogEntry
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
@@ -135,20 +134,8 @@ object VitaBridgeDeliveryLogSheet {
             clipChildren = true
             clipToPadding = true
         }
-        val listCard = MaterialCardView(context).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(1).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(context, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val listBox = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        listCard.addView(listBox)
+        // Level.NESTED: 20dp radius, 1dp elevation inside the modal sheet.
+        val (listCard, listBox) = VitaBridgeSurfaces.cardContainer(context, VitaBridgeSurfaces.Level.NESTED)
         val listContent = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false

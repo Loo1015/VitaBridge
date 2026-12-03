@@ -25,18 +25,13 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
 import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -65,60 +60,9 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val scroll = NestedScrollView(this).apply {
-            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipChildren = true
-            clipToPadding = true
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(36))
-        }
-
-        // Top back + title header
-        val header = LinearLayout(this).apply {
-            clipChildren = false
-            clipToPadding = false
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(16))
-        }
-        header.addView(
-            FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-                setBackgroundResource(R.drawable.vb_bg_round_btn)
-                elevation = dp(2).toFloat()
-                contentDescription = getString(R.string.vb_settings_back)
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this, 20)
-                setOnClickListener { finish() }
-                addView(
-                    ImageView(this@VitaBridgeAboutActivity).apply {
-                        layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                        setImageResource(R.drawable.ic_vb_back)
-                        setColorFilter(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink))
-                    }
-                )
-            }
-        )
-        header.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_599ad7e6)
-                textSize = 22f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(12)
-                }
-            }
-        )
-        root.addView(header)
+        // Page skeleton (collapsing 20sp header + clipped scroll viewport) comes from the scaffold.
+        val scaffold = VitaBridgePageScaffold.attach(this, getString(R.string.vb_ui_s_599ad7e6))
+        val root = scaffold.content
 
         // 2-tab segmented switcher: 关于 VitaBridge | 关于 Gadgetbridge
         val tabBar = LinearLayout(this).apply {
@@ -148,14 +92,6 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
             clipToPadding = false
         }
         root.addView(contentBox)
-        scroll.addView(root)
-        setContentView(scroll)
-
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(dp(20), bars.top + dp(10), dp(20), bars.bottom + dp(36))
-            insets
-        }
 
         renderContent()
     }
@@ -203,23 +139,16 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val versionStr = "${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_HASH_SHORT}${BuildConfig.GIT_DIRTY_STATUS})"
 
-        // Brand hero card
-        val hero = MaterialCardView(this).apply {
-            radius = dp(22).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(14) }
-        }
+        // Brand hero card (Level.SURFACE: 20dp radius, 2dp elevation)
+        val hero = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = 14)
         val heroInner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(22), dp(20), dp(20))
         }
         heroInner.addView(
+            // INTENTIONAL STANDALONE: 64x64 app-icon squircle frame (18dp radius), not a content
+            // surface. Allowlisted in VitaBridgeDesignSystemGuardTest.noScreenHandRollsMaterialCardView.
             MaterialCardView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(64), dp(64))
                 radius = dp(18).toFloat()
@@ -293,16 +222,7 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
     private fun renderGadgetbridgeTab() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
 
-        val card = MaterialCardView(this).apply {
-            radius = dp(22).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(14) }
-        }
+        val card = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = 14)
         val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(18))
@@ -347,12 +267,7 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
 
     private fun addActionCard(rows: List<Triple<String, String, () -> Unit>>) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val card = MaterialCardView(this).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_sheet))
-            strokeWidth = 0
-        }
+        val card = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         rows.forEachIndexed { idx, (title, subtitle, onClick) ->
             val row = LinearLayout(this).apply {
@@ -396,15 +311,7 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
             )
             box.addView(row)
             if (idx < rows.lastIndex) {
-                box.addView(
-                    View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                            marginStart = dp(16)
-                            marginEnd = dp(16)
-                        }
-                        setBackgroundColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_hair))
-                    }
-                )
+                VitaBridgeSurfaces.addDivider(box)
             }
         }
         card.addView(box)

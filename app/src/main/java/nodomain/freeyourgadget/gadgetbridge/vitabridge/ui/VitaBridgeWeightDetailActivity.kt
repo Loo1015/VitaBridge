@@ -23,16 +23,12 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.WeightRecord
@@ -87,27 +83,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
 
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val scroll = NestedScrollView(this).apply {
-            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        contentRoot = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(36))
-        }
-        scroll.addView(contentRoot)
-        setContentView(scroll)
-
-        ViewCompat.setOnApplyWindowInsetsListener(contentRoot) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(dp(20), bars.top + dp(10), dp(20), bars.bottom + dp(36))
-            insets
-        }
+        // Page skeleton (collapsing 20sp header + clipped scroll viewport) comes from the scaffold.
+        contentRoot = VitaBridgePageScaffold.attach(this, "体重与体成分").content
 
         reloadData()
     }
@@ -165,7 +142,6 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     private fun renderContent() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         contentRoot.removeAllViews()
-        contentRoot.addView(buildHeader("体重与体成分"))
 
         if (items.isEmpty()) {
             val emptyCard = makeCard()
@@ -603,60 +579,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildHeader(titleText: String): View {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            clipChildren = false
-            clipToPadding = false
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(16))
-            addView(
-                FrameLayout(this@VitaBridgeWeightDetailActivity).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-                    setBackgroundResource(R.drawable.vb_bg_round_btn)
-                    elevation = dp(2).toFloat()
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { finish() }
-                    addView(
-                        ImageView(this@VitaBridgeWeightDetailActivity).apply {
-                            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                            setImageResource(R.drawable.ic_vb_back)
-                            setColorFilter(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                        }
-                    )
-                }
-            )
-            addView(
-                TextView(this@VitaBridgeWeightDetailActivity).apply {
-                    text = titleText
-                    textSize = 21f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginStart = dp(12)
-                    }
-                }
-            )
-        }
-    }
-
-    private fun makeCard(topMarginDp: Int = 0): MaterialCardView {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        return MaterialCardView(this).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                if (topMarginDp > 0) topMargin = dp(topMarginDp)
-            }
-        }
-    }
+    private fun makeCard(topMarginDp: Int = 0): MaterialCardView =
+        VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, topMarginDp = topMarginDp)
 
     companion object {
         @JvmStatic

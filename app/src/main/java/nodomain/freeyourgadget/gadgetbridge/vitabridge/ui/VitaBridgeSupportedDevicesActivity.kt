@@ -24,16 +24,12 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
@@ -89,71 +85,18 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val scroll = NestedScrollView(this).apply {
-            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipChildren = true
-            clipToPadding = true
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(36))
-        }
-
-        // Top header
-        val header = LinearLayout(this).apply {
-            clipChildren = false
-            clipToPadding = false
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(12))
-        }
-        header.addView(
-            FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-                setBackgroundResource(R.drawable.vb_bg_round_btn)
-                elevation = dp(2).toFloat()
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this, 20)
-                setOnClickListener { finish() }
-                addView(
-                    ImageView(this@VitaBridgeSupportedDevicesActivity).apply {
-                        layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                        setImageResource(R.drawable.ic_vb_back)
-                        setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
-                    }
-                )
-            }
+        // Page skeleton (collapsing 20sp header + dynamic subtitle + clipped scroll) from the scaffold.
+        val scaffold = VitaBridgePageScaffold.attach(
+            this,
+            getString(R.string.vb_ui_s_20502e27),
+            subtitle = getString(R.string.vb_ui_s_5007f40f),
         )
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
-            }
-        }
-        titleCol.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_20502e27)
-                textSize = 21f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
-            }
-        )
-        countLabel = TextView(this).apply {
-            text = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_5007f40f)
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-        }
-        titleCol.addView(countLabel)
-        header.addView(titleCol)
-        root.addView(header)
+        val root = scaffold.content
+        countLabel = scaffold.subtitleView
 
         // Search pill
+        // ALLOWLISTED until Batch 5: a 22dp 46dp-high pill-shaped search field, not a content card.
+        // It becomes VitaBridgeSearchBar in Batch 5; see VitaBridgeDesignSystemGuardTest.
         val searchCard = MaterialCardView(this).apply {
             radius = dp(22).toFloat()
             cardElevation = dp(2).toFloat()
@@ -234,14 +177,6 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             clipToPadding = false
         }
         root.addView(listContainer)
-        scroll.addView(root)
-        setContentView(scroll)
-
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(dp(20), bars.top + dp(10), dp(20), bars.bottom + dp(36))
-            insets
-        }
 
         lifecycleScope.launch {
             allEntries = withContext(Dispatchers.IO) { loadAllDevices() }
@@ -329,16 +264,11 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
 
         for ((brand, models) in byBrand) {
             val isExpanded = q.isNotEmpty() || brand in expandedBrands || byBrand.size <= 3
-            val brandCard = MaterialCardView(this).apply {
-                radius = dp(18).toFloat()
-                cardElevation = dp(2).toFloat()
-                setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_sheet))
-                strokeWidth = 0
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
-            }
+            val brandCard = VitaBridgeSurfaces.card(
+                this,
+                VitaBridgeSurfaces.Level.SURFACE,
+                bottomMarginDp = 10,
+            )
             val inner = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))

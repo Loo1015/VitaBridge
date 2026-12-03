@@ -141,6 +141,108 @@ class VitaBridgeDesignSystemGuardTest {
         assertTrue("DataOutlet buttonBar must pass a Tone", outlets.contains("Triple<String, VitaBridgeButtons.Tone, () -> Unit>"))
     }
 
+    // ---------------------------------------------------------------------------------------
+    // Batch 2: page scaffold & surface tokens
+    // ---------------------------------------------------------------------------------------
+
+    /** Chrome resources every VitaBridge page header must obtain from VitaBridgePageScaffold. */
+    private val backChromeResources = listOf(
+        "R.drawable.ic_vb_back",
+        "R.drawable.vb_bg_round_btn",
+    )
+
+    private val cardConstructor = Regex("""\bMaterialCardView\s*\(""")
+
+    /**
+     * Files that may still hand-roll a MaterialCardView because the widget is not a content
+     * surface. Every other file must go through VitaBridgeSurfaces.card / cardContainer.
+     */
+    private val cardAllowlist = setOf(
+        // 8dp floating decorView overlay banner, pinned over the system chrome.
+        "VitaBridgeScaleBanner.kt",
+        // 64x64 app-icon squircle (18dp radius) in the About hero, an icon frame, not a card.
+        "VitaBridgeAboutActivity.kt",
+        // 22dp pill-shaped search field; becomes VitaBridgeSearchBar in Batch 5.
+        "VitaBridgeSupportedDevicesActivity.kt",
+        // Compact 2-column swatch grid tile; 20dp reads wrong at this size.
+        "VitaBridgeAccentColorSheet.kt",
+    )
+
+    @Test
+    fun noScreenHandRollsBackHeader() {
+        val offenders = mutableListOf<String>()
+        for (file in vitaUiKotlinFiles()) {
+            if (file.name == "VitaBridgePageScaffold.kt") continue
+            file.readLines().forEachIndexed { index, line ->
+                backChromeResources.forEach { token ->
+                    if (line.contains(token)) offenders += "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}"
+                }
+            }
+        }
+        assertTrue(
+            "Every page header must come from VitaBridgePageScaffold.buildHeader/attach; " +
+                "screens must not reference ${backChromeResources.joinToString()} directly:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noScreenHandRollsMaterialCardView() {
+        val offenders = mutableListOf<String>()
+        for (file in vitaUiKotlinFiles()) {
+            if (file.name in setOf("VitaBridgeSurfaces.kt", "VitaBridgeButtons.kt")) continue
+            if (file.name in cardAllowlist) continue
+            val text = file.readText()
+            cardConstructor.findAll(text).forEach { match ->
+                val line = text.substring(0, match.range.first).count { it == '\n' } + 1
+                val lineText = text.lineSequence().elementAt(line - 1).trim()
+                // Ignore custom XML-inflated subclasses (e.g., `: MaterialCardView(context, attrs)`).
+                if (lineText.contains(": MaterialCardView(")) return@forEach
+                offenders += "${file.relativeTo(repoRoot)}:$line: $lineText"
+            }
+        }
+        assertTrue(
+            "Hand-rolled cards must use VitaBridgeSurfaces.card/cardContainer instead:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+    }
+
+    @Test
+    fun allowlistedCardFilesActuallyStillConstructTheAllowlistedWidgets() {
+        // Keeps the allowlist honest: a stale entry hides nothing and should be pruned.
+        val stale = cardAllowlist.filter { name ->
+            val file = File(uiSource, name)
+            !file.isFile || !cardConstructor.containsMatchIn(file.readText())
+        }
+        assertTrue("Stale card allowlist entries (no MaterialCardView left): $stale", stale.isEmpty())
+    }
+
+    @Test
+    fun everySecondLevelScreenMountsTheSharedScaffold() {
+        val screens = listOf(
+            "VitaBridgeAboutActivity.kt",
+            "VitaBridgeDataOutletsActivity.kt",
+            "VitaBridgeFaqActivity.kt",
+            "VitaBridgeKeepAliveActivity.kt",
+            "VitaBridgeSupportedDevicesActivity.kt",
+            "VitaBridgeEnergyDetailActivity.kt",
+            "VitaBridgeWeightDetailActivity.kt",
+        )
+        val missing = screens.filter { name ->
+            !File(uiSource, name).readText().contains("VitaBridgePageScaffold.attach(")
+        }
+        assertTrue("These screens must mount VitaBridgePageScaffold.attach: $missing", missing.isEmpty())
+        // The settings page grammar and the permissions view share the same builders.
+        assertTrue(File(uiSource, "VitaBridgeSettingsPage.kt").readText().contains("VitaBridgePageScaffold.attach("))
+        assertTrue(File(uiSource, "VitaBridgePermissionsView.kt").readText().contains("VitaBridgePageScaffold.buildHeader("))
+    }
+
+    @Test
+    fun unreferencedSheetCardDrawableStaysRemoved() {
+        val stray = File(repoRoot, "app/src/main/res/drawable/vb_bg_sheet_card.xml")
+        assertTrue("vb_bg_sheet_card.xml (22dp) was superseded by the 20dp card surface; keep it deleted", !stray.exists())
+    }
+
     private fun vitaUiKotlinFiles(): List<File> =
         (uiSource.walkTopDown().filter { it.isFile && it.extension == "kt" } +
             welcomeSource.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name.startsWith("VitaBridge") })

@@ -29,7 +29,6 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -151,22 +150,9 @@ object VitaBridgeCalendarSheet {
             }
         )
 
-        // Month calendar card
-        val calendarCard = MaterialCardView(context).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(context, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val cardBox = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-        }
-        calendarCard.addView(cardBox)
+        // Month calendar card (Level.NESTED: 20dp radius, 1dp elevation inside the modal sheet)
+        val (calendarCard, cardBox) = VitaBridgeSurfaces.cardContainer(context, VitaBridgeSurfaces.Level.NESTED)
+        cardBox.setPadding(dp(10), dp(10), dp(10), dp(10))
         root.addView(calendarCard)
 
         // Month nav row

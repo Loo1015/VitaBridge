@@ -132,6 +132,9 @@ object VitaBridgeAccentColorSheet {
                 } else {
                     color.swatch(dark)
                 }
+                // ALLOWLISTED: compact 2-column swatch tile. A 16dp radius keeps the small square tile
+                // from looking like a squircle; the 20dp content-card radius reads wrong at this size.
+                // See VitaBridgeDesignSystemGuardTest.noScreenHandRollsMaterialCardView.
                 val card = MaterialCardView(context).apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (colIdx < 2) marginEnd = dp(10)

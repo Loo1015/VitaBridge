@@ -14,7 +14,6 @@ import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
-import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 
@@ -40,13 +39,7 @@ internal object VitaBridgePermissionViews {
         clipToPadding = false
     }
 
-    fun Context.card(content: View) = MaterialCardView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) }
-        radius = dp(20).toFloat()
-        cardElevation = dp(2).toFloat()
-        setCardBackgroundColor(ContextCompat.getColor(context, R.color.vb_sheet))
-        strokeWidth = if (VitaBridgeUiMode.isContrastingSurfaces(context)) dp(1) else 0
-        strokeColor = ContextCompat.getColor(context, R.color.vb_hair)
+    fun Context.card(content: View) = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = 12).apply {
         addView(content, MATCH_PARENT, WRAP_CONTENT)
     }
 

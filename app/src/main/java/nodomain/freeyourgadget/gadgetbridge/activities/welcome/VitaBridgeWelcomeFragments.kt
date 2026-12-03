@@ -33,7 +33,6 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -47,6 +46,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeKeepAliveAct
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionCatalog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePrivacyTransparencyCard
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 @AndroidEntryPoint
@@ -60,11 +60,7 @@ class VitaBridgeWelcomeIntroFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         val page = view as WelcomePage
         val context = requireContext()
-        page.add(MaterialCardView(context).apply {
-            radius = context.dp(20).toFloat()
-            cardElevation = context.dp(2).toFloat()
-            strokeWidth = 0
-            setCardBackgroundColor(context.getColor(R.color.vb_sheet))
+        page.add(VitaBridgeSurfaces.card(context, VitaBridgeSurfaces.Level.SURFACE).apply {
             addView(ImageView(context).apply {
                 setImageResource(R.mipmap.ic_launcher)
                 scaleType = ImageView.ScaleType.CENTER_CROP

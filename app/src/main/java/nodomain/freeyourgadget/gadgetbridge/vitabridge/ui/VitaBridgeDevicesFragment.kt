@@ -1337,19 +1337,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             setPadding(dp(2), dp(14), dp(2), dp(6))
             ViewCompat.setAccessibilityHeading(this, true)
         })
-        val rows = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = true
-            clipToPadding = true
-        }
-        root.addView(MaterialCardView(ctx).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            addView(rows)
-        })
+        // Level.NESTED: this section card lives inside the device bottom sheet.
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.NESTED)
+        rows.clipChildren = true
+        rows.clipToPadding = true
+        root.addView(card)
         return rows
     }
 

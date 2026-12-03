@@ -27,16 +27,12 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.Lifecycle
@@ -184,71 +180,15 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
 
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val scroll = NestedScrollView(this).apply {
-            id = R.id.permissions_list
-            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            clipChildren = true
-            clipToPadding = true
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        rootContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(36))
-        }
-
-        // Top back + title row
-        val header = LinearLayout(this).apply {
-            clipChildren = false
-            clipToPadding = false
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(14))
-        }
-        val backBtn = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-            setBackgroundResource(R.drawable.vb_bg_round_btn)
-            elevation = dp(2).toFloat()
-            contentDescription = getString(R.string.vb_settings_back)
-            isClickable = true
-            isFocusable = true
-            VitaBridgeUiMode.applyRippleForeground(this, 20)
-            setOnClickListener { finish() }
-            addView(
-                ImageView(this@VitaBridgeKeepAliveActivity).apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                    setImageResource(R.drawable.ic_vb_back)
-                    setColorFilter(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
-                }
-            )
-        }
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
-            }
-        }
-        titleCol.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4697a5bd)
-                textSize = 22f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
-            }
+        // Page skeleton (collapsing 20sp header + live summary subtitle + clipped scroll) from the scaffold.
+        val scaffold = VitaBridgePageScaffold.attach(
+            this,
+            getString(R.string.vb_ui_s_4697a5bd),
+            subtitle = getString(R.string.vb_ui_s_a2ff7793),
         )
-        summarySubtitle = TextView(this).apply {
-            text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_a2ff7793)
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
-            setPadding(0, dp(2), 0, 0)
-        }
-        titleCol.addView(summarySubtitle)
-        header.addView(backBtn)
-        header.addView(titleCol)
+        scaffold.scrollView.id = R.id.permissions_list
+        rootContainer = scaffold.content
+        summarySubtitle = scaffold.subtitleView
 
         cardsBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -256,7 +196,6 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             clipToPadding = false
         }
 
-        rootContainer.addView(header)
         val coreButton = primaryButton(getText(R.string.vb_permissions_request_core)) {
             requestQueue.start(this, corePermissions)
         }
@@ -264,14 +203,10 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         rootContainer.addPrimaryButton(coreButton)
         rootContainer.addView(VitaBridgePrivacyTransparencyCard.create(this))
         rootContainer.addView(cardsBox)
-        scroll.addView(rootContainer)
-        setContentView(scroll)
         VitaBridgeUiMode.syncSystemBars(this)
         updateCoreButton()
 
-        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(bars.left + dp(20), bars.top + dp(10), bars.right + dp(20), bars.bottom + dp(36))
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { _, insets ->
             insets
         }
         lifecycleScope.launch {
@@ -578,19 +513,17 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         confirmLabel: String,
         onConfirm: () -> Unit
     ): MaterialCardView {
-        val card = MaterialCardView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(12) }
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_sheet))
-            strokeWidth = if (!confirmed || contrasting) dp(1) else 0
-            strokeColor = ContextCompat.getColor(
-                this@VitaBridgeKeepAliveActivity,
-                if (confirmed) R.color.vb_hair else R.color.vb_amber_border
-            )
+        // Level.SURFACE surface; pending/unconfirmed items keep an amber hairline accent on top of
+        // the shared stroke contract, confirmed items fall back to the standard contrast hairline.
+        val card = VitaBridgeSurfaces.card(
+            this,
+            VitaBridgeSurfaces.Level.SURFACE,
+            bottomMarginDp = 12,
+        ).apply {
+            if (!confirmed) {
+                strokeWidth = dp(1)
+                strokeColor = ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_amber_border)
+            }
         }
         val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

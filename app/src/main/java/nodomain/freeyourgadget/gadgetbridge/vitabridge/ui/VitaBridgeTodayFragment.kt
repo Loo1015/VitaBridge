@@ -692,11 +692,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
 
         val lampState = lampStateFor(id, s)
-        val card = MaterialCardView(ctx).apply {
-            radius = dp(if (isFullWidth) 20 else 18).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
-            strokeWidth = 0
+        val card = VitaBridgeSurfaces.card(ctx, VitaBridgeSurfaces.Level.SURFACE).apply {
             isClickable = true
             isFocusable = true
             setOnClickListener { openDetail(id, s) }
@@ -781,11 +777,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             return compactCard(ctx, id, s, isFullWidth = true)
         }
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val card = MaterialCardView(ctx).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
-            strokeWidth = 0
+        val card = VitaBridgeSurfaces.card(ctx, VitaBridgeSurfaces.Level.SURFACE).apply {
             isClickable = true
             isFocusable = true
             setOnClickListener { openDetail(id, s) }
