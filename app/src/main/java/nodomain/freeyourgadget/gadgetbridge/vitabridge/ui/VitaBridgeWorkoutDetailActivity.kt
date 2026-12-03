@@ -100,11 +100,16 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
 
     private fun renderWorkout(workout: UnifiedWorkout) {
         val zone = ZoneId.systemDefault()
-        val startStr = DATE_TIME_FMT.format(Instant.ofEpochMilli(workout.startTimeMs).atZone(zone))
+        val dateTimeFmt = DateTimeFormatter.ofPattern(getString(R.string.vb_workout_detail_date_time_pattern))
+        val startStr = dateTimeFmt.format(Instant.ofEpochMilli(workout.startTimeMs).atZone(zone))
         val endStr = TIME_FMT.format(Instant.ofEpochMilli(workout.endTimeMs).atZone(zone))
 
         binding.vbDetailTitle.text = workout.title
-        binding.vbDetailTime.text = "$startStr – $endStr · ${workout.durationMinutes} 分钟"
+        binding.vbDetailTime.text = getString(
+            R.string.vb_workout_detail_duration,
+            "$startStr – $endStr",
+            workout.durationMinutes,
+        )
 
         renderSourceBadges(workout)
 
@@ -153,8 +158,8 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         if (workout.mergedSourceCount > 1) {
             row.addView(
                 TextView(this).apply {
-                    text = "已合并 ${workout.mergedSourceCount} 个来源"
-                    textSize = 11.5f
+                    text = getString(R.string.vb_workouts_merged, workout.mergedSourceCount)
+                    textSize = 12f
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink2))
@@ -233,7 +238,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 cell.addView(
                     TextView(this).apply {
                         text = item.first
-                        textSize = 11.5f
+                        textSize = 12f
                         setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
                     }
                 )
@@ -260,8 +265,8 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             return
         }
         binding.vbDetailHrCard.isVisible = true
-        val avgStr = workout.avgHeartRate?.let { "平均 $it" }.orEmpty()
-        val maxStr = workout.maxHeartRate?.let { " · 最高 $it" }.orEmpty()
+        val avgStr = workout.avgHeartRate?.let { getString(R.string.vb_ui_s_8ca77201) + it.toString() }.orEmpty()
+        val maxStr = workout.maxHeartRate?.let { getString(R.string.vb_ui_s_32f35f37).trimStart() + it.toString() }.orEmpty()
         binding.vbDetailHrSummary.text = "$avgStr$maxStr bpm".trim()
 
         if (workout.hrSeries.size >= 2) {
@@ -309,7 +314,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             row.addView(
                 TextView(this).apply {
                     text = labels[i]
-                    textSize = 11.5f
+                    textSize = 12f
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink2))
                     layoutParams = LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
@@ -343,7 +348,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             row.addView(
                 TextView(this).apply {
                     text = "$pctInt%"
-                    textSize = 11.5f
+                    textSize = 12f
                     gravity = Gravity.END
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
                     layoutParams = LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -362,7 +367,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         zonesBox.addView(
             TextView(this).apply {
                 text = getString(estimateHint, profile.ageYears, maxHr.roundToInt())
-                textSize = 11.5f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -533,10 +538,20 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             binding.vbDetailNativeBtn.isVisible = false
             return
         }
+        binding.vbDetailNativeBtn.removeAllViews()
+        binding.vbDetailNativeBtn.addView(
+            VitaBridgeButtons.full(
+                context = this,
+                text = getString(R.string.vb_workout_detail_open_full),
+                tone = VitaBridgeButtons.Tone.TONAL,
+                heightDp = 48,
+            ) {
+                startActivity(WorkoutDetailsActivity.createSingleWorkoutIntent(this, workout.localSummaryId, device))
+            },
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
         binding.vbDetailNativeBtn.isVisible = true
-        binding.vbDetailNativeBtn.setOnClickListener {
-            startActivity(WorkoutDetailsActivity.createSingleWorkoutIntent(this, workout.localSummaryId, device))
-        }
     }
 
     private fun buildPlate(iconRes: Int, label: String, iconColorRes: Int, bgRes: Int): View {
@@ -556,7 +571,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             addView(
                 TextView(this@VitaBridgeWorkoutDetailActivity).apply {
                     text = label
-                    textSize = 11.5f
+                    textSize = 12f
                     gravity = Gravity.CENTER_VERTICAL
                     includeFontPadding = false
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink2))
@@ -585,7 +600,6 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_WORKOUT = "vb_extra_workout"
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
-        private val DATE_TIME_FMT = DateTimeFormatter.ofPattern("M月d日 HH:mm")
 
         fun createIntent(context: Context, workout: UnifiedWorkout): Intent =
             Intent(context, VitaBridgeWorkoutDetailActivity::class.java).apply {
