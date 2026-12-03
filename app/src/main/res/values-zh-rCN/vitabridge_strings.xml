@@ -739,6 +739,23 @@
     <string name="vb_outlet_status_ok">正常</string>
     <string name="vb_outlet_status_warn">需处理</string>
     <string name="vb_outlet_status_off">未开启</string>
+
+    <!-- Unified status lamp labels (VitaBridgeStatusLampRules) -->
+    <string name="vb_lamp_unconfigured">待配置</string>
+    <string name="vb_lamp_enabled">已开启</string>
+    <string name="vb_lamp_disabled">未开启</string>
+    <string name="vb_lamp_sync_ok">同步正常</string>
+    <string name="vb_lamp_outlets_off">未开启</string>
+    <string name="vb_lamp_setup_pending">待设置</string>
+    <string name="vb_lamp_auto_pending">待开启 %1$d 项</string>
+    <string name="vb_lamp_manual_pending">待核对 %1$d 项</string>
+    <string name="vb_lamp_all_ready">全部就绪</string>
+    <string name="vb_lamp_not_granted">未授权</string>
+    <string name="vb_lamp_granted_count">已授权 %1$d/%2$d</string>
+    <string name="vb_lamp_listening">监听中</string>
+    <string name="vb_lamp_sleeping">待唤醒</string>
+    <string name="vb_lamp_unconfigured_detail">出口已开启但尚未填写目标</string>
+    <string name="vb_lamp_outlets_off_detail">设备已连接 · 数据出口未开启</string>
     <string name="vb_devices_drawer_functions">设备功能与硬件设置</string>
     <string name="vb_devices_drawer_display">设备信息与显示</string>
     <string name="vb_devices_drawer_details">设备详情与改名</string>

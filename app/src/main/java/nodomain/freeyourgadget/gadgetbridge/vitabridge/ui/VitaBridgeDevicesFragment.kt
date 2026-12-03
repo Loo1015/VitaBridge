@@ -283,7 +283,13 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val saf = store.getSinkHealth(VitaBridgePrefs.SINK_SAF)
 
         val whActive = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
-        val whWarn = whActive && wh.needsAttention
+        val whLamp = VitaBridgeStatusLampRules.resolveSingleOutlet(
+            enabled = prefs.webhookEnabled,
+            targetConfigured = prefs.webhookUrl.isNotBlank(),
+            needsAttention = wh.needsAttention,
+        )
+        val whWarn = whLamp.state == LampState.WARN
+        val whUnconfigured = whLamp.label == LampLabel.UNCONFIGURED
 
         // Card amber border & warm top wash when Webhook needs attention
         if (whWarn) {
@@ -301,20 +307,25 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         // (更新配置 / 查看日志) demote to outlined / text buttons.
         when {
             !whActive -> {
-                binding.vbOutletWebhookLamp.setLamp(
-                    VitaBridgeStatusLampView.Kind.OFF,
-                    getString(R.string.vb_outlet_status_off),
-                )
-                binding.vbOutletWebhookStatus.isVisible = false
+                binding.vbOutletWebhookLamp.bind(whLamp)
+                // Enabled but the target is missing: surface the fix instead of going silent.
+                binding.vbOutletWebhookStatus.isVisible = whUnconfigured
+                binding.vbOutletWebhookStatus.text = getString(R.string.vb_lamp_unconfigured)
+                binding.vbOutletWebhookStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
                 binding.vbOutletWebhookMeta.isVisible = false
                 binding.vbOutletWebhookPrimaryBtn.isVisible = false
-                binding.vbOutletWebhookRetryBtn.isVisible = false
+                binding.vbOutletWebhookRetryBtn.isVisible = whUnconfigured
+                (binding.vbOutletWebhookRetryBtn.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    lp.marginStart = 0
+                    binding.vbOutletWebhookRetryBtn.layoutParams = lp
+                }
+                binding.vbOutletWebhookRetryBtn.setText(R.string.vb_outlet_update_config)
+                binding.vbOutletWebhookRetryBtn.setOnClickListener {
+                    openDataOutlet(VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
+                }
             }
             whWarn -> {
-                binding.vbOutletWebhookLamp.setLamp(
-                    VitaBridgeStatusLampView.Kind.WARN,
-                    getString(R.string.vb_outlet_status_warn),
-                )
+                binding.vbOutletWebhookLamp.bind(whLamp)
                 val errPrefix = wh.httpCode?.let { "HTTP $it · " }.orEmpty()
                 val errHint = when (wh.errorKind) {
                     SinkErrorKind.AUTH -> getString(R.string.vb_outlet_warn_auth)
@@ -362,10 +373,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 }
             }
             else -> {
-                binding.vbOutletWebhookLamp.setLamp(
-                    VitaBridgeStatusLampView.Kind.OK,
-                    getString(R.string.vb_outlet_status_ok),
-                )
+                binding.vbOutletWebhookLamp.bind(whLamp)
                 val okText = if (wh.lastSuccessMs > 0L) {
                     val t = TIME_FMT.format(Instant.ofEpochMilli(wh.lastSuccessMs).atZone(ZoneId.systemDefault()))
                     getString(R.string.vb_outlet_webhook_sent, t, wh.lastRecordCount)
@@ -390,33 +398,36 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
         // JSONL row
         val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
-        val safWarn = safActive && saf.needsAttention
+        val safLamp = VitaBridgeStatusLampRules.resolveSingleOutlet(
+            enabled = prefs.safEnabled,
+            targetConfigured = prefs.safTreeUri.isNotBlank(),
+            needsAttention = saf.needsAttention,
+        )
+        val safWarn = safLamp.state == LampState.WARN
         val targetLabel = VitaBridgeSafExporter.formatShortTarget(ctx, prefs.safTreeUri)
 
         when {
             !safActive -> {
-                binding.vbOutletJsonlLamp.setLamp(
-                    VitaBridgeStatusLampView.Kind.OFF,
-                    getString(R.string.vb_outlet_status_off),
-                )
-                binding.vbOutletJsonlStatus.text = ""
-                binding.vbOutletJsonlNext.text = ""
+                binding.vbOutletJsonlLamp.bind(safLamp)
+                if (safLamp.label == LampLabel.UNCONFIGURED) {
+                    binding.vbOutletJsonlStatus.text = getString(R.string.vb_lamp_unconfigured)
+                    binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
+                    binding.vbOutletJsonlNext.text = getString(R.string.vb_outlet_pick_file)
+                    binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                } else {
+                    binding.vbOutletJsonlStatus.text = ""
+                    binding.vbOutletJsonlNext.text = ""
+                }
             }
             safWarn -> {
-                binding.vbOutletJsonlLamp.setLamp(
-                    VitaBridgeStatusLampView.Kind.WARN,
-                    getString(R.string.vb_outlet_status_warn),
-                )
+                binding.vbOutletJsonlLamp.bind(safLamp)
                 binding.vbOutletJsonlStatus.text = saf.lastMessage.ifBlank { getString(R.string.vb_outlet_warn_file) }
                 binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
                 binding.vbOutletJsonlNext.text = getString(R.string.vb_outlet_pick_file)
                 binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
             }
             else -> {
-                binding.vbOutletJsonlLamp.setLamp(
-                    VitaBridgeStatusLampView.Kind.OK,
-                    getString(R.string.vb_outlet_status_ok),
-                )
+                binding.vbOutletJsonlLamp.bind(safLamp)
                 binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
                 binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 val isTreeTarget = android.provider.DocumentsContract.isTreeUri(Uri.parse(prefs.safTreeUri))
@@ -612,7 +623,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         )
         row.addView(
             TextView(ctx).apply {
-                text = wearableStatus(dev).second
+                text = wearableStatus(dev, ctx).second
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 setPadding(0, 0, dp(10), 0)
@@ -641,7 +652,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun buildAlwaysOnRow(ctx: Context, device: GBDevice): View {
-        val (kind, status) = wearableStatus(device)
+        val (kind, status) = wearableStatus(device, ctx)
         val battery = device.getBatteryLevel(0)
         val statusText = if (battery in 0..100) "$status · $battery%" else status
         val (row, info) = deviceListRow(ctx, device, R.drawable.ic_vb_tab_devices, device.isBusy || isConnecting(device))
@@ -696,7 +707,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val needsWake = VitaBridgeScalePowerManager.needsManualWakeAction(
             policy, now, LocalTime.now(), now + remaining,
         )
-        val (kind, status) = scaleStatus(device, needsWake, remaining > 0L)
+        val (kind, status) = scaleStatus(device, needsWake, remaining > 0L, ctx)
         val (row, info) = deviceListRow(ctx, device, R.drawable.ic_vb_scale, isConnecting(device))
         info.addView(deviceStatusLamp(ctx, kind, status))
         store.getScaleWeighIn(address)?.let { last ->
@@ -836,26 +847,31 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         device.isConnecting || device.isInitializing ||
             device.state == GBDevice.State.CONNECTED || device.state == GBDevice.State.AUTHENTICATING
 
-    private fun wearableStatus(device: GBDevice): Pair<VitaBridgeStatusLampView.Kind, String> = when {
-        device.isBusy -> VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_syncing_now)
-        device.isInitialized -> VitaBridgeStatusLampView.Kind.OK to getString(R.string.vb_devices_online)
-        isConnecting(device) -> VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_connecting)
-        device.state == GBDevice.State.WAITING_FOR_RECONNECT || device.state == GBDevice.State.WAITING_FOR_SCAN ->
-            VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_waiting_reconnect)
-        else -> VitaBridgeStatusLampView.Kind.OFF to getString(R.string.vb_devices_offline)
+    private fun wearableStatus(device: GBDevice, ctx: Context = requireContext()): Pair<VitaBridgeStatusLampView.Kind, String> {
+        val decision = VitaBridgeStatusLampRules.resolveWearable(
+            isBusy = device.isBusy,
+            isInitialized = device.isInitialized,
+            isConnecting = isConnecting(device),
+            isWaitingReconnect = device.state == GBDevice.State.WAITING_FOR_RECONNECT ||
+                device.state == GBDevice.State.WAITING_FOR_SCAN,
+        )
+        return decision.state.toViewKind() to decision.text(ctx).toString()
     }
 
     private fun scaleStatus(
         device: GBDevice,
         needsWake: Boolean,
         temporarilyAwake: Boolean,
-    ): Pair<VitaBridgeStatusLampView.Kind, String> = when {
-        device.isBusy -> VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_scale_measuring)
-        isConnecting(device) -> VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_connecting)
-        device.isInitialized -> VitaBridgeStatusLampView.Kind.OK to getString(R.string.vb_devices_scale_waiting)
-        temporarilyAwake -> VitaBridgeStatusLampView.Kind.ACTIVE to getString(R.string.vb_devices_scale_waiting)
-        needsWake -> VitaBridgeStatusLampView.Kind.OFF to getString(R.string.vb_devices_scale_standby)
-        else -> VitaBridgeStatusLampView.Kind.OFF to getString(R.string.vb_devices_scale_waiting)
+        ctx: Context = requireContext(),
+    ): Pair<VitaBridgeStatusLampView.Kind, String> {
+        val decision = VitaBridgeStatusLampRules.resolveScale(
+            isBusy = device.isBusy,
+            isConnecting = isConnecting(device),
+            isInitialized = device.isInitialized,
+            temporarilyAwake = temporarilyAwake,
+            needsWake = needsWake,
+        )
+        return decision.state.toViewKind() to decision.text(ctx).toString()
     }
 
     private fun formatDeviceTimestamp(ctx: Context, timestamp: Long): String {

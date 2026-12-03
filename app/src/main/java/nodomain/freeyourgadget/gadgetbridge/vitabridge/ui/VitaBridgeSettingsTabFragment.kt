@@ -116,12 +116,12 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         buildNotifications(settings)
         buildHealth(settings)
         buildConnection(settings)
+        buildPreferences(settings)
         weather = VitaBridgeWeatherSettings(ctx, settings, viewLifecycleOwner.lifecycleScope) {
             locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }.also {
             searchRows.putAll(it.render(settings.section(ctx.settingsTitle(Area.WEATHER))))
         }
-        buildPreferences(settings)
         val footer = settings.section(topMarginDp = 16)
         navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
         settings.divider(footer)
@@ -201,16 +201,15 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     private fun renderNotificationStatus() {
         val ctx = context ?: return
         val granted = VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(ctx)
-        val ready = granted && VitaBridgeNotificationWatchdog.isListenerConnected()
-        val status = when {
-            !granted -> R.string.vb_settings_notifications_enable
-            !ready -> R.string.vb_settings_notifications_reconnect
-            else -> R.string.vb_settings_enabled_outlets
-        }
-        notificationLamp?.setLamp(
-            if (ready) VitaBridgeStatusLampView.Kind.OK else VitaBridgeStatusLampView.Kind.WARN,
-            getString(status),
+        val bound = granted && VitaBridgeNotificationWatchdog.isListenerConnected()
+        val hasPairedWearables = GBApplication.app().deviceManager.devices.isNotEmpty()
+        val decision = VitaBridgeStatusLampRules.resolveNotificationForward(
+            listenerGranted = granted,
+            listenerBound = bound,
+            hasPairedWearables = hasPairedWearables,
         )
+        notificationLamp?.bind(decision)
+        val ready = decision.state == LampState.OK
         notificationSummary?.apply {
             setText(if (ready) R.string.vb_settings_notifications_hint else R.string.vb_settings_notifications_repair_hint)
             setTextColor(page?.color(if (ready) R.color.vb_ink3 else R.color.vb_amber_ink) ?: return@apply)
@@ -222,7 +221,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val card = page.section(ctx.settingsTitle(Area.HEALTH))
         val hcLamp = VitaBridgeStatusLampView(ctx)
         healthLamp = hcLamp
-        hcLamp.setLamp(VitaBridgeStatusLampView.Kind.OFF, getString(R.string.vb_settings_hc_pending))
+        hcLamp.bindChecking()
         navRow(page, card, Entry.HEALTH_CONNECT, getString(R.string.vb_settings_hc_hint), hcLamp)
         page.divider(card)
         val outletState = VitaBridgeStatusLampView(ctx)
@@ -246,7 +245,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         page.divider(card)
         val lamp = VitaBridgeStatusLampView(ctx)
         keepAliveLamp = lamp
-        lamp.setLamp(VitaBridgeStatusLampView.Kind.OFF, getString(R.string.vb_settings_hc_pending))
+        lamp.bindChecking()
         navRow(page, card, Entry.KEEP_ALIVE, getString(R.string.vb_settings_keep_alive_hint), lamp)
     }
 
@@ -432,9 +431,11 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val ctx = context ?: return
         val configuration = VitaBridgePrefs(ctx)
         val store = VitaBridgeHealthStore(ctx)
-        val webhook = configuration.webhookEnabled && configuration.webhookUrl.isNotBlank()
-        val file = configuration.safEnabled && configuration.safTreeUri.isNotBlank()
-        val warning = store.hasAnyActionNeeded(configuration)
+        val webhookConfigured = configuration.webhookUrl.isNotBlank()
+        val safConfigured = configuration.safTreeUri.isNotBlank()
+        val webhook = configuration.webhookEnabled && webhookConfigured
+        val file = configuration.safEnabled && safConfigured
+        val actionNeeded = store.countActionNeededSinks(configuration)
         val summary = when {
             webhook && file -> R.string.vb_settings_outlets_both
             webhook -> R.string.vb_settings_outlets_webhook
@@ -442,11 +443,16 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             else -> R.string.vb_settings_outlets_inactive
         }
         outletsSummary?.setText(summary)
-        outletsLamp?.isVisible = warning || webhook || file
-        outletsLamp?.setLamp(
-            if (warning) VitaBridgeStatusLampView.Kind.WARN else VitaBridgeStatusLampView.Kind.OK,
-            getString(if (warning) R.string.vb_settings_outlets_warning else R.string.vb_settings_enabled_outlets)
+        // The lamp stays visible while disabled: it must read a calm grey "未开启", never green.
+        val decision = VitaBridgeStatusLampRules.resolveOutletsSummary(
+            webhookEnabled = configuration.webhookEnabled,
+            webhookConfigured = webhookConfigured,
+            safEnabled = configuration.safEnabled,
+            safConfigured = safConfigured,
+            actionNeededCount = actionNeeded,
         )
+        outletsLamp?.isVisible = true
+        outletsLamp?.bind(decision)
     }
 
     private fun loadPermissionStatus() {
@@ -454,17 +460,13 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         statusJob?.cancel()
         statusJob = viewLifecycleOwner.lifecycleScope.launch {
             val count = VitaBridgeHealthConnectUiHelper.readPermissionCount(ctx)
-            healthLamp?.setLamp(
-                if (count > 0) VitaBridgeStatusLampView.Kind.OK else VitaBridgeStatusLampView.Kind.OFF,
-                if (count >= 0) getString(R.string.vb_settings_hc_count, count, VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size)
-                else getString(R.string.vb_settings_hc_unavailable),
+            healthLamp?.bind(
+                VitaBridgeStatusLampRules.resolveHealthConnect(
+                    grantedCount = count,
+                    totalCount = VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size,
+                )
             )
-            val pending = VitaBridgeKeepAliveHelper.evaluateFull(ctx).pendingCount
-            keepAliveLamp?.setLamp(
-                if (pending == 0) VitaBridgeStatusLampView.Kind.OK else VitaBridgeStatusLampView.Kind.WARN,
-                if (pending == 0) getString(R.string.vb_settings_checks_ok)
-                else getString(R.string.vb_settings_checks_pending, pending),
-            )
+            keepAliveLamp?.bind(VitaBridgeKeepAliveHelper.evaluateSummary(ctx).decision)
         }
     }
 }

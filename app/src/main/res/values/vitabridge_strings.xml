@@ -758,6 +758,23 @@
     <string name="vb_outlet_status_ok">Healthy</string>
     <string name="vb_outlet_status_warn">Needs attention</string>
     <string name="vb_outlet_status_off">Off</string>
+
+    <!-- Unified status lamp labels (VitaBridgeStatusLampRules) -->
+    <string name="vb_lamp_unconfigured">Setup needed</string>
+    <string name="vb_lamp_enabled">On</string>
+    <string name="vb_lamp_disabled">Off</string>
+    <string name="vb_lamp_sync_ok">Syncing fine</string>
+    <string name="vb_lamp_outlets_off">Outlets off</string>
+    <string name="vb_lamp_setup_pending">Not set up</string>
+    <string name="vb_lamp_auto_pending">%1$d to enable</string>
+    <string name="vb_lamp_manual_pending">%1$d to review</string>
+    <string name="vb_lamp_all_ready">All ready</string>
+    <string name="vb_lamp_not_granted">Not granted</string>
+    <string name="vb_lamp_granted_count">%1$d/%2$d granted</string>
+    <string name="vb_lamp_listening">Listening</string>
+    <string name="vb_lamp_sleeping">Standby</string>
+    <string name="vb_lamp_unconfigured_detail">An outlet is on but has no target yet</string>
+    <string name="vb_lamp_outlets_off_detail">Device connected · data outlets off</string>
     <string name="vb_devices_supported">Supported devices</string>
     <string name="vb_devices_drawer_functions">Device functions &amp; hardware settings</string>
     <string name="vb_devices_drawer_display">Device info &amp; visibility</string>

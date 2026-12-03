@@ -694,7 +694,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             else -> return missingCard(ctx, id)
         }
 
-        val lampKind = lampKindFor(id, s)
+        val lampState = lampStateFor(id, s)
         val card = MaterialCardView(ctx).apply {
             radius = dp(if (isFullWidth) 20 else 18).toFloat()
             cardElevation = dp(2).toFloat()
@@ -733,7 +733,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
             })
             addView(VitaBridgeStatusLampView(ctx).apply {
-                setLamp(lampKind, spec.lampText)
+                setLamp(lampState.toViewKind(), spec.lampText)
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 )
@@ -1169,28 +1169,91 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private fun missingCard(ctx: Context, id: VitaBridgeTodayLayoutEngine.TodayCardId): View =
         TextView(ctx).apply { visibility = View.GONE }
 
-    private fun lampKindFor(
+    /**
+     * Metric-card lamp state, resolved by the shared rules so 0 / missing values read as a calm
+     * grey OFF instead of a fake glowing teal or green.
+     */
+    private fun lampStateFor(
         id: VitaBridgeTodayLayoutEngine.TodayCardId,
         s: TodaySnapshot,
-    ): VitaBridgeStatusLampView.Kind = when (id) {
-        TodayCardId.KCAL -> VitaBridgeStatusLampView.Kind.ACTIVE
+    ): LampState = when (id) {
+        TodayCardId.KCAL -> {
+            val k = s.kcal
+            metricState(
+                hasData = k != null && k.total > 0,
+                valuePositive = (k?.total ?: 0) > 0,
+                hasGoal = false,
+                goalReached = false,
+                category = MetricCategory.CUMULATIVE,
+            )
+        }
         TodayCardId.STEPS -> {
             val st = s.steps
-            if (st != null && st.goal > 0 && st.total >= st.goal) VitaBridgeStatusLampView.Kind.OK
-            else VitaBridgeStatusLampView.Kind.ACTIVE
+            metricState(
+                hasData = st != null,
+                valuePositive = (st?.total ?: 0) > 0,
+                hasGoal = (st?.goal ?: 0) > 0,
+                goalReached = st != null && st.goal > 0 && st.total >= st.goal,
+            )
         }
         TodayCardId.DISTANCE -> {
             val d = s.distance
-            if (d != null && d.goalMeters > 0 && d.meters >= d.goalMeters) VitaBridgeStatusLampView.Kind.OK
-            else VitaBridgeStatusLampView.Kind.ACTIVE
+            metricState(
+                hasData = d != null,
+                valuePositive = (d?.meters ?: 0f) > 0f,
+                hasGoal = (d?.goalMeters ?: 0) > 0,
+                goalReached = d != null && d.goalMeters > 0 && d.meters >= d.goalMeters,
+            )
         }
         TodayCardId.ACTIVE_TIME -> {
             val a = s.activeTime
-            if (a != null && a.goalMinutes > 0 && a.minutes >= a.goalMinutes) VitaBridgeStatusLampView.Kind.OK
-            else VitaBridgeStatusLampView.Kind.ACTIVE
+            metricState(
+                hasData = a != null,
+                valuePositive = (a?.minutes ?: 0) > 0,
+                hasGoal = (a?.goalMinutes ?: 0) > 0,
+                goalReached = a != null && a.goalMinutes > 0 && a.minutes >= a.goalMinutes,
+            )
         }
-        else -> VitaBridgeStatusLampView.Kind.OK
+        TodayCardId.HR -> {
+            val h = s.hr
+            metricState(hasData = h != null, valuePositive = (h?.latest ?: 0) > 0, goalReached = false, hasGoal = false)
+        }
+        TodayCardId.SLEEP -> {
+            val sl = s.sleep
+            metricState(hasData = sl != null, valuePositive = (sl?.totalMinutes ?: 0) > 0, goalReached = false, hasGoal = false)
+        }
+        TodayCardId.HRV -> {
+            val h = s.hrv
+            metricState(hasData = h != null, valuePositive = (h?.weeklyAverage ?: 0) > 0, goalReached = false, hasGoal = false)
+        }
+        TodayCardId.STRESS -> {
+            val st = s.stress
+            metricState(hasData = st != null, valuePositive = (st?.value ?: 0) > 0, goalReached = false, hasGoal = false)
+        }
+        TodayCardId.SPO2 -> {
+            val sp = s.spo2
+            metricState(hasData = sp != null, valuePositive = (sp?.latest ?: 0) > 0, goalReached = false, hasGoal = false)
+        }
+        TodayCardId.WEIGHT -> {
+            val w = s.weight
+            metricState(hasData = w != null, valuePositive = (w?.weightKg ?: 0f) > 0f, goalReached = false, hasGoal = false)
+        }
+        TodayCardId.GOALS, TodayCardId.WORKOUT -> LampState.OK
     }
+
+    private fun metricState(
+        hasData: Boolean,
+        valuePositive: Boolean,
+        goalReached: Boolean,
+        hasGoal: Boolean,
+        category: MetricCategory = MetricCategory.MEASUREMENT,
+    ): LampState = VitaBridgeStatusLampRules.resolveTodayMetric(
+        hasData = hasData,
+        valuePositive = valuePositive,
+        goalReached = goalReached,
+        hasGoal = hasGoal,
+        category = category,
+    )
 
     private fun configureBar(id: VitaBridgeTodayLayoutEngine.TodayCardId, s: TodaySnapshot,
         bar: VitaBridgeSegmentedBarView) {
@@ -1305,35 +1368,57 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         val whActive = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
         val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
         val warnCount = store.countActionNeededSinks(prefs)
+        val hasUnconfiguredEnabledOutlet =
+            (prefs.webhookEnabled && prefs.webhookUrl.isBlank()) ||
+                (prefs.safEnabled && prefs.safTreeUri.isBlank())
         val setupProgress = listOf(devices.isNotEmpty(), bridgeHasReadPermission == true, whActive || safActive)
+        val decision = VitaBridgeStatusLampRules.resolveTodayBridge(
+            hasDevices = devices.isNotEmpty(),
+            webhookActive = whActive,
+            safActive = safActive,
+            warnCount = warnCount,
+            hasUnconfiguredEnabledOutlet = hasUnconfiguredEnabledOutlet,
+        )
+        val lamp = binding.vbTodayBridgeLamp
 
-        when {
-            warnCount > 0 -> {
-                binding.vbTodayBridgeLamp.setLamp(VitaBridgeStatusLampView.Kind.WARN, "需处理")
+        when (decision.state) {
+            LampState.WARN -> {
+                lamp.bind(decision, bold = true)
                 binding.vbTodayBridgeCard.strokeColor = ContextCompat.getColor(ctx, R.color.vb_amber_border)
                 binding.vbTodayBridgeCard.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_amber_wash))
-                val code = if (whActive && wh.needsAttention) {
-                    wh.httpCode?.let { "HTTP $it" } ?: VitaBridgeUiMode.formatSinkErrorKind(wh.errorKind)
+                if (warnCount > 0) {
+                    val code = if (whActive && wh.needsAttention) {
+                        wh.httpCode?.let { "HTTP $it" } ?: VitaBridgeUiMode.formatSinkErrorKind(wh.errorKind)
+                    } else {
+                        VitaBridgeUiMode.formatSinkErrorKind(saf.errorKind)
+                    }
+                    binding.vbTodayBridgeDetail.text = "出口 · $code"
                 } else {
-                    VitaBridgeUiMode.formatSinkErrorKind(saf.errorKind)
+                    binding.vbTodayBridgeDetail.text = getString(R.string.vb_lamp_unconfigured_detail)
                 }
-                binding.vbTodayBridgeDetail.text = "出口 · $code"
                 binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
             }
-            devices.isEmpty() && !whActive && !safActive -> {
-                binding.vbTodayBridgeLamp.setLamp(VitaBridgeStatusLampView.Kind.OFF, "待设置")
+            LampState.OFF -> {
+                lamp.bind(decision)
                 binding.vbTodayBridgeCard.strokeColor = Color.TRANSPARENT
                 binding.vbTodayBridgeCard.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
-                binding.vbTodayBridgeDetail.text = if (bridgeHasReadPermission == null) {
-                    refreshBridgePermissionStatus()
-                    getString(R.string.vb_settings_bridge_checking)
+                if (decision.label == LampLabel.SETUP_PENDING) {
+                    binding.vbTodayBridgeDetail.text = if (bridgeHasReadPermission == null) {
+                        refreshBridgePermissionStatus()
+                        getString(R.string.vb_settings_bridge_checking)
+                    } else {
+                        getString(R.string.vb_settings_bridge_progress, setupProgress.count { it })
+                    }
+                    binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
                 } else {
-                    getString(R.string.vb_settings_bridge_progress, setupProgress.count { it })
+                    // Devices paired but both outlets are switched off: keep it calm and grey,
+                    // never the false green "同步正常".
+                    binding.vbTodayBridgeDetail.setText(R.string.vb_lamp_outlets_off_detail)
+                    binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 }
-                binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
             }
-            else -> {
-                binding.vbTodayBridgeLamp.setLamp(VitaBridgeStatusLampView.Kind.OK, "同步正常")
+            LampState.OK, LampState.ACTIVE -> {
+                lamp.bind(decision)
                 binding.vbTodayBridgeCard.strokeColor = Color.TRANSPARENT
                 binding.vbTodayBridgeCard.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
                 val latest = listOfNotNull(

@@ -63,6 +63,18 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWat
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 
 object VitaBridgeKeepAliveHelper {
+    /** Shared preference keys for the two keep-alive items the system cannot detect automatically. */
+    const val PREF_AUTOSTART_CONFIRMED = "vitabridge_keepalive_autostart_confirmed"
+    const val PREF_RECENTS_LOCK_CONFIRMED = "vitabridge_keepalive_recents_lock_confirmed"
+
+    data class KeepAliveSummary(
+        val autoPendingCount: Int,
+        val manualPendingCount: Int,
+    ) {
+        val decision: LampDecision
+            get() = VitaBridgeStatusLampRules.resolveKeepAlive(autoPendingCount, manualPendingCount)
+    }
+
     data class CheckStatus(
         val bluetoothOk: Boolean,
         val notificationListenerOk: Boolean,
@@ -80,6 +92,21 @@ object VitaBridgeKeepAliveHelper {
                 hcBackgroundReadOk
             ).count { !it }
     }
+
+    /** Counts the manual keep-alive items (autostart + recents lock) the user has not confirmed yet. */
+    fun evaluateManualPendingCount(context: Context): Int {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+        return listOf(
+            prefs.getBoolean(PREF_AUTOSTART_CONFIRMED, false),
+            prefs.getBoolean(PREF_RECENTS_LOCK_CONFIRMED, false),
+        ).count { !it }
+    }
+
+    /** Single source of truth for the Keep-Alive lamp used by both the activity header and Settings. */
+    suspend fun evaluateSummary(context: Context): KeepAliveSummary = KeepAliveSummary(
+        autoPendingCount = evaluateFull(context).pendingCount,
+        manualPendingCount = evaluateManualPendingCount(context),
+    )
 
     fun evaluateSyncPart(context: Context): CheckStatus {
         val btOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -269,18 +296,18 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     @SuppressLint("BatteryLife")
     private fun render(status: VitaBridgeKeepAliveHelper.CheckStatus) {
-        val manualPending = listOf(
-            isAutostartConfirmed(),
-            isRecentsLockConfirmed()
-        ).count { !it }
-        val pending = status.pendingCount
-        summarySubtitle.text = when {
-            pending > 0 -> "有 $pending 项待开启 · 开启后可降低后台断连风险"
-            manualPending > 0 -> getString(R.string.vb_keepalive_summary_manual_pending, manualPending)
+        val summary = VitaBridgeKeepAliveHelper.KeepAliveSummary(
+            autoPendingCount = status.pendingCount,
+            manualPendingCount = VitaBridgeKeepAliveHelper.evaluateManualPendingCount(this),
+        )
+        val decision = summary.decision
+        summarySubtitle.text = when (decision.label) {
+            LampLabel.AUTO_PENDING -> "有 ${decision.count} 项待开启 · 开启后可降低后台断连风险"
+            LampLabel.MANUAL_PENDING -> getString(R.string.vb_keepalive_summary_manual_pending, decision.count)
             else -> getString(R.string.vb_ui_s_6b5b71aa)
         }
         summarySubtitle.setTextColor(
-            ContextCompat.getColor(this, if (pending == 0 && manualPending == 0) R.color.vb_leaf_ink else R.color.vb_amber_ink)
+            ContextCompat.getColor(this, if (decision.state == LampState.OK) R.color.vb_leaf_ink else R.color.vb_amber_ink)
         )
 
         cardsBox.removeAllViews()
@@ -911,18 +938,18 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         PreferenceManager.getDefaultSharedPreferences(this)
 
     private fun isAutostartConfirmed(): Boolean =
-        manualPrefs().getBoolean(PREF_AUTOSTART_CONFIRMED, false)
+        manualPrefs().getBoolean(VitaBridgeKeepAliveHelper.PREF_AUTOSTART_CONFIRMED, false)
 
     private fun setAutostartConfirmed(confirmed: Boolean) {
-        manualPrefs().edit().putBoolean(PREF_AUTOSTART_CONFIRMED, confirmed).apply()
+        manualPrefs().edit().putBoolean(VitaBridgeKeepAliveHelper.PREF_AUTOSTART_CONFIRMED, confirmed).apply()
         refreshChecks(renderCached = true)
     }
 
     private fun isRecentsLockConfirmed(): Boolean =
-        manualPrefs().getBoolean(PREF_RECENTS_LOCK_CONFIRMED, false)
+        manualPrefs().getBoolean(VitaBridgeKeepAliveHelper.PREF_RECENTS_LOCK_CONFIRMED, false)
 
     private fun setRecentsLockConfirmed(confirmed: Boolean) {
-        manualPrefs().edit().putBoolean(PREF_RECENTS_LOCK_CONFIRMED, confirmed).apply()
+        manualPrefs().edit().putBoolean(VitaBridgeKeepAliveHelper.PREF_RECENTS_LOCK_CONFIRMED, confirmed).apply()
         refreshChecks(renderCached = true)
     }
 
@@ -996,7 +1023,5 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_COMPANION_ASSOCIATE = 0x5643
-        private const val PREF_AUTOSTART_CONFIRMED = "vitabridge_keepalive_autostart_confirmed"
-        private const val PREF_RECENTS_LOCK_CONFIRMED = "vitabridge_keepalive_recents_lock_confirmed"
     }
 }

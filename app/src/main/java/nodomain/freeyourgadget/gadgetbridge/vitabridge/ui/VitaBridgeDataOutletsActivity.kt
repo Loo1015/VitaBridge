@@ -303,6 +303,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         ) { checked ->
             prefs.safEnabled = checked
             VitaBridgeScheduler.reschedulePeriodicSync(this)
+            VitaBridgeHealthStore.notifyOutletsChanged(this)
         })
         addDivider(box)
 
@@ -384,6 +385,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         if (wasUnconfigured && !prefs.safEnabled) {
             prefs.safEnabled = true
         }
+        VitaBridgeHealthStore.notifyOutletsChanged(this)
         if (uri.toString().contains("google.android.apps.docs", ignoreCase = true)) {
             VitaBridgeDialogs.showConfirm(
                 this, getText(R.string.vb_ui_s_a917552e), getText(R.string.vb_ui_s_256c284e),
@@ -431,6 +433,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         ) { checked ->
             prefs.webhookEnabled = checked
             VitaBridgeScheduler.reschedulePeriodicSync(this)
+            VitaBridgeHealthStore.notifyOutletsChanged(this)
         }
         box.addView(sw)
         addDivider(box)
@@ -455,6 +458,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             ) { value ->
                 prefs.webhookUrl = value.trim()
                 VitaBridgeScheduler.reschedulePeriodicSync(this)
+                VitaBridgeHealthStore.notifyOutletsChanged(this)
                 renderAll()
                 true
             }

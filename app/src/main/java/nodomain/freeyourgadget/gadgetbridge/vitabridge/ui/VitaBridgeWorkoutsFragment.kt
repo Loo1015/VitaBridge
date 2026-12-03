@@ -662,7 +662,13 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                         } else {
                             getString(R.string.vb_workouts_from_source, workout.sourceLabel)
                         }
-                        setLamp(VitaBridgeStatusLampView.Kind.ACTIVE, linkedLabel)
+                        bindState(
+                            VitaBridgeStatusLampRules.resolveWorkoutLink(
+                                hrLinkedByTimeWindow = workout.hrLinkedByTimeWindow,
+                                hasExternalHrSeries = workout.hrSeries.size >= 4,
+                            ),
+                            linkedLabel,
+                        )
                     }
                 )
                 root.addView(linkLine)

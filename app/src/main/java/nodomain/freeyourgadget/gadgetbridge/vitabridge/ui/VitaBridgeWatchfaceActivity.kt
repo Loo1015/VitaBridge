@@ -131,18 +131,14 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         }
         target?.let { device ->
             page.divider(actions)
+            val decision = deviceLampDecision(device)
             val snapCount = Faces.snapshot(this, device.address)?.faces?.size
             val sub = when {
                 snapCount != null -> "已缓存 $snapCount 个表盘 · 切换、备注或删除"
-                device.isConnected -> "查看并管理设备已安装表盘"
+                decision.state == LampState.OK -> "查看并管理设备已安装表盘"
                 else -> "连接设备后可同步最新表盘列表"
             }
-            val lamp = VitaBridgeStatusLampView(this).apply {
-                setLamp(
-                    if (device.isConnected) VitaBridgeStatusLampView.Kind.OK else VitaBridgeStatusLampView.Kind.OFF,
-                    if (device.isConnected) "已连接" else "未连接"
-                )
-            }
+            val lamp = VitaBridgeStatusLampView(this).apply { bind(decision) }
             page.row(actions, "管理设备表盘", sub, trailing = lamp) {
                 startActivity(intent(this, device.address, false))
             }
@@ -164,12 +160,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                         brandHint,
                         snapCount?.let { "$it 个已同步表盘" } ?: "点击查看与管理"
                     ).joinToString(" · ")
-                    val lamp = VitaBridgeStatusLampView(this).apply {
-                        setLamp(
-                            if (device.isConnected) VitaBridgeStatusLampView.Kind.OK else VitaBridgeStatusLampView.Kind.OFF,
-                            if (device.isConnected) "已连接" else "未连接"
-                        )
-                    }
+                    val lamp = VitaBridgeStatusLampView(this).apply { bind(deviceLampDecision(device)) }
                     page.row(deviceSection, device.aliasOrName, sub, trailing = lamp) {
                         startActivity(intent(this, device.address, false))
                     }
@@ -576,6 +567,19 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     private fun message(text: String) {
         VitaBridgeDialogs.showConfirm(this, null, text, getText(android.R.string.ok), negativeLabel = null) {}
     }
+
+    /**
+     * Watchface Center shows the exact same lamp the Devices tab does, resolved through the shared
+     * rules — no separate `isConnected` shortcut that can disagree with the device list.
+     */
+    private fun deviceLampDecision(device: GBDevice): LampDecision = VitaBridgeStatusLampRules.resolveWearable(
+        isBusy = device.isBusy,
+        isInitialized = device.isInitialized,
+        isConnecting = device.isConnecting || device.isInitializing ||
+            device.state == GBDevice.State.CONNECTED || device.state == GBDevice.State.AUTHENTICATING,
+        isWaitingReconnect = device.state == GBDevice.State.WAITING_FOR_RECONNECT ||
+            device.state == GBDevice.State.WAITING_FOR_SCAN,
+    )
 
     companion object {
         // 设备操作异步回报，切换确认超时后保留原表盘。

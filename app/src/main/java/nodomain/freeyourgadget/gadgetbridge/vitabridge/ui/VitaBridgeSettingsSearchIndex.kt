@@ -25,8 +25,8 @@ internal object VitaBridgeSettingsSearchIndex {
         NOTIFICATIONS("通知转发", "Notification forwarding"),
         HEALTH("健康数据", "Health data"),
         CONNECTION("设备连接", "Device connection"),
-        WEATHER("天气", "Weather"),
         PREFERENCES("应用偏好", "App preferences"),
+        WEATHER("天气", "Weather"),
         ADVANCED("高级设置", "Advanced settings"),
         HELP("关于与帮助", "About & help");
 
