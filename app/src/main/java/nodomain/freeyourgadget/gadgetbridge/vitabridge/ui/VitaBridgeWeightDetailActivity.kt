@@ -386,13 +386,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 }
             )
             row.addView(textCol)
-            row.addView(
-                ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                    setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink4))
-                }
-            )
+            row.addView(VitaBridgeRows.chevron(this, tintRes = R.color.vb_ink4))
             listBox.addView(row)
             if (idx < items.lastIndex) {
                 listBox.addView(View(this).apply {

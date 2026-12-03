@@ -128,11 +128,9 @@ class VitaBridgeFaqActivity : AppCompatActivity() {
                 )
             }
 
-            val chevron = ImageView(this).apply {
+            val chevron = VitaBridgeRows.chevron(this@VitaBridgeFaqActivity, tintRes = R.color.vb_ink4).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
                 rotation = if (idx == 0) 90f else 0f
-                setImageResource(R.drawable.ic_vb_chev)
-                setColorFilter(ContextCompat.getColor(this@VitaBridgeFaqActivity, R.color.vb_ink4))
             }
             val qRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL

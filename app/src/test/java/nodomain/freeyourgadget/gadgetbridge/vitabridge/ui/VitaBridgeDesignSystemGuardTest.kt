@@ -11,6 +11,9 @@ import java.io.File
  * (tier 1 [VitaBridgeButtons.full], tier 2 [VitaBridgeButtons.rowCapsule], tier 3
  * [VitaBridgeButtons.inline]), hard-codes the slate ink `Color.rgb(15, 34, 48)`, or ships a
  * vitabridge layout button without one of the approved `Widget.VitaBridge.Button.*` styles.
+ * Batch 2 adds page scaffold / card surface rules; Batch 3 adds the row grammar rules: trailing
+ * chevrons come from [VitaBridgeRows.chevron], and no screen keeps a private switch/action row
+ * or sheet-divider factory next to [VitaBridgeRows] / [VitaBridgeSurfaces].
  */
 class VitaBridgeDesignSystemGuardTest {
     private val repoRoot: File = locateRepoRoot()
@@ -241,6 +244,67 @@ class VitaBridgeDesignSystemGuardTest {
     fun unreferencedSheetCardDrawableStaysRemoved() {
         val stray = File(repoRoot, "app/src/main/res/drawable/vb_bg_sheet_card.xml")
         assertTrue("vb_bg_sheet_card.xml (22dp) was superseded by the 20dp card surface; keep it deleted", !stray.exists())
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Batch 3: unified list rows, icon tiles and chevrons
+    // ---------------------------------------------------------------------------------------
+
+    /** The only file allowed to reference the raw chevron drawable; everyone goes through [VitaBridgeRows.chevron]. */
+    private val rowGrammarFiles = setOf("VitaBridgeRows.kt")
+
+    @Test
+    fun noScreenHandRollsChevron() {
+        val offenders = mutableListOf<String>()
+        for (file in vitaUiKotlinFiles()) {
+            if (file.name in rowGrammarFiles) continue
+            file.readLines().forEachIndexed { index, line ->
+                if (line.contains("R.drawable." + "ic_vb_chev")) offenders += "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}"
+            }
+        }
+        assertTrue(
+            "Trailing chevrons must use VitaBridgeRows.chevron(...) instead of the raw ic_vb_chev drawable:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+        assertTrue(
+            "VitaBridgeRows.kt is the chevron single source of truth",
+            File(uiSource, "VitaBridgeRows.kt").readText().contains("R.drawable." + "ic_vb_chev"),
+        )
+    }
+
+    @Test
+    fun noScreenHandRollsDuplicateRowFactories() {
+        val duplicated = listOf("switchRow", "actionRow", "sheetDivider")
+        val offenders = mutableListOf<String>()
+        for (name in listOf("VitaBridgeDataOutletsActivity.kt", "VitaBridgeDevicesFragment.kt")) {
+            val text = File(uiSource, name).readText()
+            for (factory in duplicated) {
+                val declaration = Regex("""\b(?:private|internal)\s+fun\s+$factory\s*\(""")
+                if (declaration.containsMatchIn(text)) offenders += "$name declares $factory("
+            }
+        }
+        assertTrue(
+            "Screen-local row factories must delegate to VitaBridgeRows / VitaBridgeSurfaces:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+        assertTrue(
+            "VitaBridgeRows.kt must own the switch row grammar",
+            File(uiSource, "VitaBridgeRows.kt").readText().contains("fun switchRow("),
+        )
+    }
+
+    @Test
+    fun settingsPageDelegatesRowGrammarToVitaBridgeRows() {
+        val text = File(uiSource, "VitaBridgeSettingsPage.kt").readText()
+        val required = listOf(
+            "VitaBridgeRows.iconTile(",
+            "VitaBridgeRows.row(",
+            "VitaBridgeRows.switchRow(",
+            "VitaBridgeRows.choiceRow(",
+            "typealias IconBadge = VitaBridgeRows.IconBadge",
+        )
+        val missing = required.filterNot { text.contains(it) }
+        assertTrue("VitaBridgeSettingsPage must delegate its row grammar to VitaBridgeRows: missing $missing", missing.isEmpty())
     }
 
     private fun vitaUiKotlinFiles(): List<File> =

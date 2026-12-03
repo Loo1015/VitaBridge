@@ -533,14 +533,11 @@ object VitaBridgePreferenceStyler {
         }
         if (existing != null) widgetFrame.removeView(existing)
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val chev = ImageView(ctx).apply {
+        val chev = VitaBridgeRows.chevron(ctx, marginStartDp = 0).apply {
             tag = TRAILING_WIDGET_TAG
             layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
                 gravity = Gravity.CENTER_VERTICAL
             }
-            setImageResource(R.drawable.ic_vb_chev)
-            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         widgetFrame.addView(chev)
     }

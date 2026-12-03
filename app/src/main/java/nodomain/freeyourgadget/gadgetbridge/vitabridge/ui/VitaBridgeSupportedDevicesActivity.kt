@@ -298,11 +298,9 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
                 setPadding(0, 0, dp(8), 0)
             })
-            headerRow.addView(ImageView(this).apply {
+            headerRow.addView(VitaBridgeRows.chevron(this, tintRes = R.color.vb_ink4).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(15), dp(15))
-                setImageResource(R.drawable.ic_vb_chev)
                 rotation = if (isExpanded) 90f else 0f
-                setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink4))
             })
             inner.addView(headerRow)
 

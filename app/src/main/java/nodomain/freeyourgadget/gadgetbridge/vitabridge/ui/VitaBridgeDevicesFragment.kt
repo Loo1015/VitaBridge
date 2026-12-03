@@ -1222,14 +1222,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun addSheetToggle(rows: LinearLayout, title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-        val toggle = rows.context.newVitaBridgeSlimSwitch().apply {
-            isChecked = checked
-            minimumHeight = VitaBridgeUiMode.dp(context, 48)
-            minimumWidth = VitaBridgeUiMode.dp(context, 48)
-            contentDescription = title
-            setOnCheckedChangeListener { _, enabled -> onChange(enabled) }
-        }
-        addSheetRow(rows, title, accessory = toggle)
+        addSheetItem(rows, VitaBridgeRows.switchRow(rows.context, title, checked, onChanged = onChange).root)
     }
 
     private fun addSleepDelay(rows: LinearLayout, selectedSeconds: Int, onSelect: (Int) -> Unit) {
@@ -1345,6 +1338,10 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         return rows
     }
 
+    /**
+     * Thin adapter over [VitaBridgeRows.row]: the shared row geometry plus the sheet-specific
+     * `value` column, `chevron` opt-in and divider-between-items behaviour.
+     */
     private fun addSheetRow(
         rows: LinearLayout,
         title: String,
@@ -1354,63 +1351,20 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         chevron: Boolean = false,
         enabled: Boolean = true,
         onClick: (() -> Unit)? = null,
-    ): View {
-        val ctx = rows.context
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val row = LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(if (subtitle == null) 48 else 56)
-            setPadding(dp(16), dp(4), dp(14), dp(4))
-            isEnabled = enabled
-            alpha = if (enabled) 1f else 0.48f
-            if (enabled && onClick != null) {
-                isFocusable = true
-                setOnClickListener { onClick() }
-                VitaBridgeUiMode.applyRippleForeground(this)
-            }
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(ctx).apply {
-                    text = title
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
-                })
-                if (subtitle != null) addView(deviceCaption(ctx, subtitle))
-            })
-            if (value != null) addView(TextView(ctx).apply {
-                text = value
-                textSize = 13f
-                gravity = Gravity.END
-                setPadding(dp(8), 0, 0, 0)
-                maxWidth = dp(168)
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-            })
-            if (accessory != null) addView(accessory)
-            if (chevron) addView(ImageView(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply { marginStart = dp(8) }
-                setImageResource(R.drawable.ic_vb_chev)
-                setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            })
-        }
-        addSheetItem(rows, row)
-        return row
-    }
+    ): View = VitaBridgeRows.row(
+        rows.context,
+        title,
+        subtitle = subtitle,
+        value = value,
+        trailing = accessory,
+        showChevron = chevron,
+        enabled = enabled,
+        onClick = onClick,
+    ).root.also { addSheetItem(rows, it) }
 
     private fun addSheetItem(rows: LinearLayout, item: View) {
-        if (rows.childCount > 0) rows.addView(sheetDivider(rows.context))
+        if (rows.childCount > 0) rows.addView(VitaBridgeSurfaces.divider(rows.context))
         rows.addView(item)
-    }
-
-    private fun sheetDivider(ctx: Context): View = View(ctx).apply {
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, VitaBridgeUiMode.dp(ctx, 1)).apply {
-            marginStart = VitaBridgeUiMode.dp(ctx, 16)
-            marginEnd = VitaBridgeUiMode.dp(ctx, 16)
-        }
-        setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     private fun showDeviceInfoAndRenameDialog(ctx: Context, device: GBDevice) {

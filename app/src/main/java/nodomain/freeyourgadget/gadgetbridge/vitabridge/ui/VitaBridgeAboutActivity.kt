@@ -266,50 +266,21 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
     }
 
     private fun addActionCard(rows: List<Triple<String, String, () -> Unit>>) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val card = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         rows.forEachIndexed { idx, (title, subtitle, onClick) ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this)
-                setPadding(dp(16), dp(14), dp(14), dp(14))
-                setOnClickListener { onClick() }
-            }
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(10)
-                }
-                addView(
-                    TextView(this@VitaBridgeAboutActivity).apply {
-                        text = title
-                        textSize = 15f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink))
-                    }
-                )
-                addView(
-                    TextView(this@VitaBridgeAboutActivity).apply {
-                        text = subtitle
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink3))
-                        setPadding(0, dp(2), 0, 0)
-                    }
-                )
-            }
-            row.addView(col)
-            row.addView(
-                ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                    setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink4))
-                }
+            box.addView(
+                VitaBridgeRows.row(
+                    this,
+                    title,
+                    subtitle = subtitle,
+                    showChevron = false,
+                    onClick = onClick,
+                ).root.apply {
+                    // Links read a touch quieter than in-app navigation: the chevron uses ink4.
+                    addView(VitaBridgeRows.chevron(this@VitaBridgeAboutActivity, tintRes = R.color.vb_ink4))
+                },
             )
-            box.addView(row)
             if (idx < rows.lastIndex) {
                 VitaBridgeSurfaces.addDivider(box)
             }

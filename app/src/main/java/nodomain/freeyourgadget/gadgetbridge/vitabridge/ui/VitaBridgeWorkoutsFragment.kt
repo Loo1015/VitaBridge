@@ -616,13 +616,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 )
             }
             else -> {
-                header.addView(
-                    ImageView(ctx).apply {
-                        layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                        setImageResource(R.drawable.ic_vb_chev)
-                        setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink4))
-                    }
-                )
+                header.addView(VitaBridgeRows.chevron(ctx, tintRes = R.color.vb_ink4))
             }
         }
         root.addView(header)

@@ -162,11 +162,9 @@ object VitaBridgeCalendarSheet {
             isClickable = true
             isFocusable = true
             addView(
-                ImageView(context).apply {
+                VitaBridgeRows.chevron(context, marginStartDp = 0, tintRes = R.color.vb_ink).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
-                    setImageResource(R.drawable.ic_vb_chev)
                     rotation = 180f
-                    setColorFilter(ContextCompat.getColor(context, R.color.vb_ink))
                 }
             )
         }
@@ -184,10 +182,8 @@ object VitaBridgeCalendarSheet {
             isClickable = true
             isFocusable = true
             addView(
-                ImageView(context).apply {
+                VitaBridgeRows.chevron(context, marginStartDp = 0, tintRes = R.color.vb_ink).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
-                    setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(ContextCompat.getColor(context, R.color.vb_ink))
                 }
             )
         }
