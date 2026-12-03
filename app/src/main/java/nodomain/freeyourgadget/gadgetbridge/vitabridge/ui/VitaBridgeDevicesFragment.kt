@@ -22,6 +22,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.TextUtils
@@ -512,22 +513,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
         binding.vbDevicesSectionSummary.text = summaryText
 
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         if (orderedAll.isEmpty()) {
-            container.addView(
-                TextView(ctx).apply {
-                    text = getString(R.string.vb_devices_empty)
-                    textSize = 13f
-                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
-                    gravity = Gravity.CENTER
-                    setPadding(dp(20), dp(26), dp(20), dp(26))
-                    setOnClickListener {
-                        startActivity(Intent(ctx, DiscoveryActivityV2::class.java))
-                    }
-                }
-            )
+            container.addView(buildEmptyState(ctx))
             return
         }
+
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
 
         val store = VitaBridgeHealthStore(ctx)
         visibleDevices.forEachIndexed { idx, dev ->
@@ -591,6 +582,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             }
         }
     }
+
+    private fun buildEmptyState(ctx: Context): View = VitaBridgeDevicesEmptyState.build(
+        ctx = ctx,
+        onAddDevice = { startActivity(Intent(ctx, DiscoveryActivityV2::class.java)) },
+        onSupportedDevices = { startActivity(Intent(ctx, VitaBridgeSupportedDevicesActivity::class.java)) },
+    )
 
     private fun buildHiddenDeviceRow(ctx: Context, dev: GBDevice, prefs: VitaBridgePrefs): View {
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
@@ -1438,4 +1435,104 @@ internal fun hasDeviceSpecificSettings(device: GBDevice): Boolean {
     return hasDeviceOptions ||
         coordinator.supportedDeviceSpecificAuthenticationSettings?.isNotEmpty() == true ||
         coordinator.supportedDeviceSpecificConnectionSettings.isNotEmpty()
+}
+
+/**
+ * Direction A empty state for the Devices tab, extracted from [VitaBridgeDevicesFragment] so it
+ * can be exercised in isolation. Copy is brand-neutral: every Gadgetbridge wearable and scale
+ * is covered by the pair / browse actions.
+ */
+internal object VitaBridgeDevicesEmptyState {
+    const val BADGE_DP = 44
+    const val ICON_DP = 22
+    const val TITLE_SP = 15f
+    const val SUBTITLE_SP = 13f
+
+    fun build(ctx: Context, onAddDevice: () -> Unit, onSupportedDevices: () -> Unit): View {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(28), dp(20), dp(28))
+        }
+
+        // 44dp teal-tint circle with the devices tab glyph in teal ink.
+        val badge = FrameLayout(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(BADGE_DP), dp(BADGE_DP))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ContextCompat.getColor(ctx, R.color.vb_teal_tint))
+            }
+        }
+        badge.addView(
+            ImageView(ctx).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(ICON_DP), dp(ICON_DP), Gravity.CENTER)
+                setImageResource(R.drawable.ic_vb_tab_devices)
+                setColorFilter(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        )
+        root.addView(badge)
+
+        root.addView(
+            TextView(ctx).apply {
+                tag = "vb_devices_empty_title"
+                text = ctx.getString(R.string.vb_devices_empty_title)
+                textSize = TITLE_SP
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(16) }
+            }
+        )
+        root.addView(
+            TextView(ctx).apply {
+                tag = "vb_devices_empty_subtitle"
+                text = ctx.getString(R.string.vb_devices_empty_subtitle)
+                textSize = SUBTITLE_SP
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(6) }
+            }
+        )
+
+        val actions = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(18) }
+        }
+        actions.addView(
+            VitaBridgeButtons.rowCapsule(
+                ctx,
+                ctx.getText(R.string.vb_cd_add_device),
+                tone = VitaBridgeButtons.Tone.PRIMARY,
+                horizontalPaddingDp = 16,
+                onClick = onAddDevice,
+            )
+        )
+        actions.addView(
+            VitaBridgeButtons.rowCapsule(
+                ctx,
+                ctx.getText(R.string.vb_devices_supported),
+                tone = VitaBridgeButtons.Tone.SECONDARY,
+                horizontalPaddingDp = 16,
+                onClick = onSupportedDevices,
+            ),
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(8) }
+        )
+        root.addView(actions)
+        return root
+    }
 }
