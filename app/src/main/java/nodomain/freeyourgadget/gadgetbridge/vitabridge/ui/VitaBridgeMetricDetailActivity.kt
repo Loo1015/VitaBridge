@@ -254,7 +254,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         val latestWithData = findLatestDayWithData(payload.selectedDate, payload.rows)
         addCard(buildDay(payload.dayDetail, latestWithData), 16, 16)
         cards.addView(sectionHeader(payload.periodSummary.sectionTitle, payload.periodSummary.spanLabel), params(14, 6))
-        addCard(buildSummary(payload.periodSummary), 16, 16)
+        addCard(buildSummary(payload), 16, 16)
         cards.addView(sectionHeader(payload.rowsSectionTitle, "点某天查看"), params(14, 6))
         addCard(buildDailyRows(payload), 14, 6)
     }
@@ -333,7 +333,13 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildSummary(summary: MetricPeriodSummary) = column().apply {
+    private fun buildSummary(payload: MetricDetailPayload) = column().apply {
+        val summary = payload.periodSummary
+        if (payload.rows.size >= 2) {
+            addView(VitaBridgePeriodTrendStripView(this@VitaBridgeMetricDetailActivity).apply {
+                setRows(payload.rows, payload.selectedDate, payload.range, onSelectDate = { selectDate(it) })
+            }, params(bottom = 10))
+        }
         repeat(2) { gridRow ->
             if (gridRow > 0) line()
             addView(row().apply {
