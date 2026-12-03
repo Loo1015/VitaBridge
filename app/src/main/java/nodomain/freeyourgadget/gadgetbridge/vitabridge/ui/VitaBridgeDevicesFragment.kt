@@ -39,7 +39,6 @@ import androidx.core.os.ConfigurationCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
-import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
@@ -884,24 +883,22 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val ctx = requireContext()
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         val address = device.address
-        val dialog = BottomSheetDialog(ctx)
-        val baseBottomPadding = dp(28)
-        val root = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), baseBottomPadding)
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+        // Scrollable shared shell: fixed drag handle + clipped scroll body. The device header is
+        // rendered by refresh() inside the body, so the shell carries no title of its own.
+        val sheet = VitaBridgeBottomSheet.create(ctx, scrollable = true)
+        val dialog = sheet.dialog
+        val root = sheet.body
+        val scroller = requireNotNull(sheet.scroller)
+        val baseBottomPadding = VitaBridgeBottomSheet.ROOT_BOTTOM_PADDING_DP
+        ViewCompat.setOnApplyWindowInsetsListener(sheet.root) { view, insets ->
             val navigationBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, baseBottomPadding + navigationBottom)
+            view.setPadding(
+                view.paddingLeft,
+                view.paddingTop,
+                view.paddingRight,
+                dp(baseBottomPadding) + navigationBottom,
+            )
             insets
-        }
-        val scroller = NestedScrollView(ctx).apply {
-            clipChildren = true
-            clipToPadding = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(root)
         }
         var countdown: Job? = null
         var previousState: List<Any?>? = null
@@ -931,13 +928,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
             val scrollY = scroller.scrollY
             root.removeAllViews()
-            root.addView(View(ctx).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(16)
-                }
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-            })
+            // The drag handle belongs to the shared sheet shell and is not rebuilt on refresh.
             root.addView(deviceSheetHeader(ctx, current, policy, needsWake, remaining > 0L) {
                 dialog.dismiss()
                 showDeviceInfoAndRenameDialog(ctx, current)
@@ -974,8 +965,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 refreshDeviceSheet = null
             }
         }
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, scroller)
-        dialog.show()
+        // The shared shell already applied applyVitaBridgeBottomSheet to the sheet root.
+        sheet.show()
     }
 
     private fun deviceSheetHeader(
@@ -1238,34 +1229,23 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
             })
         }
-        val track = LinearLayout(ctx).apply {
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-            setPadding(dp(4), dp(3), dp(4), dp(3))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = dp(8) }
-        }
         val options = listOf(10, 15, 30, 60)
-        for (seconds in options) {
-            track.addView(TextView(ctx).apply {
-                text = getString(R.string.vb_devices_scale_delay_seconds, seconds)
-                textSize = 12f
-                gravity = Gravity.CENTER
-                minimumHeight = dp(48)
-                setPadding(dp(4), 0, dp(4), 0)
-                isSelected = seconds == selectedSeconds
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(ctx, if (isSelected) R.color.vb_teal_ink else R.color.vb_ink2))
-                if (isSelected) setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-                setOnClickListener { onSelect(seconds) }
-                VitaBridgeUiMode.applyRippleForeground(this)
-            })
-        }
+        val track = VitaBridgeSegmentedControl.build(
+            ctx,
+            options.map { getString(R.string.vb_devices_scale_delay_seconds, it) },
+            selectedIndex = options.indexOf(selectedSeconds),
+            minSegmentHeightDp = VitaBridgeSegmentedControl.RADIO_SEGMENT_MIN_HEIGHT_DP,
+            allowVerticalOnLargeFont = true,
+            fillWidth = true,
+        ) { index -> onSelect(options[index]) }
+        track.root.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(8) }
         if (selectedSeconds !in options) {
             field.addView(deviceCaption(ctx, getString(R.string.vb_devices_scale_delay_seconds, selectedSeconds)))
         }
-        field.addView(track)
+        field.addView(track.root)
         addSheetItem(rows, field)
     }
 

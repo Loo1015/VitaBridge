@@ -40,7 +40,6 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -74,7 +73,8 @@ object VitaBridgeTodayManagerSheet {
         private var layout = prefs.readTodayLayout()
         private val selection get() = layout.first
         private val plans get() = layout.second
-        private val dialog = BottomSheetDialog(context)
+        private lateinit var sheet: VitaBridgeBottomSheet.SheetHandle
+        private val dialog: BottomSheetDialog get() = sheet.dialog
         private val adapter = MetricAdapter(availableIds, ::saveEdit, ::moveAccessibly)
         private val list = RecyclerView(context)
         private val planSection = LinearLayout(context).apply {
@@ -100,20 +100,14 @@ object VitaBridgeTodayManagerSheet {
         private fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
 
         fun show() {
-            val root = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                clipChildren = false
-                clipToPadding = false
-                setPadding(dp(18), dp(12), dp(18), dp(20))
-            }
-            root.addView(View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(12)
-                }
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-            })
-            root.addView(buildHeader())
+            val donePill = pill("完成", primary = true) { dialog.dismiss() }
+            sheet = VitaBridgeBottomSheet.create(
+                context,
+                title = "管理首页指标",
+                subtitle = "拖动右侧手柄排序 · 无数据自动隐藏",
+                headerTrailing = donePill,
+            )
+            val root = sheet.body
             root.addView(planSection.apply {
                 addView(sectionLabel("我的方案", "长按改名/删除"))
                 addView(planScroll.apply { addView(planRow) })
@@ -123,27 +117,9 @@ object VitaBridgeTodayManagerSheet {
             root.addView(buildListCard())
 
             showSelection()
-            VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-            dialog.behavior.isFitToContents = true
-            dialog.behavior.skipCollapsed = true
-            dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-            dialog.show()
-        }
-
-        private fun buildHeader() = LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(label(context, "管理首页指标", 18f, R.color.vb_ink, bold = true))
-                addView(label(context, "拖动右侧手柄排序 · 无数据自动隐藏", 12f, R.color.vb_ink2).apply {
-                    setPadding(0, dp(3), 0, 0)
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(10)
-            })
-            addView(pill("完成", primary = true) { dialog.dismiss() })
+            // The shell already forces STATE_EXPANDED + skipCollapsed; the list must keep the
+            // sheet non-draggable only while a row is being dragged (see MetricDragCallback).
+            sheet.show()
         }
 
         private fun sectionLabel(title: String, hint: String? = null) = LinearLayout(context).apply {

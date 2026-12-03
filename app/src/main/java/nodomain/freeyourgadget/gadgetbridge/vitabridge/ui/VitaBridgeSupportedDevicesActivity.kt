@@ -191,42 +191,32 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
     private fun renderCategoryStrip() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         categoryStrip.removeAllViews()
-        Category.values().forEachIndexed { idx, cat ->
-            val count = if (cat == Category.ALL) allEntries.size else allEntries.count { it.category == cat }
-            if (cat != Category.ALL && count == 0) return@forEachIndexed
-            val selected = cat == selectedCategory
-            categoryStrip.addView(
-                TextView(this).apply {
-                    text = "${cat.label} $count"
-                    textSize = 12f
-                    includeFontPadding = false
-                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                    setTextColor(
-                        ContextCompat.getColor(
-                            this@VitaBridgeSupportedDevicesActivity,
-                            if (selected) android.R.color.white else R.color.vb_ink2
-                        )
-                    )
-                    setBackgroundResource(
-                        if (selected) R.drawable.vb_bg_pill_teal_solid else R.drawable.vb_bg_tile_12
-                    )
-                    setPadding(dp(12), dp(7), dp(12), dp(7))
-                    isClickable = true
-                    isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        if (idx > 0) marginStart = dp(8)
-                    }
-                    setOnClickListener {
-                        selectedCategory = cat
-                        renderCategoryStrip()
-                        renderGroups()
-                    }
-                }
-            )
+        val categories = Category.values().filter { cat ->
+            cat == Category.ALL || allEntries.any { it.category == cat }
         }
+        val labels = categories.map { cat ->
+            val count = if (cat == Category.ALL) allEntries.size else allEntries.count { it.category == cat }
+            "${cat.label} $count"
+        }
+        // Direction A chip strip: 32dp pill in a 48dp touch target, teal_solid + on_accent when
+        // picked, sunk_outline + ink2 otherwise. No raw white on brand teal.
+        val chips = VitaBridgeFilterChips.build(
+            this,
+            labels,
+            selectedIndex = categories.indexOf(selectedCategory),
+        ) { index ->
+            val cat = categories[index]
+            if (cat != selectedCategory) {
+                selectedCategory = cat
+                renderCategoryStrip()
+                renderGroups()
+            }
+        }
+        chips.root.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        categoryStrip.addView(chips.root)
     }
 
     private fun renderGroups() {

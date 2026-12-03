@@ -3,10 +3,8 @@ package nodomain.freeyourgadget.gadgetbridge.activities.welcome
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -23,7 +21,6 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.annotation.IdRes
 import androidx.annotation.StringRes
-import androidx.appcompat.widget.AppCompatRadioButton
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.view.setPadding
@@ -46,6 +43,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeKeepAliveAct
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionCatalog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePrivacyTransparencyCard
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSegmentedControl
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
@@ -81,66 +79,39 @@ class VitaBridgeWelcomeIntroFragment : Fragment() {
         val options = viewModel.uiState.value.themes.filter {
             it.theme != AppTheme.DYNAMIC || DynamicColors.isDynamicColorAvailable()
         }
-        val vertical = context.resources.configuration.fontScale >= 1.5f
-        val picker = RadioGroup(context).apply {
-            orientation = if (vertical) RadioGroup.VERTICAL else RadioGroup.HORIZONTAL
-            background = context.rounded(R.color.vb_sunk, 14)
-            setPadding(context.dp(4))
-        }
-        val segments = options.associateWith { option ->
-            val segment = AppCompatRadioButton(context).apply {
-                id = View.generateViewId()
-                text = context.getString(when (option.theme) {
+        // Track geometry, thumb, state colors and large-font stacking all come from the shared
+        // RadioGroup flavour of VitaBridgeSegmentedControl; this method only maps ThemeOptions.
+        val picker = VitaBridgeSegmentedControl.buildRadioGroup(
+            context,
+            options.map { option ->
+                context.getString(when (option.theme) {
                     AppTheme.SYSTEM -> R.string.vb_welcome_theme_system
                     AppTheme.LIGHT -> R.string.vb_welcome_theme_light
                     AppTheme.DARK -> R.string.vb_welcome_theme_dark
                     AppTheme.DYNAMIC -> R.string.vb_welcome_theme_dynamic
                 })
-                buttonDrawable = null
-                gravity = Gravity.CENTER
-                minHeight = context.dp(48)
-                minimumWidth = 0
-                setPadding(context.dp(4), context.dp(6), context.dp(4), context.dp(6))
-                textSize = 13f
-                typeface = Typeface.DEFAULT_BOLD
-                val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
-                setTextColor(ColorStateList(states, intArrayOf(context.getColor(R.color.vb_teal_ink), context.getColor(R.color.vb_ink2))))
-                background = StateListDrawable().apply {
-                    addState(states[0], context.rounded(R.color.vb_sheet, 10))
-                    addState(states[1], context.roundedColor(Color.TRANSPARENT, 10))
-                }
-                VitaBridgeUiMode.applyRippleForeground(this, 10)
-                isSaveEnabled = false
-            }
-            val params = if (vertical) RadioGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
-                         else RadioGroup.LayoutParams(0, MATCH_PARENT, 1f)
-            picker.addView(segment, params)
-            segment.id
-        }
-        val fallback = options.first { it.theme == AppTheme.SYSTEM }
-        // check() fires the listener too. Reflect the stored theme without echoing it back as a new
-        // selection, or an option that this control cannot show (e.g. dynamic colors unavailable)
-        // would overwrite the stored theme with the fallback just by being displayed.
-        var syncing = true
-        fun showSelection(option: ThemeOption) {
-            syncing = true
-            picker.check(segments[option] ?: segments.getValue(fallback))
-            syncing = false
-        }
-        showSelection(viewModel.uiState.value.selectedTheme)
-        picker.setOnCheckedChangeListener { _, id ->
-            if (syncing) return@setOnCheckedChangeListener
-            val option = segments.entries.firstOrNull { it.value == id }?.key
-            if (option != null && option != viewModel.uiState.value.selectedTheme) {
+            },
+            selectedIndex = options.indexOf(viewModel.uiState.value.selectedTheme).coerceAtLeast(0),
+        ) { index ->
+            val option = options.getOrNull(index) ?: return@buildRadioGroup
+            if (option != viewModel.uiState.value.selectedTheme) {
                 viewModel.onThemeSelected(option)
             }
         }
+        // Displaying a theme must not echo back as a new selection: an option this control cannot
+        // show (e.g. dynamic colors unavailable) would otherwise overwrite the stored theme with
+        // the fallback just by being rendered. selectSilently() preserves that guarantee.
+        val fallback = options.first { it.theme == AppTheme.SYSTEM }
+        fun showSelection(option: ThemeOption) {
+            picker.selectSilently(options.indexOf(option).takeIf { it >= 0 } ?: options.indexOf(fallback))
+        }
+        showSelection(viewModel.uiState.value.selectedTheme)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { showSelection(it.selectedTheme) }
             }
         }
-        return picker
+        return picker.root
     }
 }
 

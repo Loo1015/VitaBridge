@@ -307,6 +307,93 @@ class VitaBridgeDesignSystemGuardTest {
         assertTrue("VitaBridgeSettingsPage must delegate its row grammar to VitaBridgeRows: missing $missing", missing.isEmpty())
     }
 
+    // ---------------------------------------------------------------------------------------
+    // Batch 4: segmented controls, filter chips and bottom sheets
+    // ---------------------------------------------------------------------------------------
+
+    /** The only file allowed to construct a `BottomSheetDialog`; everyone goes through the shell. */
+    private val bottomSheetShellFile = "VitaBridgeBottomSheet.kt"
+
+    @Test
+    fun noScreenHandRollsBottomSheetDialog() {
+        val offenders = mutableListOf<String>()
+        for (file in vitaUiKotlinFiles()) {
+            if (file.name == bottomSheetShellFile) continue
+            file.readLines().forEachIndexed { index, line ->
+                if (line.contains("BottomSheetDialog(") && !line.contains(": BottomSheetDialog")) {
+                    offenders += "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}"
+                }
+            }
+        }
+        assertTrue(
+            "Every VitaBridge sheet must be built with VitaBridgeBottomSheet.create(...) instead of a raw BottomSheetDialog:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+        assertTrue(
+            "VitaBridgeBottomSheet.kt is the sheet single source of truth",
+            File(uiSource, bottomSheetShellFile).readText().contains("BottomSheetDialog("),
+        )
+    }
+
+    @Test
+    fun noScreenHandRollsAndroidWhiteOnTeal() {
+        val offenders = mutableListOf<String>()
+        for (file in vitaUiKotlinFiles()) {
+            file.readLines().forEachIndexed { index, line ->
+                if (line.contains("android.R.color." + "white")) {
+                    offenders += "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}"
+                }
+            }
+        }
+        assertTrue(
+            "Use @color/vb_on_accent for ink on brand teal instead of android.R.color.white:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+    }
+
+    @Test
+    fun batchFourScreensDelegateToTheSharedComponents() {
+        val sheetScreens = listOf(
+            "VitaBridgeAccentColorSheet.kt",
+            "VitaBridgeCalendarSheet.kt",
+            "VitaBridgeDeliveryLogSheet.kt",
+            "VitaBridgeTodayManagerSheet.kt",
+            "VitaBridgeDevicesFragment.kt",
+        )
+        val notOnShell = sheetScreens.filter { name ->
+            !File(uiSource, name).readText().contains("VitaBridgeBottomSheet.create(")
+        }
+        assertTrue("These sheets must mount VitaBridgeBottomSheet.create: $notOnShell", notOnShell.isEmpty())
+
+        val segmentedScreens = mapOf(
+            "VitaBridgeSettingsPage.kt" to "VitaBridgeSegmentedControl.build(",
+            "VitaBridgeAboutActivity.kt" to "VitaBridgeSegmentedControl.build(",
+            "VitaBridgeDeliveryLogSheet.kt" to "VitaBridgeSegmentedControl.build(",
+            "VitaBridgeDevicesFragment.kt" to "VitaBridgeSegmentedControl.build(",
+        )
+        val notOnSegmented = segmentedScreens.filterNot { (name, token) ->
+            File(uiSource, name).readText().contains(token)
+        }.keys
+        assertTrue("These screens must use VitaBridgeSegmentedControl.build: $notOnSegmented", notOnSegmented.isEmpty())
+
+        val welcome = File(welcomeSource, "VitaBridgeWelcomeFragments.kt").readText()
+        assertTrue(
+            "The Welcome theme picker must use VitaBridgeSegmentedControl.buildRadioGroup",
+            welcome.contains("VitaBridgeSegmentedControl.buildRadioGroup("),
+        )
+
+        assertTrue(
+            "The supported-devices filter strip must use VitaBridgeFilterChips",
+            File(uiSource, "VitaBridgeSupportedDevicesActivity.kt").readText().contains("VitaBridgeFilterChips.build("),
+        )
+    }
+
+    @Test
+    fun unreferencedSheetCardSixteenDrawableStaysRemoved() {
+        val stray = File(repoRoot, "app/src/main/res/drawable/vb_bg_sheet_card_16.xml")
+        assertTrue("vb_bg_sheet_card_16.xml was superseded by the shared segmented studio; keep it deleted", !stray.exists())
+    }
+
     private fun vitaUiKotlinFiles(): List<File> =
         (uiSource.walkTopDown().filter { it.isFile && it.extension == "kt" } +
             welcomeSource.walkTopDown().filter { it.isFile && it.extension == "kt" && it.name.startsWith("VitaBridge") })

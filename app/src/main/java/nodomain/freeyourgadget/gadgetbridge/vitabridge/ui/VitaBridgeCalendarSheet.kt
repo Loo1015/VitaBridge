@@ -23,11 +23,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,54 +99,22 @@ object VitaBridgeCalendarSheet {
         var displayedMonth = YearMonth.from(initialDate)
         var monthData: MonthData = monthCache[displayedMonth] ?: MonthData(emptyMap())
 
-        val dialog = BottomSheetDialog(context)
-
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(16), dp(10), dp(16), dp(18))
+        var dialogRef: BottomSheetDialog? = null
+        val todayPill = VitaBridgeButtons.inline(context, "回到今天", VitaBridgeButtons.Tone.TONAL) {
+            onDatePicked(LocalDate.now())
+            dialogRef?.dismiss()
         }
-
-        // Drag handle
-        root.addView(
-            View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(10)
-                }
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-            }
+        // Compact 16dp gutter keeps the 7-column grid comfortable while sharing the exact drag
+        // handle, rounded chrome and EXPANDED behavior of every other VitaBridge sheet.
+        val sheet = VitaBridgeBottomSheet.create(
+            context,
+            title = if (mode == Mode.DAY) "选择日期" else "选择运动日期",
+            headerTrailing = todayPill,
+            horizontalPaddingDp = 16,
         )
-
-        // Header: title + "回到今天" pill
-        root.addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
-
-                addView(
-                    TextView(context).apply {
-                        text = if (mode == Mode.DAY) "选择日期" else "选择运动日期"
-                        textSize = 17.5f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    }
-                )
-
-                addView(
-                    VitaBridgeButtons.inline(context, "回到今天", VitaBridgeButtons.Tone.TONAL) {
-                        onDatePicked(LocalDate.now())
-                        dialog.dismiss()
-                    }
-                )
-            }
-        )
+        val dialog = sheet.dialog
+        dialogRef = dialog
+        val root = sheet.body
 
         // Month calendar card (Level.NESTED: 20dp radius, 1dp elevation inside the modal sheet)
         val (calendarCard, cardBox) = VitaBridgeSurfaces.cardContainer(context, VitaBridgeSurfaces.Level.NESTED)
@@ -409,10 +375,8 @@ object VitaBridgeCalendarSheet {
             }
         }
 
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-        dialog.behavior.skipCollapsed = true
-        dialog.show()
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        // The shared shell already enforces STATE_EXPANDED through applyVitaBridgeBottomSheet.
+        sheet.show()
 
         refreshMonth()
     }

@@ -20,7 +20,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -50,8 +49,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 class VitaBridgeAboutActivity : AppCompatActivity() {
 
     private var activeTab = 0 // 0 = VitaBridge, 1 = Gadgetbridge
-    private lateinit var tabVb: TextView
-    private lateinit var tabGb: TextView
+    private lateinit var tabs: VitaBridgeSegmentedControl.Handle
     private lateinit var contentBox: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,26 +63,26 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         val root = scaffold.content
 
         // 2-tab segmented switcher: 关于 VitaBridge | 关于 Gadgetbridge
-        val tabBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(42)
-            ).apply { bottomMargin = dp(16) }
+        tabs = VitaBridgeSegmentedControl.build(
+            this,
+            listOf(
+                getString(R.string.vb_ui_s_4b571bdb),
+                getString(R.string.vb_ui_s_419cc973),
+            ),
+            selectedIndex = activeTab,
+            minSegmentHeightDp = 42,
+            fillWidth = true,
+        ) { index ->
+            if (index != activeTab) {
+                activeTab = index
+                renderContent()
+            }
         }
-        tabVb = buildTab(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_4b571bdb)) {
-            activeTab = 0
-            renderContent()
-        }
-        tabGb = buildTab(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_419cc973)) {
-            activeTab = 1
-            renderContent()
-        }
-        tabBar.addView(tabVb)
-        tabBar.addView(tabGb)
-        root.addView(tabBar)
+        tabs.root.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = dp(16) }
+        root.addView(tabs.root)
 
         contentBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -96,36 +94,8 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         renderContent()
     }
 
-    private fun buildTab(label: String, onClick: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = label
-            textSize = 13.5f
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun styleTab(tv: TextView, selected: Boolean) {
-        if (selected) {
-            tv.setBackgroundResource(R.drawable.vb_bg_sheet_card_16)
-            tv.setTextColor(ContextCompat.getColor(this, R.color.vb_ink))
-            tv.setTypeface(null, Typeface.BOLD)
-            tv.elevation = VitaBridgeUiMode.dp(this, 1).toFloat()
-        } else {
-            tv.setBackgroundColor(Color.TRANSPARENT)
-            tv.setTextColor(ContextCompat.getColor(this, R.color.vb_ink3))
-            tv.setTypeface(null, Typeface.NORMAL)
-            tv.elevation = 0f
-        }
-    }
-
     private fun renderContent() {
-        styleTab(tabVb, activeTab == 0)
-        styleTab(tabGb, activeTab == 1)
+        tabs.setSelectedIndex(activeTab)
         contentBox.removeAllViews()
         if (activeTab == 0) {
             renderVitaBridgeTab()

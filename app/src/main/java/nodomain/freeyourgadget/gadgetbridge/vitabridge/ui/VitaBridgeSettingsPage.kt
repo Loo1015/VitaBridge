@@ -20,8 +20,6 @@ import android.content.Context
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.text.TextUtils
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -169,6 +167,9 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
     /**
      * Standard Row 4: Segmented pill row for 2-4 mutually exclusive immediate-effect options.
      * Set [stacked] = true when labels are long or there are 4 options so nothing truncates.
+     *
+     * Track geometry, thumb, ink and large-font stacking are owned by [VitaBridgeSegmentedControl];
+     * this method only keeps the historical parent-adding signature used by the settings pages.
      */
     fun segmentedRow(
         parent: LinearLayout,
@@ -179,59 +180,14 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
         stacked: Boolean = options.size >= 4,
         onSelect: (Int) -> Unit,
     ): View {
-        val track = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply {
-                cornerRadius = dp(11).toFloat()
-                setColor(color(R.color.vb_sunk))
-            }
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-        }
-        val itemViews = mutableListOf<TextView>()
-        fun styleItems(activeIdx: Int) {
-            itemViews.forEachIndexed { idx, tv ->
-                val selected = idx == activeIdx
-                tv.isSelected = selected
-                tv.setTextColor(color(if (selected) R.color.vb_ink else R.color.vb_ink3))
-                tv.setTypeface(null, Typeface.BOLD)
-                tv.elevation = if (selected) dp(1).toFloat() else 0f
-                tv.background = if (selected) {
-                    GradientDrawable().apply {
-                        cornerRadius = dp(9).toFloat()
-                        setColor(color(R.color.vb_sheet))
-                    }
-                } else {
-                    null
-                }
-            }
-        }
-        options.forEachIndexed { idx, text ->
-            val tv = TextView(activity).apply {
-                this.text = text
-                textSize = 12f
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                minimumHeight = dp(36)
-                foreground = ripple()
-                isClickable = true
-                isFocusable = true
-                layoutParams = if (stacked) {
-                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
-                } else {
-                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
-                }
-                setOnClickListener {
-                    styleItems(idx)
-                    onSelect(idx)
-                }
-            }
-            itemViews.add(tv)
-            track.addView(tv)
-        }
-        styleItems(selectedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0)))
+        val track = VitaBridgeSegmentedControl.build(
+            activity,
+            options,
+            selectedIndex = selectedIndex,
+            // Inline settings rows stay compact; none of these pickers carry long prose labels.
+            allowVerticalOnLargeFont = false,
+            onSelected = onSelect,
+        ).root
 
         if (stacked) {
             val block = LinearLayout(activity).apply {

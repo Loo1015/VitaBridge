@@ -23,7 +23,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -412,55 +411,26 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         val heightCm = ActivityUser().heightCm
         val bmi = if (heightCm > 0) item.sample.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
 
-        val dialog = BottomSheetDialog(this)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(26))
+        val deletePill = TextView(this).apply {
+            text = "删除记录"
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_amber_ink))
+            setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            isClickable = true
+            isFocusable = true
         }
-        root.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(12)
-            }
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-        })
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(12))
-        }
-        header.addView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
-                    text = String.format(Locale.US, "单次称重 · %.1f kg", item.sample.weightKg)
-                    textSize = 18f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                })
-                addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
-                    text = "$tsStr · ${item.device.aliasOrName}"
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
-                })
-            }
+        // Shared sheet shell: one drag handle, one 20sp heading block and one EXPANDED behavior.
+        val sheet = VitaBridgeBottomSheet.create(
+            this,
+            title = String.format(Locale.US, "单次称重 · %.1f kg", item.sample.weightKg),
+            subtitle = "$tsStr · ${item.device.aliasOrName}",
+            headerTrailing = deletePill,
         )
-        header.addView(
-            TextView(this).apply {
-                text = "删除记录"
-                textSize = 12.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_amber_ink))
-                setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
-                setPadding(dp(12), dp(7), dp(12), dp(7))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { confirmDeleteItem(item, dialog) }
-            }
-        )
-        root.addView(header)
+        val dialog = sheet.dialog
+        val root = sheet.body
+        deletePill.setOnClickListener { confirmDeleteItem(item, dialog) }
 
         val metrics = buildList {
             add(
@@ -522,8 +492,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             )
         }
 
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-        dialog.show()
+        // The shared shell already wired applyVitaBridgeBottomSheet.
+        sheet.show()
     }
 
     private fun confirmDeleteItem(item: WeightItem, parentSheet: BottomSheetDialog) {
