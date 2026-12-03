@@ -16,7 +16,6 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.SwitchPreferenceCompat
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -424,11 +423,13 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
             null
         }
         if (error != null) {
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(syntax.entriesTitle)
-                .setMessage(error)
-                .setPositiveButton(R.string.ok, null)
-                .show()
+            VitaBridgeDialogs.showConfirm(
+                requireContext(),
+                title = getText(syntax.entriesTitle),
+                message = error,
+                positiveLabel = getText(R.string.ok),
+                negativeLabel = null,
+            ) {}
             return false
         }
         NotificationAppEditor.update(packageName, ::rebindStored) { it.copy(filter = it.filter.copy(syntax = syntax)) }
@@ -451,15 +452,17 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
             }
             return
         }
-        MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.soundcore_equalizer_reset_title)
-            .setMessage(R.string.notification_apps_reset_confirm)
-            .setPositiveButton(R.string.reset) { _, _ ->
-                NotificationAppEditor.launch { NotificationAppRepository.delete(packageName) }
-                requireActivity().finish()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        VitaBridgeDialogs.showConfirm(
+            requireContext(),
+            title = getText(R.string.soundcore_equalizer_reset_title),
+            message = getText(R.string.notification_apps_reset_confirm),
+            positiveLabel = getText(R.string.reset),
+            negativeLabel = getText(R.string.cancel),
+            destructive = true,
+        ) {
+            NotificationAppEditor.launch { NotificationAppRepository.delete(packageName) }
+            requireActivity().finish()
+        }
     }
 
     private fun startDeviceSettings(device: GBDevice, label: String) {

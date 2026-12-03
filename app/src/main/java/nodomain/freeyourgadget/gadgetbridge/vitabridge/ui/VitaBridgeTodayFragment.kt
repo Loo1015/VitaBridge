@@ -49,7 +49,6 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1329,10 +1328,13 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
         val device = snapshot?.devices?.firstOrNull() ?: GBApplication.app().deviceManager.devices.firstOrNull()
         if (device == null) {
-            MaterialAlertDialogBuilder(ctx)
-                .setMessage(R.string.no_supported_devices_found)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
+            VitaBridgeDialogs.showConfirm(
+                ctx,
+                title = null,
+                message = ctx.getText(R.string.no_supported_devices_found),
+                positiveLabel = ctx.getText(android.R.string.ok),
+                negativeLabel = null,
+            ) {}
             return
         }
         val intent = Intent(ctx, ActivityChartsActivity::class.java).apply {
@@ -1461,17 +1463,17 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun showQuickSetupDialog() {
         val ctx = requireContext()
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(R.string.vb_bridge_setup_title)
-            .setItems(arrayOf("连接 Health Connect", "发现新设备", "数据出口设置")) { _, which ->
-                when (which) {
-                    0 -> requestHealthConnect.launch(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
-                    1 -> requestHealthConnect.launch(Intent(ctx, DiscoveryActivityV2::class.java))
-                    2 -> requestHealthConnect.launch(Intent(ctx, VitaBridgeDataOutletsActivity::class.java))
-                }
+        VitaBridgeDialogs.showActionList(
+            ctx,
+            getText(R.string.vb_bridge_setup_title),
+            listOf("连接 Health Connect", "发现新设备", "数据出口设置").map { VitaBridgeDialogs.ChoiceItem(it) },
+        ) { which ->
+            when (which) {
+                0 -> requestHealthConnect.launch(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
+                1 -> requestHealthConnect.launch(Intent(ctx, DiscoveryActivityV2::class.java))
+                2 -> requestHealthConnect.launch(Intent(ctx, VitaBridgeDataOutletsActivity::class.java))
             }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        }
     }
 
     override fun onVitaBridgeTabReselected() {

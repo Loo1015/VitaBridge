@@ -73,14 +73,20 @@ object VitaBridgeUiMode {
     @JvmStatic
     fun canvasColor(context: Context): Int {
         if (isAmoledBlack(context)) return Color.BLACK
+        val configuration = context.resources.configuration
+        val currentNightMode = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         val isDark = runCatching {
             ThemeEntryPoint.themeRepository(context).themeSettings.value
-                .isDark(context.resources.configuration)
-        }.getOrElse {
-            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
+                .isDark(configuration)
+        }.getOrElse { currentNightMode == Configuration.UI_MODE_NIGHT_YES }
+        val nightMode = if (isDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        // The app theme can override the system resource mode before the activity is recreated.
+        val colorContext = if (currentNightMode == nightMode) {
+            context
+        } else {
+            context.createConfigurationContext(Configuration().apply { uiMode = nightMode })
         }
-        return if (isDark) Color.parseColor("#0C1820") else Color.parseColor("#F2F5F7")
+        return ContextCompat.getColor(colorContext, R.color.vb_paper)
     }
 
     @JvmStatic

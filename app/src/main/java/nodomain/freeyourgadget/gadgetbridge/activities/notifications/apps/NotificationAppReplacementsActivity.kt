@@ -16,7 +16,6 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
@@ -24,6 +23,7 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityNotificationAppR
 import nodomain.freeyourgadget.gadgetbridge.databinding.ItemNotificationAppReplacementBinding
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppReplacement
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRepository
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 
 /**
  * The ordered text replacements of the app in [EXTRA_PACKAGE_NAME].
@@ -144,16 +144,18 @@ class NotificationAppReplacementsActivity : AbstractGBActivity() {
 
     private fun confirmDelete(index: Int) {
         val replacement = adapter.currentList.getOrNull(index) ?: return
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.delete)
-            .setMessage(replacement.pattern)
-            .setPositiveButton(R.string.delete) { _, _ ->
-                NotificationAppEditor.update(appPackageName) { config ->
-                    config.copy(replacements = config.replacements.filterIndexed { i, _ -> i != index })
-                }
+        VitaBridgeDialogs.showConfirm(
+            this,
+            title = getText(R.string.delete),
+            message = replacement.pattern,
+            positiveLabel = getText(R.string.delete),
+            negativeLabel = getText(R.string.cancel),
+            destructive = true,
+        ) {
+            NotificationAppEditor.update(appPackageName) { config ->
+                config.copy(replacements = config.replacements.filterIndexed { i, _ -> i != index })
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
 
     private inner class ReplacementAdapter :

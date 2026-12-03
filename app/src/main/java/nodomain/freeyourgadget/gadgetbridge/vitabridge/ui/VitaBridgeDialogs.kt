@@ -819,7 +819,7 @@ object VitaBridgeDialogs {
                         if (value) null else R.color.vb_hair,
                     )
                     indicator.setImageResource(if (value) R.drawable.ic_vb_check else 0)
-                    indicator.setColorFilter(Color.WHITE)
+                    indicator.setColorFilter(ContextCompat.getColor(context, R.color.vb_on_accent))
                 }
                 if (changed && isAttachedToWindow) sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
             }

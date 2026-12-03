@@ -249,15 +249,6 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
         onClick = onClick,
     )
 
-    fun dot(@ColorRes colorRes: Int) = View(activity).apply {
-        layoutParams = LinearLayout.LayoutParams(dp(10), dp(10))
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(color(colorRes))
-        }
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-    }
-
     fun reveal(target: View) {
         target.doOnLayout {
             target.requestRectangleOnScreen(Rect(0, 0, target.width, target.height), true)

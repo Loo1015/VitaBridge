@@ -5,7 +5,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -38,6 +37,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHcPriorityChecker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthConnectSyncGuard
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSyncCoordinator
@@ -53,7 +53,7 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
     private lateinit var permissionStatus: TextView
     private lateinit var writeStatus: TextView
     private lateinit var deviceStatus: TextView
-    private lateinit var permissionDot: View
+    private lateinit var permissionLamp: VitaBridgeStatusLampView
     private var updatingSwitch = false
     private var permissionRequestPending = false
     private var enableAfterPermission = false
@@ -135,8 +135,10 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             }
         }
         page.divider(card)
-        permissionDot = page.dot(R.color.vb_ink3)
-        permissionStatus = requireNotNull(page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_ea880723), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_33d3e67b), permissionDot) {
+        permissionLamp = VitaBridgeStatusLampView(this).apply {
+            setLamp(Kind.IDLE, getText(R.string.vb_lamp_checking))
+        }
+        permissionStatus = requireNotNull(page.row(card, getString(R.string.vb_ui_s_ea880723), getString(R.string.vb_ui_s_33d3e67b), trailing = permissionLamp) {
             requestPermissions(enable = false)
         })
         page.divider(card)
@@ -276,12 +278,14 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             } else {
                 "已授权 $authorizedCount/${categories.size} 类健康指标 · 后台读取：$bgLabel"
             }
-            permissionDot.background.setTint(when {
-                granted == null -> page.color(R.color.vb_ink3)
-                !hasAny -> page.color(R.color.vb_coral)
-                authorizedCount == categories.size && bgOk -> page.color(R.color.vb_leaf)
-                else -> page.color(R.color.vb_amber)
-            })
+            when {
+                granted == null -> permissionLamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_unavailable))
+                !hasAny -> permissionLamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_not_granted))
+                else -> permissionLamp.setLamp(
+                    if (authorizedCount == categories.size && bgOk) Kind.OK else Kind.WARN,
+                    "$authorizedCount/${categories.size}",
+                )
+            }
             if (granted != null && isEnabledInApp()) {
                 HealthConnectPermissionManager.handlePermissionsResult(this@VitaBridgeHealthConnectActivity, granted)
                 if (!hasAny) disableIntegration()

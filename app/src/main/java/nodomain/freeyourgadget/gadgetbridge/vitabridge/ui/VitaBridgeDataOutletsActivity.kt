@@ -19,7 +19,6 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -58,6 +57,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSyncCoordinator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWebhookClient
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import java.time.Instant
 
 /**
@@ -128,41 +128,18 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     // ---------- Top: Health Connect read permission traffic-light ----------
 
     private fun renderTopStatusCard() {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val card = newCard(bottomMarginDp = 10)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+        val lamp = VitaBridgeStatusLampView(this).apply {
+            setLamp(Kind.IDLE, getText(R.string.vb_lamp_checking))
         }
-        val dot = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(12) }
-            setBackgroundResource(R.drawable.vb_bg_dot)
-            background?.mutate()?.setTint(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink4))
-        }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val title = TextView(this).apply {
-            text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e6caba5d)
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink))
-        }
-        val subtitle = TextView(this).apply {
-            text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d13d8ef9)
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
-            setPadding(0, dp(3), 0, 0)
-        }
-        col.addView(title)
-        col.addView(subtitle)
-        box.addView(dot)
-        box.addView(col)
-        card.addView(box)
-        VitaBridgeUiMode.applyRippleForeground(card, 20)
-        card.setOnClickListener { startActivity(Intent(this, VitaBridgeHealthConnectActivity::class.java)) }
+        val row = VitaBridgeRows.row(
+            this,
+            title = getText(R.string.vb_ui_s_e6caba5d),
+            subtitle = getText(R.string.vb_ui_s_d13d8ef9),
+            trailing = lamp,
+            showChevron = true,
+        ) { startActivity(Intent(this, VitaBridgeHealthConnectActivity::class.java)) }
+        card.addView(row.root)
         contentBox.addView(card)
 
         lifecycleScope.launch {
@@ -186,31 +163,33 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
             val (total, grantedCount, bgOk) = status
+            val title = row.titleView
+            val subtitle = requireNotNull(row.subtitleView)
             if (total == -2) {
-                dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_coral))
+                lamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_unavailable))
                 title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_01ec3505)
                 subtitle.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_152ab2bf)
                 return@launch
             }
             if (total <= 0) {
-                dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_coral))
+                lamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_unavailable))
                 title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b4182a9e)
                 subtitle.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_ede20535)
                 return@launch
             }
             when {
                 grantedCount >= total && bgOk -> {
-                    dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_leaf))
+                    lamp.setLamp(Kind.OK, "$grantedCount/$total")
                     title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4fc0f1f5)
                     subtitle.text = "已授权 $grantedCount/$total 类指标 · 后台读取已开启"
                 }
                 grantedCount > 0 -> {
-                    dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_amber))
+                    lamp.setLamp(Kind.WARN, "$grantedCount/$total")
                     title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b8b28031)
                     subtitle.text = "已授权 $grantedCount/$total 类 · 后台读取：${if (bgOk) "已开启" else "未开启"}（点击补全）"
                 }
                 else -> {
-                    dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_coral))
+                    lamp.setLamp(Kind.WARN, "$grantedCount/$total")
                     title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_0bf18f83)
                     subtitle.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_0b18f8b1)
                 }

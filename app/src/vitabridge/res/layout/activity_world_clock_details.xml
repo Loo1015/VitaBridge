@@ -95,7 +95,7 @@
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/world_clock_label_layout"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.VitaBridge.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:hint="@string/world_clock_label"
@@ -111,7 +111,7 @@
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/world_clock_code_layout"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.VitaBridge.TextInputLayout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"

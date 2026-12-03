@@ -46,7 +46,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -414,21 +413,21 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         var selected = prefs.getString(key, default)?.takeIf(entries::containsKey) ?: default
         var valueView: TextView? = null
         valueView = page.choiceRow(card, title, entries.getValue(selected)) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle(title)
-                .setSingleChoiceItems(options.map { it.second }.toTypedArray(), options.indexOfFirst { it.first == selected }) {
-                    dialog, index ->
-                    dialog.dismiss()
-                    val (value, label) = options[index]
-                    if (value != selected) {
-                        prefs.edit { putString(key, value) }
-                        selected = value
-                        valueView?.text = label
-                        onChange(value)
-                    }
+            VitaBridgeDialogs.showSingleChoice(
+                this,
+                title,
+                options.map { VitaBridgeDialogs.ChoiceItem(it.second) },
+                selectedIndex = options.indexOfFirst { it.first == selected },
+                cancelLabel = getText(R.string.vb_ui_s_4d0b4688),
+            ) { index ->
+                val (value, label) = options[index]
+                if (value != selected) {
+                    prefs.edit { putString(key, value) }
+                    selected = value
+                    valueView?.text = label
+                    onChange(value)
                 }
-                .setNegativeButton(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-                .show()
+            }
         }
     }
 
@@ -708,7 +707,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                         View(this@VitaBridgeSettingsGroupActivity).apply {
                             layoutParams = FrameLayout.LayoutParams(dp(8), dp(8), Gravity.CENTER)
                             setBackgroundResource(R.drawable.vb_bg_dot)
-                            background?.mutate()?.setTint(android.graphics.Color.WHITE)
+                            background?.mutate()?.setTint(ContextCompat.getColor(context, R.color.vb_on_accent))
                         }
                     )
                 }

@@ -18,12 +18,9 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.graphics.Typeface
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -31,7 +28,6 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,67 +90,8 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
         val root = scaffold.content
         countLabel = scaffold.subtitleView
 
-        // Search pill
-        // ALLOWLISTED until Batch 5: a 22dp 46dp-high pill-shaped search field, not a content card.
-        // It becomes VitaBridgeSearchBar in Batch 5; see VitaBridgeDesignSystemGuardTest.
-        val searchCard = MaterialCardView(this).apply {
-            radius = dp(22).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(46)
-            ).apply { bottomMargin = dp(10) }
-        }
-        val searchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(16), 0)
-        }
-        searchRow.addView(
-            ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
-                setImageResource(R.drawable.ic_vb_search)
-                setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-            }
-        )
-        val clearBtn = TextView(this).apply {
-            text = "×"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-            visibility = View.GONE
-            isClickable = true
-            isFocusable = true
-            VitaBridgeUiMode.applyRippleForeground(this, 16)
-        }
-        val searchInput = EditText(this).apply {
-            hint = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_959042a4)
-            textSize = 14f
-            background = null
-            setSingleLine(true)
-            setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
-            setHintTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                marginStart = dp(10)
-            }
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable?) {
-                    currentQuery = s?.toString().orEmpty().trim()
-                    clearBtn.visibility = if (currentQuery.isNotEmpty()) View.VISIBLE else View.GONE
-                    renderGroups()
-                }
-            })
-        }
-        clearBtn.setOnClickListener { searchInput.setText("") }
-        searchRow.addView(searchInput)
-        searchRow.addView(clearBtn)
-        searchCard.addView(searchRow)
-        root.addView(searchCard)
+        val search = VitaBridgeSearchBar.create(this, getText(R.string.vb_ui_s_959042a4), bottomMarginDp = 10)
+        root.addView(search.card)
 
         // Category filter strip
         val catScroll = HorizontalScrollView(this).apply {
@@ -177,6 +114,11 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             clipToPadding = false
         }
         root.addView(listContainer)
+
+        search.onQueryChanged {
+            currentQuery = it.trim()
+            renderGroups()
+        }
 
         lifecycleScope.launch {
             allEntries = withContext(Dispatchers.IO) { loadAllDevices() }

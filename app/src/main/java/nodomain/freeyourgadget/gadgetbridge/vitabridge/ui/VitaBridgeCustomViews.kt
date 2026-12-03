@@ -284,7 +284,7 @@ class VitaBridgeStatusLampView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : android.widget.LinearLayout(context, attrs, defStyleAttr) {
 
-    enum class Kind { OK, ACTIVE, WARN, OFF }
+    enum class Kind { OK, ACTIVE, WARN, OFF, IDLE }
 
     private val density = resources.displayMetrics.density
     private val glyph: LampGlyphView
@@ -317,7 +317,7 @@ class VitaBridgeStatusLampView @JvmOverloads constructor(
         label.text = text
         val textColorRes = when (kind) {
             Kind.WARN -> R.color.vb_amber_ink
-            Kind.OFF -> R.color.vb_ink3
+            Kind.OFF, Kind.IDLE -> R.color.vb_ink3
             Kind.OK, Kind.ACTIVE -> R.color.vb_ink2
         }
         label.setTextColor(ContextCompat.getColor(context, textColorRes))
@@ -350,7 +350,7 @@ class VitaBridgeStatusLampView @JvmOverloads constructor(
                 val (coreRes, haloRes) = when (kind) {
                     Kind.OK -> R.color.vb_leaf to R.color.vb_leaf_tint
                     Kind.ACTIVE -> R.color.vb_teal to R.color.vb_teal_tint
-                    Kind.OFF -> R.color.vb_ink4 to R.color.vb_sunk
+                    Kind.OFF, Kind.IDLE -> R.color.vb_ink4 to R.color.vb_sunk
                     Kind.WARN -> R.color.vb_amber to R.color.vb_amber_tint
                 }
                 fillPaint.color = ContextCompat.getColor(context, haloRes)

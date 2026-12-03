@@ -751,6 +751,8 @@
     <string name="vb_lamp_manual_pending">待核对 %1$d 项</string>
     <string name="vb_lamp_all_ready">全部就绪</string>
     <string name="vb_lamp_not_granted">未授权</string>
+    <string name="vb_lamp_checking">检测中</string>
+    <string name="vb_lamp_unavailable">不可用</string>
     <string name="vb_lamp_granted_count">已授权 %1$d/%2$d</string>
     <string name="vb_lamp_listening">监听中</string>
     <string name="vb_lamp_sleeping">待唤醒</string>

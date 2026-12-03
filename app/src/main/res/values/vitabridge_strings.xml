@@ -770,6 +770,8 @@
     <string name="vb_lamp_manual_pending">%1$d to review</string>
     <string name="vb_lamp_all_ready">All ready</string>
     <string name="vb_lamp_not_granted">Not granted</string>
+    <string name="vb_lamp_checking">Checking…</string>
+    <string name="vb_lamp_unavailable">Unavailable</string>
     <string name="vb_lamp_granted_count">%1$d/%2$d granted</string>
     <string name="vb_lamp_listening">Listening</string>
     <string name="vb_lamp_sleeping">Standby</string>

@@ -72,7 +72,7 @@
             android:clickable="true"
             android:focusable="true"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="23dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -81,11 +81,13 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="18dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="8dp">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
                     android:src="@drawable/ic_vb_search"
                     app:tint="@color/vb_ink3" />
 

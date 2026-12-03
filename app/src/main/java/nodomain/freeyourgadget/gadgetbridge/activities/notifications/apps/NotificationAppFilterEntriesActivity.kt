@@ -13,7 +13,6 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
@@ -21,6 +20,7 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityNotificationAppF
 import nodomain.freeyourgadget.gadgetbridge.databinding.ItemNotificationAppFilterEntryBinding
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppConfig
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppFilterSyntax
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 
 /**
  * The filter entries of the app in [EXTRA_PACKAGE_NAME].
@@ -83,16 +83,18 @@ class NotificationAppFilterEntriesActivity : AbstractGBActivity() {
 
     private fun confirmDelete(index: Int) {
         val entry = adapter.currentList.getOrNull(index) ?: return
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.delete)
-            .setMessage(entry)
-            .setPositiveButton(R.string.delete) { _, _ ->
-                NotificationAppEditor.update(appPackageName) { config ->
-                    config.copy(filter = config.filter.copy(entries = config.filter.entries.filterIndexed { i, _ -> i != index }))
-                }
+        VitaBridgeDialogs.showConfirm(
+            this,
+            title = getText(R.string.delete),
+            message = entry,
+            positiveLabel = getText(R.string.delete),
+            negativeLabel = getText(R.string.cancel),
+            destructive = true,
+        ) {
+            NotificationAppEditor.update(appPackageName) { config ->
+                config.copy(filter = config.filter.copy(entries = config.filter.entries.filterIndexed { i, _ -> i != index }))
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        }
     }
 
     private inner class EntryAdapter : ListAdapter<String, EntryAdapter.ViewHolder>(DIFF) {

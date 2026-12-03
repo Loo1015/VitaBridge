@@ -20,18 +20,13 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.text.InputType
-import android.view.Gravity
-import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.os.ConfigurationCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.doAfterTextChanged
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AboutUserPreferencesActivity
@@ -64,34 +59,13 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
         page = VitaBridgeSettingsPage(this, getString(R.string.vb_settings_search_title), avoidKeyboard = true)
-        query = AppCompatEditText(this).apply {
-            minHeight = page.dp(48)
-            setPadding(page.dp(10), 0, page.dp(16), 0)
-            setSingleLine(true)
-            inputType = InputType.TYPE_CLASS_TEXT
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            hint = getString(R.string.vb_settings_search_hint)
-            setTextSize(16f)
-            setTextColor(page.color(R.color.vb_ink))
-            setHintTextColor(page.color(R.color.vb_ink3))
-            background = null
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        page.section().addView(LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(page.dp(16), 0, 0, 0)
-            addView(ImageView(this@VitaBridgeSettingsSearchActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(page.dp(20), page.dp(20))
-                setImageResource(R.drawable.ic_vb_search)
-                setColorFilter(page.color(R.color.vb_ink3))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            })
-            addView(query)
-        })
+        val search = VitaBridgeSearchBar.create(this, getText(R.string.vb_settings_search_hint), bottomMarginDp = 4)
+        query = search.input
+        page.content.addView(search.card)
 
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.content.addView(results)
-        query.doAfterTextChanged { renderResults(it.toString()) }
+        search.onQueryChanged(::renderResults)
         query.setOnEditorActionListener { _, action, _ ->
             if (action != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
             WindowCompat.getInsetsController(window, query).hide(WindowInsetsCompat.Type.ime())

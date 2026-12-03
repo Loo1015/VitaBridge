@@ -20,6 +20,7 @@ class VitaBridgeDesignSystemGuardTest {
 
     private val uiSource = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/ui")
     private val welcomeSource = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/welcome")
+    private val notificationAppsSource = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/notifications/apps")
     private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
 
     private val buttonConstructors = listOf(
@@ -165,8 +166,6 @@ class VitaBridgeDesignSystemGuardTest {
         "VitaBridgeScaleBanner.kt",
         // 64x64 app-icon squircle (18dp radius) in the About hero, an icon frame, not a card.
         "VitaBridgeAboutActivity.kt",
-        // 22dp pill-shaped search field; becomes VitaBridgeSearchBar in Batch 5.
-        "VitaBridgeSupportedDevicesActivity.kt",
         // Compact 2-column swatch grid tile; 20dp reads wrong at this size.
         "VitaBridgeAccentColorSheet.kt",
     )
@@ -392,6 +391,44 @@ class VitaBridgeDesignSystemGuardTest {
     fun unreferencedSheetCardSixteenDrawableStaysRemoved() {
         val stray = File(repoRoot, "app/src/main/res/drawable/vb_bg_sheet_card_16.xml")
         assertTrue("vb_bg_sheet_card_16.xml was superseded by the shared segmented studio; keep it deleted", !stray.exists())
+    }
+
+    // Batch 5 closes the dialog, module status, and literal color migrations.
+    @Test
+    fun noScreenUsesRawMaterialAlertDialogBuilder() {
+        val sources = kotlinFiles(uiSource) +
+            kotlinFiles(welcomeSource).filter { it.name.startsWith("VitaBridge") } +
+            kotlinFiles(notificationAppsSource)
+        val rawBuilder = Regex("""\b(?:MaterialAlertDialogBuilder|AlertDialog\s*\.\s*Builder)\s*\(""")
+        val offenders = sources.flatMap { sourceMatches(it, rawBuilder) }
+        assertTrue("Use VitaBridgeDialogs for screen dialogs:\n${offenders.joinToString("\n")}", offenders.isEmpty())
+    }
+
+    @Test
+    fun noScreenUsesPageDotForModuleStatus() {
+        val settingsPage = File(uiSource, "VitaBridgeSettingsPage.kt")
+        val dot = Regex("""\bfun\s+dot\s*\(""")
+        assertTrue("Module status must use VitaBridgeStatusLampView", sourceMatches(settingsPage, dot).isEmpty())
+        val healthConnect = File(uiSource, "VitaBridgeHealthConnectActivity.kt").readText()
+        assertTrue("Health Connect must create a VitaBridgeStatusLampView", healthConnect.contains("VitaBridgeStatusLampView("))
+    }
+
+    @Test
+    fun noScreenHandRollsColorParseColorOrRgb() {
+        val literalColor = Regex("""\bColor\s*\.\s*(?:parseColor|rgb)\s*\(""")
+        val offenders = kotlinFiles(uiSource).flatMap { sourceMatches(it, literalColor) }
+        assertTrue("Use VitaBridge color resources:\n${offenders.joinToString("\n")}", offenders.isEmpty())
+    }
+
+    private fun kotlinFiles(source: File): List<File> =
+        source.listFiles().orEmpty().filter { it.isFile && it.extension == "kt" }
+
+    private fun sourceMatches(file: File, pattern: Regex): List<String> {
+        val source = file.readText()
+        return pattern.findAll(source).map { match ->
+            val line = source.take(match.range.first).count { it == '\n' } + 1
+            "${file.relativeTo(repoRoot)}:$line"
+        }.toList()
     }
 
     private fun vitaUiKotlinFiles(): List<File> =

@@ -31,7 +31,7 @@
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/contact_name_layout"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    style="@style/Widget.VitaBridge.TextInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:hint="@string/contact_name"
@@ -48,7 +48,7 @@
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/contact_number_layout"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    style="@style/Widget.VitaBridge.TextInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
