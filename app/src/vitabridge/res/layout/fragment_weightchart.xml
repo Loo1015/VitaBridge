@@ -129,7 +129,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/menuitem_weight"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -160,7 +160,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/target"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -191,7 +191,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/body_mass_index"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -223,7 +223,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/body_composition_body_fat"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -255,7 +255,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/body_composition_body_water"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -287,7 +287,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/body_composition_muscle_mass"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -319,7 +319,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/body_composition_bone_mass"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -351,7 +351,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/body_composition_bmr"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -383,7 +383,7 @@
                             android:layout_marginTop="4dp"
                             android:text="@string/body_composition_impedance"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
                 </com.google.android.flexbox.FlexboxLayout>
             </LinearLayout>
