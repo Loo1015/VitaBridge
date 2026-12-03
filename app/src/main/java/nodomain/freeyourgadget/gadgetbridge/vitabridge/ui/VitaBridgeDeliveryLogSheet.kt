@@ -19,7 +19,6 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
@@ -31,8 +30,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.NestedScrollView
-import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.DeliveryLogEntry
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
@@ -65,59 +62,36 @@ object VitaBridgeDeliveryLogSheet {
             else -> VitaBridgePrefs.SINK_WEBHOOK
         }
 
-        val dialog = BottomSheetDialog(context)
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(28))
+        // Non-scrolling shell: the sheet owns a height-capped inner list viewport, so the shared
+        // NestedScrollView mode would double-nest two scroll views.
+        val sheet = VitaBridgeBottomSheet.create(
+            context,
+            title = "同步记录",
+            subtitle = "最近导出与推送结果，失败项可展开并一键复制",
+        )
+        val root = sheet.body
+
+        // Segmented 2-tab pill switch (Webhook | JSONL). renderList() is declared below, so the
+        // click handler reaches it through this forward-declared hook.
+        var renderList: () -> Unit = {}
+        val tabs = VitaBridgeSegmentedControl.build(
+            context,
+            listOf("Webhook (${webhookLogs.size})", "JSONL (${jsonlLogs.size})"),
+            selectedIndex = if (activeSink == VitaBridgePrefs.SINK_WEBHOOK) 0 else 1,
+            minSegmentHeightDp = 42,
+            fillWidth = true,
+        ) { index ->
+            val sink = if (index == 0) VitaBridgePrefs.SINK_WEBHOOK else VitaBridgePrefs.SINK_SAF
+            if (activeSink != sink) {
+                activeSink = sink
+                renderList()
+            }
         }
-
-        // Drag handle
-        root.addView(
-            View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(14)
-                }
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-            }
-        )
-
-        // Header
-        root.addView(
-            TextView(context).apply {
-                text = "同步记录"
-                textSize = 20f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
-            }
-        )
-        root.addView(
-            TextView(context).apply {
-                text = "最近导出与推送结果，失败项可展开并一键复制"
-                textSize = 12.5f
-                setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
-                setPadding(0, dp(4), 0, dp(14))
-            }
-        )
-
-        // Segmented 2-tab pill switch (Webhook | JSONL)
-        val tabBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(42)
-            ).apply { bottomMargin = dp(14) }
-        }
-
-        val webhookTab = buildTabButton(context, "Webhook (${webhookLogs.size})")
-        val jsonlTab = buildTabButton(context, "JSONL (${jsonlLogs.size})")
-        tabBar.addView(webhookTab)
-        tabBar.addView(jsonlTab)
-        root.addView(tabBar)
+        tabs.root.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = dp(6) }
+        root.addView(tabs.root)
 
         // Scrollable list container (capped height so sheet feels snappy and never overflows screen)
         val maxListHeight = (context.resources.displayMetrics.heightPixels * 0.52f).toInt()
@@ -128,34 +102,27 @@ object VitaBridgeDeliveryLogSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
+            clipChildren = true
+            clipToPadding = true
+        }
+        // Level.NESTED: 20dp radius, 1dp elevation inside the modal sheet.
+        val (listCard, listBox) = VitaBridgeSurfaces.cardContainer(context, VitaBridgeSurfaces.Level.NESTED)
+        val listContent = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
+            // Phase 3 shadow audit: the card keeps the 20dp sheet gutter inside the clipping
+            // viewport so its nested 1dp shadow never touches the scroll viewport edge.
+            setPadding(dp(20), dp(4), dp(20), dp(4))
+            addView(listCard)
         }
-        val listCard = MaterialCardView(context).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(1).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(context, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val listBox = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        listCard.addView(listBox)
-        scroll.addView(listCard)
-        root.addView(scroll)
+        scroll.addView(listContent)
+        // The list viewport spans the full sheet width (as before Batch 4) while its inner column
+        // carries the 20dp gutter, so the viewport clips at the sheet edge and lines up with the
+        // heading above. The body column holds only the tab switcher.
+        sheet.root.addView(scroll)
 
-        fun styleTabs() {
-            val isWh = activeSink == VitaBridgePrefs.SINK_WEBHOOK
-            applyTabStyle(context, webhookTab, selected = isWh)
-            applyTabStyle(context, jsonlTab, selected = !isWh)
-        }
-
-        fun renderList() {
-            styleTabs()
+        fun renderNow() {
             listBox.removeAllViews()
             val entries = if (activeSink == VitaBridgePrefs.SINK_WEBHOOK) webhookLogs else jsonlLogs
             val isWh = activeSink == VitaBridgePrefs.SINK_WEBHOOK
@@ -193,7 +160,7 @@ object VitaBridgeDeliveryLogSheet {
             // Cap scroll height dynamically when content is tall
             scroll.post {
                 val lp = scroll.layoutParams
-                val targetHeight = if (listCard.height > maxListHeight) maxListHeight else ViewGroup.LayoutParams.WRAP_CONTENT
+                val targetHeight = if (listContent.height > maxListHeight) maxListHeight else ViewGroup.LayoutParams.WRAP_CONTENT
                 if (lp.height != targetHeight) {
                     lp.height = targetHeight
                     scroll.layoutParams = lp
@@ -201,48 +168,9 @@ object VitaBridgeDeliveryLogSheet {
             }
         }
 
-        webhookTab.setOnClickListener {
-            if (activeSink != VitaBridgePrefs.SINK_WEBHOOK) {
-                activeSink = VitaBridgePrefs.SINK_WEBHOOK
-                renderList()
-            }
-        }
-        jsonlTab.setOnClickListener {
-            if (activeSink != VitaBridgePrefs.SINK_SAF) {
-                activeSink = VitaBridgePrefs.SINK_SAF
-                renderList()
-            }
-        }
-
-        renderList()
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-        dialog.show()
-    }
-
-    private fun buildTabButton(context: Context, label: String): TextView {
-        return TextView(context).apply {
-            text = label
-            textSize = 13f
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-        }
-    }
-
-    private fun applyTabStyle(context: Context, tv: TextView, selected: Boolean) {
-        if (selected) {
-            tv.setBackgroundResource(R.drawable.vb_bg_sheet_card_16)
-            tv.setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
-            tv.setTypeface(null, Typeface.BOLD)
-            tv.elevation = VitaBridgeUiMode.dp(context, 1).toFloat()
-        } else {
-            tv.setBackgroundColor(Color.TRANSPARENT)
-            tv.setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
-            tv.setTypeface(null, Typeface.NORMAL)
-            tv.elevation = 0f
-        }
+        renderList = ::renderNow
+        renderNow()
+        sheet.show()
     }
 
     private fun buildLogRow(context: Context, entry: DeliveryLogEntry, isWebhook: Boolean): View {

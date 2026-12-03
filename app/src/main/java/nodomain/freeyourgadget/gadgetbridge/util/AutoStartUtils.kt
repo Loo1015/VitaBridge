@@ -64,8 +64,12 @@ object AutoStartUtils {
     }
 
     @JvmStatic
-    fun showRequestDialog(activity: Activity) {
-        val intent = getSettingsIntent(activity) ?: return
+    @JvmOverloads
+    fun showRequestDialog(activity: Activity, onAbandon: Runnable? = null) {
+        val intent = getSettingsIntent(activity) ?: run {
+            onAbandon?.run()
+            return
+        }
         val appName = activity.getString(R.string.app_name)
         MaterialAlertDialogBuilder(activity)
             .setMessage(activity.getString(R.string.permission_autostart, appName, activity.getString(R.string.ok)))
@@ -73,8 +77,10 @@ object AutoStartUtils {
                 try {
                     activity.startActivity(intent)
                 } catch (e: ActivityNotFoundException) {
+                    onAbandon?.run()
                     LOG.error("Autostart settings activity {} not found", intent.component, e)
                 } catch (e: SecurityException) {
+                    onAbandon?.run()
                     LOG.error("Not allowed to start autostart settings activity {}", intent.component, e)
                 } finally {
                     GBApplication.getPrefs().preferences.edit {
@@ -83,9 +89,11 @@ object AutoStartUtils {
                 }
             }
             .setNeutralButton(R.string.help) { _, _ ->
+                onAbandon?.run()
                 AndroidUtils.openWebsite("https://dontkillmyapp.com/" + Build.MANUFACTURER.lowercase(Locale.ROOT))
             }
-            .setNegativeButton(R.string.dismiss, null)
+            .setNegativeButton(R.string.dismiss) { _, _ -> onAbandon?.run() }
+            .setOnCancelListener { onAbandon?.run() }
             .show()
     }
 }

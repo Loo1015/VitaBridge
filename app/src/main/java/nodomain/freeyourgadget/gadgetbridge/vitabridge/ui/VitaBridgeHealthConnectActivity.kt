@@ -5,13 +5,13 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.edit
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.PermissionController
@@ -22,8 +22,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,6 +37,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHcPriorityChecker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthConnectSyncGuard
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSyncCoordinator
@@ -50,11 +49,11 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
     private val prefs get() = GBApplication.getPrefs().preferences
     private val workManager by lazy { WorkManager.getInstance(applicationContext) }
     private lateinit var page: VitaBridgeSettingsPage
-    private lateinit var enabledSwitch: MaterialSwitch
+    private lateinit var enabledSwitch: SwitchCompat
     private lateinit var permissionStatus: TextView
     private lateinit var writeStatus: TextView
     private lateinit var deviceStatus: TextView
-    private lateinit var permissionDot: View
+    private lateinit var permissionLamp: VitaBridgeStatusLampView
     private var updatingSwitch = false
     private var permissionRequestPending = false
     private var enableAfterPermission = false
@@ -136,8 +135,10 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             }
         }
         page.divider(card)
-        permissionDot = page.dot(R.color.vb_ink3)
-        permissionStatus = requireNotNull(page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_ea880723), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_33d3e67b), permissionDot) {
+        permissionLamp = VitaBridgeStatusLampView(this).apply {
+            setLamp(Kind.IDLE, getText(R.string.vb_lamp_checking))
+        }
+        permissionStatus = requireNotNull(page.row(card, getString(R.string.vb_ui_s_ea880723), getString(R.string.vb_ui_s_33d3e67b), trailing = permissionLamp) {
             requestPermissions(enable = false)
         })
         page.divider(card)
@@ -148,7 +149,12 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
 
     private fun addWriteSection() {
         val card = page.section(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_b1b8d55b))
-        card.addView(page.pill(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_866e1c6e), primary = true) { enqueueWrite() }.apply {
+        card.addView(VitaBridgeButtons.full(
+            this@VitaBridgeHealthConnectActivity,
+            getString(R.string.vb_ui_s_866e1c6e),
+            tone = VitaBridgeButtons.Tone.PRIMARY,
+            onClick = { enqueueWrite() },
+        ).apply {
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 setMargins(page.dp(16), page.dp(16), page.dp(16), page.dp(6))
             }
@@ -184,7 +190,12 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
 
     private fun addReadSection() {
         val card = page.section(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_688fe144))
-        val pull = page.pill(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_b38d8013), primary = true) { pullExternalData() }
+        val pull = VitaBridgeButtons.rowCapsule(
+            this@VitaBridgeHealthConnectActivity,
+            getString(R.string.vb_ui_s_b38d8013),
+            tone = VitaBridgeButtons.Tone.TONAL,
+            onClick = { pullExternalData() },
+        )
         page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_8e33adca), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_5480e0ad), trailing = pull)
         page.divider(card)
         page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_52a69b5c)) { openSystemSettings() }
@@ -267,12 +278,14 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             } else {
                 "已授权 $authorizedCount/${categories.size} 类健康指标 · 后台读取：$bgLabel"
             }
-            permissionDot.background.setTint(when {
-                granted == null -> page.color(R.color.vb_ink3)
-                !hasAny -> page.color(R.color.vb_coral)
-                authorizedCount == categories.size && bgOk -> page.color(R.color.vb_leaf)
-                else -> page.color(R.color.vb_amber)
-            })
+            when {
+                granted == null -> permissionLamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_unavailable))
+                !hasAny -> permissionLamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_not_granted))
+                else -> permissionLamp.setLamp(
+                    if (authorizedCount == categories.size && bgOk) Kind.OK else Kind.WARN,
+                    "$authorizedCount/${categories.size}",
+                )
+            }
             if (granted != null && isEnabledInApp()) {
                 HealthConnectPermissionManager.handlePermissionsResult(this@VitaBridgeHealthConnectActivity, granted)
                 if (!hasAny) disableIntegration()
@@ -305,35 +318,28 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
         }
         val addresses = selectedAddresses()
         val checked = BooleanArray(devices.size) { devices[it].address in addresses }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_b7e9787c))
-            .setMultiChoiceItems(devices.map { it.aliasOrName }.toTypedArray(), checked) { _, index, selected ->
-                checked[index] = selected
-            }
-            .setNegativeButton(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .setPositiveButton(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_fadf24db)) { _, _ ->
-                val selected = devices.filterIndexed { index, _ -> checked[index] }.map { it.address }.toSet()
-                prefs.edit { putStringSet(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION, selected) }
-                refreshDeviceStatus()
-            }
-            .show()
+        VitaBridgeDialogs.showMultiChoice(
+            this, getText(R.string.vb_ui_s_b7e9787c), devices.map { VitaBridgeDialogs.ChoiceItem(it.aliasOrName) },
+            checked, positiveLabel = getText(R.string.vb_ui_s_fadf24db),
+        ) { chosen ->
+            val selected = devices.filterIndexed { index, _ -> chosen[index] }.map { it.address }.toSet()
+            prefs.edit { putStringSet(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION, selected) }
+            refreshDeviceStatus()
+        }
     }
 
     private fun chooseBackfillPeriod() {
         val days = intArrayOf(7, 14, 30)
         val choices = arrayOf(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_2a0a052c), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_f6845cc9), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_279e4c24), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_61aa8a61))
-        var choice = 0
-        MaterialAlertDialogBuilder(this)
-            .setTitle(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_7a1384be))
-            .setSingleChoiceItems(choices, choice) { _, index -> choice = index }
-            .setNegativeButton(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .setPositiveButton(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_51b76ccf)) { _, _ ->
-                val date = days.getOrNull(choice)?.let { LocalDate.now().minusDays(it.toLong() - 1) }
-                val start = date?.atStartOfDay(ZoneId.systemDefault())?.toEpochSecond()
-                    ?: HealthConnectSyncWorker.BACKFILL_ALL_HISTORY
-                enqueueWrite(start)
-            }
-            .show()
+        VitaBridgeDialogs.showSingleChoice(
+            this, getText(R.string.vb_ui_s_7a1384be), choices.map { VitaBridgeDialogs.ChoiceItem(it) },
+            selectedIndex = 0, positiveLabel = getText(R.string.vb_ui_s_51b76ccf),
+        ) { choice ->
+            val date = days.getOrNull(choice)?.let { LocalDate.now().minusDays(it.toLong() - 1) }
+            val start = date?.atStartOfDay(ZoneId.systemDefault())?.toEpochSecond()
+                ?: HealthConnectSyncWorker.BACKFILL_ALL_HISTORY
+            enqueueWrite(start)
+        }
     }
 
     private fun enqueueWrite(backfillStart: Long? = null) = runWhenIdle {

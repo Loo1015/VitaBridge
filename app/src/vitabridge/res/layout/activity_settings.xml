@@ -1,84 +1,94 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/vb_settings_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/vb_bg_paper_canvas"
-    android:clipChildren="false"
-    android:clipToPadding="false"
-    android:orientation="vertical">
+    android:clipChildren="true"
+    android:clipToPadding="true">
 
-    <LinearLayout
-        android:id="@+id/vb_settings_header"
+    <com.google.android.material.appbar.AppBarLayout
+        android:id="@id/vb_settings_appbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="20dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="10dp">
+        android:background="@color/vb_paper"
+        android:stateListAnimator="@null"
+        app:elevation="0dp"
+        app:liftOnScroll="false">
 
-        <FrameLayout
-            android:id="@+id/vb_settings_back"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/vb_bg_round_btn"
-            android:clickable="true"
-            android:contentDescription="返回"
-            android:elevation="2dp"
-            android:focusable="true">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_vb_back"
-                app:tint="@color/vb_ink" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/vb_settings_header_title"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:id="@+id/vb_settings_header"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/vb_ink"
-            android:textSize="20sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="8dp"
+            app:layout_scrollFlags="scroll|enterAlways|snap">
 
-        <FrameLayout
-            android:id="@+id/vb_settings_header_search"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/vb_bg_round_btn"
-            android:clickable="true"
-            android:contentDescription="@string/search"
-            android:elevation="2dp"
-            android:focusable="true"
-            android:visibility="gone">
+            <FrameLayout
+                android:id="@+id/vb_settings_back"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/vb_bg_round_btn"
+                android:clickable="true"
+                android:contentDescription="返回"
+                android:elevation="2dp"
+                android:focusable="true">
 
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_vb_search"
-                app:tint="@color/vb_ink" />
-        </FrameLayout>
-    </LinearLayout>
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_vb_back"
+                    app:tint="@color/vb_ink" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/vb_settings_header_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/vb_ink"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <FrameLayout
+                android:id="@+id/vb_settings_header_search"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/vb_bg_round_btn"
+                android:clickable="true"
+                android:contentDescription="@string/search"
+                android:elevation="2dp"
+                android:focusable="true"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_vb_search"
+                    app:tint="@color/vb_ink" />
+            </FrameLayout>
+        </LinearLayout>
+    </com.google.android.material.appbar.AppBarLayout>
 
     <FrameLayout
         android:id="@+id/settings_container"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipChildren="false"
-        android:clipToPadding="false" />
+        android:layout_height="match_parent"
+        android:clipChildren="true"
+        android:clipToPadding="true"
+        app:layout_behavior="@string/appbar_scrolling_view_behavior" />
 
-</LinearLayout>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

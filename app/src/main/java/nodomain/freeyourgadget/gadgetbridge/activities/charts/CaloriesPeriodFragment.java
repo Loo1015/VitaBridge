@@ -33,6 +33,7 @@ import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class CaloriesPeriodFragment extends CaloriesFragment<CaloriesPeriodFragment.CaloriesData> {
     protected static final Logger LOG = LoggerFactory.getLogger(CaloriesPeriodFragment.class);
@@ -113,6 +114,16 @@ public class CaloriesPeriodFragment extends CaloriesFragment<CaloriesPeriodFragm
             final Calendar day = caloriesData.days.get(i).day;
             epochDays[i] = LocalDate.of(day.get(Calendar.YEAR), day.get(Calendar.MONTH) + 1, day.get(Calendar.DAY_OF_MONTH)).toEpochDay();
             active[i] = caloriesData.days.get(i).activeCalories;
+        }
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            final boolean hasCalories = caloriesData.totalActiveCalories > 0;
+            conclusion.setVisibility(hasCalories ? View.VISIBLE : View.GONE);
+            if (hasCalories) {
+                conclusion.setContent(getString(R.string.vb_w4_calories_average, caloriesData.activeCaloriesDailyAvg),
+                        getString(R.string.vb_w4_calories_total, caloriesData.totalActiveCalories), true);
+            }
         }
         final int caloriesColor = getResources().getColor(R.color.calories_color);
         final String label = getString(R.string.active_calories);

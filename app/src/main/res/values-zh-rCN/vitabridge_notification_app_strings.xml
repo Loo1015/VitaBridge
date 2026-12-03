@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_notif_title">转发应用</string>
+    <string name="vb_notif_back">返回</string>
+    <string name="vb_notif_more">更多操作</string>
+    <string name="vb_notif_search">搜索应用名称…</string>
+    <string name="vb_notif_allowed_count">已允许 %d</string>
+    <string name="vb_notif_filter_blocked">已屏蔽</string>
+    <string name="vb_notif_hide_system_apps">隐藏系统应用</string>
+    <string name="vb_notif_reset_all">重置全部应用规则</string>
+    <string name="vb_notif_reset_app">重置应用通知设置</string>
+    <string name="vb_notif_selected_count">已选 %d 项</string>
+    <string name="vb_notif_select_all">全选</string>
+    <string name="vb_notif_block">屏蔽</string>
+    <string name="vb_notif_defaults">默认规则</string>
+    <string name="vb_notif_default_action_summary">未单独配置的应用将按此规则处理</string>
+    <string name="vb_notif_not_installed">已卸载</string>
+</resources>

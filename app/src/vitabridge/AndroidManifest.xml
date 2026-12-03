@@ -79,6 +79,10 @@
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
         <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity"
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
@@ -92,6 +96,10 @@
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
         <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWeightDetailActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeMetricDetailActivity"
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
         <activity

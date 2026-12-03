@@ -59,6 +59,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.PaiSample;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class PaiChartFragment extends AbstractChartFragment<PaiChartFragment.PaiChartsData> {
     protected static final Logger LOG = LoggerFactory.getLogger(PaiChartFragment.class);
@@ -182,6 +183,19 @@ public class PaiChartFragment extends AbstractChartFragment<PaiChartFragment.Pai
                 getContext()
         ));
 
+        final DayData day = pcd.getDayData();
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            conclusion.setVisibility(day.hasSample ? View.VISIBLE : View.GONE);
+            if (day.hasSample) {
+                final int target = getPaiTarget();
+                final boolean met = day.total >= target;
+                conclusion.setContent(getString(R.string.vb_w4_pai_total, day.total),
+                        getString(met ? R.string.vb_w4_pai_target_met : R.string.vb_w4_pai_target_remaining,
+                                met ? target : target - day.total), met);
+            }
+        }
         updateWeekChart(pcd.getWeekBeforeData());
 
         mDateView.setText(DateTimeUtils.formatDate(pcd.getDayData().day.getTime()));
@@ -297,7 +311,8 @@ public class PaiChartFragment extends AbstractChartFragment<PaiChartFragment.Pai
                 (float) today / maxPai
         };
 
-        return new DayData(day, segments, today, total, paiLow, paiModerate, paiHigh, minutesLow, minutesModerate, minutesHigh);
+        return new DayData(day, segments, today, total, paiLow, paiModerate, paiHigh,
+                minutesLow, minutesModerate, minutesHigh, sampleOpt.isPresent());
     }
 
     @Override
@@ -325,6 +340,8 @@ public class PaiChartFragment extends AbstractChartFragment<PaiChartFragment.Pai
         private final int minutesModerate;
         private final int minutesHigh;
 
+        private final boolean hasSample;
+
         DayData(final Calendar day,
                 float[] gaugeSegments,
                 final int today,
@@ -334,7 +351,9 @@ public class PaiChartFragment extends AbstractChartFragment<PaiChartFragment.Pai
                 final int paiHigh,
                 final int minutesLow,
                 final int minutesModerate,
-                final int minutesHigh) {
+                final int minutesHigh,
+                final boolean hasSample) {
+            this.hasSample = hasSample;
             this.day = day;
             this.gaugeSegments = gaugeSegments;
             this.today = today;

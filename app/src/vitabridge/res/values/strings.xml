@@ -6,4 +6,5 @@
     <string translatable="false" name="about_activity_title">About VitaBridge</string>
     <string translatable="false" name="about_description">Personal health data hub and device bridge built on top of Gadgetbridge, with Health Connect sync and configurable Webhook/SAF export.</string>
     <string translatable="false" name="gadgetbridge_running">VitaBridge running</string>
+
 </resources>

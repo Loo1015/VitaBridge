@@ -50,6 +50,7 @@ import java.util.Optional;
 import kotlin.jvm.functions.Function1;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.hrv.HrvChartData;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartSelection;
@@ -367,6 +368,7 @@ public class HRVStatusFragment extends AbstractChartFragment<HRVStatusFragment.H
 
         final boolean lastNight = viewMode == ViewMode.LAST_NIGHT;
         if (!lastNight) {
+            VitaBridgeConclusionView.clear(getView());
             mHRVStatusPeriodStatsContainer.removeAllViews();
             final List<StatTileData> periodStats = new ArrayList<>();
             periodStats.add(new StatTileData(formatHrvStatusValue(weeklyData.getPeriodNightlyAverage()), getString(R.string.hrv_status_nightly_avg)));
@@ -402,6 +404,10 @@ public class HRVStatusFragment extends AbstractChartFragment<HRVStatusFragment.H
         final float value = HrvWidget.calculateGaugeValue(today.weeklyAvg, today.baseLineLowUpper, today.baseLineBalancedLower, today.baseLineBalancedUpper);
         final String valueText = value > 0 ? getString(R.string.hrv_status_unit, today.weeklyAvg) : getString(R.string.stats_empty_value);
         mHRVGaugeValue.setText(valueText);
+
+        VitaBridgeConclusionView.bind(getView(),
+                today.weeklyAvg > 0 ? getString(R.string.vb_detail_hrv_avg, formatHrvStatusValue(today.weeklyAvg)) : null,
+                today.lastNight > 0 ? getString(R.string.vb_detail_hrv_last_night, formatHrvStatusValue(today.lastNight)) : null);
         gaugeDrawer.drawSegmentedGauge(mHRVStatusGauge, HrvWidget.colors(requireContext()), HrvWidget.SEGMENTS, value, false, true);
     }
 

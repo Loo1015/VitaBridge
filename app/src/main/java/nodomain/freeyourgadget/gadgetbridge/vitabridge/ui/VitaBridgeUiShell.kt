@@ -23,12 +23,16 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.widget.NestedScrollView
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
@@ -69,11 +73,20 @@ object VitaBridgeUiMode {
     @JvmStatic
     fun canvasColor(context: Context): Int {
         if (isAmoledBlack(context)) return Color.BLACK
-        return MaterialColors.getColor(
-            context,
-            android.R.attr.colorBackground,
-            ContextCompat.getColor(context, R.color.vb_paper),
-        )
+        val configuration = context.resources.configuration
+        val currentNightMode = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val isDark = runCatching {
+            ThemeEntryPoint.themeRepository(context).themeSettings.value
+                .isDark(configuration)
+        }.getOrElse { currentNightMode == Configuration.UI_MODE_NIGHT_YES }
+        val nightMode = if (isDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        // The app theme can override the system resource mode before the activity is recreated.
+        val colorContext = if (currentNightMode == nightMode) {
+            context
+        } else {
+            context.createConfigurationContext(Configuration().apply { uiMode = nightMode })
+        }
+        return ContextCompat.getColor(colorContext, R.color.vb_paper)
     }
 
     @JvmStatic
@@ -127,19 +140,32 @@ object VitaBridgeUiMode {
     fun syncSystemBars(activity: Activity) {
         if (!isEnabled()) return
         val paper = canvasColor(activity)
-        val isDark = (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        val isDark = runCatching {
+            ThemeEntryPoint.themeRepository(activity).themeSettings.value
+                .isDark(activity.resources.configuration)
+        }.getOrElse {
+            (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
         val window = activity.window ?: return
-        window.statusBarColor = paper
-        window.navigationBarColor = paper
+        window.statusBarColor = if (android.os.Build.VERSION.SDK_INT >= 35) Color.TRANSPARENT else paper
+        window.navigationBarColor = if (android.os.Build.VERSION.SDK_INT >= 35) Color.TRANSPARENT else paper
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         val decor = window.decorView
         val controller = WindowInsetsControllerCompat(window, decor)
         controller.isAppearanceLightStatusBars = !isDark
         controller.isAppearanceLightNavigationBars = !isDark
 
-        // DrawerLayout with fitsSystemWindows draws colorPrimaryDark behind the status bar unless overridden.
+        // Let the continuous VitaBridge paper/glow canvas draw seamlessly behind the status bar
+        // instead of DrawerLayout painting a flat contrasting strip over y = 0..insets.top.
         activity.findViewById<DrawerLayout?>(R.id.drawer_layout)?.let { drawer ->
-            drawer.setStatusBarBackgroundColor(paper)
+            drawer.setStatusBarBackground(null)
+            activity.findViewById<View?>(R.id.main_content)?.let { main ->
+                applyPaperOrBlackBackground(main)
+            }
         }
     }
 
@@ -162,15 +188,16 @@ object VitaBridgeUiMode {
         val prefs = VitaBridgePrefs(context)
         val store = VitaBridgeHealthStore(context)
         val needsAction = store.hasAnyActionNeeded(prefs)
+        nav.removeBadge(R.id.bottom_nav_devices)
         if (needsAction) {
-            val badge = nav.getOrCreateBadge(R.id.bottom_nav_devices)
+            val badge = nav.getOrCreateBadge(R.id.bottom_nav_settings)
             badge.isVisible = true
-            badge.backgroundColor = ContextCompat.getColor(context, R.color.vb_amber)
+            badge.backgroundColor = ContextCompat.getColor(context, R.color.vb_coral)
             badge.clearNumber()
             badge.verticalOffset = dp(context, 4)
             badge.horizontalOffset = dp(context, 4)
         } else {
-            nav.removeBadge(R.id.bottom_nav_devices)
+            nav.removeBadge(R.id.bottom_nav_settings)
         }
     }
 
@@ -187,16 +214,30 @@ object VitaBridgeUiMode {
         disableClippingRecursively(view)
     }
 
+    private fun isViewportClipContainer(view: View): Boolean =
+        view is androidx.core.widget.NestedScrollView ||
+            view is android.widget.ScrollView ||
+            view is android.widget.HorizontalScrollView ||
+            view is androidx.recyclerview.widget.RecyclerView ||
+            view is androidx.coordinatorlayout.widget.CoordinatorLayout ||
+            view is DrawerLayout ||
+            view.id == com.google.android.material.R.id.design_bottom_sheet
+
     /**
      * Template-level fix for MaterialCardView elevation shadow clipping:
-     * recursively sets clipChildren=false and clipToPadding=false down the tree,
-     * and disables clipping on immediate ancestor containers so bottom cards never clip.
+     * disables clipping on non-scrolling card container groups while strictly preserving
+     * viewport clipping on scrolling containers (RecyclerView/NestedScrollView/CoordinatorLayout)
+     * so scrolled items never bleed over headers or bottom-sheet chrome.
      */
     @JvmStatic
     fun disableClippingRecursively(view: View) {
         if (view is ViewGroup) {
-            view.clipChildren = false
-            view.clipToPadding = false
+            if (isViewportClipContainer(view)) {
+                view.clipChildren = true
+            } else {
+                view.clipChildren = false
+                view.clipToPadding = false
+            }
             for (i in 0 until view.childCount) {
                 disableClippingRecursively(view.getChildAt(i))
             }
@@ -204,6 +245,7 @@ object VitaBridgeUiMode {
         var p = view.parent
         var hops = 0
         while (p is ViewGroup && hops < 4) {
+            if (isViewportClipContainer(p)) break
             p.clipChildren = false
             p.clipToPadding = false
             p = p.parent
@@ -212,20 +254,33 @@ object VitaBridgeUiMode {
     }
 
     /**
-     * Applies VitaBridge's rounded top corners, calm paper canvas, and unclipped shadows
-     * to any Material BottomSheetDialog.
+     * Applies VitaBridge's rounded top corners and calm paper canvas to any Material BottomSheetDialog
+     * while keeping scrolling children strictly clipped inside the sheet viewport.
      */
     @JvmStatic
     fun applyVitaBridgeBottomSheet(dialog: BottomSheetDialog, contentRoot: View) {
         contentRoot.setBackgroundResource(R.drawable.vb_bg_bottom_sheet)
-        disableClippingRecursively(contentRoot)
         dialog.setContentView(contentRoot)
+        // Scrollable sheets can use a height cap without hiding fixed content.
+        if (contentRoot is NestedScrollView) {
+            val windowHeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                dialog.window?.windowManager?.currentWindowMetrics?.bounds?.height()
+            } else {
+                null
+            } ?: dp(dialog.context, dialog.context.resources.configuration.screenHeightDp)
+            dialog.behavior.maxHeight = (windowHeight * 0.86f).toInt()
+        }
         dialog.setOnShowListener {
-            val sheet = dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)
-            sheet?.setBackgroundColor(Color.TRANSPARENT)
-            if (sheet != null) {
-                disableClippingRecursively(sheet)
+            dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                sheet.clipChildren = true
+                sheet.setBackgroundColor(Color.TRANSPARENT)
+                BottomSheetBehavior.from(sheet).apply {
+                    isFitToContents = true
+                    skipCollapsed = true
+                    state = BottomSheetBehavior.STATE_EXPANDED
+                }
             }
+            ViewCompat.requestApplyInsets(contentRoot)
         }
     }
 }

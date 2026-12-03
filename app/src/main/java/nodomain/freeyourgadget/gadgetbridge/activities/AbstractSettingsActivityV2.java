@@ -62,21 +62,25 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
             if (ab != null) {
                 ab.hide();
             }
+            final View contentFrame = findViewById(android.R.id.content);
+            if (contentFrame != null) {
+                ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
+                contentFrame.setPadding(0, 0, 0, 0);
+            }
+            final int canvas = VitaBridgeUiMode.canvasColor(this);
             final View vbRoot = findViewById(R.id.vb_settings_root);
             if (vbRoot != null) {
-                VitaBridgeUiMode.applyPaperOrBlackBackground(vbRoot);
-            }
-            final View vbHeader = findViewById(R.id.vb_settings_header);
-            if (vbHeader != null) {
-                final int baseLeft = vbHeader.getPaddingLeft();
-                final int baseTop = vbHeader.getPaddingTop();
-                final int baseRight = vbHeader.getPaddingRight();
-                final int baseBottom = vbHeader.getPaddingBottom();
-                ViewCompat.setOnApplyWindowInsetsListener(vbHeader, (v, insets) -> {
+                vbRoot.setBackgroundColor(canvas);
+                ViewCompat.setOnApplyWindowInsetsListener(vbRoot, (v, insets) -> {
                     final Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-                    v.setPadding(baseLeft + bars.left, baseTop + bars.top, baseRight + bars.right, baseBottom);
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                     return insets;
                 });
+            }
+            final View vbAppBar = findViewById(R.id.vb_settings_appbar);
+            if (vbAppBar != null) {
+                vbAppBar.setBackgroundColor(canvas);
+                vbAppBar.setOutlineProvider(null);
             }
             final View vbBack = findViewById(R.id.vb_settings_back);
             if (vbBack != null) {

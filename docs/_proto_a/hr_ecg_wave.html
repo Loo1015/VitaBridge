@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VitaBridge 全天心率 · ECG 波形版</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ECG 波形版：保留极值的降采样 + 锐利细折线 + 渐变填充 + 极值锚点 + scrubbing */
+:root{
+  --paper:#F2F5F7;--sheet:#FFFFFF;--sunk:#EBF0F3;--hair:#DDE4E9;
+  --ink:#0F2230;--ink2:#4B5C68;--ink3:#5B6A76;--ink4:#8F9CA6;
+  --board:#E5EBF0;--board-ink:#243542;--board-dim:#5B6A76;
+  --coral:#DC4339;--coral-tint:#FDECEB;--teal:#0FB5A6;--teal-tint:#DDF5F1;
+  --amber:#E5960B;--amber-tint:#FFF3D9;--sky:#1E8EE0;--sky-tint:#E5F1FD;
+  --shadow-soft:0 1px 1px rgba(15,34,48,.05),0 4px 12px -8px rgba(15,34,48,.16);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820;--sheet:#14232D;--sunk:#1D2E3A;--hair:#243642;
+  --ink:#E8EEF2;--ink2:#A9B8C2;--ink3:#8FA0AC;--ink4:#5D7180;
+  --board:#081117;--board-ink:#DCE6EC;--board-dim:#8B9BA6;
+  --coral:#F26457;--coral-tint:#331A19;--teal:#22CCBC;--teal-tint:#173A38;
+  --amber:#F6B91C;--amber-tint:#33270C;--sky:#4DAEF5;--sky-tint:#132A3D;
+  --shadow-soft:0 1px 1px rgba(0,0,0,.3),0 6px 14px -10px rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--board);color:var(--board-ink);font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:20px max(16px,env(safe-area-inset-right)) 56px max(16px,env(safe-area-inset-left));-webkit-font-smoothing:antialiased}
+.stage{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.tbar{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 16px}
+.tbar h1{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.tbar p{margin:3px 0 0;font-size:12px;color:var(--ink3);line-height:1.6;max-width:900px}
+.acts{display:flex;gap:6px;margin-top:11px;flex-wrap:wrap}
+.pill{font:inherit;font-size:12px;font-weight:600;color:var(--ink2);background:var(--paper);border:1px solid var(--hair);
+  border-radius:999px;padding:6px 12px;cursor:pointer;min-height:32px}
+.pill[aria-pressed="true"]{background:var(--teal-tint);color:var(--teal-ink);border-color:transparent}
+.showcase{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:900px){.showcase{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;flex-direction:column;gap:8px;min-width:0}
+.opt-cap{padding:0 4px;min-height:46px}
+.opt-cap b{display:block;font-size:13.5px;color:var(--board-ink)}
+.opt-cap span{display:block;font-size:11.5px;color:var(--board-dim);margin-top:2px;line-height:1.4}
+.ph{background:var(--paper);color:var(--ink);border-radius:28px;border:1px solid var(--hair);overflow:hidden;padding:14px 16px 16px;
+  box-shadow:0 2px 4px rgba(15,34,48,.05),0 22px 46px -28px rgba(15,34,48,.34)}
+.pbar{display:flex;justify-content:space-between;font-size:12px;font-weight:600;padding:2px 4px 10px}
+.ttl{font-size:18px;font-weight:700;margin:2px 4px 10px}
+.card{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 12px}
+.range{font-size:11.5px;color:var(--ink3);display:flex;justify-content:space-between;padding:0 4px 8px}
+.range b{color:var(--ink);font-weight:700}
+.plot{position:relative;cursor:crosshair;touch-action:none}
+.plot svg{display:block;width:100%;height:auto;overflow:visible}
+.plot svg text{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--ink4);font-size:11px;font-variant-numeric:tabular-nums}
+.grid{stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
+.rest{stroke:var(--ink4);stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;opacity:.55}
+.wave-line{fill:none;stroke:var(--coral);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.fill{fill:url(#waveFill)}
+.sleep-band{fill:var(--sky);opacity:.07}
+.activity-band{fill:var(--amber);opacity:.07}
+.band{fill:var(--coral);opacity:.20}
+.peak-dot{fill:var(--sheet);stroke:var(--coral);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.peak-label{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--coral);font-size:11.5px;font-weight:700}
+.cross{stroke:var(--ink4);stroke-width:1;vector-effect:non-scaling-stroke;opacity:0}
+.cross.on{opacity:1}
+.cursor-dot{fill:var(--coral);stroke:var(--sheet);stroke-width:2;vector-effect:non-scaling-stroke;opacity:0}
+.cursor-dot.on{opacity:1}
+.cursor-halo{fill:var(--coral);opacity:0}
+.cursor-halo.on{opacity:.25}
+.scrub{position:absolute;top:0;left:0;transform:translateX(-50%);background:var(--ink);color:var(--sheet);
+  border-radius:8px;padding:5px 8px;font-size:11.5px;font-weight:600;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .1s}
+.scrub.on{opacity:1}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:10px;padding-top:10px;border-top:1px solid var(--hair)}
+.stat{text-align:center}
+.stat b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:16px;font-weight:700;color:var(--ink)}
+.stat span{display:block;font-size:11.5px;color:var(--ink3);margin-top:2px}
+.stat+.stat{border-left:1px solid var(--hair)}
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:900px){.notes{grid-template-columns:1fr}}
+.note{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.note h2{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.note ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.65;color:var(--ink2)}
+.note strong{color:var(--ink)}
+.note code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--sunk);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="tbar">
+    <h1>全天心率 · ECG 波形版</h1>
+    <p>按规格实现：LTTB / 15 分钟极值保留做降采样，锐利细折线（1.6dp，lineTo + round join）+ 渐变填充 + 极值锚点 + 静息虚线 + 活动/睡眠背景块 + 断档断开。手机里可以<strong>按住拖动</strong>看 scrubbing 效果。</p>
+    <div class="acts">
+      <button class="pill" type="button" data-only="1" aria-pressed="false">只看 LTTB（推荐）</button>
+      <span style="flex:1"></span>
+      <button class="pill" type="button" id="themeBtn" aria-pressed="false">深色</button>
+    </div>
+  </header>
+  <main class="showcase" id="showcase"></main>
+  <section class="notes">
+    <div class="note"><h2>为什么这样好看</h2><ul>
+      <li><strong>保留极值的降采样</strong>：LTTB 按视觉三角形面积挑点，尖峰深谷几乎无损；平缓期的微弱抖动自动丢弃。</li>
+      <li><strong>锐利细折线</strong>：lineTo + round join，1.6dp 细线，不做大弧度贝塞尔——波峰不会被拉圆或过冲。</li>
+      <li><strong>渐变填充</strong>：折线下方 15% → 0% 的主色渐变，把细线质感托起来。</li>
+    </ul></div>
+    <div class="note"><h2>极值锚定</h2><ul>
+      <li>全天最高点和最低点画白心红边小圆点 + 数字标签，不用到处找。</li>
+      <li>静息心率虚线是锚点，低于它的时段一眼可辨。</li>
+      <li>睡眠（冷色）和活动（暖色）背景块透明度 7%，只做背景不抢戏。</li>
+    </ul></div>
+    <div class="note"><h2>断档处理</h2><ul>
+      <li>相邻点间隔超过 20–30 分钟（摘表/充电）时，<code>path.moveTo()</code> 断线，不用长直线硬连。</li>
+      <li>本原型在 03:00–03:40 造了一段断档，可以看到图上的缺口。</li>
+      <li>scrubbing 吸附到最近数据点，松手隐藏竖线和光晕。</li>
+    </ul></div>
+  </section>
+</div>
+
+<script>
+const VW=520,VH=200,L=36,R=10,T=12,B=24;
+const x=m=>L+(VW-L-R)*m/1439;
+const y=v=>T+(VH-T-B)*(160-v)/(160-48);
+/* 造全天数据：静息 58-64；00-06 睡眠；12:00-12:15 活动冲到 130+；19:40 短时高点 149；03:00-03:40 断档 */
+const RAW=(()=>{const a=[];for(let m=0;m<1440;m+=3){
+  if(m>=180&&m<220)continue; // 03:00-03:40 断档
+  let v=60+Math.round(2*Math.sin(m/47)+Math.random()*2);
+  if(m>=360&&m<390)v=57+Math.round(Math.random()*2); // 睡眠略低
+  if(m>=720&&m<735)v=120-Math.round((m-720)/15*20)+Math.round(Math.random()*4); // 活动 120→100
+  if(m>=1180&&m<1184)v=140+Math.round(Math.random()*9); // 19:40 短高点 149
+  a.push({m,v});
+}return a;})();
+/* 单调三次（Fritsch–Carlson 同款思路）：保形、不过冲，峰顶不会被拉低也不会冲出边界。
+   斜率在局部极值处归零，所以尖峰的峰顶保持尖、两侧变成缓坡。 */
+function monotonePath(pts){
+  const n=pts.length;
+  if(n<3)return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+  const dx=[],slope=[];
+  for(let i=0;i<n-1;i++){
+    const d=pts[i+1][0]-pts[i][0];
+    dx[i]=d>0?d:1e-6;
+    slope[i]=(pts[i+1][1]-pts[i][1])/dx[i];
+  }
+  const m=new Array(n);
+  m[0]=slope[0];m[n-1]=slope[n-2];
+  for(let i=1;i<n-1;i++){
+    if(slope[i-1]*slope[i]<=0)m[i]=0;                     // 局部极值 → 切线水平
+    else{const w1=2*dx[i]+dx[i-1],w2=dx[i]+2*dx[i-1];
+      m[i]=(w1+w2)/(w1/slope[i-1]+w2/slope[i]);}
+  }
+  let d='M'+pts[0][0].toFixed(1)+' '+pts[0][1].toFixed(1);
+  for(let i=0;i<n-1;i++){
+    const h=pts[i+1][0]-pts[i][0];
+    const c1x=pts[i][0]+h/3,      c1y=pts[i][1]+m[i]*h/3;
+    const c2x=pts[i+1][0]-h/3,    c2y=pts[i+1][1]-m[i+1]*h/3;
+    d+=' C'+c1x.toFixed(1)+' '+c1y.toFixed(1)+' '+c2x.toFixed(1)+' '+c2y.toFixed(1)+
+       ' '+pts[i+1][0].toFixed(1)+' '+pts[i+1][1].toFixed(1);
+  }
+  return d;
+}
+/* 门限去噪：滚动中位数算稳健基线 → 基线再平滑 → 偏离小于 deadband 的点贴回基线。
+   安静的时段因此变成一条平顺的线，真正的尖峰（偏离远超阈值）原样保留。 */
+function denoise(data,deadband){
+  const MED_WIN=15,BASE_WIN=8;
+  const med=data.map((p,i)=>{
+    const g=data.slice(Math.max(0,i-MED_WIN),Math.min(data.length,i+MED_WIN+1)).map(q=>q.v).sort((a,b)=>a-b);
+    return g[Math.floor(g.length/2)];
+  });
+  const base=med.map((_,i)=>{
+    let s=0,c=0;
+    for(let k=Math.max(0,i-BASE_WIN);k<Math.min(med.length,i+BASE_WIN+1);k++){s+=med[k];c++;}
+    return s/c;
+  });
+  return data.map((p,i)=>({m:p.m,v:Math.abs(p.v-base[i])<=deadband?base[i]:p.v}));
+}
+/* LTTB：按三角形面积挑点，保留首尾 */
+function lttb(data,threshold){
+  const n=data.length;if(threshold>=n||threshold<3)return data.slice();
+  const sampled=[data[0]];const every=(n-2)/(threshold-2);let a=0;
+  for(let i=0;i<threshold-2;i++){
+    const avgStart=Math.floor((i+1)*every)+1,avgEnd=Math.floor((i+2)*every)+1;
+    const avgSlice=data.slice(avgStart,Math.min(avgEnd,n));
+    const ax=avgSlice.reduce((s,p)=>s+p.m,0)/avgSlice.length,ay=avgSlice.reduce((s,p)=>s+p.v,0)/avgSlice.length;
+    const rangeStart=Math.floor(i*every)+1,rangeEnd=Math.floor((i+1)*every)+1;
+    const pa=data[a];let best=rangeStart,bestArea=-1;
+    for(let j=rangeStart;j<Math.min(rangeEnd,n);j++){
+      const area=Math.abs((pa.m-ax)*(data[j].v-pa.v)-(pa.m-data[j].m)*(ay-pa.v));
+      if(area>bestArea){bestArea=area;best=j;}
+    }
+    sampled.push(data[best]);a=best;
+  }
+  sampled.push(data[n-1]);return sampled;
+}
+/* 15分钟极值：每桶保留最高+最低（按时间排序） */
+function extrema(data){
+  const out=[];for(let i=0;i<data.length;){
+    let j=i;while(j<data.length&&Math.floor(data[j].m/15)===Math.floor(data[i].m/15))j++;
+    const g=data.slice(i,j);if(!g.length)break;
+    const hi=g.reduce((a,b)=>b.v>a.v?b:a),lo=g.reduce((a,b)=>b.v<a.v?b:a);
+    const picks=hi===lo?[hi]:[hi,lo].sort((a,b)=>a.m-b.m);
+    picks.forEach(p=>out.push(p));i=j;
+  }return out;
+}
+/* 15 分钟分桶均值 + min/max，用于区间带版 */
+function buckets(data,sizeMin){
+  const out=[];
+  for(let i=0;i<data.length;){
+    let j=i;while(j<data.length&&Math.floor(data[j].m/sizeMin)===Math.floor(data[i].m/sizeMin))j++;
+    const g=data.slice(i,j);if(!g.length)break;
+    out.push({m:g[Math.floor(g.length/2)].m,
+      avg:g.reduce((s,p)=>s+p.v,0)/g.length,
+      min:Math.min(...g.map(p=>p.v)),max:Math.max(...g.map(p=>p.v))});
+    i=j;
+  }
+  return out;
+}
+function render(mode){
+  const CLEAN=denoise(RAW,3);
+  const pts=mode==='lttb'?lttb(CLEAN,100):buckets(CLEAN,15);
+  const rest=62,lo=48,hi=160;
+  const y=v=>T+(VH-T-B)*(hi-v)/(hi-lo),x=m=>L+(VW-L-R)*m/1439;
+  let s='';
+  /* 背景块：睡眠 0-6h、活动 12:00-12:15 */
+  s+='<rect class="sleep-band" x="'+L+'" y="'+T+'" width="'+(x(360)-L).toFixed(1)+'" height="'+(VH-T-B)+'"/>';
+  s+='<rect class="activity-band" x="'+x(720).toFixed(1)+'" y="'+T+'" width="'+(x(735)-x(720)).toFixed(1)+'" height="'+(VH-T-B)+'"/>';
+  [160,120,80,48].forEach(v=>{const yy=y(v);
+    s+='<line class="grid" x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(VW-R)+'" y2="'+yy.toFixed(1)+'"/>'+
+       '<text x="2" y="'+(yy+3.5).toFixed(1)+'">'+v+'</text>';});
+  /* 静息虚线 */
+  s+='<line class="rest" x1="'+L+'" y1="'+y(rest).toFixed(1)+'" x2="'+(VW-R)+'" y2="'+y(rest).toFixed(1)+'"/>'+
+     '<text x="'+(VW-R-2)+'" y="'+(y(rest)-5).toFixed(1)+'" text-anchor="end" fill="var(--ink4)">静息 62</text>';
+  if(mode==='band'){
+    /* 区间带版：每桶 min–max 浅色竖带 + 均值曲线（柔和，无锯齿） */
+    pts.forEach(b=>{
+      const w=Math.max(2,(x(b.m+7.5)-x(b.m-7.5))-1.2);
+      if(b.max-b.min>1)
+        s+='<rect class="band" x="'+(x(b.m)-w/2).toFixed(1)+'" y="'+y(b.max).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+(y(b.min)-y(b.max)).toFixed(1)+'"/>';
+    });
+    const segs2=[];let cur2=[];
+    pts.forEach((b,i)=>{
+      if(i>0&&b.m-pts[i-1].m>30){if(cur2.length>1)segs2.push(cur2);cur2=[];}
+      cur2.push([x(b.m),y(b.avg)]);
+    });
+    if(cur2.length>1)segs2.push(cur2);
+    segs2.forEach(g=>{
+      const d=monotonePath(g);
+      s+='<path class="fill" d="'+d+' L'+g[g.length-1][0].toFixed(1)+' '+(VH-B)+' L'+g[0][0].toFixed(1)+' '+(VH-B)+' Z"/>';
+      s+='<path class="wave-line" d="'+d+'"/>';
+    });
+  }else{
+    /* 折线 + 断档断开 + 渐变填充（每个连续段单独填充） */
+    let seg=[];const segs=[];
+    pts.forEach((p,i)=>{
+      if(i>0&&p.m-pts[i-1].m>25){if(seg.length>1)segs.push(seg);seg=[];}
+      seg.push(p);
+    });
+    if(seg.length>1)segs.push(seg);
+    segs.forEach(g=>{
+      const xy=g.map(p=>[x(p.m),y(p.v)]);
+      const d=monotonePath(xy);
+      s+='<path class="fill" d="'+d+' L'+xy[xy.length-1][0].toFixed(1)+' '+(VH-B)+' L'+xy[0][0].toFixed(1)+' '+(VH-B)+' Z"/>';
+      s+='<path class="wave-line" d="'+d+'"/>';
+    });
+  }
+  /* 极值锚点 */
+  const maxP=RAW.reduce((a,b)=>b.v>a.v?b:a),minP=RAW.reduce((a,b)=>b.v<a.v?b:a);
+  [[maxP,'峰值 '+maxP.v,'start',-9],[minP,'最低 '+minP.v,'end',-8]].forEach(([p,label,anchor,dy])=>{
+    const cxv=x(p.m),cyv=y(p.v);
+    s+='<circle class="peak-dot" cx="'+cxv.toFixed(1)+'" cy="'+cyv.toFixed(1)+'" r="3.6"/>'+
+       '<text class="peak-label" x="'+(anchor==='start'?cxv+6:cxv-6).toFixed(1)+'" y="'+(cyv+dy).toFixed(1)+'" text-anchor="'+(anchor==='start'?'start':'end')+'">'+label+'</text>';
+  });
+  /* scrubbing 竖线 + 光晕 */
+  s+='<line class="cross" x1="0" y1="'+T+'" x2="0" y2="'+(VH-B)+'"/>'+
+     '<circle class="cursor-halo" cx="0" cy="0" r="9"/>'+
+     '<circle class="cursor-dot" cx="0" cy="0" r="4"/>';
+  [0,360,720,1080,1439].forEach((m,i)=>{
+    const xx=x(m);s+='<text x="'+xx.toFixed(1)+'" y="'+(VH-5)+'" text-anchor="'+(i===0?'start':i===4?'end':'middle')+'">'+
+      String(Math.floor(m/60)).padStart(2,'0')+':00</text>';});
+  const modeLabel=mode==='lttb'?'去噪 + LTTB · 100 点':'15min 均值 + 波动带 · '+pts.length+' 桶';
+  const stats='<div class="stats">'+
+    [['63','日均 bpm'],['58','静息'],[maxP.v,'峰值'],[minP.v,'最低']].map(([v,l])=>
+      '<div class="stat"><b>'+v+'</b><span>'+l+'</span></div>').join('')+'</div>';
+  return '<div class="range"><span>全天区间 <b>'+minP.v+'–'+maxP.v+' bpm</b></span><span>'+modeLabel+'</span></div>'+
+    '<svg viewBox="0 0 '+VW+' '+VH+'" role="img" aria-label="全天心率 ECG 波形"><defs>'+
+    '<linearGradient id="waveFill" x1="0" y1="0" x2="0" y2="1">'+
+      '<stop offset="0%" stop-color="var(--coral)" stop-opacity="0.15"/>'+
+      '<stop offset="100%" stop-color="var(--coral)" stop-opacity="0"/>'+
+    '</linearGradient></defs>'+s+'</svg>'+
+    '<div class="scrub">—</div>'+stats;
+}
+function phoneHtml(mode){
+  return '<div class="ph"><div class="pbar"><span>9:41</span><span>▮▮▮ ▰</span></div>'+
+    '<div class="ttl">心率详情</div><div class="card plot" data-plot="'+mode+'">'+render(mode)+'</div></div>';
+}
+function mount(){
+  const only=document.querySelector('[data-only]')?.getAttribute('aria-pressed')==='true';
+  const plots=[['lttb','去噪 + LTTB · 锐利折线','小抖动压平，真尖峰保留（推荐）'],
+    ['band','15min 均值 + 波动带','曲线最平滑，波动范围用淡带表示']];
+  document.getElementById('showcase').innerHTML=plots.filter(([m])=>!only||m==='lttb').map(([m,t,s])=>
+    '<section class="opt"><div class="opt-cap"><b>'+t+'</b><span>'+s+'</span></div>'+phoneHtml(m)+'</section>').join('');
+  bindPlots();
+}
+/* 直接渲染，不依赖脚本尾部执行时机 */
+if(!document.querySelector('.ph')){
+  try{mount();}catch(e){document.getElementById('showcase').innerHTML='<pre style="color:red">'+String(e)+'\n'+e.stack+'</pre>';}
+}
+function bindPlots(){
+  document.querySelectorAll('[data-plot]').forEach(plot=>{
+    const mode=plot.dataset.plot;
+    const svg=plot.querySelector('svg'),scrub=plot.querySelector('.scrub');
+    const cross=plot.querySelector('.cross'),dot=plot.querySelector('.cursor-dot'),halo=plot.querySelector('.cursor-halo');
+    const CLEAN=denoise(RAW,3);
+    const pts=mode==='lttb'?lttb(CLEAN,100):buckets(CLEAN,15).map(b=>({m:b.m,v:b.avg}));
+    function move(e){
+      const r=svg.getBoundingClientRect();
+      const vx=Math.max(0,Math.min(VW,(e.clientX-r.left)/r.width*VW));
+      const m=(vx-L)/(VW-L-R)*1439;
+      const p=pts.reduce((a,b)=>Math.abs(b.m-m)<Math.abs(a.m-m)?b:a,pts[0]);
+      const cx=x(p.m).toFixed(1),cy=y(p.v).toFixed(1);
+      cross.setAttribute('x1',cx);cross.setAttribute('x2',cx);cross.classList.add('on');
+      dot.setAttribute('cx',cx);dot.setAttribute('cy',cy);dot.classList.add('on');
+      halo.setAttribute('cx',cx);halo.setAttribute('cy',cy);halo.classList.add('on');
+      const hh=String(Math.floor(p.m/60)).padStart(2,'0'),mm=String(p.m%60).padStart(2,'0');
+      scrub.textContent=hh+':'+mm+' · '+p.v+' bpm'+(p.v>=110?' · 偏高':'');
+      scrub.style.left=(cx/VW*r.width)+'px';scrub.classList.add('on');
+    }
+    function leave(){cross.classList.remove('on');dot.classList.remove('on');halo.classList.remove('on');scrub.classList.remove('on');}
+    plot.addEventListener('pointermove',move);
+    plot.addEventListener('pointerdown',move);
+    plot.addEventListener('pointerleave',leave);
+    plot.addEventListener('pointerup',leave);
+  });
+}
+document.getElementById('acts').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.only){const on=b.getAttribute('aria-pressed')!=='true';
+    b.setAttribute('aria-pressed',String(on));mount();return;}
+  if(b.id==='themeBtn'){const on=document.documentElement.dataset.theme!=='dark';
+    document.documentElement.dataset.theme=on?'dark':'light';
+    b.setAttribute('aria-pressed',String(on));b.textContent=on?'浅色':'深色';}
+});
+function safeMount(){try{mount();}catch(e){document.getElementById('showcase').innerHTML='<pre style="color:red">'+String(e)+'\n'+e.stack+'</pre>';}}
+safeMount();
+setTimeout(()=>{if(!document.querySelector('.ph'))safeMount();},300);
+</script>
+</body>
+</html>

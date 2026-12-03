@@ -23,13 +23,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,7 +75,14 @@ object VitaBridgeCalendarSheet {
     private data class MonthData(val days: Map<LocalDate, DayInfo>)
 
     /** Cached per displayed month so flipping months is instant. */
-    private val monthCache = mutableMapOf<YearMonth, MonthData>()
+    @Volatile
+    private var monthCache = java.util.concurrent.ConcurrentHashMap<YearMonth, MonthData>()
+
+    /** Clears cached month dots after new workouts or step data arrive. */
+    fun invalidateCache() {
+        // A pre-invalidation query must not write its stale dots into the new cache.
+        monthCache = java.util.concurrent.ConcurrentHashMap()
+    }
 
     fun show(
         context: Context,
@@ -95,83 +99,26 @@ object VitaBridgeCalendarSheet {
         var displayedMonth = YearMonth.from(initialDate)
         var monthData: MonthData = monthCache[displayedMonth] ?: MonthData(emptyMap())
 
-        val dialog = BottomSheetDialog(context)
-
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(16), dp(10), dp(16), dp(18))
+        var dialogRef: BottomSheetDialog? = null
+        val todayPill = VitaBridgeButtons.inline(context, "回到今天", VitaBridgeButtons.Tone.TONAL) {
+            onDatePicked(LocalDate.now())
+            dialogRef?.dismiss()
         }
-
-        // Drag handle
-        root.addView(
-            View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(10)
-                }
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-            }
+        // Compact 16dp gutter keeps the 7-column grid comfortable while sharing the exact drag
+        // handle, rounded chrome and EXPANDED behavior of every other VitaBridge sheet.
+        val sheet = VitaBridgeBottomSheet.create(
+            context,
+            title = if (mode == Mode.DAY) "选择日期" else "选择运动日期",
+            headerTrailing = todayPill,
+            horizontalPaddingDp = 16,
         )
+        val dialog = sheet.dialog
+        dialogRef = dialog
+        val root = sheet.body
 
-        // Header: title + "回到今天" pill
-        root.addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
-
-                addView(
-                    TextView(context).apply {
-                        text = if (mode == Mode.DAY) "选择日期" else "选择运动日期"
-                        textSize = 17.5f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    }
-                )
-
-                addView(
-                    TextView(context).apply {
-                        text = "回到今天"
-                        textSize = 12.5f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(context, R.color.vb_teal_ink))
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-                        setPadding(dp(13), dp(7), dp(13), dp(7))
-                        isClickable = true
-                        isFocusable = true
-                        setOnClickListener {
-                            onDatePicked(LocalDate.now())
-                            dialog.dismiss()
-                        }
-                    }
-                )
-            }
-        )
-
-        // Month calendar card
-        val calendarCard = MaterialCardView(context).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(context, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        }
-        val cardBox = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-        }
-        calendarCard.addView(cardBox)
+        // Month calendar card (Level.NESTED: 20dp radius, 1dp elevation inside the modal sheet)
+        val (calendarCard, cardBox) = VitaBridgeSurfaces.cardContainer(context, VitaBridgeSurfaces.Level.NESTED)
+        cardBox.setPadding(dp(10), dp(10), dp(10), dp(10))
         root.addView(calendarCard)
 
         // Month nav row
@@ -181,11 +128,9 @@ object VitaBridgeCalendarSheet {
             isClickable = true
             isFocusable = true
             addView(
-                ImageView(context).apply {
+                VitaBridgeRows.chevron(context, marginStartDp = 0, tintRes = R.color.vb_ink).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
-                    setImageResource(R.drawable.ic_vb_chev)
                     rotation = 180f
-                    setColorFilter(ContextCompat.getColor(context, R.color.vb_ink))
                 }
             )
         }
@@ -203,10 +148,8 @@ object VitaBridgeCalendarSheet {
             isClickable = true
             isFocusable = true
             addView(
-                ImageView(context).apply {
+                VitaBridgeRows.chevron(context, marginStartDp = 0, tintRes = R.color.vb_ink).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
-                    setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(ContextCompat.getColor(context, R.color.vb_ink))
                 }
             )
         }
@@ -397,7 +340,8 @@ object VitaBridgeCalendarSheet {
         }
 
         refreshMonth = {
-            val cached = monthCache[displayedMonth]
+            val cache = monthCache
+            val cached = cache[displayedMonth]
             if (cached != null) {
                 monthData = cached
                 renderGrid()
@@ -407,10 +351,14 @@ object VitaBridgeCalendarSheet {
                 val month = displayedMonth
                 scope.launch {
                     val data = withContext(Dispatchers.IO) { loadMonthData(context, month) }
-                    monthCache[month] = data
+                    cache[month] = data
                     if (displayedMonth == month) {
-                        monthData = data
-                        renderGrid()
+                        if (monthCache === cache) {
+                            monthData = data
+                            renderGrid()
+                        } else {
+                            refreshMonth()
+                        }
                     }
                 }
             }
@@ -427,10 +375,8 @@ object VitaBridgeCalendarSheet {
             }
         }
 
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-        dialog.behavior.skipCollapsed = true
-        dialog.show()
-        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        // The shared shell already enforces STATE_EXPANDED through applyVitaBridgeBottomSheet.
+        sheet.show()
 
         refreshMonth()
     }

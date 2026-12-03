@@ -1,0 +1,552 @@
+<title>设置页基础形式</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ============================================================
+   设置二级 / 三级页面 · 基础形式
+   色板与 index.html 同一套，取自 res/values(-night)/vitabridge_colors.xml。
+   字形尺寸取自 VitaBridgeSettingsPage.kt / VitaBridgePreferenceStyler.kt
+   的实际取值，不是估计值：
+     标题 21sp bold · 段标签 13sp bold ink2 · 行标题 15sp bold
+     行摘要 12.5sp ink3 · 卡片圆角 20dp · 图标格 36dp 圆角 12dp
+   ============================================================ */
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6;
+  --stage:#E8EEF2;
+  --teal:#0FB5A6; --teal-ink:#0A857A; --teal-tint:#DDF5F1;
+  --leaf:#38B95B; --leaf-ink:#1E8742; --leaf-tint:#E4F6E8;
+  --amber:#F2A516; --amber-ink:#9A6100; --amber-tint:#FFF3D9;
+  --danger:#D0503C; --danger-tint:#FCEAE6;
+  /* 小字号 chip：底色是浅色，正文必须比 --*-ink 再深一档才过 4.5。
+     实测 #1E8742 on #E4F6E8 = 4.05、#D0503C on #FCEAE6 = 3.69、#0A857A on #DDF5F1 = 3.96，均不合格。 */
+  --chip-leaf:#146B37; --chip-danger:#A33A26; --chip-teal:#076B62;
+  --shadow:0 1px 1px rgba(15,34,48,.05), 0 4px 12px -8px rgba(15,34,48,.16);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+    --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+    --stage:#0A151C;
+    --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+    --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+    --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+    --danger:#F08573; --danger-tint:#3A1F1A;
+    --chip-leaf:#8CE8A8; --chip-danger:#FFB9A8; --chip-teal:#6FE8D8;
+    --shadow:0 1px 1px rgba(0,0,0,.3), 0 6px 14px -10px rgba(0,0,0,.6);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+  --stage:#0A151C;
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+  --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+  --danger:#F08573; --danger-tint:#3A1F1A;
+  --chip-leaf:#8CE8A8; --chip-danger:#FFB9A8; --chip-teal:#6FE8D8;
+  --shadow:0 1px 1px rgba(0,0,0,.3), 0 6px 14px -10px rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--stage); color:var(--ink);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:15px; line-height:1.6;
+  padding-left:max(16px, env(safe-area-inset-left));
+  padding-right:max(16px, env(safe-area-inset-right));
+  padding-block:28px 72px;
+  -webkit-font-smoothing:antialiased;
+}
+.wrap{max-width:720px;margin:0 auto}
+
+/* ---------- 文档头 ---------- */
+.doc h1{
+  font-size:30px;line-height:1.25;font-weight:700;letter-spacing:-.4px;
+  margin:0 0 10px;text-wrap:balance;
+}
+.doc .lede{max-width:34em;color:var(--ink2);font-size:14.5px;margin:0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:22px}
+.stats div{
+  background:var(--sheet);border-radius:14px;padding:12px 13px 11px;
+  box-shadow:var(--shadow);min-width:0;
+}
+.stats b{
+  display:block;font-family:"Barlow Semi Condensed",sans-serif;
+  font-size:26px;line-height:1.05;font-weight:700;font-variant-numeric:tabular-nums;
+}
+.stats span{display:block;font-size:12px;color:var(--ink3);margin-top:2px;line-height:1.35}
+.stats .s-ok b{color:var(--leaf-ink)}
+.stats .s-warn b{color:var(--amber-ink)}
+.stats .s-gap b{color:var(--danger)}
+h2{
+  font-size:13px;font-weight:700;color:var(--ink2);
+  margin:34px 0 10px;letter-spacing:.2px;
+}
+h2:first-of-type{margin-top:34px}
+.note{font-size:13px;color:var(--ink3);margin:-4px 0 14px;max-width:40em}
+
+/* ---------- 排查表 ---------- */
+.audit{display:flex;flex-direction:column;gap:6px}
+.grp{background:var(--sheet);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.grp > h3{
+  font-size:12px;font-weight:700;color:var(--ink3);margin:0;
+  padding:12px 16px 6px;letter-spacing:.3px;
+}
+.grp ul{list-style:none;margin:0;padding:0 0 6px}
+.grp li{padding:9px 16px;border-top:1px solid var(--hair)}
+.grp li:first-of-type{border-top:0}
+.r1{display:flex;align-items:center;gap:8px;min-width:0}
+.r1 b{font-size:14.5px;font-weight:700;min-width:0;overflow-wrap:anywhere}
+.tag{
+  flex:none;font-size:12px;font-weight:700;padding:1px 7px;border-radius:6px;
+  letter-spacing:.2px;line-height:1.65;
+}
+.tag.ok{background:var(--leaf-tint);color:var(--chip-leaf)}
+.tag.warn{background:var(--amber-tint);color:var(--amber-ink)}
+.tag.gap{background:var(--danger-tint);color:var(--chip-danger)}
+.r2{font-size:12px;color:var(--ink3);margin-top:3px;line-height:1.5}
+.r2 code{font-family:ui-monospace,monospace;font-size:12px;color:var(--ink3)}
+.lamp{width:7px;height:7px;border-radius:50%;flex:none}
+.lamp.ok{background:var(--leaf)}
+.lamp.warn{background:var(--amber)}
+.lamp.gap{background:var(--danger)}
+
+/* ---------- 规范演示区 ---------- */
+.canvas{
+  background:var(--paper);border-radius:20px;padding:16px 20px 20px;
+  box-shadow:inset 0 0 0 1px var(--hair);
+}
+.canvas + .canvas{margin-top:12px}
+/* 页面骨架 */
+.skel-hd{display:flex;align-items:center;gap:12px;padding:10px 0 14px}
+.round{
+  width:40px;height:40px;border-radius:20px;background:var(--sheet);
+  box-shadow:var(--shadow);display:grid;place-items:center;flex:none;
+}
+.round svg{width:17px;height:17px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.skel-hd h4{font-size:20px;font-weight:700;margin:0;line-height:1.2}
+.sec-t{font-size:13px;font-weight:700;color:var(--ink2);padding:0 2px 8px}
+.sec-t.first{padding-top:0}
+.card{
+  background:var(--sheet);border-radius:20px;box-shadow:var(--shadow);
+  overflow:hidden;margin-bottom:12px;
+}
+.row{
+  display:flex;align-items:center;gap:10px;
+  padding:13px 14px 13px 16px;min-height:52px;
+}
+.row + .row{border-top:1px solid var(--hair);margin-left:0}
+.row .t{flex:1;min-width:0}
+.row .t b{display:block;font-size:15px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.row .t span{display:block;font-size:12.5px;color:var(--ink3);margin-top:2px;line-height:1.45}
+/* 箭头是「可点」的图形提示，按 WCAG 非文本对比度需 ≥3:1。
+   源码里用的是 vb_ink4（浅色 #BAC4CC，白底约 1.7:1），这里改成 ink3，
+   5.09:1；如果希望和源码一致，就得接受这条提示在户外几乎看不见。 */
+.row .chev{width:16px;height:16px;flex:none;stroke:var(--ink3);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.row.dis{opacity:.42}
+.ic{
+  width:36px;height:36px;border-radius:12px;background:var(--sunk);flex:none;
+  display:grid;place-items:center;color:var(--ink2);
+}
+.ic svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic.teal{background:var(--teal-tint);color:var(--teal-ink)}
+.ic.amber{background:var(--amber-tint);color:var(--amber-ink)}
+.ic.danger{background:var(--danger-tint);color:var(--danger)}
+
+/* 控件 */
+.sw{width:44px;height:26px;border-radius:13px;background:var(--teal);flex:none;position:relative}
+.sw::after{
+  content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;
+  border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);
+}
+.sw.off{background:var(--hair)}
+.sw.off::after{right:auto;left:3px;background:var(--sheet)}
+.seg{display:flex;background:var(--sunk);border-radius:11px;padding:3px;gap:2px;flex:none}
+.seg span{
+  font-size:12px;font-weight:700;color:var(--ink3);padding:5px 9px;border-radius:9px;
+  white-space:nowrap;
+}
+.seg span.on{background:var(--sheet);color:var(--ink);box-shadow:0 1px 2px rgba(15,34,48,.12)}
+.value{
+  font-size:13.5px;font-weight:700;color:var(--ink3);flex:none;
+  font-variant-numeric:tabular-nums;
+}
+.pill{
+  font-size:12px;font-weight:700;padding:5px 12px;border-radius:15px;
+  background:var(--sunk);color:var(--ink);flex:none;
+}
+.pill.teal{background:var(--teal-tint);color:var(--teal-ink)}
+
+/* 行类型标注 */
+.rt{margin-top:6px}
+.rt > .name{
+  display:flex;align-items:baseline;gap:8px;margin:22px 0 8px;
+}
+.rt > .name b{font-size:14.5px;font-weight:700}
+.rt > .name span{font-size:12px;color:var(--ink3)}
+.rt:first-child > .name{margin-top:0}
+
+/* 尺寸标注 */
+.meas{
+  font-family:"Barlow Semi Condensed",sans-serif;font-size:12px;font-weight:600;
+  letter-spacing:.4px;color:var(--ink3);font-variant-numeric:tabular-nums;
+}
+.dims{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin-top:12px}
+.dims div{display:flex;justify-content:space-between;gap:10px;font-size:12.5px;
+  padding-bottom:5px;border-bottom:1px dashed var(--hair)}
+.dims div span:first-child{color:var(--ink3)}
+.dims div span:last-child{font-family:"Barlow Semi Condensed",sans-serif;font-weight:600;
+  font-variant-numeric:tabular-nums;color:var(--ink)}
+
+/* ---------- 缺口表 ---------- */
+.fix{display:flex;flex-direction:column;gap:8px}
+.fix .item{
+  background:var(--sheet);border-radius:16px;box-shadow:var(--shadow);
+  padding:12px 16px;
+}
+.fix .item h4{margin:0 0 6px;font-size:14px;font-weight:700}
+.fix .item h4 em{font-style:normal;font-size:12px;font-weight:700;color:var(--chip-danger);
+  background:var(--danger-tint);padding:1px 7px;border-radius:6px;margin-left:8px;
+  vertical-align:2px}
+.fix .kv{display:flex;gap:8px;font-size:12.5px;line-height:1.55;padding:3px 0;min-width:0}
+.fix .kv i{flex:none;font-style:normal;color:var(--ink3);width:34px;font-size:12px;padding-top:2px}
+.fix .kv span{color:var(--ink2);min-width:0;overflow-wrap:anywhere}
+.fix .kv span code{font-family:ui-monospace,monospace;font-size:12px;
+  background:var(--sunk);padding:1px 5px;border-radius:5px;color:var(--ink)}
+
+/* ---------- 规则 ---------- */
+.rules{background:var(--sheet);border-radius:18px;box-shadow:var(--shadow);padding:4px 18px 14px}
+.rules .r{display:flex;gap:11px;padding:11px 0;border-top:1px solid var(--hair)}
+.rules .r:first-child{border-top:0}
+.rules .r i{
+  flex:none;width:20px;height:20px;border-radius:7px;margin-top:1px;
+  display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700;
+  background:var(--teal-tint);color:var(--chip-teal);
+}
+.rules .r.no i{background:var(--danger-tint);color:var(--chip-danger)}
+.rules .r p{margin:0;font-size:13.5px;line-height:1.6;min-width:0;color:var(--ink2)}
+.rules .r p b{color:var(--ink);font-weight:700}
+
+footer{
+  margin-top:34px;padding-top:16px;border-top:1px solid var(--hair);
+  font-size:12px;color:var(--ink3);line-height:1.7;
+}
+footer code{font-family:ui-monospace,monospace;font-size:12px}
+
+@media (max-width:430px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dims{grid-template-columns:1fr}
+  .canvas{padding:14px 16px 18px}
+}
+</style>
+
+<div class="wrap">
+<header class="doc">
+  <h1>设置页基础形式</h1>
+  <p class="lede">从「设置」页能点进去的二级、三级页面共 31 个。下面按它们真实的渲染方式分类，然后把这 31 个页面收敛成一套行级语法——加减选项不动样式，只动一行。</p>
+  <div class="stats">
+    <div><b>31</b><span>可进入页面</span></div>
+    <div class="s-ok"><b>23</b><span>已统一</span></div>
+    <div class="s-warn"><b>2</b><span>容器已统一，列表项待收口</span></div>
+    <div class="s-gap"><b>6</b><span>仍为原生界面</span></div>
+  </div>
+</header>
+
+<h2>一 · 排查</h2>
+<p class="note">判定标准只有一条：这一屏是不是「纸底 + 白卡 + 20dp 圆角 + 15sp 粗标题」。满足即已统一，与它是自绘还是 PreferenceFragment 无关——PreferenceFragment 走 <code>VitaBridgePreferenceStyler</code>，同样落在这套语法里。</p>
+
+<div class="audit">
+
+  <div class="grp">
+    <h3>通知</h3>
+    <ul>
+      <li><div class="r1"><span class="lamp ok"></span><b>推送应用白名单</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 通知 › 推送应用　·　<code>NotificationAppListActivity</code> 自绘 + 覆盖布局</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>推送管理</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 通知 › 推送管理　·　<code>NotificationManagementActivity</code> Preference + Styler</div></li>
+      <li><div class="r1"><span class="lamp gap"></span><b>单个应用的推送设置</b><span class="tag gap">缺口</span></div>
+        <div class="r2">设备设置 › 推送 › 单应用　·　<code>AppSpecificNotificationSettingsActivity</code> 原生 SearchView + ListView</div></li>
+    </ul>
+  </div>
+
+  <div class="grp">
+    <h3>设备</h3>
+    <ul>
+      <li><div class="r1"><span class="lamp ok"></span><b>设备设置主页</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设备 › 设置　·　<code>DeviceSettingsActivity</code> Preference + Styler + Grouper</div></li>
+      <li><div class="r1"><span class="lamp gap"></span><b>闹钟列表</b><span class="tag gap">缺口</span></div>
+        <div class="r2">设备设置 › 闹钟　·　<code>ConfigureAlarms</code> 裸 RecyclerView，无纸底、无内边距</div></li>
+      <li><div class="r1"><span class="lamp gap"></span><b>提醒列表</b><span class="tag gap">缺口</span></div>
+        <div class="r2">设备设置 › 提醒　·　<code>ConfigureReminders</code> 裸 RecyclerView，卡片 contentPadding 4dp</div></li>
+      <li><div class="r1"><span class="lamp gap"></span><b>闹钟详情</b><span class="tag gap">缺口</span></div>
+        <div class="r2">闹钟列表 › 任一闹钟　·　<code>AlarmDetails</code> 原生滚动卡片表单</div></li>
+      <li><div class="r1"><span class="lamp gap"></span><b>提醒详情</b><span class="tag gap">缺口</span></div>
+        <div class="r2">提醒列表 › 任一提醒　·　<code>ReminderDetails</code> 原生 ConstraintLayout 卡片</div></li>
+      <li><div class="r1"><span class="lamp warn"></span><b>世界时钟列表</b><span class="tag warn">列表项待收口</span></div>
+        <div class="r2">设备设置 › 世界时钟　·　<code>ConfigureWorldClocks</code> 容器已换纸底，<code>item_world_clock</code> 仍是上游卡片</div></li>
+      <li><div class="r1"><span class="lamp warn"></span><b>通讯录列表</b><span class="tag warn">列表项待收口</span></div>
+        <div class="r2">设备设置 › 通讯录　·　<code>ConfigureContacts</code> 同上，<code>item_contact</code> 未覆盖</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>世界时钟详情</b><span class="tag ok">已统一</span></div>
+        <div class="r2">世界时钟 › 任一时钟　·　<code>WorldClockDetails</code> 覆盖布局</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>通讯录详情</b><span class="tag ok">已统一</span></div>
+        <div class="r2">通讯录 › 任一联系人　·　<code>ContactDetails</code> 覆盖布局</div></li>
+    </ul>
+  </div>
+
+  <div class="grp">
+    <h3>数据与集成</h3>
+    <ul>
+      <li><div class="r1"><span class="lamp ok"></span><b>数据管理</b><span class="tag ok">已统一</span></div>
+        <div class="r2">数据与备份 › 数据管理　·　<code>DataManagementActivity</code> 覆盖布局</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>数据出口</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 数据出口　·　<code>VitaBridgeDataOutletsActivity</code> 自绘</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>Health Connect</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › Health Connect　·　<code>VitaBridgeHealthConnectActivity</code> 自绘</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>后台保活</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 后台保活　·　<code>VitaBridgeKeepAliveActivity</code> 自绘</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>自动化</b><span class="tag ok">已统一</span></div>
+        <div class="r2">数据与备份 › 自动化　·　<code>AutomationsSettingsActivity</code> Preference + Styler</div></li>
+    </ul>
+  </div>
+
+  <div class="grp">
+    <h3>外观 · 语言 · 连接</h3>
+    <ul>
+      <li><div class="r1"><span class="lamp ok"></span><b>主题外观</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 主题外观　·　<code>MODE_THEME</code> 自绘分段 + 色板</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>语言与单位</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 语言与单位　·　<code>MODE_LANGUAGE_UNITS</code> 自绘</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>连接</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 连接　·　<code>MODE_CONNECTION</code> 自绘</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>数据与备份</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 数据与备份　·　<code>MODE_DATA_BACKUP</code> 自绘</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>其他设置</b><span class="tag ok">已统一</span></div>
+        <div class="r2">设置 › 其他设置　·　<code>MODE_OTHER</code> 自绘</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>秤 · 省电与唤醒</b><span class="tag ok">已统一</span></div>
+        <div class="r2">连接 › 体重秤　·　<code>MODE_SCALE_POWER</code> 自绘</div></li>
+    </ul>
+  </div>
+
+  <div class="grp">
+    <h3>图表 · 位置 · 第三方</h3>
+    <ul>
+      <li><div class="r1"><span class="lamp ok"></span><b>图表偏好</b><span class="tag ok">已统一</span></div>
+        <div class="r2">其他设置 › 图表　·　<code>ChartsPreferencesActivity</code> Preference + Styler</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>地图</b><span class="tag ok">已统一</span></div>
+        <div class="r2">其他设置 › 地图　·　<code>MapsSettingsActivity</code> Preference + Styler</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>海拔校正</b><span class="tag ok">已统一</span></div>
+        <div class="r2">其他设置 › 海拔校正　·　<code>ElevationSettingsActivity</code> Preference + Styler</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>快捷设置</b><span class="tag ok">已统一</span></div>
+        <div class="r2">其他设置 › 快捷设置　·　<code>QuickSettingsPreferencesActivity</code> Preference + Styler</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>Sleep as Android</b><span class="tag ok">已统一</span></div>
+        <div class="r2">其他设置 › Sleep as Android　·　<code>SleepAsAndroidPreferencesActivity</code> Preference + Styler</div></li>
+      <li><div class="r1"><span class="lamp ok"></span><b>发现与配对</b><span class="tag ok">已统一</span></div>
+        <div class="r2">开发者 › 发现与配对　·　<code>DiscoveryPairingPreferenceActivity</code> Preference + Styler</div></li>
+    </ul>
+  </div>
+
+  <div class="grp">
+    <h3>开发者</h3>
+    <ul>
+      <li><div class="r1"><span class="lamp ok"></span><b>调试主页</b><span class="tag ok">已统一</span></div>
+        <div class="r2">开发者 › 调试　·　<code>DebugActivityV2</code> Preference + Styler</div></li>
+      <li><div class="r1"><span class="lamp gap"></span><b>偏好键编辑器</b><span class="tag gap">缺口</span></div>
+        <div class="r2">开发者 › 偏好设置　·　<code>PreferenceManagerActivity</code> 原生 SearchView + RecyclerView（仅开发者可见，优先级最低）</div></li>
+    </ul>
+  </div>
+
+</div>
+
+<h2>二 · 基础形式</h2>
+<p class="note">整套语法只有一层：<b>画布 → 段落标签 → 卡片 → 行</b>。不再有第二层卡片，不再有分组边框，不再有第一种以上的行样式。下面每一块都是可运行的样式，不是示意图。</p>
+
+<div class="rt">
+  <div class="name"><b>页面骨架</b><span>所有二级 / 三级页共用</span></div>
+  <div class="canvas">
+    <div class="skel-hd">
+      <span class="round"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+      <h4>通知</h4>
+    </div>
+    <div class="sec-t">推送</div>
+    <div class="card" style="margin-bottom:0">
+      <div class="row">
+        <span class="ic amber"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 00-6 6v4l-1.6 2.5A1 1 0 005.2 17h13.6a1 1 0 00.8-1.5L18 13V9a6 6 0 00-6-6z"/><path d="M10 20a2 2 0 004 0"/></svg></span>
+        <span class="t"><b>静默时段</b><span>22:00 – 07:00 期间不推送</span></span>
+        <span class="sw"></span>
+      </div>
+      <div class="row">
+        <span class="ic teal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9h18"/></svg></span>
+        <span class="t"><b>推送应用</b><span>已允许 12 个</span></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+    </div>
+    <div class="dims">
+      <div><span>画布底色</span><span>#F2F5F7 / #0C1820</span></div>
+      <div><span>左右内边距</span><span>20 dp</span></div>
+      <div><span>返回键</span><span>40 × 40 · r20</span></div>
+      <div><span>页面标题</span><span>20–21 sp · 700</span></div>
+      <div><span>段落标签</span><span>13 sp · 700 · ink2</span></div>
+      <div><span>标签上 / 下距</span><span>14 / 8 dp</span></div>
+      <div><span>卡片圆角</span><span>20 dp</span></div>
+      <div><span>卡间距</span><span>12 dp</span></div>
+      <div><span>行内边距</span><span>16 / 14 / 13 dp</span></div>
+      <div><span>分割线</span><span>1 dp · 左缩进 16</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="rt">
+  <div class="name"><b>五种行</b><span>覆盖这套设置体系里所有选项形态</span></div>
+
+  <div class="canvas">
+    <div class="sec-t first">一 · 开关行</div>
+    <div class="card" style="margin-bottom:0">
+      <div class="row">
+        <span class="t"><b>开机自动恢复连接</b><span>手机重启后在后台自动重连设备</span></span>
+        <span class="sw"></span>
+      </div>
+      <div class="row">
+        <span class="t"><b>仅在 Wi-Fi 下同步</b><span>避免使用移动数据流量</span></span>
+        <span class="sw off"></span>
+      </div>
+      <div class="row dis">
+        <span class="t"><b>来电提醒</b><span>当前设备不支持此功能</span></span>
+        <span class="sw off"></span>
+      </div>
+    </div>
+    <p class="note" style="margin:10px 0 0">开关本身就是状态，不再加摘要里的“已开启”。标题是不变的名称，摘要说明<b>开启后会发生什么</b>。不可用整行 42% 透明，不改字色。</p>
+
+    <div class="sec-t" style="padding-top:22px">二 · 跳转行</div>
+    <div class="card" style="margin-bottom:0">
+      <div class="row">
+        <span class="t"><b>推送应用</b><span>已允许 12 个</span></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+      <div class="row">
+        <span class="t"><b>设备设置</b><span>Pro 5 · 已连接</span></span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+    </div>
+    <p class="note" style="margin:10px 0 0">摘要写当前值，不写“点击进入”。只有这一行能整行点，所以只有它带箭头。</p>
+
+    <div class="sec-t" style="padding-top:22px">三 · 单选行</div>
+    <div class="card" style="margin-bottom:0">
+      <div class="row">
+        <span class="t"><b>计量单位</b></span>
+        <span class="value">公里 · 公斤 · ℃</span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+      <div class="row">
+        <span class="t"><b>界面语言</b></span>
+        <span class="value">简体中文</span>
+        <svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+    </div>
+    <p class="note" style="margin:10px 0 0">当前值右对齐放在箭头前，不再重复到摘要里——摘要和值同时出现时，人要先分辨哪个才是当前值。</p>
+
+    <div class="sec-t" style="padding-top:22px">四 · 分段行</div>
+    <div class="card" style="margin-bottom:0">
+      <div class="row">
+        <span class="t"><b>主题模式</b></span>
+        <span class="seg"><span>跟随系统</span><span class="on">浅色</span><span>深色</span></span>
+      </div>
+    </div>
+    <p class="note" style="margin:10px 0 0">2–4 个互斥选项、且改动立刻可见时，用分段直选，不进下一级。超过 4 个退回单选行。</p>
+
+    <div class="sec-t" style="padding-top:22px">五 · 操作行</div>
+    <div class="card" style="margin-bottom:0">
+      <div class="row">
+        <span class="ic"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg></span>
+        <span class="t"><b>清除本地缓存</b><span>释放约 38 MB</span></span>
+        <span class="pill">清除</span>
+      </div>
+      <div class="row">
+        <span class="ic danger"><svg viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><circle cx="12" cy="12" r="9"/></svg></span>
+        <span class="t"><b>解绑此设备</b><span>本机数据保留，设备将从列表移除</span></span>
+        <span class="pill">解绑</span>
+      </div>
+    </div>
+    <p class="note" style="margin:10px 0 0">操作行不跳转，所以不带箭头；动作写成动词放在行尾，与标题里的同一动作同名。破坏性操作用 danger 色图标格，不用红底整行。</p>
+  </div>
+</div>
+
+<div class="rt">
+  <div class="name"><b>深色与 AMOLED</b><span>同一份 XML/CSS，只换 token</span></div>
+  <div class="canvas">
+    <div class="sec-t first">显示</div>
+    <div class="card" style="margin-bottom:0">
+      <div class="row">
+        <span class="t"><b>对比表面</b><span>在白卡边缘加一圈描边，便于分辨</span></span>
+        <span class="sw"></span>
+      </div>
+      <div class="row">
+        <span class="t"><b>深色模式使用纯黑</b><span>OLED 屏幕更省电</span></span>
+        <span class="sw off"></span>
+      </div>
+    </div>
+    <p class="note" style="margin:10px 0 0">深色下卡片升到 <b>#14232D</b>，底色 <b>#0C1820</b>；AMOLED 下底色直接纯黑，卡片仍保留一档提亮。文字层级始终是 ink / ink2 / ink3 三级，不新增颜色。</p>
+  </div>
+</div>
+
+<h2>三 · 六个缺口怎么收</h2>
+<p class="note">不逐屏重画，只按“旧界面属于哪种形态”对应到上面的行。改完后这六屏和其余 25 屏在读法上完全一致。</p>
+
+<div class="fix">
+  <div class="item">
+    <h4>闹钟列表 <em>原生 RecyclerView</em></h4>
+    <div class="kv"><i>现状</i><span>裸 <code>RecyclerView</code>，无纸底、无左右 20dp，<code>item_alarm</code> 用上游 <code>?attr/device_card_bg</code></span></div>
+    <div class="kv"><i>改法</i><span>套用覆盖布局：纸底 + 左右 20dp + <code>vb_bg_round_btn</code> 返回 + 标题「闹钟」；列表项改为一张白卡，左列时间（<code>Barlow</code> 数字）+ 右侧开关，复用开关行</span></div>
+  </div>
+  <div class="item">
+    <h4>提醒列表 <em>原生 RecyclerView</em></h4>
+    <div class="kv"><i>现状</i><span>裸 <code>RecyclerView</code>，<code>item_reminder</code> 是 <code>CardView + contentPadding 4dp</code>，两层内边距叠加</span></div>
+    <div class="kv"><i>改法</i><span>同上容器；列表项压成跳转行：标题=提醒内容，摘要=重复规则 + 时间，右侧箭头</span></div>
+  </div>
+  <div class="item">
+    <h4>闹钟详情 <em>原生卡片表单</em></h4>
+    <div class="kv"><i>现状</i><span>「标签 / 时间 / 智能唤醒 / 间隔」各自一张上游卡片，圆角与间距不统一</span></div>
+    <div class="kv"><i>改法</i><span>收成两张卡：<b>时间</b>段（大字时间 + 星期选择）与<b>选项</b>段（开关行 + 单选行），沿用分段行选星期</span></div>
+  </div>
+  <div class="item">
+    <h4>提醒详情 <em>原生 ConstraintLayout</em></h4>
+    <div class="kv"><i>现状</i><span>「重复 / 日期 / 时间」三张并列小卡，每张各自 <code>margin 8dp</code>，与全局 20dp 网格冲突</span></div>
+    <div class="kv"><i>改法</i><span>一张卡、三行单选：重复规则、日期、时间；行尾显示当前值</span></div>
+  </div>
+  <div class="item">
+    <h4>单应用推送设置 <em>原生 SearchView + ListView</em></h4>
+    <div class="kv"><i>现状</i><span>Material <code>SearchView</code> 自带下划线与图标，列表无卡片、无分组</span></div>
+    <div class="kv"><i>改法</i><span>直接对齐已有的「推送应用白名单」：同款 46dp 搜索胶囊 + <code>item_notification_app</code> 卡片项，标题「应用推送设置」</span></div>
+  </div>
+  <div class="item">
+    <h4>偏好键编辑器 <em>原生 SearchView + RecyclerView</em></h4>
+    <div class="kv"><i>现状</i><span>开发者专用，<code>item_debug_preference</code> 用 AppCompat 文本样式，键名直接暴露</span></div>
+    <div class="kv"><i>改法</i><span>优先级最低：只要换纸底 + 搜索胶囊，行内键名降到 ink3 等宽小字即可，不必重排版</span></div>
+  </div>
+</div>
+
+<h2>四 · 加减选项的规矩</h2>
+<p class="note">这部分是给以后动手的人看的——包括半年后的自己。</p>
+
+<div class="rules">
+  <div class="r"><i>+</i><p><b>加一行选项</b>　在对应 <code>section()</code> 里加一条 <code>toggle()</code> / <code>row()</code>，并在它与上一行之间补一条 <code>divider()</code>。不新建样式。</p></div>
+  <div class="r"><i>+</i><p><b>加一整个页面</b>　能用 <code>VitaBridgeSettingsPage</code> 就自绘（拿到分段、色板、时间胶囊）；纯键值开关用 <code>AbstractPreferenceFragment</code>，<code>VitaBridgePreferenceStyler</code> 会自动套上卡片与箭头。</p></div>
+  <div class="r"><i>−</i><p><b>减一行选项</b>　删行 + 删相邻的那条 <code>divider()</code>。每张卡的最后一行永远没有分割线，所以增减不会留下断头线。</p></div>
+  <div class="r no"><i>×</i><p><b>不要再出现</b>　卡片里套卡片、给同一张卡加第二层边框、<code>ListView</code> 默认分割线、未封装的 <code>SearchView</code>、以及“同一选项在两屏用了两种控件”。</p></div>
+  <div class="r no"><i>×</i><p><b>不要用摘要说两件事</b>　摘要要么是当前值，要么是解释，不能两者都写。状态已经由开关或行尾值表达。</p></div>
+</div>
+
+<footer>
+  依据：<code>VitaBridgeSettingsPage.kt</code>（画布 / 标题 / 段标签 / 卡片 / 行）、
+  <code>VitaBridgePreferenceStyler.kt</code>（Preference 行映射）、
+  <code>VitaBridgeSettingsGroupActivity.kt</code>（9 个 mode）、
+  <code>res/values/styles.xml</code> 与 <code>res/vitabridge/res/values/styles_vitabridge_override.xml</code>（主题与 ActionBar）。
+  尺寸均为源码取值，未做四舍五入。
+</footer>
+</div>

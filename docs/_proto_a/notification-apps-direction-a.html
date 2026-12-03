@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VitaBridge · 通知转发应用重设计原型（Direction A）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --stage:#E8EEF2;
+  --teal:#0FB5A6; --teal-ink:#0A857A; --teal-tint:#DDF5F1;
+  --amber-ink:#9A6100; --amber-tint:#FFF3D9;
+  --shadow:0 1px 1px rgba(15,34,48,.05), 0 4px 12px -8px rgba(15,34,48,.16);
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --stage:#091219;
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --amber-ink:#F8C94D; --amber-tint:#33270C;
+  --shadow:0 1px 2px rgba(0,0,0,.35), 0 6px 14px -10px rgba(0,0,0,.6);
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--stage); color:var(--ink);
+  font-family:"Noto Sans SC","PingFang SC",system-ui,sans-serif;
+  display:flex; flex-direction:column; align-items:center; padding:24px 16px 64px;
+}
+.bar{width:100%; max-width:400px; display:flex; justify-content:space-between; align-items:center; margin-bottom:14px}
+.bar h1{margin:0; font-size:16px}
+.bar button{
+  border:1px solid var(--hair); background:var(--sheet); color:var(--ink);
+  border-radius:999px; padding:6px 12px; font-size:12px; font-weight:600; cursor:pointer;
+}
+.phone{
+  width:100%; max-width:392px; height:760px; background:var(--paper);
+  border-radius:36px; border:6px solid #1C2B36; overflow:hidden;
+  display:flex; flex-direction:column; box-shadow:0 20px 50px -20px rgba(15,34,48,.35);
+}
+.top-zone{
+  background:var(--paper); padding:14px 18px 8px; flex:none; z-index:2;
+  border-bottom:1px solid transparent; transition:border-color .15s;
+}
+.top-zone.scrolled{border-bottom-color:var(--hair)}
+.hd{display:flex; align-items:center; gap:10px; margin-bottom:12px}
+.round{
+  width:38px; height:38px; border-radius:19px; background:var(--sheet);
+  box-shadow:var(--shadow); display:grid; place-items:center; border:0; color:var(--ink); cursor:pointer; flex:none;
+}
+.round svg{width:17px; height:17px; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round}
+.hd-title{flex:1; font-size:20px; font-weight:700}
+.count-pill{
+  font-size:12px; font-weight:700; color:var(--teal-ink); background:var(--teal-tint);
+  padding:4px 10px; border-radius:999px; white-space:nowrap;
+}
+.search{
+  display:flex; align-items:center; gap:8px; height:44px; background:var(--sheet);
+  border-radius:22px; padding:0 14px; box-shadow:var(--shadow); margin-bottom:10px;
+}
+.search svg{width:16px; height:16px; stroke:var(--ink3); fill:none; stroke-width:2}
+.search input{
+  flex:1; border:0; outline:0; background:transparent; color:var(--ink); font-size:14px; font-family:inherit;
+}
+.filters{display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding-bottom:2px}
+.filters::-webkit-scrollbar{display:none}
+.pill{
+  flex:none; border:0; border-radius:999px; padding:7px 14px; font-size:12.5px; font-weight:700;
+  background:var(--sheet); color:var(--ink2); box-shadow:var(--shadow); cursor:pointer; font-family:inherit;
+}
+.pill.active{background:var(--teal); color:#fff; box-shadow:none}
+
+/* Strictly clipped scroll region */
+.list{
+  flex:1; overflow-y:auto; padding:8px 18px 24px; overscroll-behavior:contain;
+}
+.sec{font-size:12.5px; font-weight:700; color:var(--ink2); margin:12px 2px 8px}
+.card{background:var(--sheet); border-radius:20px; box-shadow:var(--shadow); overflow:hidden}
+.row{display:flex; align-items:center; gap:12px; padding:12px 14px; cursor:pointer}
+.row + .row{border-top:1px solid var(--hair)}
+.row-txt{flex:1; min-width:0}
+.row-txt b{display:block; font-size:14.5px; font-weight:700}
+.row-txt span{display:block; font-size:12px; color:var(--ink3); margin-top:2px}
+.val-pill{
+  font-size:12px; font-weight:700; color:var(--teal-ink); background:var(--teal-tint);
+  padding:4px 10px; border-radius:999px; flex:none;
+}
+/* Slim 44x22 flat switch */
+.sw{
+  width:44px; height:22px; border-radius:11px; background:var(--hair); position:relative;
+  flex:none; transition:background .18s; cursor:pointer;
+}
+.sw::after{
+  content:""; position:absolute; top:3px; left:3px; width:16px; height:16px;
+  border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.22); transition:transform .18s;
+}
+.sw.on{background:var(--teal)}
+.sw.on::after{transform:translateX(22px)}
+
+/* App item card */
+.app-card{
+  background:var(--sheet); border-radius:18px; box-shadow:var(--shadow);
+  padding:12px 14px; display:flex; align-items:center; gap:12px; margin-bottom:8px;
+  border:2px solid transparent; transition:border-color .15s;
+}
+.app-card.sel{border-color:var(--teal)}
+.app-ic{
+  width:40px; height:40px; border-radius:12px; display:grid; place-items:center;
+  font-weight:700; color:#fff; font-size:15px; flex:none;
+}
+.tags{display:flex; flex-wrap:wrap; gap:5px; margin-top:5px}
+.tag{font-size:11px; font-weight:700; padding:2px 7px; border-radius:6px; background:var(--sunk); color:var(--ink2)}
+.tag.custom{background:var(--teal-tint); color:var(--teal-ink)}
+.tag.amber{background:var(--amber-tint); color:var(--amber-ink)}
+
+/* Batch bar */
+.batch-bar{
+  display:none; background:var(--sheet); border-top:1px solid var(--hair);
+  padding:10px 14px; gap:8px; align-items:center; flex:none;
+}
+.batch-bar.show{display:flex}
+.batch-bar button{
+  flex:1; height:36px; border-radius:18px; border:0; font-size:12px; font-weight:700;
+  cursor:pointer; font-family:inherit; background:var(--sunk); color:var(--ink);
+}
+.batch-bar button.primary{background:var(--teal); color:#fff}
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1>通知转发应用 · Direction A 原型</h1>
+  <div style="display:flex;gap:6px">
+    <button onclick="toggleBatch()">批量模式</button>
+    <button onclick="document.documentElement.dataset.theme = document.documentElement.dataset.theme==='dark'?'light':'dark'">深/浅色</button>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="top-zone" id="topZone">
+    <div class="hd">
+      <button class="round" aria-label="返回"><svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg></button>
+      <div class="hd-title">转发应用</div>
+      <span class="count-pill" id="allowedPill">已允许 3</span>
+      <button class="round" aria-label="更多" onclick="toggleBatch()"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="19" r="1.5" fill="currentColor"/></svg></button>
+    </div>
+    <div class="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>
+      <input id="q" placeholder="搜索应用名称…">
+    </div>
+    <div class="filters">
+      <button class="pill active" data-f="all">全部</button>
+      <button class="pill" data-f="allowed">已允许</button>
+      <button class="pill" data-f="blocked">已屏蔽</button>
+      <button class="pill" data-f="custom">已自定义</button>
+    </div>
+  </div>
+
+  <div class="list" id="list">
+    <div class="sec" style="margin-top:4px">默认规则</div>
+    <div class="card">
+      <div class="row">
+        <div class="row-txt"><b>默认操作</b><span>未单独配置的应用将按此规则处理</span></div>
+        <span class="val-pill">推送</span>
+      </div>
+      <div class="row" onclick="this.querySelector('.sw').classList.toggle('on')">
+        <div class="row-txt"><b>仅白名单推送</b><span>默认屏蔽全部应用，只推送手动开启项</span></div>
+        <div class="sw"></div>
+      </div>
+      <div class="row" onclick="this.querySelector('.sw').classList.toggle('on')">
+        <div class="row-txt"><b>媒体控制忽略名单</b><span>音乐播放器控制始终同步至穿戴设备</span></div>
+        <div class="sw on"></div>
+      </div>
+    </div>
+
+    <div class="sec">全部应用规则</div>
+    <div class="app-card">
+      <div class="app-ic" style="background:#0FB5A6">全</div>
+      <div class="row-txt"><b>所有应用通用过滤</b><span>关键词屏蔽与文本替换规则</span><div class="tags"><span class="tag custom">2 条过滤词</span></div></div>
+    </div>
+
+    <div class="sec">已安装应用</div>
+    <div id="apps"></div>
+  </div>
+
+  <div class="batch-bar" id="batchBar">
+    <button class="primary" onclick="batchSet(true)">允许所选</button>
+    <button onclick="batchSet(false)">屏蔽所选</button>
+    <button onclick="toggleBatch()">完成</button>
+  </div>
+</div>
+
+<script>
+const data = [
+  {name:'微信', color:'#07C160', ch:'微', on:true, tags:['过滤广告','亮屏不推']},
+  {name:'短信', color:'#2B7DE9', ch:'短', on:true, tags:[]},
+  {name:'钉钉', color:'#1677FF', ch:'钉', on:true, tags:['仅工作日']},
+  {name:'小红书', color:'#FF2442', ch:'红', on:false, tags:[]},
+  {name:'淘宝', color:'#FF6A00', ch:'淘', on:false, tags:['已屏蔽']},
+];
+let filter = 'all', batch = false, sel = new Set();
+const listEl = document.getElementById('list');
+listEl.onscroll = () => document.getElementById('topZone').classList.toggle('scrolled', listEl.scrollTop > 2);
+function render(){
+  const kw = document.getElementById('q').value.trim();
+  const box = document.getElementById('apps'); box.innerHTML = '';
+  document.getElementById('allowedPill').textContent = '已允许 ' + data.filter(d=>d.on).length;
+  data.filter(d => {
+    if (kw && !d.name.includes(kw)) return false;
+    if (filter==='allowed') return d.on;
+    if (filter==='blocked') return !d.on;
+    if (filter==='custom') return d.tags.length > 0;
+    return true;
+  }).forEach((d, i) => {
+    const c = document.createElement('div');
+    c.className = 'app-card' + (batch && sel.has(d.name) ? ' sel' : '');
+    c.innerHTML = `
+      <div class="app-ic" style="background:${d.color}">${d.ch}</div>
+      <div class="row-txt">
+        <b>${d.name}</b>
+        ${d.tags.length ? `<div class="tags">${d.tags.map(t=>`<span class="tag custom">${t}</span>`).join('')}</div>` : '<span>跟随默认规则</span>'}
+      </div>
+      ${batch ? `<span class="val-pill">${sel.has(d.name)?'已选':'选择'}</span>` : `<div class="sw ${d.on?'on':''}"></div>`}
+    `;
+    c.onclick = () => {
+      if (batch) { sel.has(d.name)?sel.delete(d.name):sel.add(d.name); render(); }
+      else { d.on = !d.on; render(); }
+    };
+    box.appendChild(c);
+  });
+}
+document.querySelectorAll('.pill').forEach(p => p.onclick = () => {
+  document.querySelectorAll('.pill').forEach(x=>x.classList.remove('active'));
+  p.classList.add('active'); filter = p.dataset.f; render();
+});
+document.getElementById('q').oninput = render;
+function toggleBatch(){ batch = !batch; sel.clear(); document.getElementById('batchBar').classList.toggle('show', batch); render(); }
+function batchSet(v){ data.forEach(d => { if(sel.has(d.name)) d.on = v; }); toggleBatch(); }
+render();
+</script>
+</body>
+</html>

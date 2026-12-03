@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VitaBridge 实时心率读取 · 交互原型</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ============================================================
+   实时心率读取 · 交互原型
+   现状：上游已有实时通道（ACTION_REALTIME_SAMPLES + enable），
+   但没有统一的「开启实时读取」开关，且设备行为分四类：
+     A 连续流 + 需每秒续约（小米 / 华米 / ZeppOS）
+     B 一次性测量（Amazfit Neo / ZeppOS one-shot）
+     C 设备侧常开（华为 / 荣耀，走偏好设置）
+     D 不支持（空壳 / 默认实现）
+   本原型把 4 类行为 × 3 种状态做成可切换的交互演示。
+   ============================================================ */
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6;
+  --board:#E5EBF0; --board-ink:#243542; --board-dim:#5B6A76;
+  --teal:#0FB5A6; --teal-ink:#07706A; --teal-tint:#DDF5F1;
+  --leaf:#2F9E4E; --leaf-ink:#1E8742; --leaf-tint:#E4F6E8;
+  --amber:#E5960B; --amber-ink:#8A5600; --amber-tint:#FFF3D9;
+  --coral:#DC4339; --coral-tint:#FDECEB;
+  --sky:#1E8EE0; --sky-tint:#E5F1FD;
+  --shadow:0 1px 2px rgba(15,34,48,.06),0 8px 20px -12px rgba(15,34,48,.18);
+  --shadow-soft:0 1px 1px rgba(15,34,48,.05),0 4px 12px -8px rgba(15,34,48,.16);
+  --glow-a:radial-gradient(420px 300px at 4% -6%,rgba(15,181,166,.10),transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%,rgba(229,150,11,.08),transparent 70%);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+  --board:#081117; --board-ink:#DCE6EC; --board-dim:#8B9BA6;
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+  --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+  --coral:#F26457; --coral-tint:#331A19;
+  --sky:#4DAEF5; --sky-tint:#132A3D;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 24px -14px rgba(0,0,0,.7);
+  --shadow-soft:0 1px 1px rgba(0,0,0,.3),0 6px 14px -10px rgba(0,0,0,.6);
+  --glow-a:radial-gradient(420px 300px at 4% -6%,rgba(34,204,188,.10),transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%,rgba(246,185,28,.07),transparent 70%);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--board);color:var(--board-ink);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:20px max(16px,env(safe-area-inset-right)) 56px max(16px,env(safe-area-inset-left));
+  -webkit-font-smoothing:antialiased}
+.stage{max-width:1680px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.tbar{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 16px}
+.tbar h1{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.tbar p{margin:3px 0 0;font-size:12px;color:var(--ink3);line-height:1.55;max-width:1100px}
+.acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:11px}
+.pill{font:inherit;font-size:12px;font-weight:600;color:var(--ink2);background:var(--paper);
+  border:1px solid var(--hair);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:32px;white-space:nowrap}
+.pill[aria-pressed="true"]{background:var(--teal-tint);color:var(--teal-ink);border-color:transparent}
+.pill:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+.showcase{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:1360px){.showcase{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.showcase{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;flex-direction:column;gap:8px;min-width:0}
+.opt-cap{padding:0 4px;min-height:44px}
+.opt-cap b{display:block;font-size:13.5px;color:var(--board-ink);line-height:1.35}
+.opt-cap span{display:block;font-size:11.5px;color:var(--board-dim);margin-top:2px;line-height:1.4}
+.ph{position:relative;width:100%;background:var(--paper);color:var(--ink);
+  border-radius:28px;border:1px solid var(--hair);overflow:hidden;display:flex;flex-direction:column;
+  min-height:900px;box-shadow:0 2px 4px rgba(15,34,48,.05),0 22px 46px -28px rgba(15,34,48,.34);isolation:isolate}
+.ph::before{content:"";position:absolute;inset:0;background:var(--glow-a),var(--glow-b);pointer-events:none;z-index:0}
+.ph>*{position:relative;z-index:1}
+.pbar{display:flex;align-items:center;justify-content:space-between;padding:11px 18px 5px;font-size:12px;font-weight:600}
+.pbody{flex:1;padding:4px 0 14px;display:flex;flex-direction:column;min-height:0}
+.hd{display:flex;align-items:center;padding:6px 16px 8px;gap:8px}
+.hd .ttl{flex:1;min-width:0;font-size:18px;font-weight:700}
+.rbtn{width:36px;height:36px;border-radius:50%;background:var(--sheet);border:0;box-shadow:var(--shadow-soft);
+  display:flex;align-items:center;justify-content:center;color:var(--ink);padding:0;cursor:pointer;flex:none}
+.rbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.body{padding:0 14px;display:flex;flex-direction:column;gap:10px;flex:1}
+.sec{font-size:12px;color:var(--ink3);padding:1px 3px 0;display:flex;align-items:center;justify-content:space-between}
+.sec b{font-weight:600;color:var(--ink2)} .sec span{font-size:11.5px}
+.card{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-hd .lb{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.card-hd .more{font-size:11.5px;color:var(--ink3)}
+/* 状态灯：形状 + 文字 + 颜色 */
+.state{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700}
+.state i{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ink4)}
+.state.live i{background:var(--coral);box-shadow:0 0 0 3px var(--coral-tint)}
+.state.live{color:var(--coral)}
+.state.wait i{width:0;height:0;border-radius:0;background:transparent;box-shadow:none;
+  border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:8px solid var(--amber)}
+.state.wait{color:var(--amber-ink)}
+.state.done i{background:var(--leaf);box-shadow:0 0 0 3px var(--leaf-tint)}
+.state.done{color:var(--leaf-ink)}
+.state.off i{background:var(--ink4);box-shadow:0 0 0 3px var(--sunk)}
+.state.off{color:var(--ink3)}
+/* 大数字 */
+.hero-num{font-family:"Barlow Semi Condensed",sans-serif;font-size:72px;font-weight:700;line-height:.95;
+  color:var(--ink);font-variant-numeric:proportional-nums;letter-spacing:-.03em;text-align:center;margin:14px 0 2px}
+.hero-num small{font-family:"Noto Sans SC",sans-serif;font-size:14px;color:var(--ink3);font-weight:500}
+.hero-num.idle{color:var(--ink4)}
+.sub-center{text-align:center;font-size:12px;color:var(--ink3);margin-bottom:12px}
+/* 波形条 */
+.wave{width:100%;height:90px;margin:10px 0;border-radius:12px;background:var(--paper);overflow:hidden}
+.wave svg{display:block;width:100%;height:100%}
+.wave .wave-line{fill:none;stroke:var(--coral);stroke-width:1.6;vector-effect:non-scaling-stroke}
+.wave.empty{display:flex;align-items:center;justify-content:center;color:var(--ink4);font-size:12px}
+/* 数据格 */
+.stats{margin-top:12px;padding-top:11px;border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.stat{min-width:0;padding:0 4px}.stat:first-child{padding-left:0}.stat+.stat{border-left:1px solid var(--hair)}
+.stat b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:16px;font-weight:700;
+  line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat b small{font-family:"Noto Sans SC",sans-serif;font-size:10.5px;font-weight:500;color:var(--ink3);margin-left:1px}
+.stat span{display:block;margin-top:3px;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 主按钮 */
+.primary-btn{width:100%;border:0;border-radius:999px;min-height:44px;margin-top:12px;
+  font:inherit;font-size:13px;font-weight:700;cursor:pointer;background:var(--teal);color:#fff}
+.primary-btn.stop{background:var(--coral)}
+.primary-btn:disabled{background:var(--sunk);color:var(--ink4);cursor:not-allowed}
+.primary-btn:focus-visible{outline:2px solid var(--teal-ink);outline-offset:2px}
+/* 说明 -->
+*/
+.note-inline{font-size:11.5px;color:var(--ink3);line-height:1.6;margin-top:10px;padding-top:10px;border-top:1px solid var(--hair)}
+.note-inline b{color:var(--ink2)}
+/* 事件日志 */
+.log{display:flex;flex-direction:column;gap:5px;padding-top:8px}
+.log-row{display:flex;align-items:baseline;gap:7px;font-size:11.5px;color:var(--ink3)}
+.log-row .t{font-family:"Barlow Semi Condensed",sans-serif;color:var(--ink4);font-variant-numeric:tabular-nums;min-width:46px}
+.log-row .e{color:var(--ink2)}
+.log-row .e.on{color:var(--leaf-ink);font-weight:700}
+.log-row .e.off{color:var(--coral);font-weight:700}
+.log-row .e.wait{color:var(--amber-ink);font-weight:700}
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.notes{grid-template-columns:1fr}}
+.note{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.note h2{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.note ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.65;color:var(--ink2)}
+.note strong{color:var(--ink)}
+.note code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--sunk);padding:1px 4px;border-radius:4px}
+@media(prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="tbar">
+    <h1>实时心率读取 · 交互原型</h1>
+    <p>上游已有实时通道（<code>ACTION_REALTIME_SAMPLES</code> + <code>onEnableRealtimeHeartRateMeasurement</code>），但没有统一的"开启实时读取"开关，而且设备行为分四类。<strong>点每个手机里的按钮走一遍状态</strong>：未开启 → 等待 → 实时中（或一次性完成 / 不支持）。关键设计点：不假设"开了就一直有数"，有等待和超时态，停止时显式关流。</p>
+    <div class="acts" id="acts"><button class="pill" type="button" id="themeBtn" aria-pressed="false">深色</button></div>
+  </header>
+  <main class="showcase" id="showcase"></main>
+  <section class="notes">
+    <div class="note"><h2>四类设备行为</h2><ul>
+      <li><strong>A 连续流</strong>：小米 / 华米 / ZeppOS，需每秒 pulse 续约（<code>getLiveActivityFragmentPulseInterval()</code>），默认 1000ms。</li>
+      <li><strong>B 一次性</strong>：Amazfit Neo / ZeppOS one-shot，首值后自动停，UI 不能显示"连续测量中"。</li>
+      <li><strong>C 设备侧常开</strong>：华为 / 荣耀走偏好 <code>PREF_HUAWEI_HEART_RATE_REALTIME_MODE</code>，不是普通 enable 流程。</li>
+      <li><strong>D 不支持</strong>：GloryFit / Garmin v1 是空壳实现，默认 <code>AbstractDeviceSupport</code> 也为空。</li>
+    </ul></div>
+    <div class="note"><h2>关键状态设计</h2><ul>
+      <li><strong>等待态</strong>：点了开启但还没收到第一个值——必须有，因为有的设备首值要几秒。</li>
+      <li><strong>数据新鲜度</strong>：live-only 设备（Coospo / Withings）超过 5s TTL 视为无数据，卡片隐藏。</li>
+      <li><strong>超时态</strong>：10s 无 HR / 60s 无步数由 <code>RealtimeSamplesAggregator</code> 判定，UI 要说清"设备没返回数据"而不是转圈。</li>
+      <li><strong>停止显式关流</strong>：<code>HeartRateDialog</code> 关闭时发 <code>false</code>，避免设备端一直测量耗电。</li>
+    </ul></div>
+    <div class="note"><h2>现状与建议</h2><ul>
+      <li>现在 <code>LiveActivityFragment</code> 是进页面自动开、出页面自动关，用户看不到开关。</li>
+      <li>建议：主界面加一个显式开关，状态用形状 + 文字 + 颜色，不靠呼吸动画"假装实时"。</li>
+      <li>连续流显示"实时中"及最后更新时间；一次性显示"已测到一次 · N bpm"；不支持直接禁用并说明原因。</li>
+    </ul></div>
+  </section>
+</div>
+
+<script>
+const ICON={back:'<path d="M15 5l-7 7 7 7"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>'};
+const ic=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
+const rbtn=k=>'<button class="rbtn" type="button" aria-label="'+(k==='back'?'返回':'设置')+'">'+ic(k)+'</button>';
+
+/* 四类设备 */
+const KINDS={
+  continuous:{label:'A · 连续流',device:'小米 / 华米 / ZeppOS',pulse:1000,
+    note:'每秒 pulse 续约保活；离开页面必须发 false 关流。'},
+  oneshot:{label:'B · 一次性',device:'Amazfit Neo / Zepp one-shot',pulse:0,
+    note:'首值后设备自动停；UI 显示"已测到一次"，不能显示连续测量中。'},
+  huawei:{label:'C · 设备侧常开',device:'华为 / 荣耀',pulse:0,
+    note:'走设备偏好 PREF_HUAWEI_HEART_RATE_REALTIME_MODE，不走普通 enable。'},
+  unsupported:{label:'D · 不支持',device:'GloryFit / Garmin v1',pulse:0,
+    note:'onEnableRealtimeHeartRateMeasurement 是空实现，开关禁用。'}
+};
+/* 每台手机独立状态 */
+const S={};Object.keys(KINDS).forEach(k=>S[k]={phase:k==='unsupported'?'unsupported':'idle',value:null,logs:[],timer:null,tick:0});
+
+function wavePath(phase){
+  if(phase==='idle'||phase==='unsupported'||phase==='wait')return '';
+  let d='M0 45';const beat=phase==='live'?100:120;
+  for(let x=0;x<640;x+=8){const p=x%beat;let y=45;
+    if(p===28)y=40;else if(p===36)y=50;else if(p===42)y=8;else if(p===46)y=82;else if(p===50)y=45;
+    d+=' L'+x+' '+y;}return d;
+}
+function stateHtml(k){
+  const s=S[k],m={
+    idle:['off','未开启'],wait:['wait','正在连接设备…'],live:['live','实时读取中'],
+    once:['done','已测到一次'],timeout:['wait','设备未返回数据'],unsupported:['off','该设备不支持']
+  }[s.phase];
+  return '<span class="state '+m[0]+'"><i aria-hidden="true"></i>'+m[1]+'</span>';
+}
+function phoneHtml(k){
+  const cfg=KINDS[k],s=S[k];
+  const num=s.phase==='live'||s.phase==='once'?s.value:(s.phase==='unsupported'?'—':'--');
+  const idle=s.phase==='idle'||s.phase==='unsupported'||s.phase==='wait';
+  const wave=s.phase==='live'||s.phase==='once'
+    ? '<div class="wave"><svg viewBox="0 0 640 90" preserveAspectRatio="none" role="img" aria-label="心率波形"><path class="wave-line" d="'+wavePath(s.phase)+'"/></svg></div>'
+    : '<div class="wave empty">'+(s.phase==='wait'?'等待设备返回第一个读数…':s.phase==='timeout'?'10 秒内未收到数据':'尚未开始读取')+'</div>';
+  let btn='<button class="primary-btn" type="button" data-start="'+k+'">开启实时读取心率</button>';
+  if(s.phase==='wait')btn='<button class="primary-btn" type="button" data-stop="'+k+'">取消等待</button>';
+  if(s.phase==='live')btn='<button class="primary-btn stop" type="button" data-stop="'+k+'">停止实时读取</button>';
+  if(s.phase==='once')btn='<button class="primary-btn" type="button" data-start="'+k+'">再测一次</button>';
+  if(s.phase==='timeout')btn='<button class="primary-btn" type="button" data-start="'+k+'">重试</button>';
+  if(s.phase==='unsupported')btn='<button class="primary-btn" type="button" disabled>该设备不支持实时读取</button>';
+  const logs=s.logs.length?s.logs.slice().reverse().map(l=>
+    '<div class="log-row"><span class="t">'+l.t+'</span><span class="e '+l.c+'">'+l.e+'</span></div>').join(''):
+    '<div class="log-row"><span class="e">暂无事件</span></div>';
+  const fresh=s.phase==='live'?'<span class="sub-center">最后更新 '+s.tick+' 秒前 · '+cfg.pulse+'ms 续约</span>':'';
+  return '<div class="pbar"><span>9:41</span><span>▮▮▮ ▰</span></div>'+
+    '<div class="pbody"><div class="hd">'+rbtn('back')+'<span class="ttl">实时心率</span>'+rbtn('set')+'</div>'+
+    '<div class="body"><div class="sec"><b>'+cfg.label+'</b><span>'+cfg.device+'</span></div>'+
+    '<div class="card"><div class="card-hd"><span class="lb">实时状态</span>'+stateHtml(k)+'</div>'+
+      '<div class="hero-num'+(idle?' idle':'')+'">'+num+(idle?'':'<small> bpm</small>')+'</div>'+
+      fresh+wave+
+      '<div class="stats">'+
+        '<div class="stat"><b>'+(s.phase==='live'?'2s':'—')+'</b><span>采样间隔</span></div>'+
+        '<div class="stat"><b>'+(s.phase==='live'?'0:18':'—')+'</b><span>已读取</span></div>'+
+        '<div class="stat"><b>'+(s.phase==='live'?'148':'—')+'</b><span>峰值</span></div>'+
+        '<div class="stat"><b>'+(s.phase==='live'||s.phase==='once'?'有效':'—')+'</b><span>数据状态</span></div>'+
+      '</div>'+btn+
+      '<div class="note-inline"><b>设备说明：</b>'+cfg.note+'</div>'+
+    '</div>'+
+    '<div class="sec"><b>事件记录</b><span>发起 / 收到 / 关闭</span></div>'+
+    '<div class="card"><div class="log">'+logs+'</div></div></div></div>';
+}
+function render(){
+  document.getElementById('showcase').innerHTML=Object.keys(KINDS).map(k=>{
+    const c=KINDS[k];
+    return '<section class="opt"><div class="opt-cap"><b>'+c.label+'</b><span>'+c.device+'</span></div>'+
+      '<div class="ph" data-kind="'+k+'">'+phoneHtml(k)+'</div></section>';
+  }).join('');
+}
+function log(k,e,c){
+  const d=new Date();
+  S[k].logs.push({t:String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0'),e,c:c||''});
+  if(S[k].logs.length>8)S[k].logs.shift();
+}
+function clearTimer(k){if(S[k].timer){clearInterval(S[k].timer);S[k].timer=null;}}
+function start(k){
+  const s=S[k];clearTimer(k);
+  if(k==='unsupported'){log(k,'enable 空实现，无数据流','off');render();return;}
+  if(k==='huawei'){s.phase='live';s.value=142;s.tick=0;
+    log(k,'读取设备侧常开偏好','wait');log(k,'收到实时心率 142','on');
+    s.timer=setInterval(()=>{s.tick=(s.tick+1)%5;s.value=140+Math.floor(Math.random()*7);
+      if(s.tick===0)log(k,'收到实时心率 '+s.value,'on');render();},1000);
+    render();return;}
+  s.phase='wait';s.value=null;log(k,'onEnableRealtimeHeartRateMeasurement(true)','wait');render();
+  s.timer=setTimeout(()=>{
+    if(s.phase!=='wait')return;
+    if(k==='oneshot'){
+      s.phase='once';s.value=138;log(k,'收到一次性读数 138','on');
+      log(k,'设备自动停止测量','off');render();return;
+    }
+    if(Math.random()<.25){s.phase='timeout';log(k,'10s 无数据（RealtimeSamplesAggregator 超时）','wait');render();return;}
+    s.phase='live';s.value=140+Math.floor(Math.random()*8);s.tick=0;
+    log(k,'收到实时心率 '+s.value,'on');
+    clearTimeout(s.timer);
+    s.timer=setInterval(()=>{s.tick=(s.tick+1)%5;s.value=139+Math.floor(Math.random()*9);
+      if(s.tick===0)log(k,'pulse 续约 + 收到 '+s.value,'on');render();},1000);
+    render();
+  },1800);
+}
+function stop(k){
+  const s=S[k];clearTimer(k);
+  const was=s.phase;
+  s.phase=was==='wait'?'idle':(was==='once'?'idle':'idle');
+  log(k,'onEnableRealtimeHeartRateMeasurement(false) · 关流','off');
+  render();
+}
+document.getElementById('acts').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b||b.id!=='themeBtn')return;
+  const on=document.documentElement.dataset.theme!=='dark';
+  document.documentElement.dataset.theme=on?'dark':'light';
+  b.setAttribute('aria-pressed',String(on));b.textContent=on?'浅色':'深色';
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.start){start(b.dataset.start);return;}
+  if(b.dataset.stop){stop(b.dataset.stop);return;}
+});
+render();
+</script>
+</body>
+</html>

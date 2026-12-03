@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/vb_bg_paper_canvas"
-    android:clipChildren="false"
+    android:clipChildren="true"
     android:clipToPadding="false"
     android:overScrollMode="never"
     android:scrollbars="none">
@@ -23,6 +23,8 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="20dp"
@@ -42,12 +44,32 @@
                     android:textColor="@color/vb_ink3"
                     android:textSize="13sp" />
 
-                <TextView
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="@string/vb_tab_devices"
-                    android:textAppearance="@style/TextAppearance.VitaBridge.PageTitle" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/vb_tab_devices"
+                        android:textAppearance="@style/TextAppearance.VitaBridge.PageTitle" />
+
+                    <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/vb_devices_btn_supported"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:layout_marginStart="4dp"
+                        android:background="@null"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:contentDescription="@string/vb_devices_supported"
+                        android:padding="10dp"
+                        android:scaleType="fitCenter"
+                        app:srcCompat="@drawable/ic_vb_help"
+                        app:tint="@color/vb_ink3" />
+                </LinearLayout>
             </LinearLayout>
 
             <FrameLayout
@@ -75,7 +97,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -134,7 +156,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <!-- Stage 2: Health Connect -->
@@ -177,7 +199,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <!-- Stage 3: Outlets -->
@@ -238,10 +260,78 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:textColor="@color/vb_ink3"
-                            android:textSize="11sp" />
+                            android:textSize="12sp" />
                     </LinearLayout>
                 </LinearLayout>
             </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/vb_devices_watchfaces"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="12dp"
+            android:clickable="true"
+            android:focusable="true"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="64dp"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="12dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/vb_bg_tile_15">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_vb_watchface"
+                        app:tint="@color/vb_ink2" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/vb_devices_watchface_center"
+                        android:textColor="@color/vb_ink"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="@string/vb_devices_watchface_center_subtitle"
+                        android:textColor="@color/vb_ink3"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_vb_chev"
+                    app:tint="@color/vb_ink3" />
+            </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Section 1 header: 我的设备 -->
@@ -267,7 +357,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="@color/vb_ink3"
-                android:textSize="11.5sp" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Consolidated Card 1: 我的设备 (always-on bands + dormant scales) -->
@@ -277,7 +367,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -325,7 +415,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="20dp"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeColor="@android:color/transparent"
             app:strokeWidth="1dp">
@@ -374,13 +464,27 @@
                             android:layout_weight="1"
                             android:orientation="vertical">
 
-                            <TextView
-                                android:layout_width="wrap_content"
+                            <LinearLayout
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="@string/vb_outlet_webhook_title"
-                                android:textColor="@color/vb_ink"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/vb_outlet_webhook_title"
+                                    android:textColor="@color/vb_ink"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+                                    android:id="@+id/vb_outlet_webhook_lamp"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp" />
+                            </LinearLayout>
 
                             <TextView
                                 android:id="@+id/vb_outlet_webhook_status"
@@ -388,21 +492,10 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
                                 android:textColor="@color/vb_ink2"
-                                android:textSize="12sp" />
+                                android:textSize="12sp"
+                                android:visibility="gone" />
                         </LinearLayout>
 
-                        <TextView
-                            android:id="@+id/vb_outlet_webhook_badge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/vb_bg_pill_amber_tint"
-                            android:paddingHorizontal="10dp"
-                            android:paddingVertical="3dp"
-                            android:text="@string/vb_outlet_needs_action"
-                            android:textColor="@color/vb_amber_ink"
-                            android:textSize="11sp"
-                            android:textStyle="bold"
-                            android:visibility="gone" />
                     </LinearLayout>
 
                     <TextView
@@ -438,7 +531,7 @@
                                 android:layout_width="14dp"
                                 android:layout_height="14dp"
                                 android:src="@drawable/ic_vb_key"
-                                app:tint="@android:color/white" />
+                                app:tint="@color/vb_on_accent" />
 
                             <TextView
                                 android:id="@+id/vb_outlet_webhook_primary_text"
@@ -446,7 +539,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:text="@string/vb_outlet_update_token"
-                                android:textColor="@android:color/white"
+                                android:textColor="@color/vb_on_accent"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -464,23 +557,6 @@
                             android:text="@string/vb_outlet_retry_now"
                             android:textColor="@color/vb_ink"
                             android:textSize="12sp" />
-
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="1dp"
-                            android:layout_weight="1" />
-
-                        <TextView
-                            android:id="@+id/vb_outlet_webhook_log_btn"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:paddingVertical="4dp"
-                            android:text="@string/vb_outlet_view_log"
-                            android:textColor="@color/vb_teal_ink"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -501,7 +577,8 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="16dp"
-                    android:paddingVertical="16dp">
+                    android:paddingTop="16dp"
+                    android:paddingBottom="14dp">
 
                     <FrameLayout
                         android:layout_width="36dp"
@@ -539,36 +616,35 @@
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
-                            <TextView
-                                android:id="@+id/vb_outlet_jsonl_next"
+                            <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+                                android:id="@+id/vb_outlet_jsonl_lamp"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:textColor="@color/vb_ink3"
-                                android:textSize="11.5sp" />
+                                android:layout_marginStart="8dp" />
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/vb_outlet_jsonl_details"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <View
-                                android:id="@+id/vb_outlet_jsonl_dot"
-                                android:layout_width="7dp"
-                                android:layout_height="7dp"
-                                android:layout_marginEnd="6dp"
-                                android:background="@drawable/vb_bg_dot" />
+                            android:layout_marginTop="2dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
 
                             <TextView
                                 android:id="@+id/vb_outlet_jsonl_status"
-                                android:layout_width="0dp"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
                                 android:ellipsize="end"
                                 android:maxLines="2"
                                 android:textColor="@color/vb_ink2"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/vb_outlet_jsonl_next"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/vb_ink3"
                                 android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>

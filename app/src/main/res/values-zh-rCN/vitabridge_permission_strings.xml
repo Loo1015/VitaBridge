@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_permissions_group_connection">核心连接权限</string>
+    <string name="vb_permissions_group_alerts">通知与来电提醒</string>
+    <string name="vb_permissions_group_background">后台保活保护</string>
+    <string name="vb_permissions_group_optional">其他可选权限（非必须）</string>
+    <string name="vb_permissions_request_all">一键请求全部权限</string>
+    <string name="vb_permissions_request_core">一键请求核心权限</string>
+    <string name="vb_permissions_manage_all">全部权限管理</string>
+    <string name="vb_permissions_granted_summary">已授 %1$d/%2$d</string>
+    <string name="vb_permissions_granted">已授权</string>
+    <string name="vb_permissions_grant">授权</string>
+    <string name="vb_permissions_grant_named">授权%1$s</string>
+    <string name="vb_permissions_action_named">%1$s · %2$s</string>
+    <string name="vb_permissions_none">当前 Android 版本无需申请此组权限。</string>
+    <string name="vb_permissions_blocked_title">请在系统设置中授权</string>
+    <string name="vb_permissions_blocked_message">系统已禁止重复弹窗，请前往系统应用权限设置手动开启。</string>
+    <string name="vb_permissions_open_settings">前往系统设置</string>
+    <string name="vb_permissions_settings_unavailable">无法打开应用设置。请在系统设置的应用列表中找到 VitaBridge。</string>
+    <string name="vb_permissions_browser_unavailable">找不到可以打开仓库链接的浏览器。</string>
+    <string name="vb_permissions_why_listener">把选定的手机应用通知转发到已连接的穿戴设备。</string>
+    <string name="vb_permissions_why_calls">可选 · 读取通话状态和通话记录，在穿戴设备上显示来电及号码。</string>
+    <string name="vb_permissions_why_contacts">可选 · 将号码匹配到联系人，在穿戴设备上显示来电者或发件人姓名。</string>
+    <string name="vb_permissions_why_call_control">可选 · 在支持此功能的穿戴设备上接听或拒接来电。</string>
+    <string name="vb_permissions_why_location">为内置天气定位，并在运动时向穿戴设备共享手机 GPS。</string>
+    <string name="vb_permissions_why_background_location">在后台更新天气，并在锁屏时继续共享运动 GPS。</string>
+    <string name="vb_permissions_why_dnd">在手机和支持此功能的穿戴设备之间双向同步勿扰模式。</string>
+    <string name="vb_permissions_why_overlay">在支持此功能的设备上，让「查找手机」响铃界面显示在其他应用上方。</string>
+    <string name="vb_permissions_auto_pending">有 %1$d 项待开启 · 开启后可降低后台断连风险</string>
+    <string name="vb_permissions_listener_connected">通知监听已连接，可以转发你选定的应用通知。</string>
+    <string name="vb_permissions_listener_disconnected">通知使用权已开启，系统当前未连接监听服务，通知暂时无法转发。</string>
+    <string name="vb_permissions_listener_reconnect">立即重连</string>
+    <string name="vb_permissions_listener_reconnect_tip">若重连后仍未恢复，请打开系统开关，关闭通知使用权后重新开启。</string>
+    <string name="vb_permissions_listener_switch">系统开关</string>
+    <string name="vb_permissions_listener_reconnect_started">已请求系统重新连接通知监听。</string>
+    <string name="vb_permissions_associated_count">已关联 %1$d 台穿戴设备，系统可优先保留它们的后台连接。</string>
+    <string name="vb_permissions_association_success">已完成 %1$s 的伴侣设备关联。</string>
+    <string name="vb_permissions_association_failed">伴侣设备关联未完成。%1$s</string>
+    <string name="vb_permissions_association_tip">请确认穿戴设备已开启并靠近手机。</string>
+    <string name="vb_permissions_privacy_title">权限用途与隐私说明</string>
+    <string name="vb_permissions_privacy_summary">• 权限仅用于这里说明的功能。VitaBridge 默认在本机处理个人数据，不向开发者采集或上传个人数据。\n• VitaBridge 完整源代码托管于 GitHub。\n• 这里介绍的 VitaBridge 功能有三项联网用途：可选的 Open-Meteo 天气自动推送、仅发往你填写地址的可选 Webhook 推送，以及你手动打开的源码和文档链接。</string>
+    <string name="vb_permissions_privacy_github">GitHub 开源仓库</string>
+    <string name="vb_permissions_privacy_policy">详见隐私政策</string>
+    <string name="vb_permissions_privacy_policy_title">VitaBridge 隐私政策</string>
+    <string name="vb_permissions_privacy_policy_body">本机使用\nVitaBridge 使用权限连接与同步穿戴设备、转发你选定的通知、提供来电和运动功能，并读取你通过 Health Connect 授权的健康记录。数据默认在本机处理。VitaBridge 不向开发者采集个人数据，也不上传至 VitaBridge 服务器。\n\n你主动开启的联网功能\n1. 天气自动推送将预报位置发送给 Open-Meteo。Android 也可能将该位置解析成地名。\n2. Webhook 将你启用的记录或事件发送至你填写的地址。该接收端可以读取收到的数据。\n3. 你点击源码或文档链接时，链接在浏览器打开。相关网络请求由浏览器和目标网站处理。\n\n设备兼容与导出\n使用继承自 Gadgetbridge 的穿戴设备应用商店时，商店可以连接对应的第三方服务。文件导出保存到你选定的目录。如果选择云盘目录，文件及同步由该云盘服务管理。\n\n你的控制权\n你可以在 VitaBridge 设置中关闭天气、Webhook 或文件导出，也可以在 Android 与 Health Connect 设置中撤销权限。已发送的记录或文件请在对应接收端管理。</string>
+</resources>

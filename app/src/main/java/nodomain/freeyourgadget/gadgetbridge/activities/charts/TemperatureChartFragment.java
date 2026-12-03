@@ -57,6 +57,8 @@ import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit;
+import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class TemperatureChartFragment extends AbstractChartFragment<TemperatureChartFragment.TemperatureChartsData> {
     protected static final Logger LOG = LoggerFactory.getLogger(TemperatureChartFragment.class);
@@ -100,6 +102,25 @@ public class TemperatureChartFragment extends AbstractChartFragment<TemperatureC
         final boolean isMetric = temperatureUnit == TemperatureUnit.CELSIUS;
         mTemperatureChart.getAxisLeft().setAxisMinimum((float) (isMetric ? 30f : TemperatureUtils.celsiusToFahrenheit(30d)));
         mTemperatureChart.getAxisLeft().setAxisMaximum((float) (isMetric ? 45f : TemperatureUtils.celsiusToFahrenheit(45f)));
+
+        final Accumulator temperatures = temperatureData.temperatures;
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (temperatures.getCount() > 0) {
+                final DecimalFormat format = new DecimalFormat("0.0");
+                conclusion.setContent(
+                        getString(R.string.vb_w3_temperature_average,
+                                TemperatureUtils.formatTemperature(temperatures.getAverage(), temperatureUnit, format)),
+                        getString(R.string.vb_w3_range,
+                                TemperatureUtils.formatTemperature(temperatures.getMin(), temperatureUnit, format),
+                                TemperatureUtils.formatTemperature(temperatures.getMax(), temperatureUnit, format)),
+                        true);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
+        }
 
         mTemperatureChart.setData(temperatureData.getData());
     }
@@ -188,12 +209,15 @@ public class TemperatureChartFragment extends AbstractChartFragment<TemperatureC
             long firstTs = 0;
             final boolean isMetric = temperatureUnit == TemperatureUnit.CELSIUS;
 
+            final Accumulator temperatures = new Accumulator();
             for (TemperatureSample sample : samples) {
                 int timestamp_in_seconds = (int) (sample.getTimestamp() / 1000L);
-                entries.add(new Entry<>(
-                        tsTranslation.shorten(timestamp_in_seconds),
-                        (float) (isMetric ? sample.getTemperature() : TemperatureUtils.celsiusToFahrenheit(sample.getTemperature()))
-                , null, null));
+                final float temperature = (float) (isMetric ? sample.getTemperature()
+                        : TemperatureUtils.celsiusToFahrenheit(sample.getTemperature()));
+                entries.add(new Entry<>(tsTranslation.shorten(timestamp_in_seconds), temperature, null, null));
+                if (Float.isFinite(temperature)) {
+                    temperatures.add(temperature);
+                }
                 if (firstTs == 0) {
                     firstTs = sample.getTimestamp();
                 }
@@ -213,13 +237,16 @@ public class TemperatureChartFragment extends AbstractChartFragment<TemperatureC
             dataSet.setValueFormatter(new MyValueFormatter());
             LineData lineData = new LineData(dataSet);
 
-            return new TemperatureChartsData(lineData, tsTranslation);
+            return new TemperatureChartsData(lineData, tsTranslation, temperatures);
         }
     }
 
     protected static class TemperatureChartsData extends DefaultChartsData<LineData> {
-        public TemperatureChartsData(LineData lineData, TimestampTranslation tsTranslation) {
+        private final Accumulator temperatures;
+
+        public TemperatureChartsData(LineData lineData, TimestampTranslation tsTranslation, Accumulator temperatures) {
             super(lineData, new dateFormatter(tsTranslation));
+            this.temperatures = temperatures;
         }
     }
 

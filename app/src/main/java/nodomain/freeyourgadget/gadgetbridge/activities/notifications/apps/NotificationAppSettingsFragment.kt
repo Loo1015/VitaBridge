@@ -16,7 +16,6 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.SwitchPreferenceCompat
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,6 +40,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceIconUtils
 import nodomain.freeyourgadget.gadgetbridge.util.NotificationUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
@@ -81,6 +81,7 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
     private lateinit var ignoreLowPriority: ListPreference
     private lateinit var forwardLocalOnly: SwitchPreferenceCompat
     private lateinit var devicesCategory: PreferenceCategory
+    private var resetPreference: Preference? = null
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.notification_app_settings, rootKey)
@@ -111,6 +112,18 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
         pebbleState.isVisible = false
         if (VitaBridgeUiMode.isEnabled()) {
             forwardLocalOnly.isVisible = false
+            // The VitaBridge header replaces the ActionBar that hosts the standard reset command.
+            resetPreference = Preference(requireContext()).apply {
+                setTitle(R.string.vb_notif_reset_app)
+                isIconSpaceReserved = false
+                isPersistent = false
+                isVisible = false
+                setOnPreferenceClickListener {
+                    showResetDialog()
+                    true
+                }
+                preferenceScreen.addPreference(this)
+            }
         }
 
         if (packageName == NotificationAppConfig.ALL_APPS) {
@@ -211,6 +224,19 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        if (!VitaBridgeUiMode.isEnabled()) installResetMenu()
+        val appContext = requireContext().applicationContext
+        viewLifecycleOwner.lifecycleScope.launch {
+            showDetails(withContext(Dispatchers.IO) { loadDetails(appContext) })
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                NotificationAppEditor.configs.collect { configs ->
+                    bind(configs[packageName] ?: NotificationAppConfig(packageName))
+                }
+            }
+        }
+    }
+
+    private fun installResetMenu() {
         requireActivity().addMenuProvider(object : MenuProvider {
             override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
                 menuInflater.inflate(R.menu.menu_notification_app_settings, menu)
@@ -229,15 +255,6 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
                 return true
             }
         }, viewLifecycleOwner, Lifecycle.State.RESUMED)
-        val appContext = requireContext().applicationContext
-        viewLifecycleOwner.lifecycleScope.launch {
-            showDetails(withContext(Dispatchers.IO) { loadDetails(appContext) })
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                NotificationAppEditor.configs.collect { configs ->
-                    bind(configs[packageName] ?: NotificationAppConfig(packageName))
-                }
-            }
-        }
     }
 
     private fun loadDetails(context: Context): Details {
@@ -350,7 +367,8 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
         ignoreLowPriority.value = overrides.ignoreLowPriority.name
         forwardLocalOnly.isChecked = config.forwardLocalOnly
 
-        requireActivity().invalidateMenu()
+        resetPreference?.isVisible = packageName != NotificationAppConfig.ALL_APPS && config.isConfigured
+        if (!VitaBridgeUiMode.isEnabled()) requireActivity().invalidateMenu()
     }
 
     /**
@@ -405,11 +423,13 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
             null
         }
         if (error != null) {
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle(syntax.entriesTitle)
-                .setMessage(error)
-                .setPositiveButton(R.string.ok, null)
-                .show()
+            VitaBridgeDialogs.showConfirm(
+                requireContext(),
+                title = getText(syntax.entriesTitle),
+                message = error,
+                positiveLabel = getText(R.string.ok),
+                negativeLabel = null,
+            ) {}
             return false
         }
         NotificationAppEditor.update(packageName, ::rebindStored) { it.copy(filter = it.filter.copy(syntax = syntax)) }
@@ -417,18 +437,32 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
     }
 
     private fun showResetDialog() {
-        MaterialAlertDialogBuilder(requireContext())
-            .apply {
-                if (VitaBridgeUiMode.isEnabled()) setTitle("重置应用通知设置")
-                else setTitle(R.string.soundcore_equalizer_reset_title)
+        if (VitaBridgeUiMode.isEnabled()) {
+            val activity = requireActivity()
+            VitaBridgeDialogs.showConfirm(
+                activity,
+                getText(R.string.vb_notif_reset_app),
+                getText(R.string.notification_apps_reset_confirm),
+                getText(R.string.reset),
+                destructive = true,
+            ) {
+                NotificationAppEditor.launch(onSuccess = { activity.finish() }) {
+                    NotificationAppRepository.delete(packageName)
+                }
             }
-            .setMessage(R.string.notification_apps_reset_confirm)
-            .setPositiveButton(R.string.reset) { _, _ ->
-                NotificationAppEditor.launch { NotificationAppRepository.delete(packageName) }
-                requireActivity().finish()
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+            return
+        }
+        VitaBridgeDialogs.showConfirm(
+            requireContext(),
+            title = getText(R.string.soundcore_equalizer_reset_title),
+            message = getText(R.string.notification_apps_reset_confirm),
+            positiveLabel = getText(R.string.reset),
+            negativeLabel = getText(R.string.cancel),
+            destructive = true,
+        ) {
+            NotificationAppEditor.launch { NotificationAppRepository.delete(packageName) }
+            requireActivity().finish()
+        }
     }
 
     private fun startDeviceSettings(device: GBDevice, label: String) {

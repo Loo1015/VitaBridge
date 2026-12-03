@@ -69,19 +69,18 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/discovery_requirements_primary"
+                    style="@style/Widget.VitaBridge.Button.Primary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="24dp"
-                    app:cornerRadius="16dp"
                     tools:text="@string/discovery_requirements_enable_bluetooth" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/discovery_requirements_secondary"
-                    style="?attr/materialButtonOutlinedStyle"
+                    style="@style/Widget.VitaBridge.Button.Secondary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    app:cornerRadius="16dp"
                     tools:text="@string/discovery_requirements_bluetooth_settings" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

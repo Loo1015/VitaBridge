@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_w3_steps_average">Daily average %1$s steps</string>
+    <string name="vb_w3_steps_goal_days">Goal met on %1$d of %2$d days</string>
+    <string name="vb_w3_sleep_average">Average sleep %1$s</string>
+    <string name="vb_w3_stress_average">Average stress %1$d</string>
+    <string name="vb_w3_spo2_average">Average SpO₂ %1$d%%</string>
+    <string name="vb_w3_spo2_lowest">Lowest %1$d%%</string>
+    <string name="vb_w3_spo2_range">Range %1$d–%2$d%%</string>
+    <string name="vb_w3_spo2_sources">%1$s · Manual %2$d · Automatic %3$d</string>
+    <string name="vb_w3_temperature_average">Average temperature %1$s</string>
+    <string name="vb_w3_temperature_body">Body</string>
+    <string name="vb_w3_temperature_skin">Skin</string>
+    <string name="vb_w3_temperature_ambient">Ambient</string>
+    <string name="vb_w3_temperature_mixed">Mixed types</string>
+    <string name="vb_w3_temperature_range_type">%1$s · %2$s</string>
+    <string name="vb_w3_range">Range %1$s–%2$s</string>
+    <string name="vb_w3_bp_average">Average %1$d/%2$d mmHg</string>
+    <plurals name="vb_w3_sleep_nights">
+        <item quantity="one">%d night recorded</item>
+        <item quantity="other">%d nights recorded</item>
+    </plurals>
+    <plurals name="vb_w3_reading_count">
+        <item quantity="one">%d reading</item>
+        <item quantity="other">%d readings</item>
+    </plurals>
+</resources>

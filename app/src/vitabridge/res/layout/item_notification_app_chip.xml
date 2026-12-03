@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/vb_bg_notification_rule_badge"
+    android:paddingHorizontal="7dp"
+    android:paddingVertical="2dp"
+    android:textColor="@color/vb_teal_ink"
+    android:textSize="11sp"
+    android:textStyle="bold" />

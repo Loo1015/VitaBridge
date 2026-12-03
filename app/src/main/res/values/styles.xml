@@ -1,5 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
+    <style name="ThemeOverlay.VitaBridge.DialogWheel" parent="">
+        <item name="android:textColorPrimary">@color/vb_ink</item>
+        <item name="android:colorControlNormal">@color/vb_teal</item>
+    </style>
+
     <!-- light theme -->
     <style name="GadgetbridgeTheme" parent="Theme.Material3.Light">
         <item name="colorSurface">@color/window_background_light</item>
@@ -37,6 +42,7 @@
         <item name="preferenceTheme">@style/AppPreferenceThemeOverlay</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.MaterialAlertDialog.WindowBackground</item>
         <item name="materialSwitchStyle">@style/Widget.App.MaterialSwitch</item>
+        <item name="switchStyle">@style/Widget.App.SwitchCompat</item>
 
         <item name="drawer_header_color">?attr/toolbar_bg</item>
         <item name="drawer_title_color">?attr/textColorPrimary</item>
@@ -150,6 +156,7 @@
         <item name="preferenceTheme">@style/AppPreferenceThemeOverlay</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.MaterialAlertDialog.WindowBackground</item>
         <item name="materialSwitchStyle">@style/Widget.App.MaterialSwitch</item>
+        <item name="switchStyle">@style/Widget.App.SwitchCompat</item>
 
         <item name="drawer_header_color">?attr/toolbar_bg</item>
         <item name="drawer_title_color">?attr/textColorPrimary</item>
@@ -248,6 +255,7 @@
         <item name="actionModeCloseButtonStyle">@style/GadgetbridgeTheme.ActionModeCloseButton</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.MaterialAlertDialog.WindowBackground</item>
         <item name="materialSwitchStyle">@style/Widget.App.MaterialSwitch</item>
+        <item name="switchStyle">@style/Widget.App.SwitchCompat</item>
         <item name="android:statusBarColor">?attr/toolbar_bg</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:colorControlHighlight">?attr/colorPrimary</item>
@@ -322,6 +330,7 @@
         <item name="actionModeCloseButtonStyle">@style/GadgetbridgeTheme.ActionModeCloseButton</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.MaterialAlertDialog.WindowBackground</item>
         <item name="materialSwitchStyle">@style/Widget.App.MaterialSwitch</item>
+        <item name="switchStyle">@style/Widget.App.SwitchCompat</item>
         <item name="android:statusBarColor">?attr/toolbar_bg</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:colorControlHighlight">?attr/colorPrimary</item>
@@ -539,6 +548,14 @@
         <item name="trackDecorationTint">@android:color/transparent</item>
     </style>
 
+    <style name="Widget.App.SwitchCompat" parent="Widget.AppCompat.CompoundButton.Switch" />
+
+    <style name="Widget.App.QuickControlSwitch" parent="Widget.App.MaterialSwitch">
+        <item name="android:scaleX">0.8</item>
+        <item name="android:scaleY">0.8</item>
+        <item name="thumbIcon">@drawable/quick_control_switch_thumb_icon</item>
+    </style>
+
     <!-- splash screen -->
     <style name="SplashTheme" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/window_background_light</item>
@@ -556,6 +573,22 @@
     </style>
     <style name="AppSwitchPreference" parent="@style/Preference.SwitchPreferenceCompat.Material">
         <item name="widgetLayout">@layout/preference_material_switch</item>
+    </style>
+    <style name="ThemeOverlay.VitaBridge.SlimSwitch" parent="">
+        <item name="switchStyle">@style/Widget.VitaBridge.SlimSwitch</item>
+    </style>
+    <style name="Widget.VitaBridge.SlimSwitch" parent="Widget.AppCompat.CompoundButton.Switch">
+        <item name="android:background">@null</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:thumb">@drawable/vb_switch_thumb</item>
+        <item name="track">@drawable/vb_switch_track</item>
+        <item name="thumbTint">@null</item>
+        <item name="trackTint">@null</item>
+        <item name="showText">false</item>
+        <item name="switchMinWidth">44dp</item>
     </style>
     <style name="GridTile">
         <item name="android:background">?attr/grid_tile_bg</item>

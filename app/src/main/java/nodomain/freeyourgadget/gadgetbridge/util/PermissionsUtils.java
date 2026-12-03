@@ -34,6 +34,7 @@ import android.provider.Settings;
 import android.widget.Toast;
 
 import androidx.annotation.RequiresApi;
+import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -100,37 +101,49 @@ public class PermissionsUtils {
     }
 
     public static void requestPermission(Activity activity, String permission) {
+        requestPermission(activity, permission, null);
+    }
+
+    // One-tap flows stop when the user dismisses a guide or its settings screen cannot open.
+    public static void requestPermission(Activity activity, String permission, @Nullable Runnable onAbandon) {
         if (permission.equals(CUSTOM_PERM_IGNORE_BATT_OPTIM)) {
-            showRequestIgnoreBatteryOptimizationDialog(activity);
+            showRequestIgnoreBatteryOptimizationDialog(activity, onAbandon);
         } else if (permission.equals(CUSTOM_PERM_AUTOSTART)) {
-            AutoStartUtils.showRequestDialog(activity);
+            AutoStartUtils.showRequestDialog(activity, onAbandon);
         } else if (permission.equals(CUSTOM_PERM_NOTIFICATION_LISTENER)) {
-            showNotifyListenerPermissionsDialog(activity);
+            showNotifyListenerPermissionsDialog(activity, onAbandon);
         } else if (permission.equals(CUSTOM_PERM_NOTIFICATION_SERVICE)) {
-            showNotifyPolicyPermissionsDialog(activity);
+            showNotifyPolicyPermissionsDialog(activity, onAbandon);
         } else if (permission.equals(CUSTOM_PERM_DISPLAY_OVER)) {
-            showDisplayOverOthersPermissionsDialog(activity);
+            showDisplayOverOthersPermissionsDialog(activity, onAbandon);
         } else if (permission.equals(Manifest.permission.ACCESS_BACKGROUND_LOCATION) && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)) {
-            showBackgroundLocationPermissionsDialog(activity);
+            showBackgroundLocationPermissionsDialog(activity,
+                    () -> ActivityCompat.requestPermissions(activity, new String[]{permission}, 0), onAbandon);
         } else {
             ActivityCompat.requestPermissions(activity, new String[]{permission}, 0);
         }
     }
 
     @SuppressLint("BatteryLife")
-    private static void showRequestIgnoreBatteryOptimizationDialog(Activity activity) {
+    private static void showRequestIgnoreBatteryOptimizationDialog(Activity activity, @Nullable Runnable onAbandon) {
         Intent intent = new Intent();
         intent.setAction(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
         intent.setData(Uri.parse("package:" + activity.getApplicationContext().getPackageName()));
         try {
             activity.startActivity(intent);
-        } catch (final ActivityNotFoundException e) {
-            GB.toast(activity, "Ignore Battery Optimizations activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
-            LOG.error("Ignore Battery Optimizations activity not found");
+        } catch (final ActivityNotFoundException | SecurityException e) {
+            try {
+                // Some devices expose the battery optimization list without the per-app request activity.
+                activity.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            } catch (final ActivityNotFoundException | SecurityException fallbackError) {
+                abandon(onAbandon);
+                GB.toast(activity, R.string.vb_permissions_settings_unavailable, Toast.LENGTH_LONG, GB.ERROR);
+                LOG.error("Battery optimization settings unavailable", fallbackError);
+            }
         }
     }
 
-    private static void showNotifyListenerPermissionsDialog(Activity activity) {
+    private static void showNotifyListenerPermissionsDialog(Activity activity, @Nullable Runnable onAbandon) {
         new MaterialAlertDialogBuilder(activity)
                 .setMessage(activity.getString(R.string.permission_notification_listener,
                         activity.getString(R.string.app_name),
@@ -152,16 +165,18 @@ public class PermissionsUtils {
                             bundle.putString(":settings:fragment_args_key", showArgs);
                             intent.putExtra(":settings:show_fragment_args", bundle);
                             activity.startActivity(intent);
-                        } catch (ActivityNotFoundException e) {
+                        } catch (ActivityNotFoundException | SecurityException e) {
+                            abandon(onAbandon);
                             GB.toast(activity, "'Notification Listener Settings' activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
                             LOG.error("'Notification Listener Settings' activity not found");
                         }
                     }
                 })
+                .setOnCancelListener(dialog -> abandon(onAbandon))
                 .show();
     }
 
-    private static void showNotifyPolicyPermissionsDialog(Activity activity) {
+    private static void showNotifyPolicyPermissionsDialog(Activity activity, @Nullable Runnable onAbandon) {
         new MaterialAlertDialogBuilder(activity)
                 .setMessage(activity.getString(R.string.permission_notification_policy_access,
                         activity.getString(R.string.app_name),
@@ -169,15 +184,17 @@ public class PermissionsUtils {
                 .setPositiveButton(R.string.ok, (dialog, id) -> {
                     try {
                         activity.startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
-                    } catch (ActivityNotFoundException e) {
+                    } catch (ActivityNotFoundException | SecurityException e) {
+                        abandon(onAbandon);
                         GB.toast(activity, "'Notification Policy' activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
                         LOG.error("'Notification Policy' activity not found");
                     }
                 })
+                .setOnCancelListener(dialog -> abandon(onAbandon))
                 .show();
     }
 
-    private static void showDisplayOverOthersPermissionsDialog(Activity activity) {
+    private static void showDisplayOverOthersPermissionsDialog(Activity activity, @Nullable Runnable onAbandon) {
         new MaterialAlertDialogBuilder(activity)
                 .setMessage(activity.getString(R.string.permission_display_over_other_apps,
                         activity.getString(R.string.app_name),
@@ -189,25 +206,31 @@ public class PermissionsUtils {
                     );
                     try {
                         activity.startActivity(enableIntent);
-                    } catch (final ActivityNotFoundException e) {
+                    } catch (final ActivityNotFoundException | SecurityException e) {
+                        abandon(onAbandon);
                         GB.toast(activity, "Display Over Other Apps activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
                         LOG.error("Display Over Other Apps activity not found");
                     }
                 })
-                .setNegativeButton(R.string.dismiss, (dialog, id) -> {
-                })
+                .setNegativeButton(R.string.dismiss, (dialog, id) -> abandon(onAbandon))
+                .setOnCancelListener(dialog -> abandon(onAbandon))
                 .show();
     }
 
     @RequiresApi(api = Build.VERSION_CODES.R)
-    private static void showBackgroundLocationPermissionsDialog(Activity activity) {
+    public static void showBackgroundLocationPermissionsDialog(Activity activity, Runnable onContinue, @Nullable Runnable onAbandon) {
         new MaterialAlertDialogBuilder(activity)
                 .setMessage(activity.getString(R.string.permission_location,
                         activity.getString(R.string.app_name),
                         activity.getPackageManager().getBackgroundPermissionOptionLabel()))
-                .setPositiveButton(R.string.ok, (dialog, id) -> {
-                    ActivityCompat.requestPermissions(activity, new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 0);
-                })
+                .setPositiveButton(R.string.ok, (dialog, id) -> onContinue.run())
+                .setOnCancelListener(dialog -> abandon(onAbandon))
                 .show();
+    }
+
+    private static void abandon(@Nullable Runnable onAbandon) {
+        if (onAbandon != null) {
+            onAbandon.run();
+        }
     }
 }

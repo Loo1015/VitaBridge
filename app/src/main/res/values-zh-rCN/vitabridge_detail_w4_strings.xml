@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_w4_calories_average">日均活动消耗 %1$,d 千卡</string>
+    <string name="vb_w4_calories_total">活动消耗共 %1$,d 千卡</string>
+    <string name="vb_w4_daily_average">日均 %1$s</string>
+    <string name="vb_w4_total">共 %1$s</string>
+    <string name="vb_w4_resp_average">平均 %1$.1f 次/分</string>
+    <string name="vb_w4_resp_range">范围 %1$d–%2$d</string>
+    <string name="vb_w4_vo2_latest">%1$s %2$s 毫升/公斤/分</string>
+    <string name="vb_w4_vo2_change">变化 %1$+.1f</string>
+    <string name="vb_w4_pai_total">7 天 PAI %1$d</string>
+    <string name="vb_w4_pai_target_met">已达目标 %1$d</string>
+    <string name="vb_w4_pai_target_remaining">距目标还差 %1$d</string>
+    <string name="vb_w4_latest">最近 %1$s</string>
+    <string name="vb_w4_change">变化 %1$s</string>
+    <string name="vb_w4_average">平均 %1$s</string>
+    <string name="vb_w4_range">范围 %1$s–%2$s</string>
+    <string name="vb_w4_session_steps">活动步数 %1$,d</string>
+    <string name="vb_w4_step_goal_days">步数达标 %1$d / 1 天</string>
+    <string name="vb_w4_ecg_average_hr">平均心率 %1$s</string>
+    <string name="vb_w4_ecg_class_duration">%1$s · %2$s</string>
+</resources>

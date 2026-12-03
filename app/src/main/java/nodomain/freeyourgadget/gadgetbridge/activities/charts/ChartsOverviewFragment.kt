@@ -24,6 +24,7 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.workouts.applyStatTileStyle
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 
 /**
@@ -141,7 +142,9 @@ class ChartsOverviewFragment : AbstractChartFragment<ChartsOverviewFragment.Over
     ) : ListAdapter<OverviewItem, OverviewAdapter.ViewHolder>(DIFF_CALLBACK) {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
             val view = LayoutInflater.from(parent.context).inflate(R.layout.item_charts_overview, parent, false)
-            applyStatTileStyle(view as MaterialCardView)
+            if (!VitaBridgeUiMode.isEnabled()) {
+                applyStatTileStyle(view as MaterialCardView)
+            }
             return ViewHolder(view)
         }
 

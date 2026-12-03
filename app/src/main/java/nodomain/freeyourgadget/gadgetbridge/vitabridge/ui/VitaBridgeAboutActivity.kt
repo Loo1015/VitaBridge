@@ -20,28 +20,23 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
 import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AboutActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.welcome.VitaBridgeWelcomeDelegate
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.licenses.LicensesActivity
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
@@ -54,8 +49,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 class VitaBridgeAboutActivity : AppCompatActivity() {
 
     private var activeTab = 0 // 0 = VitaBridge, 1 = Gadgetbridge
-    private lateinit var tabVb: TextView
-    private lateinit var tabGb: TextView
+    private lateinit var tabs: VitaBridgeSegmentedControl.Handle
     private lateinit var contentBox: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,79 +58,31 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val scroll = NestedScrollView(this).apply {
-            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipChildren = false
-            clipToPadding = false
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(36))
-        }
-
-        // Top back + title header
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(16))
-        }
-        header.addView(
-            FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-                setBackgroundResource(R.drawable.vb_bg_round_btn)
-                elevation = dp(2).toFloat()
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this, 20)
-                setOnClickListener { finish() }
-                addView(
-                    ImageView(this@VitaBridgeAboutActivity).apply {
-                        layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                        setImageResource(R.drawable.ic_vb_back)
-                        setColorFilter(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink))
-                    }
-                )
-            }
-        )
-        header.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_599ad7e6)
-                textSize = 22f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(12)
-                }
-            }
-        )
-        root.addView(header)
+        // Page skeleton (collapsing 20sp header + clipped scroll viewport) comes from the scaffold.
+        val scaffold = VitaBridgePageScaffold.attach(this, getString(R.string.vb_ui_s_599ad7e6))
+        val root = scaffold.content
 
         // 2-tab segmented switcher: 关于 VitaBridge | 关于 Gadgetbridge
-        val tabBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(42)
-            ).apply { bottomMargin = dp(16) }
+        tabs = VitaBridgeSegmentedControl.build(
+            this,
+            listOf(
+                getString(R.string.vb_ui_s_4b571bdb),
+                getString(R.string.vb_ui_s_419cc973),
+            ),
+            selectedIndex = activeTab,
+            minSegmentHeightDp = 42,
+            fillWidth = true,
+        ) { index ->
+            if (index != activeTab) {
+                activeTab = index
+                renderContent()
+            }
         }
-        tabVb = buildTab(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_4b571bdb)) {
-            activeTab = 0
-            renderContent()
-        }
-        tabGb = buildTab(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_419cc973)) {
-            activeTab = 1
-            renderContent()
-        }
-        tabBar.addView(tabVb)
-        tabBar.addView(tabGb)
-        root.addView(tabBar)
+        tabs.root.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = dp(16) }
+        root.addView(tabs.root)
 
         contentBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -144,48 +90,12 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
             clipToPadding = false
         }
         root.addView(contentBox)
-        scroll.addView(root)
-        setContentView(scroll)
-
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(dp(20), bars.top + dp(10), dp(20), bars.bottom + dp(36))
-            insets
-        }
 
         renderContent()
     }
 
-    private fun buildTab(label: String, onClick: () -> Unit): TextView {
-        return TextView(this).apply {
-            text = label
-            textSize = 13.5f
-            gravity = Gravity.CENTER
-            includeFontPadding = false
-            isClickable = true
-            isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun styleTab(tv: TextView, selected: Boolean) {
-        if (selected) {
-            tv.setBackgroundResource(R.drawable.vb_bg_sheet_card_16)
-            tv.setTextColor(ContextCompat.getColor(this, R.color.vb_ink))
-            tv.setTypeface(null, Typeface.BOLD)
-            tv.elevation = VitaBridgeUiMode.dp(this, 1).toFloat()
-        } else {
-            tv.setBackgroundColor(Color.TRANSPARENT)
-            tv.setTextColor(ContextCompat.getColor(this, R.color.vb_ink3))
-            tv.setTypeface(null, Typeface.NORMAL)
-            tv.elevation = 0f
-        }
-    }
-
     private fun renderContent() {
-        styleTab(tabVb, activeTab == 0)
-        styleTab(tabGb, activeTab == 1)
+        tabs.setSelectedIndex(activeTab)
         contentBox.removeAllViews()
         if (activeTab == 0) {
             renderVitaBridgeTab()
@@ -199,23 +109,16 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val versionStr = "${BuildConfig.VERSION_NAME} (${BuildConfig.GIT_HASH_SHORT}${BuildConfig.GIT_DIRTY_STATUS})"
 
-        // Brand hero card
-        val hero = MaterialCardView(this).apply {
-            radius = dp(22).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(14) }
-        }
+        // Brand hero card (Level.SURFACE: 20dp radius, 2dp elevation)
+        val hero = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = 14)
         val heroInner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(20), dp(22), dp(20), dp(20))
         }
         heroInner.addView(
+            // INTENTIONAL STANDALONE: 64x64 app-icon squircle frame (18dp radius), not a content
+            // surface. Allowlisted in VitaBridgeDesignSystemGuardTest.noScreenHandRollsMaterialCardView.
             MaterialCardView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(64), dp(64))
                 radius = dp(18).toFloat()
@@ -267,6 +170,9 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         // Resources & Help card
         addActionCard(
             listOf(
+                Triple(getString(R.string.vb_welcome_preview), getString(R.string.vb_welcome_preview_description)) {
+                    startActivity(VitaBridgeWelcomeDelegate.previewIntent(this))
+                },
                 Triple(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_20502e27), this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_c3a17b0e)) {
                     startActivity(Intent(this, VitaBridgeSupportedDevicesActivity::class.java))
                 },
@@ -286,16 +192,7 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
     private fun renderGadgetbridgeTab() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
 
-        val card = MaterialCardView(this).apply {
-            radius = dp(22).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(14) }
-        }
+        val card = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = 14)
         val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(18))
@@ -339,65 +236,23 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
     }
 
     private fun addActionCard(rows: List<Triple<String, String, () -> Unit>>) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val card = MaterialCardView(this).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_sheet))
-            strokeWidth = 0
-        }
+        val card = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         rows.forEachIndexed { idx, (title, subtitle, onClick) ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this)
-                setPadding(dp(16), dp(14), dp(14), dp(14))
-                setOnClickListener { onClick() }
-            }
-            val col = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(10)
-                }
-                addView(
-                    TextView(this@VitaBridgeAboutActivity).apply {
-                        text = title
-                        textSize = 15f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink))
-                    }
-                )
-                addView(
-                    TextView(this@VitaBridgeAboutActivity).apply {
-                        text = subtitle
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink3))
-                        setPadding(0, dp(2), 0, 0)
-                    }
-                )
-            }
-            row.addView(col)
-            row.addView(
-                ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                    setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink4))
-                }
+            box.addView(
+                VitaBridgeRows.row(
+                    this,
+                    title,
+                    subtitle = subtitle,
+                    showChevron = false,
+                    onClick = onClick,
+                ).root.apply {
+                    // Links read a touch quieter than in-app navigation: the chevron uses ink4.
+                    addView(VitaBridgeRows.chevron(this@VitaBridgeAboutActivity, tintRes = R.color.vb_ink4))
+                },
             )
-            box.addView(row)
             if (idx < rows.lastIndex) {
-                box.addView(
-                    View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                            marginStart = dp(16)
-                            marginEnd = dp(16)
-                        }
-                        setBackgroundColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_hair))
-                    }
-                )
+                VitaBridgeSurfaces.addDivider(box)
             }
         }
         card.addView(box)

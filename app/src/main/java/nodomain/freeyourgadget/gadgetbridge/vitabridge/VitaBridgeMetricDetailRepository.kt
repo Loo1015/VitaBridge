@@ -1,0 +1,706 @@
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityAnalysis
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.StepAnalysis
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.StressFragment.StressType
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.spec.ChartPoint
+import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
+import nodomain.freeyourgadget.gadgetbridge.model.HrvSummarySample
+import nodomain.freeyourgadget.gadgetbridge.model.SleepStage
+import nodomain.freeyourgadget.gadgetbridge.util.SleepRangeUtils
+import nodomain.freeyourgadget.gadgetbridge.util.TimeWeightedAverageAccumulator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailAggregator as Aggregate
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetHistory
+import org.slf4j.LoggerFactory
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+object VitaBridgeMetricDetailRepository {
+    private const val CACHE_SIZE = 24
+    private const val NO_DATA = "暂无记录"
+    private const val POINT_LIMIT = 80
+    private val log = LoggerFactory.getLogger(VitaBridgeMetricDetailRepository::class.java)
+    private val hours = listOf("00", "06", "12", "18", "24")
+    private val weekdays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+    private val goalLabels = listOf("步数", "距离", "活动", "睡眠")
+    private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+    private data class CacheKey(val card: TodayCardId, val day: LocalDate, val range: MetricDetailRange, val today: LocalDate)
+    private val cache = LinkedHashMap<CacheKey, MetricDetailPayload>(CACHE_SIZE, 0.75f, true)
+    private var generation = 0L
+
+    fun invalidateCache() = synchronized(cache) {
+        generation++
+        cache.clear()
+    }
+
+    fun peekCached(cardId: TodayCardId, selectedDate: LocalDate, range: MetricDetailRange): MetricDetailPayload? {
+        val today = LocalDate.now()
+        return synchronized(cache) { cache[CacheKey(cardId, minOf(selectedDate, today), range, today)] }
+    }
+
+    suspend fun load(
+        context: Context,
+        cardId: TodayCardId,
+        selectedDate: LocalDate,
+        range: MetricDetailRange,
+        forceRefresh: Boolean = false,
+    ): MetricDetailPayload = withContext(Dispatchers.IO) {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val day = minOf(selectedDate, today)
+        val key = CacheKey(cardId, day, range, today)
+        val loadGeneration = synchronized(cache) {
+            if (!forceRefresh) cache[key]?.let { return@withContext it }
+            if (forceRefresh) {
+                generation++
+                cache.remove(key)
+            }
+            generation
+        }
+        val window = periodWindow(day, today, range)
+        val first = minOf(window.start, day.minusDays(if (cardId == TodayCardId.HRV) 6 else 1))
+        val bounds = Bounds(first, window.endInclusive, day, zone)
+        val targets = ActivityUser().let {
+            Targets(it.stepsGoal, it.distanceGoalMeters / 1000f, it.activeTimeGoalMinutes, it.sleepDurationGoal, it.stepLengthCm)
+        }
+        val devices = GBApplication.app().deviceManager.devices
+        val records = Records()
+        if (devices.isNotEmpty() && upstreamRouteFor(cardId) != null) {
+            readProvider("detail") {
+                GBApplication.acquireDbReadOnly().use { db ->
+                    when (cardId) {
+                        TodayCardId.STEPS, TodayCardId.DISTANCE, TodayCardId.ACTIVE_TIME, TodayCardId.GOALS ->
+                            loadMovement(db, devices, bounds, targets, records, cardId == TodayCardId.ACTIVE_TIME)
+                        TodayCardId.HR -> loadHeartRate(db, devices, bounds, records)
+                        TodayCardId.HRV -> loadHrv(db, devices, bounds, records)
+                        TodayCardId.STRESS, TodayCardId.SPO2 -> loadVitals(db, devices, bounds, records, cardId)
+                        else -> Unit
+                    }
+                    if (cardId == TodayCardId.SLEEP || cardId == TodayCardId.GOALS) {
+                        loadSleep(db, devices, bounds, records, cardId == TodayCardId.SLEEP)
+                    }
+                }
+            }
+        }
+        buildPayload(context, cardId, range, bounds, window, targets, records).also { payload ->
+            synchronized(cache) {
+                if (generation == loadGeneration) {
+                    cache[key] = payload
+                    if (cache.size > CACHE_SIZE) cache.remove(cache.keys.first())
+                }
+            }
+        }
+    }
+
+    fun pageTitleFor(cardId: TodayCardId): String = "${label(cardId)}详情"
+
+    fun upstreamRouteFor(cardId: TodayCardId): Pair<String, Int>? = when (cardId) {
+        TodayCardId.HR -> "heartrate" to R.string.menuitem_hr
+        TodayCardId.SLEEP -> "sleep" to R.string.menuitem_sleep
+        TodayCardId.HRV -> "hrvstatus" to R.string.hrv
+        TodayCardId.STEPS, TodayCardId.DISTANCE -> "stepsweek" to R.string.steps
+        TodayCardId.ACTIVE_TIME -> "activity" to R.string.activity_list_summary_active_time
+        TodayCardId.STRESS -> "stress" to R.string.menuitem_stress
+        TodayCardId.SPO2 -> "spo2" to R.string.pref_header_spo2
+        TodayCardId.GOALS -> "activity" to R.string.widget_goals_title
+        else -> null
+    }
+
+    private fun label(cardId: TodayCardId): String = when (cardId) {
+        TodayCardId.HR -> "心率"
+        TodayCardId.SLEEP -> "睡眠"
+        TodayCardId.HRV -> "HRV"
+        TodayCardId.STEPS -> "步数"
+        TodayCardId.DISTANCE -> "距离"
+        TodayCardId.ACTIVE_TIME -> "活动时间"
+        TodayCardId.STRESS -> "压力"
+        TodayCardId.SPO2 -> "血氧"
+        TodayCardId.GOALS -> "目标"
+        else -> "指标"
+    }
+
+    private fun color(cardId: TodayCardId): Int = when (cardId) {
+        TodayCardId.HR -> R.color.vb_coral
+        TodayCardId.SLEEP, TodayCardId.SPO2 -> R.color.vb_sky
+        TodayCardId.HRV, TodayCardId.STRESS -> R.color.vb_leaf
+        TodayCardId.DISTANCE -> R.color.vb_distance
+        TodayCardId.ACTIVE_TIME -> R.color.vb_violet
+        else -> R.color.vb_teal
+    }
+
+    internal fun periodWindow(day: LocalDate, today: LocalDate, range: MetricDetailRange): ClosedRange<LocalDate> {
+        val selection = minOf(day, today)
+        return when (range) {
+            MetricDetailRange.WEEK, MetricDetailRange.MONTH -> {
+                val daysBack = if (range == MetricDetailRange.WEEK) 6L else 29L
+                val end = if (selection >= today.minusDays(daysBack)) today else selection
+                end.minusDays(daysBack)..end
+            }
+            MetricDetailRange.YEAR -> {
+                val currentMonth = YearMonth.from(today)
+                val month = if (YearMonth.from(selection) >= currentMonth.minusMonths(11)) currentMonth else YearMonth.from(selection)
+                month.minusMonths(11).atDay(1)..minOf(today, month.atEndOfMonth())
+            }
+        }
+    }
+
+    private data class Bounds(val first: LocalDate, val last: LocalDate, val day: LocalDate, val zone: ZoneId) {
+        val start = startOf(first)
+        val end = startOf(last.plusDays(1)) - 1
+        val dayStart = startOf(day)
+        val dayEnd = startOf(day.plusDays(1))
+        fun startOf(date: LocalDate) = date.atStartOfDay(zone).toEpochSecond()
+        fun time(seconds: Long) = Instant.ofEpochSecond(seconds).atZone(zone)
+        fun date(seconds: Long): LocalDate = time(seconds).toLocalDate()
+    }
+
+    private data class Targets(val steps: Int, val km: Float, val active: Int, val sleep: Int, val stepLengthCm: Int) {
+        fun forCard(cardId: TodayCardId): Float? = when (cardId) {
+            TodayCardId.STEPS -> steps.toFloat()
+            TodayCardId.DISTANCE -> km
+            TodayCardId.ACTIVE_TIME -> active.toFloat()
+            TodayCardId.SLEEP -> sleep.toFloat()
+            TodayCardId.GOALS -> 100f
+            else -> null
+        }?.takeIf { it > 0f }
+    }
+
+    private data class Movement(var steps: Long = 0, var km: Float = 0f, var activeSeconds: Long = 0) {
+        val active: Int get() = (activeSeconds / 60).toInt()
+    }
+
+    private data class Reading(val second: Long, val value: Int)
+    private data class Vitals(val latest: Int, val mean: Float, val min: Int, val max: Int, val count: Int)
+    private data class Night(val total: Int, val stages: List<Int>, val mainStages: List<SleepStage>, val awakeCount: Int)
+    private data class GoalProgress(val fractions: List<Float?>) {
+        val total = fractions.count { it != null }
+        val met = fractions.count { it != null && it >= 1f }
+        val percent: Float? get() = if (total == 0) null else 100f * met / total
+    }
+
+    private class Records {
+        val movement = mutableMapOf<LocalDate, Movement>()
+        val sleep = mutableMapOf<LocalDate, Night>()
+        val vitals = mutableMapOf<LocalDate, Vitals>()
+        val hrv = mutableMapOf<LocalDate, HrvSummarySample>()
+        val dayReadings = mutableListOf<Reading>()
+        val hourlySteps = FloatArray(24)
+        val hourlyKm = FloatArray(24)
+        val hourlyActive = FloatArray(24)
+        var resting: Int? = null
+        var sleepScore: Int? = null
+        var stressRanges: IntArray? = null
+    }
+
+    private fun <T> readProvider(metric: String, read: () -> T): T? = try {
+        read()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log.warn("Unable to load metric detail provider for {}", metric, e)
+        null
+    }
+
+    private fun loadMovement(
+        db: DBHandler, devices: List<GBDevice>, bounds: Bounds, targets: Targets, records: Records, chartActive: Boolean,
+    ) {
+        for (device in devices) {
+            val coordinator = device.deviceCoordinator
+            if (!coordinator.supportsStepCounter(device)) continue
+            val samples = readProvider("activity") {
+                coordinator.getSampleProvider(device, db.daoSession)
+                    ?.getAllActivitySamples(bounds.start.toInt(), bounds.end.toInt())
+            }.orEmpty()
+            for ((date, daySamples) in samples.groupBy { bounds.date(it.timestamp.toLong()) }) {
+                val movement = records.movement.getOrPut(date) { Movement() }
+                val amounts = ActivityAnalysis().calculateActivityAmounts(daySamples).amounts
+                val steps = amounts.sumOf { it.totalSteps }
+                val cm = amounts.sumOf { it.totalDistance }
+                val useDistance = steps > 0 && cm > 0
+                movement.steps += steps
+                movement.km += (if (useDistance) cm else steps * targets.stepLengthCm) / 100_000f
+
+                val analysis = StepAnalysis()
+                val sessions = analysis.calculateStepSessions(daySamples, emptyList())
+                val summary = analysis.calculateSummary(sessions, sessions.isEmpty())
+                movement.activeSeconds += (summary.endTime.time - summary.startTime.time) / 1000
+                if (date != bounds.day) continue
+                for (sample in daySamples) {
+                    val hour = bounds.time(sample.timestamp.toLong()).hour
+                    val sampleSteps = sample.steps.coerceAtLeast(0)
+                    records.hourlySteps[hour] += sampleSteps.toFloat()
+                    val distance = if (useDistance) sample.distanceCm.coerceAtLeast(0) else sampleSteps * targets.stepLengthCm
+                    records.hourlyKm[hour] += distance / 100_000f
+                }
+                if (chartActive) {
+                    for (session in sessions) {
+                        var from = maxOf(bounds.dayStart, session.startTime.time / 1000)
+                        val to = minOf(bounds.dayEnd, session.endTime.time / 1000)
+                        while (from < to) {
+                            val time = bounds.time(from)
+                            val nextHour = time.withMinute(0).withSecond(0).plusHours(1).toEpochSecond()
+                            val end = minOf(to, nextHour)
+                            records.hourlyActive[time.hour] += (end - from) / 60f
+                            from = end
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadHeartRate(db: DBHandler, devices: List<GBDevice>, bounds: Bounds, records: Records) {
+        val days = mutableMapOf<LocalDate, MutableList<Reading>>()
+        val hrUtils = HeartRateUtils.getInstance()
+        var restingTime = Long.MIN_VALUE
+        var maxGap = 1
+        for (device in devices) {
+            val coordinator = device.deviceCoordinator
+            if (!coordinator.supportsHeartRateMeasurement(device)) continue
+            maxGap = maxOf(maxGap, coordinator.getMaxHeartRateMeasurementsGapMinutes(device))
+            val samples = readProvider("heart rate") {
+                coordinator.getSampleProvider(device, db.daoSession)
+                    ?.getAllActivitySamples(bounds.start.toInt(), bounds.end.toInt())
+            }.orEmpty()
+            for (sample in samples) {
+                if (!hrUtils.isValidHeartRateValue(sample.heartRate)) continue
+                val second = sample.timestamp.toLong()
+                days.getOrPut(bounds.date(second)) { mutableListOf() }.add(Reading(second, sample.heartRate))
+            }
+            if (!coordinator.supportsHeartRateRestingMeasurement(device)) continue
+            val resting = readProvider("resting heart rate") {
+                coordinator.getHeartRateRestingSampleProvider(device, db.daoSession)
+                    ?.getAllSamples(bounds.dayStart * 1000, bounds.dayEnd * 1000 - 1)
+            }.orEmpty().filter { it.heartRate > 0 }.maxByOrNull { it.timestamp }
+            if (resting != null && resting.timestamp >= restingTime) {
+                restingTime = resting.timestamp
+                records.resting = resting.heartRate
+            }
+        }
+        for ((day, points) in days) {
+            points.sortBy { it.second }
+            val accumulator = TimeWeightedAverageAccumulator(60L * maxGap, 60)
+            points.forEach { accumulator.add(it.second, it.value.toDouble()) }
+            records.vitals[day] = stats(points, accumulator.average.toFloat())
+            if (day == bounds.day) records.dayReadings.addAll(points)
+        }
+    }
+
+    private fun loadHrv(db: DBHandler, devices: List<GBDevice>, bounds: Bounds, records: Records) {
+        for (device in devices) {
+            val coordinator = device.deviceCoordinator
+            if (!coordinator.supportsHrvMeasurement(device)) continue
+            val samples = readProvider("HRV") {
+                coordinator.getHrvSummarySampleProvider(device, db.daoSession)
+                    ?.getAllSamples(bounds.start * 1000, (bounds.end + 1) * 1000 - 1)
+            }.orEmpty()
+            for (sample in samples) {
+                if ((sample.weeklyAverage ?: 0) <= 0 && (sample.lastNightAverage ?: 0) <= 0) continue
+                val date = bounds.date(sample.timestamp / 1000)
+                if (sample.timestamp >= (records.hrv[date]?.timestamp ?: Long.MIN_VALUE)) {
+                    records.hrv[date] = sample
+                }
+            }
+        }
+    }
+
+    private fun loadVitals(db: DBHandler, devices: List<GBDevice>, bounds: Bounds, records: Records, card: TodayCardId) {
+        val days = mutableMapOf<LocalDate, MutableList<Reading>>()
+        val from = bounds.start * 1000
+        val to = (bounds.end + 1) * 1000 - 1
+        for (device in devices) {
+            val coordinator = device.deviceCoordinator
+            val points = when {
+                card == TodayCardId.STRESS && coordinator.supportsStressMeasurement(device) ->
+                    readProvider("stress") {
+                        coordinator.getStressSampleProvider(device, db.daoSession)?.getAllSamples(from, to)
+                    }.orEmpty().filter { it.stress > 0 }.map { Reading(it.timestamp / 1000, it.stress) }
+                card == TodayCardId.SPO2 && coordinator.supportsSpo2(device) ->
+                    readProvider("SpO2") {
+                        coordinator.getSpo2SampleProvider(device, db.daoSession)?.getAllSamples(from, to)
+                    }.orEmpty().filter { it.spo2 > 0 }.map { Reading(it.timestamp / 1000, it.spo2) }
+                else -> continue
+            }
+            if (card == TodayCardId.STRESS) {
+                // Today displays the last device that has stress readings for the day.
+                for ((date, readings) in points.groupBy { bounds.date(it.second) }) {
+                    days[date] = readings.toMutableList()
+                    if (date == bounds.day) records.stressRanges = coordinator.stressRanges
+                }
+            } else {
+                points.forEach { days.getOrPut(bounds.date(it.second)) { mutableListOf() }.add(it) }
+            }
+        }
+        for ((day, points) in days) {
+            points.sortBy { it.second }
+            records.vitals[day] = stats(points, points.map { it.value }.average().toFloat())
+            if (day == bounds.day) records.dayReadings.addAll(points)
+        }
+    }
+
+    private fun stats(points: List<Reading>, mean: Float) =
+        Vitals(points.last().value, mean, points.minOf { it.value }, points.maxOf { it.value }, points.size)
+
+    private fun loadSleep(db: DBHandler, devices: List<GBDevice>, bounds: Bounds, records: Records, fullDetail: Boolean) {
+        val mode = SleepRangeUtils.getMode()
+        fun sleepRange(date: LocalDate) =
+            SleepRangeUtils.getSleepRange((bounds.startOf(date.plusDays(1)) - 1).toInt(), mode)
+        val windows = generateSequence(bounds.first) { it.plusDays(1) }.takeWhile { it <= bounds.last }.associateWith(::sleepRange)
+        val first = windows.getValue(bounds.first)[0]
+        val last = windows.getValue(bounds.last)[1]
+        val dayRange = windows.getValue(bounds.day)
+        val totals = mutableMapOf<LocalDate, MutableList<Night>>()
+        var scoreTime = Long.MIN_VALUE
+        for (device in devices) {
+            val coordinator = device.deviceCoordinator
+            if (!coordinator.supportsSleepMeasurement(device)) continue
+            val sessions = readProvider("sleep sessions") {
+                coordinator.getSleepSessionProvider(device, db.daoSession).getSleepSessionsEndingIn(first, last)
+            }.orEmpty().groupBy { session ->
+                val end = session.endTime / 1000
+                val date = bounds.date(end)
+                val window = windows[date] ?: sleepRange(date)
+                if (end > window[1]) date.plusDays(1) else date
+            }
+            for ((date, nights) in sessions) {
+                val window = windows[date] ?: continue
+                val within = nights.filter { it.endTime / 1000 in (window[0] + 1L)..window[1].toLong() }
+                val main = within.maxByOrNull { it.totalSleepDuration } ?: continue
+                val stages = listOf(
+                    within.sumOf { it.awakeSleepDuration },
+                    within.sumOf { it.remSleepDuration },
+                    within.sumOf { it.lightSleepDuration + it.getDuration(ActivityKind.SLEEP_ANY) },
+                    within.sumOf { it.deepSleepDuration },
+                ).map { (it / 60).toInt() }
+                val total = (within.sumOf { it.totalSleepDuration } / 60).toInt()
+                if (total == 0) continue
+                val mainStages = if (fullDetail && date == bounds.day) main.stages else emptyList()
+                val awakeCount = within.sumOf { night -> night.stages.count { it.kind == ActivityKind.AWAKE_SLEEP && it.duration > 0 } }
+                totals.getOrPut(date) { mutableListOf() }.add(Night(total, stages, mainStages, awakeCount))
+            }
+            if (!fullDetail) continue
+            if (coordinator.supportsSleepScore(device)) {
+                val score = readProvider("sleep score") {
+                    coordinator.getSleepScoreProvider(device, db.daoSession)?.getLatestSample(bounds.dayEnd * 1000 - 1)
+                }
+                if (score != null && score.timestamp >= bounds.dayStart * 1000 && score.timestamp >= scoreTime && score.sleepScore > 0) {
+                    scoreTime = score.timestamp
+                    records.sleepScore = score.sleepScore
+                }
+            }
+        }
+        for ((date, nights) in totals) {
+            val main = nights.maxByOrNull { it.total } ?: continue
+            records.sleep[date] = main.copy(
+                total = nights.map { it.total }.average().roundToInt(),
+                stages = List(4) { lane -> nights.map { it.stages[lane] }.average().roundToInt() },
+            )
+        }
+        if (fullDetail && records.sleep[bounds.day]?.mainStages.orEmpty().none { sleepLane(it.kind) != null }) {
+            val fallback = fallbackSleepStages(db, devices, dayRange)
+            if (fallback.isNotEmpty()) {
+                val previous = records.sleep[bounds.day]
+                val stages = List(4) { lane -> (fallback.filter { sleepLane(it.kind) == lane }.sumOf { it.duration } / 60).toInt() }
+                val fallbackTotal = stages.drop(1).sum()
+                if (fallbackTotal > 0 || previous != null) {
+                    records.sleep[bounds.day] = Night(previous?.total ?: fallbackTotal, previous?.stages ?: stages, fallback,
+                        fallback.count { it.kind == ActivityKind.AWAKE_SLEEP })
+                }
+            }
+        }
+    }
+
+    private fun fallbackSleepStages(db: DBHandler, devices: List<GBDevice>, range: IntArray): List<SleepStage> {
+        val kinds = listOf(ActivityKind.AWAKE_SLEEP, ActivityKind.REM_SLEEP, ActivityKind.LIGHT_SLEEP, ActivityKind.DEEP_SLEEP)
+        val night = devices.filter { it.deviceCoordinator.supportsSleepMeasurement(it) }.map { device ->
+            readProvider("sleep activity samples") {
+                device.deviceCoordinator.getSampleProvider(device, db.daoSession)
+                    ?.getAllActivitySamples(range[0], range[1] - 1)
+            }.orEmpty().mapNotNull { sample -> sleepLane(sample.kind)?.let { sample.timestamp.toLong() to it } }
+        }.maxByOrNull { samples -> samples.count { it.second != 0 } }.orEmpty()
+        val asleep = night.filter { it.second != 0 }
+        val start = asleep.minOfOrNull { it.first } ?: return emptyList()
+        val end = asleep.maxOf { it.first }
+        // Same one-minute sampling and gap tolerance as the Today sleep fallback.
+        return WidgetHistory.laneStretches(night.filter { it.first in start..end }, 60, 120).map {
+            SleepStage(kinds[it.lane], it.start * 1000, it.end * 1000)
+        }
+    }
+
+    private fun sleepLane(kind: ActivityKind): Int? = when (kind) {
+        ActivityKind.AWAKE_SLEEP -> 0
+        ActivityKind.REM_SLEEP -> 1
+        ActivityKind.LIGHT_SLEEP, ActivityKind.SLEEP_ANY -> 2
+        ActivityKind.DEEP_SLEEP -> 3
+        else -> null
+    }
+
+    private fun goalProgress(date: LocalDate, targets: Targets, records: Records): GoalProgress {
+        val movement = records.movement[date]
+        fun ratio(value: Float?, target: Float) = value?.takeIf { target > 0 }?.div(target)
+        return GoalProgress(listOf(
+            ratio(movement?.steps?.toFloat(), targets.steps.toFloat()),
+            ratio(movement?.km, targets.km),
+            ratio(movement?.active?.toFloat(), targets.active.toFloat()),
+            ratio(records.sleep[date]?.total?.toFloat(), targets.sleep.toFloat()),
+        ))
+    }
+
+    private fun value(date: LocalDate, cardId: TodayCardId, targets: Targets, records: Records): Float? {
+        val movement = records.movement[date]
+        return when (cardId) {
+            TodayCardId.STEPS -> movement?.steps?.toFloat()?.takeIf { it > 0 }
+            TodayCardId.DISTANCE -> movement?.km?.takeIf { it > 0 }
+            TodayCardId.ACTIVE_TIME -> movement?.active?.toFloat()?.takeIf { it > 0 }
+            TodayCardId.SLEEP -> records.sleep[date]?.total?.toFloat()
+            TodayCardId.HR, TodayCardId.STRESS, TodayCardId.SPO2 -> records.vitals[date]?.mean
+            TodayCardId.HRV -> records.hrv[date]?.lastNightAverage?.takeIf { it > 0 }?.toFloat()
+            TodayCardId.GOALS -> goalProgress(date, targets, records).percent
+            else -> null
+        }
+    }
+
+    private data class RowValue(val date: LocalDate, val value: Float?, val state: RowGoalState)
+
+    private fun buildPayload(
+        context: Context,
+        cardId: TodayCardId,
+        range: MetricDetailRange,
+        bounds: Bounds,
+        window: ClosedRange<LocalDate>,
+        targets: Targets,
+        records: Records,
+    ): MetricDetailPayload {
+        val dates = generateSequence(window.endInclusive) { it.minusDays(1) }.takeWhile { it >= window.start }
+        val target = targets.forCard(cardId)
+        val days = dates.map { date ->
+            val reading = value(date, cardId, targets, records)
+            val state = when {
+                target == null || reading == null -> RowGoalState.NONE
+                reading >= target -> RowGoalState.OK
+                else -> RowGoalState.WARN
+            }
+            RowValue(date, reading, state)
+        }.toList()
+        val values = days.mapNotNull { it.value }
+        val goalMetDays = target?.let { days.count { row -> row.state == RowGoalState.OK } }
+        val summary = Aggregate.buildPeriodSummary(cardId, range, values, days.size, goalMetDays)
+        val monthly = range == MetricDetailRange.YEAR
+        val rowValues = if (monthly) {
+            days.groupBy { YearMonth.from(it.date) }.values.map { month ->
+                val observed = month.filter { it.value != null }
+                val monthlyValues = observed.mapNotNull { it.value }
+                val amount = when {
+                    monthlyValues.isEmpty() -> null
+                    Aggregate.isCumulative(cardId) -> monthlyValues.sum()
+                    else -> monthlyValues.average().toFloat()
+                }
+                val state = when {
+                    target == null || observed.isEmpty() -> RowGoalState.NONE
+                    observed.all { it.state == RowGoalState.OK } -> RowGoalState.OK
+                    else -> RowGoalState.WARN
+                }
+                RowValue(observed.firstOrNull()?.date ?: month.first().date, amount, state)
+            }
+        } else {
+            days
+        }
+        val chartValues = rowValues.mapNotNull { it.value }
+        val minVal = if (Aggregate.isCumulative(cardId) || cardId == TodayCardId.GOALS) 0f else chartValues.minOrNull() ?: 0f
+        val maxVal = if (cardId == TodayCardId.GOALS) 100f else chartValues.maxOrNull() ?: 0f
+        val unit = Aggregate.metricUnit(cardId)
+        val rows = rowValues.map { row ->
+            val date = row.date
+            val formatted = when {
+                row.value == null -> "--"
+                monthly && cardId == TodayCardId.SLEEP -> Aggregate.formatSleepTotalDuration(row.value.roundToInt())
+                else -> Aggregate.formatMetric(cardId, row.value)
+            }
+            MetricDailyRow(
+                date = date,
+                datePrimary = if (monthly) "${date.monthValue}月" else "${date.monthValue}/${date.dayOfMonth}",
+                dateSecondary = if (monthly) date.year.toString() else weekdays[date.dayOfWeek.value - 1],
+                valueText = formatted,
+                unitText = unit.takeIf { row.value != null }.orEmpty(),
+                barFraction = Aggregate.computeBarFraction(row.value ?: 0f, minVal, maxVal),
+                goalState = row.state,
+                accentColorRes = color(cardId),
+                hasData = row.value != null,
+            )
+        }
+        val upstream = upstreamRouteFor(cardId)
+        val average = values.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+        return MetricDetailPayload(
+            cardId, pageTitleFor(cardId), bounds.day, range,
+            buildDay(context, cardId, bounds, records, targets, average),
+            summary, if (monthly) "逐月明细" else "逐日明细", rows, upstream?.first, upstream?.second ?: 0,
+        )
+    }
+
+    private fun buildDay(
+        context: Context, cardId: TodayCardId, bounds: Bounds, records: Records, targets: Targets, periodAverage: Float?,
+    ): MetricDayDetail {
+        val day = bounds.day
+        val current = value(day, cardId, targets, records)
+        val previous = value(day.minusDays(1), cardId, targets, records)
+        val (delta, deltaPositive) = Aggregate.formatDelta(cardId, current, previous)
+        val unit = Aggregate.metricUnit(cardId)
+        val metric = label(cardId)
+        val vital = records.vitals[day]
+        val hrv = records.hrv[day]
+        val movement = records.movement[day]
+        val sleep = records.sleep[day]
+        val color = color(cardId)
+
+        fun detail(
+            hero: String, lamp: String, chart: MetricMiniChart, cells: List<MetricStatCell>,
+            kind: Kind = Kind.OK, heroUnit: String = unit,
+        ) = MetricDayDetail(day, metric, hero, heroUnit, delta, deltaPositive, kind, lamp, chart, cells, true)
+
+        if (current == null && (cardId != TodayCardId.HRV || hrv == null)) {
+            return MetricDayDetail(day, metric, "--", unit, null, false, Kind.IDLE, NO_DATA,
+                MetricMiniChart.Empty(NO_DATA), emptyList(), false)
+        }
+        val formatted = current?.let { Aggregate.formatMetric(cardId, it) } ?: "--"
+        return when (cardId) {
+            TodayCardId.HR -> {
+                checkNotNull(vital)
+                val resting = records.resting ?: vital.mean.roundToInt()
+                detail(vital.latest.toString(), "$resting bpm · 静息", lineChart(bounds, records.dayReadings, color, true),
+                    cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
+            }
+            TodayCardId.SLEEP -> {
+                checkNotNull(sleep)
+                val chart = sleepChart(bounds, sleep.mainStages)
+                val time = (chart as? MetricMiniChart.SleepHypnogram)?.xLabels?.let { "${it.first()}–${it.last()}" }
+                val score = records.sleepScore
+                val status = if (score != null) "$score 分" else time ?: formatted
+                detail(formatted, "$status · 清醒 ${sleep.awakeCount} 次", chart,
+                    listOf(3 to "深睡", 2 to "浅睡", 1 to "REM", 0 to "清醒").map { (lane, title) ->
+                        MetricStatCell(Aggregate.formatSleepSingle(sleep.stages[lane]), title)
+                    })
+            }
+            TodayCardId.HRV -> {
+                checkNotNull(hrv)
+                val nights = (6L downTo 0L).map { records.hrv[day.minusDays(it)]?.lastNightAverage?.coerceAtLeast(0) ?: 0 }
+                val valid = nights.filter { it > 0 }
+                val lastNight = hrv.lastNightAverage?.takeIf { it > 0 }
+                val weekMean = hrv.weeklyAverage?.takeIf { it > 0 } ?: valid.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                val status = lastNight?.let { "$it ms · 昨夜" } ?: "${valid.size} 晚 · 有记录"
+                detail(weekMean?.toString() ?: "--", status,
+                    bars(nights.map(Int::toFloat), listOf("6 日前", "3 日前", "昨夜"), color),
+                    cells("昨夜" to lastNight, "7日最高" to valid.maxOrNull(), "7日最低" to valid.minOrNull()))
+            }
+            TodayCardId.STEPS, TodayCardId.DISTANCE, TodayCardId.ACTIVE_TIME -> {
+                checkNotNull(current)
+                checkNotNull(movement)
+                val target = targets.forCard(cardId)
+                val met = target != null && current >= target
+                val status = when {
+                    target == null -> "$formatted $unit"
+                    cardId == TodayCardId.STEPS -> {
+                        val goal = Aggregate.formatCount(target.roundToInt())
+                        val remaining = Aggregate.formatCount((target - current).roundToInt())
+                        "目标 $goal · " + if (met) "已达标" else "还差 $remaining"
+                    }
+                    else -> "目标 ${Aggregate.formatMetric(cardId, target)} $unit · ${percent(current / target)}"
+                }
+                val steps = MetricStatCell(Aggregate.formatCount(movement.steps.toInt()), "步数")
+                val distance = MetricStatCell(Aggregate.formatDecimal(movement.km), "公里")
+                // The prototype's 活动分 cell displays the measured active minutes.
+                val active = MetricStatCell(Aggregate.formatCount(movement.active), "活动分")
+                val (values, stats) = when (cardId) {
+                    TodayCardId.STEPS -> records.hourlySteps to listOf(distance, active)
+                    TodayCardId.DISTANCE -> records.hourlyKm to listOf(steps, active)
+                    else -> records.hourlyActive to listOf(steps, distance)
+                }
+                val period = periodAverage?.let { Aggregate.formatMetric(cardId, it) } ?: "--"
+                detail(formatted, status, bars(values.toList(), hours, color), stats + MetricStatCell(period, "周期日均"),
+                    if (met) Kind.OK else Kind.ACTIVE)
+            }
+            TodayCardId.STRESS -> {
+                checkNotNull(vital)
+                val ranges = records.stressRanges?.takeIf { it.size >= 4 }
+                val level = ranges?.let { StressType.fromStress(vital.mean.roundToInt(), it) }
+                val status = "${vital.min}–${vital.max}" + (level?.let { " · ${it.getLabel(context)}" } ?: "")
+                val relaxed = ranges?.let {
+                    records.dayReadings.count { reading -> StressType.fromStress(reading.value, it) == StressType.RELAXED }
+                }
+                detail(formatted, status, lineChart(bounds, records.dayReadings, color),
+                    cells("最低" to vital.min, "最高" to vital.max) +
+                        MetricStatCell(relaxed?.let { percent(it.toFloat() / vital.count) } ?: "--", "放松占比"),
+                    if (level == StressType.HIGH) Kind.WARN else Kind.OK)
+            }
+            TodayCardId.SPO2 -> {
+                checkNotNull(vital)
+                detail(vital.latest.toString(), "最低 ${vital.min}% · 监测 ${vital.count} 次",
+                    lineChart(bounds, records.dayReadings, color),
+                    cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
+            }
+            TodayCardId.GOALS -> {
+                val goals = goalProgress(day, targets, records)
+                val complete = goals.met == goals.total
+                val stats = goalLabels.zip(goals.fractions).map { (name, fraction) ->
+                    MetricStatCell(fraction?.let(::percent) ?: "--", name)
+                }
+                detail("${goals.met}/${goals.total}", "${goals.met}/${goals.total} 项达标",
+                    bars(goals.fractions.map { (it ?: 0f).coerceAtMost(1f) * 100f }, goalLabels, color, 100f),
+                    stats, if (complete) Kind.OK else Kind.ACTIVE, heroUnit = "")
+            }
+            else -> error("No detail for $cardId")
+        }
+    }
+
+    private fun cells(vararg values: Pair<String, Int?>): List<MetricStatCell> =
+        values.map { (label, value) -> MetricStatCell(value?.let(Aggregate::formatCount) ?: "--", label) }
+
+    private fun percent(fraction: Float) = "${(fraction * 100).roundToInt()}%"
+
+    private fun bars(values: List<Float>, labels: List<String>, color: Int, max: Float? = null): MetricMiniChart {
+        val highest = values.maxOrNull() ?: 0f
+        if (highest <= 0f && max == null) return MetricMiniChart.Empty(NO_DATA)
+        return MetricMiniChart.RoundedBars(values, labels, color, max ?: highest)
+    }
+
+    private fun lineChart(bounds: Bounds, readings: List<Reading>, color: Int, denoise: Boolean = false): MetricMiniChart {
+        if (readings.isEmpty()) return MetricMiniChart.Empty(NO_DATA)
+        val length = (bounds.dayEnd - bounds.dayStart).toDouble()
+        val raw = readings.map { ChartPoint(((it.second - bounds.dayStart) / length).coerceIn(0.0, 1.0), it.value.toDouble()) }
+        val points = if (denoise) VitaBridgeHrDownsample.dayView(raw, POINT_LIMIT) else VitaBridgeHrDownsample.lttb(raw, POINT_LIMIT)
+        val min = points.minOf { it.y }.toFloat()
+        val max = points.maxOf { it.y }.toFloat()
+        return MetricMiniChart.SmoothLine(points.map { it.x.toFloat() to it.y.toFloat() }, hours, color, min - 1f, max + 1f)
+    }
+
+    private fun sleepChart(bounds: Bounds, stages: List<SleepStage>): MetricMiniChart {
+        val ordered = stages.filter { it.endTime > it.startTime && sleepLane(it.kind) != null }.sortedBy { it.startTime }
+        val start = ordered.firstOrNull()?.startTime ?: return MetricMiniChart.Empty(NO_DATA)
+        val end = ordered.maxOf { it.endTime }
+        val length = (end - start).toFloat()
+        val segments = ordered.mapNotNull { stage ->
+            val lane = sleepLane(stage.kind) ?: return@mapNotNull null
+            MetricMiniChart.SleepBlock((stage.startTime - start) / length, (stage.endTime - start) / length, lane)
+        }
+        val labels = listOf(start, start + (end - start) / 2, end).map {
+            Instant.ofEpochMilli(it).atZone(bounds.zone).format(clockFormat)
+        }
+        return MetricMiniChart.SleepHypnogram(segments, labels)
+    }
+}

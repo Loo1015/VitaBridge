@@ -29,6 +29,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.CompiledNotificationAppConfig
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec
@@ -36,7 +38,6 @@ import nodomain.freeyourgadget.gadgetbridge.model.NotificationType
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 import java.util.ArrayDeque
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -52,7 +53,8 @@ object VitaBridgeNotificationWatchdog {
     private const val DISCONNECT_REBIND_DELAY_MS = 3_000L
     private const val MAX_INBOX_LINES = 5
 
-    private val listenerConnected = AtomicBoolean(false)
+    private val listenerConnected = MutableStateFlow(false)
+    internal val listenerBinding = listenerConnected.asStateFlow()
     private val lastConnectedAtMs = AtomicLong(0L)
     private val lastDisconnectedAtMs = AtomicLong(0L)
     private val lastRebindRequestAtMs = AtomicLong(0L)
@@ -105,7 +107,7 @@ object VitaBridgeNotificationWatchdog {
 
     @JvmStatic
     fun onListenerConnected() {
-        listenerConnected.set(true)
+        listenerConnected.value = true
         lastConnectedAtMs.set(System.currentTimeMillis())
         cancelPendingDisconnectRebind()
         LOG.info("NotificationListener connected (live binding active)")
@@ -113,14 +115,14 @@ object VitaBridgeNotificationWatchdog {
 
     @JvmStatic
     fun onListenerDisconnected(context: Context?) {
-        listenerConnected.set(false)
+        listenerConnected.value = false
         lastDisconnectedAtMs.set(System.currentTimeMillis())
         LOG.warn("NotificationListener disconnected from system NotificationManagerService")
         val appContext = context?.applicationContext ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && hasNotificationListenerPermission(appContext)) {
             cancelPendingDisconnectRebind()
             val runnable = Runnable {
-                if (!listenerConnected.get()) {
+                if (!isListenerConnected()) {
                     requestRebindIfNeeded(appContext, "listener_disconnected_delay", force = false)
                 }
             }
@@ -131,7 +133,7 @@ object VitaBridgeNotificationWatchdog {
 
     @JvmStatic
     fun onListenerDestroyed() {
-        listenerConnected.set(false)
+        listenerConnected.value = false
         cancelPendingDisconnectRebind()
     }
 
@@ -143,7 +145,7 @@ object VitaBridgeNotificationWatchdog {
     }
 
     @JvmStatic
-    fun isListenerConnected(): Boolean = listenerConnected.get()
+    fun isListenerConnected(): Boolean = listenerConnected.value
 
     @JvmStatic
     fun hasNotificationListenerPermission(context: Context): Boolean =
@@ -172,7 +174,7 @@ object VitaBridgeNotificationWatchdog {
         if (!hasNotificationListenerPermission(appContext)) {
             return false
         }
-        if (!force && listenerConnected.get()) {
+        if (!force && isListenerConnected()) {
             return false
         }
         val lastAttempt = lastRebindRequestAtMs.get()
@@ -520,7 +522,7 @@ object VitaBridgeNotificationWatchdog {
     /** Test-only helper to reset state between unit tests. */
     @JvmStatic
     internal fun resetForTesting() {
-        listenerConnected.set(false)
+        listenerConnected.value = false
         lastConnectedAtMs.set(0L)
         lastDisconnectedAtMs.set(0L)
         lastRebindRequestAtMs.set(0L)

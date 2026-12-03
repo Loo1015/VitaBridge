@@ -34,6 +34,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
 import nodomain.freeyourgadget.gadgetbridge.model.HydrationUnit;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class HydrationPeriodFragment extends HydrationFragment<HydrationPeriodFragment.HydrationData> {
     private int TOTAL_DAYS = 1;
@@ -117,6 +118,16 @@ public class HydrationPeriodFragment extends HydrationFragment<HydrationPeriodFr
             epochDays[i] = day.date.toEpochDay();
             volumes[i] = unit.fromMl(day.totalMl);
             totalMl += day.totalMl;
+        }
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            final boolean hasWater = totalMl > 0;
+            conclusion.setVisibility(hasWater ? View.VISIBLE : View.GONE);
+            if (hasWater) {
+                conclusion.setContent(getString(R.string.vb_w4_daily_average, unit.format(context, totalMl / n)),
+                        getString(R.string.vb_w4_total, unit.format(context, totalMl)), true);
+            }
         }
         final int color = ContextCompat.getColor(context, R.color.hydration_color);
         final String label = getTitle();

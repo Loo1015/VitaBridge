@@ -18,6 +18,7 @@
 
 package nodomain.freeyourgadget.gadgetbridge.util.dialogs;
 
+import android.app.Dialog;
 import android.content.DialogInterface;
 import android.os.Bundle;
 
@@ -25,6 +26,12 @@ import androidx.annotation.NonNull;
 import androidx.preference.ListPreference;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class MaterialListPreferenceDialogFragment extends MaterialPreferenceDialogFragment {
 
@@ -80,6 +87,25 @@ public class MaterialListPreferenceDialogFragment extends MaterialPreferenceDial
         return (ListPreference) getPreference();
     }
 
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(Bundle savedInstanceState) {
+        if (!VitaBridgeUiMode.isEnabled()) {
+            return super.onCreateDialog(savedInstanceState);
+        }
+        final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(mEntries.length);
+        for (CharSequence entry : mEntries) {
+            items.add(new VitaBridgeDialogs.ChoiceItem(entry));
+        }
+        return VitaBridgeDialogs.createSingleChoiceDialog(requireContext(), getDialogTitle(), items,
+                mClickedDialogEntryIndex, getDialogMessage(), getNegativeButtonText(), getDialogIcon(), this::selectEntry);
+    }
+
+    private void selectEntry(DialogInterface dialog, int index) {
+        mClickedDialogEntryIndex = index;
+        onClick(dialog, DialogInterface.BUTTON_POSITIVE);
+    }
+
     @Override
     protected void onPrepareDialogBuilder(MaterialAlertDialogBuilder builder) {
         super.onPrepareDialogBuilder(builder);
@@ -88,12 +114,7 @@ public class MaterialListPreferenceDialogFragment extends MaterialPreferenceDial
                 new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        mClickedDialogEntryIndex = which;
-
-                        // Clicking on an item simulates the positive button click, and dismisses
-                        // the dialog.
-                        MaterialListPreferenceDialogFragment.this.onClick(dialog,
-                                DialogInterface.BUTTON_POSITIVE);
+                        selectEntry(dialog, which);
                         dialog.dismiss();
                     }
                 });

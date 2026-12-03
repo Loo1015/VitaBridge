@@ -28,8 +28,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.widget.NestedScrollView
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AccentColor
@@ -53,47 +51,21 @@ object VitaBridgeAccentColorSheet {
     ) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
         val available = AccentColor.entries.filter { it.isAvailable(dark) }
-        val dialog = BottomSheetDialog(context)
-
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(30))
-        }
-
-        // Drag handle
-        root.addView(
-            View(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    bottomMargin = dp(14)
-                }
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-            }
+        val sheet = VitaBridgeBottomSheet.create(
+            context,
+            title = "选择主题强调色",
+            subtitle = "关闭「跟随壁纸动态色彩」后生效 · 医疗青为默认品牌色",
+            scrollable = true,
         )
-
-        root.addView(
-            TextView(context).apply {
-                text = "选择主题强调色"
-                textSize = 20f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
-            }
-        )
-        root.addView(
-            TextView(context).apply {
-                text = "关闭「跟随壁纸动态色彩」后生效 · 医疗青为默认品牌色"
-                textSize = 12.5f
-                setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
-                setPadding(0, dp(4), 0, dp(16))
-            }
-        )
+        val dialog = sheet.dialog
 
         val gridBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
+            // The shell already supplies the 20dp sheet gutter; this column only adds the card's
+            // own vertical breathing room inside the clipped scroll viewport.
+            setPadding(0, dp(4), 0, dp(4))
         }
         available.chunked(3).forEachIndexed { rowIdx, rowColors ->
             val row = LinearLayout(context).apply {
@@ -125,6 +97,9 @@ object VitaBridgeAccentColorSheet {
                 } else {
                     color.swatch(dark)
                 }
+                // ALLOWLISTED: compact 2-column swatch tile. A 16dp radius keeps the small square tile
+                // from looking like a squircle; the 20dp content-card radius reads wrong at this size.
+                // See VitaBridgeDesignSystemGuardTest.noScreenHandRollsMaterialCardView.
                 val card = MaterialCardView(context).apply {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (colIdx < 2) marginEnd = dp(10)
@@ -187,21 +162,10 @@ object VitaBridgeAccentColorSheet {
             }
             gridBox.addView(row)
         }
-        val gridScroll = NestedScrollView(context).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipChildren = false
-            clipToPadding = false
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            addView(gridBox)
-        }
-        root.addView(gridScroll)
+        // The shared shell owns the single clipped scroll viewport for this sheet.
+        sheet.body.addView(gridBox, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-        dialog.show()
+        sheet.show()
     }
 
     @JvmStatic

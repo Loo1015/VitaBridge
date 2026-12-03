@@ -55,6 +55,7 @@ import java.util.concurrent.TimeUnit;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartSelection;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView;
@@ -152,6 +153,15 @@ public class StressDailyFragment extends StressFragment<StressDailyFragment.Stre
         stats.add(buildZoneTile(StressType.HIGH, stressZoneTimes.get(StressType.HIGH), stressData.getTotalStressTime()));
         mStatsContainer.removeAllViews();
         StatTileGridUtilKt.addStatTileGrid(mStatsContainer, requireContext(), stats, 0);
+
+        final int averageStress = stressData.getAverage();
+        if (averageStress > 0) {
+            final StressType level = StressType.fromStress(averageStress, stressData.getStressRanges());
+            VitaBridgeConclusionView.bind(getView(),
+                    getString(R.string.vb_detail_stress_avg, averageStress), level.getLabel(requireContext()));
+        } else {
+            VitaBridgeConclusionView.clear(getView());
+        }
 
         if (stressData.getAverage() > 0) {
             int noc = String.valueOf(stressData.getAverage()).length();

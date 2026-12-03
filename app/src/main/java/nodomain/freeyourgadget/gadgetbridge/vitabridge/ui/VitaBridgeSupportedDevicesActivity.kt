@@ -18,24 +18,16 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.graphics.Typeface
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,127 +81,17 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val scroll = NestedScrollView(this).apply {
-            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            clipChildren = false
-            clipToPadding = false
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(36))
-        }
+        // Page skeleton (collapsing 20sp header + dynamic subtitle + clipped scroll) from the scaffold.
+        val scaffold = VitaBridgePageScaffold.attach(
+            this,
+            getString(R.string.vb_ui_s_20502e27),
+            subtitle = getString(R.string.vb_ui_s_5007f40f),
+        )
+        val root = scaffold.content
+        countLabel = scaffold.subtitleView
 
-        // Top header
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(12))
-        }
-        header.addView(
-            FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-                setBackgroundResource(R.drawable.vb_bg_round_btn)
-                elevation = dp(2).toFloat()
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this, 20)
-                setOnClickListener { finish() }
-                addView(
-                    ImageView(this@VitaBridgeSupportedDevicesActivity).apply {
-                        layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                        setImageResource(R.drawable.ic_vb_back)
-                        setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
-                    }
-                )
-            }
-        )
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(12)
-            }
-        }
-        titleCol.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_20502e27)
-                textSize = 21f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
-            }
-        )
-        countLabel = TextView(this).apply {
-            text = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_5007f40f)
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-        }
-        titleCol.addView(countLabel)
-        header.addView(titleCol)
-        root.addView(header)
-
-        // Search pill
-        val searchCard = MaterialCardView(this).apply {
-            radius = dp(22).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(46)
-            ).apply { bottomMargin = dp(10) }
-        }
-        val searchRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(16), 0)
-        }
-        searchRow.addView(
-            ImageView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
-                setImageResource(R.drawable.ic_vb_search)
-                setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-            }
-        )
-        val clearBtn = TextView(this).apply {
-            text = "×"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
-            visibility = View.GONE
-            isClickable = true
-            isFocusable = true
-            VitaBridgeUiMode.applyRippleForeground(this, 16)
-        }
-        val searchInput = EditText(this).apply {
-            hint = this@VitaBridgeSupportedDevicesActivity.getString(R.string.vb_ui_s_959042a4)
-            textSize = 14f
-            background = null
-            setSingleLine(true)
-            setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
-            setHintTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                marginStart = dp(10)
-            }
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable?) {
-                    currentQuery = s?.toString().orEmpty().trim()
-                    clearBtn.visibility = if (currentQuery.isNotEmpty()) View.VISIBLE else View.GONE
-                    renderGroups()
-                }
-            })
-        }
-        clearBtn.setOnClickListener { searchInput.setText("") }
-        searchRow.addView(searchInput)
-        searchRow.addView(clearBtn)
-        searchCard.addView(searchRow)
-        root.addView(searchCard)
+        val search = VitaBridgeSearchBar.create(this, getText(R.string.vb_ui_s_959042a4), bottomMarginDp = 10)
+        root.addView(search.card)
 
         // Category filter strip
         val catScroll = HorizontalScrollView(this).apply {
@@ -232,13 +114,10 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             clipToPadding = false
         }
         root.addView(listContainer)
-        scroll.addView(root)
-        setContentView(scroll)
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(dp(20), bars.top + dp(10), dp(20), bars.bottom + dp(36))
-            insets
+        search.onQueryChanged {
+            currentQuery = it.trim()
+            renderGroups()
         }
 
         lifecycleScope.launch {
@@ -254,42 +133,32 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
     private fun renderCategoryStrip() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         categoryStrip.removeAllViews()
-        Category.values().forEachIndexed { idx, cat ->
-            val count = if (cat == Category.ALL) allEntries.size else allEntries.count { it.category == cat }
-            if (cat != Category.ALL && count == 0) return@forEachIndexed
-            val selected = cat == selectedCategory
-            categoryStrip.addView(
-                TextView(this).apply {
-                    text = "${cat.label} $count"
-                    textSize = 12f
-                    includeFontPadding = false
-                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                    setTextColor(
-                        ContextCompat.getColor(
-                            this@VitaBridgeSupportedDevicesActivity,
-                            if (selected) android.R.color.white else R.color.vb_ink2
-                        )
-                    )
-                    setBackgroundResource(
-                        if (selected) R.drawable.vb_bg_pill_teal_solid else R.drawable.vb_bg_tile_12
-                    )
-                    setPadding(dp(12), dp(7), dp(12), dp(7))
-                    isClickable = true
-                    isFocusable = true
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        if (idx > 0) marginStart = dp(8)
-                    }
-                    setOnClickListener {
-                        selectedCategory = cat
-                        renderCategoryStrip()
-                        renderGroups()
-                    }
-                }
-            )
+        val categories = Category.values().filter { cat ->
+            cat == Category.ALL || allEntries.any { it.category == cat }
         }
+        val labels = categories.map { cat ->
+            val count = if (cat == Category.ALL) allEntries.size else allEntries.count { it.category == cat }
+            "${cat.label} $count"
+        }
+        // Direction A chip strip: 32dp pill in a 48dp touch target, teal_solid + on_accent when
+        // picked, sunk_outline + ink2 otherwise. No raw white on brand teal.
+        val chips = VitaBridgeFilterChips.build(
+            this,
+            labels,
+            selectedIndex = categories.indexOf(selectedCategory),
+        ) { index ->
+            val cat = categories[index]
+            if (cat != selectedCategory) {
+                selectedCategory = cat
+                renderCategoryStrip()
+                renderGroups()
+            }
+        }
+        chips.root.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        categoryStrip.addView(chips.root)
     }
 
     private fun renderGroups() {
@@ -327,16 +196,11 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
 
         for ((brand, models) in byBrand) {
             val isExpanded = q.isNotEmpty() || brand in expandedBrands || byBrand.size <= 3
-            val brandCard = MaterialCardView(this).apply {
-                radius = dp(18).toFloat()
-                cardElevation = dp(2).toFloat()
-                setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_sheet))
-                strokeWidth = 0
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(10) }
-            }
+            val brandCard = VitaBridgeSurfaces.card(
+                this,
+                VitaBridgeSurfaces.Level.SURFACE,
+                bottomMarginDp = 10,
+            )
             val inner = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -366,11 +230,9 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
                 setPadding(0, 0, dp(8), 0)
             })
-            headerRow.addView(ImageView(this).apply {
+            headerRow.addView(VitaBridgeRows.chevron(this, tintRes = R.color.vb_ink4).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(15), dp(15))
-                setImageResource(R.drawable.ic_vb_chev)
                 rotation = if (isExpanded) 90f else 0f
-                setColorFilter(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink4))
             })
             inner.addView(headerRow)
 

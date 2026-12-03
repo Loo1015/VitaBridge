@@ -21,6 +21,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
+import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -184,10 +185,60 @@ class VitaBridgeWorkoutAssemblerTest {
         assertEquals(63 + 32 + 58, stats.totalMinutes)
         assertEquals(386 + 362 + 514, stats.totalCaloriesKcal)
         assertEquals(30.0, stats.totalDistanceKm, 0.05)
+        assertEquals(141, stats.avgHeartRateBpm)
         assertEquals(7, stats.dailyBars.size)
         assertEquals(DayOfWeek.MONDAY, stats.dailyBars[0].dayOfWeek)
         assertEquals(WorkoutCategory.CYCLING, stats.dailyBars[3].dominantCategory)
         assertEquals(WorkoutCategory.RUNNING, stats.dailyBars[4].dominantCategory)
         assertEquals(WorkoutCategory.STRENGTH, stats.dailyBars[6].dominantCategory)
+    }
+
+    @Test
+    fun `resolveQueryWindow anchors historical weeks beyond 90 days cleanly`() {
+        val now = LocalDate.of(2026, 12, 3).atTime(12, 0).atZone(zone).toInstant()
+        val oldWeekDay = LocalDate.of(2026, 6, 17) // Wednesday, >160 days before now
+
+        val (since, end) = VitaBridgeWorkoutAssembler.resolveQueryWindow(
+            now = now,
+            zoneId = zone,
+            weekReferenceDate = oldWeekDay,
+            lookbackDays = 45,
+            targetDay = null
+        )
+
+        val expectedMonday = LocalDate.of(2026, 6, 15)
+        val expectedSince = expectedMonday.minusDays(45).atStartOfDay(zone).toInstant()
+        val expectedEnd = expectedMonday.plusDays(7).atStartOfDay(zone).toInstant()
+        assertEquals(expectedSince, since)
+        assertEquals(expectedEnd, end)
+    }
+
+    @Test
+    fun `resolveQueryWindow clamps current week end to now`() {
+        val now = LocalDate.of(2026, 12, 3).atTime(15, 30).atZone(zone).toInstant()
+        val (since, end) = VitaBridgeWorkoutAssembler.resolveQueryWindow(
+            now = now,
+            zoneId = zone,
+            weekReferenceDate = LocalDate.of(2026, 12, 3),
+            lookbackDays = 45,
+            targetDay = null
+        )
+
+        val expectedMonday = LocalDate.of(2026, 11, 30)
+        assertEquals(expectedMonday.minusDays(45).atStartOfDay(zone).toInstant(), since)
+        assertEquals(now, end)
+    }
+
+    @Test
+    fun `resolveQueryWindow keeps the rolling lookback when no date is selected`() {
+        val now = LocalDate.of(2026, 12, 3).atTime(15, 30).atZone(zone).toInstant()
+        val (since, end) = VitaBridgeWorkoutAssembler.resolveQueryWindow(
+            now = now,
+            zoneId = zone,
+            weekReferenceDate = null
+        )
+
+        assertEquals(now.minus(Duration.ofDays(30)), since)
+        assertEquals(now, end)
     }
 }

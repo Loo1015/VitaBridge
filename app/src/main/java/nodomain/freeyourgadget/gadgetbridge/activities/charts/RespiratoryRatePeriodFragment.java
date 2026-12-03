@@ -17,7 +17,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.IntSummaryStatistics;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import kotlin.jvm.functions.Function1;
 
@@ -32,6 +34,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.workouts.StatTileGridUtil
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class RespiratoryRatePeriodFragment extends RespiratoryRateFragment<RespiratoryRatePeriodFragment.RespiratoryRateData> {
     protected static final Logger LOG = LoggerFactory.getLogger(RespiratoryRatePeriodFragment.class);
@@ -120,6 +123,20 @@ public class RespiratoryRatePeriodFragment extends RespiratoryRateFragment<Respi
             epochDays[i] = LocalDate.of(day.day.get(Calendar.YEAR), day.day.get(Calendar.MONTH) + 1, day.day.get(Calendar.DAY_OF_MONTH)).toEpochDay();
             awake[i] = Math.max(day.awakeRateAvg, 0);
             sleep[i] = Math.max(day.sleepRateAvg, 0);
+        }
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            final IntSummaryStatistics rates = IntStream.concat(
+                    Arrays.stream(awake), Arrays.stream(sleep)).filter(rate -> rate > 0).summaryStatistics();
+            conclusion.setVisibility(rates.getCount() > 0 ? View.VISIBLE : View.GONE);
+            if (rates.getCount() > 0) {
+                final double average = rates.getAverage();
+                // W4 conclusion display range.
+                conclusion.setContent(getString(R.string.vb_w4_resp_average, average),
+                        getString(R.string.vb_w4_resp_range, rates.getMin(), rates.getMax()),
+                        average >= 12 && average <= 20);
+            }
         }
         final String awakeLabel = getString(R.string.sleep_colored_stats_awake_avg);
         final String sleepLabel = getString(R.string.sleep_avg);

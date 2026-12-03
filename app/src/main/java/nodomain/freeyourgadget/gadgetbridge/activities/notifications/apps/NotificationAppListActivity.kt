@@ -4,28 +4,30 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
+import android.widget.EditText
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.appcompat.view.ActionMode
 import androidx.appcompat.widget.SearchView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityNotificationAppListBinding
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationDefaultAction
 import nodomain.freeyourgadget.gadgetbridge.util.BarShade
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.View
-import android.widget.EditText
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 
 class NotificationAppListActivity : AbstractGBActivity() {
     private val viewModel: NotificationAppListViewModel by viewModels()
@@ -102,35 +104,7 @@ class NotificationAppListActivity : AbstractGBActivity() {
         binding = ActivityNotificationAppListBinding.inflate(layoutInflater)
         setContentView(binding.root)
         if (VitaBridgeUiMode.isEnabled()) {
-            supportActionBar?.hide()
-            findViewById<View?>(R.id.vb_notif_list_root)?.let { VitaBridgeUiMode.applyPaperOrBlackBackground(it) }
-            findViewById<View?>(R.id.vb_notif_header)?.let { header ->
-                val baseLeft = header.paddingLeft
-                val baseTop = header.paddingTop
-                val baseRight = header.paddingRight
-                val baseBottom = header.paddingBottom
-                ViewCompat.setOnApplyWindowInsetsListener(header) { v, insets ->
-                    val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-                    v.setPadding(baseLeft + bars.left, baseTop + bars.top, baseRight + bars.right, baseBottom)
-                    insets
-                }
-            }
-            findViewById<View?>(R.id.vb_notif_back)?.let { back ->
-                VitaBridgeUiMode.applyRippleForeground(back, 20)
-                back.setOnClickListener { finish() }
-            }
-            val searchClear = findViewById<View?>(R.id.vb_notif_search_clear)
-            val searchInput = findViewById<EditText?>(R.id.vb_notif_search_input)
-            searchClear?.setOnClickListener { searchInput?.setText("") }
-            searchInput?.addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-                override fun afterTextChanged(s: Editable?) {
-                    val q = s?.toString().orEmpty()
-                    searchClear?.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
-                    viewModel.setQuery(q)
-                }
-            })
+            setupVitaBridgeLayout()
         } else if (BarShade.continuesToolbar(this, R.attr.toolbar_bg)) {
             setTopShade(binding.notificationAppFilterShade.root)
         }
@@ -173,11 +147,12 @@ class NotificationAppListActivity : AbstractGBActivity() {
                     viewModel.uiState.collect { state ->
                         binding.notificationAppListLoading.isVisible = state.items == null
                         binding.notificationAppListEmpty.isVisible = state.items != null && state.items.isEmpty()
-                        binding.notificationAppAllowedCount.text =
-                            getString(R.string.notification_apps_allowed_count, state.allowedCount)
+                        val countLabel = if (VitaBridgeUiMode.isEnabled()) R.string.vb_notif_allowed_count
+                            else R.string.notification_apps_allowed_count
+                        binding.notificationAppAllowedCount.text = getString(countLabel, state.allowedCount)
                         syncFilterChip(state.filter)
                         adapter.submitList(state.items.orEmpty())
-                        updateActionMode(state)
+                        if (!VitaBridgeUiMode.isEnabled()) updateActionMode(state)
                     }
                 }
                 launch {
@@ -190,6 +165,7 @@ class NotificationAppListActivity : AbstractGBActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        if (VitaBridgeUiMode.isEnabled()) return super.onCreateOptionsMenu(menu)
         menuInflater.inflate(R.menu.menu_notification_app_list, menu)
         val searchItem = menu.findItem(R.id.notification_app_list_search)
         val searchView = searchItem.actionView as SearchView
@@ -229,16 +205,139 @@ class NotificationAppListActivity : AbstractGBActivity() {
             }
 
             R.id.notification_app_list_reset_all -> {
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.notification_apps_reset_all)
-                    .setMessage(R.string.notification_apps_reset_all_confirm)
-                    .setPositiveButton(R.string.reset) { _, _ -> viewModel.resetAll() }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
+                showResetAllDialog()
                 return true
             }
         }
         return super.onOptionsItemSelected(item)
+    }
+
+    private fun setupVitaBridgeLayout() {
+        supportActionBar?.hide()
+        setTopShade(null)
+        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.root)
+        val topZone = findViewById<View>(R.id.vb_notif_top_zone)
+        topZone.setBackgroundColor(VitaBridgeUiMode.canvasColor(this))
+        findViewById<View>(R.id.vb_notif_back).apply {
+            VitaBridgeUiMode.applyRippleForeground(this, 20)
+            setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        }
+        findViewById<View>(R.id.vb_notif_more).apply {
+            VitaBridgeUiMode.applyRippleForeground(this, 20)
+            setOnClickListener { showVitaBridgeMenu() }
+        }
+
+        val searchClear = findViewById<View>(R.id.vb_notif_search_clear)
+        val searchInput = findViewById<EditText>(R.id.vb_notif_search_input)
+        val query = viewModel.query.value
+        searchInput.setText(query)
+        searchClear.isVisible = query.isNotEmpty()
+        VitaBridgeUiMode.applyRippleForeground(searchClear, 22)
+        searchClear.setOnClickListener { searchInput.text.clear() }
+        searchInput.doAfterTextChanged { text ->
+            val newQuery = text?.toString().orEmpty()
+            searchClear.isVisible = newQuery.isNotEmpty()
+            viewModel.setQuery(newQuery)
+        }
+
+        val list = binding.notificationAppList
+        val divider = findViewById<View>(R.id.vb_notif_top_divider)
+        fun updateScrollDivider() {
+            divider.visibility = if (list.canScrollVertically(-1)) View.VISIBLE else View.INVISIBLE
+        }
+        list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) = updateScrollDivider()
+        })
+        list.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateScrollDivider() }
+
+        val batchBar = findViewById<View>(R.id.vb_notif_batch_bar)
+        val selectionCount = findViewById<TextView>(R.id.vb_notif_selection_count)
+        val selectAll = findViewById<View>(R.id.vb_notif_select_all)
+        val allow = findViewById<View>(R.id.vb_notif_allow)
+        val block = findViewById<View>(R.id.vb_notif_block)
+        val reset = findViewById<View>(R.id.vb_notif_reset_default)
+        val done = findViewById<View>(R.id.vb_notif_done)
+        selectAll.setOnClickListener { viewModel.selectAllVisible() }
+        allow.setOnClickListener { viewModel.allowSelected() }
+        block.setOnClickListener { viewModel.blockSelected() }
+        reset.setOnClickListener { viewModel.resetSelectedToDefault() }
+        done.setOnClickListener { viewModel.exitSelectionMode() }
+        listOf(selectAll, allow, block, reset, done).forEach { VitaBridgeUiMode.applyRippleForeground(it, 18) }
+
+        val selectionBack = object : OnBackPressedCallback(viewModel.selectionMode.value) {
+            override fun handleOnBackPressed() = viewModel.exitSelectionMode()
+        }
+        onBackPressedDispatcher.addCallback(this, selectionBack)
+
+        val content = findViewById<View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(content, null)
+        content.setPadding(0, 0, 0, 0)
+        val listBottom = list.paddingBottom
+        var bottomInset = 0
+        fun updateBottomPadding() {
+            // The batch bar occupies its own space below the list when visible.
+            list.setPadding(0, list.paddingTop, 0, listBottom + if (batchBar.isVisible) 0 else bottomInset)
+            batchBar.setPadding(0, 0, 0, bottomInset)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { root, insets ->
+            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            bottomInset = maxOf(safe.bottom, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
+            root.setPadding(safe.left, 0, safe.right, 0)
+            topZone.setPadding(0, safe.top, 0, 0)
+            updateBottomPadding()
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.selectionMode.collect { selecting ->
+                        selectionBack.isEnabled = selecting
+                        batchBar.isVisible = selecting
+                        updateBottomPadding()
+                    }
+                }
+                launch {
+                    viewModel.uiState.collect { state ->
+                        selectionCount.text = getString(R.string.vb_notif_selected_count, state.selectedPackages.size)
+                        selectAll.isEnabled = state.visibleAppPackages.isNotEmpty()
+                        val hasSelection = state.selectedPackages.isNotEmpty()
+                        allow.isEnabled = hasSelection
+                        block.isEnabled = hasSelection
+                        reset.isEnabled = hasSelection
+                        listOf(selectAll, allow, block, reset).forEach { it.alpha = if (it.isEnabled) 1f else 0.45f }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showVitaBridgeMenu() {
+        val showSystemApps = !viewModel.showSystemApps.value
+        val systemAppsLabel = if (showSystemApps) R.string.notification_apps_show_system_apps
+            else R.string.vb_notif_hide_system_apps
+        val items = listOf(systemAppsLabel, R.string.notification_apps_batch_manage, R.string.vb_notif_reset_all)
+            .map { VitaBridgeDialogs.ChoiceItem(getText(it)) }
+        VitaBridgeDialogs.showActionList(this, getText(R.string.vb_notif_more), items) { index ->
+            when (index) {
+                0 -> viewModel.setShowSystemApps(showSystemApps)
+                1 -> viewModel.enterSelectionMode()
+                2 -> showResetAllDialog()
+            }
+        }
+    }
+
+    private fun showResetAllDialog() {
+        val title = if (VitaBridgeUiMode.isEnabled()) R.string.vb_notif_reset_all else R.string.notification_apps_reset_all
+        VitaBridgeDialogs.showConfirm(
+            this,
+            getText(title),
+            getText(R.string.notification_apps_reset_all_confirm),
+            getText(R.string.reset),
+            destructive = true,
+            badgeIcon = R.drawable.ic_vb_info,
+        ) { viewModel.resetAll() }
     }
 
     private fun syncFilterChip(filter: NotificationAppListFilter) {
@@ -266,17 +365,16 @@ class NotificationAppListActivity : AbstractGBActivity() {
 
     private fun showDefaultActionDialog(current: NotificationDefaultAction) {
         val actions = NotificationDefaultAction.entries
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.notification_apps_default_action)
-            .setSingleChoiceItems(
-                actions.map { getString(it.label) }.toTypedArray(),
-                actions.indexOf(current),
-            ) { dialog, which ->
-                viewModel.setDefaultAction(actions[which])
-                dialog.dismiss()
+        val items = actions.map { action ->
+            val hint = when (action) {
+                NotificationDefaultAction.SEND -> R.string.vb_notification_default_send_hint
+                NotificationDefaultAction.DO_NOT_SEND -> R.string.vb_notification_default_block_hint
             }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+            VitaBridgeDialogs.ChoiceItem(getText(action.label), getText(hint))
+        }
+        VitaBridgeDialogs.showSingleChoice(
+            this, getText(R.string.notification_apps_default_action), items, actions.indexOf(current),
+        ) { viewModel.setDefaultAction(actions[it]) }
     }
 
     companion object {

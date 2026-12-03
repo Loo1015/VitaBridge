@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_w4_calories_average">Daily active avg %1$,d kcal</string>
+    <string name="vb_w4_calories_total">Active total %1$,d kcal</string>
+    <string name="vb_w4_daily_average">Daily average %1$s</string>
+    <string name="vb_w4_total">Total %1$s</string>
+    <string name="vb_w4_resp_average">Average %1$.1f breaths/min</string>
+    <string name="vb_w4_resp_range">Range %1$d–%2$d</string>
+    <string name="vb_w4_vo2_latest">%1$s %2$s mL/kg/min</string>
+    <string name="vb_w4_vo2_change">Change %1$+.1f</string>
+    <string name="vb_w4_pai_total">7-day PAI %1$d</string>
+    <string name="vb_w4_pai_target_met">Target %1$d reached</string>
+    <string name="vb_w4_pai_target_remaining">%1$d to target</string>
+    <string name="vb_w4_latest">Latest %1$s</string>
+    <string name="vb_w4_change">Change %1$s</string>
+    <string name="vb_w4_average">Average %1$s</string>
+    <string name="vb_w4_range">Range %1$s–%2$s</string>
+    <string name="vb_w4_session_steps">Session steps %1$,d</string>
+    <string name="vb_w4_step_goal_days">Days at step goal %1$d of 1</string>
+    <string name="vb_w4_ecg_average_hr">Average HR %1$s</string>
+    <string name="vb_w4_ecg_class_duration">%1$s · %2$s</string>
+</resources>

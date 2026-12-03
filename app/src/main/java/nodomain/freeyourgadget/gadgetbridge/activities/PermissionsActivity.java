@@ -20,15 +20,27 @@ import android.os.Bundle;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.welcome.WelcomeFragmentPermissions;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class PermissionsActivity extends AbstractGBActivity {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (VitaBridgeUiMode.isEnabled() && getSupportActionBar() != null) {
+            getSupportActionBar().hide();
+        }
         setContentView(R.layout.activity_permissions);
+        if (VitaBridgeUiMode.isEnabled()) {
+            // AbstractGBActivity applies system-bar and display-cutout insets to this same canvas.
+            VitaBridgeUiMode.applyPaperOrBlackBackground(findViewById(android.R.id.content));
+            VitaBridgeUiMode.syncSystemBars(this);
+            setTopShade(null);
+        }
 
-        getSupportFragmentManager().beginTransaction()
-            .replace(R.id.fragment_container, new WelcomeFragmentPermissions())
-            .commit();
+        if (savedInstanceState == null) {
+            getSupportFragmentManager().beginTransaction()
+                .replace(R.id.fragment_container, new WelcomeFragmentPermissions())
+                .commit();
+        }
     }
 }

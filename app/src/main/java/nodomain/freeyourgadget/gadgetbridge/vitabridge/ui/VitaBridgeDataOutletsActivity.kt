@@ -17,18 +17,14 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.app.Activity
-import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -36,16 +32,11 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,6 +57,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSyncCoordinator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWebhookClient
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import java.time.Instant
 
 /**
@@ -91,71 +83,10 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        scroll = NestedScrollView(this).apply {
-            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            clipChildren = false
-            clipToPadding = false
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(36))
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(14))
-        }
-        header.addView(
-            FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-                setBackgroundResource(R.drawable.vb_bg_round_btn)
-                elevation = dp(2).toFloat()
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this, 20)
-                setOnClickListener { finish() }
-                addView(
-                    ImageView(this@VitaBridgeDataOutletsActivity).apply {
-                        layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                        setImageResource(R.drawable.ic_vb_back)
-                        setColorFilter(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink))
-                    }
-                )
-            }
-        )
-        header.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e2296972)
-                textSize = 22f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(12)
-                }
-            }
-        )
-
-        contentBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-        }
-        root.addView(header)
-        root.addView(contentBox)
-        scroll.addView(root)
-        setContentView(scroll)
-
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(dp(20), bars.top + dp(10), dp(20), bars.bottom + dp(36))
-            insets
-        }
+        // Page skeleton (collapsing 20sp header + clipped scroll viewport) comes from the scaffold.
+        val scaffold = VitaBridgePageScaffold.attach(this, getString(R.string.vb_ui_s_e2296972))
+        scroll = scaffold.scrollView
+        contentBox = scaffold.content
 
         renderAll()
 
@@ -197,41 +128,18 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     // ---------- Top: Health Connect read permission traffic-light ----------
 
     private fun renderTopStatusCard() {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val card = newCard(bottomMarginDp = 10)
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+        val lamp = VitaBridgeStatusLampView(this).apply {
+            setLamp(Kind.IDLE, getText(R.string.vb_lamp_checking))
         }
-        val dot = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(12) }
-            setBackgroundResource(R.drawable.vb_bg_dot)
-            background?.mutate()?.setTint(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink4))
-        }
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val title = TextView(this).apply {
-            text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e6caba5d)
-            textSize = 15f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink))
-        }
-        val subtitle = TextView(this).apply {
-            text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d13d8ef9)
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
-            setPadding(0, dp(3), 0, 0)
-        }
-        col.addView(title)
-        col.addView(subtitle)
-        box.addView(dot)
-        box.addView(col)
-        card.addView(box)
-        VitaBridgeUiMode.applyRippleForeground(card, 20)
-        card.setOnClickListener { startActivity(Intent(this, VitaBridgeHealthConnectActivity::class.java)) }
+        val row = VitaBridgeRows.row(
+            this,
+            title = getText(R.string.vb_ui_s_e6caba5d),
+            subtitle = getText(R.string.vb_ui_s_d13d8ef9),
+            trailing = lamp,
+            showChevron = true,
+        ) { startActivity(Intent(this, VitaBridgeHealthConnectActivity::class.java)) }
+        card.addView(row.root)
         contentBox.addView(card)
 
         lifecycleScope.launch {
@@ -255,31 +163,33 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             }
             if (isFinishing || isDestroyed) return@launch
             val (total, grantedCount, bgOk) = status
+            val title = row.titleView
+            val subtitle = requireNotNull(row.subtitleView)
             if (total == -2) {
-                dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_coral))
+                lamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_unavailable))
                 title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_01ec3505)
                 subtitle.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_152ab2bf)
                 return@launch
             }
             if (total <= 0) {
-                dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_coral))
+                lamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_unavailable))
                 title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b4182a9e)
                 subtitle.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_ede20535)
                 return@launch
             }
             when {
                 grantedCount >= total && bgOk -> {
-                    dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_leaf))
+                    lamp.setLamp(Kind.OK, "$grantedCount/$total")
                     title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4fc0f1f5)
                     subtitle.text = "已授权 $grantedCount/$total 类指标 · 后台读取已开启"
                 }
                 grantedCount > 0 -> {
-                    dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_amber))
+                    lamp.setLamp(Kind.WARN, "$grantedCount/$total")
                     title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b8b28031)
                     subtitle.text = "已授权 $grantedCount/$total 类 · 后台读取：${if (bgOk) "已开启" else "未开启"}（点击补全）"
                 }
                 else -> {
-                    dot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_coral))
+                    lamp.setLamp(Kind.WARN, "$grantedCount/$total")
                     title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_0bf18f83)
                     subtitle.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_0b18f8b1)
                 }
@@ -297,17 +207,18 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         cardViews[SECTION_FILE] = card
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        box.addView(switchRow(
+        box.addView(VitaBridgeRows.switchRow(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_1747e21b),
             subtitle = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b52e1225),
             checked = prefs.safEnabled
         ) { checked ->
             prefs.safEnabled = checked
             VitaBridgeScheduler.reschedulePeriodicSync(this)
-        })
-        addDivider(box)
+            VitaBridgeHealthStore.notifyOutletsChanged(this)
+        }.root)
+        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(actionRow(
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_7b248d32),
             subtitle = if (prefs.safTreeUri.isBlank()) {
                 this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e21f8a35)
@@ -324,10 +235,10 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 )
             }
             safDirLauncher.launch(intent)
-        })
-        addDivider(box)
+        }.root)
+        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(actionRow(
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_ce8d402d),
             subtitle = "每 ${VitaBridgeUiMode.formatIntervalMinutes(prefs.safIntervalMinutes)}检查增量并追加写入"
         ) {
@@ -341,12 +252,12 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 VitaBridgeScheduler.reschedulePeriodicSync(this)
                 renderAll()
             }
-        })
+        }.root)
 
         box.addView(statusRow(health, isWebhook = false))
 
         box.addView(buttonBar(
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6ca53cdd), R.drawable.vb_bg_pill_teal_solid) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6ca53cdd), VitaBridgeButtons.Tone.PRIMARY) {
                 if (prefs.safTreeUri.isBlank()) {
                     Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e860d951), Toast.LENGTH_SHORT).show()
                 } else {
@@ -365,7 +276,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     }
                 }
             },
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_673cf911), R.drawable.vb_bg_pill_sunk) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_673cf911), VitaBridgeButtons.Tone.SECONDARY) {
                 VitaBridgeDeliveryLogSheet.show(this, VitaBridgePrefs.SINK_SAF)
             }
         ))
@@ -385,26 +296,26 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         if (wasUnconfigured && !prefs.safEnabled) {
             prefs.safEnabled = true
         }
+        VitaBridgeHealthStore.notifyOutletsChanged(this)
         if (uri.toString().contains("google.android.apps.docs", ignoreCase = true)) {
-            com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_a917552e))
-                .setMessage(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_256c284e))
-                .setPositiveButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6a7a6365)) { _, _ ->
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                        addFlags(
-                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
-                                Intent.FLAG_GRANT_PREFIX_URI_PERMISSION or
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                        )
-                    }
-                    safDirLauncher.launch(intent)
-                }
-                .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_63ee9e17)) { _, _ ->
+            VitaBridgeDialogs.showConfirm(
+                this, getText(R.string.vb_ui_s_a917552e), getText(R.string.vb_ui_s_256c284e),
+                getText(R.string.vb_ui_s_6a7a6365), negativeLabel = getText(R.string.vb_ui_s_63ee9e17),
+                onCancel = {
                     VitaBridgeScheduler.reschedulePeriodicSync(this)
                     renderAll()
+                },
+            ) {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addFlags(
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PREFIX_URI_PERMISSION or
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
                 }
-                .show()
+                safDirLauncher.launch(intent)
+            }
             return
         }
         VitaBridgeScheduler.reschedulePeriodicSync(this)
@@ -414,7 +325,6 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     // ---------- Group 2: Webhook ----------
 
     private fun renderWebhookCard() {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val prefs = VitaBridgePrefs(this)
         val secrets = VitaBridgeSecretStore(this)
         val health = VitaBridgeHealthStore(this).getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
@@ -422,7 +332,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         cardViews[SECTION_WEBHOOK] = card
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        val sw = switchRow(
+        val sw = VitaBridgeRows.switchRow(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e22826d7),
             subtitle = if (BuildConfig.INTERNET_ACCESS) {
                 this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_eca9e255)
@@ -434,43 +344,39 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         ) { checked ->
             prefs.webhookEnabled = checked
             VitaBridgeScheduler.reschedulePeriodicSync(this)
+            VitaBridgeHealthStore.notifyOutletsChanged(this)
         }
-        box.addView(sw)
-        addDivider(box)
+        box.addView(sw.root)
+        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(actionRow(
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_eefe7b0b),
             subtitle = prefs.webhookUrl.ifBlank { this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d98b5fcc) }
         ) {
-            val input = TextInputEditText(this).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                setText(prefs.webhookUrl)
-                setPadding(dp(20), dp(12), dp(20), dp(12))
+            val field = VitaBridgeDialogs.InputFieldSpec(
+                hint = "https://",
+                initialText = prefs.webhookUrl,
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+            ) { value ->
+                val url = value.trim()
+                if (url.isNotEmpty() && !VitaBridgeWebhookClient.isValidWebhookUrl(url)) {
+                    getText(R.string.vb_ui_s_12907f1d)
+                } else null
             }
-            val frame = FrameLayout(this).apply {
-                setPadding(dp(16), dp(8), dp(16), dp(4))
-                addView(input, FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            VitaBridgeDialogs.showTextInput(
+                this, getText(R.string.vb_ui_s_d0adcf93), field,
+                positiveLabel = getText(R.string.vb_ui_s_fadf24db),
+            ) { value ->
+                prefs.webhookUrl = value.trim()
+                VitaBridgeScheduler.reschedulePeriodicSync(this)
+                VitaBridgeHealthStore.notifyOutletsChanged(this)
+                renderAll()
+                true
             }
-            MaterialAlertDialogBuilder(this)
-                .setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d0adcf93))
-                .setView(frame)
-                .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-                .setPositiveButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_fadf24db)) { _, _ ->
-                    val raw = input.text?.toString().orEmpty().trim()
-                    if (raw.isNotBlank() && !VitaBridgeWebhookClient.isValidWebhookUrl(raw)) {
-                        Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_12907f1d), Toast.LENGTH_SHORT).show()
-                        return@setPositiveButton
-                    }
-                    prefs.webhookUrl = raw
-                    VitaBridgeScheduler.reschedulePeriodicSync(this)
-                    renderAll()
-                }
-                .show()
-        })
-        addDivider(box)
+        }.root)
+        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(actionRow(
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_32831e23),
             subtitle = if (secrets.bearerToken.isNotBlank()) this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_232447bf) else this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_328dc32c)
         ) {
@@ -478,9 +384,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 secrets.bearerToken = value
                 renderAll()
             }
-        })
-        addDivider(box)
-        box.addView(actionRow(
+        }.root)
+        VitaBridgeSurfaces.addDivider(box)
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c12d0c10),
             subtitle = if (secrets.hmacSecret.isNotBlank()) this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_232447bf) else this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_928d5201)
         ) {
@@ -488,10 +394,10 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 secrets.hmacSecret = value
                 renderAll()
             }
-        })
-        addDivider(box)
+        }.root)
+        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(actionRow(
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_16351e58),
             subtitle = "每 ${VitaBridgeUiMode.formatIntervalMinutes(prefs.webhookIntervalMinutes)}推送增量"
         ) {
@@ -505,12 +411,12 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 VitaBridgeScheduler.reschedulePeriodicSync(this)
                 renderAll()
             }
-        })
+        }.root)
 
         box.addView(statusRow(health, isWebhook = true))
 
         box.addView(buttonBar(
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_26c11506), R.drawable.vb_bg_pill_sunk) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_26c11506), VitaBridgeButtons.Tone.SECONDARY) {
                 if (prefs.webhookUrl.isBlank()) {
                     Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d2d8c37b), Toast.LENGTH_SHORT).show()
                 } else {
@@ -534,7 +440,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     }
                 }
             },
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d904865), R.drawable.vb_bg_pill_teal_solid) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d904865), VitaBridgeButtons.Tone.PRIMARY) {
                 if (prefs.webhookUrl.isBlank()) {
                     Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d2d8c37b), Toast.LENGTH_SHORT).show()
                 } else {
@@ -553,7 +459,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     }
                 }
             },
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b923b26d), R.drawable.vb_bg_pill_sunk) {
+            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b923b26d), VitaBridgeButtons.Tone.SECONDARY) {
                 VitaBridgeDeliveryLogSheet.show(this, VitaBridgePrefs.SINK_WEBHOOK)
             }
         ))
@@ -563,24 +469,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     }
 
     private fun showSecretDialog(title: String, current: String, onSave: (String) -> Unit) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val input = TextInputEditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(current)
-            setSelection(text?.length ?: 0)
-            setPadding(dp(20), dp(12), dp(20), dp(12))
+        val field = VitaBridgeDialogs.InputFieldSpec(
+            hint = title,
+            initialText = current,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
+        VitaBridgeDialogs.showTextInput(this, title, field, positiveLabel = getText(R.string.vb_ui_s_fadf24db)) {
+            onSave(it)
+            true
         }
-        val frame = FrameLayout(this).apply {
-            setPadding(dp(16), dp(8), dp(16), dp(4))
-            addView(input, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setView(frame)
-            .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .setPositiveButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_fadf24db)) { _, _ -> onSave(input.text?.toString().orEmpty()) }
-            .show()
     }
 
     // ---------- Group 3: instant events ----------
@@ -591,51 +488,49 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         val card = newCard()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        box.addView(switchRow(
+        box.addView(VitaBridgeRows.switchRow(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_168b0e32),
             subtitle = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_473bc210),
             checked = prefs.eventScaleWeighedEnabled
-        ) { checked -> prefs.eventScaleWeighedEnabled = checked })
-        addDivider(box)
+        ) { checked -> prefs.eventScaleWeighedEnabled = checked }.root)
+        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(switchRow(
+        box.addView(VitaBridgeRows.switchRow(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_975b4549),
             subtitle = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_12795351),
             checked = prefs.eventMorningWakeupEnabled
-        ) { checked -> prefs.eventMorningWakeupEnabled = checked })
-        addDivider(box)
+        ) { checked -> prefs.eventMorningWakeupEnabled = checked }.root)
+        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(actionRow(
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e0a6999c),
             subtitle = VitaBridgeScalePowerManager.formatMinute(prefs.morningWakeupStartMinute)
         ) {
-            TimePickerDialog(
+            VitaBridgeDialogs.showTimePicker(
                 this,
-                { _, h, m ->
-                    prefs.morningWakeupStartMinute = h * 60 + m
-                    renderAll()
-                },
+                getString(R.string.vb_ui_s_39ff3442),
                 prefs.morningWakeupStartMinute / 60,
                 prefs.morningWakeupStartMinute % 60,
-                true
-            ).apply { setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_39ff3442)) }.show()
-        })
-        addDivider(box)
-        box.addView(actionRow(
+            ) { hour, minute ->
+                prefs.morningWakeupStartMinute = hour * 60 + minute
+                renderAll()
+            }
+        }.root)
+        VitaBridgeSurfaces.addDivider(box)
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_21131b73),
             subtitle = VitaBridgeScalePowerManager.formatMinute(prefs.morningWakeupEndMinute)
         ) {
-            TimePickerDialog(
+            VitaBridgeDialogs.showTimePicker(
                 this,
-                { _, h, m ->
-                    prefs.morningWakeupEndMinute = h * 60 + m
-                    renderAll()
-                },
+                getString(R.string.vb_ui_s_6b9d7653),
                 prefs.morningWakeupEndMinute / 60,
                 prefs.morningWakeupEndMinute % 60,
-                true
-            ).apply { setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6b9d7653)) }.show()
-        })
+            ) { hour, minute ->
+                prefs.morningWakeupEndMinute = hour * 60 + minute
+                renderAll()
+            }
+        }.root)
 
         card.addView(box)
         contentBox.addView(card)
@@ -648,33 +543,30 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         val card = newCard()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        box.addView(actionRow(
+        box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_2a919e33),
             subtitle = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_def77a2c)
         ) {
             val labels = arrayOf(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_2a0a052c), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_f6845cc9), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_279e4c24))
             val values = listOf(7, 14, 30)
-            MaterialAlertDialogBuilder(this)
-                .setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_34fe38b7))
-                .setSingleChoiceItems(labels, values.indexOf(prefs.initialLookbackDays).coerceAtLeast(0)) { dialog, idx ->
-                    val days = values[idx]
-                    prefs.initialLookbackDays = days
-                    prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
-                    prefs.setChangesToken(VitaBridgePrefs.SINK_SAF, null)
-                    VitaBridgeScheduler.triggerOneTimeSync(this, delaySeconds = 0)
-                    Toast.makeText(this, "已发起最近 $days 天历史数据补导（不会删除已有文件）", Toast.LENGTH_LONG).show()
-                    dialog.dismiss()
-                }
-                .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-                .show()
-        })
-        addDivider(box)
+            showSingleChoice(
+                getString(R.string.vb_ui_s_34fe38b7), labels.toList(), values.indexOf(prefs.initialLookbackDays).coerceAtLeast(0),
+            ) { index ->
+                val days = values[index]
+                prefs.initialLookbackDays = days
+                prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
+                prefs.setChangesToken(VitaBridgePrefs.SINK_SAF, null)
+                VitaBridgeScheduler.triggerOneTimeSync(this, delaySeconds = 0)
+                Toast.makeText(this, "已发起最近 $days 天历史数据补导（不会删除已有文件）", Toast.LENGTH_LONG).show()
+            }
+        }.root)
+        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(switchRow(
+        box.addView(VitaBridgeRows.switchRow(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d0416dde),
             subtitle = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b190e658),
             checked = prefs.eventDeviceSyncedEnabled
-        ) { checked -> prefs.eventDeviceSyncedEnabled = checked })
+        ) { checked -> prefs.eventDeviceSyncedEnabled = checked }.root)
 
         card.addView(box)
         contentBox.addView(card)
@@ -682,30 +574,13 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
     // ---------- Shared builders ----------
 
-    private fun newCard(bottomMarginDp: Int = 8): MaterialCardView {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        return MaterialCardView(this).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(bottomMarginDp) }
-        }
-    }
+    private fun newCard(bottomMarginDp: Int = 8): MaterialCardView =
+        VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = bottomMarginDp)
 
     private fun addSectionTitle(title: String, subtitle: String? = null) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        wrap.addView(TextView(this).apply {
-            text = title
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink2))
-            setPadding(dp(2), dp(14), 0, dp(2))
-        })
+        wrap.addView(VitaBridgeSurfaces.sectionHeader(this, title, topPaddingDp = 14, bottomPaddingDp = 2))
         if (subtitle != null) {
             wrap.addView(TextView(this).apply {
                 text = subtitle
@@ -715,94 +590,6 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             })
         }
         contentBox.addView(wrap)
-    }
-
-    /** Full-width clickable row with title + subtitle + chevron. */
-    private fun actionRow(title: String, subtitle: String, onClick: () -> Unit): View {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            isFocusable = true
-            VitaBridgeUiMode.applyRippleForeground(this)
-            setPadding(dp(16), dp(13), dp(14), dp(13))
-            setOnClickListener { onClick() }
-            addView(LinearLayout(this@VitaBridgeDataOutletsActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(10)
-                }
-                addView(TextView(this@VitaBridgeDataOutletsActivity).apply {
-                    text = title
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink))
-                })
-                addView(TextView(this@VitaBridgeDataOutletsActivity).apply {
-                    text = subtitle
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
-                    setPadding(0, dp(3), 0, 0)
-                    maxLines = 2
-                })
-            })
-            addView(ImageView(this@VitaBridgeDataOutletsActivity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                setImageResource(R.drawable.ic_vb_chev)
-                setColorFilter(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink4))
-            })
-        }
-    }
-
-    private fun addDivider(parent: LinearLayout) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        parent.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
-                marginStart = dp(16)
-                marginEnd = dp(16)
-            }
-            setBackgroundColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_hair))
-        })
-    }
-
-    private fun switchRow(
-        title: String,
-        subtitle: String,
-        checked: Boolean,
-        enabled: Boolean = true,
-        onToggle: (Boolean) -> Unit
-    ): View {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            alpha = if (enabled) 1f else 0.55f
-            setPadding(dp(16), dp(12), dp(14), dp(12))
-            addView(LinearLayout(this@VitaBridgeDataOutletsActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(12)
-                }
-                addView(TextView(this@VitaBridgeDataOutletsActivity).apply {
-                    text = title
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink))
-                })
-                addView(TextView(this@VitaBridgeDataOutletsActivity).apply {
-                    text = subtitle
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
-                    setPadding(0, dp(2), 0, 0)
-                })
-            })
-            addView(MaterialSwitch(this@VitaBridgeDataOutletsActivity).apply {
-                isChecked = checked
-                isEnabled = enabled
-                setOnCheckedChangeListener { _, value -> onToggle(value) }
-            })
-        }
     }
 
     private fun statusRow(health: nodomain.freeyourgadget.gadgetbridge.vitabridge.SinkHealth, isWebhook: Boolean): View {
@@ -852,32 +639,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         }
     }
 
-    /** Pill button bar; each entry is (label, background drawable, onClick). */
-    private fun buttonBar(vararg buttons: Triple<String, Int, () -> Unit>): View {
+    /** Capsule action bar; each entry is (label, tone, onClick). 2-3 equal-width tier-2 capsules. */
+    private fun buttonBar(vararg buttons: Triple<String, VitaBridgeButtons.Tone, () -> Unit>): View {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            buttons.forEachIndexed { idx, (label, bg, onClick) ->
-                addView(TextView(this@VitaBridgeDataOutletsActivity).apply {
-                    text = label
-                    textSize = 12.5f
-                    setTypeface(null, Typeface.BOLD)
-                    gravity = Gravity.CENTER
-                    setTextColor(
-                        if (bg == R.drawable.vb_bg_pill_teal_solid) {
-                            android.graphics.Color.rgb(15, 34, 48)
-                        } else {
-                            ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink)
-                        }
-                    )
-                    setBackgroundResource(bg)
-                    setPadding(dp(10), dp(9), dp(10), dp(9))
-                    isClickable = true
-                    isFocusable = true
-                    VitaBridgeUiMode.applyRippleForeground(this, 19)
-                    setOnClickListener { onClick() }
-                    layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply {
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            buttons.forEachIndexed { idx, (label, tone, onClick) ->
+                addView(VitaBridgeButtons.rowCapsule(this@VitaBridgeDataOutletsActivity, label, tone, onClick = onClick).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         if (idx > 0) marginStart = dp(8)
                     }
                 })
@@ -886,14 +656,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     }
 
     private fun showSingleChoice(title: String, labels: List<String>, checkedIdx: Int, onPick: (Int) -> Unit) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle(title)
-            .setSingleChoiceItems(labels.toTypedArray(), checkedIdx) { dialog, idx ->
-                onPick(idx)
-                dialog.dismiss()
-            }
-            .setNegativeButton(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d0b4688), null)
-            .show()
+        VitaBridgeDialogs.showSingleChoice(
+            this, title, labels.map { VitaBridgeDialogs.ChoiceItem(it) }, checkedIdx, onSelect = onPick,
+        )
     }
 
     companion object {

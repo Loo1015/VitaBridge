@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_w5_zone_time">Zone time %1$.1f min</string>
+    <string name="vb_w5_cycling_average">Avg %1$.1f km/h</string>
+    <string name="vb_w5_cycling_distance">%1$.1f km</string>
+    <string name="vb_w5_race_prediction">%1$s · %2$s</string>
+    <string name="vb_w5_race_faster">%1$s faster</string>
+    <string name="vb_w5_race_slower">%1$s slower</string>
+</resources>

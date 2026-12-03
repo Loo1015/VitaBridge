@@ -2,21 +2,16 @@ package nodomain.freeyourgadget.gadgetbridge.util.permissions
 
 import android.Manifest
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import androidx.annotation.StringRes
 import androidx.core.app.ActivityCompat
-import androidx.core.content.edit
-import androidx.core.net.toUri
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.AutoStartUtils
 import nodomain.freeyourgadget.gadgetbridge.util.PermissionsUtils
-import org.slf4j.LoggerFactory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionHelper
 
 /**
  * A permission that Gadgetbridge asks the user to grant, with its rationale. A permission can require one or more
@@ -165,17 +160,27 @@ enum class GBPermission(
     }
 
     open fun request(activity: Activity) {
+        requestMissing(activity)
+    }
+
+    internal fun requestMissing(activity: Activity, onAbandon: (() -> Unit)? = null) {
         val missing = missingAndroidPermissions(activity)
         when {
             missing.isEmpty() -> return
-            isPermanentlyDenied(activity, missing) -> openAppInfo(activity)
-            // PermissionsUtils shows the dialogs and settings pages of the special accesses
-            missing.size == 1 -> {
-                saveRequested(missing)
-                PermissionsUtils.requestPermission(activity, missing[0])
+            missing.singleOrNull() in SPECIAL_ACCESSES -> {
+                PermissionsUtils.requestPermission(activity, missing.single(), onAbandon?.let { Runnable(it) })
             }
-
-            else -> requestAndroidPermissions(activity, missing)
+            this == BACKGROUND_LOCATION && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                if (VitaBridgePermissionHelper.isPermanentlyDenied(activity, missing)) {
+                    VitaBridgePermissionHelper.showSettingsFallback(activity, onAbandon)
+                } else {
+                    // Record only when the user continues from the guide into Android's permission flow.
+                    PermissionsUtils.showBackgroundLocationPermissionsDialog(
+                        activity, Runnable { requestAndroidPermissions(activity, missing) }, onAbandon?.let { Runnable(it) },
+                    )
+                }
+            }
+            else -> requestMissingRuntime(activity, missing, onAbandon)
         }
     }
 
@@ -184,16 +189,12 @@ enum class GBPermission(
     }
 
     companion object {
-        private val LOG = LoggerFactory.getLogger(GBPermission::class.java)
-
         /**
          * The local broadcast for permissions that the user has granted after the devices connected.
          * The names of the permissions are sent in [EXTRA_PERMISSIONS].
          */
         const val ACTION_PERMISSIONS_GRANTED = "nodomain.freeyourgadget.gadgetbridge.action.PERMISSIONS_GRANTED"
         const val EXTRA_PERMISSIONS = "permissions"
-
-        private const val PREF_REQUESTED = "permissions_requested"
 
         private val SPECIAL_ACCESSES = setOf(
             PermissionsUtils.CUSTOM_PERM_IGNORE_BATT_OPTIM,
@@ -209,42 +210,35 @@ enum class GBPermission(
          */
         @JvmStatic
         fun requestTogether(activity: Activity, permissions: Collection<GBPermission>) {
-            val missing = permissions.flatMap { it.missingAndroidPermissions(activity) }
-            if (missing.isNotEmpty()) {
-                requestAndroidPermissions(activity, missing)
+            requestTogether(activity, permissions, null)
+        }
+
+        internal fun requestTogether(activity: Activity, permissions: Collection<GBPermission>, onAbandon: (() -> Unit)?) {
+            val missing = permissions.flatMap { it.missingAndroidPermissions(activity) }.distinct()
+            requestMissingRuntime(activity, missing, onAbandon)
+        }
+
+        private fun requestMissingRuntime(activity: Activity, missing: List<String>, onAbandon: (() -> Unit)?) {
+            val (canAsk, permanentlyDenied) = VitaBridgePermissionHelper.partitionMissing(activity, missing)
+            when {
+                canAsk.isNotEmpty() -> requestAndroidPermissions(activity, canAsk)
+                permanentlyDenied.isNotEmpty() ->
+                    VitaBridgePermissionHelper.showSettingsFallback(activity, onAbandon)
             }
         }
 
         private fun requestAndroidPermissions(activity: Activity, missing: List<String>) {
-            saveRequested(missing)
-            ActivityCompat.requestPermissions(activity, missing.toTypedArray(), 0)
-        }
-
-        private fun saveRequested(permissions: List<String>) {
-            val prefs = GBApplication.getPrefs()
-            val requested =
-                prefs.getStringSet(PREF_REQUESTED, emptySet()) + permissions.filterNot { it in SPECIAL_ACCESSES }
-            LOG.debug("Requesting {}", permissions)
-            prefs.preferences.edit { putStringSet(PREF_REQUESTED, requested) }
-        }
-
-        /**
-         * True if Android will not show the dialog for the [missing] permissions anymore, after the user denied
-         * it twice, or selected "don't ask again".
-         */
-        private fun isPermanentlyDenied(activity: Activity, missing: List<String>): Boolean {
-            val requested = GBApplication.getPrefs().getStringSet(PREF_REQUESTED, emptySet())
-            return missing.all { it in requested && !ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
-        }
-
-        private fun openAppInfo(activity: Activity) {
-            try {
-                activity.startActivity(
-                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${activity.packageName}".toUri())
-                )
-            } catch (e: ActivityNotFoundException) {
-                LOG.error("App info activity not found", e)
+            // Android 12 requires coarse and fine to be requested together, including precision upgrades.
+            val request = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                Manifest.permission.ACCESS_FINE_LOCATION in missing &&
+                Manifest.permission.ACCESS_COARSE_LOCATION !in missing
+            ) {
+                listOf(Manifest.permission.ACCESS_COARSE_LOCATION) + missing
+            } else {
+                missing
             }
+            VitaBridgePermissionHelper.recordRequest(missing)
+            ActivityCompat.requestPermissions(activity, request.toTypedArray(), 0)
         }
     }
 }

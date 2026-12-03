@@ -3,17 +3,27 @@
     <item name="vb_pref_styler_tag" type="id" />
     <!-- Unified VitaBridge secondary headers (present in vitabridge flavor layouts) -->
     <item name="vb_settings_root" type="id" />
+    <item name="vb_settings_appbar" type="id" />
     <item name="vb_settings_header" type="id" />
     <item name="vb_settings_back" type="id" />
     <item name="vb_settings_header_title" type="id" />
     <item name="vb_settings_header_search" type="id" />
 
-    <item name="vb_notif_list_root" type="id" />
     <item name="vb_notif_header" type="id" />
     <item name="vb_notif_back" type="id" />
-    <item name="vb_notif_title" type="id" />
     <item name="vb_notif_search_input" type="id" />
     <item name="vb_notif_search_clear" type="id" />
+    <item name="vb_notif_top_zone" type="id" />
+    <item name="vb_notif_top_divider" type="id" />
+    <item name="vb_notif_more" type="id" />
+    <item name="vb_notif_batch_bar" type="id" />
+    <item name="vb_notif_selection_count" type="id" />
+    <item name="vb_notif_select_all" type="id" />
+    <item name="vb_notif_allow" type="id" />
+    <item name="vb_notif_block" type="id" />
+    <item name="vb_notif_reset_default" type="id" />
+    <item name="vb_notif_done" type="id" />
+    <item name="vb_notif_defaults_card" type="id" />
 
     <item name="vb_data_mgmt_root" type="id" />
     <item name="vb_data_mgmt_header" type="id" />

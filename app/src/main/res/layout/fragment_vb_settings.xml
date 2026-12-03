@@ -5,8 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/vb_bg_paper_canvas"
-    android:clipChildren="false"
-    android:clipToPadding="false"
+    android:clipChildren="true"
+    android:clipToPadding="true"
     android:overScrollMode="never"
     android:scrollbars="none">
 
@@ -23,37 +23,30 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="20dp"
             android:paddingTop="12dp"
             android:paddingBottom="12dp">
 
-            <LinearLayout
+            <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:orientation="vertical">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/vb_settings_subtitle"
-                    android:textColor="@color/vb_ink3"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@string/vb_tab_settings"
-                    android:textAppearance="@style/TextAppearance.VitaBridge.PageTitle" />
-            </LinearLayout>
+                android:accessibilityHeading="true"
+                android:text="@string/vb_tab_settings"
+                android:textAppearance="@style/TextAppearance.VitaBridge.PageTitle" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/vb_settings_brand_icon_card"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:contentDescription="@string/vb_settings_brand_about"
+                app:rippleColor="@color/vb_hair"
                 app:cardBackgroundColor="@color/vb_sheet"
                 app:cardCornerRadius="14dp"
                 app:cardElevation="2dp"
@@ -64,7 +57,7 @@
                     android:layout_width="44dp"
                     android:layout_height="44dp"
                     android:layout_gravity="center"
-                    android:contentDescription="@string/app_name"
+                    android:importantForAccessibility="no"
                     android:scaleType="centerCrop"
                     android:src="@mipmap/ic_launcher" />
             </com.google.android.material.card.MaterialCardView>
@@ -74,12 +67,12 @@
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/vb_settings_search_pill"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
+            android:layout_height="48dp"
             android:layout_marginHorizontal="20dp"
             android:clickable="true"
             android:focusable="true"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="23dp"
+            app:cardCornerRadius="24dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -88,11 +81,13 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="18dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="8dp">
 
                 <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
                     android:src="@drawable/ic_vb_search"
                     app:tint="@color/vb_ink3" />
 
@@ -120,7 +115,7 @@
             android:clickable="true"
             android:focusable="true"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -150,7 +145,7 @@
                         android:layout_width="44dp"
                         android:layout_height="44dp"
                         android:layout_gravity="center"
-                        android:contentDescription="@string/vb_settings_profile"
+                        android:importantForAccessibility="no"
                         android:scaleType="centerCrop"
                         android:visibility="gone" />
                 </FrameLayout>
@@ -185,63 +180,18 @@
                     android:layout_width="16dp"
                     android:layout_height="16dp"
                     android:src="@drawable/ic_vb_chev"
-                    app:tint="@color/vb_ink4" />
+                    app:tint="@color/vb_ink3" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Section: 常用 -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="20dp"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="8dp"
-            android:text="@string/vb_settings_section_frequent"
-            android:textAppearance="@style/TextAppearance.VitaBridge.SectionTitle" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="20dp"
-            app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
-            app:cardElevation="2dp"
-            app:strokeWidth="0dp">
-
-            <LinearLayout
-                android:id="@+id/vb_settings_frequent_container"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-        </com.google.android.material.card.MaterialCardView>
-
-        <!-- Section: 更多设置 -->
         <LinearLayout
+            android:id="@+id/vb_settings_sections"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:layout_marginBottom="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="20dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="更多设置"
-                android:textAppearance="@style/TextAppearance.VitaBridge.SectionTitle" />
-        </LinearLayout>
-
-        <!-- 2x3 spacious grid (zero label truncation, zero bottom shadow clipping) -->
-        <LinearLayout
-            android:id="@+id/vb_settings_all_grid"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:paddingHorizontal="20dp"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:orientation="vertical"
-            android:paddingHorizontal="20dp"
-            android:paddingBottom="8dp" />
+            android:orientation="vertical" />
+
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

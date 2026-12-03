@@ -78,6 +78,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPerm
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.ScopedPrefsProvider
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeRepository
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceSyncTracker
 import nodomain.freeyourgadget.gadgetbridge.widgets.launcher.LauncherWidgetUpdateTriggers
 import org.slf4j.LoggerFactory
 import java.util.Locale
@@ -98,6 +99,7 @@ open class GBApplication : Application() {
 
     @Inject
     lateinit var launcherWidgetUpdateTriggers: LauncherWidgetUpdateTriggers
+    private var vitaBridgeDeviceSyncTracker: VitaBridgeDeviceSyncTracker? = null
 
     /**
      * The app's default shared preferences, which back [gbPrefs].
@@ -232,6 +234,9 @@ open class GBApplication : Application() {
 
         // Prefs and the database are ready at this point.
         deviceManagerInstance.initialize()
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled() && vitaBridgeDeviceSyncTracker == null) {
+            vitaBridgeDeviceSyncTracker = VitaBridgeDeviceSyncTracker(this).also { it.register() }
+        }
         val languageCode = gbPrefs.getString("language", "default") ?: "default"
         setLanguage(languageCode)
 
@@ -342,6 +347,8 @@ open class GBApplication : Application() {
         // Stops the work of the application's singletons, e.g. the flows that listen to the preferences
         applicationScope.cancel()
         launcherWidgetUpdateTriggers.unregister()
+        vitaBridgeDeviceSyncTracker?.unregister()
+        vitaBridgeDeviceSyncTracker = null
         deviceManagerInstance.shutdown()
         databaseManager.closeDatabase()
         exceptionHandler?.unregister()

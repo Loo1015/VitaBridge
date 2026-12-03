@@ -3,12 +3,20 @@ package nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps
 import android.graphics.drawable.Drawable
 import android.util.LruCache
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
+import android.widget.CompoundButton
+import android.widget.Switch
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.chip.Chip
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +31,7 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ItemNotificationAppSecti
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppConfig
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationDefaultAction
 import nodomain.freeyourgadget.gadgetbridge.util.NotificationUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import kotlin.math.roundToInt
 
 class NotificationAppListAdapter(
@@ -113,6 +122,33 @@ class NotificationAppListAdapter(
 
     private inner class DefaultsViewHolder(val binding: ItemNotificationAppDefaultsBinding) :
         RecyclerView.ViewHolder(binding.root) {
+        init {
+            if (VitaBridgeUiMode.isEnabled()) {
+                exposeSwitchState(binding.notificationAppWhitelistModeRow, binding.notificationAppWhitelistMode)
+                exposeSwitchState(binding.notificationAppMediaIgnoresListRow, binding.notificationAppMediaIgnoresList)
+                exposeSwitchState(binding.notificationAppCallsIgnoreListRow, binding.notificationAppCallsIgnoreList)
+                val context = binding.root.context
+                if (VitaBridgeUiMode.isContrastingSurfaces(context)) {
+                    val card = binding.root.findViewById<MaterialCardView>(R.id.vb_notif_defaults_card)
+                    card.strokeWidth = context.resources.displayMetrics.density.roundToInt()
+                }
+            }
+        }
+
+        private fun exposeSwitchState(row: View, toggle: CompoundButton) {
+            ViewCompat.setAccessibilityDelegate(row, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = Switch::class.java.name
+                    info.isCheckable = true
+                    info.setChecked(
+                        if (toggle.isChecked) AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE
+                        else AccessibilityNodeInfoCompat.CHECKED_STATE_FALSE,
+                    )
+                }
+            })
+        }
+
         fun bind(item: NotificationAppListItem.Defaults) {
             binding.notificationAppDefaultActionValue.setText(item.defaultAction.label)
             binding.notificationAppDefaultAction.setOnClickListener { onDefaultActionClick(item.defaultAction) }
@@ -144,6 +180,7 @@ class NotificationAppListAdapter(
             binding.notificationAppIcon.setImageResource(R.drawable.ic_action_manage_apps)
             binding.notificationAppLabel.setText(R.string.notification_apps_all_apps)
             binding.notificationAppPackage.setText(R.string.notification_apps_all_apps_summary)
+            binding.notificationAppPackage.isVisible = true
             bindChips(
                 binding.notificationAppChips,
                 notificationAppChips(context, item.config, installed = true, includeSendState = false),
@@ -157,20 +194,16 @@ class NotificationAppListAdapter(
         }
 
         fun bindApp(item: NotificationAppListItem.App) {
-            val context = binding.root.context
             bindIcon(item)
             binding.notificationAppLabel.text = item.label
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            if (VitaBridgeUiMode.isEnabled()) {
                 binding.notificationAppPackage.isVisible = !item.installed
-                binding.notificationAppPackage.text = if (!item.installed) "已卸载" else ""
+                binding.notificationAppPackage.setText(R.string.vb_notif_not_installed)
             } else {
                 binding.notificationAppPackage.isVisible = true
                 binding.notificationAppPackage.text = item.packageName
             }
-            bindChips(
-                binding.notificationAppChips,
-                notificationAppChips(context, item.config, item.installed, includeSendState = false),
-            )
+            bindAppChips(item)
             bindControls(item)
         }
 
@@ -180,15 +213,7 @@ class NotificationAppListAdapter(
             toggleChanged: Boolean,
         ) {
             if (chipsChanged) {
-                bindChips(
-                    binding.notificationAppChips,
-                    notificationAppChips(
-                        binding.root.context,
-                        item.config,
-                        item.installed,
-                        includeSendState = false,
-                    ),
-                )
+                bindAppChips(item)
             }
             if (toggleChanged) {
                 bindControls(item)
@@ -224,6 +249,16 @@ class NotificationAppListAdapter(
         private fun applySelectedBorder(selected: Boolean) {
             val card = binding.root
             val density = card.resources.displayMetrics.density
+            if (VitaBridgeUiMode.isEnabled()) {
+                card.isSelected = selected
+                card.strokeWidth = when {
+                    selected -> (2f * density).roundToInt()
+                    VitaBridgeUiMode.isContrastingSurfaces(card.context) -> density.roundToInt()
+                    else -> 0
+                }
+                card.strokeColor = ContextCompat.getColor(card.context, if (selected) R.color.vb_teal else R.color.vb_hair)
+                return
+            }
             card.strokeWidth = ((if (selected) 2f else 1f) * density).roundToInt()
             card.strokeColor = if (selected) {
                 MaterialColors.getColor(card, androidx.appcompat.R.attr.colorPrimary)
@@ -253,15 +288,28 @@ class NotificationAppListAdapter(
             }
         }
 
+        private fun bindAppChips(item: NotificationAppListItem.App) {
+            bindChips(
+                binding.notificationAppChips,
+                notificationAppChips(
+                    binding.root.context,
+                    item.config,
+                    // VitaBridge presents the installation status as the subtitle.
+                    installed = item.installed || VitaBridgeUiMode.isEnabled(),
+                    includeSendState = false,
+                ),
+            )
+        }
+
         private fun bindChips(group: ChipGroup, texts: List<String>) {
             group.isVisible = texts.isNotEmpty()
             while (group.childCount > texts.size) {
                 group.removeViewAt(group.childCount - 1)
             }
             texts.forEachIndexed { i, chipText ->
-                val chip = group.getChildAt(i) as? Chip
+                val chip = group.getChildAt(i) as? TextView
                     ?: (LayoutInflater.from(group.context)
-                        .inflate(R.layout.item_notification_app_chip, group, false) as Chip).also {
+                        .inflate(R.layout.item_notification_app_chip, group, false) as TextView).also {
                         group.addView(it)
                     }
                 chip.text = chipText

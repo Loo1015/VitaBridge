@@ -68,6 +68,7 @@
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/notification_app_switch"
+            tools:viewBindingType="androidx.appcompat.widget.SwitchCompat"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"

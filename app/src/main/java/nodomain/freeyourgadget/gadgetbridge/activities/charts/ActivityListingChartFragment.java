@@ -35,6 +35,8 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.color.MaterialColors;
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -51,6 +53,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummary;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySession;
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.FormatUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.FloatingActionButtonExtensionsKt;
@@ -154,6 +157,22 @@ public class ActivityListingChartFragment extends AbstractActivityChartFragment<
 
     @Override
     protected void updateChartsnUIThread(MyChartsData mcd) {
+        final VitaBridgeConclusionView conclusion = rootView.findViewById(R.id.vb_detail_conclusion);
+        if (conclusion != null) {
+            final List<ActivitySession> sessions = mcd != null ? mcd.getStepSessions() : null;
+            final boolean hasSummary = sessions != null && !sessions.isEmpty();
+            final ActivitySession summary = hasSummary ? sessions.get(0) : null;
+            final int daySteps = summary != null ? summary.getTotalDaySteps() : 0;
+            final int activeSteps = summary != null ? summary.getActiveSteps() : 0;
+            final boolean hasSteps = daySteps > 0 || activeSteps > 0;
+            conclusion.setVisibility(hasSteps ? View.VISIBLE : View.GONE);
+            if (hasSteps) {
+                final int goal = new ActivityUser().getStepsGoal();
+                final boolean met = goal > 0 && daySteps >= goal;
+                conclusion.setContent(getString(R.string.vb_w4_session_steps, activeSteps),
+                        goal > 0 ? getString(R.string.vb_w4_step_goal_days, met ? 1 : 0) : null, goal <= 0 || met);
+            }
+        }
         if (mcd == null) {
             return;
         }

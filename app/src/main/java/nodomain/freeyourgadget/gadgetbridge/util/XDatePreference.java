@@ -94,6 +94,10 @@ public class XDatePreference extends DialogPreference {
     }
 
     public String getPrefValue() {
+        return formatValue(year, month, day);
+    }
+
+    static String formatValue(final int year, final int month, final int day) {
         return String.format(Locale.ROOT, "%04d-%02d-%02d", year, month, day);
     }
 
@@ -108,7 +112,7 @@ public class XDatePreference extends DialogPreference {
     }
 
     void updateSummary() {
-        setSummary(String.format(Locale.ROOT, "%04d-%02d-%02d", year, month, day));
+        setSummary(getPrefValue());
     }
 
     void persistStringValue(final String value) {

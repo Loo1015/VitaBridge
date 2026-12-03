@@ -55,6 +55,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.GenericMetricSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.MetricSample;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class RacePredictionPeriodFragment extends AbstractChartFragment<RacePredictionPeriodFragment.RacePredictionData> {
     private static final String ARG_TOTAL_DAYS = "totalDays";
@@ -78,6 +79,7 @@ public class RacePredictionPeriodFragment extends AbstractChartFragment<RacePred
     private ChartLegendView raceLegend;
     private ChipGroup metricChipGroup;
     private LinearLayout statsContainer;
+    private VitaBridgeConclusionView conclusion;
 
     protected int LINE_COLOR;
 
@@ -124,6 +126,7 @@ public class RacePredictionPeriodFragment extends AbstractChartFragment<RacePred
         raceLegend = rootView.findViewById(R.id.race_prediction_chart_legend);
         metricChipGroup = rootView.findViewById(R.id.race_prediction_chip_group);
         statsContainer = rootView.findViewById(R.id.race_prediction_stats_container);
+        conclusion = rootView.findViewById(R.id.vb_detail_conclusion);
 
         if (savedInstanceState != null) {
             final String savedMetricName = savedInstanceState.getString(STATE_SELECTED_METRIC);
@@ -244,6 +247,30 @@ public class RacePredictionPeriodFragment extends AbstractChartFragment<RacePred
         raceLegend.setSeries(spec.getSeries());
 
         updateTiles(data.latestValues, data.trendDeltas);
+        updateConclusion(data, label);
+    }
+
+    private void updateConclusion(final RacePredictionData data, final String label) {
+        if (conclusion == null) {
+            return;
+        }
+        int metricIndex = 0;
+        while (metricIndex < METRICS_IN_CHIP_ORDER.length && METRICS_IN_CHIP_ORDER[metricIndex] != data.metric) {
+            metricIndex++;
+        }
+        final Double latest = data.latestValues == null || metricIndex == METRICS_IN_CHIP_ORDER.length
+                ? null : data.latestValues[metricIndex];
+        if (latest == null || !Double.isFinite(latest) || latest <= 0) {
+            conclusion.setVisibility(View.GONE);
+            return;
+        }
+        final Double delta = data.trendDeltas == null ? null : data.trendDeltas[metricIndex];
+        final boolean faster = delta != null && delta < 0;
+        final String change = delta != null && Double.isFinite(delta) && Math.round(Math.abs(delta)) > 0
+                ? getString(faster ? R.string.vb_w5_race_faster : R.string.vb_w5_race_slower, formatSeconds(Math.abs(delta)))
+                : null;
+        conclusion.setContent(getString(R.string.vb_w5_race_prediction, label, formatSeconds(latest)), change, faster);
+        conclusion.setVisibility(View.VISIBLE);
     }
 
     private void updateTiles(@Nullable final Double[] latestValues, @Nullable final Double[] trendDeltas) {

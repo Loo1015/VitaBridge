@@ -321,6 +321,18 @@ class VitaBridgeHealthStore(
         const val ACTION_HEALTH_UPDATED = "nodomain.freeyourgadget.gadgetbridge.vitabridge.ACTION_HEALTH_UPDATED"
         const val MAX_LOG_ENTRIES = 50
 
+        /**
+         * Broadcasts [ACTION_HEALTH_UPDATED] so Today / Devices / Settings re-read outlet state
+         * immediately after a configuration change (enable toggles, URL / folder picks), instead of
+         * waiting for the next delivery cycle and drifting into a stale lamp colour.
+         */
+        fun notifyOutletsChanged(context: Context) {
+            runCatching {
+                LocalBroadcastManager.getInstance(context.applicationContext)
+                    .sendBroadcast(Intent(ACTION_HEALTH_UPDATED))
+            }
+        }
+
         private const val KEY_SINK_HEALTH_PREFIX = "vitabridge_sink_health_"
         private const val KEY_DELIVERY_LOG = "vitabridge_delivery_log_v1"
         private const val KEY_SCALE_PREFIX = "vitabridge_scale_weighin_"

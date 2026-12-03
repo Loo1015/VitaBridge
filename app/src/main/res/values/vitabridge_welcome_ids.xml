@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="vb_welcome_intro_scroll" type="id" />
+    <item name="vb_welcome_overview_scroll" type="id" />
+    <item name="vb_welcome_start_scroll" type="id" />
+</resources>

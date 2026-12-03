@@ -1,0 +1,159 @@
+package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
+
+import android.app.Application
+import android.content.Context
+import android.view.ContextThemeWrapper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.appcompat.widget.AppCompatButton
+import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons.Tone
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [24], application = Application::class, qualifiers = "mdpi")
+class VitaBridgeButtonsTest {
+    private fun context(): Context = ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.GadgetbridgeTheme)
+
+    private fun measureAndLayout(view: View) {
+        val width = View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.AT_MOST)
+        val height = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(width, height)
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+    }
+
+    @Test
+    fun fullUsesFortyFourDpByDefault() {
+        val button = VitaBridgeButtons.full(context(), "Sync")
+        measureAndLayout(button)
+        assertEquals(44, button.measuredHeight)
+        assertEquals(44, button.minimumHeight)
+    }
+
+    @Test
+    fun fullAcceptsAnOnboardingFortyEightDpOverride() {
+        val button = VitaBridgeButtons.full(context(), "Add device", heightDp = 48)
+        measureAndLayout(button)
+        assertEquals(48, button.measuredHeight)
+        assertEquals(48, button.minimumHeight)
+    }
+
+    @Test
+    fun fullIsSentenceCaseWithNoElevation() {
+        val button: AppCompatButton = VitaBridgeButtons.full(context(), "Save")
+        assertNull(button.transformationMethod)
+        assertEquals(0f, button.elevation, 0f)
+        assertNull(button.stateListAnimator)
+    }
+
+    @Test
+    fun fullTextColorsComeFromTheSemanticOnColorTokens() {
+        val ctx = context()
+        val expected = mapOf(
+            Tone.PRIMARY to R.color.vb_on_accent,
+            Tone.TONAL to R.color.vb_teal_ink,
+            Tone.SECONDARY to R.color.vb_ink2,
+            Tone.DANGER_SOLID to R.color.vb_on_danger,
+            Tone.DANGER_TONAL to R.color.vb_coral,
+        )
+        for ((tone, colorRes) in expected) {
+            val button = VitaBridgeButtons.full(ctx, "T ${tone.name}", tone)
+            assertEquals(tone.name, ctx.getColor(colorRes), button.currentTextColor)
+        }
+    }
+
+    @Test
+    fun fullUsesAFullPillBackgroundForEveryTone() {
+        val ctx = context()
+        for (tone in Tone.entries) {
+            val button = VitaBridgeButtons.full(ctx, "Pill", tone)
+            assertNotNull("${tone.name} must have a pill drawable", button.background)
+        }
+    }
+
+    @Test
+    fun fullInvokesTheClickCallback() {
+        var clicks = 0
+        val button = VitaBridgeButtons.full(context(), "Go") { clicks++ }
+        button.performClick()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun rowCapsulePutsA32DpPillInsideA48DpTouchWrapper() {
+        val capsule = VitaBridgeButtons.rowCapsule(context(), "手动拉取", Tone.TONAL)
+        measureAndLayout(capsule)
+        assertEquals(48, capsule.measuredHeight)
+        assertEquals(48, capsule.minimumHeight)
+        val pill = VitaBridgeButtons.pillOf(capsule)
+        assertEquals(32, pill.measuredHeight)
+        assertEquals(VitaBridgeUiMode.dp(context(), 32), pill.minimumHeight)
+        assertEquals("手动拉取", capsule.contentDescription)
+        assertTrue(capsule.isFocusable)
+        assertEquals(android.widget.Button::class.java.name, capsule.accessibilityClassName)
+        // The wrapper owns the click; the decorative pill must not intercept it.
+        assertFalse(pill.isClickable)
+    }
+
+    @Test
+    fun rowCapsuleClickFiresFromTheWholeTouchTarget() {
+        var clicks = 0
+        val capsule = VitaBridgeButtons.rowCapsule(context(), "Connect", onClick = { clicks++ })
+        capsule.performClick()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun updateRowCapsuleRewritesLabelToneEnabledAndClick() {
+        val ctx = context()
+        var clicks = 0
+        val capsule = VitaBridgeButtons.rowCapsule(ctx, "Connect", Tone.TONAL, onClick = { clicks += 10 })
+
+        VitaBridgeButtons.updateRowCapsule(capsule, "Disconnect", Tone.SECONDARY, onClick = { clicks += 1 })
+        val pill = VitaBridgeButtons.pillOf(capsule)
+        assertEquals("Disconnect", pill.text)
+        assertEquals("Disconnect", capsule.contentDescription)
+        assertEquals(ctx.getColor(R.color.vb_ink2), pill.currentTextColor)
+        capsule.performClick()
+        assertEquals(1, clicks)
+
+        VitaBridgeButtons.updateRowCapsule(capsule, "Granted", Tone.DANGER_TONAL, enabled = false)
+        assertEquals(ctx.getColor(R.color.vb_coral), pill.currentTextColor)
+        assertFalse(capsule.isEnabled)
+        assertFalse(capsule.isClickable)
+        assertEquals(VitaBridgeButtons.DISABLED_ALPHA, capsule.alpha, 0.001f)
+    }
+
+    @Test
+    fun inlineUsesACompactPillInsideTheSameTouchWrapper() {
+        val capsule: FrameLayout = VitaBridgeButtons.inline(context(), "回到今天", Tone.TONAL)
+        measureAndLayout(capsule)
+        assertEquals(48, capsule.measuredHeight)
+        val pill = VitaBridgeButtons.pillOf(capsule)
+        assertEquals(28, pill.measuredHeight)
+        var clicks = 0
+        val clickable = VitaBridgeButtons.inline(context(), "回到今天", onClick = { clicks++ })
+        clickable.performClick()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun pillIsADirectOrGrandChildOfTheWrapper() {
+        val capsule = VitaBridgeButtons.rowCapsule(context(), "x")
+        val pill = capsule.findViewById<TextView>(R.id.vb_button_pill)
+        assertNotNull(pill)
+        assertTrue(pill.parent is ViewGroup)
+        assertEquals(1, capsule.childCount)
+    }
+}

@@ -28,6 +28,7 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,6 +56,19 @@ object VitaBridgeHealthConnectUiHelper {
     private const val KEY_PRIORITY_CHECK = "vb_hc_priority_check"
     private const val KEY_READ_PULL_NOW = "vb_hc_read_pull_now"
     private const val ONE_TIME_WORK_NAME = "HealthConnectSyncWorker_OneTime"
+
+    /** Returns -1 if Health Connect is unavailable or permissions could not be read. */
+    internal suspend fun readPermissionCount(context: Context): Int = withContext(Dispatchers.IO) {
+        try {
+            val client = HealthConnectClientProvider.healthConnectInit(context) ?: return@withContext -1
+            val granted = client.permissionController.getGrantedPermissions()
+            VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.count { HealthPermission.getReadPermission(it) in granted }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            -1
+        }
+    }
 
     @JvmStatic
     fun enhance(fragment: PreferenceFragmentCompat) {

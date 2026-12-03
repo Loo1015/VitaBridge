@@ -7,6 +7,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp"
         android:orientation="vertical">
 
         <TextView
@@ -18,6 +19,12 @@
             android:gravity="center"
             android:textColor="?attr/textColorPrimary"
             android:textSize="20sp" />
+
+        <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+            android:id="@id/vb_detail_conclusion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -40,9 +47,7 @@
             android:id="@+id/hydration_period_stats_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="15dp"
             android:layout_marginTop="@dimen/chart_section_spacing"
-            android:layout_marginEnd="15dp"
             android:layout_marginBottom="15dp"
             android:orientation="vertical" />
     </LinearLayout>

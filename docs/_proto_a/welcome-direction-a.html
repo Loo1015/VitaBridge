@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VitaBridge · 欢迎界面原型（Direction A）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --stage:#E8EEF2;
+  --teal:#0FB5A6; --teal-ink:#0A857A; --teal-tint:#DDF5F1;
+  --leaf:#38B95B; --leaf-ink:#1E8742; --leaf-tint:#E4F6E8;
+  --cloud:#3D7DCA; --cloud-tint:#E6F0FB;
+  --shadow:0 1px 2px rgba(15,34,48,.06), 0 8px 20px -12px rgba(15,34,48,.18);
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --stage:#091219;
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+  --cloud:#6FA6E8; --cloud-tint:#192B40;
+  --shadow:0 2px 4px rgba(0,0,0,.35), 0 10px 24px -12px rgba(0,0,0,.65);
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--stage); color:var(--ink);
+  font-family:"Noto Sans SC","PingFang SC",system-ui,sans-serif;
+  display:flex; flex-direction:column; align-items:center; padding:24px 16px 64px;
+}
+.toolbar{width:100%; max-width:392px; display:flex; justify-content:space-between; align-items:center; margin-bottom:14px}
+.toolbar h1{margin:0; font-size:16px}
+.toolbar button{
+  border:1px solid var(--hair); background:var(--sheet); color:var(--ink);
+  border-radius:999px; padding:6px 12px; font-size:12px; font-weight:600; cursor:pointer;
+}
+.phone{
+  width:100%; max-width:392px; height:760px; background:var(--paper);
+  border-radius:36px; border:6px solid #1C2B36; overflow:hidden; position:relative;
+  display:flex; flex-direction:column; box-shadow:0 22px 54px -20px rgba(15,34,48,.38);
+}
+.glow{
+  position:absolute; top:-80px; left:-40px; right:-40px; height:260px; pointer-events:none;
+  background:radial-gradient(ellipse at 50% 20%, rgba(15,181,166,.16), transparent 70%);
+}
+.top-nav{display:flex; justify-content:space-between; align-items:center; padding:18px 20px 6px; position:relative; z-index:2}
+.step-tag{font-family:"Barlow Semi Condensed",sans-serif; font-size:13px; font-weight:700; color:var(--teal-ink); letter-spacing:.6px}
+.skip{border:0; background:transparent; color:var(--ink3); font-size:13.5px; font-weight:600; cursor:pointer; padding:6px 8px}
+
+.pages{flex:1; overflow-y:auto; padding:12px 22px 16px; position:relative; z-index:2}
+.page{display:none; flex-direction:column; min-height:100%}
+.page.active{display:flex}
+.emblem{
+  width:72px; height:72px; border-radius:22px; background:var(--teal); color:#fff;
+  display:grid; place-items:center; box-shadow:0 12px 28px -10px rgba(15,181,166,.55);
+  margin:14px 0 20px; font-size:30px; font-weight:700;
+}
+h2{margin:0; font-size:26px; line-height:1.25; letter-spacing:-.4px}
+.lede{margin:10px 0 22px; font-size:14px; color:var(--ink2); line-height:1.6}
+.card{background:var(--sheet); border-radius:20px; box-shadow:var(--shadow); padding:14px 16px; margin-bottom:12px}
+.feat{display:flex; gap:12px; align-items:flex-start; padding:8px 0}
+.feat + .feat{border-top:1px solid var(--hair); margin-top:4px; padding-top:12px}
+.f-ic{width:36px; height:36px; border-radius:12px; display:grid; place-items:center; flex:none; font-size:16px}
+.f-ic.teal{background:var(--teal-tint); color:var(--teal-ink)}
+.f-ic.leaf{background:var(--leaf-tint); color:var(--leaf-ink)}
+.f-ic.cloud{background:var(--cloud-tint); color:var(--cloud)}
+.feat b{display:block; font-size:14.5px; margin-bottom:2px}
+.feat span{display:block; font-size:12.5px; color:var(--ink3); line-height:1.45}
+
+.seg-lbl{font-size:12.5px; font-weight:700; color:var(--ink2); margin:10px 2px 8px}
+.seg{display:flex; background:var(--sunk); border-radius:14px; padding:4px; gap:4px}
+.seg button{
+  flex:1; height:36px; border-radius:11px; border:0; background:transparent; color:var(--ink2);
+  font-size:13px; font-weight:700; cursor:pointer; font-family:inherit;
+}
+.seg button.active{background:var(--sheet); color:var(--teal-ink); box-shadow:var(--shadow)}
+
+/* Pipeline visual */
+.pipe{display:flex; align-items:center; justify-content:space-between; padding:12px 4px}
+.node{text-align:center; flex:1}
+.node .circle{width:46px; height:46px; border-radius:23px; margin:0 auto 8px; display:grid; place-items:center; font-size:18px}
+.node b{display:block; font-size:12.5px}
+.node span{display:block; font-size:11px; color:var(--ink3); margin-top:2px}
+.arrow{color:var(--teal); font-weight:700; font-size:16px; margin-bottom:22px}
+
+.cta-stack{display:flex; flex-direction:column; gap:10px; margin-top:auto}
+.btn{
+  width:100%; height:48px; border-radius:24px; border:0; font-size:15px; font-weight:700;
+  cursor:pointer; font-family:inherit;
+}
+.btn-primary{background:var(--teal); color:#fff; box-shadow:0 8px 20px -10px rgba(15,181,166,.65)}
+.btn-outline{background:var(--sheet); color:var(--ink); border:1px solid var(--hair)}
+.btn-text{background:transparent; color:var(--ink3); height:38px; font-size:13.5px}
+
+.footer{padding:12px 22px 22px; position:relative; z-index:2}
+.dots{display:flex; justify-content:center; gap:6px; margin-bottom:14px}
+.dot{width:7px; height:7px; border-radius:4px; background:var(--hair); transition:all .2s}
+.dot.active{width:22px; background:var(--teal)}
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <h1>欢迎界面 · Direction A 原型（3 步精简）</h1>
+  <button onclick="setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')">深/浅色</button>
+</div>
+
+<div class="phone">
+  <div class="glow"></div>
+  <div class="top-nav">
+    <span class="step-tag" id="stepTag">01 / 03</span>
+    <button class="skip" onclick="go(2)">跳过</button>
+  </div>
+
+  <div class="pages">
+    <!-- Step 1 -->
+    <div class="page active" id="p0">
+      <div class="emblem">V</div>
+      <h2>掌控你的穿戴与健康数据</h2>
+      <p class="lede">VitaBridge 面向全品牌穿戴与智能体脂秤，本地优先、零强制云账号，让每一条健康数据真正属于你。</p>
+      <div class="card">
+        <div class="feat">
+          <div class="f-ic teal">◈</div>
+          <div><b>本地优先 · 隐私自主</b><span>无需厂商账号即可同步步数、睡眠、心率与运动记录</span></div>
+        </div>
+        <div class="feat">
+          <div class="f-ic leaf">◎</div>
+          <div><b>开放健康生态</b><span>自由桥接 Health Connect、Webhook 与本地 JSONL 导出</span></div>
+        </div>
+      </div>
+      <div class="seg-lbl">先挑一个顺眼的外观</div>
+      <div class="seg" id="themeSeg">
+        <button class="active" onclick="pickTheme(this,'system')">跟随系统</button>
+        <button onclick="pickTheme(this,'light')">浅色</button>
+        <button onclick="pickTheme(this,'dark')">深色</button>
+      </div>
+    </div>
+
+    <!-- Step 2 -->
+    <div class="page" id="p1">
+      <h2 style="margin-top:8px">一条清晰可控的数据链路</h2>
+      <p class="lede">从手环手表与体脂秤采集，到今日看板呈现，再到你指定的目标出口，每一步状态一目了然。</p>
+      <div class="card">
+        <div class="pipe">
+          <div class="node"><div class="circle" style="background:var(--leaf-tint);color:var(--leaf-ink)">⌚</div><b>多品牌设备</b><span>手环·手表·体脂秤</span></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="circle" style="background:var(--teal-tint);color:var(--teal-ink)">♥</div><b>Health Connect</b><span>统一健康中枢</span></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="circle" style="background:var(--cloud-tint);color:var(--cloud)">☁</div><b>数据出口</b><span>Webhook / JSONL</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="feat">
+          <div class="f-ic teal">✦</div>
+          <div><b>可定制今日看板</b><span>按通勤、健身或健康追踪自由切换与排序指标卡</span></div>
+        </div>
+        <div class="feat">
+          <div class="f-ic leaf">🔔</div>
+          <div><b>精细通知转发</b><span>按应用白名单、关键词过滤与勿扰时段稳定提醒</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 3 -->
+    <div class="page" id="p2">
+      <h2 style="margin-top:8px">准备就绪，开始连接</h2>
+      <p class="lede">你可以立即扫描配对第一台穿戴设备或体脂秤，也可以先导入已有备份稍后再连。</p>
+      <div class="card">
+        <div class="feat">
+          <div class="f-ic teal">🛡</div>
+          <div><b>蓝牙与后台运行权限</b><span>稍后可在「设置 › 后台运行检查」一键核对蓝牙、通知监听与电池优化</span></div>
+        </div>
+      </div>
+      <div class="cta-stack">
+        <button class="btn btn-primary" onclick="alert('进入扫描配对 (DiscoveryActivityV2)')">添加我的第一台设备</button>
+        <button class="btn btn-outline" onclick="alert('进入备份与迁移 (DataManagementActivity)')">从已有备份恢复</button>
+        <button class="btn btn-text" onclick="alert('进入主页')">先逛逛，稍后配对</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer" id="footer">
+    <div class="dots"><div class="dot active"></div><div class="dot"></div><div class="dot"></div></div>
+    <button class="btn btn-primary" id="nextBtn" onclick="next()">继续</button>
+  </div>
+</div>
+
+<script>
+let idx = 0;
+function go(n){
+  idx = n;
+  document.querySelectorAll('.page').forEach((p,i)=>p.classList.toggle('active', i===idx));
+  document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('active', i===idx));
+  document.getElementById('stepTag').textContent = `0${idx+1} / 03`;
+  document.getElementById('nextBtn').style.display = idx===2 ? 'none' : 'block';
+  document.querySelector('.skip').style.visibility = idx===2 ? 'hidden' : 'visible';
+}
+function next(){ if(idx<2) go(idx+1); }
+function setTheme(t){ document.documentElement.dataset.theme = t; }
+function pickTheme(btn, mode){
+  document.querySelectorAll('#themeSeg button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if(mode==='light'||mode==='dark') setTheme(mode);
+}
+</script>
+</body>
+</html>

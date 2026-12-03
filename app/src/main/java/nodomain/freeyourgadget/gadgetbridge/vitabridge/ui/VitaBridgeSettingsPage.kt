@@ -1,214 +1,267 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
-import android.content.res.ColorStateList
-import android.graphics.Color
+import android.content.Context
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.RippleDrawable
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.AppCompatButton
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.materialswitch.MaterialSwitch
+import androidx.core.view.doOnLayout
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
 
-internal class VitaBridgeSettingsPage(private val activity: AppCompatActivity, title: String) {
-    val content = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+/**
+ * Standard VitaBridge settings page grammar (per docs/_proto_a/settings.html):
+ * Single hierarchy: Paper Canvas -> Section Label (13sp bold ink2) -> 20dp White Card -> 5 Standard Rows:
+ *   1. toggle()       - switch row (uniform 45% alpha disabled state, TalkBack reads one switch)
+ *   2. row()          - navigation row (optional icon badge + summary + right chevron)
+ *   3. choiceRow()    - single-choice row (right-aligned current value directly before chevron)
+ *   4. segmentedRow() - inline or stacked 2-4 option segmented pill track
+ *   5. actionRow()    - in-place action row (verb pill at trailing end, no chevron; danger icon tint only)
+ *
+ * Every row's geometry comes from VitaBridgeRows (design-system Batch 3); these methods only keep
+ * the historical parent-adding signatures used by the settings pages.
+ */
+internal class VitaBridgeSettingsPage(private val activity: Context, val content: LinearLayout) {
     private val theme = ThemeEntryPoint.themeRepository(activity).themeSettings.value
     val isDark = theme.isDark(activity.resources.configuration)
 
-    init {
-        val header = LinearLayout(activity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(10))
-            addView(FrameLayout(activity).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-                contentDescription = "返回"
-                setOnClickListener { activity.finish() }
-                isFocusable = true
-                foreground = ripple()
-                addView(ImageView(activity).apply {
-                    setBackgroundResource(R.drawable.vb_bg_round_btn)
-                    setImageResource(R.drawable.ic_vb_back)
-                    setColorFilter(color(R.color.vb_ink))
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    layoutParams = FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER)
-                })
-            })
-            addView(label(title, 22f, R.color.vb_ink, bold = true).apply {
-                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(8)
-                }
-                ViewCompat.setAccessibilityHeading(this, true)
-            })
-        }
-        val root = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(10), dp(20), dp(36))
-            addView(header)
-            addView(content)
-        }
-        val scroll = NestedScrollView(activity).apply {
-            if (isDark && theme.amoledBlack) {
-                setBackgroundColor(Color.BLACK)
-            } else {
-                setBackgroundResource(R.drawable.vb_bg_paper_canvas)
-            }
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-            this.clipToPadding = false
-            addView(root)
-        }
-        activity.setContentView(scroll)
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(dp(20) + bars.left, dp(10) + bars.top, dp(20) + bars.right, dp(36) + bars.bottom)
-            insets
-        }
-        VitaBridgeUiMode.disableClippingRecursively(root)
+    // Row geometry, icon tiles and chevrons are owned by VitaBridgeRows (design-system Batch 3);
+    // this grammar only keeps its historical signatures so existing pages migrate unchanged.
+    typealias IconBadge = VitaBridgeRows.IconBadge
+
+    constructor(activity: AppCompatActivity, title: String, avoidKeyboard: Boolean = false) : this(
+        activity, VitaBridgePageScaffold.newContent(activity)
+    ) {
+        // Page skeleton (back header + collapsing AppBar + clipped scroll viewport) is owned by
+        // VitaBridgePageScaffold so every 2nd-level settings page shares identical chrome.
+        VitaBridgePageScaffold.attach(
+            activity,
+            title = title,
+            avoidKeyboard = avoidKeyboard,
+            content = content,
+        )
     }
 
     fun dp(value: Int): Int = VitaBridgeUiMode.dp(activity, value)
-    fun color(res: Int): Int = ContextCompat.getColor(activity, res)
+    fun color(@ColorRes res: Int): Int = ContextCompat.getColor(activity, res)
 
-    fun label(text: String, size: Float, colorRes: Int, bold: Boolean = false) = TextView(activity).apply {
+    fun label(text: String, size: Float, @ColorRes colorRes: Int, bold: Boolean = false) = TextView(activity).apply {
         this.text = text
         textSize = size
         setTextColor(color(colorRes))
         if (bold) setTypeface(null, Typeface.BOLD)
     }
 
-    fun section(title: String): LinearLayout {
-        content.addView(label(title, 13f, R.color.vb_ink2, bold = true).apply {
-            setPadding(dp(2), dp(14), 0, dp(8))
-            ViewCompat.setAccessibilityHeading(this, true)
-        })
-        val rows = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(MaterialCardView(activity).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            strokeWidth = if (theme.areContrastingSurfacesEnabled(isDark)) dp(1) else 0
-            setStrokeColor(color(R.color.vb_hair))
-            setCardBackgroundColor(color(R.color.vb_sheet))
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(4) }
-            addView(rows)
-        })
+    /** Creates a section label (13sp bold ink2) followed by a single 20dp rounded white card. */
+    fun section(title: String? = null, topMarginDp: Int = 0): LinearLayout {
+        if (title != null) {
+            // 13sp bold ink2 section label, accessibility heading (VitaBridgeSurfaces owns the style).
+            content.addView(VitaBridgeSurfaces.sectionHeader(activity, title, topPaddingDp = 14, bottomPaddingDp = 8))
+        }
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(
+            activity,
+            VitaBridgeSurfaces.Level.SURFACE,
+            topMarginDp = topMarginDp,
+            bottomMarginDp = 4,
+        )
+        content.addView(card)
         return rows
     }
 
+    /** 1dp hairline divider with 16dp horizontal inset; never placed after the last row in a card. */
     fun divider(parent: LinearLayout) {
-        parent.addView(View(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(1)).apply {
-                marginStart = dp(16)
-                marginEnd = dp(16)
-            }
-            setBackgroundColor(color(R.color.vb_hair))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        })
+        VitaBridgeSurfaces.addDivider(parent)
     }
 
+    fun iconTile(badge: IconBadge): FrameLayout = VitaBridgeRows.iconTile(activity, badge)
+
+    /** Standard Row 2 (Navigation / Custom Trailing Row). Returns the subtitle view when one exists. */
     fun row(
         parent: LinearLayout,
         title: String,
         subtitle: String? = null,
         trailing: View? = null,
-        onClick: (() -> Unit)? = null
-    ): TextView? {
-        val subtitleView = subtitle?.let { label(it, 12f, R.color.vb_ink2) }
-        val line = LinearLayout(activity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(52)
-            setPadding(dp(16), dp(12), dp(14), dp(12))
-            addView(LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = dp(10) }
-                addView(label(title, 15f, R.color.vb_ink, bold = true))
-                subtitleView?.let {
-                    it.setPadding(0, dp(3), 0, 0)
-                    addView(it)
-                }
-            })
-            if (trailing != null) addView(trailing)
-            if (onClick != null) {
-                setOnClickListener { onClick() }
-                isFocusable = true
-                foreground = ripple()
-                addView(ImageView(activity).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
-                        if (trailing != null) marginStart = dp(10)
-                    }
-                    setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(color(R.color.vb_ink3))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                })
-            }
-        }
-        parent.addView(line)
-        return subtitleView
-    }
+        badge: IconBadge? = null,
+        enabled: Boolean = true,
+        showChevron: Boolean = true,
+        onClick: (() -> Unit)? = null,
+    ): TextView? = VitaBridgeRows.row(
+        activity,
+        title,
+        subtitle = subtitle,
+        badge = badge,
+        trailing = trailing,
+        // Chevron follows the historical "requested && something opens it" rule.
+        showChevron = showChevron && onClick != null,
+        enabled = enabled,
+        onClick = onClick,
+    ).also { parent.addView(it.root) }.subtitleView
 
+    /** Standard Row 1: The whole row acts as one accessible switch. */
     fun toggle(
         parent: LinearLayout,
         title: String,
         checked: Boolean,
         subtitle: String? = null,
-        onChange: (Boolean) -> Unit
-    ): MaterialSwitch {
-        val control = MaterialSwitch(activity).apply {
-            isChecked = checked
-            minimumHeight = dp(48)
-            contentDescription = title
-            setOnCheckedChangeListener { _, value -> onChange(value) }
-        }
-        row(parent, title, subtitle, control)
-        return control
-    }
+        badge: IconBadge? = null,
+        enabled: Boolean = true,
+        onChange: (Boolean) -> Unit,
+    ): SwitchCompat = VitaBridgeRows.switchRow(
+        activity,
+        title,
+        checked,
+        subtitle = subtitle,
+        badge = badge,
+        enabled = enabled,
+        onChanged = onChange,
+    ).also { parent.addView(it.root) }.toggle
 
-    fun pill(text: String, primary: Boolean, onClick: () -> Unit) = AppCompatButton(activity).apply {
-        this.text = text
-        isAllCaps = false
-        textSize = 13f
-        setTypeface(null, Typeface.BOLD)
-        setTextColor(if (primary) Color.rgb(15, 34, 48) else color(R.color.vb_ink))
-        setPadding(dp(14), 0, dp(14), 0)
-        minimumHeight = dp(48)
-        minWidth = 0
-        minimumWidth = 0
-        supportBackgroundTintList = null
-        val fill = ContextCompat.getDrawable(
+    /**
+     * Standard Row 3: Single-choice row.
+     * Right-aligns the current [value] directly before the chevron instead of repeating it in subtitle.
+     */
+    fun choiceRow(
+        parent: LinearLayout,
+        title: String,
+        value: String,
+        subtitle: String? = null,
+        badge: IconBadge? = null,
+        enabled: Boolean = true,
+        onClick: () -> Unit,
+    ): TextView = VitaBridgeRows.choiceRow(
+        activity,
+        title,
+        value,
+        subtitle = subtitle,
+        badge = badge,
+        enabled = enabled,
+        onClick = onClick,
+    ).also { parent.addView(it.root) }.valueView!!
+
+    /**
+     * Standard Row 4: Segmented pill row for 2-4 mutually exclusive immediate-effect options.
+     * Set [stacked] = true when labels are long or there are 4 options so nothing truncates.
+     *
+     * Track geometry, thumb, ink and large-font stacking are owned by [VitaBridgeSegmentedControl];
+     * this method only keeps the historical parent-adding signature used by the settings pages.
+     */
+    fun segmentedRow(
+        parent: LinearLayout,
+        title: String,
+        options: List<String>,
+        selectedIndex: Int,
+        subtitle: String? = null,
+        stacked: Boolean = options.size >= 4,
+        onSelect: (Int) -> Unit,
+    ): View {
+        val track = VitaBridgeSegmentedControl.build(
             activity,
-            if (primary) R.drawable.vb_bg_pill_teal_solid else R.drawable.vb_bg_pill_sunk
-        )
-        background = RippleDrawable(ColorStateList.valueOf(color(R.color.vb_hair)), fill, null)
-        setOnClickListener { onClick() }
-    }
+            options,
+            selectedIndex = selectedIndex,
+            // Inline settings rows stay compact; stacked full-width rows spread segments evenly.
+            allowVerticalOnLargeFont = false,
+            fillWidth = stacked,
+            onSelected = onSelect,
+        ).root
 
-    fun dot(colorRes: Int) = View(activity).apply {
-        layoutParams = LinearLayout.LayoutParams(dp(10), dp(10))
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(color(colorRes))
+        if (stacked) {
+            val block = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(13), dp(16), dp(14))
+                addView(label(title, 15f, R.color.vb_ink, bold = true))
+                subtitle?.let {
+                    addView(label(it, 12f, R.color.vb_ink3).apply { setPadding(0, dp(3), 0, 0) })
+                }
+                addView(track.apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        topMargin = dp(10)
+                    }
+                })
+            }
+            parent.addView(block)
+        } else {
+            row(parent, title, subtitle, trailing = track)
         }
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        return parent.getChildAt(parent.childCount - 1)
     }
 
-    private fun ripple() = RippleDrawable(
-        ColorStateList.valueOf(color(R.color.vb_hair)),
-        null,
-        GradientDrawable().apply { setColor(Color.WHITE) }
+    /**
+     * Standard Row 5: In-place action row (verb pill at trailing end, NO chevron).
+     * Destructive actions use [danger] = true (soft coral icon tile only, never a full red row).
+     */
+    fun actionRow(
+        parent: LinearLayout,
+        title: String,
+        actionLabel: String,
+        subtitle: String? = null,
+        @DrawableRes iconRes: Int? = null,
+        danger: Boolean = false,
+        primary: Boolean = false,
+        onClick: () -> Unit,
+    ): TextView? {
+        val badge = iconRes?.let {
+            if (danger) IconBadge(it, R.color.vb_coral, R.color.vb_coral_tint)
+            else IconBadge(it, R.color.vb_ink2, R.color.vb_sunk)
+        }
+        val btn = VitaBridgeButtons.rowCapsule(
+            activity,
+            actionLabel,
+            tone = when {
+                primary -> VitaBridgeButtons.Tone.PRIMARY
+                danger -> VitaBridgeButtons.Tone.DANGER_TONAL
+                else -> VitaBridgeButtons.Tone.TONAL
+            },
+            onClick = onClick,
+        )
+        return row(parent, title, subtitle, trailing = btn, badge = badge)
+    }
+
+    fun pill(text: String, primary: Boolean, onClick: () -> Unit) = VitaBridgeButtons.full(
+        activity,
+        text,
+        tone = if (primary) VitaBridgeButtons.Tone.PRIMARY else VitaBridgeButtons.Tone.SECONDARY,
+        heightDp = 48,
+        onClick = onClick,
     )
+
+    fun reveal(target: View) {
+        target.doOnLayout {
+            target.requestRectangleOnScreen(Rect(0, 0, target.width, target.height), true)
+            val highlight = GradientDrawable().apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(2), color(R.color.vb_teal))
+                setBounds(0, 0, target.width, target.height)
+            }
+            target.overlay.add(highlight)
+            target.postDelayed({ target.overlay.remove(highlight) }, 1800)
+        }
+    }
+
+    private fun ripple() = VitaBridgeRows.ripple(activity)
 }

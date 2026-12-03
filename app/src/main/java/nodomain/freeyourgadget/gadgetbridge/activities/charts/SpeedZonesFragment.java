@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.activities.charts;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -42,12 +43,14 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 
 public class SpeedZonesFragment extends AbstractActivityChartFragment<ChartsData> {
     protected static final Logger LOG = LoggerFactory.getLogger(SpeedZonesFragment.class);
 
     private HorizontalBarChart mStatsChart;
+    private VitaBridgeConclusionView conclusion;
 
     @Override
     protected ChartsData refreshInBackground(ChartsHost chartsHost, DBHandler db, GBDevice device) {
@@ -73,8 +76,10 @@ public class SpeedZonesFragment extends AbstractActivityChartFragment<ChartsData
             distanceFactorCm = user.getHeightCm() * user.GENDER_FEMALE_DISTANCE_FACTOR / 1000;
         }*/
 
+        long zoneSeconds = 0;
         for (Map.Entry<Integer, Long> entry : analysis.stats.entrySet()) {
             entries.add(new BarEntry<>(entry.getKey(), entry.getValue() / 60, null, null));
+            zoneSeconds += entry.getValue();
         }
 
         BarDataSet set = new BarDataSet(entries, "");
@@ -84,13 +89,21 @@ public class SpeedZonesFragment extends AbstractActivityChartFragment<ChartsData
         //data.setBarWidth(0.1f);
         data.addDataSet(set);
 
-        return new MySpeedZonesData(data);
+        return new MySpeedZonesData(data, zoneSeconds);
     }
 
     @Override
     protected void updateChartsnUIThread(ChartsData chartsData) {
         MyChartsData mcd = (MyChartsData) chartsData;
-        mStatsChart.setData(mcd.getChartsData().getBarData());
+        final MySpeedZonesData data = mcd.getChartsData();
+        mStatsChart.setData(data.getBarData());
+        if (conclusion != null) {
+            final boolean hasData = data.zoneSeconds > 0;
+            if (hasData) {
+                conclusion.setContent(getString(R.string.vb_w5_zone_time, data.zoneSeconds / 60.0), null, true);
+            }
+            conclusion.setVisibility(hasData ? View.VISIBLE : View.GONE);
+        }
     }
 
     @Override
@@ -104,6 +117,7 @@ public class SpeedZonesFragment extends AbstractActivityChartFragment<ChartsData
         View rootView = inflater.inflate(R.layout.fragment_statschart, container, false);
 
         mStatsChart = (HorizontalBarChart) rootView.findViewById(R.id.statschart);
+        conclusion = rootView.findViewById(R.id.vb_detail_conclusion);
         setupStatsChart();
 
         // refresh immediately instead of use refreshIfVisible(), for perceived performance
@@ -113,7 +127,7 @@ public class SpeedZonesFragment extends AbstractActivityChartFragment<ChartsData
     }
 
     private void setupStatsChart() {
-        mStatsChart.setBackgroundColor(BACKGROUND_COLOR);
+        mStatsChart.setBackgroundColor(conclusion == null ? BACKGROUND_COLOR : Color.TRANSPARENT);
         mStatsChart.getDescription().setTextColor(DESCRIPTION_COLOR);
         mStatsChart.setNoDataText("");
         mStatsChart.setNoDataIconEnabled(false);
@@ -151,9 +165,11 @@ public class SpeedZonesFragment extends AbstractActivityChartFragment<ChartsData
 
     private static class MySpeedZonesData extends ChartsData {
         private final BarData barData;
+        private final long zoneSeconds;
 
-        MySpeedZonesData(BarData barData) {
+        MySpeedZonesData(BarData barData, long zoneSeconds) {
             this.barData = barData;
+            this.zoneSeconds = zoneSeconds;
         }
 
         BarData getBarData() {

@@ -61,6 +61,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.SleepSession;
 import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.SleepRangeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class SleepPeriodFragment extends SleepFragment<SleepPeriodFragment.MyChartsData> {
     protected static final Logger LOG = LoggerFactory.getLogger(SleepPeriodFragment.class);
@@ -188,6 +189,22 @@ public class SleepPeriodFragment extends SleepFragment<SleepPeriodFragment.MyCha
     @Override
     protected void updateChartsnUIThread(MyChartsData mcd) {
         final WeekChartsData weekBeforeData = mcd.getWeekBeforeData();
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (weekBeforeData.getAverage() > 0) {
+                final int nights = mcd.getSleepWeeklyData().getTotalDaysForAverage();
+                conclusion.setContent(
+                        getString(R.string.vb_w3_sleep_average, DateTimeUtils.formatDurationHoursMinutes(
+                                (long) weekBeforeData.getAverage(), TimeUnit.MINUTES)),
+                        getResources().getQuantityString(R.plurals.vb_w3_sleep_nights, nights, nights),
+                        true);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
+        }
+
         final boolean showRemSleep = mcd.isShowRemSleep();
         final boolean showAwakeSleep = mcd.isShowAwakeSleep();
         updateWeekChart(weekBeforeData, showRemSleep, showAwakeSleep);

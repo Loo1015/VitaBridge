@@ -2,203 +2,225 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
-    android:id="@+id/vb_notif_list_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/vb_bg_paper_canvas"
-    android:clipChildren="false"
-    android:clipToPadding="false"
+    android:clipChildren="true"
+    android:clipToPadding="true"
+    android:focusableInTouchMode="true"
     android:orientation="vertical"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity">
 
-    <!-- VitaBridge circular-back header -->
     <LinearLayout
-        android:id="@+id/vb_notif_header"
+        android:id="@+id/vb_notif_top_zone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="20dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="8dp">
-
-        <FrameLayout
-            android:id="@+id/vb_notif_back"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/vb_bg_round_btn"
-            android:clickable="true"
-            android:contentDescription="返回"
-            android:elevation="2dp"
-            android:focusable="true">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_gravity="center"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_vb_back"
-                app:tint="@color/vb_ink" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/vb_notif_title"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_weight="1"
-            android:text="推送应用"
-            android:textColor="@color/vb_ink"
-            android:textSize="21sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/notification_app_allowed_count"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/vb_bg_pill_teal_tint"
-            android:maxLines="1"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
-            android:textColor="@color/vb_teal_ink"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            tools:text="已允许 12 个" />
-    </LinearLayout>
-
-    <!-- Rounded white search pill -->
-    <com.google.android.material.card.MaterialCardView
-        android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:layout_marginHorizontal="20dp"
-        android:layout_marginBottom="8dp"
-        app:cardBackgroundColor="@color/vb_sheet"
-        app:cardCornerRadius="22dp"
-        app:cardElevation="2dp"
-        app:strokeWidth="0dp">
+        android:background="@color/vb_paper"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:elevation="0dp"
+        android:orientation="vertical">
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="16dp">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_vb_search"
-                app:tint="@color/vb_ink3" />
-
-            <EditText
-                android:id="@+id/vb_notif_search_input"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_marginStart="10dp"
-                android:layout_weight="1"
-                android:background="@null"
-                android:hint="搜索应用名称…"
-                android:imeOptions="actionSearch"
-                android:inputType="text"
-                android:maxLines="1"
-                android:singleLine="true"
-                android:textColor="@color/vb_ink"
-                android:textColorHint="@color/vb_ink3"
-                android:textSize="14sp" />
-
-            <TextView
-                android:id="@+id/vb_notif_search_clear"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="×"
-                android:textColor="@color/vb_ink3"
-                android:textSize="18sp"
-                android:visibility="gone" />
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
-    <!-- Filter chips bar -->
-    <LinearLayout
-        android:id="@+id/notification_app_filter_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingVertical="2dp">
-
-        <HorizontalScrollView
+            android:id="@id/vb_notif_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fadingEdgeLength="16dp"
-            android:requiresFadingEdge="horizontal"
-            android:scrollbars="none">
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="20dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="8dp">
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/notification_app_filter_chips"
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@id/vb_notif_back"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/vb_bg_round_btn"
+                android:contentDescription="@string/vb_notif_back"
+                android:elevation="2dp"
+                android:padding="10dp"
+                app:srcCompat="@drawable/ic_vb_back"
+                app:tint="@color/vb_ink" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:accessibilityHeading="true"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="@string/vb_notif_title"
+                android:textColor="@color/vb_ink"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/notification_app_allowed_count"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingHorizontal="20dp"
-                app:chipSpacingHorizontal="8dp"
-                app:selectionRequired="true"
-                app:singleLine="true"
-                app:singleSelection="true">
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/vb_bg_pill_teal_tint"
+                android:gravity="center"
+                android:maxWidth="120dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="4dp"
+                android:textColor="@color/vb_teal_ink"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="已允许 12" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/notification_app_filter_all"
-                    style="@style/Widget.Material3.Chip.Filter"
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/vb_notif_more"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/vb_bg_round_btn"
+                android:contentDescription="@string/vb_notif_more"
+                android:elevation="2dp"
+                android:padding="10dp"
+                app:srcCompat="@drawable/ic_more_vert"
+                app:tint="@color/vb_ink" />
+        </LinearLayout>
+
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="8dp"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="2dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="8dp">
+
+                <ImageView
+                    android:layout_width="18dp"
+                    android:layout_height="18dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_vb_search"
+                    app:tint="@color/vb_ink3" />
+
+                <EditText
+                    android:id="@id/vb_notif_search_input"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:hint="@string/vb_notif_search"
+                    android:imeOptions="actionDone"
+                    android:inputType="text"
+                    android:paddingEnd="8dp"
+                    android:singleLine="true"
+                    android:textColor="@color/vb_ink"
+                    android:textColorHint="@color/vb_ink3"
+                    android:textSize="14sp" />
+
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@id/vb_notif_search_clear"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@null"
+                    android:contentDescription="@string/vb_dialog_clear_input"
+                    android:padding="14dp"
+                    android:visibility="gone"
+                    app:srcCompat="@drawable/ic_close"
+                    app:tint="@color/vb_ink3" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <LinearLayout
+            android:id="@+id/notification_app_filter_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="horizontal">
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipChildren="true"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingVertical="4dp"
+                android:scrollbars="none">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/notification_app_filter_chips"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:checked="true"
-                    android:text="@string/notification_apps_filter_all"
-                    app:ensureMinTouchTargetSize="true" />
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:paddingHorizontal="20dp"
+                    app:chipSpacingHorizontal="8dp"
+                    app:selectionRequired="true"
+                    app:singleLine="true"
+                    app:singleSelection="true">
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/notification_app_filter_allowed"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/notification_apps_filter_allowed"
-                    app:ensureMinTouchTargetSize="true" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/notification_app_filter_all"
+                        style="@style/Widget.VitaBridge.NotificationFilter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="@string/notification_apps_filter_all" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/notification_app_filter_blocked"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/notification_apps_filter_blocked"
-                    app:ensureMinTouchTargetSize="true" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/notification_app_filter_allowed"
+                        style="@style/Widget.VitaBridge.NotificationFilter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/notification_apps_filter_allowed" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/notification_app_filter_customized"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/notification_apps_filter_customized"
-                    app:ensureMinTouchTargetSize="true" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/notification_app_filter_blocked"
+                        style="@style/Widget.VitaBridge.NotificationFilter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/vb_notif_filter_blocked" />
 
-            </com.google.android.material.chip.ChipGroup>
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/notification_app_filter_customized"
+                        style="@style/Widget.VitaBridge.NotificationFilter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/notification_apps_filter_customized" />
+                </com.google.android.material.chip.ChipGroup>
+            </HorizontalScrollView>
+        </LinearLayout>
 
-        </HorizontalScrollView>
-
+        <View
+            android:id="@+id/vb_notif_top_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/vb_hair"
+            android:visibility="invisible" />
     </LinearLayout>
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:clipChildren="false"
-        android:clipToPadding="false">
+        android:clipChildren="true"
+        android:clipToPadding="true">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/notification_app_list"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:clipChildren="false"
+            android:clipChildren="true"
             android:clipToPadding="false"
             android:overScrollMode="never"
             android:paddingTop="4dp"
@@ -210,6 +232,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
+            android:gravity="center"
             android:padding="24dp"
             android:text="@string/notification_apps_empty_filtered"
             android:textColor="@color/vb_ink3"
@@ -221,7 +244,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:indeterminate="true" />
+            android:indeterminate="true"
+            app:indicatorColor="@color/vb_teal" />
 
         <include
             android:id="@+id/notification_app_filter_shade"
@@ -229,4 +253,96 @@
             android:visibility="gone" />
     </FrameLayout>
 
+    <LinearLayout
+        android:id="@+id/vb_notif_batch_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/vb_sheet"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/vb_hair" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="20dp"
+            android:paddingTop="2dp">
+
+            <TextView
+                android:id="@+id/vb_notif_selection_count"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="@color/vb_ink"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                tools:text="已选 2 项" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/vb_notif_done"
+                style="@style/Widget.VitaBridge.NotificationBatchAction"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@null"
+                android:text="@string/done"
+                android:textColor="@color/vb_teal_ink" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="20dp"
+            android:paddingBottom="10dp">
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/vb_notif_select_all"
+                style="@style/Widget.VitaBridge.NotificationBatchAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/vb_bg_pill_sunk"
+                android:text="@string/vb_notif_select_all" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/vb_notif_allow"
+                style="@style/Widget.VitaBridge.NotificationBatchAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/vb_bg_pill_teal_solid"
+                android:text="@string/notification_apps_action_allow"
+                android:textColor="@color/vb_on_dark_accent"
+                app:backgroundTint="@color/vb_notif_pill_active" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/vb_notif_block"
+                style="@style/Widget.VitaBridge.NotificationBatchAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/vb_bg_pill_sunk"
+                android:text="@string/vb_notif_block" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/vb_notif_reset_default"
+                style="@style/Widget.VitaBridge.NotificationBatchAction"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/vb_bg_pill_sunk"
+                android:text="@string/notification_apps_action_reset_default" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

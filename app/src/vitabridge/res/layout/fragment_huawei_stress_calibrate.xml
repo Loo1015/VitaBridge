@@ -62,13 +62,13 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/huawei_stress_calibrate_start"
+                    style="@style/Widget.VitaBridge.Button.Primary"
                     android:layout_width="240dp"
                     android:layout_height="wrap_content"
                     android:layout_below="@+id/huawei_stress_countdown"
                     android:layout_centerHorizontal="true"
                     android:layout_marginTop="28dp"
-                    android:text="@string/start"
-                    app:cornerRadius="16dp" />
+                    android:text="@string/start" />
             </RelativeLayout>
 
             <RelativeLayout
@@ -79,14 +79,13 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/huawei_stress_calibrate_again"
-                    style="?attr/materialButtonOutlinedStyle"
+                    style="@style/Widget.VitaBridge.Button.Secondary"
                     android:layout_width="240dp"
                     android:layout_height="wrap_content"
                     android:layout_above="@+id/huawei_stress_score"
                     android:layout_centerHorizontal="true"
                     android:layout_marginBottom="24dp"
-                    android:text="@string/huawei_stress_calibrate_again"
-                    app:cornerRadius="16dp" />
+                    android:text="@string/huawei_stress_calibrate_again" />
 
                 <TextView
                     android:id="@+id/huawei_stress_score"
@@ -133,13 +132,13 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/huawei_stress_calibrate_finish"
+                    style="@style/Widget.VitaBridge.Button.Primary"
                     android:layout_width="240dp"
                     android:layout_height="wrap_content"
                     android:layout_below="@+id/huawei_stress_calibrate_slider"
                     android:layout_centerHorizontal="true"
                     android:layout_marginTop="20dp"
-                    android:text="@string/huawei_stress_calibrate_finish"
-                    app:cornerRadius="16dp" />
+                    android:text="@string/huawei_stress_calibrate_finish" />
             </RelativeLayout>
         </RelativeLayout>
     </com.google.android.material.card.MaterialCardView>

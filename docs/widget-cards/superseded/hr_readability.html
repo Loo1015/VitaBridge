@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VitaBridge 全天心率可读性 · 尖峰处理方案对比</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* 全天心率尖峰可读性：现状 vs 三个改法。真实事件：活动 10 分钟冲到 130 再回 60 */
+:root{
+  --paper:#F2F5F7;--sheet:#FFFFFF;--sunk:#EBF0F3;--hair:#DDE4E9;
+  --ink:#0F2230;--ink2:#4B5C68;--ink3:#5B6A76;--ink4:#8F9CA6;
+  --board:#E5EBF0;--board-ink:#243542;--board-dim:#5B6A76;
+  --coral:#DC4339;--coral-tint:#FDECEB;--teal:#0FB5A6;--teal-tint:#DDF5F1;
+  --amber:#E5960B;--amber-tint:#FFF3D9;--leaf:#2F9E4E;--leaf-tint:#E4F6E8;
+  --shadow-soft:0 1px 1px rgba(15,34,48,.05),0 4px 12px -8px rgba(15,34,48,.16);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820;--sheet:#14232D;--sunk:#1D2E3A;--hair:#243642;
+  --ink:#E8EEF2;--ink2:#A9B8C2;--ink3:#8FA0AC;--ink4:#5D7180;
+  --board:#081117;--board-ink:#DCE6EC;--board-dim:#8B9BA6;
+  --coral:#F26457;--coral-tint:#331A19;--teal:#22CCBC;--teal-tint:#173A38;
+  --amber:#F6B91C;--amber-tint:#33270C;--leaf:#4FD172;--leaf-tint:#15321F;
+  --shadow-soft:0 1px 1px rgba(0,0,0,.3),0 6px 14px -10px rgba(0,0,0,.6);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--board);color:var(--board-ink);font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:20px max(16px,env(safe-area-inset-right)) 56px max(16px,env(safe-area-inset-left));-webkit-font-smoothing:antialiased}
+.stage{max-width:1660px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.tbar{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 16px}
+.tbar h1{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.tbar p{margin:3px 0 0;font-size:12px;color:var(--ink3);line-height:1.6;max-width:1100px}
+.pill{font:inherit;font-size:12px;font-weight:600;color:var(--ink2);background:var(--paper);border:1px solid var(--hair);
+  border-radius:999px;padding:6px 12px;cursor:pointer;min-height:32px}
+.pill[aria-pressed="true"]{background:var(--teal-tint);color:var(--teal-ink);border-color:transparent}
+.acts{display:flex;gap:6px;margin-top:11px}
+.showcase{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:900px){.showcase{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;flex-direction:column;gap:8px;min-width:0}
+.opt-cap{padding:0 4px;min-height:48px}
+.opt-cap b{display:block;font-size:13.5px;color:var(--board-ink)}
+.opt-cap span{display:block;font-size:11.5px;color:var(--board-dim);margin-top:2px;line-height:1.4}
+.opt-cap em{font-style:normal;color:var(--teal-ink);font-weight:700}
+.ph{background:var(--paper);color:var(--ink);border-radius:28px;border:1px solid var(--hair);overflow:hidden;padding:14px 16px 16px;
+  box-shadow:0 2px 4px rgba(15,34,48,.05),0 22px 46px -28px rgba(15,34,48,.34)}
+.pbar{display:flex;justify-content:space-between;font-size:12px;font-weight:600;padding:2px 4px 10px}
+.ttl{font-size:18px;font-weight:700;margin:2px 4px 4px}
+.sec{font-size:12px;color:var(--ink3);display:flex;justify-content:space-between;padding:0 4px}
+.card{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 12px;margin-top:8px}
+.concl{font-size:11.5px;color:var(--ink2);padding:0 4px 6px}
+.concl b{color:var(--ink)}
+.plot svg{display:block;width:100%;height:auto;overflow:visible}
+.plot svg text{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--ink4);font-size:11px;font-variant-numeric:tabular-nums}
+.grid{stroke:var(--hair);stroke-width:1;vector-effect:non-scaling-stroke}
+.ref{stroke:var(--ink4);stroke-width:1;vector-effect:non-scaling-stroke;stroke-dasharray:3 3;opacity:.5}
+.line{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.line-step{fill:none;stroke:var(--coral);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linecap:square}
+.band{fill:var(--coral);opacity:.12}
+.peak{fill:var(--coral)}
+.peak-label{font-family:"Barlow Semi Condensed",sans-serif;fill:var(--coral);font-size:11.5px;font-weight:700}
+.activity-band{fill:var(--amber);opacity:.10}
+.activity-label{font-family:"Noto Sans SC",sans-serif;fill:var(--amber);font-size:11px}
+.event{display:flex;gap:9px;align-items:flex-start;margin-top:10px;padding:9px 10px;border-radius:12px;background:var(--amber-tint)}
+.event i{width:8px;height:8px;border-radius:50%;flex:none;margin-top:3px}
+.event b{display:block;font-size:12px;color:var(--ink)}
+.event span{display:block;font-size:11.5px;color:var(--ink2);margin-top:2px;line-height:1.5}
+.legend{display:flex;gap:12px;flex-wrap:wrap;padding-top:8px;margin-top:6px;border-top:1px solid var(--hair);font-size:11.5px;color:var(--ink3)}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:0}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:10px;padding-top:10px;border-top:1px solid var(--hair)}
+.stat{text-align:center}
+.stat b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:16px;font-weight:700;color:var(--ink)}
+.stat span{display:block;font-size:11.5px;color:var(--ink3);margin-top:2px}
+.stat+.stat{border-left:1px solid var(--hair)}
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:900px){.notes{grid-template-columns:1fr}}
+.note{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.note h2{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.note ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.65;color:var(--ink2)}
+.note strong{color:var(--ink)}
+.note code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--sunk);padding:1px 4px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="tbar">
+    <h1>全天心率尖峰 · 可读性方案对比</h1>
+    <p>场景：静息 60 bpm，中午活动 10 分钟冲到 130 再回落。现状是 1 分钟采样 + 阶梯折线（<code>FLAT_AT_POINTS</code>），一根刺看不出持续多久，还把平静时段压扁。<strong>目标不是抹掉 130（那是真实信息），而是让尖峰有宽度、能读出持续时间。</strong></p>
+    <div class="acts"><button class="pill" type="button" id="themeBtn" aria-pressed="false">深色</button></div>
+  </header>
+  <main class="showcase" id="showcase"></main>
+  <section class="notes">
+    <div class="note"><h2>根因</h2><ul>
+      <li>分辨率不匹配：一天几千个采样点画到几百像素，几十秒的尖峰就是一根针。</li>
+      <li><code>smoothConformal()</code> 已做保形插值，但 <code>FLAT_AT_POINTS</code> 把细分点画成阶梯，尖峰反而更硬。</li>
+      <li>Y 轴按绝对 max 拉伸，130 把 60–70 的平静段压到底部。</li>
+    </ul></div>
+    <div class="note"><h2>为什么否决分桶</h2><ul>
+      <li>方案 B（5 分钟分桶）在这份数据上仍是针：10 分钟活动占 24 小时横轴不到 1%，分桶后也只宽 2 像素。</li>
+      <li>根因不是采样点密度，而是<strong>全天时间轴天然把短事件压成针</strong>——分桶解决不了这个尺度问题。</li>
+      <li>分位数 Y 轴（C）同理：压低了极端值，但一批真实高心率时段会跑到视窗外，反而更需解释。</li>
+    </ul></div>
+    <div class="note"><h2>推荐：方案 E（看板思维）</h2><ul>
+      <li>曲线照常画但改 <code>SMOOTH</code>，尖峰不抹掉——130 是真实信息，抹平等于说谎。</li>
+      <li>把高于平时的一段<strong>提炼成事件</strong>：图顶部橙色带 + 下方「12:00–12:15 心率升高，峰值 130，持续 15 分钟」。一眼知道刺是什么、持续多久。</li>
+      <li>想要"尖峰有宽度"的细节，走 F：主图切 6 小时窗口，全天缩略图当导航条。</li>
+    </ul></div>
+    <div class="note"><h2>实现边界</h2><ul>
+      <li>E 只需在 VB 专用的 <code>HeartRateChartData.vbDaySpec()</code> 里改 <code>SMOOTH</code> + 加活动段标注，不动 <code>daySpec()</code>。</li>
+      <li>F 需要新增窗口切换 + 缩略导航的交互，属于独立任务，不和 E 混做。</li>
+      <li>只改展示层，不改 <code>TimeWeightedAverageAccumulator</code> 的统计口径。</li>
+    </ul></div>
+  </section>
+</div>
+<script>
+const VW=520,VH=200,L=34,R=8,T=10,B=24;
+/* 造一天数据：静息 60-65，中午 12:00-12:10 活动到 130，其余少量日常波动 */
+const RAW=(()=>{const a=[];for(let m=0;m<1440;m+=1){
+  let v=60+Math.round(2*Math.sin(m/37)+Math.random()*2);
+  if(m>=720&&m<730)v=130-Math.round((m-720)/10*8)+Math.round(Math.random()*3); // 130→122 的活动段
+  if(m>=730&&m<735)v=105-Math.round((m-730)/5*8); // 回落
+  a.push({m,v});
+}return a;})();
+function smooth(pts){if(pts.length<3)return pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
+  let d='M'+pts[0][0].toFixed(1)+' '+pts[0][1].toFixed(1);
+  for(let i=0;i<pts.length-1;i++){const p0=pts[i-1]||pts[i],p1=pts[i],p2=pts[i+1],p3=pts[i+2]||pts[i+1];
+    d+=' C'+(p1[0]+(p2[0]-p0[0])/6).toFixed(1)+' '+(p1[1]+(p2[1]-p0[1])/6).toFixed(1)+' '+
+       (p2[0]-(p3[0]-p1[0])/6).toFixed(1)+' '+(p2[1]-(p3[1]-p1[1])/6).toFixed(1)+' '+p2[0].toFixed(1)+' '+p2[1].toFixed(1);}
+  return d;}
+function buckets(raw,size){const out=[];for(let i=0;i<raw.length;i+=size){const g=raw.slice(i,i+size);
+  out.push({m:g[0].m,avg:g.reduce((a,b)=>a+b.v,0)/g.length,min:Math.min(...g.map(x=>x.v)),max:Math.max(...g.map(x=>x.v))});}return out;}
+function svgWrap(inner){return '<div class="plot"><svg viewBox="0 0 '+VW+' '+VH+'" role="img" aria-label="全天心率">'+inner+'</svg></div>';}
+function axes(y,lo,hi){let s='';[hi,(hi+lo)/2,lo].forEach(v=>{const yy=y(v);
+  s+='<line class="grid" x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(VW-R)+'" y2="'+yy.toFixed(1)+'"/>'+
+     '<text x="2" y="'+(yy+3.5).toFixed(1)+'">'+Math.round(v)+'</text>';});return s;}
+function xlabels(y){let s='';[0,360,720,1080,1439].forEach((m,i)=>{
+  const x=L+(VW-L-R)*m/1439;s+='<text x="'+x.toFixed(1)+'" y="'+y+'" text-anchor="'+(i===0?'start':i===4?'end':'middle')+'">'+
+    String(Math.floor(m/60)).padStart(2,'0')+':00</text>';});return s;}
+function statsHtml(vals){return '<div class="stats">'+vals.map(([v,l])=>'<div class="stat"><b>'+v+'</b><span>'+l+'</span></div>').join('')+'</div>';}
+
+/* 方案 A：现状阶梯线 */
+function planA(){
+  const lo=50,hi=140,y=v=>T+(VH-T-B)*(hi-v)/(hi-lo),x=m=>L+(VW-L-R)*m/1439;
+  let s=axes(y,lo,hi);
+  /* 每 5 分钟采样画阶梯（模拟现状 1min 采样阶梯的观感） */
+  const pts=RAW.filter((_,i)=>i%5===0).map(r=>[x(r.m),y(r.v)]);
+  let d='M'+pts[0][0].toFixed(1)+' '+pts[0][1].toFixed(1);
+  for(let i=1;i<pts.length;i++)d+=' L'+pts[i][0].toFixed(1)+' '+pts[pts[i-1]===pts[i]?i-1:i-1][1].toFixed(1)+' L'+pts[i][0].toFixed(1)+' '+pts[i][1].toFixed(1);
+  s+='<path class="line-step" d="'+d+'"/>';
+  s+=xlabels(VH-6);
+  return '<div class="sec"><b>A · 现状：阶梯折线</b><span>FLAT_AT_POINTS</span></div>'+
+    '<div class="card"><div class="concl">日均 <b>63 bpm</b> · 峰值 <b>130</b>（12:03）</div>'+svgWrap(s)+
+    '<div class="legend"><span><i style="background:var(--coral)"></i>采样阶梯线</span><span>尖峰是一根针，看不出持续多久</span></div>'+
+    statsHtml([['63','日均 bpm'],['58','静息'],['130','峰值'],['1,440','采样点']])+'</div>';
+}
+/* 方案 B：5min 分桶 + min-max 区间带 + 均值 SMOOTH 线 */
+function planB(){
+  const lo=50,hi=140,y=v=>T+(VH-T-B)*(hi-v)/(hi-lo),x=m=>L+(VW-L-R)*m/1439;
+  const bs=buckets(RAW,5);
+  let s=axes(y,lo,hi);
+  /* 活动时段背景带 */
+  s+='<rect class="activity-band" x="'+x(720).toFixed(1)+'" y="'+T+'" width="'+(x(735)-x(720)).toFixed(1)+'" height="'+(VH-T-B)+'"/>'+
+     '<text class="activity-label" x="'+((x(720)+x(735))/2).toFixed(1)+'" y="'+(T+11)+'" text-anchor="middle">活动 15 分钟</text>';
+  /* min-max 区间带：逐桶画竖条 */
+  bs.forEach(b=>{const xx=x(b.m),w=Math.max(2,(x(b.m+5)-x(b.m))-1);
+    s+='<rect class="band" x="'+xx.toFixed(1)+'" y="'+y(b.max).toFixed(1)+'" width="'+w.toFixed(1)+'" height="'+(y(b.min)-y(b.max)).toFixed(1)+'"/>';});
+  /* 均值 SMOOTH 线 */
+  const mpts=bs.map(b=>[x(b.m+2.5),y(b.avg)]);
+  s+='<path class="line" d="'+smooth(mpts)+'" stroke="var(--coral)"/>';
+  /* 峰值标注 */
+  s+='<circle class="peak" cx="'+x(722).toFixed(1)+'" cy="'+y(130).toFixed(1)+'" r="3.5"/>'+
+     '<text class="peak-label" x="'+(x(722)+5).toFixed(1)+'" y="'+(y(130)+4).toFixed(1)+'">峰值 130</text>';
+  s+=xlabels(VH-6);
+  return '<div class="sec"><b>B · 5 分钟分桶 + 区间带</b><span>推荐</span></div>'+
+    '<div class="card"><div class="concl">日均 <b>63 bpm</b> · 峰值 <b>130</b>（活动 15 分钟）</div>'+svgWrap(s)+
+    '<div class="legend"><span><i style="background:var(--coral)"></i>5 分钟均值（平滑）</span><span><i style="background:var(--coral);opacity:.35"></i>每桶波动范围</span><span><i style="background:var(--amber)"></i>活动时段</span></div>'+
+    statsHtml([['63','日均 bpm'],['58','静息'],['130','峰值'],['5min','阅读粒度']])+'</div>';
+}
+/* 方案 C：分位数 Y 轴 + 双图（均值线 + 原始点细节） */
+function planC(){
+  const vals=RAW.map(r=>r.v).sort((a,b)=>a-b),p2=vals[Math.floor(vals.length*.02)],p98=vals[Math.floor(vals.length*.98)];
+  const lo=Math.floor(p2-5),hi=Math.ceil(p98+5),y=v=>T+(VH-T-B)*(hi-v)/(hi-lo),x=m=>L+(VW-L-R)*m/1439;
+  const bs=buckets(RAW,5);
+  let s=axes(y,lo,hi);
+  const mpts=bs.map(b=>[x(b.m+2.5),y(b.avg)]);
+  s+='<path class="line" d="'+smooth(mpts)+'" stroke="var(--coral)"/>';
+  /* 原始点细线（淡） */
+  const rpts=RAW.filter((_,i)=>i%15===0).map(r=>[x(r.m),y(r.v)]);
+  s+='<path class="line" d="'+smooth(rpts)+'" stroke="var(--coral)" opacity=".22" stroke-width="1"/>';
+  s+='<text class="peak-label" x="'+(VW-R-4)+'" y="'+(T+12)+'" text-anchor="end">峰值 130 超出视窗，见标注</text>';
+  s+=xlabels(VH-6);
+  return '<div class="sec"><b>C · P2–P98 轴 + 双线</b><span>对比用</span></div>'+
+    '<div class="card"><div class="concl">日均 <b>63 bpm</b> · P2–P98 <b>'+Math.round(p2)+'–'+Math.round(p98)+'</b> · 峰值 <b>130</b></div>'+svgWrap(s)+
+    '<div class="legend"><span><i style="background:var(--coral)"></i>5 分钟均值</span><span><i style="background:var(--coral);opacity:.22"></i>原始采样（淡）</span></div>'+
+    statsHtml([['63','日均 bpm'],[Math.round(p2)+'–'+Math.round(p98),'P2–P98'],['130','峰值'],['P2–P98','Y 轴口径']])+'</div>';
+}
+/* 方案 D：只改 SMOOTH 曲线（最小改动） */
+function planD(){
+  const lo=50,hi=140,y=v=>T+(VH-T-B)*(hi-v)/(hi-lo),x=m=>L+(VW-L-R)*m/1439;
+  let s=axes(y,lo,hi);
+  const pts=RAW.filter((_,i)=>i%5===0).map(r=>[x(r.m),y(r.v)]);
+  s+='<path class="line" d="'+smooth(pts)+'" stroke="var(--coral)"/>';
+  s+='<circle class="peak" cx="'+x(722).toFixed(1)+'" cy="'+y(130).toFixed(1)+'" r="3.5"/>';
+  s+=xlabels(VH-6);
+  return '<div class="sec"><b>D · 只改 SMOOTH（最小）</b><span>一行改动</span></div>'+
+    '<div class="card"><div class="concl">日均 <b>63 bpm</b> · 峰值 <b>130</b></div>'+svgWrap(s)+
+    '<div class="legend"><span><i style="background:var(--coral)"></i>采样点 SMOOTH 曲线</span><span>尖峰变圆润，但仍是一根针</span></div>'+
+    statsHtml([['63','日均 bpm'],['58','静息'],['130','峰值'],['1min','采样粒度']])+'</div>';
+}
+/* 方案 E：事件带 —— 曲线保留，但把尖峰提炼成明确的活动事件 */
+function planE(){
+  const lo=50,hi=140,y=v=>T+(VH-T-B)*(hi-v)/(hi-lo),x=m=>L+(VW-L-R)*m/1439;
+  let s=axes(y,lo,hi);
+  const pts=RAW.filter((_,i)=>i%5===0).map(r=>[x(r.m),y(r.v)]);
+  s+='<path class="line" d="'+smooth(pts)+'" stroke="var(--coral)"/>';
+  /* 顶部活动段色带：不是解释噪声，而是标注真实事件 */
+  const ax=x(720),aw=Math.max(18,x(735)-x(720));
+  s+='<rect x="'+ax.toFixed(1)+'" y="'+(T-2)+'" width="'+aw.toFixed(1)+'" height="4" rx="2" fill="var(--amber)"/>';
+  s+='<circle class="peak" cx="'+x(722).toFixed(1)+'" cy="'+y(130).toFixed(1)+'" r="3.5"/>';
+  s+=xlabels(VH-6);
+  const event='<div class="event"><i style="background:var(--amber)"></i><div><b>12:00–12:15 · 心率升高</b><span>峰值 130 bpm · 持续约 15 分钟 · 已为你单独标出</span></div></div>';
+  return '<div class="sec"><b>E · 全天曲线 + 活动事件带</b><span>不抹数据，给尖峰一个解释</span></div>'+
+    '<div class="card"><div class="concl">日均 <b>63 bpm</b> · <b>1 段明显高于平时</b></div>'+svgWrap(s)+
+    '<div class="legend"><span><i style="background:var(--coral)"></i>全天心率（平滑）</span><span><i style="background:var(--amber)"></i>活动段标注</span></div>'+event+
+    statsHtml([['63','日均 bpm'],['58','静息'],['130','峰值'],['1','活动段']])+'</div>';
+}
+/* 方案 F：双尺度 —— 主图 6 小时窗口 + 全天缩略导航条 */
+function planF(){
+  const W=6*60; // 主图 06:00–12:00 之外的窗口：10:00-16:00，覆盖活动段
+  const start=600,end=start+W;
+  const lo=50,hi=140,y=v=>T+(VH-T-B)*(hi-v)/(hi-lo),x=m=>L+(VW-L-R)*(m-start)/(end-start);
+  const sub=RAW.filter(r=>r.m>=start&&r.m<=end);
+  let s=axes(y,lo,hi);
+  const pts=sub.filter((_,i)=>i%2===0).map(r=>[x(r.m),y(r.v)]);
+  s+='<path class="line" d="'+smooth(pts)+'" stroke="var(--coral)"/>';
+  s+='<rect class="activity-band" x="'+x(720).toFixed(1)+'" y="'+T+'" width="'+(x(735)-x(720)).toFixed(1)+'" height="'+(VH-T-B)+'"/>';
+  s+='<circle class="peak" cx="'+x(722).toFixed(1)+'" cy="'+y(130).toFixed(1)+'" r="3.5"/>';
+  [start,start+90,start+180,start+270,end].forEach((m,i)=>{
+    const xx=x(m);s+='<text x="'+xx.toFixed(1)+'" y="'+(VH-6)+'" text-anchor="'+(i===0?'start':i===4?'end':'middle')+'">'+
+      String(Math.floor(m/60)).padStart(2,'0')+':00</text>';});
+  /* 全天缩略导航条 */
+  const miniH=26,miniY=VH+8;
+  s+='<rect x="'+L+'" y="'+miniY+'" width="'+(VW-L-R)+'" height="'+miniH+'" rx="6" fill="var(--paper)"/>';
+  const mpts=RAW.filter((_,i)=>i%10===0).map(r=>[L+(VW-L-R)*r.m/1439,miniY+miniH-2-(r.v-50)/(140-50)*(miniH-4)]);
+  s+='<path d="'+smooth(mpts)+'" fill="none" stroke="var(--coral)" stroke-width="1" opacity=".5"/>';
+  s+='<rect x="'+x(start).toFixed(1)+'" y="'+miniY+'" width="'+(x(end)-x(start)).toFixed(1)+'" height="'+miniH+'" rx="6" fill="none" stroke="var(--teal)" stroke-width="1.5"/>';
+  return '<div class="sec"><b>F · 双尺度：6 小时 + 全天导航</b><span>尖峰有真实宽度</span></div>'+
+    '<div class="card"><div class="concl">10:00–16:00 · 峰值 <b>130</b> @ 12:03 · 拖动下方缩略图换时段</div>'+
+    '<svg viewBox="0 0 '+VW+' '+(VH+38)+'" role="img" aria-label="6 小时心率窗口与全天导航条">'+s+'</svg>'+
+    '<div class="legend"><span><i style="background:var(--coral)"></i>6 小时窗口心率</span><span><i style="background:var(--teal)"></i>当前窗口位置</span></div>'+
+    statsHtml([['63','日均 bpm'],['130','峰值'],['15min','活动时长'],['6h','主图窗口']])+'</div>';
+}
+document.getElementById('showcase').innerHTML=[
+  ['A 现状 · 阶梯折线','一根刺 + 平静段被压扁',planA()],
+  ['E 推荐 · 事件带标注','不抹数据，给尖峰一个解释',planE()],
+  ['F 双尺度 · 6h + 导航','尖峰有真实宽度，可拖动',planF()],
+  ['D 只改 SMOOTH','最小改动，治标不治本',planD()],
+].map(([t,s,html])=>'<section class="opt"><div class="opt-cap"><b>'+t+'</b><span>'+s+'</span></div><div class="ph">'+
+  '<div class="pbar"><span>9:41</span><span>▮▮▮ ▰</span></div><div class="ttl">心率详情</div>'+html+'</div></section>').join('');
+document.getElementById('themeBtn').addEventListener('click',e=>{
+  const on=document.documentElement.dataset.theme!=='dark';
+  document.documentElement.dataset.theme=on?'dark':'light';
+  e.target.setAttribute('aria-pressed',String(on));e.target.textContent=on?'浅色':'深色';
+});
+</script>
+</body>
+</html>

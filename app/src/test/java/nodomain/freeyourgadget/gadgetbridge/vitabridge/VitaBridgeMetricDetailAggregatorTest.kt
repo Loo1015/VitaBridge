@@ -1,0 +1,136 @@
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailAggregator as Aggregate
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.LocalDate
+
+class VitaBridgeMetricDetailAggregatorTest {
+    @Test
+    fun totalSleepUsesDurationWords() {
+        assertEquals("220 小时 32 分", Aggregate.formatSleepTotalDuration(13_232))
+        assertEquals("8 小时", Aggregate.formatSleepTotalDuration(480))
+        assertEquals("32 分", Aggregate.formatSleepTotalDuration(32))
+        assertEquals("0 分", Aggregate.formatSleepTotalDuration(0))
+    }
+
+    @Test
+    fun singleSleepUsesClockFormat() {
+        assertEquals("7:32", Aggregate.formatSleepSingle(452))
+        assertEquals("8:00", Aggregate.formatSleepSingle(480))
+        assertEquals("0:05", Aggregate.formatSleepSingle(5))
+    }
+
+    @Test
+    fun countsAndDecimalsUseStablePunctuation() {
+        assertEquals("12,800", Aggregate.formatCount(12_800))
+        assertEquals("4.8", Aggregate.formatDecimal(4.84f))
+        assertEquals("4.84", Aggregate.formatDecimal(4.84f, 2))
+    }
+
+    @Test
+    fun deltaUsesPreviousDayAndMetricDirection() {
+        assertEquals("较昨日 +320" to true, Aggregate.formatDelta(TodayCardId.STEPS, 6_400f, 6_080f))
+        assertEquals("较昨日 −5" to true, Aggregate.formatDelta(TodayCardId.STRESS, 30f, 35f))
+        assertEquals("较昨日 −32 分" to false, Aggregate.formatDelta(TodayCardId.SLEEP, 420f, 452f))
+        assertEquals("较昨日 +0.5 km" to true, Aggregate.formatDelta(TodayCardId.DISTANCE, 4.5f, 4f))
+        assertEquals("较昨日 +0" to true, Aggregate.formatDelta(TodayCardId.HRV, 60f, 60f))
+        assertEquals(null to false, Aggregate.formatDelta(TodayCardId.SPO2, 98f, null))
+    }
+
+    @Test
+    fun positiveBarsHaveVisibleMinimumAndClampBothEnds() {
+        assertEquals(0f, Aggregate.computeBarFraction(0f, 0f, 0f), 0f)
+        assertEquals(0f, Aggregate.computeBarFraction(-1f, 0f, 10f), 0f)
+        assertEquals(0.5f, Aggregate.computeBarFraction(3f, 3f, 3f), 0f)
+        assertEquals(0.5f, Aggregate.computeBarFraction(3f, 4f, 2f), 0f)
+        assertEquals(0.06f, Aggregate.computeBarFraction(80f, 80f, 100f), 0f)
+        assertEquals(0.06f, Aggregate.computeBarFraction(1f, 0f, 100f), 0f)
+        assertEquals(0.25f, Aggregate.computeBarFraction(25f, 0f, 100f), 0f)
+        assertEquals(0.5f, Aggregate.computeBarFraction(90f, 80f, 100f), 0f)
+        assertEquals(1f, Aggregate.computeBarFraction(110f, 80f, 100f), 0f)
+    }
+
+    @Test
+    fun stepsKpisUseRecordedAverageAndCalendarDayGoalDenominator() {
+        val summary = Aggregate.buildPeriodSummary(TodayCardId.STEPS, MetricDetailRange.WEEK, listOf(6_400f, 8_000f), 7, 1)
+        assertEquals("本周汇总", summary.sectionTitle)
+        assertEquals("近 7 天", summary.spanLabel)
+        assertEquals(listOf(
+            MetricKpiCell("合计", "14,400", "步"),
+            MetricKpiCell("日均", "7,200", "步"),
+            MetricKpiCell("峰值", "8,000", "步"),
+            MetricKpiCell("达标", "1 / 7", "天"),
+        ), summary.kpis)
+        assertEquals("有 1 天达到目标，占 14%。", summary.verdictPrefix + summary.verdictHighlight + summary.verdictSuffix)
+    }
+
+    @Test
+    fun sleepKpisUseDifferentFormatsForTotalsAndNightlyValues() {
+        val summary = Aggregate.buildPeriodSummary(TodayCardId.SLEEP, MetricDetailRange.MONTH, listOf(452f, 486f), 30, 2)
+        assertEquals("近 30 天", summary.spanLabel)
+        assertEquals(listOf(
+            MetricKpiCell("合计", "15 小时 38 分"),
+            MetricKpiCell("日均", "7:49"),
+            MetricKpiCell("最长一夜", "8:06"),
+            MetricKpiCell("达标", "2 / 30", "天"),
+        ), summary.kpis)
+    }
+
+    @Test
+    fun heartRateOxygenStressAndHrvKpisReportAveragesAndExtremes() {
+        val cases = listOf(
+            Triple(TodayCardId.HR, "bpm", listOf(60f, 80f)),
+            Triple(TodayCardId.SPO2, "%", listOf(96f, 98f)),
+            Triple(TodayCardId.STRESS, "", listOf(20f, 40f)),
+            Triple(TodayCardId.HRV, "ms", listOf(30f, 50f)),
+        )
+        val expected = listOf(listOf("70", "80", "60"), listOf("97", "98", "96"), listOf("30", "40", "20"), listOf("40", "50", "30"))
+        cases.zip(expected).forEach { (case, readings) ->
+            val (card, unit, values) = case
+            val summary = Aggregate.buildPeriodSummary(card, MetricDetailRange.YEAR, values, 365)
+            assertEquals("近 12 个月", summary.spanLabel)
+            assertEquals(listOf(
+                MetricKpiCell("日均", readings[0], unit),
+                MetricKpiCell("最高", readings[1], unit),
+                MetricKpiCell("最低", readings[2], unit),
+                MetricKpiCell("记录", "2 / 365", "天"),
+            ), summary.kpis)
+        }
+    }
+
+    @Test
+    fun goalsKpisPreserveARecordedZeroPercent() {
+        val summary = Aggregate.buildPeriodSummary(TodayCardId.GOALS, MetricDetailRange.WEEK, listOf(0f, 50f, 100f), 7, 1)
+        assertEquals(listOf(
+            MetricKpiCell("日均", "50", "%"),
+            MetricKpiCell("最高", "100", "%"),
+            MetricKpiCell("最低", "0", "%"),
+            MetricKpiCell("达标", "1 / 7", "天"),
+        ), summary.kpis)
+    }
+
+    @Test
+    fun emptyValuesRetainFourKpisAndAvoidInventedReadings() {
+        for (card in listOf(TodayCardId.SLEEP, TodayCardId.HRV, TodayCardId.GOALS)) {
+            val summary = Aggregate.buildPeriodSummary(card, MetricDetailRange.WEEK, emptyList(), 0)
+            assertEquals(listOf("--", "--", "--", "0 / 0"), summary.kpis.map { it.value })
+            assertEquals("暂无记录", summary.verdictHighlight)
+        }
+    }
+
+    @Test
+    fun recentRowSelectionKeepsItsPeriodWindow() {
+        val today = LocalDate.of(2026, 12, 3)
+        val repository = VitaBridgeMetricDetailRepository
+        assertEquals(today.minusDays(6)..today, repository.periodWindow(today.minusDays(6), today, MetricDetailRange.WEEK))
+        assertEquals(today.minusDays(29)..today, repository.periodWindow(today.minusDays(29), today, MetricDetailRange.MONTH))
+        assertEquals(today.minusDays(59)..today.minusDays(30),
+            repository.periodWindow(today.minusDays(30), today, MetricDetailRange.MONTH))
+        assertEquals(LocalDate.of(2026, 1, 1)..today,
+            repository.periodWindow(LocalDate.of(2026, 1, 15), today, MetricDetailRange.YEAR))
+        assertEquals(LocalDate.of(2025, 1, 1)..LocalDate.of(2025, 12, 31),
+            repository.periodWindow(LocalDate.of(2025, 12, 15), today, MetricDetailRange.YEAR))
+    }
+}

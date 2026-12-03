@@ -1,5 +1,6 @@
 package nodomain.freeyourgadget.gadgetbridge.activities.charts;
 
+import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -39,9 +40,11 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.entities.CyclingSample;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class CyclingChartFragment extends AbstractChartFragment<CyclingChartFragment.CyclingChartsData>{
     private LineChart cyclingHistoryChart;
+    private VitaBridgeConclusionView conclusion;
 
     private int BACKGROUND_COLOR;
     private int DESCRIPTION_COLOR;
@@ -51,8 +54,13 @@ public class CyclingChartFragment extends AbstractChartFragment<CyclingChartFrag
     private int CHART_LINE_COLOR_SPEED;
 
     protected static class CyclingChartsData extends DefaultChartsData<LineData> {
-        public CyclingChartsData(LineData lineData) {
+        private final double distanceMeters;
+        private final long elapsedMillis;
+
+        public CyclingChartsData(LineData lineData, double distanceMeters, long elapsedMillis) {
             super(lineData, new TimeFormatter());
+            this.distanceMeters = distanceMeters;
+            this.elapsedMillis = elapsedMillis;
         }
     }
 
@@ -121,16 +129,23 @@ public class CyclingChartFragment extends AbstractChartFragment<CyclingChartFrag
 
             int nextIndex = 0;
             CyclingSample oldSample = null;
+            double distanceMeters = 0;
+            long elapsedMillis = 0;
             for (CyclingSample sample : samples) {
                 // add distance in Km
                 distanceEntries.add(new Entry<>(sample.getTimestamp(), (sample.getDistance() / 1000f) - dayStart, null, null));
 
                 if(oldSample != null) {
                     float deltaMeters = sample.getDistance() - oldSample.getDistance();
-                    float deltaMillis = sample.getTimestamp() - oldSample.getTimestamp();
+                    long deltaMillis = sample.getTimestamp() - oldSample.getTimestamp();
 
                     float metersPerMillisecond = deltaMeters / deltaMillis;
                     float kmh = metersPerMillisecond * 3600;
+
+                    if (deltaMillis > 0 && deltaMeters >= 0 && Float.isFinite(deltaMeters)) {
+                        distanceMeters += deltaMeters;
+                        elapsedMillis += deltaMillis;
+                    }
 
                     // Float speed = sample.getSpeed();
                     if(kmh < 6.0) {
@@ -171,7 +186,7 @@ public class CyclingChartFragment extends AbstractChartFragment<CyclingChartFrag
 
             lineData.addDataSet(speedSet);
 
-            return new CyclingChartsData(lineData);
+            return new CyclingChartsData(lineData, distanceMeters, elapsedMillis);
         }
     }
 
@@ -205,6 +220,16 @@ public class CyclingChartFragment extends AbstractChartFragment<CyclingChartFrag
         cyclingHistoryChart.getXAxis().setAvoidFirstLastClippingEnabled(true);
 
         cyclingHistoryChart.setData(cyclingData.getData());
+        if (conclusion != null) {
+            final boolean hasData = cyclingData.elapsedMillis > 0;
+            if (hasData) {
+                final String average = getString(R.string.vb_w5_cycling_average,
+                        cyclingData.distanceMeters * 3600 / cyclingData.elapsedMillis);
+                final String distance = getString(R.string.vb_w5_cycling_distance, cyclingData.distanceMeters / 1000);
+                conclusion.setContent(average, distance, true);
+            }
+            conclusion.setVisibility(hasData ? View.VISIBLE : View.GONE);
+        }
     }
 
     @Nullable
@@ -213,8 +238,9 @@ public class CyclingChartFragment extends AbstractChartFragment<CyclingChartFrag
         View rootView = inflater.inflate(R.layout.fragment_cycling, container, false);
 
         cyclingHistoryChart = rootView.findViewById(R.id.chart_cycling_history);
+        conclusion = rootView.findViewById(R.id.vb_detail_conclusion);
 
-        cyclingHistoryChart.setBackgroundColor(BACKGROUND_COLOR);
+        cyclingHistoryChart.setBackgroundColor(conclusion == null ? BACKGROUND_COLOR : Color.TRANSPARENT);
         cyclingHistoryChart.getDescription().setTextColor(DESCRIPTION_COLOR);
         configureBarLineChartDefaults(cyclingHistoryChart);
 

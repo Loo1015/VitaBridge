@@ -63,6 +63,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.StressSample;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class StressPeriodFragment extends StressFragment<StressPeriodFragment.MyChartsData> {
     protected static final Logger LOG = LoggerFactory.getLogger(StressPeriodFragment.class);
@@ -128,6 +129,23 @@ public class StressPeriodFragment extends StressFragment<StressPeriodFragment.My
 
     @Override
     protected void updateChartsnUIThread(MyChartsData mcd) {
+        final int averageStress = mcd.getStressWeeklyData().averageStress();
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (averageStress > 0) {
+                final int[] ranges = getChartsHost().getDevice().getDeviceCoordinator().getStressRanges();
+                final StressType level = StressType.fromStress(averageStress, ranges);
+                conclusion.setContent(
+                        getString(R.string.vb_w3_stress_average, averageStress),
+                        level.getLabel(requireContext()),
+                        averageStress <= 50);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
+        }
+
         updateWeekChart(mcd.getWeekBeforeData());
         updatePieChart(mcd.getStressWeeklyData());
         updateStressTiles(mcd.getStressWeeklyData());

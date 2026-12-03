@@ -11,8 +11,8 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:clipChildren="false"
-        android:clipToPadding="false"
+        android:clipChildren="true"
+        android:clipToPadding="true"
         android:fillViewport="true"
         android:overScrollMode="never"
         android:scrollbars="none">
@@ -26,10 +26,12 @@
             android:orientation="vertical"
             android:paddingBottom="36dp">
 
-            <!-- Header: Big date numeral + month/weekday + cal & edit round buttons -->
+            <!-- Header: big date numeral + month/weekday + calendar & adjust round buttons -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="20dp"
@@ -98,7 +100,7 @@
                     android:layout_marginStart="8dp"
                     android:background="@drawable/vb_bg_round_btn"
                     android:clickable="true"
-                    android:contentDescription="@string/dashboard_edit"
+                    android:contentDescription="@string/vb_today_manage_cards"
                     android:elevation="2dp"
                     android:focusable="true">
 
@@ -106,22 +108,22 @@
                         android:layout_width="20dp"
                         android:layout_height="20dp"
                         android:layout_gravity="center"
-                        android:src="@drawable/ic_vb_edit"
+                        android:src="@drawable/ic_vb_sliders"
                         app:tint="@color/vb_ink" />
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- 7-day calendar strip flanked by compact week arrows -->
+            <!-- 7-day week strip flanked by compact week arrows -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="10dp">
+                android:paddingHorizontal="4dp">
 
                 <FrameLayout
                     android:id="@+id/vb_today_btn_prev_week"
-                    android:layout_width="26dp"
+                    android:layout_width="36dp"
                     android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
@@ -137,7 +139,6 @@
                         app:tint="@color/vb_ink3" />
                 </FrameLayout>
 
-                <!-- Single-row transparent 7-day calendar strip (only active day dark ink pill + single teal dot) -->
                 <LinearLayout
                     android:id="@+id/vb_today_week_strip"
                     android:layout_width="0dp"
@@ -149,7 +150,7 @@
 
                 <FrameLayout
                     android:id="@+id/vb_today_btn_next_week"
-                    android:layout_width="26dp"
+                    android:layout_width="36dp"
                     android:layout_height="44dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
@@ -165,92 +166,85 @@
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- Native Gadgetbridge notices (if any) -->
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/vb_today_progress"
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:layout_marginHorizontal="16dp"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:indicatorColor="@color/vb_teal"
+                app:trackColor="@color/vb_teal_tint"
+                app:trackThickness="2dp" />
+
+            <!-- Fixed, curated card grid (2-column compact + full-width cards) -->
             <LinearLayout
-                android:id="@+id/vb_today_notices"
+                android:id="@+id/vb_today_cards_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="12dp" />
-
-            <!-- Native Gadgetbridge customizable & draggable widget grid (no section heading or edit label) -->
-            <nodomain.freeyourgadget.gadgetbridge.activities.dashboard.WidgetGridRecyclerView
-                android:id="@+id/vb_today_widget_grid"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clipToPadding="false"
-                android:nestedScrollingEnabled="false"
-                android:overScrollMode="never"
-                android:paddingHorizontal="12dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="6dp" />
-
-            <!-- Dashed Add Widget slot (matches P1 visual draft; also always accessible via edit bar) -->
-            <LinearLayout
-                android:id="@+id/vb_today_add_widget_slot"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/vb_bg_dashed_slot"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal"
                 android:paddingHorizontal="16dp"
-                android:paddingVertical="14dp">
+                android:paddingTop="2dp" />
 
-                <FrameLayout
-                    android:layout_width="30dp"
-                    android:layout_height="30dp"
-                    android:background="@drawable/vb_bg_circle_tint">
-
-                    <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:layout_gravity="center"
-                        android:src="@drawable/ic_vb_plus"
-                        app:tint="@color/vb_teal_ink" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/vb_add_widget_title"
-                        android:textColor="@color/vb_ink2"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
-                        android:text="@string/vb_add_widget_subtitle"
-                        android:textColor="@color/vb_ink3"
-                        android:textSize="11sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- Spacer so bottom bridge status settles cleanly at the foot of the screen -->
+            <!-- Spacer so the status pills settle cleanly at the foot of the screen -->
             <View
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
                 android:minHeight="14dp" />
 
-            <!-- Bottom single-line data transfer / bridge status pill -->
+            <!-- One-time preset hint; hidden once dismissed or after a manual switch -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/vb_today_preset_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginBottom="8dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/vb_teal_tint"
+                app:cardCornerRadius="23dp"
+                app:cardElevation="0dp"
+                app:strokeColor="@android:color/transparent"
+                app:strokeWidth="0dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="10dp">
+
+                    <TextView
+                        android:id="@+id/vb_today_preset_hint_text"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textColor="@color/vb_teal_ink"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:id="@+id/vb_today_preset_hint_close"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginStart="8dp"
+                        android:clickable="true"
+                        android:contentDescription="关闭提示"
+                        android:focusable="true"
+                        android:src="@drawable/ic_close"
+                        app:tint="@color/vb_teal_ink" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Bottom single-line sync status pill with unified status lamp -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/vb_today_bridge_card"
                 android:layout_width="match_parent"
                 android:layout_height="46dp"
                 android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="12dp"
                 android:clickable="true"
                 android:focusable="true"
                 app:cardBackgroundColor="@color/vb_sheet"
@@ -264,33 +258,20 @@
                     android:layout_height="match_parent"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="16dp">
+                    android:paddingHorizontal="14dp">
 
-                    <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeBridgeIndicatorView
-                        android:id="@+id/vb_today_bridge_indicator"
-                        android:layout_width="42dp"
-                        android:layout_height="14dp" />
-
-                    <TextView
-                        android:id="@+id/vb_today_bridge_title"
+                    <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+                        android:id="@+id/vb_today_bridge_lamp"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:gravity="center_vertical"
-                        android:includeFontPadding="false"
-                        android:text="@string/vb_bridge_ok_title"
-                        android:textColor="@color/vb_ink"
-                        android:textSize="14sp"
-                        android:textStyle="bold" />
+                        android:layout_height="wrap_content" />
 
                     <TextView
                         android:id="@+id/vb_today_bridge_detail"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
-                        android:gravity="center_vertical"
                         android:includeFontPadding="false"
                         android:maxLines="1"
                         android:textColor="@color/vb_ink3"
@@ -305,102 +286,4 @@
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-
-    <!-- VitaBridge V3 edit mode bottom bar -->
-    <LinearLayout
-        android:id="@+id/vb_today_edit_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/vb_sheet"
-        android:elevation="8dp"
-        android:foreground="@drawable/vb_bg_nav_divider"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="12dp"
-        android:visibility="gone">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/vb_today_edit_discard"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1.12"
-            android:autoSizeMaxTextSize="13sp"
-            android:autoSizeMinTextSize="10sp"
-            android:autoSizeStepGranularity="1sp"
-            android:autoSizeTextType="uniform"
-            android:ellipsize="end"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:maxLines="1"
-            android:minWidth="0dp"
-            android:paddingHorizontal="8dp"
-            android:text="@string/dashboard_discard_changes"
-            android:textColor="@color/vb_ink2"
-            android:textSize="13sp"
-            app:cornerRadius="22dp"
-            app:icon="@drawable/ic_undo"
-            app:iconGravity="textStart"
-            app:iconPadding="4dp"
-            app:iconSize="15dp"
-            app:iconTint="@color/vb_ink2"
-            app:strokeColor="@color/vb_hair" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/vb_today_edit_add"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_marginEnd="8dp"
-            android:layout_weight="1.18"
-            android:autoSizeMaxTextSize="13sp"
-            android:autoSizeMinTextSize="10sp"
-            android:autoSizeStepGranularity="1sp"
-            android:autoSizeTextType="uniform"
-            android:ellipsize="end"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:maxLines="1"
-            android:minWidth="0dp"
-            android:paddingHorizontal="8dp"
-            android:text="@string/widgets_add_widget"
-            android:textColor="@color/vb_teal_ink"
-            android:textSize="13sp"
-            app:backgroundTint="@color/vb_teal_tint"
-            app:cornerRadius="22dp"
-            app:icon="@drawable/ic_vb_plus"
-            app:iconGravity="textStart"
-            app:iconPadding="4dp"
-            app:iconSize="15dp"
-            app:iconTint="@color/vb_teal_ink" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/vb_today_edit_done"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="0.90"
-            android:autoSizeMaxTextSize="13sp"
-            android:autoSizeMinTextSize="10sp"
-            android:autoSizeStepGranularity="1sp"
-            android:autoSizeTextType="uniform"
-            android:ellipsize="end"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:maxLines="1"
-            android:minWidth="0dp"
-            android:paddingHorizontal="8dp"
-            android:text="@string/done"
-            android:textColor="@color/vb_paper"
-            android:textSize="13sp"
-            app:backgroundTint="@color/vb_teal"
-            app:cornerRadius="22dp"
-            app:icon="@drawable/ic_vb_check"
-            app:iconGravity="textStart"
-            app:iconPadding="4dp"
-            app:iconSize="15dp"
-            app:iconTint="@color/vb_paper" />
-    </LinearLayout>
 </LinearLayout>

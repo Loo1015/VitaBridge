@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VitaBridge 特殊形态详情页 · ECG / 活动列表 / 实时 / 速度区间 / 骑行 / 海拔 / 比赛预测</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* 特殊形态详情页：W5 骨架不适用的指标，各自专属布局，但共用视觉语言 */
+:root{
+  --paper:#F2F5F7; --sheet:#FFFFFF; --sunk:#EBF0F3; --hair:#DDE4E9;
+  --ink:#0F2230; --ink2:#4B5C68; --ink3:#5B6A76; --ink4:#8F9CA6;
+  --board:#E5EBF0; --board-ink:#243542; --board-dim:#5B6A76;
+  --teal:#0FB5A6; --teal-ink:#07706A; --teal-tint:#DDF5F1;
+  --leaf:#2F9E4E; --leaf-ink:#1E8742; --leaf-tint:#E4F6E8;
+  --amber:#E5960B; --amber-ink:#8A5600; --amber-tint:#FFF3D9;
+  --coral:#DC4339; --coral-tint:#FDECEB;
+  --sky:#1E8EE0; --sky-tint:#E5F1FD; --violet:#855CC8;
+  --shadow:0 1px 2px rgba(15,34,48,.06),0 8px 20px -12px rgba(15,34,48,.18);
+  --shadow-soft:0 1px 1px rgba(15,34,48,.05),0 4px 12px -8px rgba(15,34,48,.16);
+  --glow-a:radial-gradient(420px 300px at 4% -6%,rgba(15,181,166,.10),transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%,rgba(229,150,11,.08),transparent 70%);
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#0C1820; --sheet:#14232D; --sunk:#1D2E3A; --hair:#243642;
+  --ink:#E8EEF2; --ink2:#A9B8C2; --ink3:#8FA0AC; --ink4:#5D7180;
+  --board:#081117; --board-ink:#DCE6EC; --board-dim:#8B9BA6;
+  --teal:#22CCBC; --teal-ink:#3FE0C8; --teal-tint:#173A38;
+  --leaf:#4FD172; --leaf-ink:#5FD68A; --leaf-tint:#15321F;
+  --amber:#F6B91C; --amber-ink:#F8C94D; --amber-tint:#33270C;
+  --coral:#F26457; --coral-tint:#331A19;
+  --sky:#4DAEF5; --sky-tint:#132A3D; --violet:#B79BEA;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 24px -14px rgba(0,0,0,.7);
+  --shadow-soft:0 1px 1px rgba(0,0,0,.3),0 6px 14px -10px rgba(0,0,0,.6);
+  --glow-a:radial-gradient(420px 300px at 4% -6%,rgba(34,204,188,.10),transparent 70%);
+  --glow-b:radial-gradient(360px 240px at 104% 2%,rgba(246,185,28,.07),transparent 70%);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--board);color:var(--board-ink);
+  font-family:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  padding:20px max(16px,env(safe-area-inset-right)) 56px max(16px,env(safe-area-inset-left));
+  -webkit-font-smoothing:antialiased}
+.num{font-family:"Barlow Semi Condensed",sans-serif;font-variant-numeric:tabular-nums lining-nums}
+.stage{max-width:1680px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.tbar{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:14px 16px}
+.tbar h1{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.tbar p{margin:3px 0 0;font-size:12px;color:var(--ink3);line-height:1.55;max-width:1100px}
+.acts{display:flex;align-items:center;gap:6px;margin-top:11px}
+.pill{font:inherit;font-size:12px;font-weight:600;color:var(--ink2);background:var(--paper);
+  border:1px solid var(--hair);border-radius:999px;padding:6px 12px;cursor:pointer;min-height:32px}
+.pill[aria-pressed="true"]{background:var(--teal-tint);color:var(--teal-ink);border-color:transparent}
+.showcase{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}
+@media(max-width:1360px){.showcase{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.showcase{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;flex-direction:column;gap:8px;min-width:0}
+.opt-cap{padding:0 4px;min-height:44px}
+.opt-cap b{display:block;font-size:13.5px;color:var(--board-ink);line-height:1.35}
+.opt-cap span{display:block;font-size:11.5px;color:var(--board-dim);margin-top:2px;line-height:1.4}
+.ph{position:relative;width:100%;background:var(--paper);color:var(--ink);
+  border-radius:28px;border:1px solid var(--hair);overflow:hidden;display:flex;flex-direction:column;
+  min-height:960px;box-shadow:0 2px 4px rgba(15,34,48,.05),0 22px 46px -28px rgba(15,34,48,.34);isolation:isolate}
+.ph::before{content:"";position:absolute;inset:0;background:var(--glow-a),var(--glow-b);pointer-events:none;z-index:0}
+.ph>*{position:relative;z-index:1}
+.pbar{display:flex;align-items:center;justify-content:space-between;padding:11px 18px 5px;font-size:12px;font-weight:600}
+.pbody{flex:1;padding:4px 0 14px;display:flex;flex-direction:column;min-height:0}
+.hd{display:flex;align-items:center;padding:6px 16px 8px;gap:8px}
+.hd .ttl{flex:1;min-width:0;font-size:18px;font-weight:700}
+.rbtn{width:36px;height:36px;border-radius:50%;background:var(--sheet);border:0;box-shadow:var(--shadow-soft);
+  display:flex;align-items:center;justify-content:center;color:var(--ink);padding:0;cursor:pointer;flex:none}
+.rbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.body{padding:0 14px;display:flex;flex-direction:column;gap:10px;flex:1}
+.sec{font-size:12px;color:var(--ink3);padding:1px 3px 0;display:flex;align-items:center;justify-content:space-between}
+.sec b{font-weight:600;color:var(--ink2)} .sec span{font-size:11.5px}
+.card{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card-hd .lb{font-size:12.5px;font-weight:600;color:var(--ink2)}
+.card-hd .more{font-size:11.5px;color:var(--ink3)}
+.hero{display:flex;align-items:flex-end;gap:5px;margin-top:9px;flex-wrap:wrap}
+.hero .v{font-family:"Barlow Semi Condensed",sans-serif;font-size:42px;font-weight:700;line-height:.92;
+  letter-spacing:-.02em;color:var(--ink);font-variant-numeric:proportional-nums}
+.hero .u{font-size:12.5px;font-weight:500;color:var(--ink3);padding-bottom:5px}
+.lamp{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink2)}
+.lamp i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--leaf);box-shadow:0 0 0 3px var(--leaf-tint)}
+.lamp.warn i{width:0;height:0;border-radius:0;background:transparent;box-shadow:none;
+  border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-bottom:8px solid var(--amber)}
+.lamp.warn{color:var(--amber-ink)}
+.hero-sub{margin-top:8px}
+.stats{margin-top:12px;padding-top:11px;border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.stat{min-width:0;padding:0 4px}.stat:first-child{padding-left:0}.stat+.stat{border-left:1px solid var(--hair)}
+.stat b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:15.5px;font-weight:700;
+  line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat b small{font-family:"Noto Sans SC",sans-serif;font-size:10.5px;font-weight:500;color:var(--ink3);margin-left:1px}
+.stat span{display:block;margin-top:3px;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ECG 波形 */
+.ecg-wave{width:100%;height:120px;margin-top:10px;background:var(--paper);border-radius:12px;overflow:hidden}
+.ecg-wave svg{display:block;width:100%;height:100%}
+/* 列表 */
+.list{display:flex;flex-direction:column}
+.lrow{display:flex;align-items:center;gap:8px;padding:10px 2px;border-top:1px solid var(--hair);width:100%;
+  font:inherit;text-align:left;color:var(--ink);background:none;border-left:0;border-right:0;border-bottom:0;cursor:pointer}
+.lrow:first-child{border-top:0}
+.lrow .d{font-size:11.5px;color:var(--ink2);min-width:58px;white-space:nowrap}
+.lrow .d b{font-weight:700;color:var(--ink)}
+.lrow .m{flex:1;min-width:0;font-size:12px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .n{font-family:"Barlow Semi Condensed",sans-serif;font-size:15px;font-weight:700;color:var(--ink);white-space:nowrap}
+.lrow .n small{font-family:"Noto Sans SC",sans-serif;font-size:10.5px;color:var(--ink3);margin-left:1px}
+.tag{font-size:11px;font-weight:600;color:var(--ink3);background:var(--sunk);border-radius:6px;padding:3px 7px}
+/* 实时 */
+.live-num{font-family:"Barlow Semi Condensed",sans-serif;font-size:56px;font-weight:700;color:var(--teal-ink);
+  line-height:1;text-align:center;margin:8px 0}
+.live-num small{font-family:"Noto Sans SC",sans-serif;font-size:13px;color:var(--ink3);font-weight:500}
+.live-state{display:flex;align-items:center;justify-content:center;gap:6px;margin:10px 0;
+  font-size:11.5px;font-weight:600;color:var(--teal-ink)}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--teal);box-shadow:0 0 0 3px var(--teal-tint)}
+/* 速度区间 / 环形 */
+.zone-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--hair)}
+.zone-row:first-child{border-top:0}
+.zone-row i{width:8px;height:8px;border-radius:2px;flex:none}
+.zone-row .zl{flex:1;font-size:12px;color:var(--ink2)}
+.zone-row .zv{font-family:"Barlow Semi Condensed",sans-serif;font-size:14px;font-weight:700;color:var(--ink)}
+/* 骑行 / 海拔 地图示意 */
+.map{position:relative;height:150px;margin-top:10px;border-radius:14px;overflow:hidden;
+  background:linear-gradient(135deg,var(--sky-tint),var(--teal-tint))}
+.map svg{width:100%;height:100%}
+.map .pin{position:absolute;font-size:11px;font-weight:700;color:var(--ink);background:var(--sheet);
+  border-radius:8px;padding:3px 7px;box-shadow:var(--shadow-soft)}
+/* 比赛预测 */
+.predict{display:flex;align-items:baseline;gap:6px;margin-top:8px}
+.predict b{font-family:"Barlow Semi Condensed",sans-serif;font-size:38px;font-weight:700;color:var(--ink)}
+.predict span{font-size:12px;color:var(--ink3)}
+/* 概览网格 */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{background:var(--paper);border-radius:14px;padding:11px}
+.tile b{display:block;font-family:"Barlow Semi Condensed",sans-serif;font-size:24px;font-weight:700;color:var(--ink)}
+.tile span{display:block;font-size:11.5px;color:var(--ink3);margin-top:2px}
+.tile i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:2px}
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:900px){.notes{grid-template-columns:1fr}}
+.note{background:var(--sheet);border-radius:20px;box-shadow:var(--shadow-soft);padding:15px}
+.note h2{margin:0 0 8px;font-size:13px;font-weight:700;color:var(--ink)}
+.note ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.65;color:var(--ink2)}
+.note strong{color:var(--ink)}
+.note code{font-family:ui-monospace,Consolas,monospace;font-size:11px;background:var(--sunk);padding:1px 4px;border-radius:4px}
+@media(prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="tbar">
+    <h1>特殊形态详情页 · 不是「一条趋势线」的指标</h1>
+    <p>这些指标套不进 W5 的「精读卡 + 趋势线 + 明细」骨架，各自需要专属布局：<strong>ECG</strong> 是波形、<strong>活动列表</strong>是记录、<strong>实时活动</strong>是跳动的数字、<strong>速度区间</strong>是分布、<strong>骑行/海拔</strong>是轨迹、<strong>比赛预测</strong>是单值、<strong>概览</strong>是网格。视觉语言仍和前面完全一致。</p>
+    <div class="acts"><button class="pill" type="button" id="themeBtn" aria-pressed="false">深色</button></div>
+  </header>
+  <main class="showcase" id="showcase"></main>
+  <section class="notes">
+    <div class="note"><h2>为什么单独一类</h2><ul>
+      <li>ECG 是<strong>波形信号</strong>，不是时间序列统计；画成平滑趋势线会丢掉诊断信息。</li>
+      <li>实时活动是<strong>持续跳数</strong>，重点在即时反馈，不是历史回顾。</li>
+      <li>速度区间/训练状态是<strong>分布</strong>，用区间条而非折线更诚实。</li>
+    </ul></div>
+    <div class="note"><h2>共用与差异</h2><ul>
+      <li>共用：纸张底色、20dp 白卡、Barlow 数字、状态灯形状+文字+颜色、色值来自 <code>vitabridge_colors.xml</code>。</li>
+      <li>差异：卡片内部结构按数据形态定制，不强套趋势线。</li>
+      <li>骑行/海拔的轨迹是示意，实际应接地图瓦片。</li>
+    </ul></div>
+    <div class="note"><h2>上游现状</h2><ul>
+      <li>这些多为单页 Fragment（无日/周/月嵌套），由 <code>DefaultChartsProvider.kt</code> 注册。</li>
+      <li>比赛预测/VO2Max 的周期是 30/180/365 天，和其他指标的周/月不同。</li>
+      <li>本文件只是原型，不动 App。</li>
+    </ul></div>
+  </section>
+</div>
+
+<script>
+const ICON={back:'<path d="M15 5l-7 7 7 7"/>',set:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/>'};
+const ic=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
+const rbtn=k=>'<button class="rbtn" type="button" aria-label="'+(k==='back'?'返回':'设置')+'">'+ic(k)+'</button>';
+const shell=(title,body)=>'<div class="pbar"><span>9:41</span><span>▮▮▮ ▰</span></div>'+
+  '<div class="pbody"><div class="hd">'+rbtn('back')+'<span class="ttl">'+title+'</span>'+rbtn('set')+'</div>'+
+  '<div class="body">'+body+'</div></div>';
+
+/* ECG 波形 */
+function ecgPath(){let d='M0 60';for(let x=0;x<640;x+=8){
+  const p=x%80;let y=60;
+  if(p===24)y=54;else if(p===32)y=66;else if(p===38)y=58;
+  else if(p===42)y=12;else if(p===46)y=96;else if(p===50)y=58;
+  else if(p===64)y=50;else if(p===70)y=60;
+  d+=' L'+x+' '+y;
+}return d;}
+const ECG=shell('ECG 心电',
+  '<div class="sec"><b>最近一次记录</b><span>11 月 30 日 · 08:15</span></div>'+
+  '<div class="card"><div class="card-hd"><span class="lb">心电波形</span><span class="more">30 秒</span></div>'+
+  '<div class="hero"><span class="v">72</span><span class="u">bpm</span><span class="tag" style="margin-left:auto">窦性心律</span></div>'+
+  '<div class="ecg-wave"><svg viewBox="0 0 640 120" preserveAspectRatio="none" role="img" aria-label="心电波形"><path d="'+ecgPath()+'" fill="none" stroke="var(--coral)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg></div>'+
+  '<div class="stats"><div class="stat"><b>72</b><span>平均 bpm</span></div><div class="stat"><b>58</b><span>最低</span></div><div class="stat"><b>96</b><span>最高</span></div><div class="stat"><b>正常</b><span>分类</span></div></div></div>'+
+  '<div class="sec"><b>历史记录</b><span>3 条</span></div>'+
+  '<div class="card"><div class="list">'+
+    [['11/30 08:15','30 秒 · 72 bpm','72 bpm'],['11/28 21:40','30 秒 · 68 bpm','68 bpm'],['11/25 07:50','30 秒 · 75 bpm','75 bpm']]
+      .map(([d,m,n])=>'<div class="lrow"><span class="d"><b>'+d.split(' ')[0]+'</b></span><span class="m">'+m+'</span><span class="n">'+n+'</span></div>').join('')+
+  '</div></div>');
+
+/* 活动列表 */
+const ACTLIST=shell('活动记录',
+  '<div class="sec"><b>本周活动</b><span>共 6 次</span></div>'+
+  '<div class="card"><div class="card-hd"><span class="lb">活动时长</span><span class="more">4 小时 32 分</span></div>'+
+  '<div class="hero"><span class="v">6</span><span class="u">次活动</span></div></div>'+
+  '<div class="sec"><b>记录</b><span>点条目查看</span></div>'+
+  '<div class="card"><div class="list">'+
+    [['11/30','跑步 · 32 分钟','5.2 km'],['11/28','力量训练 · 45 分钟','—'],['11/26','骑行 · 58 分钟','18.4 km'],
+     ['11/24','快走 · 28 分钟','2.9 km'],['11/22','跑步 · 41 分钟','6.8 km'],['11/20','瑜伽 · 20 分钟','—']]
+      .map(([d,m,n])=>'<div class="lrow"><span class="d"><b>'+d+'</b></span><span class="m">'+m+'</span><span class="n">'+n+'</span></div>').join('')+
+  '</div></div>');
+
+/* 实时活动 */
+const LIVE=shell('实时活动',
+  '<div class="sec"><b>当前训练</b><span>正在记录 · 00:24:18</span></div>'+
+  '<div class="card"><div class="card-hd"><span class="lb">实时心率</span><span class="more">跑步</span></div>'+
+  '<div class="live-num">142<small> bpm</small></div>'+
+  '<div class="live-state"><i class="live-dot" aria-hidden="true"></i>正在实时记录</div>'+
+  '<div class="stats"><div class="stat"><b>142</b><span>当前</span></div><div class="stat"><b>168</b><span>峰值</span></div><div class="stat"><b>6.2</b><span>距离 km</span></div><div class="stat"><b>24:18</b><span>时长</span></div></div></div>'+
+  '<div class="sec"><b>实时数据</b><span>按设备支持显示</span></div>'+
+  '<div class="card"><div class="grid2">'+
+    [['142','心率 bpm','var(--coral)'],['6.2','距离 km','var(--teal)'],['312','卡路里 kcal','var(--amber)'],['168','心率峰值','var(--coral)']]
+      .map(([v,l,c])=>'<div class="tile"><b>'+v+'</b><span><i style="background:'+c+'"></i>'+l+'</span></div>').join('')+
+  '</div></div>');
+
+/* 速度区间 */
+const ZONES=shell('速度区间',
+  '<div class="sec"><b>本次训练</b><span>11 月 30 日 · 跑步</span></div>'+
+  '<div class="card"><div class="card-hd"><span class="lb">区间分布</span><span class="more">按时间</span></div>'+
+  '<div class="hero"><span class="v">32:10</span><span class="u">总时长</span></div>'+
+  [['Z1 恢复','8:20','var(--sky)'],['Z2 有氧','12:40','var(--teal)'],['Z3 阈值','6:15','var(--amber)'],
+   ['Z4 无氧','3:20','var(--coral)'],['Z5 极限','1:35','var(--violet)']]
+    .map(([l,v,c])=>'<div class="zone-row"><i style="background:'+c+'"></i><span class="zl">'+l+'</span><span class="zv">'+v+'</span></div>').join('')+
+  '</div>');
+
+/* 骑行 */
+const CYCLING=shell('骑行',
+  '<div class="sec"><b>本次骑行</b><span>11 月 30 日 · 08:00</span></div>'+
+  '<div class="card"><div class="hero"><span class="v">18.4</span><span class="u">km</span></div>'+
+  '<div class="map"><svg viewBox="0 0 320 150" preserveAspectRatio="none"><path d="M30 120 C60 90,80 100,110 70 S160 50,190 80 S240 110,290 40" fill="none" stroke="var(--teal)" stroke-width="3" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>'+
+    '<span class="pin" style="left:18px;top:100px">起点</span><span class="pin" style="right:18px;top:20px">终点</span></div>'+
+  '<div class="stats"><div class="stat"><b>18.4</b><span>距离 km</span></div><div class="stat"><b>58</b><span>时长 分</span></div><div class="stat"><b>19.0</b><span>均速 km/h</span></div><div class="stat"><b>124</b><span>海拔 m</span></div></div></div>');
+
+/* 海拔 */
+const ALTITUDE=shell('海拔',
+  '<div class="sec"><b>本次记录</b><span>11 月 30 日 · 徒步</span></div>'+
+  '<div class="card"><div class="hero"><span class="v">1,284</span><span class="u">m 最高</span></div>'+
+  '<div class="map"><svg viewBox="0 0 320 150" preserveAspectRatio="none"><path d="M0 130 L20 120 L40 110 L60 95 L80 100 L100 70 L120 60 L140 75 L160 50 L180 40 L200 55 L220 30 L240 45 L260 25 L280 35 L320 20 L320 150 L0 150 Z" fill="var(--amber-tint)" stroke="var(--amber)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'+
+    '<span class="pin" style="left:18px;top:110px">起点 820m</span><span class="pin" style="right:18px;top:10px">顶点 1284m</span></div>'+
+  '<div class="stats"><div class="stat"><b>+464</b><span>爬升 m</span></div><div class="stat"><b>1,284</b><span>最高 m</span></div><div class="stat"><b>820</b><span>起点 m</span></div><div class="stat"><b>6.2</b><span>距离 km</span></div></div></div>');
+
+/* 比赛预测 */
+const PREDICT=shell('比赛预测',
+  '<div class="sec"><b>基于当前训练状态</b><span>30 / 180 / 365 天</span></div>'+
+  '<div class="card"><div class="card-hd"><span class="lb">5 公里预测</span><span class="more">VO2Max 45.5</span></div>'+
+  '<div class="predict"><b>24:18</b><span>预计完赛</span></div>'+
+  '<div class="hero-sub"><span class="lamp"><i></i>状态良好 · 较上月快 0:42</span></div></div>'+
+  '<div class="sec"><b>各距离</b><span>按当前体能推算</span></div>'+
+  '<div class="card"><div class="list">'+
+    [['5 公里','24:18'],['10 公里','50:32'],['半程马拉松','1:49:20'],['全程马拉松','3:52:10']]
+      .map(([d,v])=>'<div class="lrow"><span class="m">'+d+'</span><span class="n">'+v+'</span></div>').join('')+
+  '</div></div>');
+
+/* 概览 */
+const OVERVIEW=shell('图表概览',
+  '<div class="sec"><b>健康概览</b><span>今天 · 11 月 30 日</span></div>'+
+  '<div class="card"><div class="grid2">'+
+    [['62','心率 bpm','var(--coral)'],['6:59','睡眠','var(--violet)'],['8,420','步数','var(--teal)'],['48','HRV ms','var(--leaf)'],
+     ['38','压力','var(--amber)'],['97','血氧 %','var(--sky)'],['1,875','卡路里','var(--coral)'],['2,357','饮水 ml','var(--teal)']]
+      .map(([v,l,c])=>'<div class="tile"><b>'+v+'</b><span><i style="background:'+c+'"></i>'+l+'</span></div>').join('')+
+  '</div></div>'+
+  '<div class="sec"><b>快速入口</b><span>点卡片进详情</span></div>'+
+  '<div class="card"><div class="list">'+
+    [['心率','日 / 周 / 月'],['睡眠','按夜归档'],['步数','按天聚合'],['HRV','昨夜 + 周 / 月'],['压力','5 档状态']]
+      .map(([a,b])=>'<div class="lrow"><span class="m">'+a+'</span><span class="n" style="font-size:11px">'+b+'</span></div>').join('')+
+  '</div></div>');
+
+const PAGES=[
+  ['ECG 心电','波形信号 · 30 秒记录',ECG],
+  ['活动记录','列表形态 · 每次一条',ACTLIST],
+  ['实时活动','持续跳数 · 即时反馈',LIVE],
+  ['速度区间','区间分布 · 5 段',ZONES],
+  ['骑行','轨迹 + 统计',CYCLING],
+  ['海拔','爬升剖面',ALTITUDE],
+  ['比赛预测','单值推算 · 30/180/365',PREDICT],
+  ['图表概览','网格 + 快速入口',OVERVIEW]
+];
+document.getElementById('showcase').innerHTML=PAGES.map(([t,s,html])=>
+  '<section class="opt"><div class="opt-cap"><b>'+t+'</b><span>'+s+'</span></div><div class="ph">'+html+'</div></section>').join('');
+document.getElementById('themeBtn').addEventListener('click',e=>{
+  const on=document.documentElement.dataset.theme!=='dark';
+  document.documentElement.dataset.theme=on?'dark':'light';
+  e.target.setAttribute('aria-pressed',String(on));e.target.textContent=on?'浅色':'深色';
+});
+</script>
+</body>
+</html>

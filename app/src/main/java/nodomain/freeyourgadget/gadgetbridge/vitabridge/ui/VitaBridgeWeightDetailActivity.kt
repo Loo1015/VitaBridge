@@ -23,16 +23,11 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.BodyFatRecord
 import androidx.health.connect.client.records.WeightRecord
@@ -40,7 +35,6 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +50,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -88,25 +83,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
 
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val scroll = NestedScrollView(this).apply {
-            VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        contentRoot = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(36))
-        }
-        scroll.addView(contentRoot)
-        setContentView(scroll)
-
-        ViewCompat.setOnApplyWindowInsetsListener(contentRoot) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(dp(20), bars.top + dp(10), dp(20), bars.bottom + dp(36))
-            insets
-        }
+        // Page skeleton (collapsing 20sp header + clipped scroll viewport) comes from the scaffold.
+        contentRoot = VitaBridgePageScaffold.attach(this, "体重与体成分").content
 
         reloadData()
     }
@@ -164,7 +142,6 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     private fun renderContent() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         contentRoot.removeAllViews()
-        contentRoot.addView(buildHeader("体重与体成分"))
 
         if (items.isEmpty()) {
             val emptyCard = makeCard()
@@ -187,175 +164,122 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         val heightCm = ActivityUser().heightCm
         val bmi = if (heightCm > 0) latest.sample.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
 
-        // 1. Today / Latest Primary Card FIRST
-        val todayCard = makeCard()
-        val todayBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(16), dp(18), dp(16))
-        }
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        // 1. Latest single measurement — W5 精读卡 (B1 VitaBridgeDetailCardView)
         val latestTimeStr = Instant.ofEpochMilli(latest.sample.timestamp).atZone(zone).format(dtFmt)
-        topRow.addView(
-            TextView(this).apply {
-                text = "今日最新 · $latestTimeStr"
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-        )
-        topRow.addView(
-            TextView(this).apply {
-                text = "体成分详情 ›"
-                textSize = 12.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_teal_ink))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { showSingleMeasurementSheet(latest, summary) }
-            }
-        )
-        todayBox.addView(topRow)
-
-        val mainRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.BOTTOM
-            setPadding(0, dp(10), 0, dp(12))
-        }
-        val leftCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        leftCol.addView(
-            TextView(this).apply {
-                text = String.format(Locale.US, "%.1f kg", latest.sample.weightKg)
-                textSize = 30f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-            }
-        )
+        val delta = if (items.size > 1) latest.sample.weightKg - items[1].sample.weightKg else 0f
         val deltaText = if (items.size > 1) {
-            val delta = latest.sample.weightKg - items[1].sample.weightKg
-            val arrow = if (delta <= 0f) "↓" else "↑"
-            String.format(Locale.US, "%s %.1f kg 较上次", arrow, kotlin.math.abs(delta))
-        } else {
-            "首条记录"
-        }
-        leftCol.addView(
-            TextView(this).apply {
-                text = if (bmi > 0f) "$deltaText · BMI ${String.format(Locale.US, "%.1f", bmi)}" else deltaText
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink2))
-                setPadding(0, dp(4), 0, 0)
-            }
-        )
-        mainRow.addView(leftCol)
-
-        val rightCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.END
-        }
+            String.format(Locale.US, "%s %.1f kg 较上次", if (delta <= 0f) "↓" else "↑", kotlin.math.abs(delta))
+        } else "首条记录"
         val fatTag = summary?.bodyFatSourceDateLabel ?: if (summary?.effectiveBodyFatPercent != null) "实测体脂" else "暂无体脂"
-        rightCol.addView(
-            TextView(this).apply {
-                text = fatTag
-                textSize = 11f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_teal_ink))
-                setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
-                setPadding(dp(8), dp(2), dp(8), dp(2))
-            }
-        )
-        rightCol.addView(
-            TextView(this).apply {
-                text = summary?.effectiveBodyFatPercent?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"
-                textSize = 22f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                setPadding(0, dp(4), 0, 0)
-            }
-        )
-        mainRow.addView(rightCol)
-        todayBox.addView(mainRow)
+        val sevenDayText = summary?.sevenDayAvgBodyFatPercent?.let {
+            String.format(Locale.US, "%.1f%% (%d次)", it, summary.sevenDayValidCount)
+        } ?: "--"
 
-        // 7-day valid body-fat average bar
-        val avgRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, 0)
+        val todayCard = VitaBridgeDetailCardView(this).apply {
+            setContent(
+                label = "最近一次称重",
+                meta = "$latestTimeStr · 体成分详情 ›",
+                heroValue = String.format(Locale.US, "%.1f", latest.sample.weightKg),
+                heroUnit = "kg",
+                deltaText = deltaText,
+                deltaPositive = delta <= 0f,
+                lampState = if (delta <= 0f) {
+                    VitaBridgeStatusLampView.Kind.OK to "目标区间内 · 体脂 $fatTag"
+                } else {
+                    VitaBridgeStatusLampView.Kind.WARN to "较上次回升 · 体脂 $fatTag"
+                },
+                tags = listOfNotNull(summary?.effectiveBodyFatPercent?.let {
+                    String.format(Locale.US, "体脂 %.1f%%", it)
+                }),
+                stats = listOf(
+                    VitaBridgeDetailCardView.Stat(
+                        if (bmi > 0f) String.format(Locale.US, "%.1f", bmi) else "--", "BMI"),
+                    VitaBridgeDetailCardView.Stat(sevenDayText, "7 天体脂均值"),
+                    VitaBridgeDetailCardView.Stat(
+                        latest.composition?.muscleMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--", "肌肉量 kg"),
+                    VitaBridgeDetailCardView.Stat(
+                        latest.composition?.boneMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--", "骨量 kg"),
+                ),
+            )
+            setOnClickListener { showSingleMeasurementSheet(latest, summary) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        avgRow.addView(
-            TextView(this).apply {
-                text = "近 7 天有效体脂均值（剔除未测脂记录）"
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            }
-        )
-        avgRow.addView(
-            TextView(this).apply {
-                text = summary?.sevenDayAvgBodyFatPercent?.let {
-                    String.format(Locale.US, "%.1f%% (%d次)", it, summary.sevenDayValidCount)
-                } ?: "--"
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-            }
-        )
-        todayBox.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
-            setBackgroundColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_hair))
-        })
-        todayBox.addView(avgRow)
-        todayCard.addView(todayBox)
         contentRoot.addView(todayCard)
 
-        // 2. Recent Trend Summary Card
+        // 2. Trend card — W5 一句话结论 + 平滑趋势线 + 汇总数字
         val recent30 = items.take(30)
         val minKg = recent30.minOf { it.sample.weightKg }
         val maxKg = recent30.maxOf { it.sample.weightKg }
         val avgKg = recent30.map { it.sample.weightKg }.average().toFloat()
+        val change30 = if (recent30.size > 1) recent30.first().sample.weightKg - recent30.last().sample.weightKg else 0f
         val trendCard = makeCard(topMarginDp = 12)
         val trendBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        trendBox.addView(
-            TextView(this).apply {
-                text = "近期趋势概览（最近 ${recent30.size} 次）"
-                textSize = 13.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                setPadding(0, 0, 0, dp(10))
-            }
-        )
-        val statRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf(
-            "最低" to String.format(Locale.US, "%.1f kg", minKg),
-            "平均" to String.format(Locale.US, "%.1f kg", avgKg),
-            "最高" to String.format(Locale.US, "%.1f kg", maxKg)
-        ).forEachIndexed { idx, (lbl, valStr) ->
-            statRow.addView(
-                LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setBackgroundResource(R.drawable.vb_bg_tile_12)
-                    setPadding(dp(8), dp(8), dp(8), dp(8))
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (idx > 0) marginStart = dp(8)
-                    }
-                    addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
-                        text = lbl; textSize = 11f
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
-                    })
-                    addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
-                        text = valStr; textSize = 14f; setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                        setPadding(0, dp(2), 0, 0)
-                    })
-                }
+        trendBox.addView(VitaBridgeConclusionView(this).apply {
+            setContent(
+                avgText = "近 30 次均重 ${String.format(Locale.US, "%.1f", avgKg)} kg",
+                changeText = String.format(Locale.US, "%s%.1f kg · 较首次", if (change30 <= 0f) "" else "+", change30),
+                positive = change30 <= 0f,
             )
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        })
+        val trendPoints = recent30.asReversed().map {
+            VitaBridgeWeightTrendMath.Point(it.sample.timestamp, it.sample.weightKg)
+        }
+        val fatPoints = recent30.indices.reversed().mapNotNull { index ->
+            // Resolve each weigh-in against its own past, including readings before the chart window.
+            val reading = VitaBridgeBodyFatFallback.resolve(entries.subList(index, entries.size), zone)
+                ?: return@mapNotNull null
+            val value = reading.effectiveBodyFatPercent?.takeIf { it.isFinite() } ?: return@mapNotNull null
+            VitaBridgeWeightTrendMath.BodyFatPoint(
+                VitaBridgeWeightTrendMath.Point(reading.latestTimestampMs, value),
+                isMeasured = !reading.isBodyFatFallback,
+            )
+        }
+        trendBox.addView(VitaBridgeWeightTrendChartView(this).apply {
+            setPoints(trendPoints, fatPoints)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        })
+        val statRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        listOf(
+            "最低" to String.format(Locale.US, "%.1f", minKg),
+            "最高" to String.format(Locale.US, "%.1f", maxKg),
+            "变化" to String.format(Locale.US, "%s%.1f", if (change30 <= 0f) "" else "+", change30),
+            "次数" to recent30.size.toString(),
+        ).forEachIndexed { idx, (lbl, valStr) ->
+            if (idx > 0) {
+                statRow.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(30)).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    setBackgroundColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_hair))
+                })
+            }
+            statRow.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
+                    text = valStr
+                    setTextAppearance(R.style.TextAppearance_VitaBridge_Num)
+                    textSize = 17f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
+                    gravity = Gravity.CENTER
+                })
+                addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
+                    text = lbl
+                    textSize = 11.5f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
+                    gravity = Gravity.CENTER
+                    setPadding(0, dp(3), 0, 0)
+                })
+            })
         }
         trendBox.addView(statRow)
         trendCard.addView(trendBox)
@@ -369,7 +293,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         }
         listBox.addView(
             TextView(this).apply {
-                text = "历史测量记录（点单条查看体成分 / 删除）"
+                text = "历史记录（点单条查看体成分 / 删除）"
                 textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
@@ -409,13 +333,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 }
             )
             row.addView(textCol)
-            row.addView(
-                ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                    setImageResource(R.drawable.ic_vb_chev)
-                    setColorFilter(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink4))
-                }
-            )
+            row.addView(VitaBridgeRows.chevron(this, tintRes = R.color.vb_ink4))
             listBox.addView(row)
             if (idx < items.lastIndex) {
                 listBox.addView(View(this).apply {
@@ -441,55 +359,26 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         val heightCm = ActivityUser().heightCm
         val bmi = if (heightCm > 0) item.sample.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
 
-        val dialog = BottomSheetDialog(this)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(12), dp(20), dp(26))
+        val deletePill = TextView(this).apply {
+            text = "删除记录"
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_amber_ink))
+            setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            isClickable = true
+            isFocusable = true
         }
-        root.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(12)
-            }
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-        })
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, dp(12))
-        }
-        header.addView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
-                    text = String.format(Locale.US, "单次称重 · %.1f kg", item.sample.weightKg)
-                    textSize = 18f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                })
-                addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
-                    text = "$tsStr · ${item.device.aliasOrName}"
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
-                })
-            }
+        // Shared sheet shell: one drag handle, one 20sp heading block and one EXPANDED behavior.
+        val sheet = VitaBridgeBottomSheet.create(
+            this,
+            title = String.format(Locale.US, "单次称重 · %.1f kg", item.sample.weightKg),
+            subtitle = "$tsStr · ${item.device.aliasOrName}",
+            headerTrailing = deletePill,
         )
-        header.addView(
-            TextView(this).apply {
-                text = "删除记录"
-                textSize = 12.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_amber_ink))
-                setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
-                setPadding(dp(12), dp(7), dp(12), dp(7))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { confirmDeleteItem(item, dialog) }
-            }
-        )
-        root.addView(header)
+        val dialog = sheet.dialog
+        val root = sheet.body
+        deletePill.setOnClickListener { confirmDeleteItem(item, dialog) }
 
         val metrics = buildList {
             add(
@@ -551,20 +440,21 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             )
         }
 
-        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, root)
-        dialog.show()
+        // The shared shell already wired applyVitaBridgeBottomSheet.
+        sheet.show()
     }
 
     private fun confirmDeleteItem(item: WeightItem, parentSheet: BottomSheetDialog) {
-        MaterialAlertDialogBuilder(this)
-            .setTitle("删除这条称重记录？")
-            .setMessage("将删除本地记录，并尝试同步删除由 VitaBridge 写入 Health Connect 的对应记录；若该记录由第三方 App 写入 Health Connect，VitaBridge 将永久忽略它、不再重新读取。")
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("确认删除") { _, _ ->
-                parentSheet.dismiss()
-                deleteItemEverywhere(item)
-            }
-            .show()
+        VitaBridgeDialogs.showConfirm(
+            this,
+            "删除这条称重记录？",
+            "将删除本地记录，并尝试同步删除由 VitaBridge 写入 Health Connect 的对应记录；若该记录由第三方 App 写入 Health Connect，VitaBridge 将永久忽略它、不再重新读取。",
+            "确认删除",
+            destructive = true,
+        ) {
+            parentSheet.dismiss()
+            deleteItemEverywhere(item)
+        }
     }
 
     private fun deleteItemEverywhere(item: WeightItem) {
@@ -601,58 +491,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildHeader(titleText: String): View {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(16))
-            addView(
-                FrameLayout(this@VitaBridgeWeightDetailActivity).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-                    setBackgroundResource(R.drawable.vb_bg_round_btn)
-                    elevation = dp(2).toFloat()
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener { finish() }
-                    addView(
-                        ImageView(this@VitaBridgeWeightDetailActivity).apply {
-                            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-                            setImageResource(R.drawable.ic_vb_back)
-                            setColorFilter(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                        }
-                    )
-                }
-            )
-            addView(
-                TextView(this@VitaBridgeWeightDetailActivity).apply {
-                    text = titleText
-                    textSize = 21f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginStart = dp(12)
-                    }
-                }
-            )
-        }
-    }
-
-    private fun makeCard(topMarginDp: Int = 0): MaterialCardView {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        return MaterialCardView(this).apply {
-            radius = dp(20).toFloat()
-            cardElevation = dp(2).toFloat()
-            setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_sheet))
-            strokeWidth = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply {
-                if (topMarginDp > 0) topMargin = dp(topMarginDp)
-            }
-        }
-    }
+    private fun makeCard(topMarginDp: Int = 0): MaterialCardView =
+        VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, topMarginDp = topMarginDp)
 
     companion object {
         @JvmStatic

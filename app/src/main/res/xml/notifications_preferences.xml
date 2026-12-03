@@ -139,6 +139,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory
+        android:key="notification_times_category"
         android:title="@string/pref_title_notification_times_enabled"
         app:iconSpaceReserved="false">
 

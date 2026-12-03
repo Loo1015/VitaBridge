@@ -27,21 +27,20 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/vibration_refresh_button"
+                style="@style/Widget.VitaBridge.Button.Primary"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="@string/xiaomi_vibration_refresh"
-                app:cornerRadius="16dp" />
+                android:text="@string/xiaomi_vibration_refresh" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/vibration_add_button"
-                style="?attr/materialButtonOutlinedStyle"
+                style="@style/Widget.VitaBridge.Button.Secondary"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:text="@string/xiaomi_vibration_add_test"
-                app:cornerRadius="16dp" />
+                android:text="@string/xiaomi_vibration_add_test" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 

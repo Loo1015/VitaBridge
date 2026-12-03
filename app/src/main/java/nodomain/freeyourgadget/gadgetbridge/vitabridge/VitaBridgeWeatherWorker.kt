@@ -58,13 +58,26 @@ class VitaBridgeWeatherWorker(context: Context, parameters: WorkerParameters) : 
         private const val PERIODIC = "VitaBridgeWeatherPeriodic"
         private const val IMMEDIATE = "VitaBridgeWeatherImmediate"
         private const val TRIGGER = "trigger"
-        private const val LATITUDE = "location_latitude"
-        private const val LONGITUDE = "location_longitude"
-        private const val AUTO_LOCATION = "use_updated_location_if_available"
+        internal const val LATITUDE = "location_latitude"
+        internal const val LONGITUDE = "location_longitude"
+        internal const val AUTO_LOCATION = "use_updated_location_if_available"
         // The old city-only coordinate key must not suppress district lookup after upgrading.
         private const val LOCATION_NAME_COORDINATES = "vitabridge_weather_location_name_coordinates"
         private const val LOCATION_NAME = "vitabridge_weather_location_name"
         private val mutex = Mutex()
+
+        internal fun savedCoordinates(prefs: SharedPreferences): Pair<Double, Double>? {
+            val latitude = prefs.getString(LATITUDE, null)
+            val longitude = prefs.getString(LONGITUDE, null)
+            // Upstream seeds both preferences with "0"; an explicit save is stored as "0.0".
+            if (latitude == "0" && longitude == "0") return null
+            val lat = latitude?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: return null
+            val lon = longitude?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: return null
+            return lat to lon
+        }
+
+        internal fun needsLocationForManualRefresh(prefs: SharedPreferences): Boolean =
+            prefs.getBoolean(AUTO_LOCATION, false) || savedCoordinates(prefs) == null
 
         fun install(context: Context) {
             val connected = mutableSetOf<String>()
@@ -133,10 +146,7 @@ class VitaBridgeWeatherWorker(context: Context, parameters: WorkerParameters) : 
                         ?.let(VitaBridgeLocationHelper::persistCoordinates)
                 }
 
-                val lat = prefs.getString(LATITUDE, null)?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 }
-                    ?: return@withLock false
-                val lon = prefs.getString(LONGITUDE, null)?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 }
-                    ?: return@withLock false
+                val (lat, lon) = savedCoordinates(prefs) ?: return@withLock false
                 val locationName = resolveLocationName(prefs, "$lat,$lon", manual) {
                     reverseGeocode(context, lat, lon)
                 }

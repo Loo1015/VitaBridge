@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_dialog_clear_input">清空输入</string>
+    <string name="vb_dialog_invalid_value">请输入有效的值。</string>
+    <string name="vb_dialog_action_failed">无法保存修改，请重试。</string>
+    <string name="vb_dialog_year">年</string>
+    <string name="vb_dialog_month">月</string>
+    <string name="vb_dialog_day">日</string>
+    <string name="vb_dialog_hour">小时</string>
+    <string name="vb_dialog_minute">分钟</string>
+    <string name="vb_dialog_day_period">上午或下午</string>
+    <string name="vb_notification_default_send_hint">发送使用默认设置的应用通知。</string>
+    <string name="vb_notification_default_block_hint">阻止使用默认设置的应用通知。</string>
+</resources>

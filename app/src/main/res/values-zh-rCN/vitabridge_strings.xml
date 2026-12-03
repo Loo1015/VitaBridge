@@ -121,20 +121,42 @@
     <string name="vb_workouts_duration">时长</string>
     <string name="vb_workouts_calories">活动消耗</string>
     <string name="vb_workouts_distance">距离</string>
-    <string name="vb_workouts_empty">暂无运动记录。同步手环或开启 Health Connect 读取权限后将自动汇总。</string>
+    <string name="vb_workouts_list_title">训练记录</string>
+    <string name="vb_workouts_list_title_count">训练记录 · %1$d</string>
+    <string name="vb_workouts_empty_filter_title">暂无「%1$s」记录</string>
+    <plurals name="vb_workouts_empty_filter_detail">
+        <item quantity="other">当前范围内还有 %1$d 条其他类型记录</item>
+    </plurals>
+    <string name="vb_workouts_empty_setup_title">暂无运动记录</string>
+    <string name="vb_workouts_empty_setup_detail">配对穿戴设备或开启 Health Connect 读取权限后将自动汇总</string>
+    <string name="vb_workouts_empty_period_title">当前时段暂无运动记录</string>
+    <string name="vb_workouts_empty_period_detail">同步手环或完成训练后会自动出现在这里</string>
+    <string name="vb_workouts_sync_device">去同步设备</string>
+    <string name="vb_workouts_show_all_types">查看全部类型</string>
+    <string name="vb_workouts_show_all">查看全部</string>
+    <string name="vb_workouts_day_filtered">%1$s的记录不在「%2$s」筛选中</string>
+    <plurals name="vb_workouts_day_minutes">
+        <item quantity="other">%1$s，%2$d 分钟</item>
+    </plurals>
+    <string name="vb_workout_detail_back">返回</string>
+    <string name="vb_workout_detail_hr_estimate_profile">基于个人资料年龄（%1$d 岁）自动估算最大心率 %2$d bpm</string>
+    <string name="vb_workout_detail_hr_estimate_default">按默认年龄（%1$d 岁）自动估算最大心率 %2$d bpm，可在个人资料完善生日</string>
     <string name="vb_workouts_hr_curve">心率曲线</string>
     <string name="vb_workouts_hr_linked">已关联手环心率</string>
     <string name="vb_workouts_merged">已合并 %1$d 个来源</string>
     <string name="vb_workouts_from_source">来自 %1$s</string>
     <string name="vb_workouts_hr_source">心率 · %1$s</string>
     <string name="vb_workouts_filter_title">筛选运动类型</string>
+    <string name="vb_workouts_filter_current">筛选运动类型，%1$s</string>
     <string name="vb_workouts_filter_all">全部类型</string>
     <string name="vb_workouts_filter_strength">力量训练</string>
     <string name="vb_workouts_filter_run">跑步</string>
     <string name="vb_workouts_filter_cycle">骑行</string>
+    <string name="vb_workouts_filter_walk">步行 / 健走</string>
+    <string name="vb_workouts_filter_swim">游泳</string>
     <string name="vb_workouts_filter_other">其他运动</string>
 
-    <string name="vb_devices_subtitle">%1$d 台设备 · %2$d 个数据出口</string>
+    <string name="vb_devices_subtitle">%1$d 台已配对 · %2$d 台在线</string>
     <string name="vb_devices_stage_source">来源</string>
     <string name="vb_devices_stage_hc">Health Connect</string>
     <string name="vb_devices_stage_outlet">出口</string>
@@ -154,20 +176,58 @@
     <string name="vb_devices_connecting">连接中…</string>
     <string name="vb_devices_disconnected">未连接</string>
     <string name="vb_devices_syncing">正在同步…</string>
-    <string name="vb_devices_syncing_now">同步中</string>
+    <string name="vb_devices_syncing_now">同步中…</string>
+    <string name="vb_devices_action_connect">连接</string>
+    <string name="vb_devices_online">在线</string>
+    <string name="vb_devices_offline">离线</string>
+    <string name="vb_devices_watchface_center">表盘中心</string>
+    <string name="vb_devices_watchface_center_subtitle">手机本地表盘库 · 未配对也可导入</string>
+    <string name="vb_devices_installed_watchfaces">已安装表盘</string>
+    <string name="vb_device_missing">未找到该设备，可能已移除</string>
+    <string name="vb_devices_management">设备管理</string>
+    <string name="vb_devices_hardware_settings">硬件参数设置</string>
+    <string name="vb_devices_rename">改名</string>
+    <string name="vb_devices_details">查看设备详情</string>
+    <string name="vb_devices_alarm">闹钟</string>
+    <string name="vb_devices_app_install">应用与文件安装</string>
+    <string name="vb_devices_bluetooth_pair">系统蓝牙配对</string>
+    <string name="vb_devices_show_device">恢复显示</string>
+    <string name="vb_devices_hide_device">隐藏此设备</string>
+    <string name="vb_devices_battery">电量 %1$d%%</string>
+    <string name="vb_devices_synced_now">刚刚同步</string>
+    <string name="vb_devices_synced_today">%1$s 同步</string>
+    <string name="vb_devices_synced_date">%1$s 同步</string>
+    <string name="vb_devices_last_weigh">最近称量 %1$s</string>
+    <string name="vb_devices_wake_weigh">唤醒称重</string>
+    <string name="vb_devices_scale_waiting">等待上秤</string>
+    <string name="vb_devices_scale_standby">待机</string>
+    <string name="vb_devices_scale_measuring">称重中…</string>
+    <string name="vb_devices_scale_mode">唤醒方式</string>
+    <string name="vb_devices_scale_mode_auto">上秤自动唤醒</string>
+    <string name="vb_devices_scale_mode_scheduled">定时监听</string>
+    <string name="vb_devices_scale_mode_manual">手动唤醒</string>
+    <string name="vb_devices_scale_windows">监听时段</string>
+    <string name="vb_devices_scale_morning">早间</string>
+    <string name="vb_devices_scale_evening">晚间</string>
+    <string name="vb_devices_scale_start">%1$s开始时间</string>
+    <string name="vb_devices_scale_end">%1$s结束时间</string>
+    <string name="vb_devices_scale_sleep">称重后自动休眠</string>
+    <string name="vb_devices_scale_delay">休眠延迟</string>
+    <string name="vb_devices_scale_delay_seconds">%1$d 秒</string>
     <string name="vb_devices_waiting_reconnect">等待重连</string>
     <string name="vb_devices_dormant">休眠中</string>
     <string name="vb_devices_dormant_hint">上秤自动唤醒</string>
     <string name="vb_devices_empty">尚未配对设备，点击右上角 ＋ 添加手环或体脂秤</string>
 
-    <string name="vb_outlet_webhook_title">实时数据推送 (Webhook)</string>
-    <string name="vb_outlet_jsonl_title">自动导出文件 (JSONL)</string>
+    <string name="vb_outlet_webhook_title">Webhook 推送</string>
+    <string name="vb_outlet_jsonl_title">JSONL 自动导出</string>
     <string name="vb_outlet_needs_action">需处理</string>
     <string name="vb_outlet_update_token">更新令牌</string>
+    <string name="vb_outlet_update_config">更新配置</string>
     <string name="vb_outlet_reauth_hc">重新授权</string>
     <string name="vb_outlet_pick_file">重选目录</string>
     <string name="vb_outlet_retry_now">立即重试</string>
-    <string name="vb_outlet_view_log">查看记录</string>
+    <string name="vb_outlet_view_log">查看日志</string>
     <string name="vb_outlet_log_title">同步记录</string>
     <string name="vb_outlet_log_empty">暂无同步记录。</string>
     <string name="vb_outlet_not_enabled">未启用 · 在设置中配置</string>
@@ -241,7 +301,7 @@
     <string name="vb_ui_s_186edf5c" formatted="false">多数国产系统上划关闭最近任务卡片时会强杀第三方后台服务。请在手机多任务界面下拉 VitaBridge 卡片（或点右上角菜单）点击「锁定」，即可避免划掉后手环断连与漏收消息。</string>
     <string name="vb_ui_s_18cfeb85" formatted="false">双向互通总览</string>
     <string name="vb_ui_s_19b44fb4" formatted="false">系统无需额外授权</string>
-    <string name="vb_ui_s_1ae29aef" formatted="false">通知使用权</string>
+    <string name="vb_ui_s_1ae29aef" formatted="false">通知使用权（转发应用通知）</string>
     <string name="vb_ui_s_1afffb44" formatted="false">温度单位</string>
     <string name="vb_ui_s_1d6a3bfa" formatted="false">正在获取位置…</string>
     <string name="vb_ui_s_1d755b4b" formatted="false">后台保活</string>
@@ -354,7 +414,7 @@
     <string name="vb_ui_s_50acdb55" formatted="false">跟随壁纸动态色彩</string>
     <string name="vb_ui_s_51b76ccf" formatted="false">开始补传</string>
     <string name="vb_ui_s_52a69b5c" formatted="false">管理外部应用权限</string>
-    <string name="vb_ui_s_530ebc15" formatted="false">常驻保活通知权限</string>
+    <string name="vb_ui_s_530ebc15" formatted="false">常驻保活通知</string>
     <string name="vb_ui_s_53b5eb5e" formatted="false">调整早间起止时间</string>
     <string name="vb_ui_s_545cb027" formatted="false">自定义首页卡片尺寸、参数或位置</string>
     <string name="vb_ui_s_5480e0ad" formatted="false">拉取其他运动与健康应用的新增记录</string>
@@ -548,7 +608,7 @@
     <string name="vb_ui_s_c2d5df8c" formatted="false">经度须在 −180 到 180 之间</string>
     <string name="vb_ui_s_c3a17b0e" formatted="false">按品牌与型号浏览全部兼容的手环、手表与体脂秤</string>
     <string name="vb_ui_s_c51e7413" formatted="false">获取本机位置</string>
-    <string name="vb_ui_s_c5431ab8" formatted="false">未开启常驻通知时，Android 13 及以上系统更容易清理后台服务</string>
+    <string name="vb_ui_s_c5431ab8" formatted="false">在状态栏保留设备连接通知，帮助后台同步持续运行。</string>
     <string name="vb_ui_s_c56afacf" formatted="false">距离与配速单位</string>
     <string name="vb_ui_s_c5fe6dea" formatted="false">自动监听时段</string>
     <string name="vb_ui_s_c6052d03" formatted="false">打开后台保活体检页</string>
@@ -681,4 +741,133 @@
     <string name="vb_keepalive_manual_mark_done">我已设置</string>
     <string name="vb_keepalive_lock_mark_done">我已锁定</string>
     <string name="vb_keepalive_summary_manual_pending">基础权限已就绪 · 还有 %1$d 项防杀后台待手动核对</string>
+    <string name="vb_devices_supported">支持的设备</string>
+    <string name="vb_scale_listening_count">监听中 %1$s</string>
+    <string name="vb_outlet_status_ok">正常</string>
+    <string name="vb_outlet_status_warn">需处理</string>
+    <string name="vb_outlet_status_off">未开启</string>
+
+    <!-- Unified status lamp labels (VitaBridgeStatusLampRules) -->
+    <string name="vb_lamp_unconfigured">待配置</string>
+    <string name="vb_lamp_enabled">已开启</string>
+    <string name="vb_lamp_disabled">未开启</string>
+    <string name="vb_lamp_sync_ok">同步正常</string>
+    <string name="vb_lamp_outlets_off">未开启</string>
+    <string name="vb_lamp_setup_pending">待设置</string>
+    <string name="vb_lamp_auto_pending">待开启 %1$d 项</string>
+    <string name="vb_lamp_manual_pending">待核对 %1$d 项</string>
+    <string name="vb_lamp_all_ready">全部就绪</string>
+    <string name="vb_lamp_not_granted">未授权</string>
+    <string name="vb_lamp_checking">检测中</string>
+    <string name="vb_lamp_unavailable">不可用</string>
+    <string name="vb_lamp_granted_count">已授权 %1$d/%2$d</string>
+    <string name="vb_lamp_listening">监听中</string>
+    <string name="vb_lamp_sleeping">待唤醒</string>
+    <string name="vb_lamp_unconfigured_detail">出口已开启但尚未填写目标</string>
+    <string name="vb_lamp_outlets_off_detail">设备已连接 · 数据出口未开启</string>
+    <string name="vb_devices_drawer_functions">设备功能与硬件设置</string>
+    <string name="vb_devices_drawer_display">设备信息与显示</string>
+    <string name="vb_devices_drawer_details">设备详情与改名</string>
+    <string name="vb_devices_drawer_details_hint">MAC 地址、固件与硬件版本</string>
+    <string name="vb_devices_detail_name">原始名称：%1$s</string>
+    <string name="vb_devices_detail_address">MAC 地址：%1$s</string>
+    <string name="vb_devices_detail_firmware">固件版本：%1$s</string>
+    <string name="vb_devices_detail_hardware">硬件版本：%1$s</string>
+    <string name="vb_devices_rename_failed">更新设备名称失败</string>
+    <string name="vb_devices_hardware_hint">屏幕、监测、语言等设备内置选项</string>
+    <string name="vb_devices_scale_hardware_hint">体脂秤内置选项</string>
+    <string name="vb_devices_hide_hint">仅从列表隐藏，不断开连接</string>
+    <string name="vb_devices_connect_now">立即连接</string>
+    <string name="vb_devices_disconnect">断开连接</string>
+    <string name="vb_devices_remove_pairing">移除配对</string>
+    <string name="vb_devices_remove_pairing_message">确定要从 VitaBridge 移除“%1$s”吗？已写入 Health Connect 的历史健康数据会保留。</string>
+    <string name="vb_devices_find">查找设备</string>
+    <string name="vb_devices_find_requested">已发送查找指令</string>
+    <string name="vb_keepalive_manual_undo">取消已设置</string>
+    <string name="vb_keepalive_lock_undo">取消已锁定</string>
+    <string name="vb_outlet_warn_auth">鉴权失败，请检查令牌或密钥</string>
+    <string name="vb_outlet_warn_hc">缺少 Health Connect 读取权限</string>
+    <string name="vb_outlet_warn_network">网络连接失败，请稍后重试</string>
+    <string name="vb_outlet_warn_server">服务端返回异常</string>
+    <string name="vb_outlet_warn_generic">推送遇到问题，请点击查看</string>
+    <string name="vb_outlet_warn_file">导出目录可能已失效</string>
+    <string name="vb_outlet_webhook_meta">上次成功 %1$s · 待推送 %2$d 条 · 已失败 %3$d 次</string>
+    <string name="vb_outlet_webhook_sent">%1$s 推送 %2$d 条</string>
+    <string name="vb_outlet_webhook_ready">已就绪 · %1$s推送</string>
+    <string name="vb_outlet_push_now">立即推送</string>
+    <string name="vb_outlet_every_minutes">每 %1$d 分钟</string>
+    <string name="vb_outlet_daily_files">按天分文件</string>
+    <string name="vb_outlet_single_file">旧版单文件</string>
+    <string name="vb_outlet_jsonl_saved">%1$s 写入 %2$d 条 · %3$s（%4$s）</string>
+    <string name="vb_outlet_jsonl_target">%1$s（%2$s）</string>
+    <string name="vb_outlet_sync_requested">已触发一次健康数据同步</string>
+
+    <!-- Welcome / onboarding (Direction A) -->
+    <string name="vb_welcome_step_number">%1$02d / %2$02d</string>
+    <string name="vb_welcome_step_description">第 %1$d 步，共 %2$d 步</string>
+    <string name="vb_welcome_skip">跳过</string>
+    <string name="vb_welcome_continue">继续</string>
+
+    <string name="vb_welcome_intro_title">掌控你的穿戴与健康数据</string>
+    <string name="vb_welcome_intro_lede">VitaBridge 面向全品牌穿戴与智能体脂秤，本地优先、零强制云账号，让每一条健康数据真正属于你。</string>
+    <string name="vb_welcome_local">本地优先 · 隐私自主</string>
+    <string name="vb_welcome_local_detail">无需厂商账号即可同步步数、睡眠、心率与运动记录</string>
+    <string name="vb_welcome_open">开放健康生态</string>
+    <string name="vb_welcome_open_detail">自由桥接 Health Connect、Webhook 与本地 JSONL 导出</string>
+    <string name="vb_welcome_theme">先挑一个顺眼的外观</string>
+    <string name="vb_welcome_theme_system">跟随系统</string>
+    <string name="vb_welcome_theme_light">浅色</string>
+    <string name="vb_welcome_theme_dark">深色</string>
+    <string name="vb_welcome_theme_dynamic">动态色彩</string>
+
+    <string name="vb_welcome_overview_title">一条清晰可控的数据链路</string>
+    <string name="vb_welcome_overview_lede">从手环手表与体脂秤采集，到今日看板呈现，再到你指定的目标出口，每一步状态一目了然。</string>
+    <string name="vb_welcome_stage_devices">多品牌设备</string>
+    <string name="vb_welcome_stage_devices_detail">手环 · 手表 · 体脂秤</string>
+    <string name="vb_welcome_stage_health">Health Connect</string>
+    <string name="vb_welcome_stage_health_detail">统一健康中枢</string>
+    <string name="vb_welcome_stage_export">数据出口</string>
+    <string name="vb_welcome_stage_export_detail">Webhook / JSONL</string>
+    <string name="vb_welcome_today">可定制今日看板</string>
+    <string name="vb_welcome_today_detail">按通勤、健身或健康追踪自由切换与排序指标卡</string>
+    <string name="vb_welcome_notifications">精细通知转发</string>
+    <string name="vb_welcome_notifications_detail">按应用白名单、关键词过滤与勿扰时段稳定提醒</string>
+
+    <string name="vb_welcome_start_title">准备就绪，开始连接</string>
+    <string name="vb_welcome_start_lede">你可以立即扫描配对第一台穿戴设备或体脂秤，也可以先导入已有备份稍后再连。</string>
+    <string name="vb_welcome_readiness">蓝牙与后台运行权限</string>
+    <string name="vb_welcome_readiness_detail">为穿戴设备开启蓝牙、通知和后台运行权限，也可以稍后再设置。</string>
+    <string name="vb_welcome_permissions_request">一键设置权限</string>
+    <string name="vb_welcome_permissions_ready">已全部就绪</string>
+    <plurals name="vb_welcome_permissions_pending">
+        <item quantity="other">还有 %d 项核心权限待开启</item>
+    </plurals>
+    <string name="vb_welcome_permissions_checks">查看全部权限与保活检查</string>
+    <string name="vb_welcome_permissions_privacy_caption">开源在 GitHub · 本地优先</string>
+    <string name="vb_welcome_permissions_details">详细权限页</string>
+    <string name="vb_welcome_add_device">添加我的第一台设备</string>
+    <string name="vb_welcome_restore">从已有备份恢复</string>
+    <string name="vb_welcome_explore">先逛逛，稍后配对</string>
+
+    <string name="vb_welcome_preview">预览欢迎引导</string>
+    <string name="vb_welcome_preview_description">查看首次启动时展示的 Direction A 三步引导</string>
+    <string name="vb_detail_hr_day">日均心率 %1$s</string>
+    <string name="vb_detail_hr_period">周期均心率 %1$s</string>
+    <string name="vb_detail_hr_rest">静息 %1$s</string>
+    <string name="vb_detail_steps_day">今日 %1$s 步</string>
+    <string name="vb_detail_steps_reached">已达标（目标 %1$s）</string>
+    <string name="vb_detail_steps_remaining">还差 %1$s 步达标</string>
+    <string name="vb_detail_steps_period">日均 %1$s 步 · 目标达成 %2$s 天</string>
+    <string name="vb_detail_sleep_day">总睡眠 %1$s</string>
+    <string name="vb_detail_sleep_stages">深睡 %1$s · REM %2$s</string>
+    <string name="vb_detail_hrv_avg">7 天均值 %1$s</string>
+    <string name="vb_detail_hrv_last_night">昨夜 %1$s</string>
+    <string name="vb_detail_stress_avg">日均压力 %1$d</string>
+    <string name="vb_detail_weight_axis">体重 kg</string>
+    <string name="vb_detail_fat_axis">体脂率 %</string>
+    <string name="vb_detail_fat_measured">实测</string>
+    <string name="vb_detail_fat_carried">沿用</string>
+    <string name="vb_detail_fat_empty">暂无体脂数据</string>
+    <string name="vb_detail_weight_chart_description">体重与体脂率趋势。体重 %1$s 到 %2$s 公斤。</string>
+    <string name="vb_detail_fat_chart_description">体脂率 %1$s 到 %2$s。实测 %3$d 次，沿用 %4$d 次。</string>
 </resources>

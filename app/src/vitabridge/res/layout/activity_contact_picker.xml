@@ -46,11 +46,11 @@
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/contact_picker_open_settings"
+            style="@style/Widget.VitaBridge.Button.Tonal"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="@string/contact_picker_open_settings"
-            app:cornerRadius="16dp" />
+            android:text="@string/contact_picker_open_settings" />
     </LinearLayout>
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton

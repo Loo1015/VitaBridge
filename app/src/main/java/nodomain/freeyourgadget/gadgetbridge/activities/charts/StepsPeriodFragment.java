@@ -39,6 +39,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySummaryEntries;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class StepsPeriodFragment extends StepsFragment<StepsPeriodFragment.StepsData> {
     protected static final Logger LOG = LoggerFactory.getLogger(StepsPeriodFragment.class);
@@ -136,6 +137,26 @@ public class StepsPeriodFragment extends StepsFragment<StepsPeriodFragment.Steps
             epochDays[i] = epochDay(stepsData.days.get(i).day);
             steps[i] = stepsData.days.get(i).steps;
         }
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (stepsData.totalSteps > 0) {
+                int metDays = 0;
+                for (final long daySteps : steps) {
+                    if (daySteps > 0 && daySteps >= STEPS_GOAL) {
+                        metDays++;
+                    }
+                }
+                conclusion.setContent(
+                        getString(R.string.vb_w3_steps_average, NumberFormat.getInstance().format(stepsData.stepsDailyAvg)),
+                        getString(R.string.vb_w3_steps_goal_days, metDays, steps.length),
+                        metDays > 0);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
+        }
+
         final int stepsColor = ContextCompat.getColor(requireContext(), R.color.steps_color);
         stepsChart.setSelectionContent(x -> selection(epochDays, steps, stepsColor, x));
         stepsChart.setSpec(StepsPeriodChartData.buildChartSpec(epochDays, steps, stepsColor, STEPS_GOAL));

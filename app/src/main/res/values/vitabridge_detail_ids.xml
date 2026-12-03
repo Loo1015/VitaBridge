@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="vb_detail_conclusion" type="id" />
+    <item name="vb_button_pill" type="id" />
+    <item name="vb_button_icon" type="id" />
+</resources>

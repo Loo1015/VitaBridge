@@ -16,17 +16,48 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util;
 
+import android.app.Dialog;
 import android.content.Context;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.TimePicker;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.preference.DialogPreference;
 import androidx.preference.Preference;
 
 import nodomain.freeyourgadget.gadgetbridge.util.dialogs.MaterialPreferenceDialogFragment;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
+
+import kotlin.Unit;
 
 public class XTimePreferenceFragment extends MaterialPreferenceDialogFragment implements DialogPreference.TargetFragment {
     private TimePicker picker = null;
+
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(@Nullable final Bundle savedInstanceState) {
+        if (!VitaBridgeUiMode.isEnabled()) {
+            return super.onCreateDialog(savedInstanceState);
+        }
+
+        final Context context = requireContext();
+        final XTimePreference pref = (XTimePreference) getPreference();
+        final CharSequence positive = getPositiveButtonText();
+        final CharSequence negative = getNegativeButtonText();
+        return VitaBridgeDialogs.createTimePickerDialog(
+                context, getDialogTitle(), pref.hour, pref.minute, pref.is24HourFormat(),
+                positive != null ? positive : context.getText(android.R.string.ok),
+                negative != null ? negative : context.getText(android.R.string.cancel),
+                (hour, minute) -> {
+                    if (pref.callChangeListener(XTimePreference.formatValue(hour, minute))) {
+                        pref.setValue(hour, minute);
+                    }
+                    return Unit.INSTANCE;
+                });
+    }
 
     @Override
     protected View onCreateDialogView(Context context) {

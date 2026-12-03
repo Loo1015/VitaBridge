@@ -1,0 +1,1259 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VitaBridge 今日页 · 方向 A（纸张收束 + B 灯位 · 多人群方案）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap">
+<style>
+/* ============================================================
+   方向 A（纸张收束：卡片、药丸、暖色光晕）+ 方向 B 统一灯位
+   - 同一套视觉体系 + 同一套固定卡片组件，通过人群预设覆盖不同用户：
+     1. 健身 · 体成分（热量 / 心率 / 睡眠 / HRV + 体重体成分 + 力量训练）
+     2. 日常散步党（顶部四环目标 + 步数 / 步行距离 / 睡眠 / 心率 + 散步记录）
+     3. 睡眠 · 恢复（睡眠 / HRV / 心率 / 压力 + 体重体成分）
+   - 彻底去掉多尺寸小组件网格与满屏铅笔，只保留轻量开关与顺序
+   ============================================================ */
+:root {
+  --paper: #F2F5F7;
+  --sheet: #FFFFFF;
+  --sunk: #EBF0F3;
+  --hair: #DDE4E9;
+  --ink: #0F2230;
+  --ink2: #4B5C68;
+  --ink3: #5B6A76;
+  --ink-dim: #7A8894;
+  --board: #E5EBF0;
+  --board-ink: #243542;
+  --board-dim: #5B6A76;
+
+  --teal: #0FB5A6;
+  --teal-ink: #07706A;
+  --teal-tint: #DDF5F1;
+  --leaf: #2F9E4E;
+  --leaf-ink: #1E8742;
+  --leaf-tint: #E4F6E8;
+  --amber: #E5960B;
+  --amber-ink: #8A5600;
+  --amber-tint: #FFF3D9;
+  --amber-wash: #FFFBF2;
+  --amber-border: rgba(242, 165, 22, 0.45);
+  --sky: #1E8EE0;
+  --sky-tint: #E5F1FD;
+  --coral: #DC4339;
+  --coral-tint: #FDECEB;
+  --deep: #3B4DD0;
+  --rem: #D12CB8;
+  --awake: #D14A32;
+  --kcal-rest: #4B8BE6;
+  --violet: #855CC8;
+  --distance: #C28200;
+
+  --shadow: 0 1px 2px rgba(15, 34, 48, 0.06), 0 8px 20px -12px rgba(15, 34, 48, 0.18);
+  --shadow-soft: 0 1px 1px rgba(15, 34, 48, 0.05), 0 4px 12px -8px rgba(15, 34, 48, 0.16);
+  --glow-a: radial-gradient(420px 300px at 4% -6%, rgba(15, 181, 166, 0.11), transparent 70%);
+  --glow-b: radial-gradient(360px 240px at 104% 2%, rgba(242, 165, 22, 0.095), transparent 70%);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --paper: #0C1820;
+  --sheet: #14232D;
+  --sunk: #1D2E3A;
+  --hair: #243642;
+  --ink: #E8EEF2;
+  --ink2: #A9B8C2;
+  --ink3: #8FA0AC;
+  --ink-dim: #6B7D8A;
+  --board: #081117;
+  --board-ink: #DCE6EC;
+  --board-dim: #8B9BA6;
+
+  --teal: #22CCBC;
+  --teal-ink: #3FE0C8;
+  --teal-tint: #173A38;
+  --leaf: #4FD172;
+  --leaf-ink: #5FD68A;
+  --leaf-tint: #15321F;
+  --amber: #F6B91C;
+  --amber-ink: #F8C94D;
+  --amber-tint: #33270C;
+  --amber-wash: #1E1C14;
+  --amber-border: rgba(246, 185, 28, 0.45);
+  --sky: #4DAEF5;
+  --sky-tint: #132A3D;
+  --coral: #F26457;
+  --coral-tint: #331A19;
+  --deep: #7E7DF8;
+  --rem: #F05FD8;
+  --awake: #FF9C88;
+  --kcal-rest: #6AA3F0;
+  --violet: #B79BEA;
+  --distance: #F2A93B;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 24px -14px rgba(0, 0, 0, 0.7);
+  --shadow-soft: 0 1px 1px rgba(0, 0, 0, 0.3), 0 6px 14px -10px rgba(0, 0, 0, 0.6);
+  --glow-a: radial-gradient(420px 300px at 4% -6%, rgba(34, 204, 188, 0.11), transparent 70%);
+  --glow-b: radial-gradient(360px 240px at 104% 2%, rgba(246, 185, 28, 0.08), transparent 70%);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--board);
+  color: var(--board-ink);
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  padding: 20px max(16px, env(safe-area-inset-right)) 52px max(16px, env(safe-area-inset-left));
+  -webkit-font-smoothing: antialiased;
+}
+.num {
+  font-family: "Barlow Semi Condensed", "Noto Sans SC", sans-serif;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* ---------- 外部演示栏 ---------- */
+.stage {
+  max-width: 880px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.tbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 16px;
+  background: var(--sheet);
+  border-radius: 20px;
+  box-shadow: var(--shadow-soft);
+}
+.tbar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tbar-title h1 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.tbar-title p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink3);
+}
+.tbar-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pill {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink2);
+  background: var(--paper);
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  min-height: 32px;
+  white-space: nowrap;
+}
+.pill[aria-pressed="true"] {
+  background: var(--teal-tint);
+  color: var(--teal-ink);
+  border-color: transparent;
+}
+.pill.warn-on[aria-pressed="true"] {
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+  border-color: var(--amber-border);
+}
+
+/* ---------- 手机展示区：默认双方案并排对比（健身党 vs 散步党） ---------- */
+.boards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 396px));
+  gap: 28px;
+  justify-content: center;
+  align-items: start;
+}
+.boards.single {
+  grid-template-columns: minmax(0, 396px) minmax(240px, 1fr);
+}
+@media (max-width: 840px) {
+  .boards, .boards.single { grid-template-columns: minmax(0, 396px); }
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.col.hidden { display: none; }
+.col-cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  min-height: 24px;
+}
+.col-cap b { font-size: 13.5px; font-weight: 700; color: var(--board-ink); }
+.col-cap span { font-size: 12px; color: var(--board-dim); }
+
+/* ---------- 手机壳（忠实还原方案 A：纸张 + 青/暖琥珀柔光晕） ---------- */
+.ph {
+  position: relative;
+  width: 100%;
+  max-width: 396px;
+  margin: 0 auto;
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 32px;
+  border: 1px solid var(--hair);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 820px;
+  box-shadow: 0 2px 4px rgba(15, 34, 48, 0.05), 0 22px 46px -28px rgba(15, 34, 48, 0.34);
+  isolation: isolate;
+}
+.ph::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--glow-a), var(--glow-b);
+  pointer-events: none;
+  z-index: 0;
+}
+.ph > * { position: relative; z-index: 1; }
+
+.pbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 22px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pbar .ric { display: flex; align-items: center; gap: 5px; }
+
+.pbody {
+  flex: 1;
+  padding: 4px 0 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 顶部大日期区 + 圆形药丸按钮 */
+.dblock {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 4px 20px 6px;
+}
+.dnum {
+  font-family: "Barlow Semi Condensed", sans-serif;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 0.84;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+.dmeta { padding-bottom: 3px; min-width: 0; }
+.dmeta b { display: block; font-size: 15.5px; font-weight: 700; line-height: 1.25; }
+.dmeta span { display: block; font-size: 12.5px; color: var(--ink3); margin-top: 2px; }
+.rbtns { margin-left: auto; align-self: center; display: flex; gap: 8px; flex: none; }
+.rbtn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--sheet);
+  border: 0;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+  padding: 0;
+  cursor: pointer;
+}
+.rbtn:active { transform: scale(0.94); }
+.rbtn svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 7 日周条（标志性暗墨圆角药丸） */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  padding: 8px 14px 12px;
+}
+.strip button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0 7px;
+  border: 0;
+  background: none;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink3);
+  cursor: pointer;
+}
+.strip button .dn {
+  font-family: "Barlow Semi Condensed", sans-serif;
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.05;
+  color: var(--ink);
+}
+.strip button .dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: transparent;
+}
+.strip button.has-dot .dot { background: var(--teal); }
+.strip button.future { opacity: 0.38; cursor: default; }
+.strip button[aria-current="date"] { background: var(--ink); color: var(--paper); }
+.strip button[aria-current="date"] .dn { color: var(--paper); }
+.strip button[aria-current="date"] .dot { background: #3FE0C8; }
+
+/* ---------- 方向 B 统一灯位组件（形状 + 光环 + 文字 + 颜色） ---------- */
+.lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+  white-space: nowrap;
+  flex: none;
+}
+.lamp i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--leaf);
+  box-shadow: 0 0 0 3px var(--leaf-tint);
+}
+.lamp.act i { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-tint); }
+.lamp.warn i {
+  width: 0;
+  height: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  border-left: 4.5px solid transparent;
+  border-right: 4.5px solid transparent;
+  border-bottom: 8px solid var(--amber);
+  filter: drop-shadow(0 0 3px var(--amber-tint));
+}
+.lamp.warn { color: var(--amber-ink); font-weight: 700; }
+.lamp.off i { background: var(--ink-dim); box-shadow: 0 0 0 3px var(--sunk); }
+
+/* ---------- 卡片区：保留方案 A 的松弛感（2 列方卡 + 全宽卡按序混排） ---------- */
+.gk {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 16px;
+}
+
+.w {
+  background: var(--sheet);
+  border-radius: 18px;
+  border: 0;
+  box-shadow: var(--shadow-soft);
+  padding: 13px 13px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform .13s ease, box-shadow .16s ease;
+}
+.w:active { transform: scale(0.985); }
+
+.wl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.wl-l {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink2);
+  min-width: 0;
+}
+.wl-l svg {
+  width: 15px;
+  height: 15px;
+  color: var(--ink3);
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.wl-r {
+  font-size: 12px;
+  color: var(--ink3);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.streak-pill {
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--teal-tint);
+  color: var(--teal-ink);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.wv {
+  font-family: "Barlow Semi Condensed", sans-serif;
+  font-size: 31px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+.wv small {
+  font-family: "Noto Sans SC", sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink3);
+  margin-left: 3px;
+  letter-spacing: 0;
+}
+
+.ws {
+  font-size: 12px;
+  color: var(--ink3);
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar {
+  height: 5px;
+  border-radius: 99px;
+  background: var(--sunk);
+  overflow: hidden;
+  margin-top: 4px;
+  display: flex;
+  gap: 1.5px;
+  position: relative;
+}
+.bar i { display: block; height: 100%; border-radius: 99px; }
+.bar.seg i { border-radius: 2px; }
+.bar .marker { position: absolute; top: 0; bottom: 0; border-radius: 99px; }
+
+/* 全宽卡 */
+.w.wide {
+  grid-column: 1 / -1;
+  border-radius: 20px;
+  padding: 14px 15px 13px;
+  gap: 8px;
+}
+.wide-main { display: flex; align-items: center; gap: 14px; }
+.wide-meta { flex: 1; min-width: 0; font-size: 12px; color: var(--ink3); line-height: 1.5; }
+.wide-meta b { color: var(--ink2); font-weight: 600; }
+.wide-spark { width: 96px; height: 36px; flex: none; }
+.wide-spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+/* 今日活动横条卡（健身力量 = 暖琥珀，散步 = 清新叶绿） */
+.workout-row { display: flex; align-items: center; gap: 11px; }
+.wt-ico {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: var(--amber-tint);
+  color: var(--amber-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.wt-ico.walk { background: var(--leaf-tint); color: var(--leaf-ink); }
+.wt-ico svg {
+  width: 19px;
+  height: 19px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wt-tx { flex: 1; min-width: 0; }
+.wt-tx b { display: block; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.wt-tx span { display: block; font-size: 12px; color: var(--ink3); margin-top: 2px; }
+.wt-rt { text-align: right; flex: none; }
+.wt-rt b { display: block; font-size: 17px; font-weight: 700; color: var(--ink); line-height: 1.1; }
+.wt-rt b small { font-family: "Noto Sans SC", sans-serif; font-size: 11.5px; font-weight: 500; color: var(--ink3); margin-left: 2px; }
+.wt-rt span { display: block; font-size: 12px; color: var(--ink3); margin-top: 2px; }
+
+/* 散步党专属：今日目标四环卡 */
+.goals-body { display: flex; align-items: center; gap: 16px; padding-top: 2px; }
+.goals-rings { width: 84px; height: 84px; flex: none; }
+.goals-rings svg { width: 100%; height: 100%; display: block; }
+.goals-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.grow { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--ink3); }
+.grow i { width: 7px; height: 7px; border-radius: 2px; flex: none; transform: translateY(-1px); }
+.grow b { margin-left: auto; font-family: "Barlow Semi Condensed", sans-serif; font-size: 16px; font-weight: 700; color: var(--ink); line-height: 1; }
+.grow em { font-style: normal; font-size: 11.5px; color: var(--ink3); }
+
+.spacer { flex: 1; min-height: 12px; }
+
+/* 底部同步状态药丸（23px + 方向 B 统一灯位） */
+.status-pill {
+  margin: 12px 16px 2px;
+  background: var(--sheet);
+  border: 1px solid transparent;
+  border-radius: 23px;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 15px;
+  height: 46px;
+  width: calc(100% - 32px);
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+.status-pill.is-warn { background: var(--amber-wash); border-color: var(--amber-border); }
+.status-pill .det { font-size: 12px; color: var(--ink3); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-pill.is-warn .det { color: var(--amber-ink); }
+.status-pill .ch { color: var(--ink3); flex: none; display: flex; }
+.status-pill .ch svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 底部 4-Tab 导航栏 */
+.pnav {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 8px 10px 11px;
+  border-top: 1px solid var(--hair);
+  background: var(--sheet);
+}
+.pnav .it { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; color: var(--ink3); }
+.pnav .it .ico { width: 56px; height: 28px; border-radius: 999px; display: flex; align-items: center; justify-content: center; }
+.pnav .it.on { color: var(--teal-ink); }
+.pnav .it.on .ico { background: var(--teal-tint); color: var(--teal-ink); }
+.pnav .it svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* 右侧说明卡（单屏模式显示） */
+.side { display: flex; flex-direction: column; gap: 12px; }
+.side.hidden { display: none; }
+.scard { background: var(--sheet); border-radius: 20px; box-shadow: var(--shadow-soft); padding: 15px 16px; }
+.scard h2 { margin: 0 0 8px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.scard ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 7px; font-size: 12.5px; line-height: 1.65; color: var(--ink2); }
+.scard strong { color: var(--ink); }
+
+/* ---------- 轻量管理弹层 ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(8, 20, 28, 0.44); z-index: 60; display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 400px; background: var(--paper); border-radius: 24px 24px 0 0; padding: 12px 16px 26px; max-height: 84vh; overflow: auto; box-shadow: 0 -10px 36px rgba(8, 20, 28, 0.28); }
+.grip { width: 38px; height: 4px; border-radius: 99px; background: var(--hair); margin: 0 auto 14px; }
+.sheet-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 0 4px; }
+.sheet-hd h3 { margin: 0; font-size: 17px; font-weight: 700; color: var(--ink); }
+.sheet-hd p { margin: 3px 0 0; font-size: 12px; color: var(--ink3); }
+.done-btn { font: inherit; font-size: 12.5px; font-weight: 700; background: var(--teal); color: #FFFFFF; border: 0; border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.preset-row { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.mgr-box { background: var(--sheet); border-radius: 20px; box-shadow: var(--shadow-soft); overflow: hidden; }
+.mgr-row { display: flex; align-items: center; gap: 10px; padding: 11px 13px; border-top: 1px solid var(--hair); }
+.mgr-row:first-child { border-top: 0; }
+.mgr-row .tx { flex: 1; min-width: 0; }
+.mgr-row .tx b { display: block; font-size: 13.5px; color: var(--ink); }
+.mgr-row .tx span { display: block; font-size: 12px; color: var(--ink3); }
+.mgr-row.off .tx b { opacity: 0.45; }
+.ord { display: inline-flex; gap: 4px; }
+.ord button { width: 28px; height: 28px; border-radius: 9px; border: 1px solid var(--hair); background: var(--paper); color: var(--ink2); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.ord button:disabled { opacity: 0.3; cursor: not-allowed; }
+.sw { position: relative; width: 42px; height: 24px; border-radius: 999px; background: var(--hair); border: 0; padding: 0; cursor: pointer; flex: none; transition: background .15s ease; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); transition: transform .15s ease; }
+.sw[aria-checked="true"] { background: var(--teal); }
+.sw[aria-checked="true"]::after { transform: translateX(18px); }
+
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 999px; font-size: 12.5px; font-weight: 600; z-index: 80; opacity: 0; pointer-events: none; transition: opacity .16s ease; }
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="tbar">
+    <div class="tbar-top">
+      <div class="tbar-title">
+        <h1>VitaBridge 今日页 · 方向 A（卡片 + 药丸 + 暖色光晕）+ B 统一灯位</h1>
+        <p>同一套视觉语言与固定精排组件，支持「健身 · 体成分」与「日常散步党」双人群开箱即用</p>
+      </div>
+      <div class="tbar-acts">
+        <button type="button" class="pill" data-mode="compare" aria-pressed="true">双人群并排对比</button>
+        <button type="button" class="pill" data-mode="gym" aria-pressed="false">单看 · 健身党</button>
+        <button type="button" class="pill" data-mode="walker" aria-pressed="false">单看 · 散步党</button>
+        <button type="button" class="pill" data-mode="recovery" aria-pressed="false">单看 · 恢复党</button>
+        <button type="button" class="pill warn-on" id="warnBtn" aria-pressed="false">同步异常态</button>
+        <button type="button" class="pill" id="themeBtn" aria-pressed="false">深色预览</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="boards" id="boards">
+    <section class="col" id="colA">
+      <div class="col-cap">
+        <b id="capATitle">健身 · 体成分方案</b>
+        <span id="capASub">热量 / 心率 / 睡眠 / HRV + 体重 + 力量训练</span>
+      </div>
+      <div class="ph" id="phoneA"></div>
+    </section>
+
+    <section class="col" id="colB">
+      <div class="col-cap">
+        <b>日常散步党方案</b>
+        <span>顶部目标四环 + 步数 / 距离 / 睡眠 / 心率 + 散步</span>
+      </div>
+      <div class="ph" id="phoneB"></div>
+    </section>
+
+    <aside class="side hidden" id="sideNotes">
+      <div class="scard">
+        <h2>同一套组件，零小组件包袱</h2>
+        <ul>
+          <li><strong>健身党</strong>：默认关闭步数与四环，首屏聚焦综合热量、心率、睡眠、HRV、体脂秤与力量训练。</li>
+          <li><strong>日常散步党</strong>：顶部直接放<strong>今日目标四环（带连续达标天数）</strong>，下面排步数、步行距离、睡眠、心率与傍晚散步记录。</li>
+          <li><strong>完全自由微调</strong>：点手机右上角管理按钮，可随时切预设、开关任意卡片或上下调序（顺序真实生效，全宽卡可放顶也可放底）。</li>
+        </ul>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const DAYS_GYM = {
+  0: {
+    day: '30', label: '11 月 · 周一', sub: '历史记录 · 点此回今天', isToday: false, dots: [0,2],
+    kcal:   { val: '2,140', act: 720, rest: 1420, lamp: 'act', lampText: '活动 720', sub: '休息 1,420 · 占比 34%' },
+    hr:     { val: '64', rest: 55, min: 48, max: 152, lamp: 'ok', lampText: '静息 55', sub: '区间 48–152 bpm' },
+    sleep:  { val: '7', min: '48', score: 87, deep: '1h 56m', lamp: 'ok', lampText: '87 分', sub: '深睡 1h 56m · REM 1h 38m', pcts: [25, 51, 21, 3] },
+    hrv:    { val: '51', lamp: 'ok', lampText: '+4 ms', sub: '较 7 日均值 · 昨夜 52', pct: 74 },
+    steps:  { val: '5,310', lamp: 'act', lampText: '66%', sub: '目标 8,000 · 还差 2,690', pct: 66 },
+    dist:   { val: '3.9', lamp: 'act', lampText: '78%', sub: '目标 5.0 km · 还差 1.1', pct: 78 },
+    active: { val: '55', lamp: 'act', lampText: '92%', sub: '目标 60 分 · 还差 5 分', pct: 92 },
+    stress: { val: '31', lamp: 'ok', lampText: '均值 34', sub: '全天波动 16–44', pct: 31 },
+    spo2:   { val: '98', lamp: 'ok', lampText: '最低 96%', sub: '夜间范围 96–99%', pct: 92 },
+    weight: { val: '68.6', fat: '18.3%', muscle: '52.0 kg', delta: '−0.2 kg', time: '07:22 · 体脂秤', lamp: 'ok', lampText: '较均值 −0.2 kg',
+              pts: [69.3,69.2,69.1,69.2,69.0,68.9,69.0,68.8,68.9,68.7,68.8,68.7,68.6,68.6] },
+    workout:{ kind: 'gym', title: '力量 · 下肢与核心', meta: '17:30 · 55 分钟 · 均心率 128', kcal: '412', src: '手环 + Open Gym' },
+    goals:  { streak: '连续 4 天', lamp: 'act', lampText: '1/4 项', steps: ['5,310','/8,000',.66], dist: ['3.9','/5.0 km',.78], act: ['55','/60 分',.92], sleep: ['7:48','/7:00',1] }
+  },
+  1: {
+    day: '1', label: '12 月 · 周二', sub: '历史记录 · 点此回今天', isToday: false, dots: [0,2],
+    kcal:   { val: '1,720', act: 304, rest: 1416, lamp: 'ok', lampText: '活动 304', sub: '休息 1,416 · 占比 18%' },
+    hr:     { val: '60', rest: 56, min: 49, max: 108, lamp: 'ok', lampText: '静息 56', sub: '区间 49–108 bpm' },
+    sleep:  { val: '7', min: '15', score: 81, deep: '1h 34m', lamp: 'ok', lampText: '81 分', sub: '深睡 1h 34m · REM 1h 28m', pcts: [22, 54, 19, 5] },
+    hrv:    { val: '47', lamp: 'ok', lampText: '−1 ms', sub: '较 7 日均值 · 昨夜 46', pct: 62 },
+    steps:  { val: '3,640', lamp: 'off', lampText: '46%', sub: '目标 8,000 · 还差 4,360', pct: 46 },
+    dist:   { val: '2.6', lamp: 'off', lampText: '52%', sub: '目标 5.0 km · 还差 2.4', pct: 52 },
+    active: { val: '22', lamp: 'off', lampText: '37%', sub: '目标 60 分 · 还差 38 分', pct: 37 },
+    stress: { val: '38', lamp: 'ok', lampText: '均值 40', sub: '全天波动 18–54', pct: 38 },
+    spo2:   { val: '98', lamp: 'ok', lampText: '最低 95%', sub: '夜间范围 95–98%', pct: 90 },
+    weight: { val: '68.5', fat: '18.2%', muscle: '52.1 kg', delta: '−0.3 kg', time: '07:18 · 体脂秤', lamp: 'ok', lampText: '较均值 −0.3 kg',
+              pts: [69.3,69.2,69.1,69.1,69.0,68.9,68.9,68.8,68.8,68.7,68.7,68.6,68.6,68.5] },
+    workout: null,
+    goals:  { streak: '1/4 项', lamp: 'off', lampText: '25%', steps: ['3,640','/8,000',.46], dist: ['2.6','/5.0 km',.52], act: ['22','/60 分',.37], sleep: ['7:15','/7:00',1] }
+  },
+  2: {
+    day: '2', label: '12 月 · 周三', sub: '今天 · 晚上好', isToday: true, dots: [0,2],
+    kcal:   { val: '1,986', act: 570, rest: 1416, lamp: 'act', lampText: '活动 570', sub: '休息 1,416 · 占比 29%' },
+    hr:     { val: '62', rest: 56, min: 49, max: 148, lamp: 'ok', lampText: '静息 56', sub: '区间 49–148 bpm' },
+    sleep:  { val: '7', min: '32', score: 84, deep: '1h 48m', lamp: 'ok', lampText: '84 分', sub: '深睡 1h 48m · REM 1h 32m', pcts: [24, 52, 20, 4] },
+    hrv:    { val: '48', lamp: 'ok', lampText: '+3 ms', sub: '较 7 日均值 · 昨夜 49', pct: 68 },
+    steps:  { val: '4,280', lamp: 'act', lampText: '54%', sub: '目标 8,000 · 还差 3,720', pct: 54 },
+    dist:   { val: '3.1', lamp: 'act', lampText: '62%', sub: '目标 5.0 km · 还差 1.9', pct: 62 },
+    active: { val: '48', lamp: 'act', lampText: '80%', sub: '目标 60 分 · 还差 12 分', pct: 80 },
+    stress: { val: '34', lamp: 'ok', lampText: '均值 36', sub: '全天波动 18–48', pct: 34 },
+    spo2:   { val: '98', lamp: 'ok', lampText: '最低 95%', sub: '夜间范围 95–99%', pct: 92 },
+    weight: { val: '68.4', fat: '18.2%', muscle: '52.1 kg', delta: '−0.4 kg', time: '今晨 07:25 · 体脂秤', lamp: 'ok', lampText: '较均值 −0.4 kg',
+              pts: [69.2,69.1,69.0,69.1,68.9,68.9,68.8,68.8,68.7,68.7,68.6,68.6,68.5,68.4] },
+    workout:{ kind: 'gym', title: '力量 · 上肢推拉', meta: '18:10 · 48 分钟 · 均心率 124', kcal: '346', src: '手环 + Open Gym' },
+    goals:  { streak: '连续 4 天', lamp: 'act', lampText: '1/4 项', steps: ['4,280','/8,000',.54], dist: ['3.1','/5.0 km',.62], act: ['48','/60 分',.80], sleep: ['7:32','/7:00',1] }
+  }
+};
+
+/* 散步党真实日数据：高步数、达标距离、连续打卡、傍晚公园散步 */
+const DAYS_WALKER = {
+  0: {
+    ...DAYS_GYM[0], dots: [0,1,2],
+    steps:  { val: '9,120', lamp: 'ok', lampText: '114%', sub: '目标 8,000 · 超出 1,120', pct: 100 },
+    dist:   { val: '6.8', lamp: 'ok', lampText: '+1.8 km', sub: '目标 5.0 km · 136%', pct: 100 },
+    active: { val: '64', lamp: 'ok', lampText: '107%', sub: '目标 60 分 · 超出 4 分', pct: 100 },
+    hr:     { val: '65', rest: 58, min: 52, max: 114, lamp: 'ok', lampText: '静息 58', sub: '区间 52–114 bpm' },
+    workout:{ kind: 'walk', title: '傍晚散步 · 4.2 km', meta: '18:40 · 46 分钟 · 配速 10′55″', kcal: '224', src: '手环记录' },
+    goals:  { streak: '连续 5 天', lamp: 'ok', lampText: '4/4 项', steps: ['9,120','/8,000',1], dist: ['6.8','/5.0 km',1], act: ['64','/60 分',1], sleep: ['7:48','/7:00',1] }
+  },
+  1: {
+    ...DAYS_GYM[1], dots: [0,1,2],
+    steps:  { val: '8,340', lamp: 'ok', lampText: '104%', sub: '目标 8,000 · 超出 340', pct: 100 },
+    dist:   { val: '6.1', lamp: 'ok', lampText: '+1.1 km', sub: '目标 5.0 km · 122%', pct: 100 },
+    active: { val: '58', lamp: 'act', lampText: '97%', sub: '目标 60 分 · 差 2 分', pct: 97 },
+    hr:     { val: '64', rest: 57, min: 51, max: 110, lamp: 'ok', lampText: '静息 57', sub: '区间 51–110 bpm' },
+    workout:{ kind: 'walk', title: '午后快走 · 2.8 km', meta: '12:45 · 29 分钟 · 配速 10′20″', kcal: '158', src: '手环记录' },
+    goals:  { streak: '连续 6 天', lamp: 'ok', lampText: '3/4 项', steps: ['8,340','/8,000',1], dist: ['6.1','/5.0 km',1], act: ['58','/60 分',.97], sleep: ['7:15','/7:00',1] }
+  },
+  2: {
+    ...DAYS_GYM[2], dots: [0,1,2],
+    steps:  { val: '7,580', lamp: 'act', lampText: '95%', sub: '目标 8,000 · 还差 420 步', pct: 95 },
+    dist:   { val: '5.6', lamp: 'ok', lampText: '+0.6 km', sub: '目标 5.0 km · 112%', pct: 100 },
+    active: { val: '52', lamp: 'act', lampText: '87%', sub: '目标 60 分 · 还差 8 分', pct: 87 },
+    hr:     { val: '66', rest: 58, min: 52, max: 112, lamp: 'ok', lampText: '静息 58', sub: '区间 52–112 bpm' },
+    workout:{ kind: 'walk', title: '晚间散步 · 3.4 km', meta: '19:05 · 38 分钟 · 均心率 98', kcal: '186', src: '手环记录' },
+    goals:  { streak: '连续 6 天', lamp: 'act', lampText: '2/4 项', steps: ['7,580','/8,000',.95], dist: ['5.6','/5.0 km',1], act: ['52','/60 分',.87], sleep: ['7:32','/7:00',1] }
+  }
+};
+
+const CATALOG = {
+  goals:   { name: '今日目标四环', wide: true,  desc: '全宽卡 · 步数 / 距离 / 活动 / 睡眠四环与连续达标' },
+  steps:   { name: '步数',         wide: false, desc: '日步数、目标进度与剩余提示' },
+  dist:    { name: '步行距离',     wide: false, desc: '全天步行与散步里程' },
+  active:  { name: '活动时长',     wide: false, desc: '中高强度步行与活动分钟' },
+  kcal:    { name: '综合热量',     wide: false, desc: '休息与活动消耗拆解' },
+  hr:      { name: '心率',         wide: false, desc: '实时心率与静息区间' },
+  sleep:   { name: '睡眠',         wide: false, desc: '睡眠时长、评分与 4 色分期条' },
+  hrv:     { name: 'HRV',          wide: false, desc: '夜间恢复与 7 日均值' },
+  stress:  { name: '压力',         wide: false, desc: '全天压力与恢复状态' },
+  spo2:    { name: '血氧',         wide: false, desc: '夜间血氧饱和度' },
+  weight:  { name: '体重与体成分', wide: true,  desc: '全宽卡 · 体重、体脂、肌肉与 30 天曲线' },
+  workout: { name: '今日活动记录', wide: true,  desc: '全宽卡 · 散步或健身记录（无记录自动隐藏）' }
+};
+
+const PRESETS = {
+  gym: {
+    name: '健身 · 体成分',
+    order: ['kcal','hr','sleep','hrv','weight','workout','steps','dist','goals','active','stress','spo2'],
+    enabled: ['kcal','hr','sleep','hrv','weight','workout']
+  },
+  walker: {
+    name: '日常散步党',
+    order: ['goals','steps','dist','sleep','hr','workout','active','kcal','weight','hrv','stress','spo2'],
+    enabled: ['goals','steps','dist','sleep','hr','workout']
+  },
+  recovery: {
+    name: '睡眠 · 恢复',
+    order: ['sleep','hrv','hr','stress','weight','spo2','steps','dist','kcal','goals','active','workout'],
+    enabled: ['sleep','hrv','hr','stress','weight']
+  }
+};
+
+let state = {
+  mode: 'compare', // 'compare' | 'gym' | 'walker' | 'recovery'
+  day: 2,
+  warnSync: false,
+  configs: {
+    gym:      { order: PRESETS.gym.order.slice(), enabled: new Set(PRESETS.gym.enabled) },
+    walker:   { order: PRESETS.walker.order.slice(), enabled: new Set(PRESETS.walker.enabled) },
+    recovery: { order: PRESETS.recovery.order.slice(), enabled: new Set(PRESETS.recovery.enabled) }
+  }
+};
+
+function icon(name) {
+  const m = {
+    kcal: '<path d="M12 3c.5 3.2-2.4 5-2.4 8a3.8 3.8 0 0 0 7.6 0c0-2.4-1.4-4.2-2.2-5.4-.3 1.4-1.1 2.2-2.1 2.4.6-1.7.4-3.6-.9-5Z"/><path d="M12 21a7 7 0 0 1-7-7c0-3 2-5.4 3.6-7.2"/>',
+    hr: '<circle cx="12" cy="12" r="8.5"/><path d="M7 12h2.4l1.5-3 2 6 1.5-3H17"/>',
+    sleep: '<path d="M4 14.5a8 8 0 0 1 16 0"/><path d="M2.5 17.5h19"/>',
+    hrv: '<path d="M4 15v-3M8 18V9M12 19V5M16 17v-7M20 14v-3"/>',
+    steps: '<path d="M8 4.5v11a3 3 0 1 0 2 2.8V8h5.5"/>',
+    dist: '<path d="M4 17c3-5 6-5 8-1s5 4 8-5"/><circle cx="4" cy="17" r="1.6" fill="currentColor"/><circle cx="20" cy="11" r="1.6" fill="currentColor"/>',
+    active: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    stress: '<path d="M3 13h3l2-5 3 9 2.5-6 2 2H21"/>',
+    spo2: '<path d="M12 3.5C9 7.8 6 10.8 6 14a6 6 0 0 0 12 0c0-3.2-3-6.2-6-10.5Z"/>',
+    weight: '<path d="M4 18.5h16"/><path d="M6.5 15V9.5M11 15V6.5M15.5 15v-4M20 15v-8"/>',
+    workout: '<path d="M6.5 8v8M17.5 8v8M4 10v4M20 10v4M6.5 12h11"/>',
+    walk: '<circle cx="13" cy="5.5" r="2"/><path d="m10 20 1.6-5.2L9.5 12l2-3.2 2.6 2.2 2.9.8M13.5 15l2.5 5"/>',
+    goals: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/>',
+    cal: '<path d="M7.5 5.5h9a3.5 3.5 0 0 1 3.5 3.5v7.5a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-7.5A3.5 3.5 0 0 1 7.5 5.5z"/><path d="M8 3.5v4M16 3.5v4M4 10.5h16"/>',
+    sliders: '<path d="M4 7.5h8.5M17.5 7.5H20M4 16.5h2.5M11.5 16.5H20"/><circle cx="15" cy="7.5" r="2.2"/><circle cx="9" cy="16.5" r="2.2"/>',
+    chev: '<path d="M9.5 6l6 6-6 6"/>'
+  };
+  return `<svg viewBox="0 0 24 24">${m[name] || ''}</svg>`;
+}
+
+function lampHtml(kind, text) {
+  return `<span class="lamp ${kind === 'ok' ? '' : kind}"><i></i>${text}</span>`;
+}
+
+function sparkWeight(pts) {
+  const w = 96, h = 36, min = Math.min(...pts) - .2, max = Math.max(...pts) + .2;
+  const cs = pts.map((v, i) => [+(3 + i * ((w - 6) / (pts.length - 1))).toFixed(1), +(h - ((v - min) / (max - min)) * (h - 8) - 4).toFixed(1)]);
+  const line = cs.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0]},${p[1]}`).join(' ');
+  const area = `${line} L${cs[cs.length - 1][0]},${h} L3,${h} Z`;
+  const last = cs[cs.length - 1];
+  const gid = 'wg' + Math.random().toString(36).slice(2, 6);
+  return `<svg viewBox="0 0 ${w} ${h}">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="var(--teal)" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="var(--teal)" stop-opacity="0"/>
+    </linearGradient></defs>
+    <path d="${area}" fill="url(#${gid})"/>
+    <path d="${line}" fill="none" stroke="var(--teal)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${last[0]}" cy="${last[1]}" r="3" fill="var(--sheet)" stroke="var(--teal)" stroke-width="2"/>
+  </svg>`;
+}
+
+function ringsSvg(g) {
+  const arr = [
+    { r: 35, p: g.steps[2], c: 'var(--leaf)' },
+    { r: 27, p: g.dist[2],  c: 'var(--distance)' },
+    { r: 19, p: g.act[2],   c: 'var(--violet)' },
+    { r: 11, p: g.sleep[2], c: 'var(--sky)' }
+  ];
+  return `<svg viewBox="0 0 84 84">${arr.map(x => {
+    const c = 2 * Math.PI * x.r;
+    return `<circle cx="42" cy="42" r="${x.r}" fill="none" stroke="var(--sunk)" stroke-width="5.2"/>
+            <circle cx="42" cy="42" r="${x.r}" fill="none" stroke="${x.c}" stroke-width="5.2"
+              stroke-linecap="round" stroke-dasharray="${(c * Math.min(1, x.p)).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 42 42)"/>`;
+  }).join('')}</svg>`;
+}
+
+function renderCard(id, d, forceWide = false) {
+  const cls = forceWide ? 'w wide' : 'w';
+  if (id === 'kcal') {
+    const k = d.kcal, total = k.rest + k.act;
+    const rp = Math.round((k.rest / total) * 100), ap = 100 - rp;
+    return `<button type="button" class="${cls}" data-open="kcal">
+      <div class="wl"><span class="wl-l">${icon('kcal')}综合热量</span>${lampHtml(k.lamp, k.lampText)}</div>
+      <div class="wv">${k.val}<small>kcal</small></div>
+      <div class="ws">${k.sub}</div>
+      <div class="bar seg">
+        <i style="width:${rp}%;background:var(--kcal-rest);opacity:.78"></i>
+        <i style="width:${ap}%;background:var(--coral)"></i>
+      </div>
+    </button>`;
+  }
+  if (id === 'hr') {
+    const h = d.hr;
+    return `<button type="button" class="${cls}" data-open="hr">
+      <div class="wl"><span class="wl-l">${icon('hr')}心率</span>${lampHtml(h.lamp, h.lampText)}</div>
+      <div class="wv">${h.val}<small>bpm</small></div>
+      <div class="ws">${h.sub}</div>
+      <div class="bar"><i class="marker" style="left:16%;width:${Math.min(72, Math.round((h.max - h.min) * 0.62))}%;background:var(--coral)"></i></div>
+    </button>`;
+  }
+  if (id === 'sleep') {
+    const s = d.sleep;
+    return `<button type="button" class="${cls}" data-open="sleep">
+      <div class="wl"><span class="wl-l">${icon('sleep')}睡眠</span>${lampHtml(s.lamp, s.lampText)}</div>
+      <div class="wv">${s.val}<small>h</small>${s.min}</div>
+      <div class="ws">${s.sub}</div>
+      <div class="bar seg">
+        <i style="width:${s.pcts[0]}%;background:var(--deep)"></i>
+        <i style="width:${s.pcts[1]}%;background:var(--sky)"></i>
+        <i style="width:${s.pcts[2]}%;background:var(--rem)"></i>
+        <i style="width:${s.pcts[3]}%;background:var(--awake)"></i>
+      </div>
+    </button>`;
+  }
+  if (id === 'hrv') {
+    const h = d.hrv;
+    return `<button type="button" class="${cls}" data-open="hrv">
+      <div class="wl"><span class="wl-l">${icon('hrv')}HRV</span>${lampHtml(h.lamp, h.lampText)}</div>
+      <div class="wv">${h.val}<small>ms</small></div>
+      <div class="ws">${h.sub}</div>
+      <div class="bar"><i style="width:${h.pct}%;background:var(--leaf)"></i></div>
+    </button>`;
+  }
+  if (id === 'steps') {
+    const s = d.steps;
+    return `<button type="button" class="${cls}" data-open="steps">
+      <div class="wl"><span class="wl-l">${icon('steps')}步数</span>${lampHtml(s.lamp, s.lampText)}</div>
+      <div class="wv">${s.val}</div>
+      <div class="ws">${s.sub}</div>
+      <div class="bar"><i style="width:${s.pct}%;background:var(--teal)"></i></div>
+    </button>`;
+  }
+  if (id === 'dist') {
+    const x = d.dist;
+    return `<button type="button" class="${cls}" data-open="dist">
+      <div class="wl"><span class="wl-l">${icon('dist')}步行距离</span>${lampHtml(x.lamp, x.lampText)}</div>
+      <div class="wv">${x.val}<small>km</small></div>
+      <div class="ws">${x.sub}</div>
+      <div class="bar"><i style="width:${x.pct}%;background:var(--distance)"></i></div>
+    </button>`;
+  }
+  if (id === 'active') {
+    const x = d.active;
+    return `<button type="button" class="${cls}" data-open="active">
+      <div class="wl"><span class="wl-l">${icon('active')}活动时长</span>${lampHtml(x.lamp, x.lampText)}</div>
+      <div class="wv">${x.val}<small>分</small></div>
+      <div class="ws">${x.sub}</div>
+      <div class="bar"><i style="width:${x.pct}%;background:var(--violet)"></i></div>
+    </button>`;
+  }
+  if (id === 'stress') {
+    const s = d.stress;
+    return `<button type="button" class="${cls}" data-open="stress">
+      <div class="wl"><span class="wl-l">${icon('stress')}压力</span>${lampHtml(s.lamp, s.lampText)}</div>
+      <div class="wv">${s.val}<small>分</small></div>
+      <div class="ws">${s.sub}</div>
+      <div class="bar"><i style="width:${s.pct}%;background:var(--leaf)"></i></div>
+    </button>`;
+  }
+  if (id === 'spo2') {
+    const s = d.spo2;
+    return `<button type="button" class="${cls}" data-open="spo2">
+      <div class="wl"><span class="wl-l">${icon('spo2')}血氧</span>${lampHtml(s.lamp, s.lampText)}</div>
+      <div class="wv">${s.val}<small>%</small></div>
+      <div class="ws">${s.sub}</div>
+      <div class="bar"><i style="width:${s.pct}%;background:var(--sky)"></i></div>
+    </button>`;
+  }
+  if (id === 'weight') {
+    const w = d.weight;
+    return `<button type="button" class="w wide" data-open="weight">
+      <div class="wl">
+        <span class="wl-l">${icon('weight')}体重与体成分</span>
+        <span class="wl-r">${w.time}</span>
+      </div>
+      <div class="wide-main">
+        <div>
+          <div class="wv">${w.val}<small>kg</small></div>
+          <div style="margin-top:5px">${lampHtml(w.lamp, w.lampText)}</div>
+        </div>
+        <div class="wide-meta">
+          <div>体脂 <b>${w.fat}</b></div>
+          <div>肌肉 <b>${w.muscle}</b></div>
+        </div>
+        <div class="wide-spark">${sparkWeight(w.pts)}</div>
+      </div>
+    </button>`;
+  }
+  if (id === 'workout') {
+    if (!d.workout) return '';
+    const wk = d.workout;
+    const isWalk = wk.kind === 'walk';
+    return `<button type="button" class="w wide" data-open="workout">
+      <div class="workout-row">
+        <span class="wt-ico ${isWalk ? 'walk' : ''}">${icon(isWalk ? 'walk' : 'workout')}</span>
+        <div class="wt-tx">
+          <b>${wk.title}</b>
+          <span>${wk.meta}</span>
+        </div>
+        <div class="wt-rt num">
+          <b>${wk.kcal}<small>kcal</small></b>
+          <span>${wk.src}</span>
+        </div>
+      </div>
+    </button>`;
+  }
+  if (id === 'goals') {
+    const g = d.goals;
+    return `<button type="button" class="w wide" data-open="goals">
+      <div class="wl">
+        <span class="wl-l">${icon('goals')}今日目标</span>
+        <span class="wl-r">
+          <span class="streak-pill">${g.streak}</span>
+          ${lampHtml(g.lamp, g.lampText)}
+        </span>
+      </div>
+      <div class="goals-body">
+        <div class="goals-rings">${ringsSvg(g)}</div>
+        <div class="goals-rows">
+          <div class="grow"><i style="background:var(--leaf)"></i><span>步数</span><b>${g.steps[0]}</b><em>${g.steps[1]}</em></div>
+          <div class="grow"><i style="background:var(--distance)"></i><span>距离</span><b>${g.dist[0]}</b><em>${g.dist[1]}</em></div>
+          <div class="grow"><i style="background:var(--violet)"></i><span>活动</span><b>${g.act[0]}</b><em>${g.act[1]}</em></div>
+          <div class="grow"><i style="background:var(--sky)"></i><span>睡眠</span><b>${g.sleep[0]}</b><em>${g.sleep[1]}</em></div>
+        </div>
+      </div>
+    </button>`;
+  }
+  return '';
+}
+
+/* 严格遵循 order 渲染：全宽卡可放顶也可放底；连续紧凑方卡遇到奇数张时最后一张自动拉宽，永无空洞 */
+function renderOrderedCards(cfg, d) {
+  const active = cfg.order.filter(id => cfg.enabled.has(id) && !(id === 'workout' && !d.workout));
+  const out = [];
+  let buf = [];
+  const flush = () => {
+    buf.forEach((id, idx) => {
+      const makeWide = buf.length % 2 === 1 && idx === buf.length - 1;
+      out.push(renderCard(id, d, makeWide));
+    });
+    buf = [];
+  };
+  for (const id of active) {
+    if (CATALOG[id].wide) {
+      flush();
+      out.push(renderCard(id, d, true));
+    } else {
+      buf.push(id);
+    }
+  }
+  flush();
+  return out.join('');
+}
+
+function buildPhone(profileKey) {
+  const dataset = profileKey === 'walker' ? DAYS_WALKER : DAYS_GYM;
+  const d = dataset[state.day];
+  const cfg = state.configs[profileKey];
+  const wds = ['一','二','三','四','五','六','日'];
+  const nums = [30, 1, 2, 3, 4, 5, 6];
+
+  const stripHtml = nums.map((n, i) => {
+    const future = i > 2;
+    const dot = d.dots.includes(i);
+    return `<button type="button" class="${future ? 'future' : ''} ${dot ? 'has-dot' : ''}"
+      ${i === state.day ? 'aria-current="date"' : ''} ${future ? 'disabled' : `data-day="${i}"`}>
+      <span>${i === 2 ? '今' : wds[i]}</span>
+      <span class="dn">${n}</span>
+      <i class="dot"></i>
+    </button>`;
+  }).join('');
+
+  const syncHtml = state.warnSync
+    ? `<button type="button" class="status-pill is-warn" data-sync>
+        ${lampHtml('warn', '需处理')}
+        <span class="det">Webhook 超时（HTTP 504）· 14 条待重传</span>
+        <span class="ch">${icon('chev')}</span>
+      </button>`
+    : `<button type="button" class="status-pill" data-sync>
+        ${lampHtml('ok', '同步正常')}
+        <span class="det">6 分钟前 · 已推送 14 条</span>
+        <span class="ch">${icon('chev')}</span>
+      </button>`;
+
+  return `
+    <div class="pbar">
+      <span class="num">20:02</span>
+      <span class="ric">
+        <svg width="15" height="10" viewBox="0 0 15 10"><path d="M1 9V5.5M4.6 9V3.6M8.2 9V1.8M11.8 9V0.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>
+        <svg width="22" height="10" viewBox="0 0 22 10"><rect x=".5" y=".5" width="18" height="9" rx="2.5" stroke="currentColor" fill="none" opacity=".5"/><rect x="2" y="2" width="13" height="6" rx="1.2" fill="currentColor"/><path d="M20 3.6v2.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      </span>
+    </div>
+
+    <div class="pbody">
+      <div class="dblock">
+        <span class="dnum">${d.day}</span>
+        <div class="dmeta">
+          <b>${d.label}</b>
+          <span data-today style="${d.isToday ? '' : 'color:var(--teal-ink);cursor:pointer'}">${d.sub}</span>
+        </div>
+        <div class="rbtns">
+          <button type="button" class="rbtn" data-cal aria-label="日历">${icon('cal')}</button>
+          <button type="button" class="rbtn" data-manage="${profileKey}" aria-label="管理首页指标">${icon('sliders')}</button>
+        </div>
+      </div>
+
+      <div class="strip">${stripHtml}</div>
+      <div class="gk">${renderOrderedCards(cfg, d)}</div>
+      <div class="spacer"></div>
+      ${syncHtml}
+    </div>
+
+    <nav class="pnav" aria-label="主导航">
+      <span class="it on"><span class="ico">${icon('hr')}</span>今日</span>
+      <span class="it"><span class="ico">${icon(profileKey === 'walker' ? 'walk' : 'workout')}</span>运动</span>
+      <span class="it"><span class="ico"><svg viewBox="0 0 24 24"><rect x="7" y="5" width="10" height="14" rx="3"/><path d="M9.5 2.5h5M9.5 21.5h5"/></svg></span>设备</span>
+      <span class="it"><span class="ico">${icon('sliders')}</span>设置</span>
+    </nav>
+  `;
+}
+
+function renderAll() {
+  const boards = document.getElementById('boards');
+  const colA = document.getElementById('colA');
+  const colB = document.getElementById('colB');
+  const side = document.getElementById('sideNotes');
+
+  if (state.mode === 'compare') {
+    boards.classList.remove('single');
+    colA.classList.remove('hidden');
+    colB.classList.remove('hidden');
+    side.classList.add('hidden');
+    document.getElementById('capATitle').textContent = '健身 · 体成分方案';
+    document.getElementById('capASub').textContent = '热量 / 心率 / 睡眠 / HRV + 体重 + 力量训练';
+    document.getElementById('phoneA').innerHTML = buildPhone('gym');
+    document.getElementById('phoneB').innerHTML = buildPhone('walker');
+  } else {
+    boards.classList.add('single');
+    colA.classList.remove('hidden');
+    colB.classList.add('hidden');
+    side.classList.remove('hidden');
+    const titles = {
+      gym: ['健身 · 体成分方案', '热量 / 心率 / 睡眠 / HRV + 体重 + 力量训练'],
+      walker: ['日常散步党方案', '顶部目标四环 + 步数 / 距离 / 睡眠 / 心率 + 散步'],
+      recovery: ['睡眠 · 恢复方案', '睡眠 / HRV / 心率 / 压力 + 体重']
+    };
+    document.getElementById('capATitle').textContent = titles[state.mode][0];
+    document.getElementById('capASub').textContent = titles[state.mode][1];
+    document.getElementById('phoneA').innerHTML = buildPhone(state.mode);
+  }
+}
+
+/* ---------- 管理弹窗 ---------- */
+let sheetEl = null;
+function closeSheet() { if (sheetEl) { sheetEl.remove(); sheetEl = null; } }
+function openManage(profileKey) {
+  closeSheet();
+  const cfg = state.configs[profileKey];
+  sheetEl = document.createElement('div');
+  sheetEl.className = 'scrim';
+
+  const draw = () => {
+    const pHtml = Object.entries(PRESETS).map(([k, p]) =>
+      `<button type="button" class="pill" data-spreset="${k}" aria-pressed="${k === profileKey}">${p.name}</button>`
+    ).join('');
+
+    const rows = cfg.order.map((id, idx) => {
+      const m = CATALOG[id];
+      const on = cfg.enabled.has(id);
+      return `<div class="mgr-row ${on ? '' : 'off'}">
+        <div class="tx"><b>${m.name}</b><span>${m.desc}</span></div>
+        <div class="ord">
+          <button type="button" data-mv="${id}:-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" data-mv="${id}:1" ${idx === cfg.order.length - 1 ? 'disabled' : ''}>↓</button>
+        </div>
+        <button type="button" class="sw" role="switch" aria-checked="${on}" data-tog="${id}"></button>
+      </div>`;
+    }).join('');
+
+    sheetEl.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+      <div class="grip"></div>
+      <div class="sheet-hd">
+        <div>
+          <h3>管理首页指标</h3>
+          <p>按顺序展示 · 无尺寸选择 · 无数据自动隐藏</p>
+        </div>
+        <button type="button" class="done-btn" data-close>完成</button>
+      </div>
+      <div class="preset-row">${pHtml}</div>
+      <div class="mgr-box">${rows}</div>
+    </div>`;
+  };
+
+  draw();
+  document.body.appendChild(sheetEl);
+
+  sheetEl.addEventListener('click', e => {
+    if (e.target === sheetEl || e.target.closest('[data-close]')) { closeSheet(); return; }
+    const tog = e.target.closest('[data-tog]');
+    if (tog) {
+      const id = tog.dataset.tog;
+      if (cfg.enabled.has(id)) cfg.enabled.delete(id); else cfg.enabled.add(id);
+      renderAll(); draw(); return;
+    }
+    const mv = e.target.closest('[data-mv]');
+    if (mv) {
+      const [id, dStr] = mv.dataset.mv.split(':');
+      const d = Number(dStr), i = cfg.order.indexOf(id);
+      if (i + d >= 0 && i + d < cfg.order.length) {
+        cfg.order.splice(i, 1); cfg.order.splice(i + d, 0, id);
+        renderAll(); draw();
+      }
+      return;
+    }
+    const sp = e.target.closest('[data-spreset]');
+    if (sp) {
+      const p = PRESETS[sp.dataset.spreset];
+      cfg.order = p.order.slice();
+      cfg.enabled = new Set(p.enabled);
+      renderAll(); draw();
+    }
+  });
+}
+
+let toastId = null;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastId); toastId = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+document.querySelectorAll('[data-mode]').forEach(b => {
+  b.addEventListener('click', () => {
+    state.mode = b.dataset.mode;
+    document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    renderAll();
+  });
+});
+
+const warnBtn = document.getElementById('warnBtn');
+warnBtn.addEventListener('click', () => {
+  state.warnSync = !state.warnSync;
+  warnBtn.setAttribute('aria-pressed', String(state.warnSync));
+  renderAll();
+});
+
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.addEventListener('click', () => {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.documentElement.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  themeBtn.textContent = isDark ? '深色预览' : '浅色预览';
+  themeBtn.setAttribute('aria-pressed', String(!isDark));
+});
+
+document.getElementById('boards').addEventListener('click', e => {
+  const mgr = e.target.closest('[data-manage]');
+  if (mgr) { openManage(mgr.dataset.manage); return; }
+  const day = e.target.closest('[data-day]');
+  if (day) { state.day = Number(day.dataset.day); renderAll(); return; }
+  if (e.target.closest('[data-today]')) { if (state.day !== 2) { state.day = 2; renderAll(); } return; }
+  if (e.target.closest('[data-cal]')) { toast('打开月历选择器'); return; }
+  if (e.target.closest('[data-sync]')) { toast(state.warnSync ? '跳转「设备」Tab 一键重传' : '跳转「设备」Tab 查看同步详情'); return; }
+  const open = e.target.closest('[data-open]');
+  if (open) { toast(`进入「${CATALOG[open.dataset.open].name}」趋势详情页`); }
+});
+
+const sp = new URLSearchParams(location.search);
+if (sp.get('theme') === 'dark') {
+  document.documentElement.setAttribute('data-theme', 'dark');
+  themeBtn.textContent = '浅色预览';
+  themeBtn.setAttribute('aria-pressed', 'true');
+}
+if (sp.get('warn') === '1') { state.warnSync = true; warnBtn.setAttribute('aria-pressed', 'true'); }
+if (sp.get('mode')) {
+  state.mode = sp.get('mode');
+  document.querySelectorAll('[data-mode]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.mode === state.mode)));
+}
+
+renderAll();
+</script>
+</body>
+</html>
