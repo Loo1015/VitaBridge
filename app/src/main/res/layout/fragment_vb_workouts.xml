@@ -357,6 +357,14 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Host for the shared VitaBridgeSearchBar (created programmatically in the fragment) -->
+        <FrameLayout
+            android:id="@+id/vb_workouts_search_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="8dp" />
+
         <!-- Reverse-chronological day-grouped workout cards -->
         <LinearLayout
             android:id="@+id/vb_workouts_list_container"
