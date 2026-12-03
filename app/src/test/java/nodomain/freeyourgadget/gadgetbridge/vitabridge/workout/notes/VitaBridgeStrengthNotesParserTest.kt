@@ -14,7 +14,7 @@
 
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
-package nodomain.freeyourgadget.gadgetbridge.vitabridge
+package nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -24,7 +24,7 @@ import org.junit.Test
 class VitaBridgeStrengthNotesParserTest {
 
     @Test
-    fun `parses real OpenGym Health Connect notes format into exercises, sets, failure tags, and tonnage`() {
+    fun `parses plain strength notes with failure tags and volume`() {
         val rawNotes = """
             引体向上 (Pull-Up)
             8, 8, 8 F, 6
@@ -43,18 +43,18 @@ class VitaBridgeStrengthNotesParserTest {
         assertEquals(12, workout.totalSets)
         assertEquals(30 + 32 + 48, workout.totalReps)
         // Volume: 40*32 (1280) + 40*48 (1920) = 3200 kg
-        assertEquals(3200.0, workout.totalVolumeKg, 0.01)
+        assertEquals(3200.0, workout.totalVolume, 0.01)
 
         val pullUp = workout.exercises[0]
         assertEquals("引体向上 (Pull-Up)", pullUp.name)
-        assertNull(pullUp.sets[0].weightKg)
+        assertNull(pullUp.sets[0].parts.single().weight)
         assertEquals(8, pullUp.sets[0].reps)
         assertEquals("F", pullUp.sets[2].tag)
 
         val pulldown = workout.exercises[1]
-        assertEquals(40.0, pulldown.sets[0].weightKg ?: 0.0, 0.01)
+        assertEquals(40.0, pulldown.sets[0].parts.single().weight ?: 0.0, 0.01)
         assertEquals(8, pulldown.sets[0].reps)
-        assertEquals(1280.0, pulldown.totalVolumeKg, 0.01)
+        assertEquals(1280.0, pulldown.totalVolume, 0.01)
     }
 
     @Test

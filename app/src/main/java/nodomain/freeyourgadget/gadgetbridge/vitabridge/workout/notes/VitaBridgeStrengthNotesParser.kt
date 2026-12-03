@@ -14,38 +14,49 @@
 
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
-package nodomain.freeyourgadget.gadgetbridge.vitabridge
+package nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.opengym.OpenGymStrengthNotesParser
 import java.io.Serializable
 
-data class ParsedStrengthSet(
-    val weightKg: Double?,
-    val reps: Int,
-    val tag: String? = null
+internal data class StrengthSetPart(
+    val weight: Double?,
+    val reps: Int
 ) : Serializable {
-    val volumeKg: Double
-        get() = (weightKg ?: 0.0) * reps
+    val volume: Double get() = (weight ?: 0.0) * reps
 }
 
-data class ParsedStrengthExercise(
+internal data class ParsedStrengthSet(
+    val parts: List<StrengthSetPart>,
+    val tag: String? = null,
+    val originalText: String? = null
+) : Serializable {
+    val reps: Int get() = parts.sumOf { it.reps }
+    val volume: Double get() = parts.sumOf { it.volume }
+}
+
+internal data class ParsedStrengthExercise(
     val name: String,
-    val sets: List<ParsedStrengthSet>
+    val sets: List<ParsedStrengthSet>,
+    val hasUnparsedSets: Boolean = false
 ) : Serializable {
     val totalReps: Int get() = sets.sumOf { it.reps }
-    val totalVolumeKg: Double get() = sets.sumOf { it.volumeKg }
-    val maxWeightKg: Double? get() = sets.mapNotNull { it.weightKg }.maxOrNull()
+    val totalVolume: Double get() = sets.sumOf { it.volume }
 }
 
-data class ParsedStrengthWorkout(
-    val exercises: List<ParsedStrengthExercise>
+internal data class ParsedStrengthWorkout(
+    val exercises: List<ParsedStrengthExercise>,
+    val incomplete: Boolean = false,
+    val showRawNotes: Boolean = false,
+    val weightUnit: String? = "kg"
 ) : Serializable {
     val totalSets: Int get() = exercises.sumOf { it.sets.size }
     val totalReps: Int get() = exercises.sumOf { it.totalReps }
-    val totalVolumeKg: Double get() = exercises.sumOf { it.totalVolumeKg }
+    val totalVolume: Double get() = exercises.sumOf { it.totalVolume }
 }
 
 /**
- * Pure Kotlin parser for OpenGym and compatible Health Connect ExerciseSessionRecord.notes.
+ * Routes source-specific notes formats and parses simple strength notes from other sources.
  * Supports blank-line separated exercise blocks such as:
  *   引体向上 (Pull-Up)
  *   8, 8, 8 F, 6
@@ -53,7 +64,7 @@ data class ParsedStrengthWorkout(
  *   绳索颈后下拉 (Cable Rear Pulldown)
  *   40×8, 40×8, 40×8, 40×8
  */
-object VitaBridgeStrengthNotesParser {
+internal object VitaBridgeStrengthNotesParser {
 
     // Matches weighted set: "40×8", "42.5x10 F", "40 kg * 8 W"
     private val WEIGHTED_SET_REGEX = Regex(
@@ -65,10 +76,12 @@ object VitaBridgeStrengthNotesParser {
         """^\s*(\d+)\s*([A-Za-z]+)?\s*$"""
     )
 
-    fun parse(notes: String?): ParsedStrengthWorkout? {
+    fun parse(notes: String?, sourcePackage: String? = null): ParsedStrengthWorkout? {
         if (notes.isNullOrBlank()) return null
         val normalized = notes.replace("\r\n", "\n").replace('\r', '\n').trim()
-        if (normalized.isEmpty()) return null
+        if (OpenGymStrengthNotesParser.supports(sourcePackage)) {
+            return OpenGymStrengthNotesParser.parse(normalized)
+        }
 
         val rawBlocks = normalized.split(Regex("""\n\s*\n+"""))
             .map { it.trim() }
@@ -106,14 +119,14 @@ object VitaBridgeStrengthNotesParser {
                 val weight = wMatch.groupValues[1].toDoubleOrNull() ?: return null
                 val reps = wMatch.groupValues[2].toIntOrNull()?.takeIf { it > 0 } ?: return null
                 val tag = wMatch.groupValues[3].takeIf { it.isNotBlank() }?.uppercase()
-                parsed.add(ParsedStrengthSet(weightKg = weight, reps = reps, tag = tag))
+                parsed.add(ParsedStrengthSet(listOf(StrengthSetPart(weight, reps)), tag))
                 continue
             }
             val rMatch = REPS_ONLY_REGEX.matchEntire(tok)
             if (rMatch != null) {
                 val reps = rMatch.groupValues[1].toIntOrNull()?.takeIf { it > 0 } ?: return null
                 val tag = rMatch.groupValues[2].takeIf { it.isNotBlank() }?.uppercase()
-                parsed.add(ParsedStrengthSet(weightKg = null, reps = reps, tag = tag))
+                parsed.add(ParsedStrengthSet(listOf(StrengthSetPart(null, reps)), tag))
                 continue
             }
             return null

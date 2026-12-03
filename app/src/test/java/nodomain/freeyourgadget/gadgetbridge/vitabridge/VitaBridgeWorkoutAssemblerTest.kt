@@ -39,6 +39,40 @@ class VitaBridgeWorkoutAssemblerTest {
         date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
     @Test
+    fun `merged notes keep their own source package`() {
+        val day = LocalDate.of(2026, 12, 1)
+        val local = WorkoutRawItem(
+            id = "local",
+            title = "Strength",
+            category = WorkoutCategory.STRENGTH,
+            startTimeMs = ms(day, 18, 0),
+            endTimeMs = ms(day, 19, 0),
+            sourcePackage = "nodomain.freeyourgadget.vitabridge",
+            sourceLabel = "Band",
+            isLocalDb = true,
+        )
+        val openGym = local.copy(
+            id = "openGym",
+            sourcePackage = "ch.duartesantos.opengym",
+            sourceLabel = "openGym",
+            isLocalDb = false,
+            notes = "Press\n20×8 (RIR 1)",
+        )
+        val workout = VitaBridgeWorkoutAssembler.assemble(
+            localItems = listOf(local),
+            hcItems = listOf(openGym),
+            hrPoints = emptyList(),
+            ownPackages = setOf("nodomain.freeyourgadget.vitabridge"),
+            zoneId = zone,
+            weekReferenceDate = day,
+        ).workouts.single()
+
+        assertEquals(local.sourcePackage, workout.sourcePackage)
+        assertEquals(openGym.notes, workout.notes)
+        assertEquals(openGym.sourcePackage, workout.notesSourcePackage)
+    }
+
+    @Test
     fun `deduplicates self-written HC session, merges distinct 70pct overlap, and links band HR by time window`() {
         val sun = LocalDate.of(2026, 11, 29)
         val fri = LocalDate.of(2026, 11, 27)

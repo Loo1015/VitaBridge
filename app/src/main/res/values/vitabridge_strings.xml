@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vb_strength_detail">Exercise details (%1$d exercises · %2$d sets)</string>
+    <string name="vb_strength_detail_partial">Exercise details (%1$d exercises · %2$d recognized sets)</string>
+    <string name="vb_strength_recognized_sets">Recognized sets</string>
+    <string name="vb_strength_recognized_reps">Recognized reps</string>
+    <string name="vb_strength_recognized_volume">Recognized volume</string>
+    <string name="vb_strength_weight_unit_unknown">unit unspecified</string>
+    <string name="vb_strength_unparsed_sets">See workout notes</string>
     <string name="vitabridge_webhook_nav_title">VitaBridge Webhook</string>
     <string name="vitabridge_webhook_nav_summary">Push Health Connect updates and instant device events to a server or agent</string>
     <string name="vitabridge_saf_nav_title">Auto-export Health Connect data</string>

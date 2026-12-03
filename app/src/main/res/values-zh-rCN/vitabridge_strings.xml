@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="vb_strength_detail">训练动作明细（%1$d 个动作 · %2$d 组）</string>
+    <string name="vb_strength_detail_partial">训练动作明细（%1$d 个动作 · 已识别 %2$d 组）</string>
+    <string name="vb_strength_recognized_sets">已识别组数</string>
+    <string name="vb_strength_recognized_reps">已识别次数</string>
+    <string name="vb_strength_recognized_volume">已识别训练量</string>
+    <string name="vb_strength_weight_unit_unknown">单位未注明</string>
+    <string name="vb_strength_unparsed_sets">未识别的组见备注</string>
     <string name="vitabridge_webhook_nav_title">实时数据推送</string>
     <string name="vitabridge_webhook_nav_summary">有新记录时发给自建服务 · Webhook</string>
     <string name="vitabridge_saf_nav_title">自动导出文件</string>
