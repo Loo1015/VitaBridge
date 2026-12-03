@@ -53,6 +53,7 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
     private val ticker = object : Runnable {
         override fun run() {
             controller.onTick()
+            renderState()
             if (controller.state is LiveHrState.CONNECTING || controller.state is LiveHrState.STREAMING) {
                 handler.postDelayed(this, TICK_INTERVAL_MS)
             }
@@ -107,12 +108,7 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
         root.visibility = View.VISIBLE
         this.device = device
         controller.bindDevice(mode, isConnected = true)
-        if (mode == RealtimeHeartRateMode.DEVICE_MANAGED) {
-            actionMode = ActionMode.DEVICE_CONTROLLED
-        } else {
-            actionMode = ActionMode.START
-        }
-        renderAction()
+        renderState()
         controller.start()
         renderState()
         startTickerIfNeeded()
@@ -147,7 +143,6 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
             controller.start()
             startTickerIfNeeded()
         }
-        renderAction()
         renderState()
     }
 
@@ -247,6 +242,14 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
             is LiveHrState.DISCONNECTED -> VitaBridgeStatusLampView.Kind.OFF to "已断开"
         }
         lamp.setLamp(lampKind, lampText)
+
+        val newActionMode = when (state) {
+            is LiveHrState.DEVICE_MANAGED -> ActionMode.DEVICE_CONTROLLED
+            is LiveHrState.CONNECTING, is LiveHrState.STREAMING -> ActionMode.STOP
+            else -> ActionMode.START
+        }
+        actionMode = newActionMode
+        renderAction()
 
         val stats = when (state) {
             is LiveHrState.STREAMING -> state.stats

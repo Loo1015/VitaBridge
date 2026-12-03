@@ -55,16 +55,25 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
         binder.bind(connectedTestDevice(), RealtimeHeartRateMode.CONTINUOUS_STREAM)
 
         assertTrue(findText(binder.view, "等待采样…"))
+        assertEquals("停止", findActionText(binder.view))
         assertEquals("--", findBpm(binder.view))
 
         binder.onHeartRateSample(72, 1_000L)
         binder.onHeartRateSample(88, 2_000L)
         assertTrue(findText(binder.view, "实时监测中"))
+        assertEquals("停止", findActionText(binder.view))
         assertEquals("88", findBpm(binder.view))
         assertTrue(findText(binder.view, "最小 72 · 最大 88 · 平均 80"))
 
+        binder.onActionClick()
+        assertTrue(findText(binder.view, "待命"))
+        assertEquals("开始测量", findActionText(binder.view))
+
+        binder.onActionClick()
+        assertEquals("停止", findActionText(binder.view))
         binder.onPause()
         assertTrue(findText(binder.view, "待命"))
+        assertEquals("开始测量", findActionText(binder.view))
         binder.dispose()
     }
 
@@ -77,6 +86,18 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
 
         assertTrue(findText(binder.view, "测量完成"))
         assertEquals("77", findBpm(binder.view))
+        assertEquals("开始测量", findActionText(binder.view))
+        binder.dispose()
+    }
+
+    @Test
+    fun deviceManagedShowsPassiveCapsule() {
+        val binder = VitaBridgeLiveHrCardBinder(app)
+        binder.bind(connectedTestDevice(), RealtimeHeartRateMode.DEVICE_MANAGED)
+
+        assertEquals("由设备端控制", findActionText(binder.view))
+        binder.onHeartRateSample(70, 1_000L)
+        assertEquals("由设备端控制", findActionText(binder.view))
         binder.dispose()
     }
 
@@ -123,6 +144,11 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
             }
         }
         return false
+    }
+
+    private fun findActionText(root: View): String? {
+        val pill = root.findViewById<TextView?>(nodomain.freeyourgadget.gadgetbridge.R.id.vb_button_pill)
+        return pill?.text?.toString()
     }
 
     private fun findBpm(root: View): String? {
