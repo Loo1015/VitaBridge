@@ -70,17 +70,10 @@ public class DataManagementActivity extends AbstractGBActivity {
             final View vbRoot = findViewById(R.id.vb_data_mgmt_root);
             if (vbRoot != null) {
                 nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyPaperOrBlackBackground(vbRoot);
-            }
-            final View vbHeader = findViewById(R.id.vb_data_mgmt_header);
-            if (vbHeader != null) {
-                final int bl = vbHeader.getPaddingLeft();
-                final int bt = vbHeader.getPaddingTop();
-                final int br = vbHeader.getPaddingRight();
-                final int bb = vbHeader.getPaddingBottom();
-                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(vbHeader, (v, insets) -> {
+                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(vbRoot, (v, insets) -> {
                     final androidx.core.graphics.Insets bars = insets.getInsets(
                             androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
-                    v.setPadding(bl + bars.left, bt + bars.top, br + bars.right, bb);
+                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                     return insets;
                 });
             }
@@ -120,23 +113,41 @@ public class DataManagementActivity extends AbstractGBActivity {
                         return;
                     }
 
-                    new MaterialAlertDialogBuilder(this)
-                            .setCancelable(true)
-                            .setIcon(R.drawable.ic_warning)
-                            .setTitle(R.string.dbmanagementactivity_import_data_title)
-                            .setMessage(R.string.dbmanagementactivity_overwrite_database_confirmation)
-                            .setPositiveButton(R.string.dbmanagementactivity_overwrite, (dialog, which) -> {
-                                // Disconnect from all devices right away
-                                GBApplication.deviceService().disconnect();
+                    final Runnable doRestore = () -> {
+                        // Disconnect from all devices right away
+                        GBApplication.deviceService().disconnect();
 
-                                final Intent startBackupIntent = new Intent(DataManagementActivity.this, BackupRestoreProgressActivity.class);
-                                startBackupIntent.putExtra(BackupRestoreProgressActivity.EXTRA_URI, uri);
-                                startBackupIntent.putExtra(BackupRestoreProgressActivity.EXTRA_ACTION, "import");
-                                startActivity(startBackupIntent);
-                            })
-                            .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                            })
-                            .show();
+                        final Intent startBackupIntent = new Intent(DataManagementActivity.this, BackupRestoreProgressActivity.class);
+                        startBackupIntent.putExtra(BackupRestoreProgressActivity.EXTRA_URI, uri);
+                        startBackupIntent.putExtra(BackupRestoreProgressActivity.EXTRA_ACTION, "import");
+                        startActivity(startBackupIntent);
+                    };
+                    if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                                this,
+                                getText(R.string.dbmanagementactivity_import_data_title),
+                                getText(R.string.dbmanagementactivity_overwrite_database_confirmation),
+                                getText(R.string.dbmanagementactivity_overwrite),
+                                getText(R.string.cancel),
+                                true,
+                                R.drawable.ic_vb_db,
+                                null,
+                                () -> {
+                                    doRestore.run();
+                                    return kotlin.Unit.INSTANCE;
+                                }
+                        );
+                    } else {
+                        new MaterialAlertDialogBuilder(this)
+                                .setCancelable(true)
+                                .setIcon(R.drawable.ic_warning)
+                                .setTitle(R.string.dbmanagementactivity_import_data_title)
+                                .setMessage(R.string.dbmanagementactivity_overwrite_database_confirmation)
+                                .setPositiveButton(R.string.dbmanagementactivity_overwrite, (dialog, which) -> doRestore.run())
+                                .setNegativeButton(R.string.cancel, (dialog, which) -> {
+                                })
+                                .show();
+                    }
                 }
         );
 
@@ -161,7 +172,11 @@ public class DataManagementActivity extends AbstractGBActivity {
         findViewById(R.id.legacyExportHeader).setOnClickListener(v -> {
             final boolean expand = legacyExportContent.getVisibility() != View.VISIBLE;
             legacyExportContent.setVisibility(expand ? View.VISIBLE : View.GONE);
-            legacyExportArrow.setRotation(expand ? 180 : 0);
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                legacyExportArrow.setRotation(expand ? 270 : 90);
+            } else {
+                legacyExportArrow.setRotation(expand ? 180 : 0);
+            }
         });
 
         TextView dbPath = findViewById(R.id.activity_data_management_path);
@@ -252,60 +267,96 @@ public class DataManagementActivity extends AbstractGBActivity {
     }
 
     private void exportDB() {
-        new MaterialAlertDialogBuilder(this)
-                .setCancelable(true)
-                .setIcon(R.drawable.ic_warning)
-                .setTitle(R.string.dbmanagementactivity_export_data_title)
-                .setMessage(R.string.dbmanagementactivity_export_confirmation)
-                .setPositiveButton(R.string.activity_DB_ExportButton, (dialog, which) -> {
-                    exportShared();
+        final Runnable doExport = () -> {
+            exportShared();
 
-                    try {
-                        final File dir = FileUtils.getExternalFilesDir();
-                        final File destFile = new File(dir, "Gadgetbridge");
-                        if (destFile.exists()) {
-                            final String date = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-                            File backup = new File(dir, destFile.getName() + "_" + date);
-                            if (!destFile.renameTo(backup)) {
-                                throw new IOException("Unable to rename existing database file");
-                            }
-                        } else if (!dir.exists()) {
-                            if (!dir.mkdirs()) {
-                                throw new IOException("Unable to create directory: " + dir.getAbsolutePath());
-                            }
-                        }
-
-                        GBApplication.app().getDatabaseManager().exportDB(destFile);
-                        GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_exported_to, destFile.getAbsolutePath()), Toast.LENGTH_LONG, GB.INFO);
-                    } catch (Exception ex) {
-                        GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_error_exporting_db, ex.getLocalizedMessage()), Toast.LENGTH_LONG, GB.ERROR, ex);
+            try {
+                final File dir = FileUtils.getExternalFilesDir();
+                final File destFile = new File(dir, "Gadgetbridge");
+                if (destFile.exists()) {
+                    final String date = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+                    File backup = new File(dir, destFile.getName() + "_" + date);
+                    if (!destFile.renameTo(backup)) {
+                        throw new IOException("Unable to rename existing database file");
                     }
-                })
-                .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                })
-                .show();
+                } else if (!dir.exists()) {
+                    if (!dir.mkdirs()) {
+                        throw new IOException("Unable to create directory: " + dir.getAbsolutePath());
+                    }
+                }
+
+                GBApplication.app().getDatabaseManager().exportDB(destFile);
+                GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_exported_to, destFile.getAbsolutePath()), Toast.LENGTH_LONG, GB.INFO);
+            } catch (Exception ex) {
+                GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_error_exporting_db, ex.getLocalizedMessage()), Toast.LENGTH_LONG, GB.ERROR, ex);
+            }
+        };
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                    this,
+                    getText(R.string.dbmanagementactivity_export_data_title),
+                    getText(R.string.dbmanagementactivity_export_confirmation),
+                    getText(R.string.activity_DB_ExportButton),
+                    getText(R.string.cancel),
+                    false,
+                    R.drawable.ic_vb_db,
+                    null,
+                    () -> {
+                        doExport.run();
+                        return kotlin.Unit.INSTANCE;
+                    }
+            );
+        } else {
+            new MaterialAlertDialogBuilder(this)
+                    .setCancelable(true)
+                    .setIcon(R.drawable.ic_warning)
+                    .setTitle(R.string.dbmanagementactivity_export_data_title)
+                    .setMessage(R.string.dbmanagementactivity_export_confirmation)
+                    .setPositiveButton(R.string.activity_DB_ExportButton, (dialog, which) -> doExport.run())
+                    .setNegativeButton(R.string.cancel, (dialog, which) -> {
+                    })
+                    .show();
+        }
     }
 
     private void importDB() {
-        new MaterialAlertDialogBuilder(this)
-                .setCancelable(true)
-                .setIcon(R.drawable.ic_warning)
-                .setTitle(R.string.dbmanagementactivity_import_data_title)
-                .setMessage(R.string.dbmanagementactivity_overwrite_database_confirmation)
-                .setPositiveButton(R.string.dbmanagementactivity_overwrite, (dialog, which) -> {
-                    try {
-                        final File dir = FileUtils.getExternalFilesDir();
-                        final File sourceFile = new File(dir, "Gadgetbridge");
-                        GBApplication.app().getDatabaseManager().importDB(sourceFile);
-                        GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_import_successful), Toast.LENGTH_LONG, GB.INFO);
-                    } catch (Exception ex) {
-                        GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_error_importing_db, ex.getLocalizedMessage()), Toast.LENGTH_LONG, GB.ERROR, ex);
+        final Runnable doImport = () -> {
+            try {
+                final File dir = FileUtils.getExternalFilesDir();
+                final File sourceFile = new File(dir, "Gadgetbridge");
+                GBApplication.app().getDatabaseManager().importDB(sourceFile);
+                GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_import_successful), Toast.LENGTH_LONG, GB.INFO);
+            } catch (Exception ex) {
+                GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_error_importing_db, ex.getLocalizedMessage()), Toast.LENGTH_LONG, GB.ERROR, ex);
+            }
+            importShared();
+        };
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                    this,
+                    getText(R.string.dbmanagementactivity_import_data_title),
+                    getText(R.string.dbmanagementactivity_overwrite_database_confirmation),
+                    getText(R.string.dbmanagementactivity_overwrite),
+                    getText(R.string.cancel),
+                    true,
+                    R.drawable.ic_vb_db,
+                    null,
+                    () -> {
+                        doImport.run();
+                        return kotlin.Unit.INSTANCE;
                     }
-                    importShared();
-                })
-                .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                })
-                .show();
+            );
+        } else {
+            new MaterialAlertDialogBuilder(this)
+                    .setCancelable(true)
+                    .setIcon(R.drawable.ic_warning)
+                    .setTitle(R.string.dbmanagementactivity_import_data_title)
+                    .setMessage(R.string.dbmanagementactivity_overwrite_database_confirmation)
+                    .setPositiveButton(R.string.dbmanagementactivity_overwrite, (dialog, which) -> doImport.run())
+                    .setNegativeButton(R.string.cancel, (dialog, which) -> {
+                    })
+                    .show();
+        }
     }
 
     @Override

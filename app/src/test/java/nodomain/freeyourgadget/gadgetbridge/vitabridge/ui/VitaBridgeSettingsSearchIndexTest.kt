@@ -31,8 +31,6 @@ class VitaBridgeSettingsSearchIndexTest {
             "主题" to Entry.THEME,
             "深色" to Entry.THEME,
             "dark" to Entry.THEME,
-            "主题色" to Entry.ACCENT,
-            "theme color" to Entry.ACCENT,
             "计量单位" to Entry.UNITS,
             "imperial" to Entry.UNITS,
             "Open-Meteo" to Entry.WEATHER_AUTO,
@@ -66,7 +64,7 @@ class VitaBridgeSettingsSearchIndexTest {
         val settings = setOf(
             Entry.BLUETOOTH_RECONNECT,
             Entry.WEATHER_AUTO, Entry.WEATHER_LOCATION, Entry.WEATHER_INTERVAL, Entry.WEATHER_REFRESH,
-            Entry.THEME, Entry.ACCENT, Entry.LANGUAGE, Entry.UNITS, Entry.SCREENSHOTS,
+            Entry.THEME, Entry.LANGUAGE, Entry.UNITS, Entry.SCREENSHOTS,
         )
         val notifications = setOf(Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PUSH_HOURS)
         val advanced = setOf(Entry.BOOT, Entry.SYNC_TIME, Entry.AMOLED, Entry.CONTRAST)

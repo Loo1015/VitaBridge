@@ -132,13 +132,10 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             startActivity(VitaBridgeWatchfaceActivity.intent(requireContext()))
         }
         binding.vbDevicesConfigureLink.setOnClickListener {
-            (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_SETTINGS)
+            startActivity(Intent(requireContext(), VitaBridgeDataOutletsActivity::class.java))
         }
         binding.vbOutletWebhookSection.setOnClickListener {
             openDataOutlet(VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
-        }
-        binding.vbOutletWebhookLogBtn.setOnClickListener {
-            VitaBridgeDeliveryLogSheet.show(requireContext())
         }
         binding.vbOutletJsonlSection.setOnClickListener {
             openDataOutlet(VitaBridgeDataOutletsActivity.SECTION_FILE)
@@ -393,6 +390,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 binding.vbOutletWebhookRetryBtn.setOnClickListener { triggerSyncNow(ctx) }
             }
         }
+        binding.vbOutletWebhookActions.isVisible =
+            binding.vbOutletWebhookPrimaryBtn.isVisible || binding.vbOutletWebhookRetryBtn.isVisible
 
         // JSONL row
         val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()

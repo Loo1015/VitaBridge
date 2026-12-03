@@ -184,8 +184,9 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
             activity,
             options,
             selectedIndex = selectedIndex,
-            // Inline settings rows stay compact; none of these pickers carry long prose labels.
+            // Inline settings rows stay compact; stacked full-width rows spread segments evenly.
             allowVerticalOnLargeFont = false,
+            fillWidth = stacked,
             onSelected = onSelect,
         ).root
 

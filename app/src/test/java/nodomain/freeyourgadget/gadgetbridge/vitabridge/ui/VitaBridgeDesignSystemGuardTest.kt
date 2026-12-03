@@ -100,6 +100,8 @@ class VitaBridgeDesignSystemGuardTest {
                 val id = Regex("""android:id="@\+?id/([^"]+)""").find(element)?.groupValues?.get(1) ?: "?"
                 if (style == null || (style !in approvedButtonStyles && style !in allowlistedButtonStyles)) {
                     offenders += "${file.name}:$line ($id) style=${style ?: "<none>"}"
+                } else if (style in approvedButtonStyles && element.contains("app:cornerRadius=")) {
+                    offenders += "${file.name}:$line ($id) inline app:cornerRadius overrides $style"
                 }
             }
         }

@@ -61,7 +61,6 @@ internal object VitaBridgeSettingsSearchIndex {
         WEATHER_INTERVAL(Area.WEATHER, "推送间隔", "Weather push interval", "频率 interval schedule", Destination.SETTINGS_ROW),
         WEATHER_REFRESH(Area.WEATHER, "立即刷新", "Refresh weather now", "天气更新 更新天气 update weather", Destination.SETTINGS_ROW),
         THEME(Area.PREFERENCES, "主题", "Theme", "主题模式 深色 浅色 跟随系统 dark mode light mode system", Destination.SETTINGS_ROW),
-        ACCENT(Area.PREFERENCES, "主题色", "Accent color", "强调色 动态配色 取色 壁纸 theme color theme colour wallpaper dynamic colors", Destination.SETTINGS_ROW),
         LANGUAGE(Area.PREFERENCES, "应用语言", "App language", "语言与单位 中文 英文 locale", Destination.SETTINGS_ROW),
         UNITS(Area.PREFERENCES, "计量单位", "Measurement units", "公制 英制 距离单位 体重单位 温度单位 metric imperial kg lb Celsius Fahrenheit", Destination.SETTINGS_ROW),
         SCREENSHOTS(Area.PREFERENCES, "截屏保护", "Screenshot protection", "截图 录屏 screenshot secure", Destination.SETTINGS_ROW),

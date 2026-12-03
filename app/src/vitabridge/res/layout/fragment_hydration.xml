@@ -67,7 +67,6 @@
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
                         android:enabled="false"
-                        app:cornerRadius="16dp"
                         tools:text="-250mL" />
 
                     <com.google.android.material.button.MaterialButton
@@ -78,8 +77,7 @@
                         android:layout_marginHorizontal="3dp"
                         android:layout_weight="1"
                         android:enabled="false"
-                        android:text="@string/hydration_add"
-                        app:cornerRadius="16dp" />
+                        android:text="@string/hydration_add" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add_increment"
@@ -89,7 +87,6 @@
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
                         android:enabled="false"
-                        app:cornerRadius="16dp"
                         tools:text="+250mL" />
                 </LinearLayout>
 
@@ -106,8 +103,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="6dp"
                         android:layout_weight="1"
-                        android:enabled="false"
-                        app:cornerRadius="16dp" />
+                        android:enabled="false" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add_container_2"
@@ -116,8 +112,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="3dp"
                         android:layout_weight="1"
-                        android:enabled="false"
-                        app:cornerRadius="16dp" />
+                        android:enabled="false" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add_container_3"
@@ -126,8 +121,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
                         android:layout_weight="1"
-                        android:enabled="false"
-                        app:cornerRadius="16dp" />
+                        android:enabled="false" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

@@ -30,7 +30,6 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -76,9 +75,8 @@ class VitaBridgeWelcomeIntroFragment : Fragment() {
     }
 
     private fun buildThemePicker(context: Context): RadioGroup {
-        val options = viewModel.uiState.value.themes.filter {
-            it.theme != AppTheme.DYNAMIC || DynamicColors.isDynamicColorAvailable()
-        }
+        // VitaBridge uses a single medical-teal brand palette; only static light/dark/system modes are offered.
+        val options = viewModel.uiState.value.themes.filter { it.theme != AppTheme.DYNAMIC }
         // Track geometry, thumb, state colors and large-font stacking all come from the shared
         // RadioGroup flavour of VitaBridgeSegmentedControl; this method only maps ThemeOptions.
         val picker = VitaBridgeSegmentedControl.buildRadioGroup(

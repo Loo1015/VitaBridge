@@ -609,12 +609,35 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             }
 
             if (accentColor != null) {
-                accentColor.setEnabled(!themeRepository.areDynamicColorsEnabled());
-                updateAccentColorSummary(accentColor);
-                accentColor.setOnPreferenceClickListener(preference -> {
-                    showAccentColorPicker(accentColor);
-                    return true;
-                });
+                if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                    accentColor.setVisible(false);
+                } else {
+                    accentColor.setEnabled(!themeRepository.areDynamicColorsEnabled());
+                    updateAccentColorSummary(accentColor);
+                    accentColor.setOnPreferenceClickListener(preference -> {
+                        showAccentColorPicker(accentColor);
+                        return true;
+                    });
+                }
+            }
+
+            if (theme instanceof androidx.preference.ListPreference
+                    && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                final androidx.preference.ListPreference lp = (androidx.preference.ListPreference) theme;
+                final CharSequence[] rawEntries = lp.getEntries();
+                final CharSequence[] rawValues = lp.getEntryValues();
+                if (rawEntries != null && rawValues != null) {
+                    final java.util.List<CharSequence> keptEntries = new java.util.ArrayList<>();
+                    final java.util.List<CharSequence> keptValues = new java.util.ArrayList<>();
+                    for (int i = 0; i < Math.min(rawEntries.length, rawValues.length); i++) {
+                        if (!AppTheme.DYNAMIC.getValue().equals(rawValues[i].toString())) {
+                            keptEntries.add(rawEntries[i]);
+                            keptValues.add(rawValues[i]);
+                        }
+                    }
+                    lp.setEntries(keptEntries.toArray(new CharSequence[0]));
+                    lp.setEntryValues(keptValues.toArray(new CharSequence[0]));
+                }
             }
 
             if (contrastingSurfaces != null) {

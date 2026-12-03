@@ -531,7 +531,7 @@
                                 android:layout_width="14dp"
                                 android:layout_height="14dp"
                                 android:src="@drawable/ic_vb_key"
-                                app:tint="@android:color/white" />
+                                app:tint="@color/vb_on_accent" />
 
                             <TextView
                                 android:id="@+id/vb_outlet_webhook_primary_text"
@@ -539,7 +539,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:text="@string/vb_outlet_update_token"
-                                android:textColor="@android:color/white"
+                                android:textColor="@color/vb_on_accent"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>
@@ -557,23 +557,6 @@
                             android:text="@string/vb_outlet_retry_now"
                             android:textColor="@color/vb_ink"
                             android:textSize="12sp" />
-
-                        <View
-                            android:layout_width="0dp"
-                            android:layout_height="1dp"
-                            android:layout_weight="1" />
-
-                        <TextView
-                            android:id="@+id/vb_outlet_webhook_log_btn"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:paddingVertical="4dp"
-                            android:text="@string/vb_outlet_view_log"
-                            android:textColor="@color/vb_teal_ink"
-                            android:textSize="12sp"
-                            android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
 

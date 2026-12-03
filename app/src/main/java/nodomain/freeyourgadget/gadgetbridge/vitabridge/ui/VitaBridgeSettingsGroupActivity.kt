@@ -21,8 +21,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -30,7 +28,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -69,7 +66,6 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.externalevents.TimeChangeReceiver
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
-import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AccentColor
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AppTheme
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
@@ -275,40 +271,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             prefs.edit { putBoolean(ThemeSettingsDataSource.PREF_AMOLED_BLACK, it) }
         }
 
-        val colorCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_362ec039))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            page.toggle(colorCard, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_50acdb55), dynamic, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_bacbbddd)) { enabled ->
-                if (enabled) {
-                    prefs.edit { putString(PREF_STATIC_THEME, staticSelection.value) }
-                    repository.setSelectedTheme(AppTheme.DYNAMIC)
-                } else {
-                    val staticTheme = AppTheme.fromValue(prefs.getString(PREF_STATIC_THEME, null))
-                    repository.setSelectedTheme(if (staticTheme == AppTheme.DYNAMIC) AppTheme.SYSTEM else staticTheme)
-                }
-            }
-            page.divider(colorCard)
-        }
-        val accent = repository.getAccentColor()
-        if (dynamic) {
-            // Dynamic colors own the accent; the row is present but inert (42% via enabled=false).
-            page.row(
-                colorCard,
-                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6f67371e),
-                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_624050fd),
-                enabled = false,
-            )
-        } else {
-            page.actionRow(
-                colorCard,
-                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6f67371e),
-                this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_08c86780),
-                subtitle = VitaBridgeAccentColorSheet.labelFor(accent),
-            ) {
-                VitaBridgeAccentColorSheet.show(this, dark, accent) { repository.setAccentColor(it) }
-            }
-        }
-        addAccentSwatches(colorCard, accent, dark, dynamic) { repository.setAccentColor(it) }
-
         val displayCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_735a46c3))
         page.toggle(displayCard, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_dac7ef91), repository.areContrastingSurfacesEnabled(dark), this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_54df3576)) {
             repository.setContrastingSurfacesEnabled(it)
@@ -319,57 +281,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             val flag = WindowManager.LayoutParams.FLAG_SECURE
             if (it) window.addFlags(flag) else window.clearFlags(flag)
         }
-    }
-
-    private fun addAccentSwatches(
-        card: LinearLayout,
-        selected: AccentColor,
-        dark: Boolean,
-        disabled: Boolean,
-        onSelect: (AccentColor) -> Unit
-    ) {
-        val colors = listOf(
-            AccentColor.BLUE to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_465b3847), AccentColor.CYAN to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_5e56ce56), AccentColor.GREEN to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_9cef3902),
-            AccentColor.AMBER to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_42ab490a), AccentColor.ORANGE to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_0f0db6f7), AccentColor.RED to this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_120f2383)
-        )
-        val strip = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        colors.forEach { (accent, label) ->
-            val visibleColor = if (accent == AccentColor.BLUE) page.color(R.color.vb_teal) else accent.swatch(dark)
-            strip.addView(FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(page.dp(48), page.dp(48))
-                contentDescription = label
-                setOnClickListener { onSelect(accent) }
-                isEnabled = !disabled
-                isFocusable = !disabled
-                isSelected = accent == selected
-                alpha = if (disabled) 0.45f else 1f
-                addView(View(this@VitaBridgeSettingsGroupActivity).apply {
-                    layoutParams = FrameLayout.LayoutParams(page.dp(34), page.dp(34), Gravity.CENTER)
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        if (accent == selected) {
-                            setColor(page.color(R.color.vb_sheet))
-                            setStroke(page.dp(2), page.color(R.color.vb_ink))
-                        } else {
-                            setColor(visibleColor)
-                        }
-                    }
-                })
-                if (accent == selected) addView(View(this@VitaBridgeSettingsGroupActivity).apply {
-                    layoutParams = FrameLayout.LayoutParams(page.dp(26), page.dp(26), Gravity.CENTER)
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(visibleColor)
-                    }
-                })
-            })
-        }
-        card.addView(HorizontalScrollView(this).apply {
-            isFillViewport = true
-            isHorizontalScrollBarEnabled = false
-            setPadding(page.dp(12), 0, page.dp(12), page.dp(8))
-            addView(strip)
-        })
     }
 
     private fun renderLanguageUnits() {

@@ -22,7 +22,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -48,7 +47,6 @@ import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbSettingsBinding
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
-import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AccentColor
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AppTheme
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
@@ -270,37 +268,6 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         rememberRow(card, Entry.THEME)
         page.divider(card)
 
-        val accentPresets = listOf(AccentColor.BLUE, AccentColor.CYAN, AccentColor.GREEN, AccentColor.AMBER, AccentColor.ORANGE, AccentColor.RED)
-        val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        val wallpaperLabel = getString(R.string.vb_settings_theme_follow_wallpaper)
-        fun accentSummary() = if (repository.areDynamicColorsEnabled()) wallpaperLabel
-            else accentLabel(repository.getAccentColor())
-        lateinit var accentValue: TextView
-        accentValue = page.choiceRow(
-            card, ctx.settingsTitle(Entry.ACCENT), accentSummary(), getString(R.string.vb_settings_accent_hint),
-        ) {
-            val choices = if (dynamicSupported) listOf(null) + accentPresets else accentPresets
-            val current = repository.getAccentColor().takeUnless { repository.areDynamicColorsEnabled() }
-            select(ctx.settingsTitle(Entry.ACCENT), choices.map { it?.let(::accentLabel) ?: wallpaperLabel }, choices.indexOf(current)) { index ->
-                val color = choices[index]
-                if (color == null) {
-                    if (!repository.areDynamicColorsEnabled()) {
-                        prefs.edit { putString(PREF_STATIC_THEME, repository.getSelectedTheme().value) }
-                        repository.setSelectedTheme(AppTheme.DYNAMIC)
-                    }
-                } else {
-                    repository.setAccentColor(color)
-                    if (repository.areDynamicColorsEnabled()) {
-                        val prior = AppTheme.fromValue(prefs.getString(PREF_STATIC_THEME, null))
-                        repository.setSelectedTheme(prior.takeUnless { it == AppTheme.DYNAMIC } ?: AppTheme.SYSTEM)
-                    }
-                }
-                accentValue.text = accentSummary()
-            }
-        }
-        rememberRow(card, Entry.ACCENT)
-        page.divider(card)
-
         val language = choices(SettingsActivity.PREF_LANGUAGE, "default", R.array.pref_language_options, R.array.pref_language_values)
         page.choiceRow(
             card, ctx.settingsTitle(Entry.LANGUAGE), language.label, getString(R.string.vb_settings_language_hint),
@@ -352,16 +319,6 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun rememberRow(card: LinearLayout, entry: Entry) {
         searchRows[entry] = card.getChildAt(card.childCount - 1)
-    }
-
-    private fun accentLabel(color: AccentColor): String = when (color) {
-        AccentColor.BLUE -> getString(R.string.vb_ui_s_465b3847)
-        AccentColor.CYAN -> getString(R.string.vb_ui_s_5e56ce56)
-        AccentColor.GREEN -> getString(R.string.vb_ui_s_9cef3902)
-        AccentColor.AMBER -> getString(R.string.vb_ui_s_42ab490a)
-        AccentColor.ORANGE -> getString(R.string.vb_ui_s_0f0db6f7)
-        AccentColor.RED -> getString(R.string.vb_ui_s_120f2383)
-        else -> VitaBridgeAccentColorSheet.labelFor(color)
     }
 
     private data class PreferenceChoices(
@@ -470,6 +427,3 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 }
-
-// Wallpaper colors use the system theme. Keep the prior theme for fixed-color presets.
-internal const val PREF_STATIC_THEME = "vitabridge_theme_before_dynamic"

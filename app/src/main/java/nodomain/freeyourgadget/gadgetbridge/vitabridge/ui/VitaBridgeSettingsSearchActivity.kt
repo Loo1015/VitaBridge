@@ -174,7 +174,7 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
                 Entry.SUPPORTED_DEVICES -> Intent(context, VitaBridgeSupportedDevicesActivity::class.java)
                 Entry.BLUETOOTH_RECONNECT,
                 Entry.WEATHER_AUTO, Entry.WEATHER_LOCATION, Entry.WEATHER_INTERVAL, Entry.WEATHER_REFRESH,
-                Entry.THEME, Entry.ACCENT, Entry.LANGUAGE, Entry.UNITS, Entry.SCREENSHOTS,
+                Entry.THEME, Entry.LANGUAGE, Entry.UNITS, Entry.SCREENSHOTS,
                 Entry.BOOT, Entry.SYNC_TIME, Entry.AMOLED, Entry.CONTRAST ->
                     error("${entry.id} requires an in-page target")
             }
