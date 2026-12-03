@@ -136,8 +136,16 @@ data class WeeklyWorkoutStats(
     val totalCaloriesKcal: Int,
     val totalDistanceKm: Double,
     val dailyBars: List<WeeklyDayBar>,
-    val avgHeartRateBpm: Int? = null
-)
+    val avgHeartRateBpm: Int? = null,
+    val prevWeekWorkouts: Int = 0,
+    val prevWeekMinutes: Int = 0,
+    val prevWeekCalories: Int = 0
+) {
+    /** Null when no previous-week baseline exists, so first-week users never see a misleading delta. */
+    val deltaWorkouts: Int? get() = if (prevWeekWorkouts == 0) null else sessionCount - prevWeekWorkouts
+    val deltaMinutes: Int? get() = if (prevWeekWorkouts == 0) null else totalMinutes - prevWeekMinutes
+    val deltaCalories: Int? get() = if (prevWeekWorkouts == 0) null else totalCaloriesKcal - prevWeekCalories
+}
 
 data class AssembledWorkoutsResult(
     val workouts: List<UnifiedWorkout>,
@@ -297,6 +305,11 @@ object VitaBridgeWorkoutAssembler {
             val d = Instant.ofEpochMilli(w.startTimeMs).atZone(zoneId).toLocalDate()
             !d.isBefore(weekStart) && !d.isAfter(weekEnd)
         }
+        val prevWeekStart = weekStart.minusDays(7)
+        val inPrevWeek = workouts.filter { w ->
+            val d = Instant.ofEpochMilli(w.startTimeMs).atZone(zoneId).toLocalDate()
+            !d.isBefore(prevWeekStart) && d.isBefore(weekStart)
+        }
 
         val dailyBars = (0..6).map { offset ->
             val date = weekStart.plusDays(offset.toLong())
@@ -327,7 +340,10 @@ object VitaBridgeWorkoutAssembler {
             totalCaloriesKcal = inWeek.sumOf { it.activeCaloriesKcal ?: 0 },
             totalDistanceKm = inWeek.sumOf { (it.distanceMeters ?: 0.0) / 1000.0 },
             dailyBars = dailyBars,
-            avgHeartRateBpm = avgHr
+            avgHeartRateBpm = avgHr,
+            prevWeekWorkouts = inPrevWeek.size,
+            prevWeekMinutes = inPrevWeek.sumOf { it.durationMinutes },
+            prevWeekCalories = inPrevWeek.sumOf { it.activeCaloriesKcal ?: 0 }
         )
     }
 
