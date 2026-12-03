@@ -70,6 +70,42 @@ class VitaBridgeMetricDetailActivityTest : TestBase() {
     }
 
     @Test
+    fun swipeRightStepsToPreviousDay() {
+        val selected = LocalDate.of(2026, 1, 10)
+        assertEquals(
+            LocalDate.of(2026, 1, 9),
+            VitaBridgeMetricDetailActivity.resolveSwipeDayStep(80f, 2f, 40f, selected, LocalDate.of(2026, 1, 12)),
+        )
+    }
+
+    @Test
+    fun swipeLeftBeforeTodayStepsToNextDay() {
+        val selected = LocalDate.of(2026, 1, 10)
+        assertEquals(
+            LocalDate.of(2026, 1, 11),
+            VitaBridgeMetricDetailActivity.resolveSwipeDayStep(-80f, 2f, 40f, selected, LocalDate.of(2026, 1, 12)),
+        )
+    }
+
+    @Test
+    fun swipeLeftOnTodayDoesNotStepIntoFuture() {
+        val today = LocalDate.of(2026, 1, 12)
+        assertNull(VitaBridgeMetricDetailActivity.resolveSwipeDayStep(-80f, 2f, 40f, today, today))
+    }
+
+    @Test
+    fun verticalDragIsNotTreatedAsDayStep() {
+        val selected = LocalDate.of(2026, 1, 10)
+        assertNull(VitaBridgeMetricDetailActivity.resolveSwipeDayStep(20f, -80f, 10f, selected, LocalDate.of(2026, 1, 12)))
+    }
+
+    @Test
+    fun shortTapIsNotTreatedAsDayStep() {
+        val selected = LocalDate.of(2026, 1, 10)
+        assertNull(VitaBridgeMetricDetailActivity.resolveSwipeDayStep(20f, 2f, 40f, selected, LocalDate.of(2026, 1, 12)))
+    }
+
+    @Test
     fun findLatestDayWithDataSkipsSelectedAndPicksLatest() {
         val selected = LocalDate.of(2026, 1, 10)
         val rows = listOf(

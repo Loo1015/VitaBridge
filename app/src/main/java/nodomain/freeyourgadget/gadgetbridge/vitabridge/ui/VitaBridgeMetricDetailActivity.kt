@@ -14,7 +14,9 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.ImageButton
@@ -54,6 +56,7 @@ import org.slf4j.LoggerFactory
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlin.math.abs
 
 class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     companion object {
@@ -75,6 +78,22 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         @JvmStatic
         internal fun findLatestDayWithData(selectedDate: LocalDate, rows: List<MetricDailyRow>): LocalDate? =
             rows.filter { it.hasData && it.date != selectedDate }.maxByOrNull { it.date }?.date
+
+        /**
+         * Maps a horizontal swipe on the day-card header to a target day. Vertical drags, short
+         * taps and swipes past today are rejected so scrolling and future dates stay untouched.
+         */
+        @JvmStatic
+        internal fun resolveSwipeDayStep(
+            dx: Float, dy: Float, minDistancePx: Float, selectedDate: LocalDate, today: LocalDate,
+        ): LocalDate? {
+            if (abs(dx) < minDistancePx || abs(dx) <= abs(dy) * 1.5f) return null
+            return if (dx > 0f) {
+                if (selectedDate > LocalDate.MIN) selectedDate.minusDays(1) else null
+            } else {
+                if (selectedDate < today) selectedDate.plusDays(1) else null
+            }
+        }
     }
 
     private lateinit var cardId: TodayCardId
@@ -261,26 +280,49 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
 
     private fun buildDay(detail: MetricDayDetail, latestWithData: LocalDate? = null) = column().apply {
         val date = if (detail.day == LocalDate.now()) "今天" else "${detail.day.monthValue} 月 ${detail.day.dayOfMonth} 日"
-        addView(labelPair(detail.metricLabel, date, 12.5f))
-        addView(row().apply {
-            gravity = Gravity.BOTTOM
-            addView(valueWithUnit(detail.heroValue, detail.heroUnit, 48f, 13f, gap = 5, unitBottom = 5),
-                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            detail.deltaText?.let { delta ->
-                val ink = if (detail.deltaPositive) R.color.vb_leaf_ink else R.color.vb_amber_ink
-                val tint = if (detail.deltaPositive) R.color.vb_leaf_tint else R.color.vb_amber_tint
-                addView(label(delta, 12f, ink, bold = true).apply {
-                    background = rounded(tint, 99)
-                    setPadding(dp(9), dp(4), dp(9), dp(4))
-                }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    marginStart = dp(6)
-                })
+        val dayHeader = column().apply {
+            addView(labelPair(detail.metricLabel, date, 12.5f))
+            addView(row().apply {
+                gravity = Gravity.BOTTOM
+                addView(valueWithUnit(detail.heroValue, detail.heroUnit, 48f, 13f, gap = 5, unitBottom = 5),
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                detail.deltaText?.let { delta ->
+                    val ink = if (detail.deltaPositive) R.color.vb_leaf_ink else R.color.vb_amber_ink
+                    val tint = if (detail.deltaPositive) R.color.vb_leaf_tint else R.color.vb_amber_tint
+                    addView(label(delta, 12f, ink, bold = true).apply {
+                        background = rounded(tint, 99)
+                        setPadding(dp(9), dp(4), dp(9), dp(4))
+                    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        marginStart = dp(6)
+                    })
+                }
+            }, params(top = 10))
+            addView(VitaBridgeStatusLampView(this@VitaBridgeMetricDetailActivity).apply {
+                setLamp(detail.lampKind, detail.lampText)
+            }, params(top = 9))
+        }
+        var downX = 0f
+        var downY = 0f
+        dayHeader.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val touchSlop = ViewConfiguration.get(this@VitaBridgeMetricDetailActivity).scaledTouchSlop.toFloat()
+                    val targetDate = resolveSwipeDayStep(
+                        event.x - downX, event.y - downY, touchSlop, selectedDate, LocalDate.now(),
+                    )
+                    if (targetDate != null) selectDate(targetDate)
+                    false
+                }
+                else -> false
             }
-        }, params(top = 10))
-        addView(VitaBridgeStatusLampView(this@VitaBridgeMetricDetailActivity).apply {
-            setLamp(detail.lampKind, detail.lampText)
-        }, params(top = 9))
+        }
+        addView(dayHeader)
         addView(VitaBridgeMetricMiniChartView(this@VitaBridgeMetricDetailActivity).apply {
             setChart(detail.miniChart)
         }, params(top = 12, height = dp(140)))
