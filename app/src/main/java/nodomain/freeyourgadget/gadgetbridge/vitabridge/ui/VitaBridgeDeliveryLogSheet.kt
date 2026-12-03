@@ -295,7 +295,7 @@ object VitaBridgeDeliveryLogSheet {
 
             val toggleBtn = TextView(context).apply {
                 text = "查看错误"
-                textSize = 11.5f
+                textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(context, R.color.vb_amber_ink))
                 setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
