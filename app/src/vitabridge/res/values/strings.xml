@@ -6,13 +6,5 @@
     <string translatable="false" name="about_activity_title">About VitaBridge</string>
     <string translatable="false" name="about_description">Personal health data hub and device bridge built on top of Gadgetbridge, with Health Connect sync and configurable Webhook/SAF export.</string>
     <string translatable="false" name="gadgetbridge_running">VitaBridge running</string>
-    <!-- W5 detail-page one-line conclusions -->
-    <string translatable="false" name="hr_avg_label">日均心率 %1$s</string>
-    <string translatable="false" name="hr_conclusion_period">周/月均心率 %1$s · 静息 %2$s</string>
-    <string translatable="false" name="steps_conclusion_period">日均 %1$s 步 · 目标达成 %2$s 天</string>
-    <string translatable="false" name="steps_conclusion_reached">今日 %1$s 步 · 已达标（目标 %2$s）</string>
-    <string translatable="false" name="steps_conclusion_pending">今日 %1$s 步 · 还差 %2$s 步达标</string>
-    <string translatable="false" name="sleep_conclusion">总睡眠 %1$s · 深睡 %2$s · REM %3$s</string>
-    <string translatable="false" name="hrv_conclusion">7 天均值 %1$s · 昨夜 %2$s</string>
-    <string translatable="false" name="stress_conclusion">日均压力 %1$s · %2$s</string>
+
 </resources>

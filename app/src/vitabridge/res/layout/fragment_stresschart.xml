@@ -22,15 +22,12 @@
             />
 
         <!-- VitaBridge W5: one-line conclusion above the pie -->
-        <TextView
-            android:id="@+id/stress_conclusion"
+        <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+            android:id="@id/vb_detail_conclusion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:layout_marginBottom="4dp"
-            android:textColor="@color/vb_ink2"
-            android:textSize="11.5sp"
-            android:maxLines="2" />
+            android:layout_marginBottom="4dp" />
 
         <com.github.mikephil.charting.charts.PieChart
             android:id="@+id/stress_pie_chart"

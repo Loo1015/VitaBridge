@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_w5_zone_time">区间总时长 %1$.1f 分钟</string>
+    <string name="vb_w5_cycling_average">均速 %1$.1f 公里/小时</string>
+    <string name="vb_w5_cycling_distance">%1$.1f 公里</string>
+    <string name="vb_w5_race_prediction">%1$s · %2$s</string>
+    <string name="vb_w5_race_faster">快 %1$s</string>
+    <string name="vb_w5_race_slower">慢 %1$s</string>
+</resources>

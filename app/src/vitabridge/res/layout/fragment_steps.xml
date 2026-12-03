@@ -38,15 +38,12 @@
         </RelativeLayout>
 
         <!-- W5 one-line conclusion -->
-        <TextView
-            android:id="@+id/steps_conclusion"
+        <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+            android:id="@id/vb_detail_conclusion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"
-            android:textColor="@color/vb_ink2"
-            android:textSize="11.5sp"
-            android:maxLines="2" />
+            android:layout_marginEnd="16dp" />
 
         <ImageView
             android:layout_width="148dp"

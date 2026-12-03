@@ -844,4 +844,23 @@
 
     <string name="vb_welcome_preview">预览欢迎引导</string>
     <string name="vb_welcome_preview_description">查看首次启动时展示的 Direction A 三步引导</string>
+    <string name="vb_detail_hr_day">日均心率 %1$s</string>
+    <string name="vb_detail_hr_period">周期均心率 %1$s</string>
+    <string name="vb_detail_hr_rest">静息 %1$s</string>
+    <string name="vb_detail_steps_day">今日 %1$s 步</string>
+    <string name="vb_detail_steps_reached">已达标（目标 %1$s）</string>
+    <string name="vb_detail_steps_remaining">还差 %1$s 步达标</string>
+    <string name="vb_detail_steps_period">日均 %1$s 步 · 目标达成 %2$s 天</string>
+    <string name="vb_detail_sleep_day">总睡眠 %1$s</string>
+    <string name="vb_detail_sleep_stages">深睡 %1$s · REM %2$s</string>
+    <string name="vb_detail_hrv_avg">7 天均值 %1$s</string>
+    <string name="vb_detail_hrv_last_night">昨夜 %1$s</string>
+    <string name="vb_detail_stress_avg">日均压力 %1$d</string>
+    <string name="vb_detail_weight_axis">体重 kg</string>
+    <string name="vb_detail_fat_axis">体脂率 %</string>
+    <string name="vb_detail_fat_measured">实测</string>
+    <string name="vb_detail_fat_carried">沿用</string>
+    <string name="vb_detail_fat_empty">暂无体脂数据</string>
+    <string name="vb_detail_weight_chart_description">体重与体脂率趋势。体重 %1$s 到 %2$s 公斤。</string>
+    <string name="vb_detail_fat_chart_description">体脂率 %1$s 到 %2$s。实测 %3$d 次，沿用 %4$d 次。</string>
 </resources>

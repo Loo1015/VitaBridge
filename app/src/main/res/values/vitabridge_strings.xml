@@ -865,4 +865,23 @@
 
     <string name="vb_welcome_preview">Preview welcome tour</string>
     <string name="vb_welcome_preview_description">See the three-step Direction A onboarding shown on first launch</string>
+    <string name="vb_detail_hr_day">Daily average heart rate %1$s</string>
+    <string name="vb_detail_hr_period">Period average heart rate %1$s</string>
+    <string name="vb_detail_hr_rest">Resting %1$s</string>
+    <string name="vb_detail_steps_day">Steps today %1$s</string>
+    <string name="vb_detail_steps_reached">Goal reached (%1$s)</string>
+    <string name="vb_detail_steps_remaining">%1$s steps to goal</string>
+    <string name="vb_detail_steps_period">Daily average %1$s steps · Goal reached on %2$s days</string>
+    <string name="vb_detail_sleep_day">Total sleep %1$s</string>
+    <string name="vb_detail_sleep_stages">Deep %1$s · REM %2$s</string>
+    <string name="vb_detail_hrv_avg">7-day average %1$s</string>
+    <string name="vb_detail_hrv_last_night">Last night %1$s</string>
+    <string name="vb_detail_stress_avg">Daily average stress %1$d</string>
+    <string name="vb_detail_weight_axis">Weight (kg)</string>
+    <string name="vb_detail_fat_axis">Body fat (%)</string>
+    <string name="vb_detail_fat_measured">Measured</string>
+    <string name="vb_detail_fat_carried">Carried over</string>
+    <string name="vb_detail_fat_empty">No body fat data</string>
+    <string name="vb_detail_weight_chart_description">Weight and body fat trends. Weight %1$s to %2$s kg.</string>
+    <string name="vb_detail_fat_chart_description">Body fat %1$s to %2$s percent. %3$d measured, %4$d carried over.</string>
 </resources>

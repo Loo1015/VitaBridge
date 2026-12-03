@@ -29,8 +29,8 @@ http://developer.android.com/guide/topics/appwidgets/index.html#CreatingLayout
     <dimen name="vb_detail_card_radius">20dp</dimen>
     <dimen name="vb_detail_card_padding">16dp</dimen>
     <dimen name="vb_detail_section_gap">10dp</dimen>
-    <dimen name="vb_detail_hero_size">48sp</dimen>
-    <dimen name="vb_detail_delta_text">11.5sp</dimen>
-    <dimen name="vb_detail_stat_label">11.5sp</dimen>
+    <dimen name="vb_detail_hero_size">44sp</dimen>
+    <dimen name="vb_detail_delta_text">12sp</dimen>
+    <dimen name="vb_detail_stat_label">12sp</dimen>
     <!-- /VitaBridge detail-page tokens -->
 </resources>

@@ -23,15 +23,36 @@ import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.TextUtils
+import android.text.style.AbsoluteSizeSpan
+import android.text.style.ForegroundColorSpan
+import android.text.style.MetricAffectingSpan
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.BodyFatPoint
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.Point
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * Pure Health Connect heart-rate curve view for workout cards (Tab 2).
@@ -607,14 +628,17 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
     private val lamp: VitaBridgeStatusLampView
     private val tagsRow: LinearLayout
     private val statsRow: LinearLayout
+    private val statsDivider: View
 
     init {
         orientation = VERTICAL
+        val sectionGap = resources.getDimensionPixelSize(R.dimen.vb_detail_section_gap)
         background = GradientDrawable().apply {
             setColor(ContextCompat.getColor(context, R.color.vb_sheet))
-            cornerRadius = dp(20).toFloat()
+            cornerRadius = resources.getDimension(R.dimen.vb_detail_card_radius)
         }
-        setPadding(dp(16), dp(15), dp(16), dp(15))
+        val padding = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
+        setPadding(padding, padding, padding, padding)
         elevation = dp(2).toFloat()
 
         val head = LinearLayout(context).apply {
@@ -627,7 +651,7 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
             maxLines = 1
         }
         meta = TextView(context).apply {
-            textSize = 11.5f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_stat_label))
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
             gravity = Gravity.END
             maxLines = 1
@@ -639,17 +663,17 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
         val heroRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.BOTTOM
-            setPadding(0, dp(9), 0, 0)
+            setPadding(0, sectionGap, 0, 0)
         }
         hero = TextView(context).apply {
             setTextAppearance(R.style.TextAppearance_VitaBridge_Num)
-            textSize = 44f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_hero_size))
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
             includeFontPadding = false
             maxLines = 1
         }
         delta = TextView(context).apply {
-            textSize = 11.5f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_delta_text))
             gravity = Gravity.END
             maxLines = 1
             setPadding(dp(6), 0, 0, 0)
@@ -661,14 +685,22 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
         lamp = VitaBridgeStatusLampView(context)
         addView(lamp, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
 
-        tagsRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        tagsRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            visibility = GONE
+        }
         addView(tagsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
 
+        statsDivider = View(context).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.vb_hair))
+            visibility = GONE
+        }
+        addView(statsDivider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)).apply { topMargin = sectionGap })
         statsRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            setPadding(0, dp(11), 0, 0)
+            visibility = GONE
         }
-        addView(statsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
+        addView(statsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = sectionGap })
     }
 
     fun setContent(
@@ -684,7 +716,18 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
     ) {
         title.text = label
         this.meta.text = meta ?: ""
-        hero.text = if (heroUnit.isNullOrBlank()) heroValue else "$heroValue ${heroUnit}"
+        hero.text = if (heroUnit.isNullOrBlank()) heroValue else SpannableStringBuilder(heroValue).apply {
+            val unitStart = length
+            append(" ").append(heroUnit)
+            val unitSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 16f, resources.displayMetrics)
+            val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            setSpan(AbsoluteSizeSpan(unitSize.toInt()), unitStart, length, flags)
+            setSpan(ForegroundColorSpan(ContextCompat.getColor(context, R.color.vb_ink3)), unitStart, length, flags)
+            setSpan(object : MetricAffectingSpan() {
+                override fun updateMeasureState(paint: TextPaint) { paint.typeface = Typeface.DEFAULT }
+                override fun updateDrawState(paint: TextPaint) { paint.typeface = Typeface.DEFAULT }
+            }, unitStart, length, flags)
+        }
         if (deltaText.isNullOrBlank()) {
             delta.visibility = GONE
         } else {
@@ -699,11 +742,12 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
             lamp.visibility = VISIBLE
             lamp.setLamp(lampState.first, lampState.second)
         }
+        tagsRow.visibility = if (tags.isEmpty()) GONE else VISIBLE
         tagsRow.removeAllViews()
         tags.forEach { t ->
             val tag = TextView(context).apply {
                 text = t
-                textSize = 11.5f
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_stat_label))
                 setTextColor(ContextCompat.getColor(context, R.color.vb_sky))
                 setPadding(dp(8), dp(3), dp(8), dp(3))
                 background = GradientDrawable().apply {
@@ -713,6 +757,8 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
             }
             tagsRow.addView(tag, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(5) })
         }
+        statsRow.visibility = if (stats.isEmpty()) GONE else VISIBLE
+        statsDivider.visibility = statsRow.visibility
         statsRow.removeAllViews()
         stats.take(4).forEachIndexed { idx, st ->
             val cell = LinearLayout(context).apply { orientation = VERTICAL }
@@ -725,7 +771,7 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
             }
             val l = TextView(context).apply {
                 text = st.label
-                textSize = 11.5f
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_stat_label))
                 setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
                 maxLines = 1
             }
@@ -748,37 +794,269 @@ class VitaBridgeConclusionView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
-    private val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
-    private val avg: TextView
-    private val change: TextView
+    private val avg = conclusionText()
+    private val change = conclusionText()
 
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        visibility = GONE
+        val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
         setPadding(dp(2), dp(4), dp(2), dp(6))
-        avg = TextView(context).apply {
-            textSize = 11.5f
-            setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
-            maxLines = 1
-        }
-        change = TextView(context).apply {
-            textSize = 11.5f
-            maxLines = 1
-            setPadding(dp(6), 0, 0, 0)
-        }
-        addView(avg, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        addView(change, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(avg, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        addView(change, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(6)
+        })
     }
 
-    fun setContent(avgText: CharSequence, changeText: CharSequence? = null, positive: Boolean = true) {
+    private fun conclusionText() = TextView(context).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_delta_text))
+        fontFeatureSettings = "tnum"
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+
+    fun setContent(avgText: CharSequence?, changeText: CharSequence? = null, positive: Boolean = true) {
         avg.text = avgText
-        if (changeText.isNullOrBlank()) {
-            change.visibility = GONE
+        change.text = changeText
+        avg.visibility = if (avgText.isNullOrBlank()) GONE else VISIBLE
+        change.visibility = if (changeText.isNullOrBlank()) GONE else VISIBLE
+        avg.setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
+        val changeColor = when {
+            avg.visibility == GONE -> R.color.vb_ink2
+            positive -> R.color.vb_leaf_ink
+            else -> R.color.vb_amber_ink
+        }
+        change.setTextColor(ContextCompat.getColor(context, changeColor))
+        visibility = if (avg.visibility == GONE && change.visibility == GONE) GONE else VISIBLE
+    }
+
+    companion object {
+        @JvmStatic
+        @JvmOverloads
+        fun bind(root: View?, avgText: CharSequence?, changeText: CharSequence? = null, positive: Boolean = true) {
+            root?.findViewById<VitaBridgeConclusionView>(R.id.vb_detail_conclusion)
+                ?.setContent(avgText, changeText, positive)
+        }
+
+        @JvmStatic
+        fun clear(root: View?) = bind(root, null)
+    }
+}
+
+/** Two independent vertical scales plotted against the same weigh-in timestamps. */
+internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) {
+    private val weightColor = ContextCompat.getColor(context, R.color.vb_leaf)
+    private val fatColor = ContextCompat.getColor(context, R.color.vb_sky)
+    private val sheet = ContextCompat.getColor(context, R.color.vb_sheet)
+    private val hair = ContextCompat.getColor(context, R.color.vb_hair)
+    private val ink = ContextCompat.getColor(context, R.color.vb_ink3)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val labels = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ink
+        textSize = resources.getDimension(R.dimen.vb_detail_stat_label)
+        fontFeatureSettings = "tnum"
+    }
+    private val numberFormat = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
+    private val dateFormat = DateTimeFormatter.ofPattern("M/d").withZone(ZoneId.systemDefault())
+    private val weightLabel = context.getString(R.string.vb_detail_weight_axis)
+    private val fatLabel = context.getString(R.string.vb_detail_fat_axis)
+    private val measuredLabel = context.getString(R.string.vb_detail_fat_measured)
+    private val carriedLabel = context.getString(R.string.vb_detail_fat_carried)
+    private val emptyLabel = context.getString(R.string.vb_detail_fat_empty)
+    private val labelHeight = labels.descent() - labels.ascent()
+    private val legendWidth = labels.measureText(measuredLabel) + labels.measureText(carriedLabel) + dp(35)
+
+    private var weights = emptyList<Point>()
+    private var weightTrend = emptyList<Point>()
+    private var fat = VitaBridgeWeightTrendMath.bodyFat(emptyList())
+
+    fun setPoints(weights: List<Point>, bodyFat: List<BodyFatPoint>) {
+        this.weights = weights
+        weightTrend = VitaBridgeWeightTrendMath.smooth(weights)
+        fat = VitaBridgeWeightTrendMath.bodyFat(bodyFat)
+        contentDescription = weights.firstOrNull()?.let { first ->
+            val weightSummary = context.getString(
+                R.string.vb_detail_weight_chart_description,
+                numberFormat.format(first.value), numberFormat.format(weights.last().value),
+            )
+            val fatSummary = if (fat.measured.isEmpty()) emptyLabel else context.getString(
+                R.string.vb_detail_fat_chart_description,
+                numberFormat.format(fat.measured.first().value), numberFormat.format(fat.measured.last().value),
+                fat.measured.size, fat.carried.size,
+            )
+            "$weightSummary $fatSummary"
+        }
+        invalidate()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val availableWidth = resolveSize(dp(280).toInt(), widthMeasureSpec)
+        val height = dp(204) + labelHeight * if (legendOnSeparateLine(availableWidth)) 4 else 3
+        setMeasuredDimension(availableWidth, resolveSize(ceil(height).toInt(), heightMeasureSpec))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val first = weights.firstOrNull() ?: return
+        val start = first.timestampMs
+        val end = weights.last().timestampMs
+        val weightScale = scale(weights, 0.6f)
+        val fatScale = if (fat.measured.isNotEmpty()) scale(fat.measured + fat.carried, 0.5f) else null
+        val gutter = listOfNotNull(weightScale, fatScale).maxOf {
+            maxOf(labels.measureText(numberFormat.format(it.min)), labels.measureText(numberFormat.format(it.max)))
+        } + dp(10)
+        val right = width - dp(6)
+        if (right <= gutter) return
+
+        val weightTop = labelHeight + dp(12)
+        val weightPanel = RectF(gutter, weightTop, right, weightTop + dp(100))
+        val fatHeader = weightPanel.bottom + dp(24)
+        val separateLegend = legendOnSeparateLine(width)
+        val fatTop = fatHeader - labels.ascent() + dp(5) + if (separateLegend) labelHeight else 0f
+        val fatPanel = RectF(gutter, fatTop, right, height - labelHeight - dp(13))
+        val x: (Long) -> Float = { time ->
+            if (start == end) weightPanel.centerX()
+            else gutter + ((time - start).toDouble() / (end - start) * weightPanel.width()).toFloat()
+        }
+
+        canvas.drawText(weightLabel, 0f, -labels.ascent(), labels)
+        drawScale(canvas, weightPanel, weightScale, showMiddle = true)
+        val weightPosition: (Point) -> PointF = { PointF(x(it.timestampMs), weightScale.y(it.value, weightPanel)) }
+        drawTrend(canvas, weightTrend.map(weightPosition), weightPanel, weightColor, dp(2.8f), 255, fill = true)
+        weights.forEach { drawDot(canvas, weightPosition(it), dp(2.6f), weightColor, alpha = 97) }
+        drawDot(canvas, weightPosition(weights.last()), dp(4.5f), weightColor, hollow = true)
+
+        canvas.drawText(fatLabel, 0f, fatHeader, labels)
+        drawLegend(canvas, if (separateLegend) fatHeader + labelHeight else fatHeader, separateLegend)
+        if (fatScale == null) {
+            canvas.drawText(
+                TextUtils.ellipsize(emptyLabel, TextPaint(labels), width.toFloat(), TextUtils.TruncateAt.END).toString(),
+                maxOf(0f, (width - labels.measureText(emptyLabel)) / 2),
+                fatPanel.centerY() - (labels.ascent() + labels.descent()) / 2, labels,
+            )
         } else {
-            change.visibility = VISIBLE
-            change.text = changeText
-            change.setTextColor(ContextCompat.getColor(context,
-                if (positive) R.color.vb_leaf_ink else R.color.vb_amber_ink))
+            drawScale(canvas, fatPanel, fatScale, showMiddle = false)
+            val position: (Point) -> PointF = { PointF(x(it.timestampMs), fatScale.y(it.value, fatPanel)) }
+            drawTrend(canvas, fat.trend.map(position), fatPanel, fatColor, dp(2f), 140)
+            fat.carried.forEach { drawDot(canvas, position(it), dp(3.6f), fatColor, hollow = true) }
+            fat.measured.forEach { drawDot(canvas, position(it), dp(3.6f), fatColor) }
+        }
+
+        drawDates(canvas, start, end, weightPanel, height - dp(5) - labels.descent())
+    }
+
+    private fun drawLegend(canvas: Canvas, baseline: Float, separateLine: Boolean) {
+        var x = if (separateLine) 0f else width - legendWidth
+        val y = baseline + (labels.ascent() + labels.descent()) / 2
+        for ((label, hollow) in listOf(measuredLabel to false, carriedLabel to true)) {
+            drawDot(canvas, PointF(x + dp(4), y), dp(3.6f), fatColor, hollow = hollow)
+            canvas.drawText(label, x + dp(11), baseline, labels)
+            x += labels.measureText(label) + dp(19)
         }
     }
+
+    private fun drawDates(canvas: Canvas, start: Long, end: Long, panel: RectF, baseline: Float) {
+        val first = dateFormat.format(Instant.ofEpochMilli(start))
+        val middle = dateFormat.format(Instant.ofEpochMilli(start + (end - start) / 2))
+        val last = dateFormat.format(Instant.ofEpochMilli(end))
+        val middleLeft = panel.centerX() - labels.measureText(middle) / 2
+        if (first == last) {
+            canvas.drawText(middle, middleLeft, baseline, labels)
+            return
+        }
+        val lastLeft = panel.right - labels.measureText(last)
+        canvas.drawText(first, panel.left, baseline, labels)
+        canvas.drawText(last, lastLeft, baseline, labels)
+        if (middle != first && middle != last && middleLeft > panel.left + labels.measureText(first) + dp(4)
+            && middleLeft + labels.measureText(middle) + dp(4) < lastLeft
+        ) {
+            canvas.drawText(middle, middleLeft, baseline, labels)
+        }
+    }
+
+    private fun drawScale(canvas: Canvas, panel: RectF, scale: Scale, showMiddle: Boolean) {
+        val ticks = if (showMiddle) listOf(scale.max, (scale.min + scale.max) / 2, scale.min)
+        else listOf(scale.max, scale.min)
+        paint.color = hair
+        paint.strokeWidth = dp(1)
+        for (tick in ticks) {
+            val y = scale.y(tick, panel)
+            canvas.drawLine(panel.left, y, panel.right, y, paint)
+            canvas.drawText(numberFormat.format(tick), 0f, y - (labels.ascent() + labels.descent()) / 2, labels)
+        }
+    }
+
+    private fun drawTrend(
+        canvas: Canvas,
+        points: List<PointF>,
+        panel: RectF,
+        color: Int,
+        stroke: Float,
+        alpha: Int,
+        fill: Boolean = false,
+    ) {
+        if (points.size < 2) return
+        val first = points.first()
+        val last = points.last()
+        val curve = Path().apply {
+            moveTo(first.x, first.y)
+            for (index in 0 until points.lastIndex) {
+                val a = points[index]
+                val b = points[index + 1]
+                // Keep the curve inside each pair's time and value bounds.
+                val mid = (a.x + b.x) / 2
+                cubicTo(mid, a.y, mid, b.y, b.x, b.y)
+            }
+        }
+        if (fill) {
+            val area = Path(curve).apply {
+                lineTo(last.x, panel.bottom)
+                lineTo(first.x, panel.bottom)
+                close()
+            }
+            paint.style = Paint.Style.FILL
+            paint.alpha = 255
+            paint.shader = LinearGradient(
+                0f, panel.top, 0f, panel.bottom,
+                ColorUtils.setAlphaComponent(color, 42), ColorUtils.setAlphaComponent(color, 0),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawPath(area, paint)
+            paint.shader = null
+        }
+        paint.color = color
+        paint.alpha = alpha
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = stroke
+        paint.strokeCap = Paint.Cap.ROUND
+        canvas.drawPath(curve, paint)
+        paint.style = Paint.Style.FILL
+    }
+
+    private fun drawDot(canvas: Canvas, point: PointF, radius: Float, color: Int, hollow: Boolean = false, alpha: Int = 255) {
+        paint.color = if (hollow) sheet else color
+        paint.alpha = alpha
+        canvas.drawCircle(point.x, point.y, radius, paint)
+        if (hollow) {
+            paint.color = color
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1.5f)
+            canvas.drawCircle(point.x, point.y, radius, paint)
+            paint.style = Paint.Style.FILL
+        }
+    }
+
+    private data class Scale(val min: Float, val max: Float) {
+        fun y(value: Float, panel: RectF) = panel.top + (max - value) / (max - min) * panel.height()
+    }
+
+    private fun scale(points: List<Point>, padding: Float) = Scale(
+        floor(points.minOf { it.value } - padding),
+        ceil(points.maxOf { it.value } + padding),
+    )
+
+    private fun legendOnSeparateLine(width: Int) = labels.measureText(fatLabel) + dp(12) + legendWidth > width
+
+    private fun dp(value: Number) = value.toFloat() * resources.displayMetrics.density
 }

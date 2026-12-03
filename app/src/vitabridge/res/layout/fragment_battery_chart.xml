@@ -6,6 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
+    android:paddingHorizontal="16dp"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoChartFragment">
 
     <HorizontalScrollView
@@ -18,12 +19,16 @@
             android:id="@+id/battery_chart_latest_values"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:layout_marginEnd="10dp"
             android:gravity="center_vertical"
             android:orientation="horizontal" />
 
     </HorizontalScrollView>
+
+    <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+        android:id="@id/vb_detail_conclusion"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
 
     <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView
         android:id="@+id/battery_chart"
@@ -40,8 +45,6 @@
     <nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartChipScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
         android:clipToPadding="false"
         android:scrollbars="none">
 

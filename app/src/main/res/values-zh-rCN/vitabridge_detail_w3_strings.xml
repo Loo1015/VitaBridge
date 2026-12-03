@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_w3_steps_average">日均 %1$s 步</string>
+    <string name="vb_w3_steps_goal_days">达标 %1$d/%2$d 天</string>
+    <string name="vb_w3_sleep_average">日均睡眠 %1$s</string>
+    <string name="vb_w3_stress_average">平均压力 %1$d</string>
+    <string name="vb_w3_spo2_average">平均血氧 %1$d%%</string>
+    <string name="vb_w3_spo2_lowest">最低 %1$d%%</string>
+    <string name="vb_w3_spo2_range">范围 %1$d–%2$d%%</string>
+    <string name="vb_w3_spo2_sources">%1$s · 手动 %2$d 次 · 自动 %3$d 次</string>
+    <string name="vb_w3_temperature_average">平均温度 %1$s</string>
+    <string name="vb_w3_temperature_body">体温</string>
+    <string name="vb_w3_temperature_skin">皮肤温度</string>
+    <string name="vb_w3_temperature_ambient">环境温度</string>
+    <string name="vb_w3_temperature_mixed">多种测量类型</string>
+    <string name="vb_w3_temperature_range_type">%1$s · %2$s</string>
+    <string name="vb_w3_range">范围 %1$s–%2$s</string>
+    <string name="vb_w3_bp_average">平均 %1$d/%2$d mmHg</string>
+    <plurals name="vb_w3_sleep_nights">
+        <item quantity="other">记录 %d 晚睡眠</item>
+    </plurals>
+    <plurals name="vb_w3_reading_count">
+        <item quantity="other">%d 次测量</item>
+    </plurals>
+</resources>

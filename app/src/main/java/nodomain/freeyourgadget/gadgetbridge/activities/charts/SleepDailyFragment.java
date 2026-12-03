@@ -55,6 +55,7 @@ import kotlin.jvm.functions.Function1;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils;
 import nodomain.freeyourgadget.gadgetbridge.model.SleepSession;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView;
@@ -355,12 +356,14 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
 
         sleepStagesGaugeUpdate(pieData);
 
-        // VitaBridge W5: one-line conclusion (total sleep + stage split)
-        binding.sleepConclusion.setText(getString(
-                R.string.sleep_conclusion,
-                timeStringFormat(pieData.getTotalSleep()),
-                timeStringFormat(pieData.getTotalDeep()),
-                timeStringFormat(pieData.getTotalRem())));
+        if (pieData.getTotalSleep() > 0) {
+            VitaBridgeConclusionView.bind(getView(),
+                    getString(R.string.vb_detail_sleep_day, timeStringFormat(pieData.getTotalSleep())),
+                    getString(R.string.vb_detail_sleep_stages, timeStringFormat(pieData.getTotalDeep()),
+                            timeStringFormat(pieData.getTotalRem())));
+        } else {
+            VitaBridgeConclusionView.clear(getView());
+        }
 
         final boolean hasSleepSessions = !pieData.sleepSessions.isEmpty();
         final List<StatTileData> legendStats = new ArrayList<>();

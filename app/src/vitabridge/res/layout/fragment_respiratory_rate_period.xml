@@ -9,6 +9,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp"
         android:orientation="vertical">
 
         <TextView
@@ -21,6 +22,12 @@
             android:textSize="20sp"
             android:textColor="?attr/textColorPrimary"
             />
+
+        <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+            android:id="@id/vb_detail_conclusion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
 
         <nodomain.freeyourgadget.gadgetbridge.activities.workouts.SectionHeaderView
             android:layout_width="match_parent"
@@ -51,8 +58,6 @@
             android:orientation="vertical"
             android:layout_marginTop="15dp"
             android:layout_marginBottom="15dp"
-            android:layout_marginStart="15dp"
-            android:layout_marginEnd="15dp"
             />
     </LinearLayout>
 

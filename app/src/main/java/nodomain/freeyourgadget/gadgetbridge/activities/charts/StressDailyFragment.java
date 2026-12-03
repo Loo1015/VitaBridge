@@ -55,6 +55,7 @@ import java.util.concurrent.TimeUnit;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartSelection;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView;
@@ -153,17 +154,13 @@ public class StressDailyFragment extends StressFragment<StressDailyFragment.Stre
         mStatsContainer.removeAllViews();
         StatTileGridUtilKt.addStatTileGrid(mStatsContainer, requireContext(), stats, 0);
 
-        // VitaBridge W5: one-line conclusion (average + device-threshold level)
-        final TextView stressConclusion = getView() != null ? getView().findViewById(R.id.stress_conclusion) : null;
-        if (stressConclusion != null) {
-            final int avg = stressData.getAverage();
-            if (avg > 0) {
-                final StressType level = StressType.fromStress(avg, stressData.getStressRanges());
-                stressConclusion.setText(getString(R.string.stress_conclusion,
-                        String.valueOf(avg), level.getLabel(requireContext())));
-            } else {
-                stressConclusion.setText("");
-            }
+        final int averageStress = stressData.getAverage();
+        if (averageStress > 0) {
+            final StressType level = StressType.fromStress(averageStress, stressData.getStressRanges());
+            VitaBridgeConclusionView.bind(getView(),
+                    getString(R.string.vb_detail_stress_avg, averageStress), level.getLabel(requireContext()));
+        } else {
+            VitaBridgeConclusionView.clear(getView());
         }
 
         if (stressData.getAverage() > 0) {

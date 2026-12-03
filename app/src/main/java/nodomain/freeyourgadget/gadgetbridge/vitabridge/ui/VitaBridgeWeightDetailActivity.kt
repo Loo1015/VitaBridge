@@ -50,6 +50,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -224,16 +225,25 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             )
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         })
-        // 平滑趋势线：时间从旧到新，复用已有 MiniSparkView（不引入新图表引擎）
-        val trendPoints = recent30.asReversed().map { it.sample.weightKg }
-        if (trendPoints.size >= 2) {
-            trendBox.addView(VitaBridgeMiniSparkView(this).apply {
-                setPoints(trendPoints, R.color.vb_leaf)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(92)).apply { topMargin = dp(8) }
-                contentDescription = "近 30 次体重平滑趋势线"
-            })
+        val trendPoints = recent30.asReversed().map {
+            VitaBridgeWeightTrendMath.Point(it.sample.timestamp, it.sample.weightKg)
         }
+        val fatPoints = recent30.indices.reversed().mapNotNull { index ->
+            // Resolve each weigh-in against its own past, including readings before the chart window.
+            val reading = VitaBridgeBodyFatFallback.resolve(entries.subList(index, entries.size), zone)
+                ?: return@mapNotNull null
+            val value = reading.effectiveBodyFatPercent?.takeIf { it.isFinite() } ?: return@mapNotNull null
+            VitaBridgeWeightTrendMath.BodyFatPoint(
+                VitaBridgeWeightTrendMath.Point(reading.latestTimestampMs, value),
+                isMeasured = !reading.isBodyFatFallback,
+            )
+        }
+        trendBox.addView(VitaBridgeWeightTrendChartView(this).apply {
+            setPoints(trendPoints, fatPoints)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
+        })
         val statRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)

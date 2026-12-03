@@ -62,6 +62,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser;
 import nodomain.freeyourgadget.gadgetbridge.model.Vo2MaxSample;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class VO2MaxPeriodFragment extends AbstractChartFragment<VO2MaxPeriodFragment.VO2MaxData> {
     protected static final Logger LOG = LoggerFactory.getLogger(VO2MaxPeriodFragment.class);
@@ -226,6 +227,8 @@ public class VO2MaxPeriodFragment extends AbstractChartFragment<VO2MaxPeriodFrag
             values[series][i] = record.value;
         }
 
+        bindConclusion(values, times, labels);
+
         final ChartSpec spec = VO2MaxChartData.spec(epochDays, values, labels, colors);
         final List<Function1<Integer, String>> rowTexts = new ArrayList<>();
         for (int s = 0; s < labels.length; s++) {
@@ -254,6 +257,40 @@ public class VO2MaxPeriodFragment extends AbstractChartFragment<VO2MaxPeriodFrag
         if (showGauges) {
             updateGaugeTiles(vo2MaxData);
         }
+    }
+
+    private void bindConclusion(final double[][] values, final long[][] times, final String[] labels) {
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion == null) {
+            return;
+        }
+        int latestSeries = -1;
+        double latest = 0;
+        long latestTime = Long.MIN_VALUE;
+        for (int series = 0; series < values.length; series++) {
+            for (int day = values[series].length - 1; day >= 0; day--) {
+                if (values[series][day] > 0 && Double.isFinite(values[series][day])) {
+                    if (times[series][day] > latestTime) {
+                        latestSeries = series;
+                        latest = values[series][day];
+                        latestTime = times[series][day];
+                    }
+                    break;
+                }
+            }
+        }
+        conclusion.setVisibility(latestSeries >= 0 ? View.VISIBLE : View.GONE);
+        if (latestSeries < 0) {
+            return;
+        }
+        final double[] series = values[latestSeries];
+        final long sampleCount = Arrays.stream(series).filter(value -> value > 0 && Double.isFinite(value)).count();
+        final double first = Arrays.stream(series).filter(value -> value > 0 && Double.isFinite(value))
+                .findFirst().orElse(latest);
+        final double change = latest - first;
+        conclusion.setContent(getString(R.string.vb_w4_vo2_latest, labels[latestSeries], formatVO2MaxValue((float) latest)),
+                sampleCount > 1 ? getString(R.string.vb_w4_vo2_change, change) : null, change >= 0);
     }
 
     private void updateGaugeTiles(final VO2MaxData vo2MaxData) {

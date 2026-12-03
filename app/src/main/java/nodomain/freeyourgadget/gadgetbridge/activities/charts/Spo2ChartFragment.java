@@ -55,6 +55,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.Spo2ManualMeasurement;
 import nodomain.freeyourgadget.gadgetbridge.model.Spo2Sample;
 import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 // Based on StressDailyFragment
 
@@ -100,6 +101,33 @@ public class Spo2ChartFragment extends AbstractChartFragment<Spo2ChartFragment.S
     protected void updateChartsnUIThread(Spo2ChartsData data) {
         binding.manualMeasurementsList.removeAllViews();
         binding.manualMeasurements.setVisibility(View.GONE);
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (data.minimum > 0) {
+                int manual = 0;
+                int automatic = 0;
+                for (final Spo2Sample sample : data.samples) {
+                    if (sample.getSpo2() <= 0) {
+                        continue;
+                    }
+                    if (sample.getType() == Spo2Sample.Type.MANUAL) {
+                        manual++;
+                    } else if (sample.getType() == Spo2Sample.Type.AUTOMATIC) {
+                        automatic++;
+                    }
+                }
+                final String lowest = getString(R.string.vb_w3_spo2_lowest, data.minimum);
+                final String detail = manual + automatic > 0
+                        ? getString(R.string.vb_w3_spo2_sources, lowest, manual, automatic)
+                        : lowest;
+                conclusion.setContent(getString(R.string.vb_w3_spo2_average, data.average), detail, data.minimum >= 95);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
+        }
+
         final String emptyValue = requireContext().getString(R.string.stats_empty_value);
         binding.dateView.setText(data.formattedDate);
 

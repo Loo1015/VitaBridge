@@ -56,6 +56,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator;
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class WeightChartFragment extends AbstractChartFragment<WeightChartFragment.WeightChartsData> {
     private int totalDays;
@@ -156,6 +157,30 @@ public class WeightChartFragment extends AbstractChartFragment<WeightChartFragme
             muscle[i] = composition != null && sample.getWeightKg() > 0
                     ? 100.0 * composition.muscleMassKg / sample.getWeightKg()
                     : Double.NaN;
+        }
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            int first = -1;
+            int last = -1;
+            for (int i = 0; i < n; i++) {
+                if (weights[i] > 0 && Double.isFinite(weights[i])) {
+                    if (first < 0 || seconds[i] < seconds[first]) {
+                        first = i;
+                    }
+                    if (last < 0 || seconds[i] >= seconds[last]) {
+                        last = i;
+                    }
+                }
+            }
+            conclusion.setVisibility(last >= 0 ? View.VISIBLE : View.GONE);
+            if (last >= 0) {
+                final float change = (float) (weights[last] - weights[first]);
+                final String magnitude = formatWeight(Math.abs(change));
+                final String signedChange = change > 0 ? "+" + magnitude : change < 0 ? "−" + magnitude : magnitude;
+                conclusion.setContent(getString(R.string.vb_w4_latest, formatWeight((float) weights[last])),
+                        first == last ? null : getString(R.string.vb_w4_change, signedChange), change <= 0);
+            }
         }
         final int color = ContextCompat.getColor(requireContext(),
                 nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()

@@ -56,6 +56,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.Spo2Sample;
 import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class Spo2PeriodFragment extends AbstractChartFragment<Spo2PeriodFragment.Spo2PeriodData> {
     protected static final Logger LOG = LoggerFactory.getLogger(Spo2PeriodFragment.class);
@@ -202,6 +203,20 @@ public class Spo2PeriodFragment extends AbstractChartFragment<Spo2PeriodFragment
         final int average = avgAccumulator.getCount() > 0 ? (int) Math.round(avgAccumulator.getAverage()) : DATA_INVALID;
         final int minimum = minAccumulator.getCount() > 0 ? (int) Math.round(minAccumulator.getMin()) : DATA_INVALID;
         final int maximum = maxAccumulator.getCount() > 0 ? (int) Math.round(maxAccumulator.getMax()) : DATA_INVALID;
+
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (minimum > 0) {
+                conclusion.setContent(
+                        getString(R.string.vb_w3_spo2_average, average),
+                        getString(R.string.vb_w3_spo2_range, minimum, maximum),
+                        minimum >= 95);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
+        }
 
         final List<StatTileData> stats = new ArrayList<>();
         stats.add(new StatTileData(

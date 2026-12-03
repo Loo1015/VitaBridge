@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.AbstractCoroutineChartFragment
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartDataRange
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartDataScope
@@ -94,14 +95,25 @@ class StepsDailyFragment : AbstractCoroutineChartFragment<StepsDailyFragment.Scr
         showTotals(data.totals)
         val chart = binding.stepsDailyChart
         if (data.spec.isEmpty) {
+            VitaBridgeConclusionView.clear(view)
             chart.showMessage(getString(R.string.chart_no_data_synchronize))
             return
         }
+        val fmt = NumberFormat.getInstance()
+        val reached = data.totals.steps >= stepsGoal
+        VitaBridgeConclusionView.bind(
+            view,
+            getString(R.string.vb_detail_steps_day, fmt.format(data.totals.steps)),
+            if (reached) getString(R.string.vb_detail_steps_reached, fmt.format(stepsGoal))
+            else getString(R.string.vb_detail_steps_remaining, fmt.format(stepsGoal - data.totals.steps)),
+            reached,
+        )
         chart.selectionContent = { x -> selection(data.spec, x) }
         chart.setSpec(data.spec)
     }
 
     override fun renderError() {
+        VitaBridgeConclusionView.clear(view)
         binding.stepsDailyChart.showMessage(getString(R.string.chart_no_data_synchronize))
     }
 
@@ -118,14 +130,6 @@ class StepsDailyFragment : AbstractCoroutineChartFragment<StepsDailyFragment.Scr
 
     private fun showTotals(totals: StepsDailyChartData.DailyTotals) {
         binding.stepsDateView.text = SimpleDateFormat("E, MMM dd", Locale.getDefault()).format(chartsHost().endDate)
-
-        // VitaBridge W5: one-line conclusion above the gauge/chart
-        val fmt = NumberFormat.getInstance()
-        binding.stepsConclusion.text = if (totals.steps >= stepsGoal) {
-            getString(R.string.steps_conclusion_reached, fmt.format(totals.steps), fmt.format(stepsGoal))
-        } else {
-            getString(R.string.steps_conclusion_pending, fmt.format(totals.steps), fmt.format(stepsGoal - totals.steps))
-        }
 
         val width = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,

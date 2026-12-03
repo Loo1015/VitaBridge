@@ -58,6 +58,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.workouts.WorkoutValueForm
 import nodomain.freeyourgadget.gadgetbridge.database.DBAccess;
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentBatteryChartBinding;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs;
@@ -375,7 +377,11 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
                 loadedMetrics = EnumSet.of(BatteryMetric.LEVEL);
             }
 
-            for (final BatteryMetric metric : loadedMetrics) {
+            final Set<BatteryMetric> metricsToLoad = EnumSet.copyOf(loadedMetrics);
+            if (VitaBridgeUiMode.isEnabled()) {
+                metricsToLoad.add(BatteryMetric.LEVEL);
+            }
+            for (final BatteryMetric metric : metricsToLoad) {
                 samplesByMetric.put(metric, metric.loadSamples(handler, device, batteryIndex, tsFrom * 1000L, tsTo * 1000L));
             }
         }
@@ -394,6 +400,33 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
 
             rebuildChips(availableMetrics);
             renderChart();
+            bindConclusion();
+        }
+
+        private void bindConclusion() {
+            final VitaBridgeConclusionView conclusion = binding.getRoot().findViewById(R.id.vb_detail_conclusion);
+            if (conclusion == null) {
+                return;
+            }
+            final List<BatteryMetric.Sample> samples = samplesByMetric.get(BatteryMetric.LEVEL);
+            if (samples == null || samples.isEmpty()) {
+                conclusion.setVisibility(View.GONE);
+                return;
+            }
+            BatteryMetric.Sample latest = samples.get(0);
+            double min = latest.value();
+            double max = latest.value();
+            for (final BatteryMetric.Sample sample : samples) {
+                if (sample.timestampSeconds() >= latest.timestampSeconds()) {
+                    latest = sample;
+                }
+                min = Math.min(min, sample.value());
+                max = Math.max(max, sample.value());
+            }
+            conclusion.setContent(getString(R.string.vb_w4_latest,
+                            formatMetricValue(BatteryMetric.LEVEL, latest.value(), true)),
+                    formatMetricRange(BatteryMetric.LEVEL, min, max), latest.value() >= 20);
+            conclusion.setVisibility(View.VISIBLE);
         }
 
         private void renderChart() {

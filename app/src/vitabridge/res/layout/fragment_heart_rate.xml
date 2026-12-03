@@ -24,16 +24,12 @@
             android:textSize="20sp" />
 
         <!-- W5 trend card: one-line conclusion above the chart -->
-        <TextView
-            android:id="@+id/hr_conclusion"
+        <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+            android:id="@id/vb_detail_conclusion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:layout_marginBottom="2dp"
-            android:textColor="@color/vb_ink2"
-            android:textSize="11.5sp"
-            android:maxLines="2"
-            tools:text="日均 68 bpm · 静息 56 bpm" />
+            android:layout_marginBottom="2dp" />
 
         <LinearLayout
             android:layout_width="match_parent"

@@ -32,6 +32,7 @@ import com.github.mikephil.charting.charts.Chart;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.text.DecimalFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -57,6 +58,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit;
 import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class TemperatureDailyFragment extends AbstractChartFragment<TemperatureDailyFragment.TemperatureChartData> {
 
@@ -151,6 +153,33 @@ public class TemperatureDailyFragment extends AbstractChartFragment<TemperatureD
         final double minimum = accumulator.getCount() > 0 ? accumulator.getMin() : -1;
         final double maximum = accumulator.getCount() > 0 ? accumulator.getMax() : -1;
         final String unit = getString(temperatureUnit == TemperatureUnit.CELSIUS ? R.string.unit_celsius : R.string.unit_fahrenheit);
+
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (accumulator.getCount() > 0 && Double.isFinite(average)) {
+                final DecimalFormat format = new DecimalFormat("0.0");
+                final String range = getString(R.string.vb_w3_range,
+                        TemperatureUtils.formatTemperature(minimum, temperatureUnit, format),
+                        TemperatureUtils.formatTemperature(maximum, temperatureUnit, format));
+                final int firstType = samples.get(0).getTemperatureType();
+                final boolean mixedTypes = samples.stream().anyMatch(sample -> sample.getTemperatureType() != firstType);
+                final int typeLabel = mixedTypes ? R.string.vb_w3_temperature_mixed : switch (firstType) {
+                    case TemperatureSample.TYPE_BODY -> R.string.vb_w3_temperature_body;
+                    case TemperatureSample.TYPE_SKIN -> R.string.vb_w3_temperature_skin;
+                    case TemperatureSample.TYPE_AMBIENT -> R.string.vb_w3_temperature_ambient;
+                    default -> 0;
+                };
+                conclusion.setContent(
+                        getString(R.string.vb_w3_temperature_average,
+                                TemperatureUtils.formatTemperature(average, temperatureUnit, format)),
+                        typeLabel == 0 ? range : getString(R.string.vb_w3_temperature_range_type, range, getString(typeLabel)),
+                        true);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
+        }
 
         final List<StatTileData> stats = new ArrayList<>();
         stats.add(new StatTileData(formatTemperature(minimum, unit), getString(R.string.hr_minimum)));

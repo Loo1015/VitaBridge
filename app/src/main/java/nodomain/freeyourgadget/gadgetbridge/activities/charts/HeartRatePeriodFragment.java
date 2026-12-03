@@ -33,6 +33,7 @@ import kotlin.jvm.functions.Function1;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.heartrate.HeartRateChartData;
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView;
@@ -202,14 +203,15 @@ public class HeartRatePeriodFragment extends AbstractChartFragment<HeartRatePeri
     }
 
     private void setStatistics(int average, int minimum, int maximum, int resting) {
-        // VitaBridge W5: one-line trend conclusion above the chart
-        final TextView conclusion = getView().findViewById(R.id.hr_conclusion);
-        if (conclusion != null) {
-            final String avgText = average > 0 ? average + " bpm" : getString(R.string.stats_empty_value);
-            final String restText = resting > 0 ? resting + " bpm" : getString(R.string.stats_empty_value);
-            conclusion.setText(TOTAL_DAYS == 1
-                    ? getString(R.string.hr_avg_label, avgText)
-                    : getString(R.string.hr_conclusion_period, avgText, restText));
+        if (average > 0 || (TOTAL_DAYS != 1 && resting > 0)) {
+            final String avg = average > 0 ? average + " bpm" : getString(R.string.stats_empty_value);
+            final String rest = TOTAL_DAYS != 1 && resting > 0
+                    ? getString(R.string.vb_detail_hr_rest, resting + " bpm") : null;
+            VitaBridgeConclusionView.bind(getView(),
+                    getString(TOTAL_DAYS == 1 ? R.string.vb_detail_hr_day : R.string.vb_detail_hr_period, avg),
+                    rest);
+        } else {
+            VitaBridgeConclusionView.clear(getView());
         }
         hrStatsContainer.removeAllViews();
 

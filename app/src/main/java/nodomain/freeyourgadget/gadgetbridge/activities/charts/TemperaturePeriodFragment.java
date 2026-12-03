@@ -59,6 +59,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.TemperatureSample;
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit;
 import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class TemperaturePeriodFragment extends AbstractChartFragment<TemperaturePeriodFragment.TemperaturePeriodData> {
     protected static final Logger LOG = LoggerFactory.getLogger(TemperaturePeriodFragment.class);
@@ -210,6 +211,20 @@ public class TemperaturePeriodFragment extends AbstractChartFragment<Temperature
         final float maximum = maxAccumulator.getCount() > 0 ? (float) maxAccumulator.getMax() : DATA_INVALID;
 
         final String emptyValue = getString(R.string.stats_empty_value);
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (hasData(average) && hasData(minimum) && hasData(maximum)) {
+                conclusion.setContent(
+                        getString(R.string.vb_w3_temperature_average, formatTemperature(average)),
+                        getString(R.string.vb_w3_range, formatTemperature(minimum), formatTemperature(maximum)),
+                        true);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
+        }
+
         final List<StatTileData> stats = new ArrayList<>();
         stats.add(new StatTileData(hasData(minimum) ? formatTemperature(minimum) : emptyValue, getString(R.string.hr_minimum)));
         stats.add(new StatTileData(hasData(maximum) ? formatTemperature(maximum) : emptyValue, getString(R.string.hr_maximum)));

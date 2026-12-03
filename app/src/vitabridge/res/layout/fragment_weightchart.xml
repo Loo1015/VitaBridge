@@ -46,6 +46,12 @@
                     android:textStyle="bold"
                     android:textColor="@color/vb_ink2" />
 
+                <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+                    android:id="@id/vb_detail_conclusion"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:visibility="gone" />
+
                 <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView
                     android:id="@+id/weight_chart"
                     android:layout_width="match_parent"

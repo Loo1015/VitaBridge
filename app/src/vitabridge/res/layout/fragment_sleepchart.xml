@@ -24,14 +24,11 @@
             />
 
         <!-- VitaBridge W5: one-line conclusion above the gauge -->
-        <TextView
-            android:id="@+id/sleep_conclusion"
+        <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+            android:id="@id/vb_detail_conclusion"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:textColor="@color/vb_ink2"
-            android:textSize="11.5sp"
-            android:maxLines="2" />
+            android:layout_marginTop="10dp" />
 
         <TextView
             android:id="@+id/sleepchart_info"

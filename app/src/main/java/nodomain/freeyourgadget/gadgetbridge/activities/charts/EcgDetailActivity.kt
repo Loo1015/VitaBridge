@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
+import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -27,6 +28,8 @@ import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils
 import nodomain.freeyourgadget.gadgetbridge.util.EcgExportHelper
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getDevice
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 import java.util.Calendar
 import java.util.Date
@@ -134,6 +137,26 @@ class EcgDetailActivity : AbstractGBActivity() {
         }
         findViewById<TextView>(R.id.ecg_detail_title).text = formatClassification(this, record)
         findViewById<TextView>(R.id.ecg_detail_meta).text = "$dateString · ${formatDuration(this, record)}"
+
+        findViewById<VitaBridgeConclusionView>(R.id.vb_detail_conclusion)?.apply {
+            val averageHeartRate = record.averageHeartRate?.takeIf { it > 0 }
+            val duration = record.endTimestamp - record.startTimestamp
+            val hasClassification = record.classification != 0 || record.classificationCode != null
+            visibility = if (averageHeartRate != null || hasClassification || duration > 0) View.VISIBLE else View.GONE
+            if (visibility == View.VISIBLE) {
+                val classification = formatClassification(this@EcgDetailActivity, record)
+                val primary = averageHeartRate?.let {
+                    getString(R.string.vb_w4_ecg_average_hr, formatHeartRate(this@EcgDetailActivity, record))
+                } ?: classification
+                val durationText = formatDuration(this@EcgDetailActivity, record)
+                val secondary = if (averageHeartRate != null) {
+                    getString(R.string.vb_w4_ecg_class_duration, classification, durationText)
+                } else {
+                    durationText
+                }
+                setContent(primary, secondary, record.classification == R.string.ecg_classification_sinus_rhythm)
+            }
+        }
         waveformChart.setWaveform(record, waveform)
 
         val stats = mutableListOf(
@@ -150,7 +173,7 @@ class EcgDetailActivity : AbstractGBActivity() {
 
         val statsContainer = findViewById<LinearLayout>(R.id.ecg_detail_stats)
         statsContainer.removeAllViews()
-        addStatTileGrid(statsContainer, this, stats, horizontalMarginDp = 16)
+        addStatTileGrid(statsContainer, this, stats, horizontalMarginDp = if (VitaBridgeUiMode.isEnabled()) 0 else 16)
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -53,6 +53,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.GenericMetricSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.MetricSample;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class GenericMetricChartFragment extends AbstractChartFragment<GenericMetricChartFragment.GenericMetricChartsData> {
     private static final String ARG_TOTAL_DAYS = "totalDays";
@@ -170,6 +171,19 @@ public class GenericMetricChartFragment extends AbstractChartFragment<GenericMet
             minimumValue = emptyValue;
             maximumValue = emptyValue;
             averageValue = emptyValue;
+        }
+
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            final boolean hasData = chartsData.hasData() && Double.isFinite(chartsData.averageValue);
+            conclusion.setVisibility(hasData ? View.VISIBLE : View.GONE);
+            if (hasData) {
+                conclusion.setContent(getString(R.string.vb_w4_average,
+                                formatMetricValue(chartsData.metric, chartsData.averageValue, true)),
+                        getString(R.string.vb_w4_range, minimumValue,
+                                formatMetricValue(chartsData.metric, chartsData.yMax, true)), true);
+            }
         }
 
         final List<StatTileData> stats = new ArrayList<>();

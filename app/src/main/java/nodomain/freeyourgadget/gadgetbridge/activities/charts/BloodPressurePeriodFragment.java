@@ -64,6 +64,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.BloodPressureSample;
 import nodomain.freeyourgadget.gadgetbridge.util.Accumulator;
 import nodomain.freeyourgadget.gadgetbridge.util.BloodPressureExportHelper;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView;
 
 public class BloodPressurePeriodFragment extends AbstractChartFragment<BloodPressurePeriodFragment.BloodPressurePeriodData> {
     protected static final Logger LOG = LoggerFactory.getLogger(BloodPressurePeriodFragment.class);
@@ -250,6 +251,20 @@ public class BloodPressurePeriodFragment extends AbstractChartFragment<BloodPres
                 diastolicLast = dayData.diastolicAvg;
             }
             totalMeasurements += dayData.measurementCount;
+        }
+
+        final View root = getView();
+        final VitaBridgeConclusionView conclusion = root != null ? root.findViewById(R.id.vb_detail_conclusion) : null;
+        if (conclusion != null) {
+            if (systolicAvg > 0 && diastolicAvg > 0) {
+                conclusion.setContent(
+                        getString(R.string.vb_w3_bp_average, systolicAvg, diastolicAvg),
+                        getResources().getQuantityString(R.plurals.vb_w3_reading_count, totalMeasurements, totalMeasurements),
+                        systolicAvg >= 90 && systolicAvg <= 139 && diastolicAvg >= 60 && diastolicAvg <= 89);
+                conclusion.setVisibility(View.VISIBLE);
+            } else {
+                conclusion.setVisibility(View.GONE);
+            }
         }
 
         final String average = (systolicAvg > 0 && diastolicAvg > 0)
