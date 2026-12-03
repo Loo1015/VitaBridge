@@ -54,6 +54,10 @@ public class XTimePreference extends DialogPreference {
     }
 
     public String getPrefValue() {
+        return formatValue(hour, minute);
+    }
+
+    static String formatValue(final int hour, final int minute) {
         return String.format(Locale.ROOT, "%02d:%02d", hour, minute);
     }
 

@@ -548,6 +548,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(8), dp(28), dp(8), dp(28))
             addView(TextView(ctx).apply {
                 text = message
@@ -557,6 +559,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             })
             addView(LinearLayout(ctx).apply {
                 gravity = Gravity.CENTER
+                clipChildren = false
+                clipToPadding = false
                 setPadding(0, dp(10), 0, 0)
                 actions.forEachIndexed { index, (title, action) ->
                     addView(AppCompatButton(ctx).apply {

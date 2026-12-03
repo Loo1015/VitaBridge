@@ -189,8 +189,8 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val scroll = NestedScrollView(this).apply {
             VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            clipChildren = false
-            clipToPadding = false
+            clipChildren = true
+            clipToPadding = true
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -204,6 +204,8 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
         // Top back + title row
         val header = LinearLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), 0, dp(14))

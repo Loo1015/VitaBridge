@@ -222,6 +222,8 @@ class VitaBridgeWelcomeStartFragment : Fragment() {
 private class WelcomePage(context: Context, @IdRes scrollId: Int) : NestedScrollView(context) {
     private val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+        clipChildren = false
+        clipToPadding = false
         setPadding(context.dp(24), context.dp(12), context.dp(24), context.dp(16))
     }
 

@@ -211,9 +211,11 @@ object VitaBridgeUiMode {
     private fun isViewportClipContainer(view: View): Boolean =
         view is androidx.core.widget.NestedScrollView ||
             view is android.widget.ScrollView ||
+            view is android.widget.HorizontalScrollView ||
             view is androidx.recyclerview.widget.RecyclerView ||
             view is androidx.coordinatorlayout.widget.CoordinatorLayout ||
-            view is DrawerLayout
+            view is DrawerLayout ||
+            view.id == com.google.android.material.R.id.design_bottom_sheet
 
     /**
      * Template-level fix for MaterialCardView elevation shadow clipping:
@@ -264,6 +266,7 @@ object VitaBridgeUiMode {
         }
         dialog.setOnShowListener {
             dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
+                sheet.clipChildren = true
                 sheet.setBackgroundColor(Color.TRANSPARENT)
                 BottomSheetBehavior.from(sheet).apply {
                     isFitToContents = true

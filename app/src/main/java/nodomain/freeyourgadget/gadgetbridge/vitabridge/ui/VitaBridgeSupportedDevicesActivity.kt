@@ -94,8 +94,8 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            clipChildren = false
-            clipToPadding = false
+            clipChildren = true
+            clipToPadding = true
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -106,6 +106,8 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
 
         // Top header
         val header = LinearLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), 0, dp(12))

@@ -10,8 +10,10 @@ import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
@@ -22,10 +24,12 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.NumberPicker
 import android.widget.RadioButton
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.annotation.ColorRes
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatEditText
@@ -35,11 +39,18 @@ import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.children
 import androidx.core.view.isNotEmpty
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.preference.EditTextPreference
 import nodomain.freeyourgadget.gadgetbridge.R
+import java.text.DateFormatSymbols
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.Locale
 
 /** Shared Direction A dialogs for VitaBridge screens and preference fragments. */
 object VitaBridgeDialogs {
@@ -304,6 +315,217 @@ object VitaBridgeDialogs {
         return card.show()
     }
 
+    @JvmStatic
+    fun createDatePickerDialog(
+        context: Context,
+        title: CharSequence?,
+        year: Int,
+        month1Based: Int,
+        day: Int,
+        minDateMs: Long = 0L,
+        maxDateMs: Long = 0L,
+        positiveLabel: CharSequence = context.getText(android.R.string.ok),
+        negativeLabel: CharSequence = context.getText(android.R.string.cancel),
+        onConfirm: (Int, Int, Int) -> Unit,
+    ): AlertDialog {
+        val zone = ZoneId.systemDefault()
+        val minDate = minDateMs.takeUnless { it == 0L }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val maxDate = maxDateMs.takeUnless { it == 0L }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val initial = clampDateToBounds(year, month1Based, day, minDate, maxDate)
+        // Phase 3 date-picker spec preserves the platform DatePicker's 1900–2100 default span
+        // and keeps already stored dates and explicit bounds available outside it.
+        val first = minDate ?: LocalDate.of(minOf(1900, initial.year), 1, 1)
+        val last = maxDate ?: LocalDate.of(maxOf(2100, initial.year), 12, 31)
+        val card = Card(context, title)
+        val preview = context.pickerPreview()
+        val yearWheel = context.wheel(R.string.vb_dialog_year, padded = false)
+        val monthWheel = context.wheel(R.string.vb_dialog_month)
+        val dayWheel = context.wheel(R.string.vb_dialog_day)
+        val row = context.wheelRow().apply {
+            addWheel(yearWheel)
+            addWheel(monthWheel)
+            addWheel(dayWheel)
+        }
+        card.addPicker(preview, row)
+
+        fun update(date: LocalDate) {
+            val y = date.year
+            val m = date.monthValue
+            yearWheel.setRange(first.year, last.year, y)
+            monthWheel.setRange(
+                if (y == first.year) first.monthValue else 1,
+                if (y == last.year) last.monthValue else 12,
+                m,
+            )
+            dayWheel.setRange(
+                if (y == first.year && m == first.monthValue) first.dayOfMonth else 1,
+                if (y == last.year && m == last.monthValue) last.dayOfMonth else daysInMonth(y, m),
+                date.dayOfMonth,
+            )
+            preview.text = String.format(Locale.ROOT, "%04d-%02d-%02d", y, m, date.dayOfMonth)
+        }
+
+        fun selection() = clampDateToBounds(yearWheel.value, monthWheel.value, dayWheel.value, first, last)
+        update(initial)
+        listOf(yearWheel, monthWheel, dayWheel).forEach { wheel ->
+            wheel.setOnValueChangedListener { _, _, _ -> update(selection()) }
+        }
+        card.savePickerSelection(
+            { intArrayOf(yearWheel.value, monthWheel.value, dayWheel.value) },
+            { update(clampDateToBounds(it[0], it[1], it[2], first, last)) },
+        )
+        card.addActions(negativeLabel, positiveLabel) {
+            val date = selection()
+            onConfirm(date.year, date.monthValue, date.dayOfMonth)
+            true
+        }
+        return card.dialog
+    }
+
+    @JvmStatic
+    fun createTimePickerDialog(
+        context: Context,
+        title: CharSequence?,
+        hour: Int,
+        minute: Int,
+        is24Hour: Boolean = true,
+        positiveLabel: CharSequence = context.getText(android.R.string.ok),
+        negativeLabel: CharSequence = context.getText(android.R.string.cancel),
+        onConfirm: (Int, Int) -> Unit,
+    ): AlertDialog {
+        val card = Card(context, title)
+        val preview = context.pickerPreview()
+        val hourWheel = context.wheel(R.string.vb_dialog_hour, padded = is24Hour)
+        val minuteWheel = context.wheel(R.string.vb_dialog_minute)
+        val periods = DateFormatSymbols.getInstance(context.resources.configuration.locales[0]).amPmStrings
+        val periodWheel = if (is24Hour) null else context.wheel(R.string.vb_dialog_day_period, padded = false).apply {
+            setRange(0, 1, 0)
+            displayedValues = periods
+        }
+        val row = context.wheelRow().apply {
+            addWheel(hourWheel)
+            addView(context.label(":", 18f, R.color.vb_ink, bold = true).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
+            addWheel(minuteWheel)
+            periodWheel?.let { addWheel(it) }
+        }
+        card.addPicker(preview, row)
+
+        fun selectedHour() = if (periodWheel == null) hourWheel.value else hourWheel.value % 12 + periodWheel.value * 12
+
+        fun refreshPreview() {
+            preview.text = if (periodWheel == null) formatTime24Hour(selectedHour(), minuteWheel.value)
+                else String.format(Locale.ROOT, "%d:%02d %s", hourWheel.value, minuteWheel.value, periods[periodWheel.value])
+        }
+
+        fun update(h: Int, m: Int) {
+            val hour24 = h.coerceIn(0, 23)
+            if (periodWheel == null) {
+                hourWheel.setRange(0, 23, hour24)
+            } else {
+                hourWheel.setRange(1, 12, (hour24 + 11) % 12 + 1)
+                periodWheel.value = hour24 / 12
+            }
+            minuteWheel.setRange(0, 59, m.coerceIn(0, 59))
+            refreshPreview()
+        }
+        update(hour, minute)
+        listOfNotNull(hourWheel, minuteWheel, periodWheel).forEach { wheel ->
+            wheel.setOnValueChangedListener { _, _, _ -> refreshPreview() }
+        }
+        card.savePickerSelection({ intArrayOf(selectedHour(), minuteWheel.value) }, { update(it[0], it[1]) })
+        card.addActions(negativeLabel, positiveLabel) {
+            onConfirm(selectedHour(), minuteWheel.value)
+            true
+        }
+        return card.dialog
+    }
+
+    fun showTimePicker(
+        context: Context,
+        title: CharSequence,
+        hour: Int,
+        minute: Int,
+        is24Hour: Boolean = true,
+        positiveLabel: CharSequence = context.getText(android.R.string.ok),
+        negativeLabel: CharSequence = context.getText(android.R.string.cancel),
+        onConfirm: (Int, Int) -> Unit,
+    ): AlertDialog = createTimePickerDialog(
+        context, title, hour, minute, is24Hour, positiveLabel, negativeLabel, onConfirm,
+    ).also { it.show() }
+
+    internal fun daysInMonth(year: Int, month: Int): Int = YearMonth.of(year, month).lengthOfMonth()
+
+    internal fun clampDateToBounds(
+        year: Int,
+        month: Int,
+        day: Int,
+        minDate: LocalDate? = null,
+        maxDate: LocalDate? = null,
+    ): LocalDate {
+        require(minDate == null || maxDate == null || minDate <= maxDate)
+        val validYear = year.coerceIn(1, LocalDate.MAX.year)
+        val validMonth = month.coerceIn(1, 12)
+        val date = LocalDate.of(validYear, validMonth, day.coerceIn(1, daysInMonth(validYear, validMonth)))
+        return when {
+            minDate != null && date < minDate -> minDate
+            maxDate != null && date > maxDate -> maxDate
+            else -> date
+        }
+    }
+
+    internal fun formatTime24Hour(hour: Int, minute: Int): String =
+        String.format(Locale.ROOT, "%02d:%02d", hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+
+    private fun Context.pickerPreview() = label("", 16f, R.color.vb_teal_ink, bold = true).apply {
+        setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
+        setPadding(dp(14), dp(6), dp(14), dp(6))
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+
+    private fun Context.wheelRow() = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        // Date previews use year-month-day and time previews use hour-minute in every locale.
+        layoutDirection = View.LAYOUT_DIRECTION_LTR
+        background = shape(16, R.color.vb_sunk)
+        setPadding(dp(6), 0, dp(6), 0)
+    }
+
+    private fun Context.wheel(@StringRes label: Int, padded: Boolean = true) =
+        NumberPicker(ContextThemeWrapper(this, R.style.ThemeOverlay_VitaBridge_DialogWheel)).apply {
+            val wheelLabel = this@wheel.getText(label)
+            contentDescription = wheelLabel
+            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+            isVerticalScrollBarEnabled = false
+            isSaveFromParentEnabled = false
+            if (padded) setFormatter { String.format(Locale.ROOT, "%02d", it) }
+            // The platform wheel exposes a virtual input node that copies the EditText's accessibility info.
+            children.filterIsInstance<EditText>().firstOrNull()?.let { input ->
+                ViewCompat.setAccessibilityDelegate(input, object : AccessibilityDelegateCompat() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.contentDescription = "$wheelLabel, ${info.text}"
+                    }
+                })
+            }
+        }
+
+    private fun LinearLayout.addWheel(wheel: NumberPicker) {
+        addView(wheel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginStart = context.dp(4)
+            marginEnd = context.dp(4)
+        })
+    }
+
+    private fun NumberPicker.setRange(low: Int, high: Int, selected: Int) {
+        if (low > maxValue) maxValue = high
+        minValue = low
+        maxValue = high
+        wrapSelectorWheel = false
+        value = selected
+    }
+
     private enum class ChoiceKind { SINGLE, MULTI, ACTION }
 
     private class Card(
@@ -325,7 +547,8 @@ object VitaBridgeDialogs {
             addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
             ViewCompat.setAccessibilityPaneTitle(this, title)
         }
-        val dialog: AlertDialog = DirectionDialog(context, root, hasInput)
+        private val directionDialog = DirectionDialog(context, root, hasInput)
+        val dialog: AlertDialog get() = directionDialog
 
         init {
             if (!title.isNullOrEmpty() || icon != null) {
@@ -370,6 +593,16 @@ object VitaBridgeDialogs {
                 setPadding(context.dp(14), context.dp(10), context.dp(14), context.dp(10))
                 setLineSpacing(context.dp(2).toFloat(), 1f)
             }, 14)
+        }
+
+        fun addPicker(preview: TextView, row: LinearLayout) {
+            addContent(LinearLayout(context).apply { addView(preview) }, 10)
+            addContent(row, 12)
+        }
+
+        fun savePickerSelection(save: () -> IntArray, restore: (IntArray) -> Unit) {
+            directionDialog.savePicker = save
+            directionDialog.restorePicker = restore
         }
 
         fun addChoices(
@@ -523,6 +756,9 @@ object VitaBridgeDialogs {
     }
 
     private class DirectionDialog(context: Context, private val card: View, private val hasInput: Boolean) : AlertDialog(context) {
+        var savePicker: (() -> IntArray)? = null
+        var restorePicker: ((IntArray) -> Unit)? = null
+
         init {
             setCanceledOnTouchOutside(true)
         }
@@ -531,6 +767,15 @@ object VitaBridgeDialogs {
             super.onCreate(savedInstanceState)
             // Replace the stock panel so its hidden buttons cannot shadow android.R.id.button1.
             setContentView(card)
+        }
+
+        override fun onSaveInstanceState(): Bundle = super.onSaveInstanceState().apply {
+            savePicker?.let { putIntArray("vbPickerSelection", it()) }
+        }
+
+        override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+            super.onRestoreInstanceState(savedInstanceState)
+            savedInstanceState.getIntArray("vbPickerSelection")?.let { restorePicker?.invoke(it) }
         }
 
         override fun getButton(whichButton: Int): Button? = when (whichButton) {

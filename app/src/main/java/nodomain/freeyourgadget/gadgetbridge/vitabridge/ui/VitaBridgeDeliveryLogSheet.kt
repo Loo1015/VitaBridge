@@ -70,7 +70,7 @@ object VitaBridgeDeliveryLogSheet {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(28))
+            setPadding(0, dp(12), 0, dp(24))
         }
 
         // Drag handle
@@ -84,8 +84,12 @@ object VitaBridgeDeliveryLogSheet {
             }
         )
 
-        // Header
-        root.addView(
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), 0, dp(20), 0)
+        }
+        root.addView(header)
+        header.addView(
             TextView(context).apply {
                 text = "同步记录"
                 textSize = 20f
@@ -93,7 +97,7 @@ object VitaBridgeDeliveryLogSheet {
                 setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
             }
         )
-        root.addView(
+        header.addView(
             TextView(context).apply {
                 text = "最近导出与推送结果，失败项可展开并一键复制"
                 textSize = 12.5f
@@ -117,7 +121,7 @@ object VitaBridgeDeliveryLogSheet {
         val jsonlTab = buildTabButton(context, "JSONL (${jsonlLogs.size})")
         tabBar.addView(webhookTab)
         tabBar.addView(jsonlTab)
-        root.addView(tabBar)
+        header.addView(tabBar)
 
         // Scrollable list container (capped height so sheet feels snappy and never overflows screen)
         val maxListHeight = (context.resources.displayMetrics.heightPixels * 0.52f).toInt()
@@ -128,8 +132,8 @@ object VitaBridgeDeliveryLogSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            clipChildren = false
-            clipToPadding = false
+            clipChildren = true
+            clipToPadding = true
         }
         val listCard = MaterialCardView(context).apply {
             radius = dp(20).toFloat()
@@ -145,7 +149,15 @@ object VitaBridgeDeliveryLogSheet {
             orientation = LinearLayout.VERTICAL
         }
         listCard.addView(listBox)
-        scroll.addView(listCard)
+        val listContent = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            // Phase 3 shadow audit: prevent the list card from touching the scroll viewport edges.
+            setPadding(dp(20), dp(4), dp(20), dp(4))
+            addView(listCard)
+        }
+        scroll.addView(listContent)
         root.addView(scroll)
 
         fun styleTabs() {
@@ -193,7 +205,7 @@ object VitaBridgeDeliveryLogSheet {
             // Cap scroll height dynamically when content is tall
             scroll.post {
                 val lp = scroll.layoutParams
-                val targetHeight = if (listCard.height > maxListHeight) maxListHeight else ViewGroup.LayoutParams.WRAP_CONTENT
+                val targetHeight = if (listContent.height > maxListHeight) maxListHeight else ViewGroup.LayoutParams.WRAP_CONTENT
                 if (lp.height != targetHeight) {
                     lp.height = targetHeight
                     scroll.layoutParams = lp

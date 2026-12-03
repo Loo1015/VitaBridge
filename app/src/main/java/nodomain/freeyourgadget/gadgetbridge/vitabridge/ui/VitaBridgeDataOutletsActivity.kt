@@ -17,7 +17,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.app.Activity
-import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
@@ -91,8 +90,8 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         scroll = NestedScrollView(this).apply {
             VitaBridgeUiMode.applyPaperOrBlackBackground(this)
-            clipChildren = false
-            clipToPadding = false
+            clipChildren = true
+            clipToPadding = true
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -105,6 +104,8 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         }
 
         val header = LinearLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), 0, dp(14))
@@ -595,32 +596,30 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_e0a6999c),
             subtitle = VitaBridgeScalePowerManager.formatMinute(prefs.morningWakeupStartMinute)
         ) {
-            TimePickerDialog(
+            VitaBridgeDialogs.showTimePicker(
                 this,
-                { _, h, m ->
-                    prefs.morningWakeupStartMinute = h * 60 + m
-                    renderAll()
-                },
+                getString(R.string.vb_ui_s_39ff3442),
                 prefs.morningWakeupStartMinute / 60,
                 prefs.morningWakeupStartMinute % 60,
-                true
-            ).apply { setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_39ff3442)) }.show()
+            ) { hour, minute ->
+                prefs.morningWakeupStartMinute = hour * 60 + minute
+                renderAll()
+            }
         })
         addDivider(box)
         box.addView(actionRow(
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_21131b73),
             subtitle = VitaBridgeScalePowerManager.formatMinute(prefs.morningWakeupEndMinute)
         ) {
-            TimePickerDialog(
+            VitaBridgeDialogs.showTimePicker(
                 this,
-                { _, h, m ->
-                    prefs.morningWakeupEndMinute = h * 60 + m
-                    renderAll()
-                },
+                getString(R.string.vb_ui_s_6b9d7653),
                 prefs.morningWakeupEndMinute / 60,
                 prefs.morningWakeupEndMinute % 60,
-                true
-            ).apply { setTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6b9d7653)) }.show()
+            ) { hour, minute ->
+                prefs.morningWakeupEndMinute = hour * 60 + minute
+                renderAll()
+            }
         })
 
         card.addView(box)

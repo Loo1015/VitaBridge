@@ -16,7 +16,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
-import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -929,8 +928,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val baseBottomPadding = dp(28)
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            clipChildren = true
-            clipToPadding = true
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(20), dp(12), dp(20), baseBottomPadding)
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
@@ -1086,6 +1085,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     ): TextView? {
         val ctx = root.context
         val row = LinearLayout(ctx).apply {
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = VitaBridgeUiMode.dp(ctx, 10) }
         }
@@ -1261,10 +1262,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 rows, label, value = VitaBridgeScalePowerManager.formatMinute(minute),
                 chevron = true, enabled = enabled,
             ) {
-                TimePickerDialog(
-                    ctx, { _, hour, pickedMinute -> onPicked(hour * 60 + pickedMinute) },
-                    minute / 60, minute % 60, true,
-                ).apply { setTitle(label) }.show()
+                VitaBridgeDialogs.showTimePicker(ctx, label, minute / 60, minute % 60) { hour, pickedMinute ->
+                    onPicked(hour * 60 + pickedMinute)
+                }
             }
         }
     }

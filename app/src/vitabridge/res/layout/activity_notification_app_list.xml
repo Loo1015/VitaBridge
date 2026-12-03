@@ -15,6 +15,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/vb_paper"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:elevation="0dp"
         android:orientation="vertical">
 
@@ -22,6 +24,8 @@
             android:id="@id/vb_notif_header"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="20dp"
@@ -85,7 +89,8 @@
             android:layout_width="match_parent"
             android:layout_height="44dp"
             android:layout_marginHorizontal="20dp"
-            android:layout_marginBottom="4dp"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="8dp"
             app:cardBackgroundColor="@color/vb_sheet"
             app:cardCornerRadius="22dp"
             app:cardElevation="2dp"
@@ -138,20 +143,25 @@
             android:id="@+id/notification_app_filter_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="horizontal">
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:clipChildren="true"
-                android:clipToPadding="true"
+                android:clipToPadding="false"
                 android:overScrollMode="never"
+                android:paddingVertical="4dp"
                 android:scrollbars="none">
 
                 <com.google.android.material.chip.ChipGroup
                     android:id="@+id/notification_app_filter_chips"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
                     android:paddingHorizontal="20dp"
                     app:chipSpacingHorizontal="8dp"
                     app:selectionRequired="true"

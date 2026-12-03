@@ -80,13 +80,22 @@ object VitaBridgeTodayManagerSheet {
         private val dialog = BottomSheetDialog(context)
         private val adapter = MetricAdapter(availableIds, ::saveEdit, ::moveAccessibly)
         private val list = RecyclerView(context)
-        private val planSection = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        private val planSection = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
         private val planScroll = HorizontalScrollView(context).apply {
             clipChildren = true
-            clipToPadding = true
+            clipToPadding = false
             isHorizontalScrollBarEnabled = false
         }
-        private val planRow = LinearLayout(context)
+        private val planRow = LinearLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            // Phase 3 shadow audit: include the edge gutters in the scrollable content.
+            setPadding(dp(4), dp(2), dp(4), dp(2))
+        }
         private val planButtons = mutableMapOf<String, AppCompatButton>()
         private val presetButtons = mutableMapOf<String, AppCompatButton>()
         private var shownPlans: List<Pair<String, String>> = emptyList()
@@ -96,8 +105,8 @@ object VitaBridgeTodayManagerSheet {
         fun show() {
             val root = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                clipChildren = true
-                clipToPadding = true
+                clipChildren = false
+                clipToPadding = false
                 setPadding(dp(18), dp(12), dp(18), dp(20))
             }
             root.addView(View(context).apply {
@@ -126,6 +135,8 @@ object VitaBridgeTodayManagerSheet {
 
         private fun buildHeader() = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(label(context, "管理首页指标", 18f, R.color.vb_ink, bold = true))
@@ -148,6 +159,8 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private fun buildPresetRow() = LinearLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = dp(12) }

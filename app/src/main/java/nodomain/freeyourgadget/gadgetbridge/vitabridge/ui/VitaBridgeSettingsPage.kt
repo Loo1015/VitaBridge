@@ -79,6 +79,8 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
     ) {
         activity.supportActionBar?.hide()
         val header = LinearLayout(activity).apply {
+            clipChildren = false
+            clipToPadding = false
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(8))
             layoutParams = AppBarLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {

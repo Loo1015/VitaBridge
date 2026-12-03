@@ -96,6 +96,8 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         }
         contentRoot = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(20), dp(12), dp(20), dp(36))
         }
         scroll.addView(contentRoot)
@@ -397,6 +399,8 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            clipChildren = false
+            clipToPadding = false
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(4), 0, dp(16))
             addView(

@@ -17,7 +17,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.Manifest
-import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -659,25 +658,21 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         initialEndMin: Int,
         onPicked: (Int, Int) -> Unit
     ) {
-        TimePickerDialog(
+        VitaBridgeDialogs.showTimePicker(
             this,
-            { _, startH, startM ->
-                val newStart = startH * 60 + startM
-                TimePickerDialog(
-                    this,
-                    { _, endH, endM ->
-                        val newEnd = endH * 60 + endM
-                        onPicked(newStart, newEnd)
-                    },
-                    initialEndMin / 60,
-                    initialEndMin % 60,
-                    true
-                ).apply { setTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_6438a97e)) }.show()
-            },
+            getString(R.string.vb_ui_s_668822a2),
             initialStartMin / 60,
             initialStartMin % 60,
-            true
-        ).apply { setTitle(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_668822a2)) }.show()
+        ) { startHour, startMinute ->
+            VitaBridgeDialogs.showTimePicker(
+                this,
+                getString(R.string.vb_ui_s_6438a97e),
+                initialEndMin / 60,
+                initialEndMin % 60,
+            ) { endHour, endMinute ->
+                onPicked(startHour * 60 + startMinute, endHour * 60 + endMinute)
+            }
+        }
     }
 
     private fun addRadioCard(box: LinearLayout, options: List<RadioOption>) {
@@ -998,11 +993,11 @@ private fun VitaBridgeSettingsPage.notificationSchedule(card: LinearLayout, pref
             val parts = storedTime().split(':')
             val hours = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: hour
             val minutes = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-            TimePickerDialog(ctx, { _, newHour, newMinute ->
+            VitaBridgeDialogs.showTimePicker(ctx, ctx.getString(dialogTitle), hours, minutes) { newHour, newMinute ->
                 val value = String.format(Locale.ROOT, "%02d:%02d", newHour, newMinute)
                 prefs.edit { putString(key, value) }
                 button.text = buttonLabel(value)
-            }, hours, minutes, true).apply { setTitle(dialogTitle) }.show()
+            }
         }
         times.addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginEnd = dp(spacing)

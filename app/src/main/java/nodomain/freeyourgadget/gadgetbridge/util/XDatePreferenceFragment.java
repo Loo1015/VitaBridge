@@ -16,18 +16,50 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util;
 
+import android.app.Dialog;
 import android.content.Context;
+import android.os.Bundle;
 import android.view.View;
 import android.widget.DatePicker;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.preference.DialogPreference;
 import androidx.preference.Preference;
 
 import nodomain.freeyourgadget.gadgetbridge.util.dialogs.MaterialPreferenceDialogFragment;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
+
+import kotlin.Unit;
 
 public class XDatePreferenceFragment extends MaterialPreferenceDialogFragment implements DialogPreference.TargetFragment {
     private DatePicker picker = null;
+
+    @NonNull
+    @Override
+    public Dialog onCreateDialog(@Nullable final Bundle savedInstanceState) {
+        if (!VitaBridgeUiMode.isEnabled()) {
+            return super.onCreateDialog(savedInstanceState);
+        }
+
+        final Context context = requireContext();
+        final XDatePreference pref = (XDatePreference) getPreference();
+        final CharSequence positive = getPositiveButtonText();
+        final CharSequence negative = getNegativeButtonText();
+        return VitaBridgeDialogs.createDatePickerDialog(
+                context, getDialogTitle(), pref.getYear(), pref.getMonth(), pref.getDay(),
+                pref.getMinDate(), pref.getMaxDate(),
+                positive != null ? positive : context.getText(android.R.string.ok),
+                negative != null ? negative : context.getText(android.R.string.cancel),
+                (year, month, day) -> {
+                    // setValue persists and updates the summary, so ask the listener before calling it.
+                    if (pref.callChangeListener(XDatePreference.formatValue(year, month, day))) {
+                        pref.setValue(year, month, day);
+                    }
+                    return Unit.INSTANCE;
+                });
+    }
 
     @Override
     protected View onCreateDialogView(final Context context) {

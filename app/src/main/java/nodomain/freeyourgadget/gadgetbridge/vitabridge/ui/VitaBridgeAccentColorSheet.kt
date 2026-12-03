@@ -59,7 +59,7 @@ object VitaBridgeAccentColorSheet {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(20), dp(12), dp(20), dp(30))
+            setPadding(0, dp(12), 0, dp(26))
         }
 
         // Drag handle
@@ -73,7 +73,12 @@ object VitaBridgeAccentColorSheet {
             }
         )
 
-        root.addView(
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), 0, dp(20), 0)
+        }
+        root.addView(header)
+        header.addView(
             TextView(context).apply {
                 text = "选择主题强调色"
                 textSize = 20f
@@ -81,7 +86,7 @@ object VitaBridgeAccentColorSheet {
                 setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
             }
         )
-        root.addView(
+        header.addView(
             TextView(context).apply {
                 text = "关闭「跟随壁纸动态色彩」后生效 · 医疗青为默认品牌色"
                 textSize = 12.5f
@@ -94,6 +99,8 @@ object VitaBridgeAccentColorSheet {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
+            // Phase 3 shadow audit: keep the card gutter inside the full-width scroll viewport.
+            setPadding(dp(20), dp(4), dp(20), dp(4))
         }
         available.chunked(3).forEachIndexed { rowIdx, rowColors ->
             val row = LinearLayout(context).apply {
@@ -190,8 +197,8 @@ object VitaBridgeAccentColorSheet {
         val gridScroll = NestedScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            clipChildren = false
-            clipToPadding = false
+            clipChildren = true
+            clipToPadding = true
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT

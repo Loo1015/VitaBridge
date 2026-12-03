@@ -1,5 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
+    <style name="ThemeOverlay.VitaBridge.DialogWheel" parent="">
+        <item name="android:textColorPrimary">@color/vb_ink</item>
+        <item name="android:colorControlNormal">@color/vb_teal</item>
+    </style>
+
     <!-- light theme -->
     <style name="GadgetbridgeTheme" parent="Theme.Material3.Light">
         <item name="colorSurface">@color/window_background_light</item>
