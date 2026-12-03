@@ -35,7 +35,10 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity
+import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDailyRow
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDayDetail
@@ -77,6 +80,27 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         runCatching { ResourcesCompat.getFont(this, R.font.vb_num_bold) }.getOrNull()
     }
     private val repository = VitaBridgeMetricDetailRepository
+    private var liveHrBinder: VitaBridgeLiveHrCardBinder? = null
+    private val liveHrReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val binder = liveHrBinder ?: return
+            when (intent.action) {
+                DeviceService.ACTION_REALTIME_SAMPLES -> {
+                    val sample = intent.getSerializableExtra(DeviceService.EXTRA_REALTIME_SAMPLE)
+                    if (sample is ActivitySample) {
+                        val bpm = sample.heartRate
+                        if (bpm > 0) binder.onHeartRateSample(bpm)
+                    }
+                }
+                GBDevice.ACTION_DEVICE_CHANGED -> {
+                    val device = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
+                    if (device != null && device.state != GBDevice.State.CONNECTED && device.address == binder.device?.address) {
+                        binder.hide()
+                    }
+                }
+            }
+        }
+    }
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             repository.invalidateCache()
@@ -113,12 +137,21 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             addAction(GBApplication.ACTION_NEW_DATA)
             addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED)
         })
+        LocalBroadcastManager.getInstance(this).registerReceiver(liveHrReceiver, IntentFilter().apply {
+            addAction(DeviceService.ACTION_REALTIME_SAMPLES)
+            addAction(GBDevice.ACTION_DEVICE_CHANGED)
+        })
         reload()
     }
 
     override fun onResume() {
         super.onResume()
         updateDateStepper()
+    }
+
+    override fun onPause() {
+        liveHrBinder?.onPause()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -129,6 +162,9 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(refreshReceiver)
+        LocalBroadcastManager.getInstance(this).unregisterReceiver(liveHrReceiver)
+        liveHrBinder?.dispose()
+        liveHrBinder = null
         super.onDestroy()
     }
 
@@ -233,12 +269,31 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     private fun showMessage(message: Int) {
         rendered = null
         cards.removeAllViews()
+        attachLiveHrCard()
         addCard(label(getText(message), 12f, R.color.vb_ink3), 16, 16)
+    }
+
+    /** Attaches the live HR strip at the top when viewing HR with a supported connected device. */
+    private fun attachLiveHrCard() {
+        liveHrBinder?.dispose()
+        liveHrBinder = null
+        if (cardId != TodayCardId.HR) return
+        val device = VitaBridgeLiveHrCardBinder.selectDevice(GBApplication.app().deviceManager.devices) ?: return
+        val mode = device.deviceCoordinator.getRealtimeHeartRateMode(device)
+        if (mode == RealtimeHeartRateMode.UNSUPPORTED) return
+        val binder = VitaBridgeLiveHrCardBinder(this)
+        liveHrBinder = binder
+        cards.addView(VitaBridgeSurfaces.card(this).apply {
+            setContentPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(binder.view)
+        }, 0)
+        binder.bind(device, mode)
     }
 
     private fun render(payload: MetricDetailPayload) {
         rendered = payload
         cards.removeAllViews()
+        attachLiveHrCard()
         addCard(buildDay(payload.dayDetail), 16, 16)
         cards.addView(sectionHeader(payload.periodSummary.sectionTitle, payload.periodSummary.spanLabel), params(14, 6))
         addCard(buildSummary(payload.periodSummary), 16, 16)
