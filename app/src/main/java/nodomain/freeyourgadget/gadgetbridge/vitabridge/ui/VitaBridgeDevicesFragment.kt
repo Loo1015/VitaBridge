@@ -402,31 +402,27 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             targetConfigured = prefs.safTreeUri.isNotBlank(),
             needsAttention = saf.needsAttention,
         )
+        binding.vbOutletJsonlLamp.bind(safLamp)
+        binding.vbOutletJsonlDetails.isVisible = safLamp.label != LampLabel.OFF
         val safWarn = safLamp.state == LampState.WARN
         val targetLabel = VitaBridgeSafExporter.formatShortTarget(ctx, prefs.safTreeUri)
 
         when {
             !safActive -> {
-                binding.vbOutletJsonlLamp.bind(safLamp)
                 if (safLamp.label == LampLabel.UNCONFIGURED) {
                     binding.vbOutletJsonlStatus.text = getString(R.string.vb_lamp_unconfigured)
                     binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
                     binding.vbOutletJsonlNext.text = getString(R.string.vb_outlet_pick_file)
                     binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
-                } else {
-                    binding.vbOutletJsonlStatus.text = ""
-                    binding.vbOutletJsonlNext.text = ""
                 }
             }
             safWarn -> {
-                binding.vbOutletJsonlLamp.bind(safLamp)
                 binding.vbOutletJsonlStatus.text = saf.lastMessage.ifBlank { getString(R.string.vb_outlet_warn_file) }
                 binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
                 binding.vbOutletJsonlNext.text = getString(R.string.vb_outlet_pick_file)
                 binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
             }
             else -> {
-                binding.vbOutletJsonlLamp.bind(safLamp)
                 binding.vbOutletJsonlStatus.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
                 binding.vbOutletJsonlNext.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 val isTreeTarget = android.provider.DocumentsContract.isTreeUri(Uri.parse(prefs.safTreeUri))

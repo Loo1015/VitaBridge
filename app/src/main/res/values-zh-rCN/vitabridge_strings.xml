@@ -294,7 +294,7 @@
     <string name="vb_ui_s_186edf5c" formatted="false">多数国产系统上划关闭最近任务卡片时会强杀第三方后台服务。请在手机多任务界面下拉 VitaBridge 卡片（或点右上角菜单）点击「锁定」，即可避免划掉后手环断连与漏收消息。</string>
     <string name="vb_ui_s_18cfeb85" formatted="false">双向互通总览</string>
     <string name="vb_ui_s_19b44fb4" formatted="false">系统无需额外授权</string>
-    <string name="vb_ui_s_1ae29aef" formatted="false">通知使用权</string>
+    <string name="vb_ui_s_1ae29aef" formatted="false">通知使用权（转发应用通知）</string>
     <string name="vb_ui_s_1afffb44" formatted="false">温度单位</string>
     <string name="vb_ui_s_1d6a3bfa" formatted="false">正在获取位置…</string>
     <string name="vb_ui_s_1d755b4b" formatted="false">后台保活</string>
@@ -407,7 +407,7 @@
     <string name="vb_ui_s_50acdb55" formatted="false">跟随壁纸动态色彩</string>
     <string name="vb_ui_s_51b76ccf" formatted="false">开始补传</string>
     <string name="vb_ui_s_52a69b5c" formatted="false">管理外部应用权限</string>
-    <string name="vb_ui_s_530ebc15" formatted="false">常驻保活通知权限</string>
+    <string name="vb_ui_s_530ebc15" formatted="false">常驻保活通知</string>
     <string name="vb_ui_s_53b5eb5e" formatted="false">调整早间起止时间</string>
     <string name="vb_ui_s_545cb027" formatted="false">自定义首页卡片尺寸、参数或位置</string>
     <string name="vb_ui_s_5480e0ad" formatted="false">拉取其他运动与健康应用的新增记录</string>
@@ -601,7 +601,7 @@
     <string name="vb_ui_s_c2d5df8c" formatted="false">经度须在 −180 到 180 之间</string>
     <string name="vb_ui_s_c3a17b0e" formatted="false">按品牌与型号浏览全部兼容的手环、手表与体脂秤</string>
     <string name="vb_ui_s_c51e7413" formatted="false">获取本机位置</string>
-    <string name="vb_ui_s_c5431ab8" formatted="false">未开启常驻通知时，Android 13 及以上系统更容易清理后台服务</string>
+    <string name="vb_ui_s_c5431ab8" formatted="false">在状态栏保留设备连接通知，帮助后台同步持续运行。</string>
     <string name="vb_ui_s_c56afacf" formatted="false">距离与配速单位</string>
     <string name="vb_ui_s_c5fe6dea" formatted="false">自动监听时段</string>
     <string name="vb_ui_s_c6052d03" formatted="false">打开后台保活体检页</string>

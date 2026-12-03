@@ -42,7 +42,6 @@ import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.materialswitch.MaterialSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -763,6 +762,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             setPadding(dp(16), dp(12), dp(14), dp(12))
             addView(LinearLayout(this@VitaBridgeDataOutletsActivity).apply {
                 orientation = LinearLayout.VERTICAL
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     marginEnd = dp(12)
                 }
@@ -779,11 +779,17 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     setPadding(0, dp(2), 0, 0)
                 })
             })
-            addView(MaterialSwitch(this@VitaBridgeDataOutletsActivity).apply {
+            val toggle = context.newVitaBridgeSlimSwitch().apply {
+                contentDescription = listOf(title, subtitle).filter { it.isNotBlank() }.joinToString(", ")
                 isChecked = checked
                 isEnabled = enabled
+                minimumHeight = dp(48)
                 setOnCheckedChangeListener { _, value -> onToggle(value) }
-            })
+            }
+            addView(toggle)
+            if (enabled) setOnClickListener { toggle.performClick() }
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
     }
 

@@ -37,15 +37,13 @@
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/quick_control_switch"
+            style="@style/Widget.App.QuickControlSwitch"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@null"
             android:clickable="false"
             android:focusable="false"
             android:minWidth="0dp"
-            android:minHeight="0dp"
-            android:scaleX="0.8"
-            android:scaleY="0.8"
-            app:thumbIcon="@drawable/quick_control_switch_thumb_icon" />
+            android:minHeight="0dp" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

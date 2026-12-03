@@ -37,8 +37,16 @@ object VitaBridgePermissionCatalog {
     ): Boolean = missing.isNotEmpty() && missing.all { it in previouslyRequested && !rationaleShown(it) }
 
     @StringRes
+    fun titleFor(permission: GBPermission): Int = when (permission) {
+        GADGETBRIDGE_NOTIFICATIONS -> R.string.vb_ui_s_530ebc15
+        NOTIFICATION_ACCESS -> R.string.vb_ui_s_1ae29aef
+        else -> permission.title
+    }
+
+    @StringRes
     fun rationaleFor(permission: GBPermission): Int = when (permission) {
         BLUETOOTH -> R.string.vb_ui_s_5c643b12
+        GADGETBRIDGE_NOTIFICATIONS -> R.string.vb_ui_s_c5431ab8
         NOTIFICATION_ACCESS -> R.string.vb_permissions_why_listener
         CALLS -> R.string.vb_permissions_why_calls
         CONTACTS -> R.string.vb_permissions_why_contacts

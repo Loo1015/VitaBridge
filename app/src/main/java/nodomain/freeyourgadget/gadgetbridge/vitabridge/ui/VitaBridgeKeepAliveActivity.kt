@@ -60,14 +60,15 @@ import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.actionPill
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.addPrimaryButton
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.button
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.card
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.column
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.grantedPill
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.heading
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.label
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.permissionRow
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.primaryButton
 
 object VitaBridgeKeepAliveHelper {
     /** Shared preference keys for the two keep-alive items the system cannot detect automatically. */
@@ -256,7 +257,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         }
 
         rootContainer.addView(header)
-        val coreButton = button(getText(R.string.vb_permissions_request_core)) {
+        val coreButton = primaryButton(getText(R.string.vb_permissions_request_core)) {
             requestQueue.start(this, corePermissions)
         }
         requestCoreButton = coreButton
@@ -460,7 +461,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             addView(if (item.ok) {
                 grantedPill(getText(R.string.vb_ui_s_d78cde07))
             } else {
-                button(item.actionLabel, action = item.onAction).apply {
+                actionPill(item.actionLabel, action = item.onAction).apply {
                     contentDescription = getString(R.string.vb_permissions_action_named, item.actionLabel, item.title)
                 }
             })
@@ -477,7 +478,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 ).apply { topMargin = dp(10) })
                 if (item.secondaryActionLabel != null && item.onSecondaryAction != null) {
                     addView(
-                        button(item.secondaryActionLabel, solid = false, action = item.onSecondaryAction),
+                        actionPill(item.secondaryActionLabel, R.drawable.vb_bg_pill_sunk_outline, action = item.onSecondaryAction),
                         LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                         ).apply {
@@ -521,7 +522,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             addView(if (allAssociated) {
                 grantedPill(getText(R.string.vb_ui_s_1efeec44))
             } else {
-                button(getText(R.string.vb_ui_s_a1988454)) { promptCompanionAssociation(wearables) }
+                actionPill(getText(R.string.vb_ui_s_a1988454)) { promptCompanionAssociation(wearables) }
             })
         }
         cardsBox.addView(card(content))
@@ -623,31 +624,12 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 )
             }
         )
-        topRow.addView(
-            TextView(this).apply {
-                text = getString(
-                    if (confirmed) R.string.vb_keepalive_manual_confirmed else R.string.vb_keepalive_manual_pending
-                )
-                textSize = 11.5f
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(
-                    ContextCompat.getColor(
-                        this@VitaBridgeKeepAliveActivity,
-                        if (confirmed) R.color.vb_leaf_ink else R.color.vb_amber_ink
-                    )
-                )
-                setBackgroundResource(
-                    if (confirmed) R.drawable.vb_bg_pill_leaf_tint else R.drawable.vb_bg_pill_amber_tint
-                )
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                isClickable = true
-                isFocusable = true
-                VitaBridgeUiMode.applyRippleForeground(this, 18)
-                setOnClickListener { onConfirm() }
-            }
-        )
+        topRow.addView(actionPill(
+            text = getText(if (confirmed) R.string.vb_keepalive_manual_confirmed else R.string.vb_keepalive_manual_pending),
+            background = if (confirmed) R.drawable.vb_bg_pill_leaf_tint else R.drawable.vb_bg_pill_amber_tint,
+            ink = if (confirmed) R.color.vb_leaf_ink else R.color.vb_amber_ink,
+            action = onConfirm,
+        ))
         inner.addView(topRow)
 
         inner.addView(
@@ -678,49 +660,21 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(12) }
+                ).apply { topMargin = dp(4) }
                 if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
-                    addView(
-                        TextView(this@VitaBridgeKeepAliveActivity).apply {
-                            text = primaryActionLabel
-                            textSize = 12f
-                            gravity = Gravity.CENTER
-                            includeFontPadding = false
-                            setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_teal_ink))
-                            setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-                            setPadding(dp(14), dp(7), dp(14), dp(7))
-                            isClickable = true
-                            isFocusable = true
-                            VitaBridgeUiMode.applyRippleForeground(this, 18)
-                            setOnClickListener { onPrimaryAction() }
-                        }
-                    )
+                    addView(context.actionPill(primaryActionLabel, R.drawable.vb_bg_pill_sunk_outline, action = onPrimaryAction))
                 }
                 addView(
-                    TextView(this@VitaBridgeKeepAliveActivity).apply {
-                        text = confirmLabel
-                        textSize = 12f
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(
-                            this@VitaBridgeKeepAliveActivity,
-                            if (confirmed) R.color.vb_ink2 else android.R.color.white,
-                        ))
-                        setBackgroundResource(
-                            if (confirmed) R.drawable.vb_bg_pill_sunk_outline else R.drawable.vb_bg_pill_teal_solid
-                        )
-                        setPadding(dp(14), dp(7), dp(14), dp(7))
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply { marginStart = dp(8) }
-                        isClickable = true
-                        isFocusable = true
-                        VitaBridgeUiMode.applyRippleForeground(this, 18)
-                        setOnClickListener { onConfirm() }
-                    }
+                    context.actionPill(
+                        text = confirmLabel,
+                        background = if (confirmed) R.drawable.vb_bg_pill_sunk_outline else R.drawable.vb_bg_pill_teal_tint,
+                        ink = if (confirmed) R.color.vb_ink2 else R.color.vb_teal_ink,
+                        action = onConfirm,
+                    ),
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { marginStart = dp(8) },
                 )
             }
         )

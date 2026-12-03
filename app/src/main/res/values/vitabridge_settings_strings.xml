@@ -45,7 +45,7 @@
     <string name="vb_settings_back">Back</string>
     <string name="vb_settings_bridge_progress">%1$d of 3 steps complete ›</string>
     <string name="vb_settings_bridge_checking">Checking setup progress…</string>
-    <string name="vb_settings_notifications_hint">Forwarded apps, call alerts and push hours</string>
+    <string name="vb_settings_notifications_hint">Notification access connected · Forward app and call alerts</string>
     <string name="vb_settings_notifications_repair_hint">Notification listener unavailable. Tap to fix.</string>
     <string name="vb_settings_notifications_enable">Enable access</string>
     <string name="vb_settings_notifications_reconnect">Reconnect</string>

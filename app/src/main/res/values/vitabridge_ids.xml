@@ -3,6 +3,7 @@
     <item name="vb_pref_styler_tag" type="id" />
     <!-- Unified VitaBridge secondary headers (present in vitabridge flavor layouts) -->
     <item name="vb_settings_root" type="id" />
+    <item name="vb_settings_appbar" type="id" />
     <item name="vb_settings_header" type="id" />
     <item name="vb_settings_back" type="id" />
     <item name="vb_settings_header_title" type="id" />

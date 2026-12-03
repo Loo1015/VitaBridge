@@ -45,7 +45,6 @@ import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
-import com.google.android.material.materialswitch.MaterialSwitch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine as Layout
@@ -490,7 +489,7 @@ object VitaBridgeTodayManagerSheet {
     ) : RecyclerView.ViewHolder(LinearLayout(context)) {
         val title = label(context, "", 13.5f, R.color.vb_ink, bold = true)
         val description = label(context, "", 12f, R.color.vb_ink2)
-        val toggle = MaterialSwitch(context)
+        val toggle = context.newVitaBridgeSlimSwitch()
         var bindingSwitch = false
 
         init {

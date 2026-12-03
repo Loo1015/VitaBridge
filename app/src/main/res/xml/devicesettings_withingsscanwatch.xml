@@ -91,7 +91,7 @@
         android:title="@string/withings_scanwatch_pref_respiratory_scan_title" />
 
     <!-- AFib daytime detection -->
-    <SwitchPreference
+    <SwitchPreferenceCompat
         android:icon="@drawable/ic_health"
         android:defaultValue="false"
         android:key="withings_scanwatch_afib_day_enabled"
@@ -100,7 +100,7 @@
         android:title="@string/withings_scanwatch_pref_afib_day_title" />
 
     <!-- AFib night detection -->
-    <SwitchPreference
+    <SwitchPreferenceCompat
         android:icon="@drawable/ic_health"
         android:defaultValue="false"
         android:key="withings_scanwatch_afib_night_enabled"
@@ -141,7 +141,7 @@
         android:title="@string/withings_scanwatch_pref_hr_alert_high_title" />
 
     <!-- Quicklook / glance (raise-to-wake) -->
-    <SwitchPreference
+    <SwitchPreferenceCompat
         android:icon="@drawable/ic_pageview"
         android:defaultValue="false"
         android:key="withings_scanwatch_quicklook"
@@ -150,7 +150,7 @@
         android:title="@string/withings_scanwatch_pref_quicklook_title" />
 
     <!-- Auto brightness toggle -->
-    <SwitchPreference
+    <SwitchPreferenceCompat
         android:icon="@drawable/ic_wb_sunny"
         android:defaultValue="true"
         android:key="withings_scanwatch_auto_brightness"
@@ -170,7 +170,7 @@
         android:title="@string/withings_scanwatch_pref_brightness_level_title" />
 
     <!-- Move hands to 10:10 when screen turns on -->
-    <SwitchPreference
+    <SwitchPreferenceCompat
         android:icon="@drawable/ic_rotate_left"
         android:defaultValue="false"
         android:key="withings_scanwatch_move_hands"
@@ -178,7 +178,7 @@
         android:summary="@string/withings_scanwatch_pref_move_hands_summary"
         android:title="@string/watchface_setting_button_move_hands" />
 
-    <SwitchPreference
+    <SwitchPreferenceCompat
         android:icon="@drawable/ic_chair"
         android:defaultValue="false"
         android:key="withings_scanwatch_activity_reminder"

@@ -14,7 +14,6 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.addPrimaryButton
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.button
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.card
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.column
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.dp
@@ -22,13 +21,14 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionVi
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.heading
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.label
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.permissionRow
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.primaryButton
 
 /** Direction A content for the debug permission manager. */
 class VitaBridgePermissionsView(private val activity: Activity) : LinearLayout(activity) {
     private val permissions = GBPermission.entries.filter { it.isAvailable(activity) }
     private val queue = PermissionRequestQueue(ordered = true)
     private val grantedSummary = activity.grantedPill("")
-    private val requestAll = activity.button(activity.getText(R.string.vb_permissions_request_all)) {
+    private val requestAll = activity.primaryButton(activity.getText(R.string.vb_permissions_request_all)) {
         queue.start(activity, permissions)
     }
     private val rows = mutableMapOf<GBPermission, VitaBridgePermissionViews.PermissionRow>()

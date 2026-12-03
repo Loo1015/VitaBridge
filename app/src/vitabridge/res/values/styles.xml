@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Widget.App.MaterialSwitch" parent="Widget.VitaBridge.SlimSwitch">
+        <item name="trackDecoration">@null</item>
+        <item name="thumbIcon">@null</item>
+        <item name="trackTint">@null</item>
+        <item name="thumbTint">@null</item>
+    </style>
+    <style name="Widget.App.SwitchCompat" parent="Widget.VitaBridge.SlimSwitch" />
+    <style name="Widget.App.QuickControlSwitch" parent="Widget.App.MaterialSwitch" />
+</resources>

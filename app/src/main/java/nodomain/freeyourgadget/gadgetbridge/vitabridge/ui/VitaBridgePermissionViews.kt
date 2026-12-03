@@ -2,12 +2,17 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.ColorRes
+import androidx.annotation.DrawableRes
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -47,25 +52,50 @@ internal object VitaBridgePermissionViews {
         addView(content, MATCH_PARENT, WRAP_CONTENT)
     }
 
-    fun Context.grantedPill(text: CharSequence) = label(text, 12f, R.color.vb_leaf_ink, bold = true).apply {
-        gravity = Gravity.CENTER
-        setBackgroundResource(R.drawable.vb_bg_pill_leaf_tint)
-        setPadding(dp(12), dp(6), dp(12), dp(6))
+    private fun Context.pill(text: CharSequence, @DrawableRes background: Int, @ColorRes ink: Int) =
+        label(text, 12.5f, ink, bold = true).apply {
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            minimumHeight = dp(32)
+            setBackgroundResource(background)
+            setPadding(dp(14), dp(5), dp(14), dp(5))
+        }
+
+    fun Context.grantedPill(text: CharSequence) = pill(text, R.drawable.vb_bg_pill_leaf_tint, R.color.vb_leaf_ink)
+
+    fun Context.actionPill(
+        text: CharSequence,
+        @DrawableRes background: Int = R.drawable.vb_bg_pill_teal_tint,
+        @ColorRes ink: Int = R.color.vb_teal_ink,
+        action: () -> Unit,
+    ): FrameLayout = object : FrameLayout(this) {
+        override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
+    }.apply {
+        minimumHeight = dp(48)
+        minimumWidth = dp(48)
+        isFocusable = true
+        contentDescription = text
+        addView(context.pill(text, background, ink).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        VitaBridgeUiMode.applyRippleForeground(this, 24)
+        setOnClickListener { action() }
     }
 
-    fun Context.button(label: CharSequence, solid: Boolean = true, action: () -> Unit) =
+    fun Context.primaryButton(label: CharSequence, action: () -> Unit) =
         AppCompatButton(this, null, 0).apply {
             text = label
             isAllCaps = false
-            textSize = 13f
+            textSize = 14f
             gravity = Gravity.CENTER
+            includeFontPadding = false
             setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, if (solid) android.R.color.white else R.color.vb_teal_ink))
-            setBackgroundResource(if (solid) R.drawable.vb_bg_pill_teal_solid else R.drawable.vb_bg_pill_sunk_outline)
-            minimumHeight = dp(48)
-            minimumWidth = dp(48)
+            setTextColor(ContextCompat.getColor(context, R.color.vb_welcome_on_teal))
+            setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
+            (background.mutate() as GradientDrawable).cornerRadius = dp(22).toFloat()
+            minimumHeight = dp(44)
             setPadding(dp(14), dp(8), dp(14), dp(8))
-            VitaBridgeUiMode.applyRippleForeground(this, 20)
+            VitaBridgeUiMode.applyRippleForeground(this, 22)
             setOnClickListener { action() }
         }
 
@@ -79,13 +109,14 @@ internal object VitaBridgePermissionViews {
 
     class PermissionRow(context: Context, permission: GBPermission, request: () -> Unit) :
         LinearLayout(context) {
-        private val title = context.getText(permission.title)
+        private val title = context.getText(VitaBridgePermissionCatalog.titleFor(permission))
         private val grantedPill = context.grantedPill(context.getText(R.string.vb_permissions_granted))
-        private val requestButton = context.button(context.getText(R.string.vb_permissions_grant), action = request)
+        private val requestButton = context.actionPill(context.getText(R.string.vb_permissions_grant), action = request)
 
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(64)
             setPadding(0, dp(8), 0, dp(8))
             addView(context.column().apply {
                 addView(context.label(title, 15f, R.color.vb_ink, bold = true))

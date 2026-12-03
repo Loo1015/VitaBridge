@@ -297,7 +297,7 @@
                         android:layout_height="20dp"
                         android:layout_gravity="center"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_watchface"
+                        android:src="@drawable/ic_vb_watchface"
                         app:tint="@color/vb_ink2" />
                 </FrameLayout>
 
@@ -464,13 +464,27 @@
                             android:layout_weight="1"
                             android:orientation="vertical">
 
-                            <TextView
-                                android:layout_width="wrap_content"
+                            <LinearLayout
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="@string/vb_outlet_webhook_title"
-                                android:textColor="@color/vb_ink"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/vb_outlet_webhook_title"
+                                    android:textColor="@color/vb_ink"
+                                    android:textSize="15sp"
+                                    android:textStyle="bold" />
+
+                                <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+                                    android:id="@+id/vb_outlet_webhook_lamp"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp" />
+                            </LinearLayout>
 
                             <TextView
                                 android:id="@+id/vb_outlet_webhook_status"
@@ -482,10 +496,6 @@
                                 android:visibility="gone" />
                         </LinearLayout>
 
-                        <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
-                            android:id="@+id/vb_outlet_webhook_lamp"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content" />
                     </LinearLayout>
 
                     <TextView
@@ -584,7 +594,8 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="16dp"
-                    android:paddingVertical="16dp">
+                    android:paddingTop="16dp"
+                    android:paddingBottom="14dp">
 
                     <FrameLayout
                         android:layout_width="36dp"
@@ -622,35 +633,35 @@
                                 android:textSize="15sp"
                                 android:textStyle="bold" />
 
-                            <TextView
-                                android:id="@+id/vb_outlet_jsonl_next"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/vb_ink3"
-                                android:textSize="12sp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
                             <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
                                 android:id="@+id/vb_outlet_jsonl_lamp"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/vb_outlet_jsonl_details"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
 
                             <TextView
                                 android:id="@+id/vb_outlet_jsonl_status"
-                                android:layout_width="0dp"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginStart="6dp"
-                                android:layout_weight="1"
                                 android:ellipsize="end"
                                 android:maxLines="2"
                                 android:textColor="@color/vb_ink2"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/vb_outlet_jsonl_next"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/vb_ink3"
                                 android:textSize="12sp" />
                         </LinearLayout>
                     </LinearLayout>

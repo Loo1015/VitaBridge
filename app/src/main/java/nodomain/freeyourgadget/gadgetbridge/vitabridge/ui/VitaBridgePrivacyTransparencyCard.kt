@@ -10,7 +10,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.net.toUri
 import nodomain.freeyourgadget.gadgetbridge.R
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.button
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.actionPill
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.card
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.column
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.dp
@@ -43,14 +43,14 @@ object VitaBridgePrivacyTransparencyCard {
                 } else {
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
                 }
-                addView(context.button(context.getText(R.string.vb_permissions_privacy_github), solid = false) {
+                addView(context.actionPill(context.getText(R.string.vb_permissions_privacy_github), R.drawable.vb_bg_pill_sunk_outline) {
                     try {
                         context.startActivity(Intent(Intent.ACTION_VIEW, SOURCE_URL.toUri()))
                     } catch (_: ActivityNotFoundException) {
                         Toast.makeText(context, R.string.vb_permissions_browser_unavailable, Toast.LENGTH_SHORT).show()
                     }
                 }, gitHubParams)
-                addView(context.button(context.getText(R.string.vb_permissions_privacy_policy), solid = false) {
+                addView(context.actionPill(context.getText(R.string.vb_permissions_privacy_policy), R.drawable.vb_bg_pill_sunk_outline) {
                     showPrivacyPolicy(context)
                 }, policyParams)
             })

@@ -45,7 +45,7 @@
     <string name="vb_settings_back">返回</string>
     <string name="vb_settings_bridge_progress">已完成 %1$d / 3 项 ›</string>
     <string name="vb_settings_bridge_checking">正在检查设置进度…</string>
-    <string name="vb_settings_notifications_hint">转发应用、来电提醒与推送时段</string>
+    <string name="vb_settings_notifications_hint">通知使用权已连接 · 转发应用与来电</string>
     <string name="vb_settings_notifications_repair_hint">通知监听未就绪，点击修复</string>
     <string name="vb_settings_notifications_enable">待开启</string>
     <string name="vb_settings_notifications_reconnect">需重连</string>
