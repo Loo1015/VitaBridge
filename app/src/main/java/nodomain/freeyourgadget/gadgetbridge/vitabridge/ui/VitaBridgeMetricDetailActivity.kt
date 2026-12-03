@@ -43,9 +43,12 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailPayload
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricPeriodSummary
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.RowGoalState
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.HrDeadbandPreset
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceCapabilityRouter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.getHrDeadbandPreset
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.setHrDeadbandPreset
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
 import java.time.LocalDate
@@ -281,6 +284,26 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         addView(VitaBridgeMetricMiniChartView(this@VitaBridgeMetricDetailActivity).apply {
             setChart(detail.miniChart)
         }, params(top = 12, height = dp(140)))
+
+        if (cardId == TodayCardId.HR && detail.hasData) {
+            val currentPreset = getHrDeadbandPreset(this@VitaBridgeMetricDetailActivity)
+            val labels = HrDeadbandPreset.entries.map { it.label }
+            addView(
+                VitaBridgeSegmentedControl.build(
+                    this@VitaBridgeMetricDetailActivity,
+                    labels,
+                    currentPreset.ordinal,
+                    minSegmentHeightDp = 28,
+                    fillWidth = false,
+                ) { index ->
+                    val selected = HrDeadbandPreset.entries[index]
+                    setHrDeadbandPreset(this@VitaBridgeMetricDetailActivity, selected)
+                    repository.invalidateCache()
+                    reload(forceRefresh = true)
+                }.root,
+                params(top = 8),
+            )
+        }
 
         if (!detail.hasData && latestWithData != null) {
             addView(

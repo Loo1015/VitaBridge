@@ -32,6 +32,13 @@ import java.util.Locale
 private fun List<String>.toCardIds(): List<TodayCardId> =
     mapNotNull { runCatching { TodayCardId.valueOf(it) }.getOrNull() }
 
+/** Heart-rate day-view smoothing presets: deadband width in bpm around the local baseline. */
+enum class HrDeadbandPreset(val bpm: Double, val label: String) {
+    FINE(1.0, "精细"),
+    STANDARD(3.0, "标准"),
+    SMOOTH(5.0, "平滑"),
+}
+
 /**
  * Encrypted storage for user-configured Webhook bearer token and HMAC signing secret.
  */
@@ -145,6 +152,12 @@ class VitaBridgePrefs(
     var initialLookbackDays: Int
         get() = prefs.getString(PREF_INITIAL_LOOKBACK_DAYS, "7")?.toIntOrNull()?.coerceIn(1, 30) ?: 7
         set(value) = prefs.edit { putString(PREF_INITIAL_LOOKBACK_DAYS, value.coerceIn(1, 30).toString()) }
+
+    /** Heart-rate day-view smoothing; unknown or legacy values fall back to [HrDeadbandPreset.STANDARD]. */
+    var hrDeadbandPreset: HrDeadbandPreset
+        get() = runCatching { prefs.getString(KEY_HR_DEADBAND_PRESET, null)?.let(HrDeadbandPreset::valueOf) }
+            .getOrNull() ?: HrDeadbandPreset.STANDARD
+        set(value) = prefs.edit { putString(KEY_HR_DEADBAND_PRESET, value.name) }
 
     internal val lastMorningWakeupDate: String
         get() = prefs.getString(KEY_LAST_MORNING_WAKEUP_DATE, "").orEmpty()
@@ -340,6 +353,8 @@ class VitaBridgePrefs(
         const val PREF_SYNC_NOW = "vitabridge_sync_now"
         const val PREF_PICK_SAF_FILE = "vitabridge_saf_pick_file"
 
+        const val KEY_HR_DEADBAND_PRESET = "vitabridge_hr_deadband_preset"
+
         private const val KEY_LAST_MORNING_WAKEUP_DATE = "vitabridge_last_morning_wakeup_date"
         private const val KEY_LAST_DEVICE_SYNC = "vitabridge_last_device_sync_ms"
         private const val KEY_PENDING_MORNING_WAKEUP = "vitabridge_pending_morning_wakeup"
@@ -347,4 +362,12 @@ class VitaBridgePrefs(
         private const val KEY_LAST_SYNC_MS_PREFIX = "vitabridge_last_sync_ms_"
         private const val KEY_LAST_SYNC_STATUS_PREFIX = "vitabridge_last_sync_status_"
     }
+}
+
+/** Reads the configured HR smoothing preset from default shared preferences (default STANDARD). */
+fun getHrDeadbandPreset(context: Context): HrDeadbandPreset = VitaBridgePrefs(context).hrDeadbandPreset
+
+/** Persists the configured HR smoothing preset to default shared preferences. */
+fun setHrDeadbandPreset(context: Context, preset: HrDeadbandPreset) {
+    VitaBridgePrefs(context).hrDeadbandPreset = preset
 }

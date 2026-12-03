@@ -583,7 +583,7 @@ object VitaBridgeMetricDetailRepository {
             TodayCardId.HR -> {
                 checkNotNull(vital)
                 val resting = records.resting ?: vital.mean.roundToInt()
-                detail(vital.latest.toString(), "$resting bpm · 静息", lineChart(bounds, records.dayReadings, color, true),
+                detail(vital.latest.toString(), "$resting bpm · 静息", lineChart(context, bounds, records.dayReadings, color, true),
                     cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
             }
             TodayCardId.SLEEP -> {
@@ -643,7 +643,7 @@ object VitaBridgeMetricDetailRepository {
                 val relaxed = ranges?.let {
                     records.dayReadings.count { reading -> StressType.fromStress(reading.value, it) == StressType.RELAXED }
                 }
-                detail(formatted, status, lineChart(bounds, records.dayReadings, color),
+                detail(formatted, status, lineChart(context, bounds, records.dayReadings, color),
                     cells("最低" to vital.min, "最高" to vital.max) +
                         MetricStatCell(relaxed?.let { percent(it.toFloat() / vital.count) } ?: "--", "放松占比"),
                     if (level == StressType.HIGH) Kind.WARN else Kind.OK)
@@ -651,7 +651,7 @@ object VitaBridgeMetricDetailRepository {
             TodayCardId.SPO2 -> {
                 checkNotNull(vital)
                 detail(vital.latest.toString(), "最低 ${vital.min}% · 监测 ${vital.count} 次",
-                    lineChart(bounds, records.dayReadings, color),
+                    lineChart(context, bounds, records.dayReadings, color),
                     cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
             }
             TodayCardId.GOALS -> {
@@ -679,11 +679,18 @@ object VitaBridgeMetricDetailRepository {
         return MetricMiniChart.RoundedBars(values, labels, color, max ?: highest)
     }
 
-    private fun lineChart(bounds: Bounds, readings: List<Reading>, color: Int, denoise: Boolean = false): MetricMiniChart {
+    private fun lineChart(
+        context: Context, bounds: Bounds, readings: List<Reading>, color: Int, denoise: Boolean = false,
+        hrDeadbandBpm: Double = getHrDeadbandPreset(context).bpm,
+    ): MetricMiniChart {
         if (readings.isEmpty()) return MetricMiniChart.Empty(NO_DATA)
         val length = (bounds.dayEnd - bounds.dayStart).toDouble()
         val raw = readings.map { ChartPoint(((it.second - bounds.dayStart) / length).coerceIn(0.0, 1.0), it.value.toDouble()) }
-        val points = if (denoise) VitaBridgeHrDownsample.dayView(raw, POINT_LIMIT) else VitaBridgeHrDownsample.lttb(raw, POINT_LIMIT)
+        val points = if (denoise) {
+            VitaBridgeHrDownsample.lttb(VitaBridgeHrDownsample.denoise(raw, hrDeadbandBpm), POINT_LIMIT)
+        } else {
+            VitaBridgeHrDownsample.lttb(raw, POINT_LIMIT)
+        }
         val min = points.minOf { it.y }.toFloat()
         val max = points.maxOf { it.y }.toFloat()
         return MetricMiniChart.SmoothLine(points.map { it.x.toFloat() to it.y.toFloat() }, hours, color, min - 1f, max + 1f)
