@@ -99,7 +99,7 @@
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="4dp"
                 android:textColor="@color/vb_ink2"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:visibility="gone"
                 tools:text="-62 dBm"
                 tools:visibility="visible" />
