@@ -21,7 +21,7 @@ VitaBridge 的 UI 优化原型。全部是自包含的 HTML，只引 Google Font
 | `hr_ecg_wave.html` | 全天心率降采样 + 平滑（已实现） | 定稿 |
 | `live_heart_rate.html` | 实时心率交互 · 四类设备行为 | 定稿（未实现） |
 | `index.html` | 早期小组件尺寸阶梯参考稿 | 已归档 |
-| `handoff-2026-12-03/` | **详情页这轮的设计决策、批次记录、下一版本边界** | 见该目录 README |
+| `docs/widget-cards/` | **详情页这轮的设计决策、批次记录、下一版本边界** | 见该目录 README |
 
 ## 与 App 的对应
 
