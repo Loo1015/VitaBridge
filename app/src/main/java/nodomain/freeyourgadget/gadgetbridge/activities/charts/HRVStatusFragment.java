@@ -402,6 +402,15 @@ public class HRVStatusFragment extends AbstractChartFragment<HRVStatusFragment.H
         final float value = HrvWidget.calculateGaugeValue(today.weeklyAvg, today.baseLineLowUpper, today.baseLineBalancedLower, today.baseLineBalancedUpper);
         final String valueText = value > 0 ? getString(R.string.hrv_status_unit, today.weeklyAvg) : getString(R.string.stats_empty_value);
         mHRVGaugeValue.setText(valueText);
+
+        // VitaBridge W5: one-line conclusion (7-day average + last night)
+        final View conclusion = getView() != null ? getView().findViewById(R.id.hrv_conclusion) : null;
+        if (conclusion != null) {
+            ((TextView) conclusion).setText(getString(
+                    R.string.hrv_conclusion,
+                    formatHrvStatusValue(today.weeklyAvg),
+                    formatHrvStatusValue(today.lastNight)));
+        }
         gaugeDrawer.drawSegmentedGauge(mHRVStatusGauge, HrvWidget.colors(requireContext()), HrvWidget.SEGMENTS, value, false, true);
     }
 

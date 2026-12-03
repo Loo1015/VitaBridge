@@ -8,23 +8,37 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="@dimen/chart_section_spacing"
+        android:paddingBottom="@dimen/chart_section_spacing">
 
         <TextView
             android:id="@+id/sleep_date"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="15dp"
             android:gravity="center"
             android:textSize="20sp"
             android:textColor="?attr/textColorPrimary"
             />
+
+        <!-- VitaBridge W5: one-line conclusion above the gauge -->
+        <TextView
+            android:id="@+id/sleep_conclusion"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textColor="@color/vb_ink2"
+            android:textSize="11.5sp"
+            android:maxLines="2" />
 
         <TextView
             android:id="@+id/sleepchart_info"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center"
+            android:layout_marginTop="2dp"
             android:text="@string/stats_empty_value"
             android:textSize="12sp" />
 

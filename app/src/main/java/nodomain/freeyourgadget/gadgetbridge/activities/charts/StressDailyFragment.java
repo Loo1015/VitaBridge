@@ -153,6 +153,19 @@ public class StressDailyFragment extends StressFragment<StressDailyFragment.Stre
         mStatsContainer.removeAllViews();
         StatTileGridUtilKt.addStatTileGrid(mStatsContainer, requireContext(), stats, 0);
 
+        // VitaBridge W5: one-line conclusion (average + device-threshold level)
+        final TextView stressConclusion = getView() != null ? getView().findViewById(R.id.stress_conclusion) : null;
+        if (stressConclusion != null) {
+            final int avg = stressData.getAverage();
+            if (avg > 0) {
+                final StressType level = StressType.fromStress(avg, stressData.getStressRanges());
+                stressConclusion.setText(getString(R.string.stress_conclusion,
+                        String.valueOf(avg), level.getLabel(requireContext())));
+            } else {
+                stressConclusion.setText("");
+            }
+        }
+
         if (stressData.getAverage() > 0) {
             int noc = String.valueOf(stressData.getAverage()).length();
             SpannableString pieChartCenterText = new SpannableString(stressData.getAverage() + "\n" + requireContext().getString(R.string.stress_average));

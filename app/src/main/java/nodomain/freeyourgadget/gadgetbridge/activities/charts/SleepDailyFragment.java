@@ -355,6 +355,13 @@ public class SleepDailyFragment extends SleepFragment<SleepDailyFragment.MyChart
 
         sleepStagesGaugeUpdate(pieData);
 
+        // VitaBridge W5: one-line conclusion (total sleep + stage split)
+        binding.sleepConclusion.setText(getString(
+                R.string.sleep_conclusion,
+                timeStringFormat(pieData.getTotalSleep()),
+                timeStringFormat(pieData.getTotalDeep()),
+                timeStringFormat(pieData.getTotalRem())));
+
         final boolean hasSleepSessions = !pieData.sleepSessions.isEmpty();
         final List<StatTileData> legendStats = new ArrayList<>();
         legendStats.add(buildSleepStageTile(R.color.chart_deep_sleep_dark, R.string.sleep_colored_stats_deep,
