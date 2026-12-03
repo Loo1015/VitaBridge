@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_permissions_group_connection">Core connection permissions</string>
+    <string name="vb_permissions_group_alerts">Notifications and call alerts</string>
+    <string name="vb_permissions_group_background">Background keep-alive protection</string>
+    <string name="vb_permissions_group_optional">Other permissions (optional)</string>
+    <string name="vb_permissions_request_all">Request all permissions</string>
+    <string name="vb_permissions_request_core">Request core permissions</string>
+    <string name="vb_permissions_manage_all">Manage all permissions</string>
+    <string name="vb_permissions_granted_summary">Granted %1$d/%2$d</string>
+    <string name="vb_permissions_granted">Granted</string>
+    <string name="vb_permissions_grant">Grant</string>
+    <string name="vb_permissions_grant_named">Grant %1$s</string>
+    <string name="vb_permissions_action_named">%1$s · %2$s</string>
+    <string name="vb_permissions_none">No permissions to request on this version of Android.</string>
+    <string name="vb_permissions_blocked_title">Enable permission in system settings</string>
+    <string name="vb_permissions_blocked_message">Android no longer shows a permission prompt for this request. Open the app’s system settings to enable the permission manually.</string>
+    <string name="vb_permissions_open_settings">Open system settings</string>
+    <string name="vb_permissions_settings_unavailable">Could not open app settings. Open Settings and find VitaBridge under Apps.</string>
+    <string name="vb_permissions_browser_unavailable">No browser is available to open the repository.</string>
+    <string name="vb_permissions_why_listener">Forward alerts from selected phone apps to your connected wearable.</string>
+    <string name="vb_permissions_why_calls">Optional · Read call state and call information to show incoming calls and caller ID on your wearable.</string>
+    <string name="vb_permissions_why_contacts">Optional · Match numbers to contact names for calls and messages on your wearable.</string>
+    <string name="vb_permissions_why_call_control">Optional · Answer or decline calls from supported wearables.</string>
+    <string name="vb_permissions_why_location">Use your location for built-in weather and share phone GPS with your wearable during workouts.</string>
+    <string name="vb_permissions_why_background_location">Update weather in the background and keep sharing workout GPS when the screen is off.</string>
+    <string name="vb_permissions_why_dnd">Sync Do Not Disturb between your phone and supported wearables.</string>
+    <string name="vb_permissions_why_overlay">Show the Find My Phone ringing screen over other apps on supported devices.</string>
+    <string name="vb_permissions_auto_pending">%1$d to enable · Helps prevent background disconnects</string>
+    <string name="vb_permissions_listener_connected">Notification forwarding is active for the apps you selected.</string>
+    <string name="vb_permissions_listener_disconnected">Notification access is granted, but Android has disconnected the listener. Alerts cannot be forwarded right now.</string>
+    <string name="vb_permissions_listener_reconnect">Reconnect</string>
+    <string name="vb_permissions_listener_reconnect_tip">If reconnecting does not help, open the system switch, turn notification access off, then turn it back on.</string>
+    <string name="vb_permissions_listener_switch">System switch</string>
+    <string name="vb_permissions_listener_reconnect_started">Asked Android to reconnect the notification listener.</string>
+    <string name="vb_permissions_associated_count">Associated wearables: %1$d. Android can prioritize their background connection.</string>
+    <string name="vb_permissions_association_success">Associated %1$s with Android.</string>
+    <string name="vb_permissions_association_failed">Companion association was not completed. %1$s</string>
+    <string name="vb_permissions_association_tip">Make sure the wearable is on and near the phone.</string>
+    <string name="vb_permissions_privacy_title">Permission &amp; privacy transparency</string>
+    <string name="vb_permissions_privacy_summary">• Permissions support the features listed here. VitaBridge processes personal data locally by default and does not collect it for the developer.\n• The full VitaBridge source code is on GitHub.\n• These VitaBridge features use the internet in three ways: optional Open-Meteo weather, optional Webhook pushes to an address you supply, and source or documentation links you choose to open.</string>
+    <string name="vb_permissions_privacy_github">GitHub source</string>
+    <string name="vb_permissions_privacy_policy">Read privacy policy</string>
+    <string name="vb_permissions_privacy_policy_title">VitaBridge privacy policy</string>
+    <string name="vb_permissions_privacy_policy_body">Local use\nVitaBridge uses permissions to connect and sync with wearables, forward selected alerts, support calls and workouts, and read health records you authorize through Health Connect. Data is processed on your device by default. VitaBridge does not collect personal data for the developer or send it to a VitaBridge server.\n\nWhen you enable a network feature\n1. Automatic weather sends the forecast location to Open-Meteo. Android may also resolve that location into a place name.\n2. Webhook sends the records or events you enable to the address you supply. The recipient can read the data it receives.\n3. Source and documentation links open in your browser when you tap them. Your browser and the destination handle that traffic.\n\nDevice and export choices\nWearable app stores inherited from Gadgetbridge may connect to their third-party services when you use them. File exports go to the folder you choose. If it belongs to a cloud provider, that provider manages the files and any synchronization.\n\nYour controls\nYou can switch off weather, Webhook or file export in VitaBridge and revoke permissions in Android and Health Connect settings. Files and records already sent can be managed at their destination.</string>
+</resources>

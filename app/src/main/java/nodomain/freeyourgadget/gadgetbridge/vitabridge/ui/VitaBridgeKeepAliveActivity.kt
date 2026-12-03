@@ -17,17 +17,13 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -35,7 +31,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -44,7 +39,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.preference.PreferenceManager
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
@@ -59,8 +56,18 @@ import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.CompanionDeviceUtil
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
+import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.addPrimaryButton
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.button
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.card
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.column
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.grantedPill
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.heading
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.label
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.permissionRow
 
 object VitaBridgeKeepAliveHelper {
     /** Shared preference keys for the two keep-alive items the system cannot detect automatically. */
@@ -84,13 +91,17 @@ object VitaBridgeKeepAliveHelper {
         val notificationListenerBound: Boolean = true
     ) {
         val pendingCount: Int
-            get() = listOf(
-                bluetoothOk,
-                notificationListenerOk && notificationListenerBound,
-                postNotificationsOk,
-                batteryOptimizationIgnored,
-                hcBackgroundReadOk
-            ).count { !it }
+            get() = GBPermission.entries.count {
+                VitaBridgePermissionCatalog.countsTowardKeepAliveLamp(it) && !isCoreConditionMet(it)
+            } + if (hcBackgroundReadOk) 0 else 1
+
+        private fun isCoreConditionMet(permission: GBPermission): Boolean = when (permission) {
+            GBPermission.BLUETOOTH -> bluetoothOk
+            GBPermission.NOTIFICATION_ACCESS -> notificationListenerOk && notificationListenerBound
+            GBPermission.GADGETBRIDGE_NOTIFICATIONS -> postNotificationsOk
+            GBPermission.BATTERY_OPTIMIZATION -> batteryOptimizationIgnored
+            else -> error("Missing keep-alive evaluation for $permission")
+        }
     }
 
     /** Counts the manual keep-alive items (autostart + recents lock) the user has not confirmed yet. */
@@ -109,13 +120,7 @@ object VitaBridgeKeepAliveHelper {
     )
 
     fun evaluateSyncPart(context: Context): CheckStatus {
-        val btOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-
+        val btOk = GBPermission.BLUETOOTH.isGranted(context)
         val listenerOk = VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(context)
         val listenerBound = listenerOk && VitaBridgeNotificationWatchdog.isListenerConnected()
 
@@ -125,8 +130,7 @@ object VitaBridgeKeepAliveHelper {
             NotificationManagerCompat.from(context).areNotificationsEnabled()
         }
 
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val batteryOk = pm?.isIgnoringBatteryOptimizations(context.packageName) == true
+        val batteryOk = GBPermission.BATTERY_OPTIMIZATION.isGranted(context)
 
         return CheckStatus(
             bluetoothOk = btOk,
@@ -159,14 +163,7 @@ object VitaBridgeKeepAliveHelper {
     }
 }
 
-/**
- * 5-item Permission & Background Keep-Alive Health Check screen (vendor-agnostic):
- * 1. Bluetooth connect & scan permissions
- * 2. Notification Listener access (+ sideload restricted-settings tip)
- * 3. Persistent keep-alive notification permission (Android 13+)
- * 4. Ignore battery optimizations
- * 5. Health Connect background read permission
- */
+/** Permission and background protection status for connected wearables. */
 class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     private lateinit var rootContainer: LinearLayout
@@ -175,11 +172,11 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     private var lastCheckStatus: VitaBridgeKeepAliveHelper.CheckStatus? = null
     private var checkJob: Job? = null
 
-    private val permLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) {
-        refreshChecks()
+    private val requestQueue = PermissionRequestQueue(ordered = true)
+    private val corePermissions by lazy {
+        VitaBridgePermissionCatalog.oneTapCorePermissions(GBPermission.entries.filter { it.isAvailable(this) })
     }
+    private lateinit var requestCoreButton: View
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -188,6 +185,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val scroll = NestedScrollView(this).apply {
+            id = R.id.permissions_list
             VitaBridgeUiMode.applyPaperOrBlackBackground(this)
             clipChildren = true
             clipToPadding = true
@@ -258,14 +256,27 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         }
 
         rootContainer.addView(header)
+        val coreButton = button(getText(R.string.vb_permissions_request_core)) {
+            requestQueue.start(this, corePermissions)
+        }
+        requestCoreButton = coreButton
+        rootContainer.addPrimaryButton(coreButton)
+        rootContainer.addView(VitaBridgePrivacyTransparencyCard.create(this))
         rootContainer.addView(cardsBox)
         scroll.addView(rootContainer)
         setContentView(scroll)
+        VitaBridgeUiMode.syncSystemBars(this)
+        updateCoreButton()
 
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(dp(20), bars.top + dp(10), dp(20), bars.bottom + dp(36))
+            v.setPadding(bars.left + dp(20), bars.top + dp(10), bars.right + dp(20), bars.bottom + dp(36))
             insets
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                VitaBridgeNotificationWatchdog.listenerBinding.collect { refreshChecks() }
+            }
         }
     }
 
@@ -274,18 +285,23 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         if (VitaBridgeNotificationWatchdog.hasNotificationListenerPermission(this)
             && !VitaBridgeNotificationWatchdog.isListenerConnected()
         ) {
-            if (VitaBridgeNotificationWatchdog.requestRebindIfNeeded(this, "keep_alive_resume", false)) {
-                rootContainer.postDelayed({
-                    if (!isFinishing && !isDestroyed) {
-                        refreshChecks()
-                    }
-                }, 1200L)
-            }
+            VitaBridgeNotificationWatchdog.requestRebindIfNeeded(this, "keep_alive_resume", false)
         }
         refreshChecks()
+        requestQueue.resume(this)
+    }
+
+    private fun updateCoreButton() {
+        requestCoreButton.visibility = if (corePermissions.any { !it.isGranted(this) }) View.VISIBLE else View.GONE
+    }
+
+    private fun requestPermission(permission: GBPermission) {
+        requestQueue.cancel()
+        permission.request(this)
     }
 
     private fun refreshChecks(renderCached: Boolean = false) {
+        updateCoreButton()
         val cached = lastCheckStatus.takeIf { renderCached }
         cached?.let(::render)
         checkJob?.cancel()
@@ -296,7 +312,6 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         }
     }
 
-    @SuppressLint("BatteryLife")
     private fun render(status: VitaBridgeKeepAliveHelper.CheckStatus) {
         val summary = VitaBridgeKeepAliveHelper.KeepAliveSummary(
             autoPendingCount = status.pendingCount,
@@ -304,7 +319,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         )
         val decision = summary.decision
         summarySubtitle.text = when (decision.label) {
-            LampLabel.AUTO_PENDING -> "有 ${decision.count} 项待开启 · 开启后可降低后台断连风险"
+            LampLabel.AUTO_PENDING -> getString(R.string.vb_permissions_auto_pending, decision.count)
             LampLabel.MANUAL_PENDING -> getString(R.string.vb_keepalive_summary_manual_pending, decision.count)
             else -> getString(R.string.vb_ui_s_6b5b71aa)
         }
@@ -315,355 +330,201 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         cardsBox.removeAllViews()
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
 
-        val items = listOf(
+        val bluetooth = CheckItem(
+            title = getString(R.string.vb_ui_s_f159b442),
+            subtitle = getString(R.string.vb_ui_s_5c643b12),
+            ok = status.bluetoothOk,
+            actionLabel = getString(R.string.vb_ui_s_762ec4b3),
+            extraTip = null,
+            onAction = { requestPermission(GBPermission.BLUETOOTH) },
+        )
+        val listener = if (status.notificationListenerOk && !status.notificationListenerBound) {
             CheckItem(
-                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_f159b442),
-                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_5c643b12),
-                ok = status.bluetoothOk,
-                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_762ec4b3),
-                extraTip = null,
+                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1ae29aef),
+                subtitle = getString(R.string.vb_permissions_listener_disconnected),
+                ok = false,
+                actionLabel = getString(R.string.vb_permissions_listener_reconnect),
+                extraTip = getString(R.string.vb_permissions_listener_reconnect_tip),
+                secondaryActionLabel = getString(R.string.vb_permissions_listener_switch),
+                onSecondaryAction = {
+                    runCatching {
+                        startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                    }.onFailure { openAppDetails() }
+                },
                 onAction = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        permLauncher.launch(
-                            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
-                        )
-                    } else {
-                        openAppDetails()
-                    }
-                }
-            ),
-            if (status.notificationListenerOk && !status.notificationListenerBound) {
-                CheckItem(
-                    title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1ae29aef),
-                    subtitle = "已授予通知使用权，但系统当前未绑定监听服务（杀后台后常见），通知暂时无法送达",
-                    ok = false,
-                    actionLabel = "立即重连",
-                    extraTip = "若点击重连后仍未恢复，请点右侧进入系统开关，关闭后再重新打开一次",
-                    secondaryActionLabel = "系统开关",
-                    onSecondaryAction = {
-                        runCatching {
-                            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-                        }.onFailure { openAppDetails() }
-                    },
-                    onAction = {
-                        VitaBridgeNotificationWatchdog.requestRebindIfNeeded(
-                            this@VitaBridgeKeepAliveActivity,
-                            "keep_alive_manual_rebind",
-                            true
-                        )
-                        GB.toast(this@VitaBridgeKeepAliveActivity, "已请求系统重新连接通知监听…", Toast.LENGTH_SHORT, GB.INFO)
-                        rootContainer.postDelayed({
-                            if (!isFinishing && !isDestroyed) {
-                                refreshChecks()
-                            }
-                        }, 1200L)
-                    }
-                )
-            } else {
-                CheckItem(
-                    title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1ae29aef),
-                    subtitle = if (status.notificationListenerOk) {
-                        "通知监听已连接并实时运行，可稳定转发微信、邮件、短信等应用提醒"
-                    } else {
-                        this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_87c0df87)
-                    },
-                    ok = status.notificationListenerOk && status.notificationListenerBound,
-                    actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_13ec1708),
-                    extraTip = if (status.notificationListenerOk) null else this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_730aad45),
-                    secondaryActionLabel = if (status.notificationListenerOk) null else this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3705e939),
-                    onSecondaryAction = if (status.notificationListenerOk) null else ({ openAppDetails() }),
-                    onAction = {
-                        runCatching {
-                            startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
-                        }.onFailure { openAppDetails() }
-                    }
-                )
-            },
-            CheckItem(
-                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_530ebc15),
-                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_c5431ab8),
-                ok = status.postNotificationsOk,
-                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_13ec1708),
-                extraTip = null,
-                onAction = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        permLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
-                    } else {
-                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                            putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-                        }
-                        runCatching { startActivity(intent) }.onFailure { openAppDetails() }
-                    }
-                }
-            ),
-            CheckItem(
-                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_f8818810),
-                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4c3fdb83),
-                ok = status.batteryOptimizationIgnored,
-                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1f2998c9),
-                extraTip = null,
-                onAction = {
-                    val req = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                        data = Uri.parse("package:$packageName")
-                    }
-                    runCatching { startActivity(req) }.onFailure {
-                        runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-                            .onFailure { openAppDetails() }
-                    }
-                }
-            ),
-            CheckItem(
-                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_2217d123),
-                subtitle = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_c9eb9d48),
-                ok = status.hcBackgroundReadOk,
-                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_762ec4b3),
-                extraTip = null,
-                onAction = {
-                    startActivity(Intent(this, VitaBridgeHealthConnectActivity::class.java))
+                    VitaBridgeNotificationWatchdog.requestRebindIfNeeded(
+                        this@VitaBridgeKeepAliveActivity,
+                        "keep_alive_manual_rebind",
+                        true
+                    )
+                    GB.toast(this, getString(R.string.vb_permissions_listener_reconnect_started), Toast.LENGTH_SHORT, GB.INFO)
                 }
             )
+        } else {
+            CheckItem(
+                title = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1ae29aef),
+                subtitle = if (status.notificationListenerOk) {
+                    getString(R.string.vb_permissions_listener_connected)
+                } else {
+                    this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_87c0df87)
+                },
+                ok = status.notificationListenerOk && status.notificationListenerBound,
+                actionLabel = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_13ec1708),
+                extraTip = if (status.notificationListenerOk) null else this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_730aad45),
+                secondaryActionLabel = if (status.notificationListenerOk) null else this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3705e939),
+                onSecondaryAction = if (status.notificationListenerOk) null else ({ openAppDetails() }),
+                onAction = {
+                    runCatching {
+                        startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                    }.onFailure { openAppDetails() }
+                }
+            )
+        }
+        val notifications = CheckItem(
+            title = getString(R.string.vb_ui_s_530ebc15),
+            subtitle = getString(R.string.vb_ui_s_c5431ab8),
+            ok = status.postNotificationsOk,
+            actionLabel = getString(R.string.vb_ui_s_13ec1708),
+            extraTip = null,
+            onAction = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    requestPermission(GBPermission.GADGETBRIDGE_NOTIFICATIONS)
+                } else {
+                    VitaBridgePermissionHelper.openNotificationSettings(this)
+                }
+            },
+        )
+        val battery = CheckItem(
+            title = getString(R.string.vb_ui_s_f8818810),
+            subtitle = getString(R.string.vb_ui_s_4c3fdb83),
+            ok = status.batteryOptimizationIgnored,
+            actionLabel = getString(R.string.vb_ui_s_1f2998c9),
+            extraTip = null,
+            onAction = { requestPermission(GBPermission.BATTERY_OPTIMIZATION) },
+        )
+        val healthConnect = CheckItem(
+            title = getString(R.string.vb_ui_s_2217d123),
+            subtitle = getString(R.string.vb_ui_s_c9eb9d48),
+            ok = status.hcBackgroundReadOk,
+            actionLabel = getString(R.string.vb_ui_s_762ec4b3),
+            extraTip = null,
+            onAction = { startActivity(Intent(this, VitaBridgeHealthConnectActivity::class.java)) },
         )
 
         val contrasting = VitaBridgeUiMode.isContrastingSurfaces(this)
-        for (item in items) {
-            val card = MaterialCardView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(12) }
-                radius = dp(20).toFloat()
-                cardElevation = dp(2).toFloat()
-                setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_sheet))
-                strokeWidth = when {
-                    !item.ok -> dp(1)
-                    contrasting -> dp(1)
-                    else -> 0
-                }
-                strokeColor = ContextCompat.getColor(
-                    this@VitaBridgeKeepAliveActivity,
-                    if (!item.ok) R.color.vb_amber_border else R.color.vb_hair
-                )
-            }
-
-            val inner = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-            }
-
-            val topRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-
-            val textCol = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(10)
+        val checks = mapOf(
+            GBPermission.BLUETOOTH to bluetooth,
+            GBPermission.NOTIFICATION_ACCESS to listener,
+            GBPermission.GADGETBRIDGE_NOTIFICATIONS to notifications,
+            GBPermission.BATTERY_OPTIMIZATION to battery,
+        )
+        for (group in PermissionGroup.entries) {
+            cardsBox.addView(heading(getText(group.title)).apply {
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+            })
+            checks.filterKeys { VitaBridgePermissionCatalog.groupOf(it) == group }
+                .values.forEach { renderCheckCard(it, dp) }
+            when (group) {
+                PermissionGroup.CORE_CONNECTION -> renderCheckCard(healthConnect, dp)
+                PermissionGroup.NOTIFICATION_ALERTS, PermissionGroup.OPTIONAL_OTHER -> renderPermissionRows(group, dp)
+                PermissionGroup.BACKGROUND_KEEP_ALIVE -> {
+                    renderCompanionAssociation(dp)
+                    renderManualKeepAliveCards(dp, contrasting)
                 }
             }
-            textCol.addView(
-                TextView(this).apply {
-                    text = item.title
-                    textSize = 15f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
-                }
-            )
-            textCol.addView(
-                TextView(this).apply {
-                    text = item.subtitle
-                    textSize = 12f
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
-                    setPadding(0, dp(3), 0, 0)
-                }
-            )
-            topRow.addView(textCol)
-
-            if (item.ok) {
-                topRow.addView(
-                    TextView(this).apply {
-                        text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_d78cde07)
-                        textSize = 11.5f
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_leaf_ink))
-                        setBackgroundResource(R.drawable.vb_bg_pill_leaf_tint)
-                        setPadding(dp(12), dp(6), dp(12), dp(6))
-                    }
-                )
-            } else {
-                topRow.addView(
-                    TextView(this).apply {
-                        text = item.actionLabel
-                        textSize = 12f
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, android.R.color.white))
-                        setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
-                        setPadding(dp(14), dp(7), dp(14), dp(7))
-                        isClickable = true
-                        isFocusable = true
-                        VitaBridgeUiMode.applyRippleForeground(this, 18)
-                        setOnClickListener { item.onAction() }
-                    }
-                )
-            }
-            inner.addView(topRow)
-
-            if (!item.extraTip.isNullOrBlank()) {
-                val tipRow = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = dp(10) }
-                    setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
-                }
-                tipRow.addView(
-                    TextView(this).apply {
-                        text = item.extraTip
-                        textSize = 11.5f
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink2))
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    }
-                )
-                if (!item.secondaryActionLabel.isNullOrBlank() && item.onSecondaryAction != null) {
-                    tipRow.addView(
-                        TextView(this).apply {
-                            text = item.secondaryActionLabel
-                            textSize = 11.5f
-                            setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_teal_ink))
-                            setPadding(dp(8), dp(2), 0, dp(2))
-                            isClickable = true
-                            isFocusable = true
-                            setOnClickListener { item.onSecondaryAction.invoke() }
-                        }
-                    )
-                }
-                inner.addView(tipRow)
-            }
-
-            card.addView(inner)
-            cardsBox.addView(card)
         }
-
-        renderAdvancedKeepAliveGuide(dp, contrasting)
-        renderManualKeepAliveCards(dp, contrasting)
         VitaBridgeUiMode.disableClippingRecursively(cardsBox)
     }
 
-    private fun renderAdvancedKeepAliveGuide(dp: (Int) -> Int, contrasting: Boolean) {
-        cardsBox.addView(
-            TextView(this).apply {
-                text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_da56ff3b)
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
-                setPadding(dp(4), dp(8), dp(4), dp(8))
-            }
-        )
-
-        // 1. CompanionDeviceManager association card (Android 8+)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val wearables = runCatching {
-                GBApplication.app().deviceManager.devices.filterNot { VitaBridgeScalePowerManager.isScaleDevice(it) }
-            }.getOrDefault(emptyList())
-            val associated = wearables.filter { dev ->
-                !dev.address.isNullOrBlank() && CompanionDeviceUtil.isCompanionAssociated(this, dev.address)
-            }
-            val allAssociated = wearables.isNotEmpty() && associated.size == wearables.size
-
-            val compCard = MaterialCardView(this).apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(12) }
-                radius = dp(20).toFloat()
-                cardElevation = dp(2).toFloat()
-                setCardBackgroundColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_sheet))
-                strokeWidth = if (contrasting) dp(1) else 0
-                strokeColor = ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_hair)
-            }
-            val compInner = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(14), dp(16), dp(14))
-            }
-            val compRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            compRow.addView(
-                LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginEnd = dp(10)
-                    }
-                    addView(
-                        TextView(this@VitaBridgeKeepAliveActivity).apply {
-                            text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4cb6eeb1)
-                            textSize = 15f
-                            setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
-                        }
-                    )
-                    addView(
-                        TextView(this@VitaBridgeKeepAliveActivity).apply {
-                            text = when {
-                                wearables.isEmpty() -> this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_4053a97c)
-                                allAssociated -> "已关联 ${associated.size} 台穿戴设备，系统会优先保留后台蓝牙连接与通知服务"
-                                else -> this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_3614c5ae)
-                            }
-                            textSize = 12f
-                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
-                            setPadding(0, dp(3), 0, 0)
-                        }
-                    )
-                }
-            )
-            when {
-                allAssociated -> {
-                    compRow.addView(
-                        TextView(this).apply {
-                            text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_1efeec44)
-                            textSize = 11.5f
-                            gravity = Gravity.CENTER
-                            includeFontPadding = false
-                            setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_leaf_ink))
-                            setBackgroundResource(R.drawable.vb_bg_pill_leaf_tint)
-                            setPadding(dp(12), dp(6), dp(12), dp(6))
-                        }
-                    )
-                }
-                wearables.isNotEmpty() -> {
-                    compRow.addView(
-                        TextView(this).apply {
-                            text = this@VitaBridgeKeepAliveActivity.getString(R.string.vb_ui_s_a1988454)
-                            textSize = 12f
-                            gravity = Gravity.CENTER
-                            includeFontPadding = false
-                            setTypeface(null, Typeface.BOLD)
-                            setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, android.R.color.white))
-                            setBackgroundResource(R.drawable.vb_bg_pill_teal_solid)
-                            setPadding(dp(14), dp(7), dp(14), dp(7))
-                            isClickable = true
-                            isFocusable = true
-                            VitaBridgeUiMode.applyRippleForeground(this, 18)
-                            setOnClickListener { promptCompanionAssociation(wearables) }
-                        }
-                    )
-                }
-            }
-            compInner.addView(compRow)
-            compCard.addView(compInner)
-            cardsBox.addView(compCard)
+    private fun renderPermissionRows(group: PermissionGroup, dp: (Int) -> Int) {
+        val permissions = GBPermission.entries.filter {
+            it.isAvailable(this) && VitaBridgePermissionCatalog.groupOf(it) == group &&
+                !VitaBridgePermissionCatalog.countsTowardKeepAliveLamp(it)
         }
+        val content = column().apply {
+            setPadding(dp(16), dp(4), dp(16), dp(4))
+            for (permission in permissions) {
+                addView(permissionRow(permission) { requestPermission(permission) })
+            }
+        }
+        cardsBox.addView(card(content))
+    }
 
+    private fun renderCheckCard(item: CheckItem, dp: (Int) -> Int) {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(column().apply {
+                addView(label(item.title, 15f, R.color.vb_ink, bold = true))
+                addView(label(item.subtitle, 13f, R.color.vb_ink2))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
+            addView(if (item.ok) {
+                grantedPill(getText(R.string.vb_ui_s_d78cde07))
+            } else {
+                button(item.actionLabel, action = item.onAction).apply {
+                    contentDescription = getString(R.string.vb_permissions_action_named, item.actionLabel, item.title)
+                }
+            })
+        }
+        val content = column().apply {
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            addView(row)
+            if (item.extraTip != null) {
+                addView(label(item.extraTip, 12f, R.color.vb_ink2).apply {
+                    setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                }, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(10) })
+                if (item.secondaryActionLabel != null && item.onSecondaryAction != null) {
+                    addView(
+                        button(item.secondaryActionLabel, solid = false, action = item.onSecondaryAction),
+                        LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply {
+                            gravity = Gravity.END
+                            topMargin = dp(4)
+                        },
+                    )
+                }
+            }
+        }
+        cardsBox.addView(card(content).apply {
+            if (!item.ok) {
+                strokeWidth = dp(1)
+                strokeColor = ContextCompat.getColor(context, R.color.vb_amber_border)
+            }
+        })
+    }
+
+    private fun renderCompanionAssociation(dp: (Int) -> Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val wearables = runCatching {
+            GBApplication.app().deviceManager.devices.filterNot { VitaBridgeScalePowerManager.isScaleDevice(it) }
+        }.getOrDefault(emptyList())
+        if (wearables.isEmpty()) return
+        val associated = wearables.count { device ->
+            !device.address.isNullOrBlank() && CompanionDeviceUtil.isCompanionAssociated(this, device.address)
+        }
+        val allAssociated = associated == wearables.size
+        val content = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            addView(column().apply {
+                addView(label(getText(R.string.vb_ui_s_4cb6eeb1), 15f, R.color.vb_ink, bold = true))
+                val description = if (allAssociated) {
+                    getString(R.string.vb_permissions_associated_count, associated)
+                } else {
+                    getString(R.string.vb_ui_s_3614c5ae)
+                }
+                addView(label(description, 13f, R.color.vb_ink2))
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
+            addView(if (allAssociated) {
+                grantedPill(getText(R.string.vb_ui_s_1efeec44))
+            } else {
+                button(getText(R.string.vb_ui_s_a1988454)) { promptCompanionAssociation(wearables) }
+            })
+        }
+        cardsBox.addView(card(content))
     }
 
     private fun renderManualKeepAliveCards(dp: (Int) -> Int, contrasting: Boolean) {
@@ -983,13 +844,13 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             {
                 runOnUiThread {
                     CompanionDeviceUtil.StartObserving(this, mac)
-                    GB.toast(this, "已完成 ${device.aliasOrName} 伴侣设备关联", Toast.LENGTH_SHORT, GB.INFO)
+                    GB.toast(this, getString(R.string.vb_permissions_association_success, device.aliasOrName), Toast.LENGTH_SHORT, GB.INFO)
                     refreshChecks()
                 }
             },
             { err ->
                 runOnUiThread {
-                    GB.toast(this, "伴侣设备关联未完成：${err ?: "请确认设备已开启并靠近手机"}", Toast.LENGTH_LONG, GB.WARN)
+                    GB.toast(this, getString(R.string.vb_permissions_association_failed, err ?: getString(R.string.vb_permissions_association_tip)), Toast.LENGTH_LONG, GB.WARN)
                 }
             }
         )
@@ -1006,10 +867,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     }
 
     private fun openAppDetails() {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.parse("package:$packageName")
-        }
-        runCatching { startActivity(intent) }
+        VitaBridgePermissionHelper.openAppInfo(this)
     }
 
     private data class CheckItem(

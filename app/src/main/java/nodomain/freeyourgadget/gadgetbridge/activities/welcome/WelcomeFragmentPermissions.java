@@ -39,10 +39,13 @@ import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentWelcomePermissionsBinding;
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission;
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionsView;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class WelcomeFragmentPermissions extends Fragment {
     private FragmentWelcomePermissionsBinding binding;
     private PermissionAdapter permissionAdapter;
+    private VitaBridgePermissionsView vitaBridgePermissionsView;
     private final List<GBPermission> permissions = new ArrayList<>();
     private final PermissionRequestQueue requestQueue = new PermissionRequestQueue();
 
@@ -50,6 +53,10 @@ public class WelcomeFragmentPermissions extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         super.onCreateView(inflater, container, savedInstanceState);
+        if (VitaBridgeUiMode.isEnabled()) {
+            vitaBridgePermissionsView = new VitaBridgePermissionsView(requireActivity());
+            return vitaBridgePermissionsView;
+        }
         binding = FragmentWelcomePermissionsBinding.inflate(getLayoutInflater(), container, false);
 
         binding.buttonRequestAll.setOnClickListener(v -> requestQueue.start(requireActivity(), permissions));
@@ -60,6 +67,7 @@ public class WelcomeFragmentPermissions extends Fragment {
             binding.permissionsTitle.setVisibility(View.GONE);
         }
 
+        permissions.clear();
         for (final GBPermission permission : GBPermission.getEntries()) {
             if (permission.isAvailable(requireContext())) {
                 permissions.add(permission);
@@ -86,6 +94,10 @@ public class WelcomeFragmentPermissions extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (vitaBridgePermissionsView != null) {
+            vitaBridgePermissionsView.resumeRequests();
+            return;
+        }
         permissionAdapter.notifyDataSetChanged();
         boolean allGranted = true;
         for (final GBPermission permission : permissions) {
@@ -96,6 +108,14 @@ public class WelcomeFragmentPermissions extends Fragment {
         }
         binding.buttonRequestAll.setEnabled(!allGranted);
         requestQueue.resume(requireActivity());
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        vitaBridgePermissionsView = null;
+        permissionAdapter = null;
+        binding = null;
     }
 
     private static class PermissionHolder extends RecyclerView.ViewHolder {
