@@ -213,6 +213,42 @@ object VitaBridgePageScaffold {
         }
     }
 
+    @JvmStatic
+    @JvmOverloads
+    fun buildIconButton(
+        context: Context,
+        @androidx.annotation.DrawableRes iconRes: Int,
+        contentDescription: CharSequence,
+        visualSizeDp: Int = BACK_VISUAL_DP,
+        touchSizeDp: Int = BACK_TOUCH_TARGET_DP,
+        iconSizeDp: Int = BACK_ICON_DP,
+        onClick: () -> Unit = {},
+    ): FrameLayout = object : FrameLayout(context) {
+        override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
+    }.apply {
+        val touchPx = dp(context, touchSizeDp)
+        val visualPx = dp(context, visualSizeDp)
+        val iconPx = dp(context, iconSizeDp)
+        layoutParams = LinearLayout.LayoutParams(touchPx, touchPx)
+        minimumWidth = touchPx
+        minimumHeight = touchPx
+        isFocusable = true
+        this.contentDescription = contentDescription
+        VitaBridgeUiMode.applyRippleForeground(this, visualSizeDp / 2)
+        val visual = FrameLayout(context).apply {
+            setBackgroundResource(R.drawable.vb_bg_round_btn)
+            elevation = dp(context, 2).toFloat()
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            addView(ImageView(context).apply {
+                setImageResource(iconRes)
+                setColorFilter(ContextCompat.getColor(context, R.color.vb_ink))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER))
+        }
+        addView(visual, FrameLayout.LayoutParams(visualPx, visualPx, Gravity.CENTER))
+        setOnClickListener { onClick() }
+    }
+
     /**
      * A fresh canvas content column (clipChildren=false so 2dp card shadows render).
      * Defaults to the standard 20/4/20/36 page padding; pass explicit paddings for denser pages.

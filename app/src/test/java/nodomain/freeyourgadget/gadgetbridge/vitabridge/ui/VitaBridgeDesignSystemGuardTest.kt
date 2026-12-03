@@ -231,6 +231,7 @@ class VitaBridgeDesignSystemGuardTest {
             "VitaBridgeSupportedDevicesActivity.kt",
             "VitaBridgeEnergyDetailActivity.kt",
             "VitaBridgeWeightDetailActivity.kt",
+            "VitaBridgeMetricDetailActivity.kt",
         )
         val missing = screens.filter { name ->
             !File(uiSource, name).readText().contains("VitaBridgePageScaffold.attach(")

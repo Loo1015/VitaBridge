@@ -57,7 +57,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbTodayBinding
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
@@ -1625,41 +1624,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 startActivity(VitaBridgeWeightDetailActivity.createIntent(ctx))
             TodayCardId.WORKOUT ->
                 s.workout?.raw?.let { startActivity(VitaBridgeWorkoutDetailActivity.createIntent(ctx, it)) }
-            else -> openChart(ctx, id, ts)
+            else -> startActivity(VitaBridgeMetricDetailActivity.createIntent(ctx, id, selectedDate))
         }
-    }
-
-    private fun openChart(ctx: Context, id: VitaBridgeTodayLayoutEngine.TodayCardId, ts: Int) {
-        val (tab, label) = when (id) {
-            VitaBridgeTodayLayoutEngine.TodayCardId.HR -> "heartrate" to R.string.menuitem_hr
-            VitaBridgeTodayLayoutEngine.TodayCardId.SLEEP -> "sleep" to R.string.menuitem_sleep
-            VitaBridgeTodayLayoutEngine.TodayCardId.HRV -> "hrvstatus" to R.string.hrv
-            VitaBridgeTodayLayoutEngine.TodayCardId.STEPS,
-            VitaBridgeTodayLayoutEngine.TodayCardId.DISTANCE -> "stepsweek" to R.string.steps
-            VitaBridgeTodayLayoutEngine.TodayCardId.ACTIVE_TIME -> "activity" to R.string.activity_list_summary_active_time
-            VitaBridgeTodayLayoutEngine.TodayCardId.STRESS -> "stress" to R.string.menuitem_stress
-            VitaBridgeTodayLayoutEngine.TodayCardId.SPO2 -> "spo2" to R.string.pref_header_spo2
-            VitaBridgeTodayLayoutEngine.TodayCardId.GOALS -> "activity" to R.string.widget_goals_title
-            else -> return
-        }
-        val device = snapshot?.devices?.firstOrNull() ?: GBApplication.app().deviceManager.devices.firstOrNull()
-        if (device == null) {
-            VitaBridgeDialogs.showConfirm(
-                ctx,
-                title = null,
-                message = ctx.getText(R.string.no_supported_devices_found),
-                positiveLabel = ctx.getText(android.R.string.ok),
-                negativeLabel = null,
-            ) {}
-            return
-        }
-        val intent = Intent(ctx, ActivityChartsActivity::class.java).apply {
-            putExtra(GBDevice.EXTRA_DEVICE, device)
-            putExtra(ActivityChartsActivity.EXTRA_SINGLE_FRAGMENT_NAME, tab)
-            putExtra(ActivityChartsActivity.EXTRA_ACTIONBAR_TITLE, ctx.getString(label))
-            putExtra(ActivityChartsActivity.EXTRA_TIMESTAMP, ts)
-        }
-        ctx.startActivity(intent)
     }
 
     // ---------------- Bottom status / hint ----------------
