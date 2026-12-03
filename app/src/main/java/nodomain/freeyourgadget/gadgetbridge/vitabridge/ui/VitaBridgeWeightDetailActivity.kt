@@ -201,6 +201,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                         latest.composition?.boneMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--", "骨量 kg"),
                 ),
             )
+            VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 20)
             setOnClickListener { showSingleMeasurementSheet(latest, summary) }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
@@ -274,7 +275,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 })
                 addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
                     text = lbl
-                    textSize = 11.5f
+                    textSize = 12f
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
                     gravity = Gravity.CENTER
                     setPadding(0, dp(3), 0, 0)
@@ -307,6 +308,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 setPadding(dp(2), dp(11), dp(2), dp(11))
+                VitaBridgeUiMode.applyRippleForeground(this)
                 setOnClickListener { showSingleMeasurementSheet(item, summary) }
             }
             val textCol = LinearLayout(this).apply {
@@ -327,7 +329,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             textCol.addView(
                 TextView(this).apply {
                     text = "$tsStr · ${item.device.aliasOrName}"
-                    textSize = 11.5f
+                    textSize = 12f
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
                     setPadding(0, dp(2), 0, 0)
                 }
@@ -368,6 +370,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             setPadding(dp(12), dp(7), dp(12), dp(7))
             isClickable = true
             isFocusable = true
+            VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 99)
         }
         // Shared sheet shell: one drag handle, one 20sp heading block and one EXPANDED behavior.
         val sheet = VitaBridgeBottomSheet.create(
@@ -433,7 +436,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                         "原始阻抗估算体脂 %.1f%% 波动偏大，已按近期同体重基线平滑校准",
                         item.rawComposition.bodyFatPercent
                     )
-                    textSize = 11.5f
+                    textSize = 12f
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
                     setPadding(dp(4), dp(10), dp(4), 0)
                 }
