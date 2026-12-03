@@ -6,11 +6,15 @@ import android.widget.ImageButton
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.AppBarLayout
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDailyRow
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.RowGoalState
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Robolectric
@@ -64,6 +68,52 @@ class VitaBridgeMetricDetailActivityTest : TestBase() {
             assertFalse(button.isEnabled)
         }
     }
+
+    @Test
+    fun findLatestDayWithDataSkipsSelectedAndPicksLatest() {
+        val selected = LocalDate.of(2026, 1, 10)
+        val rows = listOf(
+            row(selected, hasData = true),
+            row(LocalDate.of(2026, 1, 5), hasData = true),
+            row(LocalDate.of(2026, 1, 8), hasData = true),
+            row(LocalDate.of(2026, 1, 9), hasData = false),
+        )
+        assertEquals(LocalDate.of(2026, 1, 8), VitaBridgeMetricDetailActivity.findLatestDayWithData(selected, rows))
+    }
+
+    @Test
+    fun findLatestDayWithDataIgnoresSelectedDateAsOnlyDataDay() {
+        val selected = LocalDate.of(2026, 1, 10)
+        val rows = listOf(
+            row(selected, hasData = true),
+            row(LocalDate.of(2026, 1, 9), hasData = false),
+        )
+        assertNull(VitaBridgeMetricDetailActivity.findLatestDayWithData(selected, rows))
+    }
+
+    @Test
+    fun findLatestDayWithDataReturnsNullForEmptyOrDataLessRows() {
+        val selected = LocalDate.of(2026, 1, 10)
+        assertNull(VitaBridgeMetricDetailActivity.findLatestDayWithData(selected, emptyList()))
+        assertNull(
+            VitaBridgeMetricDetailActivity.findLatestDayWithData(
+                selected,
+                listOf(row(LocalDate.of(2026, 1, 8), hasData = false)),
+            ),
+        )
+    }
+
+    private fun row(date: LocalDate, hasData: Boolean) = MetricDailyRow(
+        date = date,
+        datePrimary = "${date.monthValue}/${date.dayOfMonth}",
+        dateSecondary = "",
+        valueText = "0",
+        unitText = "",
+        barFraction = 0f,
+        goalState = RowGoalState.NONE,
+        accentColorRes = R.color.vb_sunk,
+        hasData = hasData,
+    )
 
     private fun nextDay(activity: VitaBridgeMetricDetailActivity): ImageButton {
         val matches = ArrayList<View>()

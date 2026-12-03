@@ -64,6 +64,14 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             Intent(context, VitaBridgeMetricDetailActivity::class.java)
                 .putExtra(EXTRA_CARD_ID, cardId.name)
                 .putExtra(EXTRA_DATE_EPOCH_DAY, date.toEpochDay())
+
+        /**
+         * Picks the most recent day with data other than the currently selected day, using only
+         * the already-fetched [rows] (no additional DB queries).
+         */
+        @JvmStatic
+        internal fun findLatestDayWithData(selectedDate: LocalDate, rows: List<MetricDailyRow>): LocalDate? =
+            rows.filter { it.hasData && it.date != selectedDate }.maxByOrNull { it.date }?.date
     }
 
     private lateinit var cardId: TodayCardId
@@ -240,14 +248,15 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     private fun render(payload: MetricDetailPayload) {
         rendered = payload
         cards.removeAllViews()
-        addCard(buildDay(payload.dayDetail), 16, 16)
+        val latestWithData = findLatestDayWithData(payload.selectedDate, payload.rows)
+        addCard(buildDay(payload.dayDetail, latestWithData), 16, 16)
         cards.addView(sectionHeader(payload.periodSummary.sectionTitle, payload.periodSummary.spanLabel), params(14, 6))
         addCard(buildSummary(payload.periodSummary), 16, 16)
         cards.addView(sectionHeader(payload.rowsSectionTitle, "点某天查看"), params(14, 6))
         addCard(buildDailyRows(payload), 14, 6)
     }
 
-    private fun buildDay(detail: MetricDayDetail) = column().apply {
+    private fun buildDay(detail: MetricDayDetail, latestWithData: LocalDate? = null) = column().apply {
         val date = if (detail.day == LocalDate.now()) "今天" else "${detail.day.monthValue} 月 ${detail.day.dayOfMonth} 日"
         addView(labelPair(detail.metricLabel, date, 12.5f))
         addView(row().apply {
@@ -272,6 +281,18 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         addView(VitaBridgeMetricMiniChartView(this@VitaBridgeMetricDetailActivity).apply {
             setChart(detail.miniChart)
         }, params(top = 12, height = dp(140)))
+
+        if (!detail.hasData && latestWithData != null) {
+            addView(
+                VitaBridgeButtons.rowCapsule(
+                    this@VitaBridgeMetricDetailActivity,
+                    "查看最近有数据日 (${latestWithData.monthValue}/${latestWithData.dayOfMonth})",
+                    tone = VitaBridgeButtons.Tone.TONAL,
+                    onClick = { selectDate(latestWithData) },
+                ),
+                params(top = 10),
+            )
+        }
 
         if (detail.stats.isNotEmpty()) {
             line(top = 13, bottom = 12)
