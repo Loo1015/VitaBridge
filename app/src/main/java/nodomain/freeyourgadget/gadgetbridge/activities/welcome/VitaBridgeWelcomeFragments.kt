@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioGroup
@@ -25,6 +26,7 @@ import androidx.annotation.StringRes
 import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.AppCompatRadioButton
 import androidx.core.view.ViewCompat
+import androidx.core.view.isVisible
 import androidx.core.view.setPadding
 import androidx.core.widget.NestedScrollView
 import androidx.fragment.app.Fragment
@@ -32,14 +34,19 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.DynamicColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.DataManagementActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
+import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
+import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AppTheme
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeKeepAliveActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionCatalog
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePrivacyTransparencyCard
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 @AndroidEntryPoint
@@ -52,12 +59,18 @@ class VitaBridgeWelcomeIntroFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val page = view as WelcomePage
-        page.add(ImageView(requireContext()).apply {
-            background = context.rounded(R.color.vb_teal, 22)
-            setImageResource(R.drawable.ic_launcher_foreground)
-            imageTintList = ColorStateList.valueOf(context.getColor(R.color.vb_welcome_on_teal))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, width = requireContext().dp(72), height = requireContext().dp(72))
+        val context = requireContext()
+        page.add(MaterialCardView(context).apply {
+            radius = context.dp(20).toFloat()
+            cardElevation = context.dp(2).toFloat()
+            strokeWidth = 0
+            setCardBackgroundColor(context.getColor(R.color.vb_sheet))
+            addView(ImageView(context).apply {
+                setImageResource(R.mipmap.ic_launcher)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, FrameLayout.LayoutParams(context.dp(68), context.dp(68), Gravity.CENTER))
+        }, width = context.dp(72), height = context.dp(72))
         page.headline(R.string.vb_welcome_intro_title, R.string.vb_welcome_intro_lede, gap = 20)
         page.add(requireContext().card().apply {
             addView(context.feature(R.drawable.ic_shield, R.string.vb_welcome_local, R.string.vb_welcome_local_detail))
@@ -192,6 +205,9 @@ class VitaBridgeWelcomeOverviewFragment : Fragment() {
 }
 
 class VitaBridgeWelcomeStartFragment : Fragment() {
+    private val requestQueue = PermissionRequestQueue(ordered = true)
+    private var permissionViews: PermissionViews? = null
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         WelcomePage(requireContext(), R.id.vb_welcome_start_scroll)
 
@@ -199,12 +215,8 @@ class VitaBridgeWelcomeStartFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         val page = view as WelcomePage
         page.headline(R.string.vb_welcome_start_title, R.string.vb_welcome_start_lede)
-        page.add(requireContext().card().apply {
-            addView(context.feature(R.drawable.ic_shield, R.string.vb_welcome_readiness, R.string.vb_welcome_readiness_detail))
-            addView(context.welcomeButton(R.string.vb_welcome_check, WelcomeButtonStyle.OUTLINE) {
-                startActivity(Intent(context, VitaBridgeKeepAliveActivity::class.java))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = context.dp(8) })
-        }, gap = 20)
+        page.add(buildPermissionCard(requireContext()), gap = 20)
+        refreshPermissionCard()
         page.add(View(requireContext()), height = 0, weight = 1f)
         page.add(requireContext().welcomeButton(R.string.vb_welcome_add_device, WelcomeButtonStyle.PRIMARY) {
             startActivity(Intent(context, DiscoveryActivityV2::class.java))
@@ -217,6 +229,90 @@ class VitaBridgeWelcomeStartFragment : Fragment() {
             VitaBridgeWelcomeDelegate.finishWelcome(requireActivity() as WelcomeActivity)
         }, gap = 8)
     }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPermissionCard()
+        requestQueue.resume(requireActivity())
+    }
+
+    override fun onDestroyView() {
+        permissionViews = null
+        requestQueue.cancel()
+        super.onDestroyView()
+    }
+
+    private fun corePermissions(context: Context): List<GBPermission> =
+        VitaBridgePermissionCatalog.oneTapCorePermissions(GBPermission.entries.filter { it.isAvailable(context) })
+
+    private fun buildPermissionCard(context: Context): LinearLayout = context.card().apply {
+        addView(context.feature(R.drawable.ic_shield, R.string.vb_welcome_readiness, R.string.vb_welcome_readiness_detail))
+        val status = TextView(context).apply {
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(context.dp(10), context.dp(5), context.dp(10), context.dp(5))
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        addView(status, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            topMargin = context.dp(10)
+        })
+
+        val request = context.welcomeButton(R.string.vb_welcome_permissions_request, WelcomeButtonStyle.PRIMARY) {
+            val activity = requireActivity()
+            requestQueue.start(activity, corePermissions(activity))
+        }
+        val checks = context.welcomeButton(R.string.vb_welcome_permissions_checks, WelcomeButtonStyle.QUIET) {
+            openPermissionDetails()
+        }
+        for (action in listOf(request, checks)) {
+            addView(action, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = context.dp(8)
+            })
+        }
+        permissionViews = PermissionViews(status, request, checks)
+
+        addDivider()
+        addView(context.label(R.string.vb_welcome_permissions_privacy_caption, 13, R.color.vb_ink2))
+        addView(LinearLayout(context).apply {
+            val stack = resources.configuration.fontScale >= 1.5f
+            orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            addPermissionLink(R.string.vb_permissions_privacy_policy, stack) {
+                VitaBridgePrivacyTransparencyCard.showPrivacyPolicy(context)
+            }
+            addPermissionLink(R.string.vb_welcome_permissions_details, stack, ::openPermissionDetails)
+        })
+    }
+
+    private fun refreshPermissionCard() {
+        val (status, request, checks) = permissionViews ?: return
+        val context = status.context
+        val missing = corePermissions(context).count { !it.isGranted(context) }
+        val ready = missing == 0
+        status.text = if (ready) {
+            context.getText(R.string.vb_welcome_permissions_ready)
+        } else {
+            resources.getQuantityString(R.plurals.vb_welcome_permissions_pending, missing, missing)
+        }
+        status.background = context.rounded(if (ready) R.color.vb_leaf_tint else R.color.vb_amber_tint, 12)
+        status.setTextColor(context.getColor(if (ready) R.color.vb_ink else R.color.vb_amber_ink))
+        request.isVisible = !ready
+        checks.isVisible = ready
+    }
+
+    private fun LinearLayout.addPermissionLink(@StringRes label: Int, stack: Boolean, action: () -> Unit) {
+        val link = context.welcomeButton(label, WelcomeButtonStyle.QUIET, action).apply {
+            textSize = 13f
+        }
+        val params = if (stack) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                     else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+        addView(link, params)
+    }
+
+    private fun openPermissionDetails() {
+        startActivity(Intent(requireContext(), VitaBridgeKeepAliveActivity::class.java))
+    }
+
+    private data class PermissionViews(val status: TextView, val request: View, val checks: View)
 }
 
 private class WelcomePage(context: Context, @IdRes scrollId: Int) : NestedScrollView(context) {

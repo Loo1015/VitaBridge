@@ -847,8 +847,16 @@
     <string name="vb_welcome_start_title">Ready when you are</string>
     <string name="vb_welcome_start_lede">Scan and pair your first wearable or scale now, or restore an existing backup and connect later.</string>
     <string name="vb_welcome_readiness">Bluetooth and background permissions</string>
-    <string name="vb_welcome_readiness_detail">Review Bluetooth, notification access and battery optimisation later in Settings › Background checks</string>
-    <string name="vb_welcome_check">Check now</string>
+    <string name="vb_welcome_readiness_detail">Set up Bluetooth, notifications and background access for your wearable. You can also do this later.</string>
+    <string name="vb_welcome_permissions_request">Set up permissions</string>
+    <string name="vb_welcome_permissions_ready">All ready</string>
+    <plurals name="vb_welcome_permissions_pending">
+        <item quantity="one">%d core permission left to enable</item>
+        <item quantity="other">%d core permissions left to enable</item>
+    </plurals>
+    <string name="vb_welcome_permissions_checks">View all permissions and background checks</string>
+    <string name="vb_welcome_permissions_privacy_caption">Open source on GitHub · Local-first</string>
+    <string name="vb_welcome_permissions_details">Permission details</string>
     <string name="vb_welcome_add_device">Add my first device</string>
     <string name="vb_welcome_restore">Restore from a backup</string>
     <string name="vb_welcome_explore">Look around first</string>

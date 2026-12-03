@@ -827,8 +827,15 @@
     <string name="vb_welcome_start_title">准备就绪，开始连接</string>
     <string name="vb_welcome_start_lede">你可以立即扫描配对第一台穿戴设备或体脂秤，也可以先导入已有备份稍后再连。</string>
     <string name="vb_welcome_readiness">蓝牙与后台运行权限</string>
-    <string name="vb_welcome_readiness_detail">稍后可在「设置 › 后台运行检查」一键核对蓝牙、通知监听与电池优化</string>
-    <string name="vb_welcome_check">立即检查</string>
+    <string name="vb_welcome_readiness_detail">为穿戴设备开启蓝牙、通知和后台运行权限，也可以稍后再设置。</string>
+    <string name="vb_welcome_permissions_request">一键设置权限</string>
+    <string name="vb_welcome_permissions_ready">已全部就绪</string>
+    <plurals name="vb_welcome_permissions_pending">
+        <item quantity="other">还有 %d 项核心权限待开启</item>
+    </plurals>
+    <string name="vb_welcome_permissions_checks">查看全部权限与保活检查</string>
+    <string name="vb_welcome_permissions_privacy_caption">开源在 GitHub · 本地优先</string>
+    <string name="vb_welcome_permissions_details">详细权限页</string>
     <string name="vb_welcome_add_device">添加我的第一台设备</string>
     <string name="vb_welcome_restore">从已有备份恢复</string>
     <string name="vb_welcome_explore">先逛逛，稍后配对</string>

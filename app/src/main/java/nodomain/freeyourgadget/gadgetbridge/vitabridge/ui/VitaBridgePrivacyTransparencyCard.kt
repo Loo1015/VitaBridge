@@ -51,17 +51,21 @@ object VitaBridgePrivacyTransparencyCard {
                     }
                 }, gitHubParams)
                 addView(context.button(context.getText(R.string.vb_permissions_privacy_policy), solid = false) {
-                    VitaBridgeDialogs.showConfirm(
-                        context = context,
-                        title = context.getText(R.string.vb_permissions_privacy_policy_title),
-                        message = context.getText(R.string.vb_permissions_privacy_policy_body),
-                        positiveLabel = context.getText(android.R.string.ok),
-                        negativeLabel = null,
-                        onConfirm = {},
-                    )
+                    showPrivacyPolicy(context)
                 }, policyParams)
             })
         }
         return context.column().apply { addView(context.card(content)) }
+    }
+
+    fun showPrivacyPolicy(context: Context) {
+        VitaBridgeDialogs.showConfirm(
+            context = context,
+            title = context.getText(R.string.vb_permissions_privacy_policy_title),
+            message = context.getText(R.string.vb_permissions_privacy_policy_body),
+            positiveLabel = context.getText(android.R.string.ok),
+            negativeLabel = null,
+            onConfirm = {},
+        )
     }
 }
