@@ -24,4 +24,13 @@ http://developer.android.com/guide/topics/appwidgets/index.html#CreatingLayout
     <dimen name="device_icon_tile_size">48dp</dimen>
     <dimen name="device_icon_tile_inset">2dp</dimen>
     <dimen name="dashboard_grid_spacing">6dp</dimen>
+
+    <!-- VitaBridge detail-page tokens (unified skeleton, see docs/_proto_a/) -->
+    <dimen name="vb_detail_card_radius">20dp</dimen>
+    <dimen name="vb_detail_card_padding">16dp</dimen>
+    <dimen name="vb_detail_section_gap">10dp</dimen>
+    <dimen name="vb_detail_hero_size">48sp</dimen>
+    <dimen name="vb_detail_delta_text">11.5sp</dimen>
+    <dimen name="vb_detail_stat_label">11.5sp</dimen>
+    <!-- /VitaBridge detail-page tokens -->
 </resources>

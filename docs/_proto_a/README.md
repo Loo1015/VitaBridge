@@ -31,9 +31,9 @@ VitaBridge 的 UI 优化原型。全部是自包含的 HTML，只引 Google Font
 
 ## 注意
 
-**原型不是配色的权威。** 原型里有些色值是为了在浏览器里好看而临时取的字面量，App 里的 `vb_chart_*` 是**按真实底色重新校准过**的（含轨道环）。两者有出入时以 `vitabridge_colors.xml` 为准。
+**原型不是配色的权威。** 原型里有些色值是为了在浏览器里好看而临时取的字面量。两者有出入时，以 `app/src/main/res/values(-night)/vitabridge_colors.xml` 的 `vb_*` token 为准；图表色实际由 `activities/charts/spec/ChartTheme.kt` 从偏好色和 `chart_*` 资源解析。
 
-例：原型深色 `--deep #6E6FE8` 对真实轨道 `#2D4150` 只有 2.57:1，App 的 `#7E7DF8` 是 3.11:1。
+注意：早期文档提到的 `vb_chart_*` token **在代码库中并不存在**（只有本文件提到），不要再引用它。深色图表色示例：`vb_deep #7E7DF8` 对真实轨道底色 `#2D4150` 为 3.11:1。
 
 ## 不要放进这里的东西
 
