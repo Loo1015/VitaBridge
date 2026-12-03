@@ -891,4 +891,18 @@
     <string name="vb_detail_fat_empty">No body fat data</string>
     <string name="vb_detail_weight_chart_description">Weight and body fat trends. Weight %1$s to %2$s kg.</string>
     <string name="vb_detail_fat_chart_description">Body fat %1$s to %2$s percent. %3$d measured, %4$d carried over.</string>
+
+    <!-- Today tab centered-icon empty state (brand-neutral across all devices and Health Connect) -->
+    <string name="vb_today_empty_all_hidden_title">All today metrics are hidden</string>
+    <string name="vb_today_empty_all_hidden_subtitle">Re-enable the metrics you care about from the home manager</string>
+    <string name="vb_today_empty_no_devices_title">No metrics available today</string>
+    <string name="vb_today_empty_no_devices_subtitle">Pair a wearable or connect Health Connect to see your daily health overview here</string>
+    <string name="vb_today_empty_no_data_title">No synced data for this day</string>
+    <string name="vb_today_empty_no_data_subtitle">Pull to refresh or visit the device page to sync the latest health data</string>
+    <string name="vb_today_empty_manage">Manage metrics</string>
+    <string name="vb_today_empty_add_device">Add device</string>
+    <string name="vb_today_empty_health_connect">Health Connect</string>
+    <string name="vb_today_empty_sync">Sync device</string>
+    <string name="vb_today_empty_load_error">Unable to load today\'s metrics</string>
+    <string name="vb_today_empty_retry">Retry</string>
 </resources>
