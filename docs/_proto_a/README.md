@@ -14,7 +14,14 @@ VitaBridge 的 UI 优化原型。全部是自包含的 HTML，只引 Google Font
 |---|---|---|
 | `today_a_lamp.html` | 今日页（方向 A + B 数值灯位 · 健身/散步双人群定稿） | **最新定稿** |
 | `settings.html` | 设置二级 / 三级页的基础形式 | 定稿 |
+| `detail_weight.html` | 体重 + 体脂详情（W1–W5 五版对比，W5 采纳） | 定稿 |
+| `detail_metrics.html` | 12 个按天聚合指标的统一骨架 | 定稿 |
+| `detail_single.html` | 血糖 / 血氧 / 体温 / 血压 四个按次测量 | 定稿 |
+| `detail_special.html` | 8 个套不进趋势线的特殊形态 | 定稿 |
+| `hr_ecg_wave.html` | 全天心率降采样 + 平滑（已实现） | 定稿 |
+| `live_heart_rate.html` | 实时心率交互 · 四类设备行为 | 定稿（未实现） |
 | `index.html` | 早期小组件尺寸阶梯参考稿 | 已归档 |
+| `handoff-2026-12-03/` | **详情页这轮的设计决策、批次记录、下一版本边界** | 见该目录 README |
 
 ## 与 App 的对应
 
