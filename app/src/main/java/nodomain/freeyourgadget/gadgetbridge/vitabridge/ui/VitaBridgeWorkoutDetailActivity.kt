@@ -46,10 +46,10 @@ import nodomain.freeyourgadget.gadgetbridge.activities.workouts.WorkoutDetailsAc
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityVbWorkoutDetailBinding
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getSerializableCompat
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ParsedStrengthWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeStrengthNotesParser
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.ParsedStrengthWorkout
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthNotesParser
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import java.text.NumberFormat
 import java.time.Instant
@@ -106,7 +106,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
 
         renderSourceBadges(workout)
 
-        val parsedStrength = VitaBridgeStrengthNotesParser.parse(workout.notes)
+        val parsedStrength = VitaBridgeStrengthNotesParser.parse(workout.notes, workout.notesSourcePackage)
         renderHeroMetrics(workout, parsedStrength)
         renderHeartRateCard(workout)
         renderStrengthOrNotes(workout, parsedStrength)
@@ -173,14 +173,18 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         val numFmt = NumberFormat.getIntegerInstance(Locale.US)
 
         val metrics = mutableListOf<Triple<String, String, String>>()
-        if (strength != null) {
+        if (strength != null && strength.totalSets > 0) {
             metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f03c0d58), workout.durationMinutes.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_5b0acd18)))
             workout.activeCaloriesKcal?.let { metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f5eec974), numFmt.format(it), " kcal")) }
-            metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_3f155ff4), strength.totalSets.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_672ec38a)))
-            if (strength.totalVolumeKg > 0.0) {
-                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f1e9ffc2), numFmt.format(strength.totalVolumeKg.roundToInt()), " kg"))
+            val setsLabel = if (strength.incomplete) R.string.vb_strength_recognized_sets else R.string.vb_ui_s_3f155ff4
+            metrics.add(Triple(getString(setsLabel), strength.totalSets.toString(), getString(R.string.vb_ui_s_672ec38a)))
+            if (strength.totalVolume > 0.0) {
+                val volumeLabel = if (strength.incomplete) R.string.vb_strength_recognized_volume else R.string.vb_ui_s_f1e9ffc2
+                val unit = strength.weightUnit ?: getString(R.string.vb_strength_weight_unit_unknown)
+                metrics.add(Triple(getString(volumeLabel), numFmt.format(strength.totalVolume.roundToInt()), unit))
             } else {
-                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f8065947), strength.totalReps.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_793578ec)))
+                val repsLabel = if (strength.incomplete) R.string.vb_strength_recognized_reps else R.string.vb_ui_s_f8065947
+                metrics.add(Triple(getString(repsLabel), strength.totalReps.toString(), getString(R.string.vb_ui_s_793578ec)))
             }
         } else {
             workout.distanceMeters?.takeIf { it > 0.0 }?.let {
@@ -348,19 +352,22 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
     }
 
     private fun renderStrengthOrNotes(workout: UnifiedWorkout, parsed: ParsedStrengthWorkout?) {
+        binding.vbDetailNotesCard.isVisible = !workout.notes.isNullOrBlank() && (parsed == null || parsed.showRawNotes)
+        binding.vbDetailNotesText.text = workout.notes
         if (parsed != null && parsed.exercises.isNotEmpty()) {
             binding.vbDetailStrengthCard.isVisible = true
-            binding.vbDetailNotesCard.isVisible = false
             val box = binding.vbDetailStrengthContainer
             box.removeAllViews()
 
             val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
             val numFmt = NumberFormat.getIntegerInstance(Locale.US)
-            val maxVol = max(1.0, parsed.exercises.maxOfOrNull { it.totalVolumeKg } ?: 1.0)
+            val maxVol = max(1.0, parsed.exercises.maxOfOrNull { it.totalVolume } ?: 1.0)
+            val weightUnit = parsed.weightUnit?.let { " $it" }.orEmpty()
 
             box.addView(
                 TextView(this).apply {
-                    text = "训练动作明细（${parsed.exercises.size} 个动作 · ${parsed.totalSets} 组）"
+                    val title = if (parsed.incomplete) R.string.vb_strength_detail_partial else R.string.vb_strength_detail
+                    text = getString(title, parsed.exercises.size, parsed.totalSets)
                     textSize = 15f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink))
@@ -398,10 +405,10 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     }
                 )
-                val rightSummary = if (ex.totalVolumeKg > 0.0) {
-                    "${ex.sets.size} 组 · ${numFmt.format(ex.totalVolumeKg.roundToInt())} kg"
-                } else {
-                    "${ex.sets.size} 组 · ${ex.totalReps} 次"
+                val rightSummary = when {
+                    ex.hasUnparsedSets -> getString(R.string.vb_strength_unparsed_sets)
+                    ex.totalVolume > 0.0 -> "${ex.sets.size} 组 · ${numFmt.format(ex.totalVolume.roundToInt())}$weightUnit"
+                    else -> "${ex.sets.size} 组 · ${ex.totalReps} 次"
                 }
                 header.addView(
                     TextView(this).apply {
@@ -414,8 +421,8 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 box.addView(header)
 
                 // Relative volume visual bar (for weighted exercises)
-                if (ex.totalVolumeKg > 0.0) {
-                    val frac = (ex.totalVolumeKg / maxVol).toFloat().coerceIn(0.08f, 1f)
+                if (!parsed.incomplete && ex.totalVolume > 0.0) {
+                    val frac = (ex.totalVolume / maxVol).toFloat().coerceIn(0.08f, 1f)
                     val track = LinearLayout(this).apply {
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)).apply {
                             topMargin = dp(6)
@@ -452,13 +459,13 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 }
                 for (set in ex.sets) {
                     val isFailure = set.tag == "F"
-                    val weightStr = set.weightKg?.let { w ->
+                    val weightStr = set.parts.first().weight?.let { w ->
                         if (w % 1.0 == 0.0) "${w.toInt()} kg × ${set.reps}" else "$w kg × ${set.reps}"
                     } ?: "${set.reps} 次"
                     val tagStr = VitaBridgeStrengthNotesParser.formatTagLabel(set.tag)?.let { " · $it" }.orEmpty()
                     flexRow.addView(
                         TextView(this).apply {
-                            text = "$weightStr$tagStr"
+                            text = set.originalText ?: "$weightStr$tagStr"
                             textSize = 12f
                             gravity = Gravity.CENTER
                             includeFontPadding = false
@@ -490,14 +497,6 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 }
                 box.addView(flexRow)
             }
-            return
-        }
-
-        // Fallback: raw notes if present
-        if (!workout.notes.isNullOrBlank()) {
-            binding.vbDetailStrengthCard.isVisible = false
-            binding.vbDetailNotesCard.isVisible = true
-            binding.vbDetailNotesText.text = workout.notes
         }
     }
 

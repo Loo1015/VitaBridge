@@ -115,7 +115,8 @@ data class UnifiedWorkout(
     val avgSpeedMps: Double?,
     val elevationGainMeters: Double?,
     val notes: String? = null,
-    val segments: List<WorkoutSegmentSummary> = emptyList()
+    val segments: List<WorkoutSegmentSummary> = emptyList(),
+    val notesSourcePackage: String? = sourcePackage
 ) : java.io.Serializable
 
 data class WeeklyDayBar(
@@ -210,6 +211,7 @@ object VitaBridgeWorkoutAssembler {
                 }
                 if (match.notes.isNullOrBlank() && !hc.notes.isNullOrBlank()) {
                     match.notes = hc.notes
+                    match.notesSourcePackage = hc.sourcePackage
                 }
                 if (match.segments.isEmpty() && hc.segments.isNotEmpty()) {
                     match.segments = hc.segments
@@ -791,7 +793,8 @@ object VitaBridgeWorkoutAssembler {
         var avgSpeedMps: Double?,
         var elevationGainMeters: Double?,
         var notes: String?,
-        var segments: List<WorkoutSegmentSummary>
+        var segments: List<WorkoutSegmentSummary>,
+        var notesSourcePackage: String?
     ) {
         fun toUnified(): UnifiedWorkout = UnifiedWorkout(
             id = id,
@@ -816,7 +819,8 @@ object VitaBridgeWorkoutAssembler {
             avgSpeedMps = avgSpeedMps,
             elevationGainMeters = elevationGainMeters,
             notes = notes,
-            segments = segments
+            segments = segments,
+            notesSourcePackage = notesSourcePackage
         )
 
         companion object {
@@ -842,7 +846,8 @@ object VitaBridgeWorkoutAssembler {
                 avgSpeedMps = item.avgSpeedMps,
                 elevationGainMeters = item.elevationGainMeters,
                 notes = item.notes,
-                segments = item.segments
+                segments = item.segments,
+                notesSourcePackage = item.sourcePackage
             )
         }
     }
