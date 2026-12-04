@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -226,8 +227,10 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             val expInBrand = models.count { it.experimental }
             headerRow.addView(TextView(this).apply {
                 text = if (expInBrand > 0) "${models.size} 款 · 含 $expInBrand 实验" else "${models.size} 款"
-                textSize = 11.5f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
+                setSingleLine()
+                ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, 0, dp(8), 0)
             })
             headerRow.addView(VitaBridgeRows.chevron(this, tintRes = R.color.vb_ink4).apply {
@@ -315,21 +318,25 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             }
             metaRow.addView(TextView(this@VitaBridgeSupportedDevicesActivity).apply {
                 text = entry.category.label
-                textSize = 10f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setSingleLine()
+                ellipsize = TextUtils.TruncateAt.END
             })
             if (entry.experimental) {
                 metaRow.addView(TextView(this@VitaBridgeSupportedDevicesActivity).apply {
                     text = "实验性"
-                    textSize = 9.5f
+                    textSize = 12f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_amber_ink))
                     setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
-                    setPadding(dp(5), dp(1), dp(5), dp(1))
+                    setPadding(dp(7), dp(2), dp(7), dp(2))
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { marginStart = dp(5) }
+                    ).apply { marginStart = dp(6) }
+                    setSingleLine()
                 })
             }
             col.addView(metaRow)
