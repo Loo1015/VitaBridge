@@ -36,7 +36,6 @@ import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
@@ -50,7 +49,6 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricPeriodSummary
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.RowGoalState
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.HrDeadbandPreset
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceCapabilityRouter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.getHrDeadbandPreset
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.setHrDeadbandPreset
@@ -155,12 +153,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         range = MetricDetailRange.entries.getOrNull(savedInstanceState?.getInt(STATE_RANGE) ?: 0)
             ?: MetricDetailRange.WEEK
 
-        val nativeChartButton = VitaBridgePageScaffold.buildIconButton(this, R.drawable.ic_vb_chart, "高级图表") {
-            openUpstreamCharts()
-        }.apply {
-            visibility = if (repository.upstreamRouteFor(cardId) == null) View.GONE else View.VISIBLE
-        }
-        val scaffold = VitaBridgePageScaffold.attach(this, repository.pageTitleFor(cardId), trailing = nativeChartButton)
+        val scaffold = VitaBridgePageScaffold.attach(this, repository.pageTitleFor(cardId), trailing = null)
         scaffold.content.addView(controlBar(), params(top = 0, bottom = 12))
         cards = column()
         scaffold.content.addView(cards, params())
@@ -406,9 +399,9 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             }
         }
         addView(dayHeader)
-        addView(VitaBridgeMetricMiniChartView(this@VitaBridgeMetricDetailActivity).apply {
+        val chart = VitaBridgeMetricMiniChartView(this@VitaBridgeMetricDetailActivity).apply {
             setChart(detail.miniChart)
-        }, params(top = 12, height = dp(140)))
+        }
 
         if (cardId == TodayCardId.HR && detail.hasData) {
             val currentPreset = getHrDeadbandPreset(this@VitaBridgeMetricDetailActivity)
@@ -421,14 +414,34 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                     minSegmentHeightDp = 28,
                     fillWidth = false,
                 ) { index ->
-                    val selected = HrDeadbandPreset.entries[index]
-                    setHrDeadbandPreset(this@VitaBridgeMetricDetailActivity, selected)
+                    val activity = this@VitaBridgeMetricDetailActivity
+                    setHrDeadbandPreset(activity, HrDeadbandPreset.entries[index])
                     repository.invalidateCache()
-                    reload(forceRefresh = true)
+                    val requestedRange = range
+                    if (detail.day != selectedDate || rendered?.range != requestedRange) {
+                        reload(forceRefresh = true)
+                    } else {
+                        loadJob?.cancel()
+                        loadJob = lifecycleScope.launch {
+                            try {
+                                val payload = repository.load(activity, cardId, detail.day, requestedRange, forceRefresh = true)
+                                ensureActive()
+                                chart.setChart(payload.dayDetail.miniChart)
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (exception: Exception) {
+                                LOG.warn("Unable to refresh heart rate chart smoothing", exception)
+                            }
+                        }
+                    }
                 }.root,
-                params(top = 8),
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                    gravity = Gravity.END
+                    topMargin = dp(12)
+                },
             )
         }
+        addView(chart, params(top = 12, height = dp(140)))
 
         if (!detail.hasData && latestWithData != null) {
             addView(
@@ -549,27 +562,6 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             setBackgroundResource(R.drawable.vb_bg_dot)
             backgroundTintList = ColorStateList.valueOf(color(dotColor))
         }, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginStart = dp(8) })
-    }
-
-    private fun openUpstreamCharts() {
-        val (tab, title) = repository.upstreamRouteFor(cardId) ?: return
-        val device: GBDevice? = VitaBridgeDeviceCapabilityRouter.selectChartDevice(
-            GBApplication.app().deviceManager.devices,
-            cardId,
-        ) { it.getDeviceCoordinator() }
-        if (device == null) {
-            VitaBridgeDialogs.showConfirm(
-                this, title = null, message = getText(R.string.no_supported_devices_found),
-                positiveLabel = getText(android.R.string.ok), negativeLabel = null,
-            ) {}
-            return
-        }
-        startActivity(Intent(this, ActivityChartsActivity::class.java).apply {
-            putExtra(GBDevice.EXTRA_DEVICE, device)
-            putExtra(ActivityChartsActivity.EXTRA_SINGLE_FRAGMENT_NAME, tab)
-            putExtra(ActivityChartsActivity.EXTRA_ACTIONBAR_TITLE, getString(title))
-            putExtra(ActivityChartsActivity.EXTRA_TIMESTAMP, selectedDate.atStartOfDay(ZoneId.systemDefault()).toEpochSecond().toInt())
-        })
     }
 
     private fun addCard(view: View, horizontal: Int, vertical: Int) {
