@@ -197,9 +197,10 @@ object VitaBridgeDialogs {
         infoText: CharSequence? = null,
         positiveLabel: CharSequence = context.getText(R.string.save),
         negativeLabel: CharSequence = context.getText(android.R.string.cancel),
+        onCancel: (() -> Unit)? = null,
         onConfirm: (String) -> Boolean,
     ): AlertDialog = showMultiTextInput(
-        context, title, subtitle, infoText, listOf(field), positiveLabel, negativeLabel,
+        context, title, subtitle, infoText, listOf(field), positiveLabel, negativeLabel, onCancel = onCancel,
     ) { onConfirm(it.single()) }
 
     @JvmStatic
@@ -212,11 +213,12 @@ object VitaBridgeDialogs {
         positiveLabel: CharSequence = context.getText(R.string.save),
         negativeLabel: CharSequence = context.getText(android.R.string.cancel),
         alternateAction: Pair<CharSequence, (List<String>) -> Boolean>? = null,
+        onCancel: (() -> Unit)? = null,
         onConfirm: (List<String>) -> Boolean,
     ): AlertDialog {
         val card = Card(context, title, subtitle, hasInput = true)
         if (!infoText.isNullOrEmpty()) card.addInfo(infoText)
-        card.addInputs(fields, positiveLabel, negativeLabel, alternateAction = alternateAction, onConfirm = onConfirm)
+        card.addInputs(fields, positiveLabel, negativeLabel, alternateAction = alternateAction, onCancel = onCancel, onConfirm = onConfirm)
         return card.show()
     }
 
@@ -641,6 +643,7 @@ object VitaBridgeDialogs {
             validateWhileTyping: Boolean = false,
             showErrorWhenEmpty: Boolean = false,
             alternateAction: Pair<CharSequence, (List<String>) -> Boolean>? = null,
+            onCancel: (() -> Unit)? = null,
             onConfirm: (List<String>) -> Boolean,
         ) {
             require(specs.isNotEmpty())
@@ -667,7 +670,7 @@ object VitaBridgeDialogs {
                     setOnClickListener { if (submit(confirm)) dialog.dismiss() }
                 }, 12)
             }
-            val positive = addActions(negativeLabel, positiveLabel) { submit(onConfirm) }
+            val positive = addActions(negativeLabel, positiveLabel, onCancel = onCancel) { submit(onConfirm) }
             fun refreshValidity() {
                 val errors = fields.map { it.validationError() }
                 positive?.isEnabled = errors.all { it == null }

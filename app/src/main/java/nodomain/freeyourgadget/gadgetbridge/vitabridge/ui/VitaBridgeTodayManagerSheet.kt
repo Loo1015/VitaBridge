@@ -85,7 +85,7 @@ object VitaBridgeTodayManagerSheet {
         private lateinit var sheet: VitaBridgeBottomSheet.SheetHandle
         private val dialog: BottomSheetDialog get() = sheet.dialog
         private val list = RecyclerView(context)
-        private val adapter = MetricAdapter(availableIds, ::saveEdit, ::moveAccessibly, { list })
+        private val adapter = MetricAdapter(availableIds, ::moveAccessibly, { list })
         private val planSection = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -108,7 +108,7 @@ object VitaBridgeTodayManagerSheet {
         private fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
 
         fun show() {
-            val donePill = pill("完成", primary = true) { dialog.dismiss() }
+            val donePill = pill("完成", primary = true, onClick = ::finishEditing)
             sheet = VitaBridgeBottomSheet.create(
                 context,
                 title = "管理首页指标",
@@ -188,8 +188,6 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private inner class MetricDragCallback : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
-            private var dragStartOrder: List<TodayCardId>? = null
-
             override fun isLongPressDragEnabled() = false
 
             override fun onMove(list: RecyclerView, holder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean =
@@ -200,14 +198,10 @@ object VitaBridgeTodayManagerSheet {
             override fun onSelectedChanged(holder: RecyclerView.ViewHolder?, actionState: Int) {
                 super.onSelectedChanged(holder, actionState)
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
-                    dragStartOrder = adapter.order
                     dialog.behavior.isDraggable = false
                     holder.itemView.setBackgroundColor(color(context, R.color.vb_teal_tint))
                 } else if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
                     dialog.behavior.isDraggable = true
-                    val originalOrder = dragStartOrder
-                    dragStartOrder = null
-                    if (originalOrder != null && originalOrder != adapter.order) saveEdit()
                 }
             }
 
@@ -220,7 +214,6 @@ object VitaBridgeTodayManagerSheet {
         private fun moveAccessibly(from: Int, to: Int): Boolean {
             if (!adapter.move(from, to)) return false
             list.scrollToPosition(to)
-            saveEdit()
             return true
         }
 
@@ -234,12 +227,8 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private fun showSelection() {
-            val plan = Layout.activePlan(selection, plans)
-            val preset = Layout.presetFromPrefValue(selection) ?: TodayPreset.WALKER
-            adapter.replace(
-                plan?.let { Layout.normalizeOrder(it.order) } ?: Layout.orderedIdsFor(preset),
-                plan?.enabled ?: preset.enabled.toSet(),
-            )
+            val cards = Layout.resolveCardLayout(selection, plans)
+            adapter.replace(cards.order, cards.enabled)
             renderPlanControls()
         }
 
@@ -253,11 +242,7 @@ object VitaBridgeTodayManagerSheet {
                 plans.forEach { plan ->
                     val key = Layout.PLAN_PREFIX + plan.id
                     val button = pill(plan.name) { select(key) }.apply {
-                        // Long-press opens rename/delete; the inner pill must not swallow the press.
-                        findViewById<TextView>(R.id.vb_button_pill)?.setOnLongClickListener {
-                            plans.firstOrNull { it.id == plan.id }?.let(::showPlanMenu)
-                            true
-                        }
+                        // Keep both gestures on the wrapper so the visual pill cannot consume taps.
                         setOnLongClickListener {
                             plans.firstOrNull { it.id == plan.id }?.let(::showPlanMenu)
                             true
@@ -293,22 +278,35 @@ object VitaBridgeTodayManagerSheet {
             layout = key to savedPlans
         }
 
-        private fun saveEdit() {
-            val (key, savedPlans) = Layout.applyUserEdit(selection, plans, adapter.order, adapter.enabled)
-            if (Layout.activePlan(selection, plans) == null && plans.size == Layout.MAX_SAVED_PLANS) {
-                var confirmed = false
-                VitaBridgeDialogs.showConfirm(
-                    context,
-                    "更新「${plans.last().name}」？",
-                    "已保存 ${Layout.MAX_SAVED_PLANS} 个方案。确认后，用当前指标设置更新最后一条。",
-                    "更新",
-                ) {
-                    confirmed = true
-                    applyEdit(key, savedPlans)
-                }.setOnDismissListener { if (!confirmed) showSelection() }
+        private fun finishEditing() {
+            val original = Layout.resolveCardLayout(selection, plans)
+            if (!shouldTick(original.order, adapter.order, original.enabled, adapter.enabled)) {
+                dialog.dismiss()
                 return
             }
-            applyEdit(key, savedPlans)
+            if (Layout.activePlan(selection, plans) != null) {
+                val (key, savedPlans) = Layout.applyUserEdit(selection, plans, adapter.order, adapter.enabled)
+                applyEdit(key, savedPlans)
+                dialog.dismiss()
+                return
+            }
+
+            val replacement = plans.lastOrNull()?.takeIf { plans.size >= Layout.MAX_SAVED_PLANS }
+            requestName(
+                title = "是否保存该方案",
+                initialName = replacement?.name ?: Layout.nextDefaultName(plans),
+                subtitle = replacement?.let { "已保存 ${Layout.MAX_SAVED_PLANS} 个方案，保存将替换「${it.name}」。" },
+                onDiscard = { dialog.dismiss() },
+            ) { name ->
+                val (key, savedPlans) = if (replacement == null) {
+                    checkNotNull(Layout.saveAsNewPlan(plans, name, adapter.order, adapter.enabled))
+                } else {
+                    val (key, updated) = Layout.applyUserEdit(selection, plans, adapter.order, adapter.enabled)
+                    key to Layout.renamePlan(updated, replacement.id, name)
+                }
+                applyEdit(key, savedPlans)
+                dialog.dismiss()
+            }
         }
 
         private fun applyEdit(key: String, savedPlans: List<SavedTodayPlan>) {
@@ -349,14 +347,24 @@ object VitaBridgeTodayManagerSheet {
             }
         }
 
-        private fun requestName(title: String, initialName: String, onSave: (String) -> Unit) {
+        private fun requestName(
+            title: String,
+            initialName: String,
+            subtitle: String? = null,
+            onDiscard: (() -> Unit)? = null,
+            onSave: (String) -> Unit,
+        ) {
             val field = VitaBridgeDialogs.InputFieldSpec(
                 hint = "方案名称",
                 initialText = initialName,
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
                 selectAllOnFocus = true,
             ) { if (it.isBlank()) "请输入方案名称" else null }
-            VitaBridgeDialogs.showTextInput(context, title, field, positiveLabel = "保存") { value ->
+            VitaBridgeDialogs.showTextInput(
+                context, title, field, subtitle = subtitle, positiveLabel = "保存",
+                negativeLabel = if (onDiscard == null) context.getText(android.R.string.cancel) else "不保存",
+                onCancel = onDiscard,
+            ) { value ->
                 onSave(value.trim())
                 true
             }
@@ -382,7 +390,6 @@ object VitaBridgeTodayManagerSheet {
 
     private class MetricAdapter(
         private val availableIds: Set<TodayCardId>?,
-        private val onEdit: () -> Unit,
         private val onAccessibleMove: (Int, Int) -> Boolean,
         private val hapticAnchor: () -> View,
     ) : RecyclerView.Adapter<MetricHolder>() {
@@ -418,7 +425,6 @@ object VitaBridgeTodayManagerSheet {
                     enabled = if (checked) enabled + id else enabled - id
                     tickIfChanged(holder.toggle, order, previousEnabled)
                     holder.updateToggleState(checked)
-                    onEdit()
                 }
             }
 
