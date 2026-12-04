@@ -717,7 +717,7 @@ object VitaBridgeMetricDetailRepository {
                 val resting = checkNotNull(records.resting)
                 detail(vital.latest.toString(), "$resting bpm · 静息",
                     lineChart(bounds, records.dayReadings, color, denoise = true, unit = "bpm",
-                        hrDeadbandBpm = getHrDeadbandPreset(context).bpm, showPeakLabels = true),
+                        hrDeadbandBpm = HrDeadbandPreset.FINE.bpm, showPeakLabels = true),
                     cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
             }
             TodayCardId.SLEEP -> {

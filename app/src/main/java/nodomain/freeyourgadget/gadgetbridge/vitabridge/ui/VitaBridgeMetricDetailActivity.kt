@@ -47,11 +47,8 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailPayload
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricPeriodSummary
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.RowGoalState
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.HrDeadbandPreset
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.getHrDeadbandPreset
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.setHrDeadbandPreset
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
 import java.time.LocalDate
@@ -400,51 +397,13 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             setChart(detail.miniChart)
         }
 
+        addView(chart, params(top = 12, height = dp(140)))
+
         if (payload.cardId == TodayCardId.SLEEP && payload.sleepNaps.isNotEmpty()) {
             line(top = 12, bottom = 10)
             addView(label("零星小睡", 12.5f, R.color.vb_ink2, bold = true))
             addView(buildSleepNaps(payload), params(top = 8))
         }
-
-        if (cardId == TodayCardId.HR && detail.hasData) {
-            val currentPreset = getHrDeadbandPreset(this@VitaBridgeMetricDetailActivity)
-            val labels = HrDeadbandPreset.entries.map { it.label }
-            addView(
-                VitaBridgeSegmentedControl.build(
-                    this@VitaBridgeMetricDetailActivity,
-                    labels,
-                    currentPreset.ordinal,
-                    minSegmentHeightDp = 28,
-                    fillWidth = false,
-                ) { index ->
-                    val activity = this@VitaBridgeMetricDetailActivity
-                    setHrDeadbandPreset(activity, HrDeadbandPreset.entries[index])
-                    repository.invalidateCache()
-                    val requestedRange = range
-                    if (detail.day != selectedDate || rendered?.range != requestedRange) {
-                        reload(forceRefresh = true)
-                    } else {
-                        loadJob?.cancel()
-                        loadJob = lifecycleScope.launch {
-                            try {
-                                val payload = repository.load(activity, cardId, detail.day, requestedRange, forceRefresh = true)
-                                ensureActive()
-                                chart.setChart(payload.dayDetail.miniChart)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (exception: Exception) {
-                                LOG.warn("Unable to refresh heart rate chart smoothing", exception)
-                            }
-                        }
-                    }
-                }.root,
-                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    gravity = Gravity.END
-                    topMargin = dp(12)
-                },
-            )
-        }
-        addView(chart, params(top = 12, height = dp(140)))
 
         if (!detail.hasData && latestWithData != null) {
             addView(
