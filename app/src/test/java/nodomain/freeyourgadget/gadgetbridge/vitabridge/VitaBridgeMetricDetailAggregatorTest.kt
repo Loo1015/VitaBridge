@@ -38,7 +38,10 @@ class VitaBridgeMetricDetailAggregatorTest {
     fun deltaUsesPreviousDayAndMetricDirection() {
         assertEquals("较昨日 +320" to true, Aggregate.formatDelta(TodayCardId.STEPS, 6_400f, 6_080f))
         assertEquals("较昨日 −5" to true, Aggregate.formatDelta(TodayCardId.STRESS, 30f, 35f))
-        assertEquals("较昨日 −32 分" to false, Aggregate.formatDelta(TodayCardId.SLEEP, 420f, 452f))
+        assertEquals("较昨日 −32 分钟" to false, Aggregate.formatDelta(TodayCardId.SLEEP, 420f, 452f))
+        assertEquals("较昨日 +6 分钟" to true, Aggregate.formatDelta(TodayCardId.ACTIVE_TIME, 36f, 30f))
+        assertEquals("较昨日 −5 bpm" to true, Aggregate.formatDelta(TodayCardId.HR, 65f, 70f))
+        assertEquals("分钟", Aggregate.metricUnit(TodayCardId.ACTIVE_TIME))
         assertEquals("较昨日 +0.5 km" to true, Aggregate.formatDelta(TodayCardId.DISTANCE, 4.5f, 4f))
         assertEquals("较昨日 +0" to true, Aggregate.formatDelta(TodayCardId.HRV, 60f, 60f))
         assertEquals(null to false, Aggregate.formatDelta(TodayCardId.SPO2, 98f, null))
@@ -91,10 +94,11 @@ class VitaBridgeMetricDetailAggregatorTest {
             Triple(TodayCardId.STRESS, "", listOf(20f, 40f)),
             Triple(TodayCardId.HRV, "ms", listOf(30f, 50f)),
         )
-        val expected = listOf(listOf("70", "80", "60"), listOf("97", "98", "96"), listOf("30", "40", "20"), listOf("40", "50", "30"))
+        val expected = listOf(listOf("70", "168", "51"), listOf("97", "100", "89"), listOf("30", "79", "10"), listOf("40", "95", "17"))
         cases.zip(expected).forEach { (case, readings) ->
             val (card, unit, values) = case
-            val summary = Aggregate.buildPeriodSummary(card, MetricDetailRange.YEAR, values, 365)
+            val summary = Aggregate.buildPeriodSummary(card, MetricDetailRange.YEAR, values, 365,
+                observedMin = readings[2].toFloat(), observedMax = readings[1].toFloat())
             assertEquals("近 12 个月", summary.spanLabel)
             assertEquals(listOf(
                 MetricKpiCell("日均", readings[0], unit),
@@ -103,6 +107,12 @@ class VitaBridgeMetricDetailAggregatorTest {
                 MetricKpiCell("记录", "2 / 365", "天"),
             ), summary.kpis)
         }
+    }
+
+    @Test
+    fun hrvSummaryWithoutRawReadingsDoesNotUseDailyMeansAsExtrema() {
+        val summary = Aggregate.buildPeriodSummary(TodayCardId.HRV, MetricDetailRange.WEEK, listOf(50f), 7)
+        assertEquals(listOf("50", "--", "--", "1 / 7"), summary.kpis.map { it.value })
     }
 
     @Test
@@ -155,6 +165,20 @@ class VitaBridgeMetricDetailAggregatorTest {
         assertEquals(bounds.dayStart, line.startEpochSec)
         assertEquals(bounds.dayEnd, line.endEpochSec)
         assertEquals(2, line.points.size)
+    }
+
+    @Test
+    fun labelledHeartRateLinePreservesActualMaximumThroughDenoisingAndDownsampling() {
+        val day = LocalDate.of(2026, 12, 3)
+        val bounds = VitaBridgeMetricDetailRepository.Bounds(day, day, day, ZoneId.of("UTC"))
+        val readings = List(300) { index ->
+            VitaBridgeMetricDetailRepository.Reading(bounds.dayStart + index * 60L, if (index == 144) 72 else 70)
+        }
+        val line = VitaBridgeMetricDetailRepository.lineChart(
+            bounds, readings, 0, denoise = true, unit = "bpm", showPeakLabels = true,
+        ) as MetricMiniChart.SmoothLine
+        assertTrue(line.showPeakLabels)
+        assertEquals(72f, line.points.maxOf { it.second }, 0f)
     }
 
     @Test

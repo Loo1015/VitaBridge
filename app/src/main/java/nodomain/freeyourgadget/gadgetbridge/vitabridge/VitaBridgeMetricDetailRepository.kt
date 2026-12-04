@@ -99,6 +99,11 @@ object VitaBridgeMetricDetailRepository {
                 }
             }
         }
+        if (cardId == TodayCardId.HR && records.dayReadings.isNotEmpty()) {
+            records.resting = VitaBridgeRestingHrEstimator.resolve(records.resting, {
+                VitaBridgeRestingHrEstimator.readHealthConnect(context, bounds.dayStart, bounds.dayEnd)
+            }, records.dayReadings.map { it.value })
+        }
         buildPayload(context, cardId, range, bounds, window, targets, records).also { payload ->
             synchronized(cache) {
                 if (generation == loadGeneration) {
@@ -200,6 +205,7 @@ object VitaBridgeMetricDetailRepository {
         val sleep = mutableMapOf<LocalDate, Night>()
         val vitals = mutableMapOf<LocalDate, Vitals>()
         val hrv = mutableMapOf<LocalDate, HrvSummarySample>()
+        val observedExtrema = mutableMapOf<LocalDate, IntRange>()
         val dayReadings = mutableListOf<Reading>()
         val hourlySteps = FloatArray(24)
         val hourlyKm = FloatArray(24)
@@ -207,6 +213,12 @@ object VitaBridgeMetricDetailRepository {
         var resting: Int? = null
         var sleepScore: Int? = null
         var stressRanges: IntArray? = null
+
+        fun recordExtrema(date: LocalDate, min: Int, max: Int) {
+            val existing = observedExtrema[date]
+            observedExtrema[date] = if (existing == null) min..max
+                else minOf(existing.first, min)..maxOf(existing.last, max)
+        }
     }
 
     private fun <T> readProvider(metric: String, read: () -> T): T? = try {
@@ -280,7 +292,7 @@ object VitaBridgeMetricDetailRepository {
                     ?.getAllActivitySamples(bounds.start.toInt(), bounds.end.toInt())
             }.orEmpty()
             for (sample in samples) {
-                if (!hrUtils.isValidHeartRateValue(sample.heartRate)) continue
+                if (!hrUtils.isValidHeartRateValue(sample.heartRate) || !VitaBridgeRestingHrEstimator.isValid(sample.heartRate)) continue
                 val second = sample.timestamp.toLong()
                 days.getOrPut(bounds.date(second)) { mutableListOf() }.add(Reading(second, sample.heartRate))
             }
@@ -288,7 +300,7 @@ object VitaBridgeMetricDetailRepository {
             val resting = readProvider("resting heart rate") {
                 coordinator.getHeartRateRestingSampleProvider(device, db.daoSession)
                     ?.getAllSamples(bounds.dayStart * 1000, bounds.dayEnd * 1000 - 1)
-            }.orEmpty().filter { it.heartRate > 0 }.maxByOrNull { it.timestamp }
+            }.orEmpty().filter { VitaBridgeRestingHrEstimator.isValid(it.heartRate) }.maxByOrNull { it.timestamp }
             if (resting != null && resting.timestamp >= restingTime) {
                 restingTime = resting.timestamp
                 records.resting = resting.heartRate
@@ -299,6 +311,7 @@ object VitaBridgeMetricDetailRepository {
             val accumulator = TimeWeightedAverageAccumulator(60L * maxGap, 60)
             points.forEach { accumulator.add(it.second, it.value.toDouble()) }
             records.vitals[day] = stats(points, accumulator.average.toFloat())
+            records.recordExtrema(day, points.minOf { it.value }, points.maxOf { it.value })
             if (day == bounds.day) records.dayReadings.addAll(points)
         }
     }
@@ -307,6 +320,13 @@ object VitaBridgeMetricDetailRepository {
         for (device in devices) {
             val coordinator = device.deviceCoordinator
             if (!coordinator.supportsHrvMeasurement(device)) continue
+            val readings = readProvider("HRV readings") {
+                coordinator.getHrvValueSampleProvider(device, db.daoSession)
+                    ?.getAllSamples(bounds.start * 1000, (bounds.end + 1) * 1000 - 1)
+            }.orEmpty()
+            for (sample in readings) {
+                if (sample.value > 0) records.recordExtrema(bounds.date(sample.timestamp / 1000), sample.value, sample.value)
+            }
             val samples = readProvider("HRV") {
                 coordinator.getHrvSummarySampleProvider(device, db.daoSession)
                     ?.getAllSamples(bounds.start * 1000, (bounds.end + 1) * 1000 - 1)
@@ -342,6 +362,7 @@ object VitaBridgeMetricDetailRepository {
                 // Today displays the last device that has stress readings for the day.
                 for ((date, readings) in points.groupBy { bounds.date(it.second) }) {
                     days[date] = readings.toMutableList()
+                    records.recordExtrema(date, readings.minOf { it.value }, readings.maxOf { it.value })
                     if (date == bounds.day) records.stressRanges = coordinator.stressRanges
                 }
             } else {
@@ -351,6 +372,7 @@ object VitaBridgeMetricDetailRepository {
         for ((day, points) in days) {
             points.sortBy { it.second }
             records.vitals[day] = stats(points, points.map { it.value }.average().toFloat())
+            if (card == TodayCardId.SPO2) records.recordExtrema(day, points.minOf { it.value }, points.maxOf { it.value })
             if (day == bounds.day) records.dayReadings.addAll(points)
         }
     }
@@ -501,7 +523,12 @@ object VitaBridgeMetricDetailRepository {
         }.toList()
         val values = days.mapNotNull { it.value }
         val goalMetDays = target?.let { days.count { row -> row.state == RowGoalState.OK } }
-        val summary = Aggregate.buildPeriodSummary(cardId, range, values, days.size, goalMetDays)
+        val extrema = days.mapNotNull { records.observedExtrema[it.date] }
+        val summary = Aggregate.buildPeriodSummary(
+            cardId, range, values, days.size, goalMetDays,
+            observedMin = extrema.minOfOrNull { it.first }?.toFloat(),
+            observedMax = extrema.maxOfOrNull { it.last }?.toFloat(),
+        )
         val monthly = range == MetricDetailRange.YEAR
         val rowValues = if (monthly) {
             days.groupBy { YearMonth.from(it.date) }.values.map { month ->
@@ -582,9 +609,10 @@ object VitaBridgeMetricDetailRepository {
         return when (cardId) {
             TodayCardId.HR -> {
                 checkNotNull(vital)
-                val resting = records.resting ?: vital.mean.roundToInt()
+                val resting = checkNotNull(records.resting)
                 detail(vital.latest.toString(), "$resting bpm · 静息",
-                    lineChart(bounds, records.dayReadings, color, denoise = true, unit = "bpm", hrDeadbandBpm = getHrDeadbandPreset(context).bpm),
+                    lineChart(bounds, records.dayReadings, color, denoise = true, unit = "bpm",
+                        hrDeadbandBpm = getHrDeadbandPreset(context).bpm, showPeakLabels = true),
                     cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
             }
             TodayCardId.SLEEP -> {
@@ -699,20 +727,28 @@ object VitaBridgeMetricDetailRepository {
         denoise: Boolean = false,
         unit: String = "",
         hrDeadbandBpm: Double = VitaBridgeHrDownsample.DEFAULT_DEADBAND_BPM,
+        showPeakLabels: Boolean = false,
     ): MetricMiniChart {
         if (readings.isEmpty()) return MetricMiniChart.Empty(NO_DATA)
         val length = (bounds.dayEnd - bounds.dayStart).toDouble()
         val raw = readings.map { ChartPoint(((it.second - bounds.dayStart) / length).coerceIn(0.0, 1.0), it.value.toDouble()) }
-        val points = if (denoise) {
-            VitaBridgeHrDownsample.lttb(VitaBridgeHrDownsample.denoise(raw, hrDeadbandBpm), POINT_LIMIT)
+        val filtered = if (denoise) VitaBridgeHrDownsample.denoise(raw, hrDeadbandBpm) else raw
+        val peakIndex = if (showPeakLabels) raw.indices.maxByOrNull { raw[it].y } else null
+        val withPeak = if (peakIndex == null) filtered else filtered.toMutableList().apply {
+            this[peakIndex] = raw[peakIndex]
+        }
+        val reduced = VitaBridgeHrDownsample.lttb(withPeak, POINT_LIMIT)
+        val rawPeak = peakIndex?.let { raw[it] }
+        val points = if (rawPeak != null && rawPeak !in reduced) {
+            (reduced + rawPeak).sortedBy { it.x }
         } else {
-            VitaBridgeHrDownsample.lttb(raw, POINT_LIMIT)
+            reduced
         }
         val min = points.minOf { it.y }.toFloat()
         val max = points.maxOf { it.y }.toFloat()
         return MetricMiniChart.SmoothLine(
             points.map { it.x.toFloat() to it.y.toFloat() }, hours, color, min - 1f, max + 1f,
-            unit = unit, startEpochSec = bounds.dayStart, endEpochSec = bounds.dayEnd,
+            unit = unit, startEpochSec = bounds.dayStart, endEpochSec = bounds.dayEnd, showPeakLabels = showPeakLabels,
         )
     }
 

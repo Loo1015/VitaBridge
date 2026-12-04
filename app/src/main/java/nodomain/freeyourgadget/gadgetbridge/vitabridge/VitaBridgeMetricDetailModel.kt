@@ -22,6 +22,7 @@ sealed class MetricMiniChart {
         val unit: String = "",
         val startEpochSec: Long? = null,
         val endEpochSec: Long? = null,
+        val showPeakLabels: Boolean = false,
     ) : MetricMiniChart()
 
     data class SleepBlock(
@@ -139,7 +140,8 @@ object VitaBridgeMetricDetailAggregator {
         }
         val unit = when (cardId) {
             TodayCardId.DISTANCE -> " km"
-            TodayCardId.SLEEP, TodayCardId.ACTIVE_TIME -> " 分"
+            TodayCardId.SLEEP, TodayCardId.ACTIVE_TIME -> " 分钟"
+            TodayCardId.HR -> " bpm"
             TodayCardId.SPO2 -> "%"
             else -> ""
         }
@@ -156,14 +158,14 @@ object VitaBridgeMetricDetailAggregator {
         values: List<Float>,
         totalDays: Int,
         goalMetDays: Int? = null,
+        observedMin: Float? = null,
+        observedMax: Float? = null,
     ): MetricPeriodSummary {
         val (title, span) = when (range) {
             MetricDetailRange.WEEK -> "本周汇总" to "近 7 天"
             MetricDetailRange.MONTH -> "本月汇总" to "近 30 天"
             MetricDetailRange.YEAR -> "全年汇总" to "近 12 个月"
         }
-        val lows = values.minOrNull()
-        val highs = values.maxOrNull()
         val average = values.takeIf { it.isNotEmpty() }?.average()?.toFloat()
         fun cell(label: String, value: Float?) =
             MetricKpiCell(label, value?.let { formatMetric(cardId, it) } ?: "--", metricUnit(cardId))
@@ -180,8 +182,10 @@ object VitaBridgeMetricDetailAggregator {
             } else {
                 cell("合计", sum)
             }
-            listOf(total, cell("日均", average), cell(if (cardId == TodayCardId.SLEEP) "最长一夜" else "峰值", highs), coverageCell)
+            listOf(total, cell("日均", average), cell(if (cardId == TodayCardId.SLEEP) "最长一夜" else "峰值", values.maxOrNull()), coverageCell)
         } else {
+            val lows = if (cardId == TodayCardId.GOALS) values.minOrNull() else observedMin
+            val highs = if (cardId == TodayCardId.GOALS) values.maxOrNull() else observedMax
             listOf(cell("日均", average), cell("最高", highs), cell("最低", lows), coverageCell)
         }
         val percent = if (totalDays > 0) (100f * coverage / totalDays).roundToInt() else 0
@@ -209,7 +213,7 @@ object VitaBridgeMetricDetailAggregator {
         TodayCardId.HRV -> "ms"
         TodayCardId.STEPS -> "步"
         TodayCardId.DISTANCE -> "km"
-        TodayCardId.ACTIVE_TIME -> "分"
+        TodayCardId.ACTIVE_TIME -> "分钟"
         TodayCardId.SPO2, TodayCardId.GOALS -> "%"
         else -> ""
     }
