@@ -18,10 +18,10 @@ internal object VitaBridgeWeightTrendMath {
         if (start == end) 0.5f else ((timestampMs - start).toDouble() / (end - start)).toFloat()
 
     /** Selects a raw weigh-in on the same time axis as the rendered points. */
-    fun scrubReading(readings: List<Reading>, touchFraction: Float): Reading? {
+    fun scrubReading(readings: List<Reading>, touchFraction: Float, window: LongRange? = null): Reading? {
         if (readings.isEmpty() || !touchFraction.isFinite()) return null
-        val start = readings.first().weight.timestampMs
-        val end = readings.last().weight.timestampMs
+        val start = window?.first ?: readings.first().weight.timestampMs
+        val end = window?.last ?: readings.last().weight.timestampMs
         val clamped = touchFraction.coerceIn(0f, 1f)
         return readings.minByOrNull { abs(timeFraction(it.weight.timestampMs, start, end) - clamped) }
     }
