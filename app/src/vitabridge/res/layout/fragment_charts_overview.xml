@@ -3,7 +3,7 @@
     android:id="@+id/charts_overview_list"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vb_paper"
+    android:background="@android:color/transparent"
     android:clipChildren="true"
     android:clipToPadding="false"
     android:paddingStart="16dp"

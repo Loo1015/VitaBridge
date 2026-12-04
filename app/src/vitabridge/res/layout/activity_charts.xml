@@ -5,7 +5,7 @@
     android:id="@+id/activity_swipe_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/vb_bg_paper_canvas"
+    android:background="?android:attr/windowBackground"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity">
 
     <LinearLayout

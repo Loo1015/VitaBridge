@@ -94,4 +94,18 @@
         <item name="colorSurfaceContainer">@color/surface_container_lowest_dark</item>
     </style>
 
+    <!-- Medical Teal default accent ink override (WCAG AA >= 4.5:1 on apple_blue_light / apple_blue_dark) -->
+    <style name="ThemeOverlay.App.Accent.Blue.Light" parent="">
+        <item name="tab_pill">@color/apple_blue_light</item>
+        <item name="tab_pill_on">@color/vb_on_accent</item>
+        <item name="subtab_pill">@color/subtab_pill_light</item>
+        <item name="subtab_pill_on">@color/subtab_pill_on_light</item>
+    </style>
+    <style name="ThemeOverlay.App.Accent.Blue.Dark" parent="">
+        <item name="tab_pill">@color/apple_blue_dark</item>
+        <item name="tab_pill_on">@color/vb_on_accent</item>
+        <item name="subtab_pill">@color/subtab_pill_dark</item>
+        <item name="subtab_pill_on">@color/subtab_pill_on_dark</item>
+    </style>
+
 </resources>
