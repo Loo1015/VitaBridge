@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vb_strength_detail">Exercise details (%1$d exercises · %2$d sets)</string>
     <string name="vb_strength_detail_partial">Exercise details (%1$d exercises · %2$d recognized sets)</string>
@@ -905,4 +905,8 @@
     <string name="vb_today_empty_sync">Sync device</string>
     <string name="vb_today_empty_load_error">Unable to load today\'s metrics</string>
     <string name="vb_today_empty_retry">Retry</string>
+    <string name="vb_faq_search_hint">Search questions and answers…</string>
+    <string name="vb_faq_no_results_title">No matching answers</string>
+    <string name="vb_faq_no_results_subtitle">Try a different word, or clear the search to see all topics.</string>
+    <string name="vb_faq_clear_search">Clear search</string>
 </resources>

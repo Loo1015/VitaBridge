@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vb_strength_detail">训练动作明细（%1$d 个动作 · %2$d 组）</string>
     <string name="vb_strength_detail_partial">训练动作明细（%1$d 个动作 · 已识别 %2$d 组）</string>
@@ -885,4 +885,8 @@
     <string name="vb_today_empty_sync">去同步设备</string>
     <string name="vb_today_empty_load_error">无法加载当日指标</string>
     <string name="vb_today_empty_retry">重试</string>
+    <string name="vb_faq_search_hint">搜索问题或答案…</string>
+    <string name="vb_faq_no_results_title">没有找到相关内容</string>
+    <string name="vb_faq_no_results_subtitle">换个关键词试试，或清除搜索查看全部问题。</string>
+    <string name="vb_faq_clear_search">清除搜索</string>
 </resources>
