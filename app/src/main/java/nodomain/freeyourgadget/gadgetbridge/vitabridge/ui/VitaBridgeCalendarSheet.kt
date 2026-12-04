@@ -27,8 +27,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -37,7 +40,6 @@ import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
-import kotlinx.coroutines.runBlocking
 import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummaryDao
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
@@ -350,7 +352,10 @@ object VitaBridgeCalendarSheet {
                 renderGrid()
                 val month = displayedMonth
                 scope.launch {
-                    val data = withContext(Dispatchers.IO) { loadMonthData(context, month) }
+                    // loadMonthData itself suspends while paging Health Connect on Dispatchers.IO;
+                    // the enclosing scope is the caller's lifecycleScope, so leaving the
+                    // fragment/activity cancels the work instead of leaking an IO thread.
+                    val data = loadMonthData(context, month)
                     cache[month] = data
                     if (displayedMonth == month) {
                         if (monthCache === cache) {
@@ -381,97 +386,128 @@ object VitaBridgeCalendarSheet {
         refreshMonth()
     }
 
-    private fun loadMonthData(context: Context, month: YearMonth): MonthData = runCatching {
-        val goal = ActivityUser().stepsGoal
-        val devices = GBApplication.app().deviceManager.devices
-            .filter { it.deviceCoordinator.supportsStepCounter(it) }
-        val zone = ZoneId.systemDefault()
-        val startMs = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val endMs = month.atEndOfMonth().atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
-        val today = LocalDate.now()
+    /**
+     * Builds one month of calendar dots. Suspends (never blocks the caller) while the local DB
+     * summaries and the Health Connect paged read run on [Dispatchers.IO]; the caller launches
+     * this from its lifecycle scope, so leaving the screen cancels the work.
+     */
+    private suspend fun loadMonthData(context: Context, month: YearMonth): MonthData = try {
+        withContext(Dispatchers.IO) {
+            val goal = ActivityUser().stepsGoal
+            val devices = GBApplication.app().deviceManager.devices
+                .filter { it.deviceCoordinator.supportsStepCounter(it) }
+            val zone = ZoneId.systemDefault()
+            val startMs = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val endMs = month.atEndOfMonth().atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+            val today = LocalDate.now()
 
-        val workoutCounts = mutableMapOf<LocalDate, Int>()
-        val localWorkoutStartTimes = mutableListOf<Long>()
-        val stepsByDay = mutableMapOf<LocalDate, Int>()
+            val workoutCounts = mutableMapOf<LocalDate, Int>()
+            val localWorkoutStartTimes = mutableListOf<Long>()
+            val stepsByDay = mutableMapOf<LocalDate, Int>()
 
-        GBApplication.acquireDbReadOnly().use { db ->
-            db.daoSession.baseActivitySummaryDao.queryBuilder()
-                .where(
-                    BaseActivitySummaryDao.Properties.StartTime.ge(Date(startMs)),
-                    BaseActivitySummaryDao.Properties.StartTime.le(Date(endMs))
-                )
-                .list()
-                .forEach { summary ->
-                    summary.startTime?.time?.let { ms ->
-                        localWorkoutStartTimes.add(ms)
-                        val day = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
-                        workoutCounts[day] = (workoutCounts[day] ?: 0) + 1
+            GBApplication.acquireDbReadOnly().use { db ->
+                db.daoSession.baseActivitySummaryDao.queryBuilder()
+                    .where(
+                        BaseActivitySummaryDao.Properties.StartTime.ge(Date(startMs)),
+                        BaseActivitySummaryDao.Properties.StartTime.le(Date(endMs))
+                    )
+                    .list()
+                    .forEach { summary ->
+                        summary.startTime?.time?.let { ms ->
+                            localWorkoutStartTimes.add(ms)
+                            val day = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+                            workoutCounts[day] = (workoutCounts[day] ?: 0) + 1
+                        }
                     }
-                }
 
-            if (goal > 0 && devices.isNotEmpty()) {
-                for (dayOffset in 1..month.lengthOfMonth()) {
-                    val day = month.atDay(dayOffset)
-                    if (day.isAfter(today)) continue
-                    val cal = GregorianCalendar.getInstance()
-                    cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
-                    val steps = devices.sumOf { dev ->
-                        DailyTotals.getDailyTotalsForDevice(dev, cal, db).steps.toInt()
-                    }
-                    stepsByDay[day] = steps
-                }
-            }
-        }
-
-        // Also query Health Connect ExerciseSessionRecords (best-effort) so external workouts show orange dots.
-        runCatching {
-            val client = HealthConnectClientProvider.healthConnectInit(context)
-            if (client != null) {
-                runBlocking {
-                    val granted = client.permissionController.getGrantedPermissions()
-                    if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) in granted) {
-                        val filter = TimeRangeFilter.between(
-                            Instant.ofEpochMilli(startMs),
-                            Instant.ofEpochMilli(endMs)
-                        )
-                        var pageToken: String? = null
-                        do {
-                            val resp = client.readRecords(
-                                ReadRecordsRequest(
-                                    recordType = ExerciseSessionRecord::class,
-                                    timeRangeFilter = filter,
-                                    pageToken = pageToken
-                                )
-                            )
-                            for (session in resp.records) {
-                                val startEpoch = session.startTime.toEpochMilli()
-                                val dupLocal = localWorkoutStartTimes.any { kotlin.math.abs(it - startEpoch) <= 15 * 60_000L }
-                                if (!dupLocal) {
-                                    val day = session.startTime.atZone(zone).toLocalDate()
-                                    workoutCounts[day] = (workoutCounts[day] ?: 0) + 1
-                                }
-                            }
-                            pageToken = resp.pageToken
-                        } while (!pageToken.isNullOrBlank())
+                if (goal > 0 && devices.isNotEmpty()) {
+                    for (dayOffset in 1..month.lengthOfMonth()) {
+                        val day = month.atDay(dayOffset)
+                        if (day.isAfter(today)) continue
+                        val cal = GregorianCalendar.getInstance()
+                        cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+                        val steps = devices.sumOf { dev ->
+                            DailyTotals.getDailyTotalsForDevice(dev, cal, db).steps.toInt()
+                        }
+                        stepsByDay[day] = steps
                     }
                 }
             }
-        }
 
-        val days = (1..month.lengthOfMonth()).map { dayOffset ->
-            val date = month.atDay(dayOffset)
-            val steps = stepsByDay[date] ?: 0
-            val count = workoutCounts[date] ?: 0
-            DayInfo(
-                date = date,
-                steps = steps,
-                workoutCount = count,
-                goalMet = goal > 0 && steps >= goal,
-                hasWorkout = count > 0,
+            // Health Connect ExerciseSessionRecords are read on this IO dispatcher (never with
+            // runBlocking): large datasets no longer block the caller or monopolize the HC client.
+            // Results are merged back into the same day-count map with the original 15-minute
+            // duplicate suppression against local workouts, then the caller re-renders on main.
+            val hcStarts = readHealthConnectWorkoutStarts(context, startMs, endMs)
+            val counts = VitaBridgeCalendarHcMerge.merge(
+                localCounts = workoutCounts,
+                localStarts = localWorkoutStartTimes,
+                healthConnectStarts = hcStarts,
+                zone = zone,
             )
-        }.associateBy { it.date }
-        MonthData(days)
-    }.getOrDefault(MonthData(emptyMap()))
+
+            val days = (1..month.lengthOfMonth()).map { dayOffset ->
+                val date = month.atDay(dayOffset)
+                val steps = stepsByDay[date] ?: 0
+                val count = counts[date] ?: 0
+                DayInfo(
+                    date = date,
+                    steps = steps,
+                    workoutCount = count,
+                    goalMet = goal > 0 && steps >= goal,
+                    hasWorkout = count > 0,
+                )
+            }.associateBy { it.date }
+            MonthData(days)
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        MonthData(emptyMap())
+    }
+
+    /**
+     * Best-effort, cancellable paged Health Connect read. Runs on [Dispatchers.IO], returns plain
+     * epoch millis so no Android/HC type escapes into the pure merge helper. Any HC failure keeps
+     * the already-collected local dots: the outer error handler never sees an HC exception.
+     */
+    private suspend fun readHealthConnectWorkoutStarts(
+        context: Context,
+        startMs: Long,
+        endMs: Long,
+    ): List<Long> = withContext(Dispatchers.IO) {
+        try {
+            val client = HealthConnectClientProvider.healthConnectInit(context) ?: return@withContext emptyList()
+            val granted = client.permissionController.getGrantedPermissions()
+            if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) !in granted) {
+                return@withContext emptyList()
+            }
+            val filter = TimeRangeFilter.between(
+                Instant.ofEpochMilli(startMs),
+                Instant.ofEpochMilli(endMs)
+            )
+            val starts = mutableListOf<Long>()
+            var pageToken: String? = null
+            do {
+                // Leaving the owning screen cancels the lifecycle scope; stop at the next page.
+                currentCoroutineContext().ensureActive()
+                val resp = client.readRecords(
+                    ReadRecordsRequest(
+                        recordType = ExerciseSessionRecord::class,
+                        timeRangeFilter = filter,
+                        pageToken = pageToken
+                    )
+                )
+                starts.addAll(resp.records.map { it.startTime.toEpochMilli() })
+                pageToken = resp.pageToken
+            } while (!pageToken.isNullOrBlank())
+            starts
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     private fun legendItem(
         context: Context,
@@ -501,4 +537,34 @@ object VitaBridgeCalendarSheet {
         )
     }
 
+}
+
+/**
+ * Pure JVM helper for folding Health Connect exercise-session start instants into a calendar
+ * day-count map. Kept free of Android / Health Connect types so the duplicate-suppression rules
+ * are unit-testable without a device.
+ *
+ * A session is ignored when its start is within [DUPLICATE_WINDOW_MS] of a local workout start
+ * (the same workout synced both ways) or of an already-accepted HC session (the same session seen
+ * twice while paging). Input need not be sorted.
+ */
+internal object VitaBridgeCalendarHcMerge {
+    const val DUPLICATE_WINDOW_MS: Long = 15 * 60_000L
+
+    fun merge(
+        localCounts: Map<LocalDate, Int>,
+        localStarts: List<Long>,
+        healthConnectStarts: List<Long>,
+        zone: ZoneId,
+    ): Map<LocalDate, Int> {
+        val counts = localCounts.toMutableMap()
+        val acceptedStarts = localStarts.toMutableList()
+        for (startMs in healthConnectStarts) {
+            if (acceptedStarts.any { kotlin.math.abs(it - startMs) <= DUPLICATE_WINDOW_MS }) continue
+            acceptedStarts.add(startMs)
+            val day = Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate()
+            counts[day] = (counts[day] ?: 0) + 1
+        }
+        return counts
+    }
 }
