@@ -2,12 +2,16 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.app.Application
 import android.content.Context
+import android.graphics.drawable.InsetDrawable
 import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatButton
+import com.google.android.material.button.MaterialButton
+import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons.Tone
 import org.junit.Assert.assertEquals
@@ -15,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,20 +38,44 @@ class VitaBridgeButtonsTest {
         view.layout(0, 0, view.measuredWidth, view.measuredHeight)
     }
 
-    @Test
-    fun fullUsesFortyFourDpByDefault() {
-        val button = VitaBridgeButtons.full(context(), "Sync")
-        measureAndLayout(button)
-        assertEquals(44, button.measuredHeight)
-        assertEquals(44, button.minimumHeight)
+    private fun pillHeight(button: AppCompatButton): Int {
+        val background = button.background as InsetDrawable
+        background.setBounds(0, 0, button.measuredWidth, button.measuredHeight)
+        return background.drawable!!.bounds.height()
     }
 
     @Test
-    fun fullAcceptsAnOnboardingFortyEightDpOverride() {
-        val button = VitaBridgeButtons.full(context(), "Add device", heightDp = 48)
+    fun fullUsesA38DpPillInsideA48DpTouchTarget() {
+        val button = VitaBridgeButtons.full(context(), "Sync")
         measureAndLayout(button)
         assertEquals(48, button.measuredHeight)
         assertEquals(48, button.minimumHeight)
+        assertEquals(38, pillHeight(button))
+    }
+
+    @Test
+    fun fullCapsCustomPillsAt40Dp() {
+        val button = VitaBridgeButtons.full(context(), "Add device", heightDp = 48)
+        measureAndLayout(button)
+        assertEquals(48, button.measuredHeight)
+        assertEquals(40, pillHeight(button))
+    }
+
+    @Test
+    fun BackupAndMigrateButtonsUseSlimPills() {
+        assumeTrue(BuildConfig.FLAVOR == "vitabridge")
+        val layout = LayoutInflater.from(context()).inflate(R.layout.activity_data_management, null)
+        val buttonIds = listOf(
+            R.id.backupToZipButton, R.id.restoreFromZipButton, R.id.vendorImportButton,
+            R.id.showContentDataButton, R.id.exportDataButton, R.id.importDataButton,
+        )
+        for (id in buttonIds) {
+            val button = layout.findViewById<MaterialButton>(id)
+            measureAndLayout(button)
+            assertEquals(button.resources.getResourceEntryName(id), 48, button.measuredHeight)
+            assertEquals(38, button.measuredHeight - button.insetTop - button.insetBottom)
+            assertEquals(999, button.cornerRadius)
+        }
     }
 
     @Test

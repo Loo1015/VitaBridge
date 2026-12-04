@@ -669,7 +669,6 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 context = this,
                 text = getString(R.string.vb_workout_detail_open_full),
                 tone = VitaBridgeButtons.Tone.TONAL,
-                heightDp = 48,
             ) {
                 startActivity(WorkoutDetailsActivity.createSingleWorkoutIntent(this, summaryId!!, device))
             },

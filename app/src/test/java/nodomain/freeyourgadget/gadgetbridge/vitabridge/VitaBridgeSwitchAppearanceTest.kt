@@ -53,7 +53,7 @@ class VitaBridgeSwitchAppearanceTest {
 
         val requestAll = context.primaryButton("Request all permissions") {}
         measureAndLayout(requestAll)
-        assertEquals(VitaBridgeButtons.DEFAULT_FULL_HEIGHT_DP, requestAll.measuredHeight)
+        assertEquals(VitaBridgeButtons.TOUCH_TARGET_DP, requestAll.measuredHeight)
     }
 
     private fun checkSwitches(context: Context) {
