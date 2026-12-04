@@ -54,6 +54,7 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
     private lateinit var writeStatus: TextView
     private lateinit var deviceStatus: TextView
     private lateinit var permissionLamp: VitaBridgeStatusLampView
+    private lateinit var permissionAction: android.view.View
     private var updatingSwitch = false
     private var permissionRequestPending = false
     private var enableAfterPermission = false
@@ -74,6 +75,7 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             if (shouldEnable && outcome.success) prefs.edit { putBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, true) }
             if (shouldEnable && !outcome.success) toast(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_0e6078cd))
             updateEnabledSwitch()
+            refreshPermissionAction()
             refreshHealthStatus()
         }
     }
@@ -120,6 +122,7 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateEnabledSwitch()
+        refreshPermissionAction()
         refreshDeviceStatus()
         refreshHealthStatus()
     }
@@ -138,10 +141,28 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
         permissionLamp = VitaBridgeStatusLampView(this).apply {
             setLamp(Kind.IDLE, getText(R.string.vb_lamp_checking))
         }
-        permissionStatus = requireNotNull(page.row(card, getString(R.string.vb_ui_s_ea880723), getString(R.string.vb_ui_s_33d3e67b), trailing = permissionLamp) {
-            requestPermissions(enable = false)
-        })
+        // Tier-2 verb capsule: one obvious tap target for the permission action. While a request
+        // is pending it is disabled with an explanatory subtitle, never a dead tap target.
+        permissionAction = VitaBridgeButtons.rowCapsule(
+            this,
+            getString(R.string.vb_ui_s_762ec4b3), // "Grant access"
+            tone = VitaBridgeButtons.Tone.PRIMARY,
+            onClick = { requestPermissions(enable = false) },
+        )
+        permissionStatus = requireNotNull(
+            page.row(
+                card,
+                getString(R.string.vb_ui_s_ea880723),
+                getString(R.string.vb_ui_s_33d3e67b),
+                trailing = permissionAction,
+            )
+        )
         page.divider(card)
+        card.addView(permissionLamp.apply {
+            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                setMargins(page.dp(16), 0, page.dp(16), page.dp(8))
+            }
+        })
         page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_3258af9e), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_a4d48ca8)) {
             openSystemSettings()
         }
@@ -221,6 +242,7 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
         permissionRequestPending = true
         enableAfterPermission = enable
         updateEnabledSwitch()
+        refreshPermissionAction()
         val launched = runCatching {
             checkNotNull(HealthConnectClientProvider.healthConnectInit(this))
             permissionLauncher.launch(HealthConnectPermissionManager.getRequiredHealthConnectPermissions(this))
@@ -229,7 +251,26 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             permissionRequestPending = false
             enableAfterPermission = false
             updateEnabledSwitch()
+            refreshPermissionAction()
             toast(this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_af4d7a21))
+        }
+    }
+
+    /**
+     * Keeps the single permission action honest: while the system permission sheet is open it is
+     * visibly disabled and the subtitle states exactly why, so it is never a dead tap target.
+     */
+    private fun refreshPermissionAction() {
+        if (!::permissionAction.isInitialized) return
+        VitaBridgeButtons.updateRowCapsule(
+            wrapper = permissionAction,
+            text = getText(R.string.vb_ui_s_762ec4b3),
+            tone = VitaBridgeButtons.Tone.PRIMARY,
+            enabled = !permissionRequestPending,
+        )
+        if (permissionRequestPending) {
+            // Explains why the capsule is disabled; refreshHealthStatus owns the text otherwise.
+            permissionStatus?.text = getString(R.string.vb_ui_s_33d3e67b)
         }
     }
 
@@ -273,24 +314,44 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
                 backgroundGranted -> this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_d78cde07)
                 else -> this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_b9004e6f)
             }
-            permissionStatus.text = if (granted == null) {
-                this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_3cdb83bc)
+            // Map the raw state once; the lamp always shows a concrete N/M count and the status
+            // line always names the exact recovery action — no subjective words, no silent state.
+            val decision = VitaBridgeHcStatusMapper.map(
+                grantedCount = if (granted == null) -1 else authorizedCount,
+                requiredCount = categories.size,
+                available = granted != null,
+            )
+            val baseStatus = when (decision.statusKey) {
+                VitaBridgeHcStatusMapper.StatusKey.UNAVAILABLE ->
+                    getString(R.string.vb_ui_s_af4d7a21) + " · " + getString(R.string.vb_ui_s_ede20535)
+                VitaBridgeHcStatusMapper.StatusKey.MISSING ->
+                    getString(R.string.vb_ui_s_0e6078cd) + " · " + getString(R.string.vb_ui_s_ede20535)
+                VitaBridgeHcStatusMapper.StatusKey.PARTIAL ->
+                    getString(R.string.vb_ui_s_762ec4b3) + " · " + getString(R.string.vb_ui_s_ede20535)
+                VitaBridgeHcStatusMapper.StatusKey.READY ->
+                    getString(R.string.vb_ui_s_f2afde89) // "已就绪" — concrete count appended below
+                else -> getString(R.string.vb_ui_s_e6caba5d) // checking
+            }
+            val countSuffix = if (decision.statusKey == VitaBridgeHcStatusMapper.StatusKey.UNAVAILABLE) {
+                ""
             } else {
-                "已授权 $authorizedCount/${categories.size} 类健康指标 · 后台读取：$bgLabel"
+                " · ${decision.lampValue} · 后台读取：$bgLabel"
             }
-            when {
-                granted == null -> permissionLamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_unavailable))
-                !hasAny -> permissionLamp.setLamp(Kind.WARN, getText(R.string.vb_lamp_not_granted))
-                else -> permissionLamp.setLamp(
-                    if (authorizedCount == categories.size && bgOk) Kind.OK else Kind.WARN,
-                    "$authorizedCount/${categories.size}",
-                )
-            }
+            permissionStatus.text = baseStatus + countSuffix
+            permissionLamp.setLamp(decision.kind.toViewKind(), decision.lampValue)
             if (granted != null && isEnabledInApp()) {
                 HealthConnectPermissionManager.handlePermissionsResult(this@VitaBridgeHealthConnectActivity, granted)
                 if (!hasAny) disableIntegration()
             }
         }
+    }
+
+    private fun VitaBridgeHcStatusMapper.LampKind.toViewKind() = when (this) {
+        VitaBridgeHcStatusMapper.LampKind.OK -> Kind.OK
+        VitaBridgeHcStatusMapper.LampKind.ACTIVE -> Kind.ACTIVE
+        VitaBridgeHcStatusMapper.LampKind.WARN -> Kind.WARN
+        VitaBridgeHcStatusMapper.LampKind.OFF -> Kind.OFF
+        VitaBridgeHcStatusMapper.LampKind.IDLE -> Kind.IDLE
     }
 
     private fun pairedDevices() = GBApplication.app().deviceManager.devices.sortedBy { it.aliasOrName }
@@ -300,9 +361,13 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
 
     private fun refreshDeviceStatus() {
         val addresses = selectedAddresses()
-        val selected = pairedDevices().filter { it.address in addresses }
-        deviceStatus.text = if (selected.isEmpty()) this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_041f7424)
-        else "${selected.size} 台 · ${selected.joinToString("、") { it.aliasOrName }}"
+        val devices = pairedDevices()
+        val selected = devices.filter { it.address in addresses }
+        deviceStatus.text = when {
+            devices.isEmpty() -> getString(R.string.vb_ui_s_b25a3fa0) + " · 请先在应用中配对设备"
+            selected.isEmpty() -> getString(R.string.vb_ui_s_28685023) // "请先选择允许写入的设备" — exact recovery action
+            else -> "${selected.size} 台 · ${selected.joinToString("、") { it.aliasOrName }}"
+        }
     }
 
     private fun refreshWriteStatus() {
