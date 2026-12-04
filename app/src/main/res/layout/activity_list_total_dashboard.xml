@@ -178,7 +178,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/activity_filter_date_from"
                         android:textColor="?attr/textColorSecondary"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/battery_status_date_from_text"
@@ -222,7 +222,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/activity_detail_duration_label"
                         android:textColor="?attr/textColorSecondary"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/battery_status_time_span_text"
@@ -269,7 +269,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/activity_filter_date_to"
                         android:textColor="?attr/textColorSecondary"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/battery_status_date_to_text"
