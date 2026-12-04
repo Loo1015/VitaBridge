@@ -522,20 +522,22 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
     }
 
     private fun renderNativeButton(workout: UnifiedWorkout) {
-        if (!workout.isLocalDb || workout.localSummaryId == null) {
+        val summaryId = workout.localSummaryId
+        val decision = VitaBridgeWorkoutDeviceResolver.resolve(
+            isLocalDb = workout.isLocalDb,
+            localSummaryId = summaryId,
+            localDeviceAddress = workout.localDeviceAddress,
+            devices = GBApplication.app().deviceManager.devices,
+            addressOf = { it.address },
+        )
+        if (decision !is VitaBridgeWorkoutDeviceResolver.Decision.DEVICE_FOUND) {
             binding.vbDetailNativeBtn.isVisible = false
             return
         }
-        val device = GBApplication.app().deviceManager.devices.firstOrNull {
-            it.address.equals(workout.localDeviceAddress, ignoreCase = true)
-        } ?: GBApplication.app().deviceManager.devices.firstOrNull()
-        if (device == null) {
-            binding.vbDetailNativeBtn.isVisible = false
-            return
-        }
+        val device = decision.device
         binding.vbDetailNativeBtn.isVisible = true
         binding.vbDetailNativeBtn.setOnClickListener {
-            startActivity(WorkoutDetailsActivity.createSingleWorkoutIntent(this, workout.localSummaryId, device))
+            startActivity(WorkoutDetailsActivity.createSingleWorkoutIntent(this, summaryId!!, device))
         }
     }
 
