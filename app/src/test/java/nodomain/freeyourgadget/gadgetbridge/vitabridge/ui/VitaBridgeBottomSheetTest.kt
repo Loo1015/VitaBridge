@@ -7,7 +7,9 @@ import android.view.ContextThemeWrapper
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import nodomain.freeyourgadget.gadgetbridge.R
 import org.junit.Assert.assertEquals
@@ -135,6 +137,28 @@ class VitaBridgeBottomSheetTest {
         val sheet = VitaBridgeBottomSheet.create(ctx, title = "同步记录")
         assertNull(sheet.scroller)
         assertSame(sheet.body, sheet.root.getChildAt(sheet.root.childCount - 1))
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun rootAppliesNavigationAndImeBottomInsetsOnTopOfBasePadding() {
+        val ctx = context()
+        val sheet = VitaBridgeBottomSheet.create(ctx)
+        val baseBottom = VitaBridgeUiMode.dp(ctx, VitaBridgeBottomSheet.ROOT_BOTTOM_PADDING_DP)
+        assertEquals(baseBottom, sheet.root.paddingBottom)
+
+        val navInsets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(sheet.root, navInsets)
+        assertEquals(baseBottom + 48, sheet.root.paddingBottom)
+
+        val imeInsets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 320))
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(sheet.root, imeInsets)
+        assertEquals(baseBottom + 320, sheet.root.paddingBottom)
     }
 
     @Test

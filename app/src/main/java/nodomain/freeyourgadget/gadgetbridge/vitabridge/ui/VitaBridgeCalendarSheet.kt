@@ -22,10 +22,14 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -124,18 +128,33 @@ object VitaBridgeCalendarSheet {
         root.addView(calendarCard)
 
         // Month nav row
-        val prevMonthBtn = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+        fun monthNavButton(description: String, rotationDeg: Float): FrameLayout = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             isClickable = true
             isFocusable = true
+            contentDescription = description
+            VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 99)
+            ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = Button::class.java.name
+                }
+            })
             addView(
-                VitaBridgeRows.chevron(context, marginStartDp = 0, tintRes = R.color.vb_ink).apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
-                    rotation = 180f
+                FrameLayout(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
+                    setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    addView(
+                        VitaBridgeRows.chevron(context, marginStartDp = 0, tintRes = R.color.vb_ink).apply {
+                            layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
+                            if (rotationDeg != 0f) rotation = rotationDeg
+                        }
+                    )
                 }
             )
         }
+        val prevMonthBtn = monthNavButton("上个月", 180f)
         val monthTitle = TextView(context).apply {
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
@@ -144,17 +163,7 @@ object VitaBridgeCalendarSheet {
             includeFontPadding = false
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val nextMonthBtn = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-            isClickable = true
-            isFocusable = true
-            addView(
-                VitaBridgeRows.chevron(context, marginStartDp = 0, tintRes = R.color.vb_ink).apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(14), dp(14), Gravity.CENTER)
-                }
-            )
-        }
+        val nextMonthBtn = monthNavButton("下个月", 0f)
         cardBox.addView(
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -238,6 +247,8 @@ object VitaBridgeCalendarSheet {
             monthTitle.text = "${displayedMonth.year}年${displayedMonth.monthValue}月"
             val atCurrentMonth = displayedMonth >= currentMonth
             nextMonthBtn.isEnabled = !atCurrentMonth
+            nextMonthBtn.isClickable = !atCurrentMonth
+            nextMonthBtn.isFocusable = !atCurrentMonth
             nextMonthBtn.alpha = if (atCurrentMonth) 0.32f else 1f
 
             gridBox.removeAllViews()
@@ -250,9 +261,10 @@ object VitaBridgeCalendarSheet {
                 val rowView = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(44)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(38)
+                        ViewGroup.LayoutParams.WRAP_CONTENT
                     )
                     if (weekHighlighted) {
                         background = GradientDrawable().apply {
@@ -275,10 +287,14 @@ object VitaBridgeCalendarSheet {
                     val cell = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
+                        minimumHeight = dp(44)
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                         alpha = if (isFuture) 0.32f else 1f
+                        this.isSelected = isSelected
+                        isEnabled = !isFuture
                         isClickable = !isFuture
                         isFocusable = !isFuture
+                        contentDescription = "${date.monthValue}月${date.dayOfMonth}日${if (isToday) "，今天" else ""}${if (isSelected) "，已选中" else ""}"
                         if (!isFuture) {
                             setOnClickListener {
                                 selectedDate = date
@@ -293,6 +309,7 @@ object VitaBridgeCalendarSheet {
                         textSize = 13f
                         gravity = Gravity.CENTER
                         includeFontPadding = false
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         setPadding(0, dp(2), 0, dp(2))
                         when {
                             isToday -> {

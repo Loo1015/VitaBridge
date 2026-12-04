@@ -28,6 +28,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.NestedScrollView
 import androidx.drawerlayout.widget.DrawerLayout
@@ -271,12 +272,15 @@ object VitaBridgeUiMode {
             dialog.behavior.maxHeight = (windowHeight * 0.86f).toInt()
         }
         dialog.setOnShowListener {
+            dialog.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
             dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
                 sheet.clipChildren = true
                 sheet.setBackgroundColor(Color.TRANSPARENT)
+                sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, 0)
                 BottomSheetBehavior.from(sheet).apply {
                     isFitToContents = true
                     skipCollapsed = true
+                    isGestureInsetBottomIgnored = true
                     state = BottomSheetBehavior.STATE_EXPANDED
                 }
             }

@@ -87,6 +87,7 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             this,
             getString(R.string.vb_ui_s_20502e27),
             subtitle = getString(R.string.vb_ui_s_5007f40f),
+            avoidKeyboard = true,
         )
         val root = scaffold.content
         countLabel = scaffold.subtitleView
@@ -187,12 +188,16 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             return
         }
 
-        val priorityBrands = listOf("Honor", "Huawei", "Xiaomi", "Huami / Amazfit", "Garmin", "Samsung", "Withings", "Pebble", "Casio", "Bangle.js")
+        val pairedBrands = runCatching {
+            GBApplication.app().deviceManager.devices.mapNotNull { device ->
+                val type = device.type ?: return@mapNotNull null
+                val rawManufacturer = runCatching { device.deviceCoordinator?.manufacturer }.getOrNull().orEmpty().trim()
+                normalizeBrand(rawManufacturer, type.name)
+            }.toSet()
+        }.getOrDefault(emptySet())
         val byBrand = filtered.groupBy { it.brand }.entries.sortedWith(
-            compareBy<Map.Entry<String, List<DeviceEntry>>> {
-                val idx = priorityBrands.indexOf(it.key)
-                if (idx >= 0) idx else priorityBrands.size
-            }.thenBy { it.key.lowercase(Locale.US) }
+            compareByDescending<Map.Entry<String, List<DeviceEntry>>> { it.key in pairedBrands }
+                .thenBy { it.key.lowercase(Locale.US) }
         )
 
         for ((brand, models) in byBrand) {

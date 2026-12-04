@@ -2,6 +2,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.drawable.InsetDrawable
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
@@ -25,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24], application = Application::class, qualifiers = "mdpi")
@@ -120,6 +122,8 @@ class VitaBridgeButtonsTest {
     }
 
     @Test
+    @Config(sdk = [35])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun rowCapsulePutsA32DpPillInsideA48DpTouchWrapper() {
         val capsule = VitaBridgeButtons.rowCapsule(context(), "手动拉取", Tone.TONAL)
         measureAndLayout(capsule)
@@ -165,6 +169,8 @@ class VitaBridgeButtonsTest {
     }
 
     @Test
+    @Config(sdk = [35])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun inlineUsesACompactPillInsideTheSameTouchWrapper() {
         val capsule: FrameLayout = VitaBridgeButtons.inline(context(), "回到今天", Tone.TONAL)
         measureAndLayout(capsule)
@@ -175,6 +181,53 @@ class VitaBridgeButtonsTest {
         val clickable = VitaBridgeButtons.inline(context(), "回到今天", onClick = { clicks++ })
         clickable.performClick()
         assertEquals(1, clicks)
+    }
+
+    @Test
+    fun disabledRowCapsuleAndInlineBlockClicksWithoutDimmingSelf() {
+        val ctx = context()
+        var clicks = 0
+        val capsule = VitaBridgeButtons.rowCapsule(ctx, "前往", onClick = { clicks++ }, enabled = false)
+        assertFalse(capsule.isEnabled)
+        assertFalse(capsule.isClickable)
+        assertFalse(capsule.isFocusable)
+        assertEquals(1f, capsule.alpha, 0.001f)
+        capsule.performClick()
+        assertEquals(0, clicks)
+
+        val inline = VitaBridgeButtons.inline(ctx, "回到今天", onClick = { clicks++ }, enabled = false)
+        assertFalse(inline.isEnabled)
+        assertFalse(inline.isClickable)
+        assertFalse(inline.isFocusable)
+        inline.performClick()
+        assertEquals(0, clicks)
+    }
+
+    @Test
+    @Config(sdk = [35])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun rowCapsuleGrowsCleanlyAtLargeFontScaleWithoutClipping() {
+        val base = context()
+        val largeConfig = Configuration(base.resources.configuration).apply { fontScale = 1.5f }
+        val largeCtx = base.createConfigurationContext(largeConfig)
+        val capsule = VitaBridgeButtons.rowCapsule(largeCtx, "手动拉取", Tone.TONAL)
+        measureAndLayout(capsule)
+        val pill = VitaBridgeButtons.pillOf(capsule)
+        assertTrue(
+            "Pill height (${pill.measuredHeight}) must accommodate text + vertical padding at 1.5x font scale",
+            pill.measuredHeight >= pill.lineHeight + pill.paddingTop + pill.paddingBottom,
+        )
+        assertTrue("Outer touch wrapper must stay at least 48px", capsule.measuredHeight >= 48)
+
+        val extraLargeConfig = Configuration(base.resources.configuration).apply { fontScale = 2.0f }
+        val extraLargeCtx = base.createConfigurationContext(extraLargeConfig)
+        val extraLargeCapsule = VitaBridgeButtons.rowCapsule(extraLargeCtx, "手动拉取", Tone.TONAL)
+        measureAndLayout(extraLargeCapsule)
+        val extraLargePill = VitaBridgeButtons.pillOf(extraLargeCapsule)
+        assertTrue(
+            "Pill height (${extraLargePill.measuredHeight}) must grow past 32px at 2.0x font scale",
+            extraLargePill.measuredHeight > 32,
+        )
     }
 
     @Test

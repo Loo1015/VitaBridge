@@ -145,6 +145,7 @@ object VitaBridgeButtons {
         horizontalPaddingDp: Int = 14,
         onClick: (() -> Unit)? = null,
         @DrawableRes leadingIconRes: Int? = null,
+        enabled: Boolean = true,
     ): FrameLayout = capsule(
         context = context,
         text = text,
@@ -154,6 +155,7 @@ object VitaBridgeButtons {
         horizontalPaddingDp = horizontalPaddingDp,
         onClick = onClick,
         leadingIconRes = leadingIconRes,
+        enabled = enabled,
     )
 
     /**
@@ -184,8 +186,8 @@ object VitaBridgeButtons {
         wrapper.isEnabled = enabled
         wrapper.alpha = if (enabled) 1f else DISABLED_ALPHA
         wrapper.isFocusable = enabled
+        if (onClick != null) wrapper.setOnClickListener { if (wrapper.isEnabled) onClick() }
         wrapper.isClickable = enabled
-        if (onClick != null) wrapper.setOnClickListener { onClick() }
     }
 
     /**
@@ -199,6 +201,7 @@ object VitaBridgeButtons {
         text: CharSequence,
         tone: Tone = Tone.TONAL,
         horizontalPaddingDp: Int = 12,
+        enabled: Boolean = true,
         onClick: (() -> Unit)? = null,
     ): FrameLayout = capsule(
         context = context,
@@ -208,6 +211,7 @@ object VitaBridgeButtons {
         textSizeSp = 12f,
         horizontalPaddingDp = horizontalPaddingDp,
         onClick = onClick,
+        enabled = enabled,
     )
 
     /** Shared styling helper: applies the [tone] fill, ink colour and pill shape. */
@@ -233,9 +237,11 @@ object VitaBridgeButtons {
         horizontalPaddingDp: Int,
         onClick: (() -> Unit)?,
         @DrawableRes leadingIconRes: Int? = null,
+        enabled: Boolean = true,
     ): FrameLayout {
         val visualHeight = VitaBridgeUiMode.dp(context, visualHeightDp)
         val padH = VitaBridgeUiMode.dp(context, horizontalPaddingDp)
+        val padV = VitaBridgeUiMode.dp(context, 2)
         val ink = ContextCompat.getColor(context, inkRes(tone))
         val pill = TextView(context).apply {
             id = R.id.vb_button_pill
@@ -250,7 +256,7 @@ object VitaBridgeButtons {
             minimumWidth = 0
             minHeight = visualHeight
             minimumHeight = visualHeight
-            setPadding(padH, 0, padH, 0)
+            setPadding(padH, padV, padH, padV)
             applyTone(this, tone)
         }
         val visual: View = if (leadingIconRes == null) {
@@ -260,7 +266,7 @@ object VitaBridgeButtons {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 minimumHeight = visualHeight
-                setPadding(padH, 0, padH, 0)
+                setPadding(padH, padV, padH, padV)
                 setBackgroundResource(backgroundRes(tone))
                 addView(ImageView(context).apply {
                     id = R.id.vb_button_icon
@@ -274,6 +280,8 @@ object VitaBridgeButtons {
                 addView(pill.apply {
                     setBackgroundColor(Color.TRANSPARENT)
                     setPadding(VitaBridgeUiMode.dp(context, 4), 0, 0, 0)
+                    minHeight = 0
+                    minimumHeight = 0
                 })
             }
         }
@@ -282,17 +290,17 @@ object VitaBridgeButtons {
         }.apply {
             minimumHeight = VitaBridgeUiMode.dp(context, TOUCH_TARGET_DP)
             minimumWidth = VitaBridgeUiMode.dp(context, TOUCH_TARGET_DP)
-            isFocusable = true
-            isClickable = onClick != null
-            isEnabled = true
             contentDescription = text
             addView(
                 visual,
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, visualHeight, Gravity.CENTER),
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER),
             )
             visual.isDuplicateParentStateEnabled = true
             visual.foreground = quietFeedback(context, PILL_CORNER_DP)
-            if (onClick != null) setOnClickListener { onClick() }
+            if (onClick != null) setOnClickListener { if (isEnabled) onClick() }
+            isEnabled = enabled
+            isFocusable = enabled
+            isClickable = enabled && onClick != null
         }
     }
 
