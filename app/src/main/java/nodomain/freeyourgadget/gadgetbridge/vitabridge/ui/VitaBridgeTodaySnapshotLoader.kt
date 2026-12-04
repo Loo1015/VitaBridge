@@ -40,12 +40,12 @@ import nodomain.freeyourgadget.gadgetbridge.model.SleepSession
 import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
 import nodomain.freeyourgadget.gadgetbridge.util.SleepRangeUtils
-import nodomain.freeyourgadget.gadgetbridge.util.TimeWeightedAverageAccumulator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.CalorieUserProfile
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeRestingHrEstimator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
@@ -231,9 +231,11 @@ object VitaBridgeTodaySnapshotLoader {
         return loaded
     }
 
+    private data class CoreHr(val latest: Int, val deviceResting: Int?, val samples: List<Int>)
+
     private data class CoreDbBundle(
         val hourlyBand: FloatArray,
-        val hr: TodaySnapshot.HrData?,
+        val hr: CoreHr?,
         val sleep: TodaySnapshot.SleepData?,
         val hrv: TodaySnapshot.HrvData?,
         val steps: TodaySnapshot.StepsData?,
@@ -295,6 +297,12 @@ object VitaBridgeTodaySnapshotLoader {
             val workouts = workoutsDeferred.await()
             val profile = profileDeferred.await()
             val core = coreDeferred.await()
+            val hr = core.hr?.let { local ->
+                val resting = VitaBridgeRestingHrEstimator.resolve(local.deviceResting, {
+                    VitaBridgeRestingHrEstimator.readHealthConnect(context, dayStartSec, dayEndSec + 1)
+                }, local.samples)
+                TodaySnapshot.HrData(local.latest, checkNotNull(resting), local.samples.min(), local.samples.max())
+            }
 
             val kcal = if (profile != null) {
                 runCatching {
@@ -322,7 +330,7 @@ object VitaBridgeTodaySnapshotLoader {
 
             val available = buildSet {
                 if (kcal != null) add(TodayCardId.KCAL)
-                if (core.hr != null) add(TodayCardId.HR)
+                if (hr != null) add(TodayCardId.HR)
                 if (core.sleep != null) add(TodayCardId.SLEEP)
                 if (core.hrv != null) add(TodayCardId.HRV)
                 if (core.steps != null) add(TodayCardId.STEPS)
@@ -340,7 +348,7 @@ object VitaBridgeTodaySnapshotLoader {
                 devices = devices,
                 availableIds = available,
                 kcal = kcal,
-                hr = core.hr,
+                hr = hr,
                 sleep = core.sleep,
                 hrv = core.hrv,
                 steps = core.steps,
@@ -465,7 +473,7 @@ object VitaBridgeTodaySnapshotLoader {
 
                 // --- 3. Heart Rate from the SAME samples + resting HR sample query ---
                 val hr = runCatching {
-                    computeHrFromSamples(devices, samplesByDevice, db, dayStartMs, dayEndMs)
+                    computeHrFromSamples(devices, samplesByDevice, db, dayStartMs, dayEndSec * 1000L + 999L)
                 }.getOrNull()
 
                 // --- 4. Sleep: single SleepSessionProvider read for stages + bedtime/wake + awake count ---
@@ -534,39 +542,27 @@ object VitaBridgeTodaySnapshotLoader {
         db: DBHandler,
         dayStartMs: Long,
         dayEndMs: Long,
-    ): TodaySnapshot.HrData? {
+    ): CoreHr? {
         val hrDevices = devices.filter { it.deviceCoordinator.supportsHeartRateMeasurement(it) }
         if (hrDevices.isEmpty()) return null
 
         val utils = HeartRateUtils.getInstance()
         var latestHr = 0
         var latestTs = 0
-        var maxGapMinutes = 0
-        val points = mutableListOf<TimedValue>()
+        val points = mutableListOf<Int>()
 
         for (dev in hrDevices) {
-            maxGapMinutes = maxOf(maxGapMinutes, dev.deviceCoordinator.getMaxHeartRateMeasurementsGapMinutes(dev))
             val samples = samplesByDevice[dev].orEmpty()
             for (sample in samples) {
-                if (!utils.isValidHeartRateValue(sample.heartRate)) continue
+                if (!utils.isValidHeartRateValue(sample.heartRate) || !VitaBridgeRestingHrEstimator.isValid(sample.heartRate)) continue
                 if (sample.timestamp > latestTs) {
                     latestTs = sample.timestamp
                     latestHr = sample.heartRate
                 }
-                points += TimedValue(sample.timestamp.toLong(), sample.heartRate.toFloat())
+                points += sample.heartRate
             }
         }
         if (latestHr <= 0) return null
-
-        points.sortBy { it.seconds }
-        val acc = TimeWeightedAverageAccumulator(60L * maxGapMinutes.coerceAtLeast(1), 60)
-        for (p in points) {
-            acc.add(p.seconds, p.value.toDouble())
-        }
-        val hasStats = acc.count > 0
-        val avg = if (hasStats) acc.average.roundToInt() else 0
-        val min = if (hasStats) acc.min.roundToInt() else 0
-        val max = if (hasStats) acc.max.roundToInt() else 0
 
         val restingFromDevice = hrDevices
             .filter { it.deviceCoordinator.supportsHeartRateRestingMeasurement(it) }
@@ -577,16 +573,11 @@ object VitaBridgeTodaySnapshotLoader {
                         .orEmpty()
                 }.getOrDefault(emptyList())
             }
-            .filter { it.heartRate > 0 }
+            .filter { VitaBridgeRestingHrEstimator.isValid(it.heartRate) }
             .maxByOrNull { it.timestamp }
-            ?.heartRate ?: 0
+            ?.heartRate
 
-        return TodaySnapshot.HrData(
-            latest = latestHr,
-            resting = restingFromDevice.takeIf { it > 0 } ?: avg,
-            min = min,
-            max = max,
-        )
+        return CoreHr(latestHr, restingFromDevice, points)
     }
 
     private fun computeSleep(

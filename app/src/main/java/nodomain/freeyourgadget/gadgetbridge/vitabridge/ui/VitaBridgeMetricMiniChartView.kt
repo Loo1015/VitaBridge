@@ -22,6 +22,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -59,6 +60,7 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
         style = Paint.Style.FILL
         color = color(R.color.vb_sheet)
     }
+    private val peakLabel = Paint(readout).apply { textAlign = Paint.Align.CENTER }
     private val pillStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1f)
@@ -235,11 +237,13 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     private val stageNames = listOf("清醒", "REM", "浅睡", "深睡")
 
     private fun drawSmoothLine(canvas: Canvas, chart: MetricMiniChart.SmoothLine) {
-        val points = chart.points.filter { (x, y) -> x.isFinite() && y.isFinite() }.map { (fractionX, y) ->
+        val readings = chart.points.filter { (x, y) -> x.isFinite() && y.isFinite() }
+        fun position(fractionX: Float, y: Float): PointF {
             val span = chart.maxY - chart.minY
             val fraction = if (span > 0f) ((y - chart.minY) / span).coerceIn(0f, 1f) else 0.5f
-            PointF(x(fractionX), plot.bottom - plot.height() * fraction)
+            return PointF(x(fractionX), plot.bottom - plot.height() * fraction)
         }
+        val points = readings.map { (fractionX, y) -> position(fractionX, y) }
         if (points.isEmpty()) return
         val accent = color(chart.colorRes)
         paint.color = accent
@@ -248,6 +252,7 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
             val radius = minOf(dp(2f), plot.width() / 2f)
             val cx = first.x.coerceIn(plot.left + radius, plot.right - radius)
             canvas.drawCircle(cx, first.y, radius, paint)
+            if (chart.showPeakLabels) drawPeakLabels(canvas, readings, ::position)
             return
         }
 
@@ -280,6 +285,33 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
         canvas.drawPath(curve, paint)
         paint.style = Paint.Style.FILL
         canvas.restoreToCount(saveCount)
+        if (chart.showPeakLabels) drawPeakLabels(canvas, readings, ::position)
+    }
+
+    private fun drawPeakLabels(
+        canvas: Canvas,
+        readings: List<Pair<Float, Float>>,
+        position: (Float, Float) -> PointF,
+    ) {
+        val occupied = mutableListOf<ClosedFloatingPointRange<Float>>()
+        val radius = minOf(dp(2.5f), plot.width() / 2f)
+        for ((x, value) in VitaBridgeChartPeakMath.candidates(readings)) {
+            if (occupied.size == 3) break
+            val text = value.roundToInt().toString()
+            val halfWidth = peakLabel.measureText(text) / 2f
+            if (halfWidth * 2f > plot.width()) continue
+            val point = position(x, value)
+            val center = point.x.coerceIn(plot.left + halfWidth, plot.right - halfWidth)
+            val left = center - halfWidth
+            val right = center + halfWidth
+            if (!VitaBridgeChartPeakMath.canPlace(left, right, occupied, dp(8f))) continue
+
+            val dotX = point.x.coerceIn(plot.left + radius, plot.right - radius)
+            canvas.drawCircle(dotX, point.y, radius, paint)
+            val baseline = point.y - radius - dp(3f) - peakLabel.descent()
+            canvas.drawText(text, center, baseline, peakLabel)
+            occupied += left..right
+        }
     }
 
     private fun drawSleep(canvas: Canvas, chart: MetricMiniChart.SleepHypnogram) {
@@ -317,8 +349,13 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     }
 
     private fun updatePlot() {
+        val topInset = if ((chart as? MetricMiniChart.SmoothLine)?.showPeakLabels == true) {
+            peakLabel.descent() - peakLabel.ascent() + dp(6f)
+        } else {
+            dp(3f)
+        }
         plot.set(
-            paddingLeft.toFloat(), paddingTop + dp(3f),
+            paddingLeft.toFloat(), paddingTop + topInset,
             (width - paddingRight).toFloat(),
             height - paddingBottom - (labels.descent() - labels.ascent()) - dp(6f),
         )
