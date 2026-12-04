@@ -190,7 +190,6 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             val deltaText = if (items.size > 1) {
                 String.format(Locale.US, "%s %.1f kg 较上次", if (delta <= 0f) "↓" else "↑", kotlin.math.abs(delta))
             } else "首条记录"
-            val fatTag = summary?.bodyFatSourceDateLabel ?: if (summary?.effectiveBodyFatPercent != null) "实测体脂" else "暂无体脂"
             val sevenDayText = summary?.sevenDayAvgBodyFatPercent?.let {
                 String.format(Locale.US, "%.1f%% (%d次)", it, summary.sevenDayValidCount)
             } ?: "--"
@@ -203,14 +202,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                     heroUnit = "kg",
                     deltaText = deltaText,
                     deltaPositive = delta <= 0f,
-                    lampState = if (delta <= 0f) {
-                        VitaBridgeStatusLampView.Kind.OK to "目标区间内 · 体脂 $fatTag"
-                    } else {
-                        VitaBridgeStatusLampView.Kind.WARN to "较上次回升 · 体脂 $fatTag"
-                    },
-                    tags = listOfNotNull(summary?.effectiveBodyFatPercent?.let {
-                        String.format(Locale.US, "体脂 %.1f%%", it)
-                    }),
+                    lampState = heroLampState(latest.sample.weightKg, bmi, summary),
+                    tags = emptyList(),
                     stats = listOf(
                         VitaBridgeDetailCardView.Stat(
                             if (bmi > 0f) String.format(Locale.US, "%.1f", bmi) else "--", "BMI"),
@@ -221,6 +214,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                             latest.composition?.boneMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--", "骨量 kg"),
                     ),
                 )
+                isFocusable = true
                 VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 20)
                 setOnClickListener { showSingleMeasurementSheet(latest, summary) }
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -375,23 +369,14 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         val heightCm = ActivityUser().heightCm
         val bmi = if (heightCm > 0) item.sample.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
 
-        val deletePill = TextView(this).apply {
-            text = "删除记录"
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_amber_ink))
-            setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
-            setPadding(dp(12), dp(7), dp(12), dp(7))
-            isClickable = true
-            isFocusable = true
-            VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 99)
-        }
+        val deletePill = VitaBridgeButtons.rowCapsule(this, "删除记录", tone = VitaBridgeButtons.Tone.DANGER_TONAL)
         // Shared sheet shell: one drag handle, one 20sp heading block and one EXPANDED behavior.
         val sheet = VitaBridgeBottomSheet.create(
             this,
             title = String.format(Locale.US, "单次称重 · %.1f kg", item.sample.weightKg),
             subtitle = "$tsStr · ${item.device.aliasOrName}",
             headerTrailing = deletePill,
+            scrollable = true,
         )
         val dialog = sheet.dialog
         val root = sheet.body
@@ -513,6 +498,26 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
 
     companion object {
         private const val STATE_RANGE = "weight_range"
+
+        internal fun heroLampState(
+            weightKg: Float,
+            bmi: Float,
+            summary: VitaBridgeBodyFatFallback.Summary?,
+        ): Pair<VitaBridgeStatusLampView.Kind, String> {
+            val fat = summary?.effectiveBodyFatPercent
+            val text = when {
+                fat != null && summary.bodyFatSourceDateLabel == null ->
+                    String.format(Locale.US, "体脂 %.1f%% · 实测", fat)
+                fat != null ->
+                    String.format(Locale.US, "体脂 %.1f%% · %s", fat, summary.bodyFatSourceDateLabel)
+                bmi > 0f ->
+                    String.format(Locale.US, "BMI %.1f", bmi)
+                else ->
+                    String.format(Locale.US, "%.1f kg", weightKg)
+            }
+            return VitaBridgeStatusLampView.Kind.OK to text
+        }
+
         @JvmStatic
         fun createIntent(context: Context): Intent =
             Intent(context, VitaBridgeWeightDetailActivity::class.java)
