@@ -20,6 +20,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceScreen
+import nodomain.freeyourgadget.gadgetbridge.R
 
 /**
  * Cleans up legacy Gadgetbridge preference screens ("pref_screen_general" & "pref_screen_user_interface")
@@ -40,8 +41,9 @@ object VitaBridgeSettingsRefiner {
     }
 
     private fun refineUserInterface(fragment: PreferenceFragmentCompat) {
-        val screen = fragment.preferenceScreen ?: return
-        fragment.activity?.title = "主题外观与深色模式"
+        val ctx = fragment.context ?: return
+        fragment.preferenceScreen ?: return
+        fragment.activity?.title = ctx.getString(R.string.vb_r2_hc_pref_ui_title)
 
         // Hide raw Gadgetbridge dynamic color explanation & legacy main-screen drawer/bottom-nav toggles
         fragment.findPreference<Preference>("pref_theme_dynamic_colors_explanation")?.isVisible = false
@@ -51,46 +53,46 @@ object VitaBridgeSettingsRefiner {
         // Clean plain-language copy for remaining appearance items
         fragment.findPreference<Preference>("pref_key_theme")?.apply {
             order = 10
-            title = "主题模式"
+            title = ctx.getString(R.string.vb_r2_hc_pref_theme_mode)
         }
         fragment.findPreference<Preference>("pref_key_theme_amoled_black")?.apply {
             order = 20
-            title = "深色模式下使用纯黑背景 (AMOLED)"
-            summary = "在 OLED 屏幕上更省电，呈现极简纯黑底色"
+            title = ctx.getString(R.string.vb_r2_hc_pref_amoled_title)
+            summary = ctx.getString(R.string.vb_r2_hc_pref_amoled_summary)
         }
         fragment.findPreference<Preference>("pref_key_accent_color")?.apply {
             order = 30
-            title = "主题强调色"
+            title = ctx.getString(R.string.vb_r2_hc_pref_accent_color)
         }
         fragment.findPreference<Preference>("block_screenshots")?.apply {
             order = 40
-            title = "隐私保护 · 禁止系统截屏"
-            summary = "开启后在应用内屏蔽截屏与最近任务缩略图预览"
+            title = ctx.getString(R.string.vb_r2_hc_pref_block_screenshots_title)
+            summary = ctx.getString(R.string.vb_r2_hc_pref_block_screenshots_summary)
         }
         fragment.findPreference<Preference>("pref_refresh_on_swipe")?.apply {
             order = 50
-            title = "首页下拉触发设备同步"
-            summary = "在主页顶部下拉即可触发已连接手环/手表同步数据"
+            title = ctx.getString(R.string.vb_r2_hc_pref_pull_sync_title)
+            summary = ctx.getString(R.string.vb_r2_hc_pref_pull_sync_summary)
         }
     }
 
     private fun refineGeneral(fragment: PreferenceFragmentCompat) {
         val ctx = fragment.context ?: return
         val screen: PreferenceScreen = fragment.preferenceScreen ?: return
-        fragment.activity?.title = "语言、单位与位置"
+        fragment.activity?.title = ctx.getString(R.string.vb_r2_hc_pref_general_title)
 
         // 1. Language & Units right at the very top (matching the entry description)
         fragment.findPreference<Preference>("language_category")?.apply {
             order = 10
-            title = "界面语言"
+            title = ctx.getString(R.string.vb_r2_hc_pref_language)
         }
         fragment.findPreference<Preference>("pref_key_units")?.apply {
             order = 20
-            title = "计量单位（公里 / 公斤 / ℃）"
+            title = ctx.getString(R.string.vb_r2_hc_pref_units)
         }
         fragment.findPreference<Preference>("pref_key_datetime")?.apply {
             order = 30
-            title = "设备时间同步"
+            title = ctx.getString(R.string.vb_r2_hc_pref_datetime)
         }
 
         // 2. Location category right after datetime
@@ -98,21 +100,21 @@ object VitaBridgeSettingsRefiner {
             val child = screen.getPreference(i)
             if (child is PreferenceCategory && child.findPreference<Preference>("location_aquire") != null) {
                 child.order = 40
-                child.title = "位置与天气坐标"
-                child.summary = "用于手表/手环日出日落时间与天气定位（支持自动刷新）"
+                child.title = ctx.getString(R.string.vb_r2_hc_pref_location_cat_title)
+                child.summary = ctx.getString(R.string.vb_r2_hc_pref_location_cat_summary)
                 child.findPreference<Preference>("location_aquire")?.apply {
-                    title = "立即获取当前位置"
-                    summary = "通过手机融合定位/网络定位更新下方经纬度坐标"
+                    title = ctx.getString(R.string.vb_r2_hc_pref_location_acquire_title)
+                    summary = ctx.getString(R.string.vb_r2_hc_pref_location_acquire_summary)
                 }
                 child.findPreference<Preference>("use_updated_location_if_available")?.apply {
-                    title = "自动使用最新位置"
-                    summary = "设备请求坐标时自动读取手机最新位置，无需手动重复定位"
+                    title = ctx.getString(R.string.vb_r2_hc_pref_location_auto_title)
+                    summary = ctx.getString(R.string.vb_r2_hc_pref_location_auto_summary)
                 }
                 break
             }
         }
 
-        // 3. Move startup & Bluetooth behavior toggles neatly to the bottom with clear Chinese explanations
+        // 3. Move startup & Bluetooth behavior toggles neatly to the bottom with clear explanations
         val autoStart = fragment.findPreference<Preference>("general_autostartonboot")
         val autoConnectBt = fragment.findPreference<Preference>("general_autoconnectonbluetooth")
         val reconnectOnlyConnected = fragment.findPreference<Preference>("general_reconnectonlytoconnected")
@@ -122,7 +124,7 @@ object VitaBridgeSettingsRefiner {
             ?: PreferenceCategory(ctx).apply {
                 key = "vb_cat_startup_bt"
                 order = 50
-                title = "启动与蓝牙连接行为"
+                title = ctx.getString(R.string.vb_r2_hc_pref_startup_bt_cat)
                 isIconSpaceReserved = false
                 screen.addPreference(this)
             }
@@ -134,23 +136,23 @@ object VitaBridgeSettingsRefiner {
 
         autoStart?.apply {
             order = 10
-            title = "开机自动启动后台服务"
-            summary = "手机重启后自动在后台恢复手环/手表连接"
+            title = ctx.getString(R.string.vb_r2_hc_pref_autostart_title)
+            summary = ctx.getString(R.string.vb_r2_hc_pref_autostart_summary)
         }
         autoConnectBt?.apply {
             order = 20
-            title = "打开系统蓝牙时自动回连"
-            summary = "手机蓝牙从关闭重新打开时，自动连接已配对的常连手环/手表（省去手动重连）"
+            title = ctx.getString(R.string.vb_r2_hc_pref_autoconnect_bt_title)
+            summary = ctx.getString(R.string.vb_r2_hc_pref_autoconnect_bt_summary)
         }
         reconnectOnlyConnected?.apply {
             order = 30
-            title = "仅回连上次保持连接的设备"
-            summary = "重启服务时只自动连接上次在线的设备，不强行唤醒已手动断开的设备"
+            title = ctx.getString(R.string.vb_r2_hc_pref_reconnect_only_title)
+            summary = ctx.getString(R.string.vb_r2_hc_pref_reconnect_only_summary)
         }
         showChangelog?.apply {
             order = 40
-            title = "版本更新后显示更新说明"
-            summary = "安装新版本首次打开时弹出本次更新日志"
+            title = ctx.getString(R.string.vb_r2_hc_pref_changelog_title)
+            summary = ctx.getString(R.string.vb_r2_hc_pref_changelog_summary)
         }
     }
 }

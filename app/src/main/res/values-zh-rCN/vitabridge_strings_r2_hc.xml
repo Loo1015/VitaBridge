@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Health Connect UI Helper & Activity -->
+    <string name="vb_r2_hc_overview_title">双向互通总览</string>
+    <string name="vb_r2_hc_overview_summary">Health Connect 是手机系统的健康中枢：支持把手环/体脂秤数据写进去，也支持把其他健康应用数据读回 VitaBridge</string>
+    <string name="vb_r2_hc_enable_title">开启 Health Connect 双向互通</string>
+    <string name="vb_r2_hc_enable_summary">开启后即可与系统健康中心互传步数、心率、睡眠、体脂与运动记录</string>
+    <string name="vb_r2_hc_regrant_title">补充/重新授权读写权限</string>
+    <string name="vb_r2_hc_regrant_summary">若部分指标未能读写，点此一键补全 Health Connect 权限</string>
+    <string name="vb_r2_hc_manage_apps_title">管理外部应用权限</string>
+    <string name="vb_r2_hc_manage_apps_summary">在系统界面查看已授权应用与数据来源优先级</string>
+
+    <string name="vb_r2_hc_write_cat_title">写入到 Health Connect</string>
+    <string name="vb_r2_hc_write_cat_summary">将手环、手表与体脂秤采集的数据写入 Health Connect，供其他应用共享</string>
+    <string name="vb_r2_hc_write_devices_title">允许写入的设备</string>
+    <string name="vb_r2_hc_write_devices_summary">勾选哪些已配对的手环或体脂秤需要把数据写入 Health Connect</string>
+    <string name="vb_r2_hc_backfill_title">按日期补传历史数据</string>
+    <string name="vb_r2_hc_backfill_summary">选择日期范围，将本机历史记录手动补写到 Health Connect</string>
+    <string name="vb_r2_hc_write_status_title">最近写入状态</string>
+    <string name="vb_r2_hc_auto_write_title">设备同步完成后自动写入</string>
+    <string name="vb_r2_hc_auto_write_summary">每次手环或体脂秤同步结束，自动将新增数据写入 Health Connect</string>
+    <string name="vb_r2_hc_detailed_workout_title">写入详细运动轨迹与心率曲线</string>
+    <string name="vb_r2_hc_detailed_workout_summary">同步运动时附带完整 GPS 路线与逐分钟心率样本</string>
+    <string name="vb_r2_hc_sync_now_write_title">立即同步到 Health Connect</string>
+    <string name="vb_r2_hc_sync_now_write_summary">将已选设备的最新健康与运动记录同步至 Health Connect</string>
+
+    <string name="vb_r2_hc_read_cat_title">从 Health Connect 读取</string>
+    <string name="vb_r2_hc_read_cat_summary">读取其他运动与健康应用写入的数据，汇总到「运动」页并供文件导出或 Webhook 推送</string>
+    <string name="vb_r2_hc_read_status_title">读取权限与后台读取状态</string>
+    <string name="vb_r2_hc_read_status_checking">正在检查已授权的读取类别…</string>
+    <string name="vb_r2_hc_priority_check_title">数据源优先级自检</string>
+    <string name="vb_r2_hc_priority_check_summary">点此前往系统排序</string>
+    <string name="vb_r2_hc_pull_external_title">外部应用数据</string>
+    <string name="vb_r2_hc_pull_external_summary">拉取其他运动与健康应用的新增记录，并同步到已开启的导出或推送通道</string>
+
+    <string name="vb_r2_hc_unavailable">当前设备暂不支持 Health Connect</string>
+    <string name="vb_r2_hc_bg_not_required">系统无需额外授权</string>
+    <string name="vb_r2_hc_bg_enabled">已开启</string>
+    <string name="vb_r2_hc_bg_disabled_tap">未开启（点击去开启）</string>
+    <string name="vb_r2_hc_read_status_format">已授权读取 %1$d / %2$d 类健康指标 · 后台读取：%3$s</string>
+    <string name="vb_r2_hc_toast_enable_first">请先打开上方「开启 Health Connect 双向互通」开关</string>
+    <string name="vb_r2_hc_toast_write_started">已开始将最新设备数据同步到 Health Connect…</string>
+    <string name="vb_r2_hc_toast_read_checked">已检查 Health Connect 读取通道（外部运动记录将在「运动」页自动展示）</string>
+    <string name="vb_r2_hc_toast_pulling">正在从 Health Connect 拉取最新数据…</string>
+    <string name="vb_r2_hc_toast_pull_done">已完成 Health Connect 数据拉取</string>
+
+    <string name="vb_r2_hc_act_perm_suffix"> · %1$s · 后台读取：%2$s</string>
+    <string name="vb_r2_hc_act_pair_device_first">%1$s · 请先在应用中配对设备</string>
+    <string name="vb_r2_hc_act_selected_devices">%1$d 台 · %2$s</string>
+    <string name="vb_r2_hc_list_sep">、</string>
+    <plurals name="vb_r2_hc_act_pulled_count">
+        <item quantity="other">已读取 %d 条外部健康记录</item>
+    </plurals>
+
+    <!-- Health Connect Sync Guard -->
+    <string name="vb_r2_hc_guard_device_busy">无法开始同步：正在从 %1$s 读取数据，请等待完成后重试</string>
+    <string name="vb_r2_hc_guard_device_busy_with_task">无法开始同步：正在从 %1$s 读取数据（%2$s），请等待完成后重试</string>
+    <string name="vb_r2_hc_guard_hc_running">已有 Health Connect 同步任务，请等待完成后再试</string>
+    <string name="vb_r2_hc_guard_sync_active">无法开始同步：正在执行外部健康数据拉取或导出，请稍后再试</string>
+
+    <!-- Settings Refiner & Group Activity -->
+    <string name="vb_r2_hc_pref_ui_title">主题外观与深色模式</string>
+    <string name="vb_r2_hc_pref_theme_mode">主题模式</string>
+    <string name="vb_r2_hc_pref_amoled_title">深色模式下使用纯黑背景 (AMOLED)</string>
+    <string name="vb_r2_hc_pref_amoled_summary">在 OLED 屏幕上更省电，呈现极简纯黑底色</string>
+    <string name="vb_r2_hc_pref_accent_color">主题强调色</string>
+    <string name="vb_r2_hc_pref_block_screenshots_title">隐私保护 · 禁止系统截屏</string>
+    <string name="vb_r2_hc_pref_block_screenshots_summary">开启后在应用内屏蔽截屏与最近任务缩略图预览</string>
+    <string name="vb_r2_hc_pref_pull_sync_title">首页下拉触发设备同步</string>
+    <string name="vb_r2_hc_pref_pull_sync_summary">在主页顶部下拉即可触发已连接手环/手表同步数据</string>
+    <string name="vb_r2_hc_pref_general_title">语言、单位与位置</string>
+    <string name="vb_r2_hc_pref_language">界面语言</string>
+    <string name="vb_r2_hc_pref_units">计量单位（公里 / 公斤 / ℃）</string>
+    <string name="vb_r2_hc_pref_datetime">设备时间同步</string>
+    <string name="vb_r2_hc_pref_location_cat_title">位置与天气坐标</string>
+    <string name="vb_r2_hc_pref_location_cat_summary">用于手表/手环日出日落时间与天气定位（支持自动刷新）</string>
+    <string name="vb_r2_hc_pref_location_acquire_title">立即获取当前位置</string>
+    <string name="vb_r2_hc_pref_location_acquire_summary">通过手机融合定位/网络定位更新下方经纬度坐标</string>
+    <string name="vb_r2_hc_pref_location_auto_title">自动使用最新位置</string>
+    <string name="vb_r2_hc_pref_location_auto_summary">设备请求坐标时自动读取手机最新位置，无需手动重复定位</string>
+    <string name="vb_r2_hc_pref_startup_bt_cat">启动与蓝牙连接行为</string>
+    <string name="vb_r2_hc_pref_autostart_title">开机自动启动后台服务</string>
+    <string name="vb_r2_hc_pref_autostart_summary">手机重启后自动在后台恢复手环/手表连接</string>
+    <string name="vb_r2_hc_pref_autoconnect_bt_title">打开系统蓝牙时自动回连</string>
+    <string name="vb_r2_hc_pref_autoconnect_bt_summary">手机蓝牙从关闭重新打开时，自动连接已配对的常连手环/手表（省去手动重连）</string>
+    <string name="vb_r2_hc_pref_reconnect_only_title">仅回连上次保持连接的设备</string>
+    <string name="vb_r2_hc_pref_reconnect_only_summary">重启服务时只自动连接上次在线的设备，不强行唤醒已手动断开的设备</string>
+    <string name="vb_r2_hc_pref_changelog_title">版本更新后显示更新说明</string>
+    <string name="vb_r2_hc_pref_changelog_summary">安装新版本首次打开时弹出本次更新日志</string>
+
+    <string name="vb_r2_hc_settings_home_layout">首页展示方案</string>
+    <string name="vb_r2_hc_scale_sleep_status">%1$s · 称重完成 %2$d 秒后自动断开休眠</string>
+    <string name="vb_r2_hc_scale_current_status">当前状态</string>
+    <string name="vb_r2_hc_scale_morning_window">早间称重时段</string>
+    <string name="vb_r2_hc_scale_evening_window">晚间称重时段</string>
+    <string name="vb_r2_hc_scale_sleep_delay_title">称重后等待时长</string>
+    <string name="vb_r2_hc_seconds_short">%1$d 秒</string>
+    <string name="vb_r2_hc_scale_sleep_delay_subtitle">预留体脂测量时间，到点后自动断开休眠</string>
+
+    <!-- Accent Color Sheet -->
+    <string name="vb_r2_hc_accent_sheet_title">选择主题强调色</string>
+    <string name="vb_r2_hc_accent_sheet_subtitle">关闭「跟随壁纸动态色彩」后生效 · 医疗青为默认品牌色</string>
+    <string name="vb_r2_hc_accent_option_selected">%1$s，已选中</string>
+    <string name="vb_r2_hc_accent_option_unselected">%1$s，点击选择</string>
+    <string name="vb_r2_hc_accent_preview">当前强调色：%1$s</string>
+    <string name="vb_r2_hc_accent_blue">医疗青（默认）</string>
+    <string name="vb_r2_hc_accent_teal">松石青</string>
+    <string name="vb_r2_hc_accent_cyan">晴空蓝</string>
+    <string name="vb_r2_hc_accent_green">森林绿</string>
+    <string name="vb_r2_hc_accent_lime">青柠绿</string>
+    <string name="vb_r2_hc_accent_amber">琥珀金</string>
+    <string name="vb_r2_hc_accent_orange">活力橙</string>
+    <string name="vb_r2_hc_accent_coral">珊瑚橙</string>
+    <string name="vb_r2_hc_accent_red">朱砂红</string>
+    <string name="vb_r2_hc_accent_pink">玫瑰粉</string>
+    <string name="vb_r2_hc_accent_violet">紫罗兰</string>
+    <string name="vb_r2_hc_accent_indigo">深靛蓝</string>
+    <string name="vb_r2_hc_accent_white">极简白</string>
+
+    <!-- About Activity -->
+    <string name="vb_r2_hc_about_version_copy">版本 %1$s · 点击复制</string>
+
+    <!-- Data Outlets & Delivery Log Sheet -->
+    <string name="vb_r2_hc_outlet_hc_ready_sub">已授权 %1$d/%2$d 类指标 · 后台读取已开启</string>
+    <string name="vb_r2_hc_outlet_hc_partial_sub">已授权 %1$d/%2$d 类 · 后台读取：%3$s（点击补全）</string>
+    <string name="vb_r2_hc_outlet_saf_interval_sub">每 %1$s检查增量并追加写入</string>
+    <string name="vb_r2_hc_outlet_webhook_interval_sub">每 %1$s推送增量</string>
+    <string name="vb_r2_hc_outlet_backfill_started">已发起最近 %1$d 天历史数据补导（不会删除已有文件）</string>
+    <plurals name="vb_r2_hc_record_count">
+        <item quantity="other">%d 条</item>
+    </plurals>
+    <string name="vb_r2_hc_outlet_last_pushed">上次推送 %1$s · %2$s</string>
+    <string name="vb_r2_hc_outlet_last_exported">上次导出 %1$s · %2$s</string>
+
+    <string name="vb_r2_hc_log_sheet_title">同步记录</string>
+    <string name="vb_r2_hc_log_sheet_subtitle">最近导出与推送结果，失败项可展开并一键复制</string>
+    <string name="vb_r2_hc_log_empty_webhook">暂无 Webhook 推送记录</string>
+    <string name="vb_r2_hc_log_empty_jsonl">暂无 JSONL 导出记录</string>
+    <string name="vb_r2_hc_log_webhook_success">成功投送 %1$s</string>
+    <string name="vb_r2_hc_log_jsonl_success">成功写入 %1$s</string>
+    <string name="vb_r2_hc_log_webhook_failed">推送失败</string>
+    <string name="vb_r2_hc_log_jsonl_failed">导出失败</string>
+    <string name="vb_r2_hc_log_copy_error">复制错误信息</string>
+    <string name="vb_r2_hc_log_copied_toast">已复制错误信息</string>
+    <string name="vb_r2_hc_log_view_error">查看错误</string>
+    <string name="vb_r2_hc_log_collapse">收起</string>
+
+    <!-- SAF Exporter & Settings -->
+    <string name="vb_r2_hc_saf_permission_revoked">目标文件夹写入授权已失效，请重新选择导出文件夹</string>
+    <string name="vb_r2_hc_saf_create_file_failed">暂时无法创建导出文件 %1$s，稍后将自动重试</string>
+    <string name="vb_r2_hc_saf_read_existing_failed">读取已有导出文件失败，为防止覆盖历史记录已推迟本次写入: %1$s</string>
+    <string name="vb_r2_hc_saf_drive_unavailable">Google 云盘文档服务暂不可用（请允许 Google 云盘后台运行并检查网络，或重新选择导出文件）</string>
+    <string name="vb_r2_hc_saf_provider_unavailable">目标文档服务暂不可用，请重新选择导出文件 (%1$s)</string>
+    <string name="vb_r2_hc_saf_provider_waking">云盘文档服务正在后台唤醒，稍后将自动重试</string>
+    <string name="vb_r2_hc_saf_exported_single">已写入导出文件</string>
+    <string name="vb_r2_hc_saf_perm_expired_fallback">导出目录写入权限已失效，请重新选择</string>
+    <string name="vb_r2_hc_saf_write_failed_fallback">导出文件写入失败，稍后将重试</string>
+    <string name="vb_r2_hc_saf_export_error_fallback">文件导出异常，请检查导出目录</string>
+    <string name="vb_r2_hc_saf_internal_storage">内部存储</string>
+    <string name="vb_r2_hc_saf_google_drive">Google 云盘</string>
+    <string name="vb_r2_hc_saf_google_drive_sub">Google 云盘 · %1$s</string>
+    <string name="vb_r2_hc_saf_selected_folder">已选目录</string>
+    <string name="vb_r2_hc_saf_tree_summary">%1$s/%2$s（每天自动新建一份，永不覆盖）</string>
+    <string name="vb_r2_hc_saf_legacy_file_summary">%1$s（旧版单文件，点击可切换为按天目录导出）</string>
+    <string name="vb_r2_hc_saf_not_selected">未选择</string>
+    <string name="vb_r2_hc_saf_local_folder">本机目录</string>
+    <string name="vb_r2_hc_saf_drive_bound_tip">已绑定 Google 云盘目录；建议在系统应用启动管理中允许云端硬盘「关联启动」以防后台掉线</string>
+
+    <!-- Sync Coordinator & Webhook Client -->
+    <string name="vb_r2_hc_sync_no_active_outlet">未开启任何导出或推送通道</string>
+    <string name="vb_r2_hc_sync_webhook_prefix">Webhook 推送：%1$s</string>
+    <string name="vb_r2_hc_sync_webhook_test_prefix">Webhook 测试：%1$s</string>
+    <string name="vb_r2_hc_sync_saf_prefix">文件导出：%1$s</string>
+    <string name="vb_r2_hc_sync_cloud_token_unavailable">云端推送凭证不可用，请重新执行一键配置</string>
+    <string name="vb_r2_hc_sync_missing_read_or_bg_perm">缺少 Health Connect 读取或后台权限</string>
+    <string name="vb_r2_hc_sync_read_failed">读取 Health Connect 数据失败，请稍后重试</string>
+    <string name="vb_r2_hc_sync_missing_read_perm">缺少 Health Connect 读取权限</string>
+    <string name="vb_r2_hc_sync_up_to_date">已是最新，暂无新增数据</string>
+    <plurals name="vb_r2_hc_sync_synced_records">
+        <item quantity="other">已同步 %1$d 条记录（%2$s）</item>
+    </plurals>
+    <string name="vb_r2_hc_sync_status_retry">待重试：%1$s</string>
+    <string name="vb_r2_hc_sync_status_failed">失败：%1$s</string>
+
+    <string name="vb_r2_hc_webhook_network_disabled">当前构建版本未开启网络访问</string>
+    <string name="vb_r2_hc_webhook_invalid_url">接收地址无效，请以 https:// 或 http:// 开头</string>
+    <string name="vb_r2_hc_webhook_success_http">成功 (HTTP %1$d)</string>
+    <string name="vb_r2_hc_webhook_network_error">网络连接失败，请稍后重试</string>
+    <string name="vb_r2_hc_webhook_unknown_error">推送失败，请检查配置后重试</string>
+
+    <!-- Persistent Notification Builder -->
+    <string name="vb_r2_hc_notif_idle_title">VitaBridge 待机中</string>
+    <string name="vb_r2_hc_notif_idle_text">暂无已连接的穿戴设备</string>
+    <string name="vb_r2_hc_notif_state_syncing">正在同步…</string>
+    <string name="vb_r2_hc_notif_state_connected">已连接</string>
+    <string name="vb_r2_hc_notif_state_connecting">连接中…</string>
+    <string name="vb_r2_hc_notif_state_disconnected">未连接</string>
+    <string name="vb_r2_hc_notif_battery">电量 %1$d%%</string>
+    <string name="vb_r2_hc_notif_steps_today">今日 %1$s 步</string>
+    <string name="vb_r2_hc_notif_tap_status">点击查看设备状态</string>
+    <string name="vb_r2_hc_notif_action_sync_now">立即同步</string>
+    <string name="vb_r2_hc_notif_tap_reconnect">点击重新连接或查看状态</string>
+    <string name="vb_r2_hc_notif_action_reconnect">重新连接</string>
+    <string name="vb_r2_hc_notif_action_sync_all">全部同步</string>
+    <string name="vb_r2_hc_notif_multi_all_connected">已连接 %1$d 台穿戴设备</string>
+    <string name="vb_r2_hc_notif_multi_partial_connected">已连接 %1$d/%2$d 台设备</string>
+    <string name="vb_r2_hc_notif_multi_none_connected">%1$d 台设备未连接</string>
+    <string name="vb_r2_hc_notif_multi_more_suffix"> 等 %1$d 台</string>
+
+    <!-- Weather, Location, Avatar, Prefs -->
+    <string name="vb_r2_hc_weather_clear">晴</string>
+    <string name="vb_r2_hc_weather_cloudy">多云</string>
+    <string name="vb_r2_hc_weather_overcast">阴</string>
+    <string name="vb_r2_hc_weather_fog">雾</string>
+    <string name="vb_r2_hc_weather_drizzle">毛毛雨</string>
+    <string name="vb_r2_hc_weather_light_rain">小雨</string>
+    <string name="vb_r2_hc_weather_moderate_rain">中雨</string>
+    <string name="vb_r2_hc_weather_heavy_rain">大雨</string>
+    <string name="vb_r2_hc_weather_freezing_rain">冻雨</string>
+    <string name="vb_r2_hc_weather_snow">雪</string>
+    <string name="vb_r2_hc_weather_showers">阵雨</string>
+    <string name="vb_r2_hc_weather_thunderstorm">雷阵雨</string>
+    <string name="vb_r2_hc_weather_unknown">未知</string>
+
+    <string name="vb_r2_hc_loc_no_permission">未授予位置权限，请在系统权限中允许访问位置</string>
+    <string name="vb_r2_hc_loc_unsupported">当前设备不支持定位服务</string>
+    <string name="vb_r2_hc_loc_disabled">系统定位开关未开启，请在系统下拉栏打开定位服务</string>
+    <string name="vb_r2_hc_loc_timeout">定位超时，请检查定位服务或手动设置位置</string>
+
+    <string name="vb_r2_hc_avatar_custom_summary">已自定义头像（保存于应用私有目录 %1$s，点击更换或恢复默认）</string>
+    <string name="vb_r2_hc_avatar_default_summary">点击从相册选择个人头像（保存在应用私有目录，卸载前永久保留）</string>
+
+    <string name="vb_r2_hc_hr_deadband_fine">精细</string>
+    <string name="vb_r2_hc_hr_deadband_standard">标准</string>
+    <string name="vb_r2_hc_hr_deadband_smooth">平滑</string>
+</resources>

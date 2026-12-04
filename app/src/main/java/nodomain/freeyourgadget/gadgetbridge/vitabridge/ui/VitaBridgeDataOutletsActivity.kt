@@ -312,12 +312,13 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 grantedCount >= total && bgOk -> {
                     lamp.setLamp(Kind.OK, "$grantedCount/$total")
                     title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4fc0f1f5)
-                    subtitle.text = "已授权 $grantedCount/$total 类指标 · 后台读取已开启"
+                    subtitle.text = getString(R.string.vb_r2_hc_outlet_hc_ready_sub, grantedCount, total)
                 }
                 grantedCount > 0 -> {
                     lamp.setLamp(Kind.WARN, "$grantedCount/$total")
                     title.text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b8b28031)
-                    subtitle.text = "已授权 $grantedCount/$total 类 · 后台读取：${if (bgOk) "已开启" else "未开启"}（点击补全）"
+                    val bgText = getString(if (bgOk) R.string.vb_ui_s_d78cde07 else R.string.vb_ui_s_b9004e6f)
+                    subtitle.text = getString(R.string.vb_r2_hc_outlet_hc_partial_sub, grantedCount, total, bgText)
                 }
                 else -> {
                     lamp.setLamp(Kind.WARN, "$grantedCount/$total")
@@ -378,7 +379,10 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
         box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_ce8d402d),
-            subtitle = "每 ${VitaBridgeUiMode.formatIntervalMinutes(prefs.safIntervalMinutes)}检查增量并追加写入"
+            subtitle = getString(
+                R.string.vb_r2_hc_outlet_saf_interval_sub,
+                VitaBridgeUiMode.formatIntervalMinutes(this, prefs.safIntervalMinutes),
+            )
         ) {
             val options = listOf(
                 this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_cfc1d0a5) to 15, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_f83df1e0) to 30, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c8fb1c7a) to 60,
@@ -557,7 +561,10 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
         box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_16351e58),
-            subtitle = "每 ${VitaBridgeUiMode.formatIntervalMinutes(prefs.webhookIntervalMinutes)}推送增量"
+            subtitle = getString(
+                R.string.vb_r2_hc_outlet_webhook_interval_sub,
+                VitaBridgeUiMode.formatIntervalMinutes(this, prefs.webhookIntervalMinutes),
+            )
         ) {
             val options = listOf(
                 this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_cfc1d0a5) to 15, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_f83df1e0) to 30, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c8fb1c7a) to 60,
@@ -715,7 +722,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
                 prefs.setChangesToken(VitaBridgePrefs.SINK_SAF, null)
                 VitaBridgeScheduler.triggerOneTimeSync(this, delaySeconds = 0)
-                Toast.makeText(this, "已发起最近 $days 天历史数据补导（不会删除已有文件）", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, getString(R.string.vb_r2_hc_outlet_backfill_started, days), Toast.LENGTH_LONG).show()
             }
         }.root)
         VitaBridgeSurfaces.addDivider(box)
@@ -767,7 +774,16 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             }
             health.lastSuccessMs > 0L -> {
                 val t = timeFmt.format(Instant.ofEpochMilli(health.lastSuccessMs).atZone(java.time.ZoneId.systemDefault()))
-                if (isWebhook) "上次推送 $t · ${health.lastRecordCount} 条" else "上次导出 $t · ${health.lastRecordCount} 条"
+                val countText = resources.getQuantityString(
+                    R.plurals.vb_r2_hc_record_count,
+                    health.lastRecordCount,
+                    health.lastRecordCount,
+                )
+                getString(
+                    if (isWebhook) R.string.vb_r2_hc_outlet_last_pushed else R.string.vb_r2_hc_outlet_last_exported,
+                    t,
+                    countText,
+                )
             }
             else -> this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b796f2d4)
         }

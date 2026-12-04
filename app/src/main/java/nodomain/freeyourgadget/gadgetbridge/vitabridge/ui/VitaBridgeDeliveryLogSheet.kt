@@ -66,8 +66,8 @@ object VitaBridgeDeliveryLogSheet {
         // NestedScrollView mode would double-nest two scroll views.
         val sheet = VitaBridgeBottomSheet.create(
             context,
-            title = "同步记录",
-            subtitle = "最近导出与推送结果，失败项可展开并一键复制",
+            title = context.getString(R.string.vb_r2_hc_log_sheet_title),
+            subtitle = context.getString(R.string.vb_r2_hc_log_sheet_subtitle),
         )
         val root = sheet.body
 
@@ -130,7 +130,9 @@ object VitaBridgeDeliveryLogSheet {
             if (entries.isEmpty()) {
                 listBox.addView(
                     TextView(context).apply {
-                        text = if (isWh) "暂无 Webhook 推送记录" else "暂无 JSONL 导出记录"
+                        text = context.getString(
+                            if (isWh) R.string.vb_r2_hc_log_empty_webhook else R.string.vb_r2_hc_log_empty_jsonl
+                        )
                         textSize = 13.5f
                         setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
                         gravity = Gravity.CENTER
@@ -218,10 +220,21 @@ object VitaBridgeDeliveryLogSheet {
 
         // Concise status text: only count on success, or failure label
         val statusText = if (entry.success) {
-            if (isWebhook) "成功投送 ${entry.recordCount} 条" else "成功写入 ${entry.recordCount} 条"
+            val countText = context.resources.getQuantityString(
+                R.plurals.vb_r2_hc_record_count,
+                entry.recordCount,
+                entry.recordCount,
+            )
+            context.getString(
+                if (isWebhook) R.string.vb_r2_hc_log_webhook_success else R.string.vb_r2_hc_log_jsonl_success,
+                countText,
+            )
         } else {
             val httpPrefix = entry.httpCode?.let { "HTTP $it · " }.orEmpty()
-            "${httpPrefix}${if (isWebhook) "推送失败" else "导出失败"}"
+            val failLabel = context.getString(
+                if (isWebhook) R.string.vb_r2_hc_log_webhook_failed else R.string.vb_r2_hc_log_jsonl_failed
+            )
+            "$httpPrefix$failLabel"
         }
         topRow.addView(
             TextView(context).apply {
@@ -263,7 +276,7 @@ object VitaBridgeDeliveryLogSheet {
             )
 
             val copyBtn = TextView(context).apply {
-                text = "复制错误信息"
+                text = context.getString(R.string.vb_r2_hc_log_copy_error)
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(context, R.color.vb_teal_ink))
@@ -288,13 +301,13 @@ object VitaBridgeDeliveryLogSheet {
                     }
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                     cm?.setPrimaryClip(ClipData.newPlainText("VitaBridge Error", copyPayload))
-                    Toast.makeText(context, "已复制错误信息", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.vb_r2_hc_log_copied_toast), Toast.LENGTH_SHORT).show()
                 }
             }
             detailBox.addView(copyBtn)
 
             val toggleBtn = TextView(context).apply {
-                text = "查看错误"
+                text = context.getString(R.string.vb_r2_hc_log_view_error)
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(context, R.color.vb_amber_ink))
@@ -307,7 +320,9 @@ object VitaBridgeDeliveryLogSheet {
             val toggleAction = View.OnClickListener {
                 val expand = !detailBox.isVisible
                 detailBox.isVisible = expand
-                toggleBtn.text = if (expand) "收起" else "查看错误"
+                toggleBtn.text = context.getString(
+                    if (expand) R.string.vb_r2_hc_log_collapse else R.string.vb_r2_hc_log_view_error
+                )
             }
             toggleBtn.setOnClickListener(toggleAction)
             topRow.isClickable = true

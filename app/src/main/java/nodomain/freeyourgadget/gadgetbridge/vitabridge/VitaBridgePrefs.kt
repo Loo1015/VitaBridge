@@ -18,10 +18,12 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.gson.GsonSerialized
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.SavedTodayPlan
@@ -34,10 +36,16 @@ private fun List<String>.toCardIds(): List<TodayCardId> =
     mapNotNull { runCatching { TodayCardId.valueOf(it) }.getOrNull() }
 
 /** Heart-rate day-view smoothing presets: deadband width in bpm around the local baseline. */
-enum class HrDeadbandPreset(val bpm: Double, val label: String) {
-    FINE(1.0, "精细"),
-    STANDARD(3.0, "标准"),
-    SMOOTH(5.0, "平滑"),
+enum class HrDeadbandPreset(
+    val bpm: Double,
+    val label: String,
+    @StringRes val labelRes: Int,
+) {
+    FINE(1.0, "Fine", R.string.vb_r2_hc_hr_deadband_fine),
+    STANDARD(3.0, "Standard", R.string.vb_r2_hc_hr_deadband_standard),
+    SMOOTH(5.0, "Smooth", R.string.vb_r2_hc_hr_deadband_smooth);
+
+    fun label(context: Context): String = context.getString(labelRes)
 }
 
 /**

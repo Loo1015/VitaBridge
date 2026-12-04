@@ -65,7 +65,7 @@ object VitaBridgeNotificationBuilder {
         }
 
         when {
-            displayDevices.isEmpty() -> buildIdle(builder)
+            displayDevices.isEmpty() -> buildIdle(builder, context)
             displayDevices.size == 1 -> buildSingle(builder, context, displayDevices[0])
             else -> buildMulti(builder, context, displayDevices)
         }
@@ -80,19 +80,19 @@ object VitaBridgeNotificationBuilder {
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun buildIdle(builder: NotificationCompat.Builder) {
+    private fun buildIdle(builder: NotificationCompat.Builder, context: Context) {
         builder.setSmallIcon(R.drawable.ic_vb_notification_disconnected)
-            .setContentTitle("VitaBridge 待机中")
-            .setContentText("暂无已连接的穿戴设备")
+            .setContentTitle(context.getString(R.string.vb_r2_hc_notif_idle_title))
+            .setContentText(context.getString(R.string.vb_r2_hc_notif_idle_text))
     }
 
-    private fun stateLabel(device: GBDevice): String = when {
-        device.isBusy -> "正在同步…"
-        device.isInitialized -> "已连接"
+    private fun stateLabel(device: GBDevice, context: Context): String = when {
+        device.isBusy -> context.getString(R.string.vb_r2_hc_notif_state_syncing)
+        device.isInitialized -> context.getString(R.string.vb_r2_hc_notif_state_connected)
         device.isConnecting ||
             device.isInitializing ||
-            device.state == GBDevice.State.CONNECTED -> "连接中…"
-        else -> "未连接"
+            device.state == GBDevice.State.CONNECTED -> context.getString(R.string.vb_r2_hc_notif_state_connecting)
+        else -> context.getString(R.string.vb_r2_hc_notif_state_disconnected)
     }
 
     private fun buildSingle(builder: NotificationCompat.Builder, context: Context, device: GBDevice) {
@@ -101,34 +101,42 @@ object VitaBridgeNotificationBuilder {
             if (connected) R.drawable.ic_vb_notification_connected
             else R.drawable.ic_vb_notification_disconnected
         )
-        builder.setContentTitle("${device.aliasOrName} · ${stateLabel(device)}")
+        builder.setContentTitle("${device.aliasOrName} · ${stateLabel(device, context)}")
 
         if (connected) {
             val parts = mutableListOf<String>()
             val battery = device.getBatteryLevel(0)
-            if (battery in 0..100) parts.add("电量 $battery%")
+            if (battery in 0..100) parts.add(context.getString(R.string.vb_r2_hc_notif_battery, battery))
             val steps = todayStepsSafe(device)
-            if (steps > 0) parts.add(String.format(Locale.US, "今日 %,d 步", steps))
+            if (steps > 0) {
+                parts.add(
+                    context.getString(
+                        R.string.vb_r2_hc_notif_steps_today,
+                        String.format(Locale.US, "%,d", steps),
+                    )
+                )
+            }
             builder.setContentText(
-                if (parts.isEmpty()) "点击查看设备状态" else parts.joinToString(" · ")
+                if (parts.isEmpty()) context.getString(R.string.vb_r2_hc_notif_tap_status)
+                else parts.joinToString(" · ")
             )
 
             if (device.deviceCoordinator.supportsDataFetching(device)) {
                 builder.addAction(
                     R.drawable.ic_refresh,
-                    "立即同步",
+                    context.getString(R.string.vb_r2_hc_notif_action_sync_now),
                     fetchPendingIntent(context, null)
                 )
             }
         } else {
-            builder.setContentText("点击重新连接或查看状态")
+            builder.setContentText(context.getString(R.string.vb_r2_hc_notif_tap_reconnect))
             if (
                 device.state == GBDevice.State.NOT_CONNECTED ||
                 device.state == GBDevice.State.WAITING_FOR_RECONNECT
             ) {
                 builder.addAction(
                     R.drawable.ic_notification,
-                    "重新连接",
+                    context.getString(R.string.vb_r2_hc_notif_action_reconnect),
                     connectPendingIntent(context, device)
                 )
             }
@@ -146,9 +154,12 @@ object VitaBridgeNotificationBuilder {
             else R.drawable.ic_vb_notification_disconnected
         )
         val title = when {
-            connectedCount == displayDevices.size -> "已连接 $connectedCount 台穿戴设备"
-            connectedCount > 0 -> "已连接 $connectedCount/${displayDevices.size} 台设备"
-            else -> "${displayDevices.size} 台设备未连接"
+            connectedCount == displayDevices.size ->
+                context.getString(R.string.vb_r2_hc_notif_multi_all_connected, connectedCount)
+            connectedCount > 0 ->
+                context.getString(R.string.vb_r2_hc_notif_multi_partial_connected, connectedCount, displayDevices.size)
+            else ->
+                context.getString(R.string.vb_r2_hc_notif_multi_none_connected, displayDevices.size)
         }
         builder.setContentTitle(title)
 
@@ -156,21 +167,29 @@ object VitaBridgeNotificationBuilder {
         val summary = displayDevices.take(2).joinToString(" · ") { dev ->
             val battery = dev.getBatteryLevel(0)
             if (battery in 0..100) "${dev.aliasOrName} $battery%" else dev.aliasOrName
-        } + if (displayDevices.size > 2) " 等 ${displayDevices.size} 台" else ""
+        } + if (displayDevices.size > 2) {
+            context.getString(R.string.vb_r2_hc_notif_multi_more_suffix, displayDevices.size)
+        } else ""
         builder.setContentText(summary)
 
         // Expanded: one plain-text line per device (no fragile Html.fromHtml)
         val bigText = displayDevices.joinToString("\n") { dev ->
             val battery = dev.getBatteryLevel(0)
-            val batterySuffix = if (battery in 0..100) " · 电量 $battery%" else ""
-            "${dev.aliasOrName} · ${stateLabel(dev)}$batterySuffix"
+            val batterySuffix = if (battery in 0..100) {
+                " · ${context.getString(R.string.vb_r2_hc_notif_battery, battery)}"
+            } else ""
+            "${dev.aliasOrName} · ${stateLabel(dev, context)}$batterySuffix"
         }
         builder.setStyle(
             NotificationCompat.BigTextStyle().bigText(bigText).setBigContentTitle(title)
         )
 
         if (displayDevices.any { it.isInitialized && it.deviceCoordinator.supportsDataFetching(it) }) {
-            builder.addAction(R.drawable.ic_refresh, "全部同步", fetchPendingIntent(context, null))
+            builder.addAction(
+                R.drawable.ic_refresh,
+                context.getString(R.string.vb_r2_hc_notif_action_sync_all),
+                fetchPendingIntent(context, null),
+            )
         } else if (displayDevices.any {
                 it.state == GBDevice.State.NOT_CONNECTED ||
                     it.state == GBDevice.State.WAITING_FOR_RECONNECT
@@ -178,7 +197,7 @@ object VitaBridgeNotificationBuilder {
         ) {
             builder.addAction(
                 R.drawable.ic_notification,
-                "重新连接",
+                context.getString(R.string.vb_r2_hc_notif_action_reconnect),
                 connectPendingIntent(context, null)
             )
         }
