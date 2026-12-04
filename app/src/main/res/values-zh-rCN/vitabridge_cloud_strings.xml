@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vb_cloud_account">VitaBridge 云端账号</string>
-    <string name="vb_cloud_settings_summary">配置服务器、登录或注册</string>
+    <string name="vb_cloud_settings_summary">云端账号功能正在接入中</string>
+    <string name="vb_cloud_coming_soon_title">敬请期待</string>
+    <string name="vb_cloud_coming_soon_message">VitaBridge 云端账号功能正在接入中，敬请期待</string>
     <string name="vb_cloud_server">服务器地址</string>
     <string name="vb_cloud_server_required">请设置服务器地址</string>
     <string name="vb_cloud_server_invalid">请输入有效的 HTTPS 服务器地址</string>

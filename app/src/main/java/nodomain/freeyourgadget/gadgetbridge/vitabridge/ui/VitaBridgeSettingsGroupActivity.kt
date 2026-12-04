@@ -737,7 +737,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
 
         val integrationsCard = page.section(getString(R.string.vb_ui_s_0ed5b14d))
         page.row(integrationsCard, getString(R.string.vb_cloud_account), getString(R.string.vb_cloud_settings_summary)) {
-            startActivity(Intent(this, VitaBridgeAccountActivity::class.java))
+            VitaBridgeAccountActivity.showComingSoon(this)
         }
         page.divider(integrationsCard)
         if (legacy) {

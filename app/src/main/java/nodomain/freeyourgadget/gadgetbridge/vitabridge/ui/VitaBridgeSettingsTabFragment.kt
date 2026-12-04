@@ -227,7 +227,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         outletsSummary = navRow(page, card, Entry.OUTLETS, "", outletState)
         page.divider(card)
         page.row(card, getString(R.string.vb_cloud_account), getString(R.string.vb_cloud_settings_summary)) {
-            startActivity(Intent(ctx, VitaBridgeAccountActivity::class.java))
+            VitaBridgeAccountActivity.showComingSoon(ctx)
         }
         page.divider(card)
         navRow(page, card, Entry.BACKUP, getString(R.string.vb_settings_backup_hint))

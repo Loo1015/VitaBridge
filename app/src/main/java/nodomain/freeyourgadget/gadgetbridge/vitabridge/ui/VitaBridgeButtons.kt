@@ -19,6 +19,8 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -43,8 +45,8 @@ import nodomain.freeyourgadget.gadgetbridge.R
  * - [rowCapsule]  Tier 2, row / card inline action. 32dp visual pill inside a 48dp touch wrapper.
  * - [inline]      Tier 3, compact micro-pill. 28dp visual pill inside a 48dp touch wrapper.
  *
- * All tiers use full-pill 99dp corners, bold weight, allCaps = false, elevation 0 and a hairline
- * ripple foreground. [Tone] maps 1:1 onto the semantic colour tokens, so call sites never pick raw
+ * All tiers use full-pill 99dp corners, bold weight, allCaps = false and elevation 0.
+ * [Tone] maps 1:1 onto the semantic colour tokens, so call sites never pick raw
  * colours: [Tone.PRIMARY] is `vb_on_accent` on `vb_teal`, [Tone.DANGER_SOLID] is `vb_on_danger` on
  * `vb_coral`, and so on.
  */
@@ -281,8 +283,28 @@ object VitaBridgeButtons {
                 visual,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, visualHeight, Gravity.CENTER),
             )
-            VitaBridgeUiMode.applyRippleForeground(this, PILL_CORNER_DP)
+            visual.isDuplicateParentStateEnabled = true
+            visual.foreground = quietFeedback(context, PILL_CORNER_DP)
             if (onClick != null) setOnClickListener { onClick() }
+        }
+    }
+
+    internal fun quietFeedback(context: Context, radiusDp: Int): StateListDrawable {
+        val ink = ContextCompat.getColor(context, R.color.vb_ink)
+        val radius = VitaBridgeUiMode.dp(context, radiusDp).toFloat()
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_enabled, android.R.attr.state_focused),
+                GradientDrawable().apply {
+                    cornerRadius = radius
+                    setColor(Color.TRANSPARENT)
+                    setStroke(VitaBridgeUiMode.dp(context, 1), ink)
+                })
+            addState(intArrayOf(android.R.attr.state_enabled, android.R.attr.state_pressed),
+                GradientDrawable().apply {
+                    cornerRadius = radius
+                    setColor(Color.argb(20, Color.red(ink), Color.green(ink), Color.blue(ink)))
+                })
+            addState(intArrayOf(), GradientDrawable().apply { setColor(Color.TRANSPARENT) })
         }
     }
 }

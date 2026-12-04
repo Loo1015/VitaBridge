@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vb_cloud_account">VitaBridge cloud account</string>
-    <string name="vb_cloud_settings_summary">Configure your server, sign in or register</string>
+    <string name="vb_cloud_settings_summary">Cloud account integration in progress</string>
+    <string name="vb_cloud_coming_soon_title">Coming soon</string>
+    <string name="vb_cloud_coming_soon_message">VitaBridge cloud account integration is in progress. Stay tuned.</string>
     <string name="vb_cloud_server">Server address</string>
     <string name="vb_cloud_server_required">Set your server address</string>
     <string name="vb_cloud_server_invalid">Enter a valid HTTPS server address</string>
