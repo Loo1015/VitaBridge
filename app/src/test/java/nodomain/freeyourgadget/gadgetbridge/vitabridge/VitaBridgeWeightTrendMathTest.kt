@@ -2,7 +2,9 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.BodyFatPoint
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.Point
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.Reading
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,6 +52,34 @@ class VitaBridgeWeightTrendMathTest {
         assertEquals(actual.first(), series.trend.first())
         assertEquals(actual.last(), series.trend.last())
         assertTrue(VitaBridgeWeightTrendMath.bodyFat(listOf(BodyFatPoint(carried, false))).trend.isEmpty())
+    }
+
+    @Test
+    fun scrubSnapsByElapsedTimeAndClampsOutsidePlot() {
+        val readings = listOf(Reading(Point(100L, 70f)), Reading(Point(110L, 75f)), Reading(Point(200L, 71f)))
+        assertEquals(readings[1], VitaBridgeWeightTrendMath.scrubReading(readings, 0.2f))
+        assertEquals(readings[0], VitaBridgeWeightTrendMath.scrubReading(readings, -0.2f))
+        assertEquals(readings[2], VitaBridgeWeightTrendMath.scrubReading(readings, 1.2f))
+    }
+
+    @Test
+    fun scrubReturnsOnlyTheSelectedWeighInsOwnReadings() {
+        val measured = Reading(Point(100L, 70f), BodyFatPoint(Point(100L, 24f), true))
+        val missing = Reading(Point(110L, 75f))
+        val carried = Reading(Point(120L, 71f), BodyFatPoint(Point(120L, 24f), false))
+        val readings = listOf(measured, missing, carried)
+        assertEquals(measured, VitaBridgeWeightTrendMath.scrubReading(readings, 0f))
+        assertEquals(missing, VitaBridgeWeightTrendMath.scrubReading(readings, 0.5f))
+        assertEquals(carried, VitaBridgeWeightTrendMath.scrubReading(readings, 1f))
+    }
+
+    @Test
+    fun scrubHandlesEmptyAndSingleReading() {
+        val only = Reading(Point(100L, 70f))
+        assertNull(VitaBridgeWeightTrendMath.scrubReading(emptyList(), 0.5f))
+        assertNull(VitaBridgeWeightTrendMath.scrubReading(listOf(only), Float.NaN))
+        assertEquals(only, VitaBridgeWeightTrendMath.scrubReading(listOf(only), 0f))
+        assertEquals(0.5f, VitaBridgeWeightTrendMath.timeFraction(100L, 100L, 100L), 0f)
     }
 
     private fun variance(points: List<Point>): Double {
