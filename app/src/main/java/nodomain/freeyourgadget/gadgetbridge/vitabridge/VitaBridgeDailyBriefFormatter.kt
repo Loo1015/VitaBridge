@@ -16,6 +16,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.content.Context
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -38,7 +40,7 @@ data class DailyBriefInput(
     val restingKcal: Int? = null,
 )
 
-/** Pure-Kotlin formatter for a concise, brand-neutral Chinese daily health brief. */
+/** Formatter for a concise, brand-neutral daily health brief (defaults to Chinese when context is null). */
 object VitaBridgeDailyBriefFormatter {
 
     private val defaultOrder = listOf(
@@ -46,50 +48,88 @@ object VitaBridgeDailyBriefFormatter {
         TodayCardId.STRESS, TodayCardId.KCAL, TodayCardId.WORKOUT,
     )
 
-    fun format(input: DailyBriefInput): String = format(input, defaultOrder, defaultOrder.toSet())
+    fun format(input: DailyBriefInput, context: Context? = null): String =
+        format(input, defaultOrder, defaultOrder.toSet(), context)
 
-    fun format(input: DailyBriefInput, order: List<TodayCardId>, enabled: Set<TodayCardId>): String = buildList {
-        add("VitaBridge 健康简报 · ${input.date}")
+    fun format(
+        input: DailyBriefInput,
+        order: List<TodayCardId>,
+        enabled: Set<TodayCardId>,
+        context: Context? = null,
+    ): String = buildList {
+        add(
+            context?.getString(R.string.vb_r2_tdy_brief_header, input.date.toString())
+                ?: "VitaBridge 健康简报 · ${input.date}"
+        )
         for (id in order) {
             if (id !in enabled) continue
             val line = when (id) {
-                TodayCardId.STEPS -> input.steps?.let { "步数：$it" }
-                TodayCardId.SLEEP -> input.sleepText?.takeIf { it.isNotBlank() }?.let { "睡眠：$it" }
-                TodayCardId.HR -> heartRate(input)
-                TodayCardId.SPO2 -> input.spo2Percent?.let { "血氧：$it%" }
-                TodayCardId.STRESS -> input.stressScore?.let { "压力：$it" }
-                TodayCardId.KCAL -> calories(input)
-                TodayCardId.WORKOUT -> input.workoutSummary?.takeIf { it.isNotBlank() }?.let { "运动：$it" }
+                TodayCardId.STEPS -> input.steps?.let {
+                    context?.getString(R.string.vb_r2_tdy_brief_steps, it) ?: "步数：$it"
+                }
+                TodayCardId.SLEEP -> input.sleepText?.takeIf { it.isNotBlank() }?.let {
+                    context?.getString(R.string.vb_r2_tdy_brief_sleep, it) ?: "睡眠：$it"
+                }
+                TodayCardId.HR -> heartRate(input, context)
+                TodayCardId.SPO2 -> input.spo2Percent?.let {
+                    context?.getString(R.string.vb_r2_tdy_brief_spo2, it) ?: "血氧：$it%"
+                }
+                TodayCardId.STRESS -> input.stressScore?.let {
+                    context?.getString(R.string.vb_r2_tdy_brief_stress, it) ?: "压力：$it"
+                }
+                TodayCardId.KCAL -> calories(input, context)
+                TodayCardId.WORKOUT -> input.workoutSummary?.takeIf { it.isNotBlank() }?.let {
+                    context?.getString(R.string.vb_r2_tdy_brief_workout, it) ?: "运动：$it"
+                }
                 else -> null
             }
             if (line != null) add(line)
         }
-        if (size == 1) add("今日暂无同步数据")
+        if (size == 1) {
+            add(context?.getString(R.string.vb_r2_tdy_brief_empty) ?: "今日暂无同步数据")
+        }
     }.joinToString("\n")
 
-    private fun heartRate(input: DailyBriefInput): String? {
+    private fun heartRate(input: DailyBriefInput, context: Context?): String? {
         val stats = listOfNotNull(
-            input.averageHr?.let { "平均 $it" },
-            input.maxHr?.let { "最高 $it" },
-            input.minHr?.let { "最低 $it" },
+            input.averageHr?.let { context?.getString(R.string.vb_r2_tdy_brief_hr_avg, it) ?: "平均 $it" },
+            input.maxHr?.let { context?.getString(R.string.vb_r2_tdy_brief_hr_max, it) ?: "最高 $it" },
+            input.minHr?.let { context?.getString(R.string.vb_r2_tdy_brief_hr_min, it) ?: "最低 $it" },
         )
         val parts = listOfNotNull(
-            input.restingHr?.let { "静息 $it bpm" },
+            input.restingHr?.let { context?.getString(R.string.vb_r2_tdy_brief_hr_rest, it) ?: "静息 $it bpm" },
             stats.takeIf { it.isNotEmpty() }?.joinToString(" / ", postfix = " bpm"),
         )
-        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ", prefix = "心率：")
+        val summary = parts.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: return null
+        return context?.getString(R.string.vb_r2_tdy_brief_hr_line, summary) ?: "心率：$summary"
     }
 
-    private fun calories(input: DailyBriefInput): String? {
+    private fun calories(input: DailyBriefInput, context: Context?): String? {
         val active = input.activeKcal
         val resting = input.restingKcal
         val total = input.totalKcal ?: if (active != null && resting != null) active + resting else null
-        val number = NumberFormat.getIntegerInstance(Locale.CHINA)
-        if (total == null) return active?.let { "活动消耗：${number.format(it)} kcal" }
+        val locale = context?.resources?.configuration?.locales?.get(0) ?: Locale.CHINA
+        val number = NumberFormat.getIntegerInstance(locale)
+        if (total == null) {
+            return active?.let {
+                val formatted = number.format(it)
+                context?.getString(R.string.vb_r2_tdy_brief_kcal_active_only, formatted)
+                    ?: "活动消耗：$formatted kcal"
+            }
+        }
 
-        val breakdown = if (active != null && resting != null) {
-            "（活动 ${number.format(active)} + 静息 ${number.format(resting)}）"
-        } else ""
-        return "综合热量：${number.format(total)} kcal$breakdown"
+        val totalFormatted = number.format(total)
+        if (active != null && resting != null) {
+            val activeFormatted = number.format(active)
+            val restingFormatted = number.format(resting)
+            return context?.getString(
+                R.string.vb_r2_tdy_brief_kcal_total_breakdown,
+                totalFormatted,
+                activeFormatted,
+                restingFormatted,
+            ) ?: "综合热量：$totalFormatted kcal（活动 $activeFormatted + 静息 $restingFormatted）"
+        }
+        return context?.getString(R.string.vb_r2_tdy_brief_kcal_total, totalFormatted)
+            ?: "综合热量：$totalFormatted kcal"
     }
 }

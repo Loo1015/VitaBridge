@@ -16,20 +16,35 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.content.Context
+import nodomain.freeyourgadget.gadgetbridge.R
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
  * Pure-Kotlin layout engine for the VitaBridge "Today" tab.
  *
- * No Android references here on purpose: the ordering / pairing rules and the numeric lamp
- * formatters are unit-testable on the JVM without Robolectric.
+ * When `context == null`, formatting helpers return default Chinese strings so ordering,
+ * pairing, and numeric-lamp rules remain unit-testable on the JVM without Robolectric.
  */
 object VitaBridgeTodayLayoutEngine {
     const val MAX_SAVED_PLANS = 5
     const val PLAN_PREFIX = "plan:"
 
     private val defaultPlanNames = listOf("我的方案", "方案二", "方案三", "方案四", "方案五")
+
+    private fun defaultPlanNames(context: Context?): List<String> =
+        if (context == null) {
+            defaultPlanNames
+        } else {
+            listOf(
+                context.getString(R.string.vb_r2_tdy_plan_default_1),
+                context.getString(R.string.vb_r2_tdy_plan_default_2),
+                context.getString(R.string.vb_r2_tdy_plan_default_3),
+                context.getString(R.string.vb_r2_tdy_plan_default_4),
+                context.getString(R.string.vb_r2_tdy_plan_default_5),
+            )
+        }
 
     data class SavedTodayPlan(
         val id: String,
@@ -174,18 +189,26 @@ object VitaBridgeTodayLayoutEngine {
         presetPref: String?,
         legacyCardOrder: List<TodayCardId>,
         existingPlans: List<SavedTodayPlan>,
+        context: Context? = null,
     ): Pair<String, List<SavedTodayPlan>> {
         if (presetPref != "custom" && (existingPlans.isNotEmpty() || legacyCardOrder.isEmpty())) {
             return presetPref.orEmpty() to existingPlans
         }
-        val migrated = saveAsNewPlan(existingPlans, defaultPlanNames.first(), legacyCardOrder, legacyCardOrder.toSet())
+        val migrated = saveAsNewPlan(
+            existingPlans,
+            defaultPlanNames(context).first(),
+            legacyCardOrder,
+            legacyCardOrder.toSet(),
+        )
             ?: return (PLAN_PREFIX + existingPlans.first().id) to existingPlans
         return migrated.first to (listOf(migrated.second.last()) + existingPlans)
     }
 
-    fun nextDefaultName(plans: List<SavedTodayPlan>): String =
-        defaultPlanNames.drop(plans.size).plus(defaultPlanNames.take(plans.size))
-            .firstOrNull { name -> plans.none { it.name == name } } ?: defaultPlanNames.last()
+    fun nextDefaultName(plans: List<SavedTodayPlan>, context: Context? = null): String {
+        val names = defaultPlanNames(context)
+        return names.drop(plans.size).plus(names.take(plans.size))
+            .firstOrNull { name -> plans.none { it.name == name } } ?: names.last()
+    }
 
     fun applyUserEdit(
         activeSelection: String,
@@ -266,14 +289,19 @@ object VitaBridgeTodayLayoutEngine {
     /** Lamp text for a progress fraction, e.g. 66%. */
     fun formatPercentFraction(fraction: Float): String = "${(fraction * 100f).roundToInt()}%"
 
-    /** Lamp text for a kcal card: "活动 570". */
-    fun kcalLamp(activeKcal: Int): String = "活动 ${formatCount(activeKcal)}"
+    /** Lamp text for a kcal card: "活动 570" / "Active 570". */
+    fun kcalLamp(activeKcal: Int, context: Context? = null): String {
+        val formatted = formatCount(activeKcal)
+        return context?.getString(R.string.vb_r2_tdy_lamp_kcal, formatted) ?: "活动 $formatted"
+    }
 
-    /** Lamp text for a HR card: "静息 56". */
-    fun hrLamp(restingBpm: Int): String = "静息 $restingBpm"
+    /** Lamp text for a HR card: "静息 56" / "Rest 56". */
+    fun hrLamp(restingBpm: Int, context: Context? = null): String =
+        context?.getString(R.string.vb_r2_tdy_lamp_hr, restingBpm) ?: "静息 $restingBpm"
 
-    /** Lamp text for a sleep card: "84 分". */
-    fun sleepLamp(score: Int): String = "$score 分"
+    /** Lamp text for a sleep card: "84 分" / "84 pts". */
+    fun sleepLamp(score: Int, context: Context? = null): String =
+        context?.getString(R.string.vb_r2_tdy_lamp_sleep, score) ?: "$score 分"
 
     /** Lamp text for an HRV card: "+3 ms". */
     fun hrvLamp(deltaMs: Int): String = formatSignedInt(deltaMs, " ms")
@@ -284,20 +312,24 @@ object VitaBridgeTodayLayoutEngine {
     /** Lamp text for a distance card over goal: "+0.6 km". */
     fun distanceLamp(deltaKm: Float): String = formatSignedDecimal(deltaKm, 1, " km")
 
-    /** Lamp text for a stress card: "均值 36". */
-    fun stressLamp(average: Int): String = "均值 $average"
+    /** Lamp text for a stress card: "均值 36" / "Avg 36". */
+    fun stressLamp(average: Int, context: Context? = null): String =
+        context?.getString(R.string.vb_r2_tdy_lamp_stress, average) ?: "均值 $average"
 
-    /** Lamp text for a SpO2 card: "最低 95%". */
-    fun spo2Lamp(lowest: Int): String = "最低 $lowest%"
+    /** Lamp text for a SpO2 card: "最低 95%" / "Min 95%". */
+    fun spo2Lamp(lowest: Int, context: Context? = null): String =
+        context?.getString(R.string.vb_r2_tdy_lamp_spo2, lowest) ?: "最低 $lowest%"
 
     /** Lamp text for a weight card: "−0.4 kg". */
     fun weightLamp(deltaKg: Float): String = formatSignedDecimal(deltaKg, 1, " kg")
 
-    /** Lamp text for a goals card: "2/4 项". */
-    fun goalsLamp(metCount: Int, totalCount: Int): String = "$metCount/$totalCount 项"
+    /** Lamp text for a goals card: "2/4 项" / "2/4". */
+    fun goalsLamp(metCount: Int, totalCount: Int, context: Context? = null): String =
+        context?.getString(R.string.vb_r2_tdy_lamp_goals, metCount, totalCount) ?: "$metCount/$totalCount 项"
 
-    /** Lamp text for an active-time card: "55 分". */
-    fun activeTimeLamp(minutes: Int): String = "$minutes 分"
+    /** Lamp text for an active-time card: "55 分" / "55 min". */
+    fun activeTimeLamp(minutes: Int, context: Context? = null): String =
+        context?.getString(R.string.vb_r2_tdy_lamp_active_time, minutes) ?: "$minutes 分"
 
     /** Lamp text for a sleep-duration-only card: "7h 48m". */
     fun sleepDurationLamp(totalMinutes: Int): String =
