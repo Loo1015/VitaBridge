@@ -785,7 +785,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 )
                 cell.addView(
                     TextView(ctx).apply {
-                        text = buildValueWithUnit(ctx, value, unit, unitSizeSp = 11)
+                        text = buildValueWithUnit(ctx, value, unit, unitSizeSp = 12)
                         textSize = 18.5f
                         typeface = Typeface.create(numTypeface, Typeface.BOLD)
                         fontFeatureSettings = "tnum"
@@ -925,7 +925,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private fun buildValueWithUnit(ctx: Context, value: String, unit: String, unitSizeSp: Int = 11): CharSequence {
+    private fun buildValueWithUnit(ctx: Context, value: String, unit: String, unitSizeSp: Int = 12): CharSequence {
         val sb = SpannableStringBuilder(value)
         if (unit.isNotEmpty()) {
             val start = sb.length
