@@ -137,10 +137,12 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 }
             }
         }
+        applyContrastingCardStrokes(view)
     }
 
     override fun onResume() {
         super.onResume()
+        _binding?.root?.let(::applyContrastingCardStrokes)
         renderProfile()
         renderOutlets()
         renderNotificationStatus()

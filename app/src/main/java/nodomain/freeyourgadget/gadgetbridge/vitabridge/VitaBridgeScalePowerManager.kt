@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import org.slf4j.LoggerFactory
@@ -464,11 +465,17 @@ object VitaBridgeScalePowerManager {
         return String.format(Locale.US, "%02d:%02d", clamped / 60, clamped % 60)
     }
 
-    fun formatShortStatus(policy: ScalePowerPolicy, isTempAwake: Boolean): String {
-        if (isTempAwake) return "临时唤醒中 · 请上秤"
+    @JvmOverloads
+    fun formatShortStatus(policy: ScalePowerPolicy, isTempAwake: Boolean, context: Context? = null): String {
+        val ctx = context ?: runCatching { GBApplication.getContext() }.getOrNull()
+        if (isTempAwake) {
+            return ctx?.getString(R.string.vb_r2_dev_scale_status_temp_awake) ?: "临时唤醒中 · 请上秤"
+        }
         return when (policy.mode) {
-            ScalePowerMode.MANUAL_WAKE -> "休眠省电 · 手动唤醒"
-            ScalePowerMode.ALWAYS_LISTEN -> "上秤自动唤醒"
+            ScalePowerMode.MANUAL_WAKE ->
+                ctx?.getString(R.string.vb_r2_dev_scale_status_manual) ?: "休眠省电 · 手动唤醒"
+            ScalePowerMode.ALWAYS_LISTEN ->
+                ctx?.getString(R.string.vb_r2_dev_scale_status_always) ?: "上秤自动唤醒"
             ScalePowerMode.SCHEDULED_WINDOWS -> {
                 val parts = buildList {
                     if (policy.morningEnabled) {
@@ -478,7 +485,13 @@ object VitaBridgeScalePowerManager {
                         add("${formatMinute(policy.eveningStartMinute)}–${formatMinute(policy.eveningEndMinute)}")
                     }
                 }
-                if (parts.isEmpty()) "定时监听（未开时段）" else "定时监听 · ${parts.joinToString(" / ")}"
+                if (parts.isEmpty()) {
+                    ctx?.getString(R.string.vb_r2_dev_scale_status_scheduled_none) ?: "定时监听（未开时段）"
+                } else {
+                    val joined = parts.joinToString(" / ")
+                    ctx?.getString(R.string.vb_r2_dev_scale_status_scheduled_windows, joined)
+                        ?: "定时监听 · $joined"
+                }
             }
         }
     }

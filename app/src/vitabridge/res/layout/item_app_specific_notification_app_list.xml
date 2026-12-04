@@ -4,6 +4,7 @@
      activated-background row for a rounded sheet row with 12sp minimum secondary text. -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="?attr/selectableItemBackground"
@@ -34,7 +35,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Item Name"
+            tools:text="Item Name"
             android:textColor="@color/vb_ink"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -46,7 +47,7 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="2"
-            android:text="Item Description"
+            tools:text="Item Description"
             android:textColor="@color/vb_ink3"
             android:textSize="12sp" />
     </LinearLayout>

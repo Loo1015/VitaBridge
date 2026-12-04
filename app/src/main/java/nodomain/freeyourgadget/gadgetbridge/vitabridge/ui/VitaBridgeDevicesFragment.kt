@@ -113,6 +113,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbDevicesScroll.background = null
         VitaBridgeUiMode.applySystemTopPadding(binding.vbDevicesContent, extraTopDp = 8)
         VitaBridgeUiMode.applyRippleForeground(binding.vbDevicesBtnAdd)
+        val touchTargetPx = VitaBridgeUiMode.dp(requireContext(), 48)
+        binding.vbDevicesBtnSupported.minimumWidth = touchTargetPx
+        binding.vbDevicesBtnSupported.minimumHeight = touchTargetPx
+        binding.vbDevicesBtnAdd.minimumWidth = touchTargetPx
+        binding.vbDevicesBtnAdd.minimumHeight = touchTargetPx
 
         binding.vbDevicesBtnAdd.setOnClickListener {
             startActivity(Intent(requireContext(), DiscoveryActivityV2::class.java))
@@ -151,13 +156,21 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         LocalBroadcastManager.getInstance(requireContext()).registerReceiver(receiver, filter)
         receiverRegistered = true
 
+        applyContrastingCardStrokes(binding.root)
         renderAll()
         loadHcPermissionsCount()
         return binding.root
     }
 
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        applyContrastingCardStrokes(view)
+        renderOutletsCard()
+    }
+
     override fun onResume() {
         super.onResume()
+        _binding?.root?.let(::applyContrastingCardStrokes)
         renderAll()
         loadHcPermissionsCount()
         deviceTimeRefresh = viewLifecycleOwner.lifecycleScope.launch {
@@ -289,11 +302,15 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
         // Card amber border & warm top wash when Webhook needs attention
         if (whWarn) {
+            binding.vbOutletsCard.strokeWidth = VitaBridgeUiMode.dp(ctx, 1)
             binding.vbOutletsCard.strokeColor = ContextCompat.getColor(ctx, R.color.vb_amber_border)
             binding.vbOutletWebhookSection.setBackgroundResource(R.drawable.vb_bg_amber_top_wash)
             binding.vbOutletDivider.setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_amber_hair))
         } else {
-            binding.vbOutletsCard.strokeColor = Color.TRANSPARENT
+            val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)
+            binding.vbOutletsCard.strokeWidth = if (contrasting) VitaBridgeUiMode.dp(ctx, 1) else 0
+            binding.vbOutletsCard.strokeColor =
+                if (contrasting) ContextCompat.getColor(ctx, R.color.vb_hair) else Color.TRANSPARENT
             binding.vbOutletWebhookSection.background = null
             binding.vbOutletDivider.setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
         }
@@ -499,17 +516,22 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val hiddenDevices = orderedAll.filter { prefs.isDeviceHidden(it.address) }
 
         val mixSummary = when {
-            alwaysOn.isNotEmpty() && dormantScales.isNotEmpty() ->
-                "${alwaysOn.size} 台穿戴 · ${dormantScales.size} 台体脂秤"
-            alwaysOn.isNotEmpty() -> "${alwaysOn.size} 台穿戴设备"
-            dormantScales.isNotEmpty() -> "${dormantScales.size} 台体脂秤"
+            alwaysOn.isNotEmpty() && dormantScales.isNotEmpty() -> getString(
+                R.string.vb_r2_dev_devices_mix_both,
+                resources.getQuantityString(R.plurals.vb_r2_dev_wearable_count, alwaysOn.size, alwaysOn.size),
+                resources.getQuantityString(R.plurals.vb_r2_dev_scale_count, dormantScales.size, dormantScales.size),
+            )
+            alwaysOn.isNotEmpty() ->
+                resources.getQuantityString(R.plurals.vb_r2_dev_wearable_count, alwaysOn.size, alwaysOn.size)
+            dormantScales.isNotEmpty() ->
+                resources.getQuantityString(R.plurals.vb_r2_dev_scale_count, dormantScales.size, dormantScales.size)
             else -> ""
         }
         val summaryText = when {
             orderedAll.isEmpty() -> ""
             visibleDevices.isEmpty() -> requireContext().getString(R.string.vb_ui_s_9350212a)
             hiddenDevices.isEmpty() -> mixSummary
-            else -> "$mixSummary · 已隐藏 ${hiddenDevices.size} 台"
+            else -> getString(R.string.vb_r2_dev_devices_summary_with_hidden, mixSummary, hiddenDevices.size)
         }
         binding.vbDevicesSectionSummary.text = summaryText
 
@@ -560,7 +582,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
         footer.addView(
             TextView(ctx).apply {
-                text = "已隐藏 ${hiddenDevices.size} 台设备"
+                text = resources.getQuantityString(
+                    R.plurals.vb_r2_dev_hidden_devices_count,
+                    hiddenDevices.size,
+                    hiddenDevices.size,
+                )
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -626,7 +652,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 tone = VitaBridgeButtons.Tone.TONAL,
                 onClick = {
                     prefs.unhideDevice(dev.address)
-                    GB.toast(ctx, "已恢复显示 ${dev.aliasOrName}", Toast.LENGTH_SHORT, GB.INFO)
+                    GB.toast(
+                        ctx,
+                        getString(R.string.vb_r2_dev_device_shown_toast, dev.aliasOrName),
+                        Toast.LENGTH_SHORT,
+                        GB.INFO,
+                    )
                     renderAll()
                 },
             ).apply {
@@ -1408,6 +1439,32 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     companion object {
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
+    }
+}
+
+internal fun applyContrastingCardStrokes(root: View) {
+    val ctx = root.context
+    val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)
+    val sheetColor = ContextCompat.getColor(ctx, R.color.vb_sheet)
+    val strokeWidth = if (contrasting) VitaBridgeUiMode.dp(ctx, 1) else 0
+    val strokeColor = if (contrasting) ContextCompat.getColor(ctx, R.color.vb_hair) else Color.TRANSPARENT
+    applyContrastingCardStrokesWalk(root, sheetColor, strokeWidth, strokeColor)
+}
+
+private fun applyContrastingCardStrokesWalk(
+    view: View,
+    sheetColor: Int,
+    strokeWidth: Int,
+    strokeColor: Int,
+) {
+    if (view is MaterialCardView && view.cardBackgroundColor?.defaultColor == sheetColor) {
+        view.strokeWidth = strokeWidth
+        view.strokeColor = strokeColor
+    }
+    if (view is ViewGroup) {
+        for (i in 0 until view.childCount) {
+            applyContrastingCardStrokesWalk(view.getChildAt(i), sheetColor, strokeWidth, strokeColor)
+        }
     }
 }
 

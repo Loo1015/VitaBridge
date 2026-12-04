@@ -1,0 +1,213 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Devices tab & drawer -->
+    <plurals name="vb_r2_dev_wearable_count">
+        <item quantity="other">%d 台穿戴设备</item>
+    </plurals>
+    <plurals name="vb_r2_dev_scale_count">
+        <item quantity="other">%d 台体脂秤</item>
+    </plurals>
+    <string name="vb_r2_dev_devices_mix_both">%1$s · %2$s</string>
+    <string name="vb_r2_dev_devices_summary_with_hidden">%1$s · 已隐藏 %2$d 台</string>
+    <plurals name="vb_r2_dev_hidden_devices_count">
+        <item quantity="other">已隐藏 %d 台设备</item>
+    </plurals>
+    <string name="vb_r2_dev_device_shown_toast">已恢复显示 %1$s</string>
+
+    <!-- Scale weight sync -->
+    <string name="vb_r2_dev_weight_summary_synced">%1$s kg · 已自动同步自最新体脂秤读数（点击可手动修改）</string>
+    <string name="vb_r2_dev_weight_summary_manual">%1$s kg · 手动设置（下次上秤将自动同步更新）</string>
+    <string name="vb_r2_dev_weight_summary_unset">未设置 · 首次上秤将自动同步</string>
+
+    <!-- Scale power manager -->
+    <string name="vb_r2_dev_scale_status_temp_awake">临时唤醒中 · 请上秤</string>
+    <string name="vb_r2_dev_scale_status_manual">休眠省电 · 手动唤醒</string>
+    <string name="vb_r2_dev_scale_status_always">上秤自动唤醒</string>
+    <string name="vb_r2_dev_scale_status_scheduled_none">定时监听（未开时段）</string>
+    <string name="vb_r2_dev_scale_status_scheduled_windows">定时监听 · %1$s</string>
+
+    <!-- Supported devices directory -->
+    <string name="vb_r2_dev_supported_cat_all">全部</string>
+    <string name="vb_r2_dev_supported_cat_watch">手表</string>
+    <string name="vb_r2_dev_supported_cat_band">手环</string>
+    <string name="vb_r2_dev_supported_cat_scale">体脂秤</string>
+    <string name="vb_r2_dev_supported_cat_ring_strap">戒指与胸带</string>
+    <string name="vb_r2_dev_supported_cat_medical">健康监测</string>
+    <string name="vb_r2_dev_supported_cat_peripheral">耳机与外设</string>
+    <string name="vb_r2_dev_supported_summary">共收录 %1$d 个品牌 · %2$d 款设备（含 %3$d 款实验性适配）</string>
+    <string name="vb_r2_dev_supported_empty_search">未找到匹配的设备型号</string>
+    <string name="vb_r2_dev_supported_brand_count_exp">%1$d 款 · 含 %2$d 实验</string>
+    <plurals name="vb_r2_dev_supported_brand_count">
+        <item quantity="other">%d 款</item>
+    </plurals>
+    <string name="vb_r2_dev_supported_experimental_badge">实验性</string>
+    <string name="vb_r2_dev_supported_other_brands">其他品牌</string>
+
+    <!-- Device-specific settings grouper -->
+    <string name="vb_r2_dev_settings_group_health">健康与监测</string>
+    <string name="vb_r2_dev_settings_group_interactions">提醒与交互</string>
+    <string name="vb_r2_dev_settings_group_display">显示与连接</string>
+    <string name="vb_r2_dev_settings_sub_health">监测与采集</string>
+    <string name="vb_r2_dev_settings_sub_interactions">提醒与控制</string>
+    <string name="vb_r2_dev_settings_sub_other">其他选项</string>
+    <string name="vb_r2_dev_settings_sub_default_title">参数设置</string>
+    <string name="vb_r2_dev_settings_dev_cat">高级与开发者</string>
+    <string name="vb_r2_dev_settings_dev_toggle_title">更多高级与开发者选项</string>
+    <string name="vb_r2_dev_settings_dev_toggle_collapsed">点击展开设备开发者选项（普通用户无需修改）</string>
+    <string name="vb_r2_dev_settings_dev_toggle_expanded">点击收起设备开发者选项</string>
+
+    <!-- Watchface formats, profiles, compatibility, and previews -->
+    <string name="vb_r2_dev_brand_honor">荣耀</string>
+    <string name="vb_r2_dev_brand_huawei">华为</string>
+    <string name="vb_r2_dev_brand_xiaomi_huami">小米 / 华米</string>
+    <string name="vb_r2_dev_brand_xiaomi_redmi">小米 / Redmi</string>
+    <string name="vb_r2_dev_brand_amazfit_huami">Amazfit / 华米</string>
+    <string name="vb_r2_dev_brand_generic_zip">通用压缩包</string>
+    <string name="vb_r2_dev_brand_generic_wearable">通用穿戴</string>
+    <string name="vb_r2_dev_chip_honor_hnt">荣耀 .hnt</string>
+    <string name="vb_r2_dev_chip_huawei_hwt">华为 .hwt</string>
+    <string name="vb_r2_dev_chip_xiaomi_huami_bin">小米/华米 .bin</string>
+    <string name="vb_r2_dev_chip_generic_zip">通用 .zip</string>
+    <string name="vb_r2_dev_wf_hint_honor">荣耀 · .hnt</string>
+    <string name="vb_r2_dev_wf_hint_huawei">华为 · .hwt</string>
+    <string name="vb_r2_dev_wf_hint_xiaomi">小米 / Redmi · .bin</string>
+    <string name="vb_r2_dev_wf_hint_fossil">Fossil HR · .wfb / 表盘设计器</string>
+    <string name="vb_r2_dev_wf_hint_generic_designer">支持表盘设计器与安装</string>
+    <string name="vb_r2_dev_wf_hint_generic_manager">支持表盘管理与文件安装</string>
+    <string name="vb_r2_dev_wf_hint_generic_installer">支持表盘与文件安装</string>
+    <string name="vb_r2_dev_wf_compat_unsupported_device">该设备不支持表盘管理</string>
+    <string name="vb_r2_dev_wf_compat_need_hnt">荣耀设备需要 .hnt 表盘</string>
+    <string name="vb_r2_dev_wf_compat_need_hwt">华为设备需要 .hwt 表盘</string>
+    <string name="vb_r2_dev_wf_compat_need_connect_screen">连接设备后才能确认屏幕规格</string>
+    <string name="vb_r2_dev_wf_compat_screen_mismatch">表盘屏幕规格与设备不符</string>
+    <string name="vb_r2_dev_wf_compat_brand_expected">%1$s 设备需要 %2$s 表盘</string>
+    <string name="vb_r2_dev_wf_compat_unrecognized">表盘包格式无法识别</string>
+    <string name="vb_r2_dev_wf_compat_ext_mismatch">文件内容与 .%1$s 后缀不符</string>
+    <string name="vb_r2_dev_wf_adapter_invalid_package">文件损坏或表盘格式无法识别</string>
+    <string name="vb_r2_dev_wf_adapter_missing_meta">表盘缺少名称或屏幕规格</string>
+    <string name="vb_r2_dev_wf_preview_unsupported">该格式无内嵌预览，仍可推送安装</string>
+    <string name="vb_r2_dev_wf_preview_has_aod">含息屏 AOD</string>
+    <string name="vb_r2_dev_wf_preview_xiaomi">小米/红米表盘</string>
+    <string name="vb_r2_dev_wf_preview_amazfit">Amazfit 表盘</string>
+    <string name="vb_r2_dev_wf_preview_zeppos">Zepp OS 表盘</string>
+    <string name="vb_r2_dev_wf_preview_local">本地表盘预览</string>
+
+    <!-- Watchface Center & Manager UI -->
+    <string name="vb_r2_dev_wf_manage_title">表盘管理</string>
+    <string name="vb_r2_dev_wf_phone_library">手机表盘库</string>
+    <string name="vb_r2_dev_wf_supported_format">支持 %1$s</string>
+    <string name="vb_r2_dev_wf_supported_formats_all">支持荣耀 .hnt、华为 .hwt、小米/华米 .bin/.zpk/.wfz、Pebble .pbw、Fossil .wfb 等</string>
+    <string name="vb_r2_dev_wf_import_title">导入表盘</string>
+    <string name="vb_r2_dev_wf_import_action">导入</string>
+    <plurals name="vb_r2_dev_wf_cached_count">
+        <item quantity="other">已缓存 %d 个表盘 · 切换、备注或删除</item>
+    </plurals>
+    <string name="vb_r2_dev_wf_sub_designer">打开表盘设计器或管理设备表盘</string>
+    <string name="vb_r2_dev_wf_sub_ok">查看并管理设备已安装表盘</string>
+    <string name="vb_r2_dev_wf_sub_connect">连接设备后可同步与管理设备表盘</string>
+    <string name="vb_r2_dev_wf_manage_device">管理设备表盘</string>
+    <string name="vb_r2_dev_wf_device_section">设备表盘</string>
+    <string name="vb_r2_dev_wf_no_devices_title">暂无支持表盘管理的设备</string>
+    <string name="vb_r2_dev_wf_no_devices_subtitle">配对支持表盘的手表或手环后可在此管理</string>
+    <plurals name="vb_r2_dev_wf_synced_count">
+        <item quantity="other">%d 个已同步表盘</item>
+    </plurals>
+    <string name="vb_r2_dev_wf_supports_designer">支持表盘设计器</string>
+    <string name="vb_r2_dev_wf_supports_app_manager">支持表盘管理与推送</string>
+    <string name="vb_r2_dev_wf_supports_push">支持表盘推送安装</string>
+    <string name="vb_r2_dev_wf_saved_section">已保存的表盘</string>
+    <string name="vb_r2_dev_wf_library_section">表盘库</string>
+    <string name="vb_r2_dev_wf_loading">正在读取表盘…</string>
+    <string name="vb_r2_dev_wf_filter_all">全部 (%1$d)</string>
+    <string name="vb_r2_dev_wf_filter_title">按品牌与格式筛选</string>
+    <string name="vb_r2_dev_list_separator">、</string>
+    <string name="vb_r2_dev_wf_device_last_sync">%1$s（上次同步）</string>
+    <string name="vb_r2_dev_wf_install_to_device">安装到设备</string>
+    <string name="vb_r2_dev_wf_delete_from_library">从表盘库删除</string>
+    <string name="vb_r2_dev_wf_manage_named_device">管理 %1$s</string>
+    <string name="vb_r2_dev_wf_delete_library_installed_note">以下设备仍可继续使用：%1$s</string>
+    <string name="vb_r2_dev_wf_delete_library_message">将移除手机上的原始安装包。%1$s</string>
+    <string name="vb_r2_dev_wf_delete_package_action">删除原包</string>
+    <string name="vb_r2_dev_wf_delete_package_failed">删除原包失败</string>
+    <string name="vb_r2_dev_wf_unsupported_format">暂不支持该文件格式，请选择 .hnt / .hwt / .bin / .zpk / .wfz / .zip / .wfb / .pbw / .prg 表盘文件</string>
+    <string name="vb_r2_dev_wf_file_too_large">表盘文件超过 64 MB</string>
+    <string name="vb_r2_dev_wf_file_empty">表盘文件为空</string>
+    <string name="vb_r2_dev_wf_save_package_failed">无法保存表盘原包</string>
+    <string name="vb_r2_dev_wf_saved_to_library">已保存到表盘库</string>
+    <string name="vb_r2_dev_wf_saved_done">完成</string>
+    <string name="vb_r2_dev_wf_read_failed">无法读取表盘</string>
+    <string name="vb_r2_dev_wf_unzip_too_large">表盘解压大小超过 64 MB</string>
+    <string name="vb_r2_dev_wf_pair_device_first">请先配对支持表盘安装的设备</string>
+    <string name="vb_r2_dev_wf_ready_to_install">可以安装</string>
+    <string name="vb_r2_dev_wf_choose_install_device">选择安装设备</string>
+    <string name="vb_r2_dev_wf_connect_before_install">连接 %1$s 后再安装</string>
+    <string name="vb_r2_dev_wf_already_installed">该设备已安装这个版本</string>
+    <string name="vb_r2_dev_wf_duplicate_title">设备已有同名表盘</string>
+    <string name="vb_r2_dev_wf_duplicate_message">继续安装会保留设备上的原表盘。安装后可以在设备表盘页核对并删除旧版。</string>
+    <string name="vb_r2_dev_wf_continue_install">继续安装</string>
+    <string name="vb_r2_dev_wf_install_from_phone_library">从手机表盘库安装</string>
+    <string name="vb_r2_dev_wf_install_from_phone_library_sub">筛选兼容的表盘包并推送到设备</string>
+    <string name="vb_r2_dev_wf_import_local_install">导入本地表盘安装</string>
+    <string name="vb_r2_dev_wf_choose_file">选择文件</string>
+    <string name="vb_r2_dev_wf_open_designer">打开表盘设计器</string>
+    <string name="vb_r2_dev_wf_manage_installed">管理设备已安装表盘</string>
+    <string name="vb_r2_dev_wf_open_designer_sub">自定义表盘背景与组件布局</string>
+    <string name="vb_r2_dev_wf_manage_installed_sub">查看、排序或删除设备上的表盘与应用</string>
+    <string name="vb_r2_dev_wf_local_ready_section">可直接安装的本地表盘</string>
+    <string name="vb_r2_dev_wf_install_action">安装</string>
+    <string name="vb_r2_dev_wf_install_from_library">从表盘库安装</string>
+    <string name="vb_r2_dev_wf_install_from_library_sub">筛选兼容本设备的表盘包</string>
+    <string name="vb_r2_dev_wf_import_file">导入文件</string>
+    <string name="vb_r2_dev_wf_refresh_title">刷新设备表盘</string>
+    <string name="vb_r2_dev_wf_refresh_action">刷新</string>
+    <string name="vb_r2_dev_wf_last_sync_time">上次同步 %1$s</string>
+    <string name="vb_r2_dev_wf_connect_first">请先连接设备</string>
+    <string name="vb_r2_dev_wf_section_current">当前使用</string>
+    <string name="vb_r2_dev_wf_section_known">已识别</string>
+    <string name="vb_r2_dev_wf_section_unknown">未知表盘</string>
+    <string name="vb_r2_dev_wf_unknown_face">未知表盘 %1$s</string>
+    <string name="vb_r2_dev_wf_change_cover_cd">更换 %1$s 的封面</string>
+    <string name="vb_r2_dev_wf_edit_action">编辑</string>
+    <string name="vb_r2_dev_wf_preinstalled">设备预装</string>
+    <string name="vb_r2_dev_wf_set_current">设为当前</string>
+    <string name="vb_r2_dev_wf_more_action">更多</string>
+    <string name="vb_r2_dev_wf_delete_from_device">从设备删除</string>
+    <string name="vb_r2_dev_wf_save_cover_failed">无法保存封面，请换一张图片</string>
+    <string name="vb_r2_dev_wf_edit_dialog_title">编辑表盘</string>
+    <string name="vb_r2_dev_wf_custom_name_label">自定义名称</string>
+    <string name="vb_r2_dev_wf_note_label">备注</string>
+    <string name="vb_r2_dev_wf_save">保存</string>
+    <string name="vb_r2_dev_wf_save_and_cover">保存并换封面</string>
+    <string name="vb_r2_dev_wf_wait_connected_idle">请先连接设备并等待当前任务结束</string>
+    <string name="vb_r2_dev_wf_pending_op">正在等待设备确认上一次操作</string>
+    <string name="vb_r2_dev_wf_delete_unconfirmed">设备尚未确认删除，请刷新列表查看结果</string>
+    <string name="vb_r2_dev_wf_switch_unconfirmed">设备尚未确认切换，请刷新列表查看结果</string>
+    <string name="vb_r2_dev_wf_delete_device_message">将从 %1$s 移除「%2$s」。%3$s%4$s</string>
+    <string name="vb_r2_dev_wf_delete_device_reinstall">可从表盘库重新安装。</string>
+    <string name="vb_r2_dev_wf_delete_device_factory"> 这是设备预装表盘，删除后可能无法单独恢复。</string>
+    <string name="vb_r2_dev_wf_choose_replacement">选择替换表盘</string>
+    <string name="vb_r2_dev_wf_install_another_first">请先安装另一个表盘</string>
+    <string name="vb_r2_dev_wf_switch_to">切换到</string>
+    <plurals name="vb_r2_dev_wf_state_ready_subtitle">
+        <item quantity="other">个可用表盘 · 可安装或切换</item>
+    </plurals>
+    <string name="vb_r2_dev_wf_state_ready_action">管理表盘</string>
+    <string name="vb_r2_dev_wf_state_empty_subtitle">尚无兼容表盘，可从手机表盘库导入或安装</string>
+    <string name="vb_r2_dev_wf_state_empty_action">去连接设备</string>
+    <string name="vb_r2_dev_wf_state_error_default">同步失败</string>
+    <string name="vb_r2_dev_wf_state_error_subtitle">请检查连接与权限，然后重试刚才的操作</string>
+    <string name="vb_r2_dev_wf_state_error_action">重试</string>
+    <string name="vb_r2_dev_wf_state_disconnected_subtitle">配对并连接设备后即可同步与管理表盘</string>
+    <string name="vb_r2_dev_wf_state_disconnected_action">去连接设备</string>
+
+    <!-- Flavor XML layouts -->
+    <string name="vb_r2_dev_alarm_label_section">标签</string>
+    <string name="vb_r2_dev_alarm_time_section">时间</string>
+    <string name="vb_r2_dev_alarm_options_section">选项</string>
+    <string name="vb_r2_dev_discovery_title">搜索附近蓝牙设备</string>
+    <string name="vb_r2_dev_discovery_subtitle">请将手环、手表或体脂秤靠近手机并保持可发现状态，点击下方开始扫描</string>
+    <string name="vb_r2_dev_reminder_time_section">提醒时间</string>
+    <string name="vb_r2_dev_reminder_once">仅一次</string>
+    <string name="vb_r2_dev_widget_picker_search_hint">搜索小组件名称</string>
+    <string name="vb_r2_dev_widget_edit_title">选择卡片样式</string>
+</resources>

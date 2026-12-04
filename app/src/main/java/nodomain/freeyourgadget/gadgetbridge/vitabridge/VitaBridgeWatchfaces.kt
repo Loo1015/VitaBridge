@@ -21,8 +21,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.annotation.StringRes
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.huami.HuamiCoordinator
@@ -58,18 +60,24 @@ object VitaBridgeWatchfaces {
         val chipLabel: String,
         val isZipContainer: Boolean,
         val isExclusiveWatchface: Boolean,
+        @StringRes private val brandLabelRes: Int? = null,
+        @StringRes private val chipLabelRes: Int? = null,
     ) {
-        HNT("hnt", "荣耀", "荣耀 .hnt", isZipContainer = true, isExclusiveWatchface = true),
-        HWT("hwt", "华为", "华为 .hwt", isZipContainer = true, isExclusiveWatchface = true),
-        BIN("bin", "小米 / 华米", "小米/华米 .bin", isZipContainer = false, isExclusiveWatchface = false),
+        HNT("hnt", "荣耀", "荣耀 .hnt", isZipContainer = true, isExclusiveWatchface = true, R.string.vb_r2_dev_brand_honor, R.string.vb_r2_dev_chip_honor_hnt),
+        HWT("hwt", "华为", "华为 .hwt", isZipContainer = true, isExclusiveWatchface = true, R.string.vb_r2_dev_brand_huawei, R.string.vb_r2_dev_chip_huawei_hwt),
+        BIN("bin", "小米 / 华米", "小米/华米 .bin", isZipContainer = false, isExclusiveWatchface = false, R.string.vb_r2_dev_brand_xiaomi_huami, R.string.vb_r2_dev_chip_xiaomi_huami_bin),
         ZPK("zpk", "Zepp OS", "Zepp OS .zpk", isZipContainer = true, isExclusiveWatchface = true),
         WFZ("wfz", "Amazfit", "Amazfit .wfz", isZipContainer = true, isExclusiveWatchface = true),
-        ZIP("zip", "通用压缩包", "通用 .zip", isZipContainer = true, isExclusiveWatchface = false),
+        ZIP("zip", "通用压缩包", "通用 .zip", isZipContainer = true, isExclusiveWatchface = false, R.string.vb_r2_dev_brand_generic_zip, R.string.vb_r2_dev_chip_generic_zip),
         WFB("wfb", "Fossil HR", "Fossil .wfb", isZipContainer = true, isExclusiveWatchface = true),
         PBW("pbw", "Pebble", "Pebble .pbw", isZipContainer = true, isExclusiveWatchface = true),
         PRG("prg", "Garmin", "Garmin .prg", isZipContainer = false, isExclusiveWatchface = false);
 
         val brandAndExt: String get() = "$brandLabel · .$ext"
+
+        fun brandLabel(context: Context): String = brandLabelRes?.let(context::getString) ?: brandLabel
+        fun chipLabel(context: Context): String = chipLabelRes?.let(context::getString) ?: chipLabel
+        fun brandAndExt(context: Context): String = "${brandLabel(context)} · .$ext"
 
         companion object {
             private val byExt = entries.associateBy { it.ext }
@@ -159,7 +167,8 @@ object VitaBridgeWatchfaces {
     fun supportsAnyWatchface(device: GBDevice): Boolean = deviceProfile(device) != null
 
     @JvmStatic
-    fun deviceProfile(device: GBDevice): DeviceWatchfaceProfile? {
+    @JvmOverloads
+    fun deviceProfile(device: GBDevice, context: Context? = null): DeviceWatchfaceProfile? {
         val coordinator = runCatching { device.deviceCoordinator }.getOrNull() ?: return null
         val kind = runCatching { coordinator.getDeviceKind(device) }.getOrNull()
         if (kind in NON_WATCHFACE_DEVICE_KINDS) return null
@@ -177,25 +186,33 @@ object VitaBridgeWatchfaces {
                 val isHonor = device.type.name.startsWith("HONOR")
                 DeviceWatchfaceProfile(
                     mode = ManagementMode.VITABRIDGE_NATIVE,
-                    brandLabel = if (isHonor) "荣耀" else "华为",
+                    brandLabel = if (isHonor) {
+                        context?.getString(R.string.vb_r2_dev_brand_honor) ?: "荣耀"
+                    } else {
+                        context?.getString(R.string.vb_r2_dev_brand_huawei) ?: "华为"
+                    },
                     acceptedExtensions = if (isHonor) setOf("hnt") else setOf("hwt"),
-                    formatHint = if (isHonor) "荣耀 · .hnt" else "华为 · .hwt",
+                    formatHint = if (isHonor) {
+                        context?.getString(R.string.vb_r2_dev_wf_hint_honor) ?: "荣耀 · .hnt"
+                    } else {
+                        context?.getString(R.string.vb_r2_dev_wf_hint_huawei) ?: "华为 · .hwt"
+                    },
                     managementActivity = appManager,
                 )
             }
             coordinator is XiaomiCoordinator -> {
                 DeviceWatchfaceProfile(
                     mode = if (supportsWf || (supportsApps && appManager != null)) ManagementMode.UPSTREAM_APP_MANAGER else ManagementMode.INSTALLER_ONLY,
-                    brandLabel = "小米 / Redmi",
+                    brandLabel = context?.getString(R.string.vb_r2_dev_brand_xiaomi_redmi) ?: "小米 / Redmi",
                     acceptedExtensions = setOf("bin", "zip"),
-                    formatHint = "小米 / Redmi · .bin",
+                    formatHint = context?.getString(R.string.vb_r2_dev_wf_hint_xiaomi) ?: "小米 / Redmi · .bin",
                     managementActivity = appManager,
                 )
             }
             coordinator is HuamiCoordinator || coordinator is MiBandCoordinator -> {
                 DeviceWatchfaceProfile(
                     mode = if (supportsApps && appManager != null) ManagementMode.UPSTREAM_APP_MANAGER else ManagementMode.INSTALLER_ONLY,
-                    brandLabel = "Amazfit / 华米",
+                    brandLabel = context?.getString(R.string.vb_r2_dev_brand_amazfit_huami) ?: "Amazfit / 华米",
                     acceptedExtensions = setOf("zpk", "wfz", "bin", "zip"),
                     formatHint = "Amazfit / Zepp OS · .zpk / .wfz / .bin",
                     managementActivity = appManager,
@@ -224,7 +241,7 @@ object VitaBridgeWatchfaces {
                     mode = ManagementMode.DESIGNER,
                     brandLabel = "Fossil HR",
                     acceptedExtensions = setOf("wfb", "bin"),
-                    formatHint = "Fossil HR · .wfb / 表盘设计器",
+                    formatHint = context?.getString(R.string.vb_r2_dev_wf_hint_fossil) ?: "Fossil HR · .wfb / 表盘设计器",
                     managementActivity = designer ?: appManager,
                 )
             }
@@ -236,11 +253,15 @@ object VitaBridgeWatchfaces {
                 }
                 val manufacturer = runCatching { coordinator.manufacturer }.getOrNull()
                     ?.takeIf { it.isNotBlank() }
+                    ?: context?.getString(R.string.vb_r2_dev_brand_generic_wearable)
                     ?: "通用穿戴"
                 val hint = when (mode) {
-                    ManagementMode.DESIGNER -> "支持表盘设计器与安装"
-                    ManagementMode.UPSTREAM_APP_MANAGER -> "支持表盘管理与文件安装"
-                    ManagementMode.INSTALLER_ONLY, ManagementMode.VITABRIDGE_NATIVE -> "支持表盘与文件安装"
+                    ManagementMode.DESIGNER ->
+                        context?.getString(R.string.vb_r2_dev_wf_hint_generic_designer) ?: "支持表盘设计器与安装"
+                    ManagementMode.UPSTREAM_APP_MANAGER ->
+                        context?.getString(R.string.vb_r2_dev_wf_hint_generic_manager) ?: "支持表盘管理与文件安装"
+                    ManagementMode.INSTALLER_ONLY, ManagementMode.VITABRIDGE_NATIVE ->
+                        context?.getString(R.string.vb_r2_dev_wf_hint_generic_installer) ?: "支持表盘与文件安装"
                 }
                 DeviceWatchfaceProfile(
                     mode = mode,
@@ -255,24 +276,37 @@ object VitaBridgeWatchfaces {
     }
 
     @JvmStatic
-    fun compatibility(device: GBDevice, extension: String, screen: String): String? {
+    @JvmOverloads
+    fun compatibility(device: GBDevice, extension: String, screen: String, context: Context? = null): String? {
         val ext = extension.lowercase(Locale.ROOT)
-        val profile = deviceProfile(device) ?: return "该设备不支持表盘管理"
+        val profile = deviceProfile(device, context)
+            ?: return context?.getString(R.string.vb_r2_dev_wf_compat_unsupported_device) ?: "该设备不支持表盘管理"
 
         if (profile.mode == ManagementMode.VITABRIDGE_NATIVE) {
             // 品牌拦截来自表盘中心需求，使用配对型号判定，避免设备别名干扰。
             val honor = device.type.name.startsWith("HONOR")
-            if (honor != (ext == "hnt")) return if (honor) "荣耀设备需要 .hnt 表盘" else "华为设备需要 .hwt 表盘"
+            if (honor != (ext == "hnt")) {
+                return if (honor) {
+                    context?.getString(R.string.vb_r2_dev_wf_compat_need_hnt) ?: "荣耀设备需要 .hnt 表盘"
+                } else {
+                    context?.getString(R.string.vb_r2_dev_wf_compat_need_hwt) ?: "华为设备需要 .hwt 表盘"
+                }
+            }
             val state = HuaweiDeviceStateManager.get(device)
-            if (state.height <= 0 || state.width <= 0) return "连接设备后才能确认屏幕规格"
+            if (state.height <= 0 || state.width <= 0) {
+                return context?.getString(R.string.vb_r2_dev_wf_compat_need_connect_screen) ?: "连接设备后才能确认屏幕规格"
+            }
             val resolution = "${state.height}*${state.width}"
-            if (!HuaweiWatchfaceManager.Resolution().isValid(screen, resolution)) return "表盘屏幕规格与设备不符"
+            if (!HuaweiWatchfaceManager.Resolution().isValid(screen, resolution)) {
+                return context?.getString(R.string.vb_r2_dev_wf_compat_screen_mismatch) ?: "表盘屏幕规格与设备不符"
+            }
             return null
         }
 
         if (profile.acceptedExtensions.isNotEmpty() && ext !in profile.acceptedExtensions) {
             val expected = profile.acceptedExtensions.joinToString(" / ") { ".$it" }
-            return "${profile.brandLabel} 设备需要 $expected 表盘"
+            return context?.getString(R.string.vb_r2_dev_wf_compat_brand_expected, profile.brandLabel, expected)
+                ?: "${profile.brandLabel} 设备需要 $expected 表盘"
         }
         return null
     }
@@ -359,10 +393,14 @@ object VitaBridgeWatchfaces {
 
     @JvmStatic
     fun packageCompatibility(context: Context, device: GBDevice, uri: Uri, honor: Boolean?, screen: String?): String? {
-        if (honor == null || screen.isNullOrBlank()) return "表盘包格式无法识别"
+        if (honor == null || screen.isNullOrBlank()) {
+            return context.getString(R.string.vb_r2_dev_wf_compat_unrecognized)
+        }
         val expected = if (honor) "hnt" else "hwt"
         val extension = extension(fileName(context, uri))
-        if (extension != null && extension != expected) return "文件内容与 .$extension 后缀不符"
-        return compatibility(device, expected, screen)
+        if (extension != null && extension != expected) {
+            return context.getString(R.string.vb_r2_dev_wf_compat_ext_mismatch, extension)
+        }
+        return compatibility(device, expected, screen, context)
     }
 }

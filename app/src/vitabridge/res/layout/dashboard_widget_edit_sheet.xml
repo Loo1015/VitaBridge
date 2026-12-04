@@ -20,7 +20,7 @@
         android:layout_height="wrap_content"
         android:paddingHorizontal="4dp"
         android:paddingBottom="8dp"
-        android:text="选择卡片样式"
+        android:text="@string/vb_r2_dev_widget_edit_title"
         android:textColor="@color/vb_ink"
         android:textSize="18sp"
         android:textStyle="bold" />

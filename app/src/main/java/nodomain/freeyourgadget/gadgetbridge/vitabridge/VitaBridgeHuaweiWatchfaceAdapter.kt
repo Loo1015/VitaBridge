@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import android.net.Uri
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiFwHelper
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiWatchfaceManager
 import java.io.File
@@ -41,16 +42,16 @@ object VitaBridgeHuaweiWatchfaceAdapter {
         expectedExtension: String,
     ): WatchfaceMetadata {
         val helper = HuaweiFwHelper(Uri.fromFile(file), context)
-        require(helper.isWatchface) { "文件损坏或表盘格式无法识别" }
+        require(helper.isWatchface) { context.getString(R.string.vb_r2_dev_wf_adapter_invalid_package) }
         val description = helper.watchfaceDescription
-            ?: throw IllegalArgumentException("文件损坏或表盘格式无法识别")
+            ?: throw IllegalArgumentException(context.getString(R.string.vb_r2_dev_wf_adapter_invalid_package))
         require(description.isHonor == (expectedExtension == "hnt")) {
-            "文件内容与 .$expectedExtension 后缀不符"
+            context.getString(R.string.vb_r2_dev_wf_compat_ext_mismatch, expectedExtension)
         }
         val title = description.title?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("表盘缺少名称或屏幕规格")
+            ?: throw IllegalArgumentException(context.getString(R.string.vb_r2_dev_wf_adapter_missing_meta))
         val screen = description.screen?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("表盘缺少名称或屏幕规格")
+            ?: throw IllegalArgumentException(context.getString(R.string.vb_r2_dev_wf_adapter_missing_meta))
         return WatchfaceMetadata(
             title = title,
             screen = screen,
