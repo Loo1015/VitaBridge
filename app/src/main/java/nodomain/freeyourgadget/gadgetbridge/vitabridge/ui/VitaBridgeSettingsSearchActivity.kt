@@ -19,9 +19,14 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.os.Bundle
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.os.ConfigurationCompat
@@ -48,6 +53,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGrou
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Area
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Destination
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Entry
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Suggestion
 
 class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
     private lateinit var query: AppCompatEditText
@@ -85,26 +91,115 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
 
     private fun renderResults(input: String) {
         results.removeAllViews()
-        val entries = if (input.isBlank()) emptyList() else VitaBridgeSettingsSearchIndex.search(input)
-        val rows = VitaBridgeSettingsPage(this, results)
-        if (entries.isNotEmpty()) {
-            val card = rows.section()
-            entries.forEachIndexed { index, entry ->
-                if (index > 0) rows.divider(card)
-                val title = settingsTitle(entry)
-                val area = settingsTitle(entry.area)
-                rows.row(card, title, area.takeUnless { it == title }) { openResult(entry) }
+        if (input.isBlank()) {
+            addSuggestions()
+        } else {
+            val entries = VitaBridgeSettingsSearchIndex.search(input)
+            if (VitaBridgeSettingsSearchIndex.isNoResult(input, entries)) {
+                addNoResultCard()
+            } else {
+                val rows = VitaBridgeSettingsPage(this, results)
+                val card = rows.section()
+                entries.forEachIndexed { index, entry ->
+                    if (index > 0) rows.divider(card)
+                    val title = settingsTitle(entry)
+                    val area = settingsTitle(entry.area)
+                    rows.row(card, title, area.takeUnless { it == title }) { openResult(entry) }
+                }
             }
-        } else if (input.isNotBlank()) {
-            results.addView(page.label(getString(R.string.vb_settings_search_empty), 14f, R.color.vb_ink3).apply {
-                setPadding(page.dp(4), page.dp(12), page.dp(4), page.dp(8))
-            })
         }
+        val rows = VitaBridgeSettingsPage(this, results)
         val footer = rows.section(topMarginDp = 12)
         rows.row(footer, getString(R.string.vb_settings_search_upstream)) {
             startActivity(Intent(this, SettingsActivity::class.java).putExtra(VitaBridgeUiMode.EXTRA_OPEN_SEARCH, true))
         }
     }
+
+    /** Blank-query quick suggestions: a teal-tinted 20dp Direction A surface card of chips. */
+    private fun addSuggestions() {
+        val dp = { value: Int -> VitaBridgeUiMode.dp(this, value) }
+        val (card, body) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.SURFACE)
+        // Direction A: the shared 20dp surface card carries a soft teal wash so the suggestion
+        // strip reads as a distinct, tinted area; the token itself supplies the palette colour.
+        card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.vb_teal_tint))
+        body.setPadding(dp(16), dp(12), dp(16), dp(12))
+        body.addView(TextView(this).apply {
+            text = getString(R.string.vb_settings_search_suggestions)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.vb_teal_ink))
+            includeFontPadding = false
+        })
+        // Chips use the shared pill strip (32dp pill in a 48dp touch target, 13sp bold, semantic
+        // tokens). Tapping fills the query with the canonical suggestion and re-runs search.
+        val suggestions = VitaBridgeSettingsSearchIndex.blankQuerySuggestions()
+        val chips = VitaBridgeFilterChips.build(this, suggestions.map(::suggestionLabel), selectedIndex = -1) { index ->
+            applySuggestion(suggestions[index])
+        }
+        body.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+            addView(chips.root)
+        })
+        results.addView(card)
+    }
+
+    /** Direction A no-result card: title, short explanation and one clear-search verb capsule. */
+    private fun addNoResultCard() {
+        val dp = { value: Int -> VitaBridgeUiMode.dp(this, value) }
+        val (card, body) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.SURFACE)
+        body.setPadding(dp(16), dp(16), dp(16), dp(12))
+        body.addView(TextView(this).apply {
+            text = getString(R.string.vb_settings_search_empty)
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
+            includeFontPadding = false
+        })
+        body.addView(TextView(this).apply {
+            text = getString(R.string.vb_settings_search_empty_subtitle)
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
+        })
+        body.addView(VitaBridgeButtons.inline(
+            this,
+            getString(R.string.vb_dialog_clear_input),
+            tone = VitaBridgeButtons.Tone.TONAL,
+        ) {
+            query.text?.clear()
+            query.requestFocus()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
+        })
+        results.addView(card)
+    }
+
+    /** Fills the box with the canonical (case-normalized) suggestion query and re-runs search. */
+    private fun applySuggestion(suggestion: Suggestion) {
+        query.setText(suggestion.query)
+        query.setSelection(suggestion.query.length)
+    }
+
+    private fun suggestionLabel(suggestion: Suggestion): String = getString(
+        when (suggestion) {
+            Suggestion.KEEP_ALIVE -> R.string.vb_settings_search_suggest_keep_alive
+            Suggestion.HEALTH_CONNECT -> R.string.vb_settings_search_suggest_health_connect
+            Suggestion.WATCHFACES -> R.string.vb_settings_search_suggest_watchfaces
+            Suggestion.HEART_RATE -> R.string.vb_settings_search_suggest_heart_rate
+            Suggestion.PRIVACY -> R.string.vb_settings_search_suggest_privacy
+        },
+    )
 
     private fun openResult(entry: Entry) {
         when (entry.destination) {
