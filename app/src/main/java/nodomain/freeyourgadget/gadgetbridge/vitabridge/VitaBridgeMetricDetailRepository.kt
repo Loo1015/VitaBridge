@@ -161,7 +161,7 @@ object VitaBridgeMetricDetailRepository {
         }
     }
 
-    private data class Bounds(val first: LocalDate, val last: LocalDate, val day: LocalDate, val zone: ZoneId) {
+    internal data class Bounds(val first: LocalDate, val last: LocalDate, val day: LocalDate, val zone: ZoneId) {
         val start = startOf(first)
         val end = startOf(last.plusDays(1)) - 1
         val dayStart = startOf(day)
@@ -186,7 +186,7 @@ object VitaBridgeMetricDetailRepository {
         val active: Int get() = (activeSeconds / 60).toInt()
     }
 
-    private data class Reading(val second: Long, val value: Int)
+    internal data class Reading(val second: Long, val value: Int)
     private data class Vitals(val latest: Int, val mean: Float, val min: Int, val max: Int, val count: Int)
     private data class Night(val total: Int, val stages: List<Int>, val mainStages: List<SleepStage>, val awakeCount: Int)
     private data class GoalProgress(val fractions: List<Float?>) {
@@ -583,7 +583,8 @@ object VitaBridgeMetricDetailRepository {
             TodayCardId.HR -> {
                 checkNotNull(vital)
                 val resting = records.resting ?: vital.mean.roundToInt()
-                detail(vital.latest.toString(), "$resting bpm · 静息", lineChart(bounds, records.dayReadings, color, true),
+                detail(vital.latest.toString(), "$resting bpm · 静息",
+                    lineChart(bounds, records.dayReadings, color, denoise = true, unit = "bpm"),
                     cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
             }
             TodayCardId.SLEEP -> {
@@ -605,7 +606,8 @@ object VitaBridgeMetricDetailRepository {
                 val weekMean = hrv.weeklyAverage?.takeIf { it > 0 } ?: valid.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
                 val status = lastNight?.let { "$it ms · 昨夜" } ?: "${valid.size} 晚 · 有记录"
                 detail(weekMean?.toString() ?: "--", status,
-                    bars(nights.map(Int::toFloat), listOf("6 日前", "3 日前", "昨夜"), color),
+                    bars(nights.map(Int::toFloat), listOf("6 日前", "3 日前", "昨夜"), color,
+                        unit = unit, slotLabels = (6 downTo 0).map { if (it == 0) "昨夜" else "$it 日前" }),
                     cells("昨夜" to lastNight, "7日最高" to valid.maxOrNull(), "7日最低" to valid.minOrNull()))
             }
             TodayCardId.STEPS, TodayCardId.DISTANCE, TodayCardId.ACTIVE_TIME -> {
@@ -632,7 +634,10 @@ object VitaBridgeMetricDetailRepository {
                     else -> records.hourlyActive to listOf(steps, distance)
                 }
                 val period = periodAverage?.let { Aggregate.formatMetric(cardId, it) } ?: "--"
-                detail(formatted, status, bars(values.toList(), hours, color), stats + MetricStatCell(period, "周期日均"),
+                val hourlyLabels = (0..23).map { String.format(Locale.US, "%02d:00", it) }
+                detail(formatted, status,
+                    bars(values.toList(), hours, color, unit = unit, slotLabels = hourlyLabels),
+                    stats + MetricStatCell(period, "周期日均"),
                     if (met) Kind.OK else Kind.ACTIVE)
             }
             TodayCardId.STRESS -> {
@@ -643,7 +648,7 @@ object VitaBridgeMetricDetailRepository {
                 val relaxed = ranges?.let {
                     records.dayReadings.count { reading -> StressType.fromStress(reading.value, it) == StressType.RELAXED }
                 }
-                detail(formatted, status, lineChart(bounds, records.dayReadings, color),
+                detail(formatted, status, lineChart(bounds, records.dayReadings, color, unit = unit),
                     cells("最低" to vital.min, "最高" to vital.max) +
                         MetricStatCell(relaxed?.let { percent(it.toFloat() / vital.count) } ?: "--", "放松占比"),
                     if (level == StressType.HIGH) Kind.WARN else Kind.OK)
@@ -651,7 +656,7 @@ object VitaBridgeMetricDetailRepository {
             TodayCardId.SPO2 -> {
                 checkNotNull(vital)
                 detail(vital.latest.toString(), "最低 ${vital.min}% · 监测 ${vital.count} 次",
-                    lineChart(bounds, records.dayReadings, color),
+                    lineChart(bounds, records.dayReadings, color, unit = unit),
                     cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
             }
             TodayCardId.GOALS -> {
@@ -661,7 +666,8 @@ object VitaBridgeMetricDetailRepository {
                     MetricStatCell(fraction?.let(::percent) ?: "--", name)
                 }
                 detail("${goals.met}/${goals.total}", "${goals.met}/${goals.total} 项达标",
-                    bars(goals.fractions.map { (it ?: 0f).coerceAtMost(1f) * 100f }, goalLabels, color, 100f),
+                    bars(goals.fractions.map { (it ?: 0f).coerceAtMost(1f) * 100f }, goalLabels, color, 100f,
+                        unit = "%", slotLabels = goalLabels),
                     stats, if (complete) Kind.OK else Kind.ACTIVE, heroUnit = "")
             }
             else -> error("No detail for $cardId")
@@ -673,34 +679,55 @@ object VitaBridgeMetricDetailRepository {
 
     private fun percent(fraction: Float) = "${(fraction * 100).roundToInt()}%"
 
-    private fun bars(values: List<Float>, labels: List<String>, color: Int, max: Float? = null): MetricMiniChart {
+    internal fun bars(
+        values: List<Float>,
+        labels: List<String>,
+        color: Int,
+        max: Float? = null,
+        unit: String = "",
+        slotLabels: List<String> = emptyList(),
+    ): MetricMiniChart {
         val highest = values.maxOrNull() ?: 0f
         if (highest <= 0f && max == null) return MetricMiniChart.Empty(NO_DATA)
-        return MetricMiniChart.RoundedBars(values, labels, color, max ?: highest)
+        return MetricMiniChart.RoundedBars(values, labels, color, max ?: highest, unit, slotLabels)
     }
 
-    private fun lineChart(bounds: Bounds, readings: List<Reading>, color: Int, denoise: Boolean = false): MetricMiniChart {
+    internal fun lineChart(
+        bounds: Bounds,
+        readings: List<Reading>,
+        color: Int,
+        denoise: Boolean = false,
+        unit: String = "",
+    ): MetricMiniChart {
         if (readings.isEmpty()) return MetricMiniChart.Empty(NO_DATA)
         val length = (bounds.dayEnd - bounds.dayStart).toDouble()
         val raw = readings.map { ChartPoint(((it.second - bounds.dayStart) / length).coerceIn(0.0, 1.0), it.value.toDouble()) }
         val points = if (denoise) VitaBridgeHrDownsample.dayView(raw, POINT_LIMIT) else VitaBridgeHrDownsample.lttb(raw, POINT_LIMIT)
         val min = points.minOf { it.y }.toFloat()
         val max = points.maxOf { it.y }.toFloat()
-        return MetricMiniChart.SmoothLine(points.map { it.x.toFloat() to it.y.toFloat() }, hours, color, min - 1f, max + 1f)
+        return MetricMiniChart.SmoothLine(
+            points.map { it.x.toFloat() to it.y.toFloat() }, hours, color, min - 1f, max + 1f,
+            unit = unit, startEpochSec = bounds.dayStart, endEpochSec = bounds.dayEnd,
+        )
     }
 
-    private fun sleepChart(bounds: Bounds, stages: List<SleepStage>): MetricMiniChart {
+    internal fun sleepChart(bounds: Bounds, stages: List<SleepStage>): MetricMiniChart {
         val ordered = stages.filter { it.endTime > it.startTime && sleepLane(it.kind) != null }.sortedBy { it.startTime }
         val start = ordered.firstOrNull()?.startTime ?: return MetricMiniChart.Empty(NO_DATA)
         val end = ordered.maxOf { it.endTime }
         val length = (end - start).toFloat()
         val segments = ordered.mapNotNull { stage ->
             val lane = sleepLane(stage.kind) ?: return@mapNotNull null
-            MetricMiniChart.SleepBlock((stage.startTime - start) / length, (stage.endTime - start) / length, lane)
+            MetricMiniChart.SleepBlock(
+                (stage.startTime - start) / length, (stage.endTime - start) / length, lane,
+                startEpochSec = stage.startTime / 1000L, endEpochSec = stage.endTime / 1000L,
+            )
         }
         val labels = listOf(start, start + (end - start) / 2, end).map {
             Instant.ofEpochMilli(it).atZone(bounds.zone).format(clockFormat)
         }
-        return MetricMiniChart.SleepHypnogram(segments, labels)
+        return MetricMiniChart.SleepHypnogram(
+            segments, labels, startEpochSec = start / 1000L, endEpochSec = end / 1000L,
+        )
     }
 }

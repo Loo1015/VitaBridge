@@ -36,18 +36,23 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.BodyFatPoint
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.Point
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeChartScrubMath.ScrubHit
 import java.text.NumberFormat
+import java.util.Locale
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -65,7 +70,12 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private var samples: List<Float> = emptyList()
+    private var durationMinutes: Int = 0
     private val density = resources.displayMetrics.density
+
+    /** Active scrub target; exposed for tests and the overlay renderer. */
+    internal var activeHit: ScrubHit? = null
+        private set
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -86,12 +96,86 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = ContextCompat.getColor(context, R.color.vb_hair)
+    }
+    private val dotRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ContextCompat.getColor(context, R.color.vb_sheet)
+    }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ContextCompat.getColor(context, R.color.vb_orange)
+    }
+    private val pillFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ContextCompat.getColor(context, R.color.vb_sheet)
+    }
+    private val pillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = ContextCompat.getColor(context, R.color.vb_hair)
+    }
+    private val readoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = runCatching { ResourcesCompat.getFont(context, R.font.vb_num) }.getOrNull() ?: Typeface.DEFAULT
+        color = ContextCompat.getColor(context, R.color.vb_ink)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
+    }
+
     private val linePath = Path()
     private val fillPath = Path()
 
-    fun setSamples(values: List<Float>) {
+    /** [durationMinutes] enables relative-time labels (e.g. "142 bpm · 18:30"). */
+    @JvmOverloads
+    fun setSamples(values: List<Float>, durationMinutes: Int = 0) {
         samples = values
+        this.durationMinutes = durationMinutes
+        activeHit = null
         invalidate()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (samples.size < 2 || width <= 0) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                val fractionX = (event.x / width).coerceIn(0f, 1f)
+                val points = samples.mapIndexed { index, value -> index.toFloat() / (samples.size - 1).toFloat() to value }
+                val hit = VitaBridgeChartScrubMath.hitSmoothLine(points, fractionX) ?: return false
+                if (activeHit?.index != hit.index) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    activeHit = hit
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (activeHit != null) {
+                    activeHit = null
+                    invalidate()
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Internal for tests: relative time at [fraction] of the workout, e.g. "18:30". */
+    internal fun relativeTime(fraction: Float): String {
+        if (durationMinutes <= 0) return ""
+        val totalSeconds = (durationMinutes * 60 * fraction.coerceIn(0f, 1f)).toLong()
+        return String.format(Locale.US, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
+    }
+
+    /** Internal for tests: readout text for a given sample index. */
+    internal fun readout(index: Int): String {
+        val value = samples.getOrNull(index) ?: return ""
+        val bpm = if (value >= 10f) "%.0f".format(Locale.US, value) else "%.1f".format(Locale.US, value)
+        val time = relativeTime(index.toFloat() / (samples.size - 1).toFloat().coerceAtLeast(1f))
+        return listOfNotNull("$bpm bpm", time.takeIf { it.isNotEmpty() }).joinToString(" · ")
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -140,6 +224,29 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
 
         canvas.drawPath(fillPath, fillPaint)
         canvas.drawPath(linePath, linePaint)
+        activeHit?.let { drawScrubOverlay(canvas, it, w, h, minV, span, padTop, drawH) }
+    }
+
+    private fun drawScrubOverlay(
+        canvas: Canvas, hit: ScrubHit, w: Float, h: Float,
+        minV: Float, span: Float, padTop: Float, drawH: Float,
+    ) {
+        val anchorX = hit.fractionX * w
+        val norm = ((hit.value ?: minV) - minV) / span
+        val dotY = padTop + (1f - norm.coerceIn(0f, 1f)) * drawH
+        canvas.drawLine(anchorX, 0f, anchorX, h, crosshairPaint)
+        canvas.drawCircle(anchorX, dotY, 6f * density, dotRingPaint)
+        canvas.drawCircle(anchorX, dotY, 4f * density, dotPaint)
+
+        val text = readout(hit.index)
+        val pillWidth = readoutPaint.measureText(text) + 20f * density
+        val pillHeight = 28f * density
+        val left = VitaBridgeChartScrubMath.clampTooltipLeft(anchorX, pillWidth, 0f, w)
+        val top = 2f * density
+        canvas.drawRoundRect(left, top, left + pillWidth, top + pillHeight, 99f * density, 99f * density, pillFillPaint)
+        canvas.drawRoundRect(left, top, left + pillWidth, top + pillHeight, 99f * density, 99f * density, pillStrokePaint)
+        val baseline = top + pillHeight / 2f - (readoutPaint.ascent() + readoutPaint.descent()) / 2f
+        canvas.drawText(text, left + 10f * density, baseline, readoutPaint)
     }
 }
 

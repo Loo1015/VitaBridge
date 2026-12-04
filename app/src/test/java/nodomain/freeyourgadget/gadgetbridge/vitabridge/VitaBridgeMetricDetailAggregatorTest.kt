@@ -1,10 +1,15 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
+import nodomain.freeyourgadget.gadgetbridge.model.SleepStage
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricMiniChart
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailAggregator as Aggregate
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneId
 
 class VitaBridgeMetricDetailAggregatorTest {
     @Test
@@ -132,5 +137,73 @@ class VitaBridgeMetricDetailAggregatorTest {
             repository.periodWindow(LocalDate.of(2026, 1, 15), today, MetricDetailRange.YEAR))
         assertEquals(LocalDate.of(2025, 1, 1)..LocalDate.of(2025, 12, 31),
             repository.periodWindow(LocalDate.of(2025, 12, 15), today, MetricDetailRange.YEAR))
+    }
+
+    @Test
+    fun smoothLineCarriesUnitAndDayEpochBounds() {
+        val day = LocalDate.of(2026, 12, 3)
+        val zone = ZoneId.of("UTC")
+        val bounds = VitaBridgeMetricDetailRepository.Bounds(day, day, day, zone)
+        val readings = listOf(
+            VitaBridgeMetricDetailRepository.Reading(bounds.dayStart + 3_600L, 72),
+            VitaBridgeMetricDetailRepository.Reading(bounds.dayStart + 7_200L, 80),
+        )
+        val chart = VitaBridgeMetricDetailRepository.lineChart(bounds, readings, 0, unit = "bpm")
+        assertTrue(chart is MetricMiniChart.SmoothLine)
+        val line = chart as MetricMiniChart.SmoothLine
+        assertEquals("bpm", line.unit)
+        assertEquals(bounds.dayStart, line.startEpochSec)
+        assertEquals(bounds.dayEnd, line.endEpochSec)
+        assertEquals(2, line.points.size)
+    }
+
+    @Test
+    fun sleepHypnogramCarriesNightAndPerBlockEpochBounds() {
+        val day = LocalDate.of(2026, 12, 3)
+        val zone = ZoneId.of("UTC")
+        val bounds = VitaBridgeMetricDetailRepository.Bounds(day, day, day, zone)
+        val startMs = bounds.dayStart * 1000L + 22 * 3_600_000L
+        val stages = listOf(
+            SleepStage(ActivityKind.LIGHT_SLEEP, startMs, startMs + 3_600_000L),
+            SleepStage(ActivityKind.DEEP_SLEEP, startMs + 3_600_000L, startMs + 7_200_000L),
+        )
+        val chart = VitaBridgeMetricDetailRepository.sleepChart(bounds, stages)
+        assertTrue(chart is MetricMiniChart.SleepHypnogram)
+        val hypnogram = chart as MetricMiniChart.SleepHypnogram
+        assertEquals(startMs / 1000L, hypnogram.startEpochSec)
+        assertEquals((startMs + 7_200_000L) / 1000L, hypnogram.endEpochSec)
+        assertEquals(2, hypnogram.segments.size)
+        assertEquals(startMs / 1000L, hypnogram.segments[0].startEpochSec)
+        assertEquals((startMs + 3_600_000L) / 1000L, hypnogram.segments[0].endEpochSec)
+        assertEquals((startMs + 3_600_000L) / 1000L, hypnogram.segments[1].startEpochSec)
+        assertEquals((startMs + 7_200_000L) / 1000L, hypnogram.segments[1].endEpochSec)
+    }
+
+    @Test
+    fun roundedBarsCarryUnitAndPerSlotLabels() {
+        val chart = VitaBridgeMetricDetailRepository.bars(
+            listOf(100f, 200f, 300f), listOf("00", "12", "24"), 0, unit = "步",
+            slotLabels = listOf("00:00", "12:00", "23:00"),
+        )
+        assertTrue(chart is MetricMiniChart.RoundedBars)
+        val rounded = chart as MetricMiniChart.RoundedBars
+        assertEquals("步", rounded.unit)
+        assertEquals(listOf("00:00", "12:00", "23:00"), rounded.slotLabels)
+        assertEquals(3, rounded.slotLabels.size)
+        assertEquals(rounded.values.size, rounded.slotLabels.size)
+    }
+
+    @Test
+    fun chartMetadataDefaultsAreBackwardsCompatible() {
+        val line = MetricMiniChart.SmoothLine(listOf(0f to 1f), listOf("00"), 0, 0f, 2f)
+        assertEquals("", line.unit)
+        assertEquals(null, line.startEpochSec)
+        assertEquals(null, line.endEpochSec)
+        val block = MetricMiniChart.SleepBlock(0f, 1f, 2)
+        assertEquals(null, block.startEpochSec)
+        assertEquals(null, block.endEpochSec)
+        val bars = MetricMiniChart.RoundedBars(listOf(1f), listOf("00"), 0, 1f)
+        assertEquals("", bars.unit)
+        assertEquals(emptyList<String>(), bars.slotLabels)
     }
 }

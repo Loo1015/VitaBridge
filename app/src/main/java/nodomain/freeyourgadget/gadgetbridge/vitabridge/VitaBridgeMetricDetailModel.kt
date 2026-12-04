@@ -19,17 +19,33 @@ sealed class MetricMiniChart {
         @ColorRes val colorRes: Int,
         val minY: Float,
         val maxY: Float,
+        val unit: String = "",
+        val startEpochSec: Long? = null,
+        val endEpochSec: Long? = null,
     ) : MetricMiniChart()
 
-    data class SleepBlock(val startFraction: Float, val endFraction: Float, val lane: Int)
+    data class SleepBlock(
+        val startFraction: Float,
+        val endFraction: Float,
+        val lane: Int,
+        val startEpochSec: Long? = null,
+        val endEpochSec: Long? = null,
+    )
 
-    data class SleepHypnogram(val segments: List<SleepBlock>, val xLabels: List<String>) : MetricMiniChart()
+    data class SleepHypnogram(
+        val segments: List<SleepBlock>,
+        val xLabels: List<String>,
+        val startEpochSec: Long? = null,
+        val endEpochSec: Long? = null,
+    ) : MetricMiniChart()
 
     data class RoundedBars(
         val values: List<Float>,
         val xLabels: List<String>,
         @ColorRes val colorRes: Int,
         val maxY: Float,
+        val unit: String = "",
+        val slotLabels: List<String> = emptyList(),
     ) : MetricMiniChart()
 
     data class Empty(val message: String) : MetricMiniChart()
