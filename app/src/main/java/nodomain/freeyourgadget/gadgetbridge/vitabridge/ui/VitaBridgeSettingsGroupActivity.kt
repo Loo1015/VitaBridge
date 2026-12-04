@@ -218,7 +218,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     private fun renderAppearance() {
         val appearance = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a1d84edf))
         val (selection, plans) = VitaBridgePrefs(this).readTodayLayout()
-        val presetLabel = VitaBridgeTodayManagerSheet.selectionLabel(selection, plans)
+        val presetLabel = VitaBridgeTodayManagerSheet.selectionLabel(selection, plans, this)
         page.choiceRow(appearance, getString(R.string.vb_r2_hc_settings_home_layout), presetLabel) {
             VitaBridgeTodayManagerSheet.show(this) { renderMode() }
         }

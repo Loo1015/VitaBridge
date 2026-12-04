@@ -27,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClie
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailAggregator as Aggregate
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodaySnapshotLoader
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetHistory
 import org.slf4j.LoggerFactory
 import java.time.DayOfWeek
@@ -50,18 +51,77 @@ object VitaBridgeMetricDetailRepository {
     private val goalLabels = listOf("步数", "距离", "活动", "睡眠")
     private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
-    private data class CacheKey(val card: TodayCardId, val day: LocalDate, val range: MetricDetailRange, val today: LocalDate)
+    internal data class CacheKey(
+        val card: TodayCardId,
+        val day: LocalDate,
+        val range: MetricDetailRange,
+        val today: LocalDate,
+        val localeTag: String,
+        val targetsFingerprint: String,
+    )
     private val cache = LinkedHashMap<CacheKey, MetricDetailPayload>(CACHE_SIZE, 0.75f, true)
     private var generation = 0L
+
+    internal fun buildTargetsFingerprint(
+        deviceAddresses: List<String>,
+        stepsGoal: Int,
+        distanceGoalMeters: Int,
+        activeTimeGoalMinutes: Int,
+        sleepDurationGoal: Int,
+        stepLengthCm: Int,
+    ): String = "${deviceAddresses.joinToString(",")}|$stepsGoal|$distanceGoalMeters|" +
+        "$activeTimeGoalMinutes|$sleepDurationGoal|$stepLengthCm"
+
+    private fun currentTargetsFingerprint(
+        devices: List<GBDevice> = GBApplication.app().deviceManager.devices,
+        user: ActivityUser = ActivityUser(),
+    ): String = buildTargetsFingerprint(
+        deviceAddresses = devices.map { it.address },
+        stepsGoal = user.stepsGoal,
+        distanceGoalMeters = user.distanceGoalMeters,
+        activeTimeGoalMinutes = user.activeTimeGoalMinutes,
+        sleepDurationGoal = user.sleepDurationGoal,
+        stepLengthCm = user.stepLengthCm,
+    )
+
+    internal fun buildCacheKey(
+        cardId: TodayCardId,
+        selectedDate: LocalDate,
+        range: MetricDetailRange,
+        today: LocalDate,
+        localeTag: String,
+        targetsFingerprint: String,
+    ): CacheKey = CacheKey(
+        card = cardId,
+        day = minOf(selectedDate, today),
+        range = range,
+        today = today,
+        localeTag = localeTag,
+        targetsFingerprint = targetsFingerprint,
+    )
 
     fun invalidateCache() = synchronized(cache) {
         generation++
         cache.clear()
     }
 
-    fun peekCached(cardId: TodayCardId, selectedDate: LocalDate, range: MetricDetailRange): MetricDetailPayload? {
+    @JvmOverloads
+    fun peekCached(
+        cardId: TodayCardId,
+        selectedDate: LocalDate,
+        range: MetricDetailRange,
+        context: Context? = null,
+    ): MetricDetailPayload? {
         val today = LocalDate.now()
-        return synchronized(cache) { cache[CacheKey(cardId, minOf(selectedDate, today), range, today)] }
+        val key = buildCacheKey(
+            cardId = cardId,
+            selectedDate = selectedDate,
+            range = range,
+            today = today,
+            localeTag = VitaBridgeTodaySnapshotLoader.effectiveLocaleTag(context),
+            targetsFingerprint = currentTargetsFingerprint(),
+        )
+        return synchronized(cache) { cache[key] }
     }
 
     suspend fun load(
@@ -70,65 +130,76 @@ object VitaBridgeMetricDetailRepository {
         selectedDate: LocalDate,
         range: MetricDetailRange,
         forceRefresh: Boolean = false,
-    ): MetricDetailPayload = withContext(Dispatchers.IO) {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        val day = minOf(selectedDate, today)
-        val key = CacheKey(cardId, day, range, today)
-        val loadGeneration = synchronized(cache) {
-            if (!forceRefresh) cache[key]?.let { return@withContext it }
-            if (forceRefresh) {
-                generation++
-                cache.remove(key)
+    ): MetricDetailPayload {
+        val localizedCtx = VitaBridgeTodaySnapshotLoader.localizedAppContext(context)
+        val localeTag = VitaBridgeTodaySnapshotLoader.effectiveLocaleTag(context)
+        return withContext(Dispatchers.IO) {
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
+            val day = minOf(selectedDate, today)
+            val devices = GBApplication.app().deviceManager.devices
+            val user = ActivityUser()
+            val targetsFingerprint = buildTargetsFingerprint(
+                deviceAddresses = devices.map { it.address },
+                stepsGoal = user.stepsGoal,
+                distanceGoalMeters = user.distanceGoalMeters,
+                activeTimeGoalMinutes = user.activeTimeGoalMinutes,
+                sleepDurationGoal = user.sleepDurationGoal,
+                stepLengthCm = user.stepLengthCm,
+            )
+            val key = buildCacheKey(cardId, day, range, today, localeTag, targetsFingerprint)
+            val loadGeneration = synchronized(cache) {
+                if (!forceRefresh) cache[key]?.let { return@withContext it }
+                if (forceRefresh) {
+                    generation++
+                    cache.remove(key)
+                }
+                generation
             }
-            generation
-        }
-        val window = periodWindow(day, today, range)
-        val first = minOf(window.start, day.minusDays(if (cardId == TodayCardId.HRV) 6 else 1))
-        val bounds = Bounds(first, window.endInclusive, day, zone)
-        val devices = GBApplication.app().deviceManager.devices
-        val targets = ActivityUser().let {
-            Targets(
-                steps = it.stepsGoal,
-                km = it.distanceGoalMeters / 1000f,
-                active = it.activeTimeGoalMinutes,
-                sleep = it.sleepDurationGoal,
-                stepLengthCm = it.stepLengthCm,
+            val window = periodWindow(day, today, range)
+            val first = minOf(window.start, day.minusDays(if (cardId == TodayCardId.HRV) 6 else 1))
+            val bounds = Bounds(first, window.endInclusive, day, zone)
+            val targets = Targets(
+                steps = user.stepsGoal,
+                km = user.distanceGoalMeters / 1000f,
+                active = user.activeTimeGoalMinutes,
+                sleep = user.sleepDurationGoal,
+                stepLengthCm = user.stepLengthCm,
                 supportsSteps = devices.any { dev -> dev.deviceCoordinator.supportsStepCounter(dev) },
                 supportsSleep = devices.any { dev -> dev.deviceCoordinator.supportsSleepMeasurement(dev) },
             )
-        }
-        val records = Records()
-        if (devices.isNotEmpty() && upstreamRouteFor(cardId) != null) {
-            readProvider("detail") {
-                GBApplication.acquireDbReadOnly().use { db ->
-                    when (cardId) {
-                        TodayCardId.STEPS, TodayCardId.DISTANCE, TodayCardId.ACTIVE_TIME, TodayCardId.GOALS ->
-                            loadMovement(db, devices, bounds, targets, records, cardId == TodayCardId.ACTIVE_TIME)
-                        TodayCardId.HR -> loadHeartRate(db, devices, bounds, records)
-                        TodayCardId.HRV -> loadHrv(db, devices, bounds, records)
-                        TodayCardId.STRESS, TodayCardId.SPO2 -> loadVitals(db, devices, bounds, records, cardId)
-                        else -> Unit
-                    }
-                    if (cardId == TodayCardId.SLEEP || cardId == TodayCardId.GOALS) {
-                        loadSleep(db, devices, bounds, records, cardId == TodayCardId.SLEEP)
+            val records = Records()
+            if (devices.isNotEmpty() && upstreamRouteFor(cardId) != null) {
+                readProvider("detail") {
+                    GBApplication.acquireDbReadOnly().use { db ->
+                        when (cardId) {
+                            TodayCardId.STEPS, TodayCardId.DISTANCE, TodayCardId.ACTIVE_TIME, TodayCardId.GOALS ->
+                                loadMovement(db, devices, bounds, targets, records, cardId == TodayCardId.ACTIVE_TIME)
+                            TodayCardId.HR -> loadHeartRate(db, devices, bounds, records)
+                            TodayCardId.HRV -> loadHrv(db, devices, bounds, records)
+                            TodayCardId.STRESS, TodayCardId.SPO2 -> loadVitals(db, devices, bounds, records, cardId)
+                            else -> Unit
+                        }
+                        if (cardId == TodayCardId.SLEEP || cardId == TodayCardId.GOALS) {
+                            loadSleep(db, devices, bounds, records, cardId == TodayCardId.SLEEP)
+                        }
                     }
                 }
             }
-        }
-        if (cardId == TodayCardId.HR && records.dayReadings.isNotEmpty()) {
-            records.resting = VitaBridgeRestingHrEstimator.resolve(records.resting, {
-                VitaBridgeRestingHrEstimator.readHealthConnect(context, bounds.dayStart, bounds.dayEnd)
-            }, records.dayReadings.map { it.value })
-        }
-        val naps = if (cardId == TodayCardId.SLEEP) {
-            loadSleepNaps(context, sleepRange(bounds, day, SleepRangeUtils.getMode()), records.localSleep)
-        } else emptyList()
-        buildPayload(context, cardId, range, bounds, window, targets, records, naps).also { payload ->
-            synchronized(cache) {
-                if (generation == loadGeneration) {
-                    cache[key] = payload
-                    if (cache.size > CACHE_SIZE) cache.remove(cache.keys.first())
+            if (cardId == TodayCardId.HR && records.dayReadings.isNotEmpty()) {
+                records.resting = VitaBridgeRestingHrEstimator.resolve(records.resting, {
+                    VitaBridgeRestingHrEstimator.readHealthConnect(localizedCtx, bounds.dayStart, bounds.dayEnd)
+                }, records.dayReadings.map { it.value })
+            }
+            val naps = if (cardId == TodayCardId.SLEEP) {
+                loadSleepNaps(localizedCtx, sleepRange(bounds, day, SleepRangeUtils.getMode()), records.localSleep)
+            } else emptyList()
+            buildPayload(localizedCtx, cardId, range, bounds, window, targets, records, naps).also { payload ->
+                synchronized(cache) {
+                    if (generation == loadGeneration) {
+                        cache[key] = payload
+                        if (cache.size > CACHE_SIZE) cache.remove(cache.keys.first())
+                    }
                 }
             }
         }
