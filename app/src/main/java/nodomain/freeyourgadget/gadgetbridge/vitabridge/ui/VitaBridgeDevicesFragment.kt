@@ -877,7 +877,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun showDeviceControlSheet(device: GBDevice) {
         val ctx = requireContext()
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         val address = device.address
         // Scrollable shared shell: fixed drag handle + clipped scroll body. The device header is
         // rendered by refresh() inside the body, so the shell carries no title of its own.
@@ -885,17 +884,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val dialog = sheet.dialog
         val root = sheet.body
         val scroller = requireNotNull(sheet.scroller)
-        val baseBottomPadding = VitaBridgeBottomSheet.ROOT_BOTTOM_PADDING_DP
-        ViewCompat.setOnApplyWindowInsetsListener(sheet.root) { view, insets ->
-            val navigationBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            view.setPadding(
-                view.paddingLeft,
-                view.paddingTop,
-                view.paddingRight,
-                dp(baseBottomPadding) + navigationBottom,
-            )
-            insets
-        }
         var countdown: Job? = null
         var previousState: List<Any?>? = null
         fun refresh() {

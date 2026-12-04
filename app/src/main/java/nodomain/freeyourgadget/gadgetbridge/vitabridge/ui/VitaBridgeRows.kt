@@ -228,9 +228,9 @@ object VitaBridgeRows {
     /**
      * Standard switch row using [newVitaBridgeSlimSwitch].
      *
-     * The whole row forwards clicks to [SwitchRowHandle.toggle]. The switch is the only focusable
-     * node: the text column is hidden from TalkBack and the switch carries a combined title +
-     * subtitle description, so it stays reachable with a 48dp touch target when disabled too.
+     * The row root owns the full-row click, ripple, and single TalkBack `Switch` node with a
+     * combined title + subtitle description, while the text column and decorative child switch are
+     * hidden from TalkBack so users never hit duplicate focus stops.
      */
     @JvmStatic
     @JvmOverloads
@@ -251,6 +251,9 @@ object VitaBridgeRows {
             contentDescription = description
             isChecked = checked
             isEnabled = enabled
+            isFocusable = false
+            isClickable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             minimumHeight = dp(context, SWITCH_TOUCH_TARGET_DP)
             minimumWidth = dp(context, SWITCH_TOUCH_TARGET_DP)
         }
@@ -263,7 +266,12 @@ object VitaBridgeRows {
             showChevron = false,
             enabled = enabled,
         )
-        if (enabled) handle.root.setOnClickListener { toggle.performClick() }
+        handle.root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        handle.root.isFocusable = enabled
+        if (enabled) {
+            VitaBridgeUiMode.applyRippleForeground(handle.root)
+            handle.root.setOnClickListener { toggle.toggle() }
+        }
         handle.titleView.parent?.let { textColumn ->
             (textColumn as View).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
@@ -273,6 +281,7 @@ object VitaBridgeRows {
                 super.onInitializeAccessibilityNodeInfo(host, info)
                 info.className = android.widget.Switch::class.java.name
                 info.isCheckable = true
+                info.isEnabled = enabled
                 info.setChecked(
                     if (toggle.isChecked) AccessibilityNodeInfoCompat.CHECKED_STATE_TRUE
                     else AccessibilityNodeInfoCompat.CHECKED_STATE_FALSE
@@ -324,7 +333,13 @@ object VitaBridgeRows {
         enabled: Boolean = true,
         onAction: () -> Unit,
     ): ActionRowHandle {
-        val actionView = VitaBridgeButtons.rowCapsule(context, actionLabel, tone = tone, onClick = onAction)
+        val actionView = VitaBridgeButtons.rowCapsule(
+            context,
+            actionLabel,
+            tone = tone,
+            onClick = onAction,
+            enabled = enabled,
+        )
         val handle = row(
             context,
             title,
