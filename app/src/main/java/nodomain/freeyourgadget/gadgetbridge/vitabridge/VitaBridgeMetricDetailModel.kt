@@ -90,6 +90,13 @@ data class MetricPeriodSummary(
     val verdictSuffix: String,
 )
 
+data class MetricSleepNap(
+    val startMillis: Long,
+    val endMillis: Long,
+    val durationMinutes: Int,
+    val source: String?,
+)
+
 data class MetricDetailPayload(
     val cardId: TodayCardId,
     val pageTitle: String,
@@ -101,6 +108,7 @@ data class MetricDetailPayload(
     val rows: List<MetricDailyRow>,
     val upstreamChartTab: String?,
     val upstreamTitleRes: Int,
+    val sleepNaps: List<MetricSleepNap> = emptyList(),
 )
 
 object VitaBridgeMetricDetailAggregator {

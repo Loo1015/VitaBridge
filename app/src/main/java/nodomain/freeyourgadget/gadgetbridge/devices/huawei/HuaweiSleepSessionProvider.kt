@@ -52,7 +52,14 @@ class HuaweiSleepSessionProvider(
                 unsanitizedStages,
                 startMillis,
                 endMillis
-            )?.let { sleepSessions.add(it) }
+            )?.let { session ->
+                val asleepStages = stageSamples.filter {
+                    val kind = sleepStageToActivityKind(it.stage)
+                    ActivityKind.isSleep(kind) && kind != ActivityKind.AWAKE_SLEEP
+                }
+                val isNap = asleepStages.isNotEmpty() && asleepStages.all { it.stage == NAP_STAGE }
+                sleepSessions.add(if (isNap) SleepSession(session.stages, true) else session)
+            }
         }
 
         return sleepSessions
@@ -62,6 +69,7 @@ class HuaweiSleepSessionProvider(
 
     companion object {
         private const val LOOK_BACK_SECONDS: Int = 12 * 60 * 60
+        private const val NAP_STAGE = 5 // HuaweiThirdAlgoSleepFrame maps the protocol nap stage here.
 
         @JvmStatic
         fun sleepStageToActivityKind(stage: Int): ActivityKind {
@@ -70,7 +78,7 @@ class HuaweiSleepSessionProvider(
                 2 -> ActivityKind.REM_SLEEP
                 3 -> ActivityKind.DEEP_SLEEP
                 4 -> ActivityKind.AWAKE_SLEEP
-                5 -> ActivityKind.LIGHT_SLEEP // Nap
+                NAP_STAGE -> ActivityKind.LIGHT_SLEEP
                 else -> ActivityKind.UNKNOWN
             }
         }

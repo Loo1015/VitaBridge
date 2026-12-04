@@ -17,6 +17,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.SleepStage;
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 // Guards the SleepSessionProvider contract for the Garmin native provider: sessions are returned
 // whole and filtered by start, so the HC sleep sync never sees a clipped tail (issue #6453).
@@ -121,6 +122,7 @@ public class GarminSleepSessionProviderTest extends TestBase {
         final List<SleepSession> sessions = provider().getSleepSessions(tsFrom, tsTo);
 
         assertEquals(1, sessions.size());
+        assertTrue(sessions.get(0).isNap());
         final List<SleepStage> stages = sessions.get(0).getStages();
         assertEquals(1, stages.size());
         assertEquals(ActivityKind.LIGHT_SLEEP, stages.get(0).getKind());
