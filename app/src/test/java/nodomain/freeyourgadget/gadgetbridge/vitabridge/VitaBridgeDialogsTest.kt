@@ -78,6 +78,15 @@ class VitaBridgeDialogsTest {
         val band = dialog.window!!.decorView.descendants().first {
             it.isClickable && it.createAccessibilityNodeInfo().text?.toString() == "Band\nBluetooth"
         }
+        val options = band.parent as ViewGroup
+        assertEquals(3, options.childCount)
+        assertSame(band, options.getChildAt(0))
+        val divider = options.getChildAt(1)
+        val dividerParams = divider.layoutParams as ViewGroup.MarginLayoutParams
+        val density = options.resources.displayMetrics.density
+        assertEquals(density.toInt(), dividerParams.height)
+        assertEquals((14 * density).toInt(), options.paddingStart + dividerParams.marginStart)
+        assertEquals(0.36f, dialog.window!!.attributes.dimAmount, 0.001f)
         assertFalse(band.createAccessibilityNodeInfo().isChecked)
         band.performClick()
         assertTrue(band.createAccessibilityNodeInfo().isChecked)
