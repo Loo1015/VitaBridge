@@ -24,6 +24,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityAnalysis
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.StepAnalysis
@@ -338,7 +339,7 @@ object VitaBridgeTodaySnapshotLoader {
                 null
             }
 
-            val workout = workouts.maxByOrNull { it.startTimeMs }?.let(::mapWorkout)
+            val workout = workouts.maxByOrNull { it.startTimeMs }?.let { mapWorkout(context, it) }
 
             val dayActivity = hasDayActivity(
                 isToday = isToday,
@@ -538,6 +539,7 @@ object VitaBridgeTodaySnapshotLoader {
                 // --- 9. Goals (built directly from already-computed values; streak only if day met) ---
                 val goals = runCatching {
                     computeGoals(
+                        context = context,
                         devices = devices,
                         db = db,
                         user = user,
@@ -931,11 +933,11 @@ object VitaBridgeTodaySnapshotLoader {
         )
     }
 
-    private fun mapWorkout(w: UnifiedWorkout): TodaySnapshot.WorkoutData {
+    private fun mapWorkout(context: Context, w: UnifiedWorkout): TodaySnapshot.WorkoutData {
         val start = Instant.ofEpochMilli(w.startTimeMs).atZone(ZoneId.systemDefault())
         val time = String.format(java.util.Locale.US, "%02d:%02d", start.hour, start.minute)
-        val parts = mutableListOf(time, "${w.durationMinutes} 分")
-        w.avgHeartRate?.takeIf { it > 0 }?.let { parts.add("均心率 $it") }
+        val parts = mutableListOf(time, context.getString(R.string.vb_r2_tdy_unit_min_value, w.durationMinutes))
+        w.avgHeartRate?.takeIf { it > 0 }?.let { parts.add(context.getString(R.string.vb_r2_tdy_workout_avg_hr, it)) }
         w.distanceMeters?.takeIf { it > 0.0 }?.let { parts.add(String.format(java.util.Locale.US, "%.1f km", it / 1000.0)) }
         return TodaySnapshot.WorkoutData(
             raw = w,
@@ -1008,6 +1010,7 @@ object VitaBridgeTodaySnapshotLoader {
      * Only inspects prior days inside the same DB session when [day] itself met all goals.
      */
     private fun computeGoals(
+        context: Context,
         devices: List<GBDevice>,
         db: DBHandler,
         user: ActivityUser,
@@ -1031,6 +1034,7 @@ object VitaBridgeTodaySnapshotLoader {
             distance = distance,
             activeTime = activeTime,
             sleep = sleep,
+            context = context,
             computeStreak = {
                 var streak = 1
                 val stepDevices = devices.filter { it.deviceCoordinator.supportsStepCounter(it) }
@@ -1069,6 +1073,7 @@ object VitaBridgeTodaySnapshotLoader {
         distance: TodaySnapshot.DistanceData?,
         activeTime: TodaySnapshot.ActiveTimeData?,
         sleep: TodaySnapshot.SleepData?,
+        context: Context? = null,
         computeStreak: () -> Int = { 0 },
     ): TodaySnapshot.GoalsData? {
         if (!supportsSteps && !supportsSleep) return null
@@ -1081,11 +1086,11 @@ object VitaBridgeTodaySnapshotLoader {
                 val total = steps?.total ?: 0
                 add(
                     TodaySnapshot.GoalRowItem(
-                        label = "步数",
+                        label = context?.getString(R.string.vb_r2_tdy_goal_steps) ?: "步数",
                         valueText = E.formatCount(total),
                         targetText = "/${E.formatCount(stepsGoal)}",
                         fraction = (total.toFloat() / stepsGoal.toFloat()).coerceIn(0f, 1.5f),
-                        colorRes = nodomain.freeyourgadget.gadgetbridge.R.color.vb_leaf,
+                        colorRes = R.color.vb_leaf,
                     )
                 )
                 todayChecks += total >= stepsGoal
@@ -1094,11 +1099,11 @@ object VitaBridgeTodaySnapshotLoader {
                 val meters = distance?.meters ?: 0f
                 add(
                     TodaySnapshot.GoalRowItem(
-                        label = "距离",
+                        label = context?.getString(R.string.vb_r2_tdy_goal_distance) ?: "距离",
                         valueText = E.formatDecimal(meters / 1000f),
                         targetText = "/${E.formatDecimal(distanceGoalMeters / 1000f)} km",
                         fraction = (meters / distanceGoalMeters.toFloat()).coerceIn(0f, 1.5f),
-                        colorRes = nodomain.freeyourgadget.gadgetbridge.R.color.vb_distance,
+                        colorRes = R.color.vb_distance,
                     )
                 )
                 todayChecks += meters >= distanceGoalMeters
@@ -1107,11 +1112,12 @@ object VitaBridgeTodaySnapshotLoader {
                 val minutes = activeTime?.minutes ?: 0
                 add(
                     TodaySnapshot.GoalRowItem(
-                        label = "活动",
+                        label = context?.getString(R.string.vb_r2_tdy_goal_active) ?: "活动",
                         valueText = "$minutes",
-                        targetText = "/$activeTimeGoalMinutes 分",
+                        targetText = context?.getString(R.string.vb_r2_tdy_goal_active_target, activeTimeGoalMinutes)
+                            ?: "/$activeTimeGoalMinutes 分",
                         fraction = (minutes.toFloat() / activeTimeGoalMinutes.toFloat()).coerceIn(0f, 1.5f),
-                        colorRes = nodomain.freeyourgadget.gadgetbridge.R.color.vb_violet,
+                        colorRes = R.color.vb_violet,
                     )
                 )
                 todayChecks += minutes >= activeTimeGoalMinutes
@@ -1124,11 +1130,11 @@ object VitaBridgeTodaySnapshotLoader {
                 val goalM = sleepGoalMinutes % 60
                 add(
                     TodaySnapshot.GoalRowItem(
-                        label = "睡眠",
+                        label = context?.getString(R.string.vb_r2_tdy_goal_sleep) ?: "睡眠",
                         valueText = String.format(java.util.Locale.US, "%d:%02d", curH, curM),
                         targetText = String.format(java.util.Locale.US, "/%d:%02d", goalH, goalM),
                         fraction = (totalMinutes.toFloat() / sleepGoalMinutes.toFloat()).coerceIn(0f, 1.5f),
-                        colorRes = nodomain.freeyourgadget.gadgetbridge.R.color.vb_sky,
+                        colorRes = R.color.vb_sky,
                     )
                 )
                 todayChecks += totalMinutes >= sleepGoalMinutes

@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- fragment_vb_today.xml -->
+    <string name="vb_r2_tdy_prev_week">Previous week</string>
+    <string name="vb_r2_tdy_next_week">Next week</string>
+    <string name="vb_r2_tdy_close_hint">Dismiss hint</string>
+
+    <!-- VitaBridgeTodayLayoutEngine -->
+    <string name="vb_r2_tdy_plan_default_1">My Plan</string>
+    <string name="vb_r2_tdy_plan_default_2">Plan 2</string>
+    <string name="vb_r2_tdy_plan_default_3">Plan 3</string>
+    <string name="vb_r2_tdy_plan_default_4">Plan 4</string>
+    <string name="vb_r2_tdy_plan_default_5">Plan 5</string>
+    <string name="vb_r2_tdy_lamp_kcal">Active %1$s</string>
+    <string name="vb_r2_tdy_lamp_hr">Rest %1$d</string>
+    <string name="vb_r2_tdy_lamp_sleep">%1$d pts</string>
+    <string name="vb_r2_tdy_lamp_stress">Avg %1$d</string>
+    <string name="vb_r2_tdy_lamp_spo2">Min %1$d%%</string>
+    <string name="vb_r2_tdy_lamp_goals">%1$d/%2$d</string>
+    <string name="vb_r2_tdy_lamp_active_time">%1$d min</string>
+
+    <!-- VitaBridgeDailyBriefFormatter -->
+    <string name="vb_r2_tdy_brief_header">VitaBridge Health Brief · %1$s</string>
+    <string name="vb_r2_tdy_brief_steps">Steps: %1$d</string>
+    <string name="vb_r2_tdy_brief_sleep">Sleep: %1$s</string>
+    <string name="vb_r2_tdy_brief_spo2">SpO2: %1$d%%</string>
+    <string name="vb_r2_tdy_brief_stress">Stress: %1$d</string>
+    <string name="vb_r2_tdy_brief_workout">Workout: %1$s</string>
+    <string name="vb_r2_tdy_brief_empty">No synced data for this day</string>
+    <string name="vb_r2_tdy_brief_hr_avg">Avg %1$d</string>
+    <string name="vb_r2_tdy_brief_hr_max">Max %1$d</string>
+    <string name="vb_r2_tdy_brief_hr_min">Min %1$d</string>
+    <string name="vb_r2_tdy_brief_hr_rest">Resting %1$d bpm</string>
+    <string name="vb_r2_tdy_brief_hr_line">Heart rate: %1$s</string>
+    <string name="vb_r2_tdy_brief_kcal_active_only">Active calories: %1$s kcal</string>
+    <string name="vb_r2_tdy_brief_kcal_total">Total calories: %1$s kcal</string>
+    <string name="vb_r2_tdy_brief_kcal_total_breakdown">Total calories: %1$s kcal (Active %2$s + Resting %3$s)</string>
+
+    <!-- VitaBridgeTodaySnapshotLoader -->
+    <string name="vb_r2_tdy_unit_min_value">%1$d min</string>
+    <string name="vb_r2_tdy_workout_avg_hr">Avg HR %1$d</string>
+    <string name="vb_r2_tdy_goal_steps">Steps</string>
+    <string name="vb_r2_tdy_goal_distance">Distance</string>
+    <string name="vb_r2_tdy_goal_active">Active</string>
+    <string name="vb_r2_tdy_goal_active_target">/%1$d min</string>
+    <string name="vb_r2_tdy_goal_sleep">Sleep</string>
+
+    <!-- VitaBridgeTodayFragment -->
+    <string name="vb_r2_tdy_month_weekday">%1$s · %2$s</string>
+    <string name="vb_r2_tdy_weekday_header_mon">Mon</string>
+    <string name="vb_r2_tdy_weekday_header_tue">Tue</string>
+    <string name="vb_r2_tdy_weekday_header_wed">Wed</string>
+    <string name="vb_r2_tdy_weekday_header_thu">Thu</string>
+    <string name="vb_r2_tdy_weekday_header_fri">Fri</string>
+    <string name="vb_r2_tdy_weekday_header_sat">Sat</string>
+    <string name="vb_r2_tdy_weekday_header_sun">Sun</string>
+    <string name="vb_r2_tdy_weekday_short_mon">Mon</string>
+    <string name="vb_r2_tdy_weekday_short_tue">Tue</string>
+    <string name="vb_r2_tdy_weekday_short_wed">Wed</string>
+    <string name="vb_r2_tdy_weekday_short_thu">Thu</string>
+    <string name="vb_r2_tdy_weekday_short_fri">Fri</string>
+    <string name="vb_r2_tdy_weekday_short_sat">Sat</string>
+    <string name="vb_r2_tdy_weekday_short_sun">Sun</string>
+    <string name="vb_r2_tdy_month_day_pattern">MMM d</string>
+    <string name="vb_r2_tdy_a11y_day_with_wd">%1$s, %2$s</string>
+    <string name="vb_r2_tdy_a11y_sep">", "</string>
+    <string name="vb_r2_tdy_today">Today</string>
+    <string name="vb_r2_tdy_selected">Selected</string>
+    <string name="vb_r2_tdy_steps_goal_met">Steps goal met</string>
+    <string name="vb_r2_tdy_copy_brief">Copy brief</string>
+    <string name="vb_r2_tdy_brief_copied">Copied today\'s health brief</string>
+    <string name="vb_r2_tdy_share">Share</string>
+    <string name="vb_r2_tdy_share_brief">Share brief</string>
+    <string name="vb_r2_tdy_sleep_duration_text">%1$dh %2$dm</string>
+    <string name="vb_r2_tdy_brief_clip_label">VitaBridge Health Brief</string>
+    <string name="vb_r2_tdy_share_brief_chooser">Share health brief</string>
+    <string name="vb_r2_tdy_no_record_day">No data for this day</string>
+    <string name="vb_r2_tdy_card_kcal">Total Calories</string>
+    <string name="vb_r2_tdy_card_hr">Heart Rate</string>
+    <string name="vb_r2_tdy_card_sleep">Sleep</string>
+    <string name="vb_r2_tdy_card_hrv">HRV</string>
+    <string name="vb_r2_tdy_card_steps">Steps</string>
+    <string name="vb_r2_tdy_card_distance">Walking Distance</string>
+    <string name="vb_r2_tdy_card_active_time">Active Time</string>
+    <string name="vb_r2_tdy_card_stress">Stress</string>
+    <string name="vb_r2_tdy_card_spo2">Blood Oxygen</string>
+    <string name="vb_r2_tdy_card_goals">Daily Goals</string>
+    <string name="vb_r2_tdy_card_weight">Weight &amp; Body</string>
+    <string name="vb_r2_tdy_card_workout">Today\'s Workouts</string>
+    <string name="vb_r2_tdy_kcal_sub">Resting %1$s · Active %2$s</string>
+    <string name="vb_r2_tdy_hr_sub">Range %1$d–%2$d bpm</string>
+    <string name="vb_r2_tdy_hrv_sub">Last night %1$d ms</string>
+    <string name="vb_r2_tdy_steps_sub_remaining">Goal %1$s · %2$s left</string>
+    <string name="vb_r2_tdy_steps_sub_exceeded">Goal %1$s · +%2$s over</string>
+    <string name="vb_r2_tdy_distance_sub">Goal %1$s km · %2$s</string>
+    <string name="vb_r2_tdy_unit_min">min</string>
+    <string name="vb_r2_tdy_active_time_sub">Goal %1$d min</string>
+    <string name="vb_r2_tdy_unit_pts">pts</string>
+    <string name="vb_r2_tdy_stress_sub_range">Daily range %1$d–%2$d</string>
+    <string name="vb_r2_tdy_stress_sub_day">Daily stress</string>
+    <string name="vb_r2_tdy_spo2_sub">Min %1$d%%</string>
+    <string name="vb_r2_tdy_sleep_empty">No sleep recorded</string>
+    <string name="vb_r2_tdy_sleep_awake_count_dur">Awake %1$dx · %2$s</string>
+    <string name="vb_r2_tdy_sleep_awake_count">Awake %1$dx</string>
+    <string name="vb_r2_tdy_sleep_awake_dur">Awake %1$s</string>
+    <string name="vb_r2_tdy_sleep_no_awake">No awakenings</string>
+    <string name="vb_r2_tdy_sleep_deep">Deep</string>
+    <string name="vb_r2_tdy_sleep_light">Light</string>
+    <string name="vb_r2_tdy_sleep_awake">Awake</string>
+    <string name="vb_r2_tdy_sleep_nap">Naps: %1$dx · %2$s min</string>
+    <string name="vb_r2_tdy_weight_empty">No recent weigh-ins</string>
+    <string name="vb_r2_tdy_body_fat">Body fat</string>
+    <string name="vb_r2_tdy_muscle">Muscle</string>
+    <string name="vb_r2_tdy_goals_empty">No goal data for this day</string>
+    <string name="vb_r2_tdy_goals_streak">%1$dd streak</string>
+    <string name="vb_r2_tdy_outlet_error_prefix">Outlet · %1$s</string>
+    <string name="vb_r2_tdy_preset_hint">Switch view · %1$s ›</string>
+    <string name="vb_r2_tdy_setup_hc">Connect Health Connect</string>
+    <string name="vb_r2_tdy_setup_device">Discover new device</string>
+    <string name="vb_r2_tdy_setup_outlets">Data outlet settings</string>
+    <string name="vb_r2_tdy_scale_label">Scale</string>
+    <string name="vb_r2_tdy_weigh_morning">This morning</string>
+    <string name="vb_r2_tdy_weigh_today">Today</string>
+    <string name="vb_r2_tdy_weigh_yesterday">Yesterday</string>
+    <string name="vb_r2_tdy_weigh_time_prefixed">%1$s %2$s · %3$s</string>
+    <string name="vb_r2_tdy_weigh_time_bare">%1$s · %2$s</string>
+
+    <!-- VitaBridgeTodayManagerSheet -->
+    <string name="vb_r2_tdy_preset_gym">Gym · Body Comp</string>
+    <string name="vb_r2_tdy_preset_walker">Daily Walker</string>
+    <string name="vb_r2_tdy_preset_recovery">Sleep · Recovery</string>
+    <string name="vb_r2_tdy_done">Done</string>
+    <string name="vb_r2_tdy_mgr_title">Manage Today Metrics</string>
+    <string name="vb_r2_tdy_mgr_subtitle">Drag handle to reorder · Empty cards auto-hide</string>
+    <string name="vb_r2_tdy_mgr_my_plans">My Plans</string>
+    <string name="vb_r2_tdy_mgr_plan_hint">Long-press to rename/delete</string>
+    <string name="vb_r2_tdy_mgr_presets">Presets</string>
+    <string name="vb_r2_tdy_mgr_save_as_btn">+ Save As</string>
+    <string name="vb_r2_tdy_mgr_save_plan_title">Save this plan?</string>
+    <string name="vb_r2_tdy_mgr_replace_subtitle">%1$d plans saved. Saving will replace \"%2$s\".</string>
+    <string name="vb_r2_tdy_mgr_save_as_title">Save Plan As</string>
+    <string name="vb_r2_tdy_rename">Rename</string>
+    <string name="vb_r2_tdy_delete">Delete</string>
+    <string name="vb_r2_tdy_mgr_confirm_delete">Delete \"%1$s\"?</string>
+    <string name="vb_r2_tdy_mgr_plan_name_hint">Plan name</string>
+    <string name="vb_r2_tdy_mgr_plan_name_empty">Please enter a plan name</string>
+    <string name="vb_r2_tdy_save">Save</string>
+    <string name="vb_r2_tdy_dont_save">Don\'t save</string>
+    <string name="vb_r2_tdy_mgr_no_data_suffix">%1$s · No data today</string>
+    <string name="vb_r2_tdy_mgr_toggle_shown">%1$s, shown, tap to hide</string>
+    <string name="vb_r2_tdy_mgr_toggle_hidden">%1$s, hidden, tap to show</string>
+    <string name="vb_r2_tdy_mgr_drag_handle">Drag to reorder</string>
+    <string name="vb_r2_tdy_mgr_move_up">Move up</string>
+    <string name="vb_r2_tdy_mgr_move_down">Move down</string>
+    <string name="vb_r2_tdy_mgr_move_top">Move to top</string>
+    <string name="vb_r2_tdy_mgr_move_bottom">Move to bottom</string>
+    <string name="vb_r2_tdy_mgr_card_goals_title">Daily Goal Rings</string>
+    <string name="vb_r2_tdy_desc_kcal">Resting and active calorie breakdown</string>
+    <string name="vb_r2_tdy_desc_hr">Latest heart rate and resting range</string>
+    <string name="vb_r2_tdy_desc_sleep">Full-width · Bed/wake times, score, awake stats &amp; 4 stages</string>
+    <string name="vb_r2_tdy_desc_hrv">Overnight recovery and 7-day average</string>
+    <string name="vb_r2_tdy_desc_steps">Daily steps, goal progress &amp; remaining</string>
+    <string name="vb_r2_tdy_desc_distance">All-day walking distance</string>
+    <string name="vb_r2_tdy_desc_active_time">Moderate-to-vigorous active minutes</string>
+    <string name="vb_r2_tdy_desc_stress">All-day stress and fluctuation range</string>
+    <string name="vb_r2_tdy_desc_spo2">Overnight blood oxygen saturation</string>
+    <string name="vb_r2_tdy_desc_goals">Full-width · Four goal rings &amp; streak</string>
+    <string name="vb_r2_tdy_desc_weight">Full-width · Weight, body fat, muscle &amp; 30d trend</string>
+    <string name="vb_r2_tdy_desc_workout">Full-width · Walk or gym sessions (hidden if none)</string>
+
+    <!-- VitaBridgeCalendarSheet -->
+    <string name="vb_r2_tdy_cal_back_today">Today</string>
+    <string name="vb_r2_tdy_cal_title_day">Select date</string>
+    <string name="vb_r2_tdy_cal_title_week">Select workout date</string>
+    <string name="vb_r2_tdy_cal_prev_month">Previous month</string>
+    <string name="vb_r2_tdy_cal_next_month">Next month</string>
+    <string name="vb_r2_tdy_cal_legend_goal">Steps goal met</string>
+    <string name="vb_r2_tdy_cal_legend_workout">Workout recorded</string>
+    <string name="vb_r2_tdy_cal_month_pattern">MMMM yyyy</string>
+
+    <!-- VitaBridgeScaleBanner -->
+    <string name="vb_r2_tdy_scale_weight_recorded">Weight recorded</string>
+    <string name="vb_r2_tdy_scale_comp_recorded">Body composition recorded</string>
+    <string name="vb_r2_tdy_scale_synced">Synced</string>
+</resources>

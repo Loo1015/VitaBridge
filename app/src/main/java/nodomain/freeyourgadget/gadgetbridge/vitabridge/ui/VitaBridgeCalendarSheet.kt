@@ -54,9 +54,11 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Date
 import java.util.GregorianCalendar
+import java.util.Locale
 
 /**
  * VitaBridge unified calendar BottomSheet used by both Tab 1 ("今日", [Mode.DAY]) and
@@ -106,7 +108,15 @@ object VitaBridgeCalendarSheet {
         var monthData: MonthData = monthCache[displayedMonth] ?: MonthData(emptyMap())
 
         var dialogRef: BottomSheetDialog? = null
-        val todayPill = VitaBridgeButtons.inline(context, "回到今天", VitaBridgeButtons.Tone.TONAL) {
+        val locale = context.resources.configuration.locales[0] ?: Locale.getDefault()
+        val monthFormatter = DateTimeFormatter.ofPattern(context.getString(R.string.vb_r2_tdy_cal_month_pattern), locale)
+        val dayFormatter = DateTimeFormatter.ofPattern(context.getString(R.string.vb_r2_tdy_month_day_pattern), locale)
+        val a11ySep = context.getString(R.string.vb_r2_tdy_a11y_sep)
+        val todayPill = VitaBridgeButtons.inline(
+            context,
+            context.getString(R.string.vb_r2_tdy_cal_back_today),
+            VitaBridgeButtons.Tone.TONAL,
+        ) {
             onDatePicked(LocalDate.now())
             dialogRef?.dismiss()
         }
@@ -114,7 +124,7 @@ object VitaBridgeCalendarSheet {
         // handle, rounded chrome and EXPANDED behavior of every other VitaBridge sheet.
         val sheet = VitaBridgeBottomSheet.create(
             context,
-            title = if (mode == Mode.DAY) "选择日期" else "选择运动日期",
+            title = context.getString(if (mode == Mode.DAY) R.string.vb_r2_tdy_cal_title_day else R.string.vb_r2_tdy_cal_title_week),
             headerTrailing = todayPill,
             horizontalPaddingDp = 16,
         )
@@ -154,7 +164,7 @@ object VitaBridgeCalendarSheet {
                 }
             )
         }
-        val prevMonthBtn = monthNavButton("上个月", 180f)
+        val prevMonthBtn = monthNavButton(context.getString(R.string.vb_r2_tdy_cal_prev_month), 180f)
         val monthTitle = TextView(context).apply {
             textSize = 15f
             setTypeface(null, Typeface.BOLD)
@@ -163,7 +173,7 @@ object VitaBridgeCalendarSheet {
             includeFontPadding = false
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val nextMonthBtn = monthNavButton("下个月", 0f)
+        val nextMonthBtn = monthNavButton(context.getString(R.string.vb_r2_tdy_cal_next_month), 0f)
         cardBox.addView(
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -186,10 +196,19 @@ object VitaBridgeCalendarSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(4) }
-                for (label in listOf("一", "二", "三", "四", "五", "六", "日")) {
+                val weekdayResIds = listOf(
+                    R.string.vb_r2_tdy_weekday_short_mon,
+                    R.string.vb_r2_tdy_weekday_short_tue,
+                    R.string.vb_r2_tdy_weekday_short_wed,
+                    R.string.vb_r2_tdy_weekday_short_thu,
+                    R.string.vb_r2_tdy_weekday_short_fri,
+                    R.string.vb_r2_tdy_weekday_short_sat,
+                    R.string.vb_r2_tdy_weekday_short_sun,
+                )
+                for (resId in weekdayResIds) {
                     addView(
                         TextView(context).apply {
-                            text = label
+                            text = context.getString(resId)
                             textSize = 12f
                             gravity = Gravity.CENTER
                             includeFontPadding = false
@@ -220,9 +239,9 @@ object VitaBridgeCalendarSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(8) }
-                addView(legendItem(context, R.color.vb_teal, "步数达标", dp))
-                addView(legendItem(context, R.color.vb_orange, "有运动记录", dp))
-                addView(legendItem(context, R.color.vb_today_pill_bg, "今天", dp))
+                addView(legendItem(context, R.color.vb_teal, context.getString(R.string.vb_r2_tdy_cal_legend_goal), dp))
+                addView(legendItem(context, R.color.vb_orange, context.getString(R.string.vb_r2_tdy_cal_legend_workout), dp))
+                addView(legendItem(context, R.color.vb_today_pill_bg, context.getString(R.string.vb_r2_tdy_today), dp))
             }
         )
 
@@ -244,7 +263,7 @@ object VitaBridgeCalendarSheet {
         lateinit var refreshMonth: () -> Unit
 
         fun renderGrid() {
-            monthTitle.text = "${displayedMonth.year}年${displayedMonth.monthValue}月"
+            monthTitle.text = monthFormatter.format(displayedMonth)
             val atCurrentMonth = displayedMonth >= currentMonth
             nextMonthBtn.isEnabled = !atCurrentMonth
             nextMonthBtn.isClickable = !atCurrentMonth
@@ -294,7 +313,11 @@ object VitaBridgeCalendarSheet {
                         isEnabled = !isFuture
                         isClickable = !isFuture
                         isFocusable = !isFuture
-                        contentDescription = "${date.monthValue}月${date.dayOfMonth}日${if (isToday) "，今天" else ""}${if (isSelected) "，已选中" else ""}"
+                        contentDescription = buildList {
+                            add(dayFormatter.format(date))
+                            if (isToday) add(context.getString(R.string.vb_r2_tdy_today))
+                            if (isSelected) add(context.getString(R.string.vb_r2_tdy_selected))
+                        }.joinToString(a11ySep)
                         if (!isFuture) {
                             setOnClickListener {
                                 selectedDate = date
