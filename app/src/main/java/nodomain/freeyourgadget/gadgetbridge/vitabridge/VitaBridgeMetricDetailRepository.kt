@@ -1,4 +1,4 @@
-package nodomain.freeyourgadget.gadgetbridge.vitabridge
+﻿package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -698,11 +698,15 @@ object VitaBridgeMetricDetailRepository {
         color: Int,
         denoise: Boolean = false,
         unit: String = "",
-    ): MetricMiniChart {
+        hrDeadbandBpm: Double = if (denoise) getHrDeadbandPreset(context).bpm else VitaBridgeHrDownsample.DEFAULT_DEADBAND_BPM,    ): MetricMiniChart {
         if (readings.isEmpty()) return MetricMiniChart.Empty(NO_DATA)
         val length = (bounds.dayEnd - bounds.dayStart).toDouble()
         val raw = readings.map { ChartPoint(((it.second - bounds.dayStart) / length).coerceIn(0.0, 1.0), it.value.toDouble()) }
-        val points = if (denoise) VitaBridgeHrDownsample.dayView(raw, POINT_LIMIT) else VitaBridgeHrDownsample.lttb(raw, POINT_LIMIT)
+        val points = if (denoise) {
+            VitaBridgeHrDownsample.lttb(VitaBridgeHrDownsample.denoise(raw, hrDeadbandBpm), POINT_LIMIT)
+        } else {
+            VitaBridgeHrDownsample.lttb(raw, POINT_LIMIT)
+        }
         val min = points.minOf { it.y }.toFloat()
         val max = points.maxOf { it.y }.toFloat()
         return MetricMiniChart.SmoothLine(
@@ -731,3 +735,4 @@ object VitaBridgeMetricDetailRepository {
         )
     }
 }
+
