@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -267,7 +268,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
                 heroValue = numFmt.format(selected.totalKcal),
                 heroUnit = "kcal",
                 deltaText = dayDelta?.let { "${if (it <= 0) "↓" else "↑"} ${numFmt.format(kotlin.math.abs(it))} kcal 较前一日" },
-                deltaPositive = dayDelta == null || dayDelta <= 0f,
+                deltaPositive = dayDelta == null || dayDelta >= 0,
                 lampState = VitaBridgeStatusLampView.Kind.ACTIVE to
                         "运动 ${numFmt.format(selected.workoutKcal)} kcal · 占 ${
                             if (selected.totalKcal > 0) selected.workoutKcal * 100 / selected.totalKcal else 0
@@ -288,26 +289,33 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         contentRoot.addView(detailCard)
 
         // Stacked composition bar, kept as a slim visual under the card
-        val barTotalSafe = selected.totalKcal.coerceAtLeast(1).toFloat()
-        val barRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(10)
-            ).apply { topMargin = dp(10) }
-        }
-        fun addBarSeg(kcal: Int, colorRes: Int) {
-            if (kcal <= 0) return
-            barRow.addView(
-                View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, kcal / barTotalSafe)
-                    setBackgroundColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, colorRes))
+        if (selected.totalKcal > 0) {
+            val barTotalSafe = selected.totalKcal.toFloat()
+            val barRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(10)
+                ).apply { topMargin = dp(10) }
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(5).toFloat()
+                    setColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_sunk))
                 }
-            )
+                clipToOutline = true
+            }
+            fun addBarSeg(kcal: Int, colorRes: Int) {
+                if (kcal <= 0) return
+                barRow.addView(
+                    View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, kcal / barTotalSafe)
+                        setBackgroundColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, colorRes))
+                    }
+                )
+            }
+            addBarSeg(selected.restingKcal, R.color.vb_sky)
+            addBarSeg(selected.neatKcal, R.color.vb_teal)
+            addBarSeg(selected.workoutKcal, R.color.vb_orange)
+            contentRoot.addView(barRow)
         }
-        addBarSeg(selected.restingKcal, R.color.vb_sky)
-        addBarSeg(selected.neatKcal, R.color.vb_teal)
-        addBarSeg(selected.workoutKcal, R.color.vb_orange)
-        contentRoot.addView(barRow)
 
         // 2. 7-Day Stacked Bar Chart Card
         val chartCard = makeCard(topMarginDp = 12)
@@ -349,6 +357,8 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 isClickable = true
                 isFocusable = true
+                isSelected = isSel
+                contentDescription = "${item.date.format(mdFmt)}，总消耗 ${numFmt.format(item.totalKcal)} 千卡${if (isSel) "，已选中" else ""}"
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 VitaBridgeUiMode.applyRippleForeground(this)
                 setOnClickListener {

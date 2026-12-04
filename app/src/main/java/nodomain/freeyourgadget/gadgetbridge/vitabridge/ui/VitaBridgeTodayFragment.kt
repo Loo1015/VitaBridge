@@ -180,6 +180,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
 
         val weekSwipe = GestureDetector(requireContext(), object : GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: MotionEvent): Boolean = true
+
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
                 val start = e1 ?: return false
                 val dx = e2.x - start.x
@@ -196,7 +198,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             }
         })
         weekSwipeDetector = weekSwipe
-        binding.vbTodayWeekStrip.setOnTouchListener { _, event -> weekSwipe.onTouchEvent(event); false }
+        binding.vbTodayWeekStrip.setOnTouchListener { _, event -> weekSwipe.onTouchEvent(event) }
 
         val filter = IntentFilter().apply {
             addAction(GBApplication.ACTION_NEW_DATA)
@@ -457,7 +459,19 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     if (goalMet) add("步数已达标")
                 }.joinToString("，")
                 alpha = if (isFuture) 0.42f else 1f
-                setOnTouchListener { _, ev -> weekSwipeDetector?.onTouchEvent(ev) == true }
+                if (isFuture) {
+                    setOnTouchListener { _, ev -> weekSwipeDetector?.onTouchEvent(ev); true }
+                } else {
+                    setOnTouchListener { v, ev ->
+                        val handled = weekSwipeDetector?.onTouchEvent(ev) == true
+                        if (handled && ev.actionMasked == MotionEvent.ACTION_UP) {
+                            v.isPressed = false
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                }
                 if (!isFuture) setOnClickListener { selectDate(day) }
             }
             col.addView(TextView(ctx).apply {
@@ -963,7 +977,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     })
                     if (sl != null && sl.score > 0) {
                         addView(VitaBridgeStatusLampView(ctx).apply {
-                            setLamp(VitaBridgeStatusLampView.Kind.OK, VitaBridgeTodayLayoutEngine.sleepLamp(sl.score))
+                            setLamp(lampStateFor(TodayCardId.SLEEP, s).toViewKind(), VitaBridgeTodayLayoutEngine.sleepLamp(sl.score))
                             layoutParams = LinearLayout.LayoutParams(
                                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                             ).apply { marginStart = dp(8) }
@@ -1149,7 +1163,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                         ).apply { topMargin = dp(4) }
                     })
                 } else {
-                val timeLabel = formatWeighTime(w.timestampMs)
+                val timeLabel = formatWeighTime(w.timestampMs, s.day)
                 // Header: icon + title left, real weigh-in time right
                 inner.addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
@@ -1194,7 +1208,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 })
                 w.delta7dKg?.let { delta ->
                     leftCol.addView(VitaBridgeStatusLampView(ctx).apply {
-                        setLamp(VitaBridgeStatusLampView.Kind.OK, VitaBridgeTodayLayoutEngine.weightLamp(delta))
+                        setLamp(lampStateFor(TodayCardId.WEIGHT, s).toViewKind(), VitaBridgeTodayLayoutEngine.weightLamp(delta))
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                         ).apply { topMargin = dp(5) }
@@ -1505,19 +1519,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         return sb
     }
 
-    private fun formatWeighTime(timestampMs: Long): String {
-        if (timestampMs <= 0L) return "体脂秤"
-        val zone = ZoneId.systemDefault()
-        val zdt = Instant.ofEpochMilli(timestampMs).atZone(zone)
-        val hhmm = String.format(Locale.US, "%02d:%02d", zdt.hour, zdt.minute)
-        val today = LocalDate.now(zone)
-        val dayPrefix = when (zdt.toLocalDate()) {
-            today -> if (zdt.hour < 12) "今晨 " else "今日 "
-            today.minusDays(1) -> "昨日 "
-            else -> "${zdt.monthValue}/${zdt.dayOfMonth} "
-        }
-        return "$dayPrefix$hhmm · 体脂秤"
-    }
+    private fun formatWeighTime(timestampMs: Long, selectedDate: LocalDate = this.selectedDate): String =
+        Companion.formatWeighTime(timestampMs, selectedDate)
 
     private fun metaLine(ctx: Context, label: String, value: String): TextView = TextView(ctx).apply {
         val sb = SpannableStringBuilder(label).append(" ")
@@ -1911,6 +1914,26 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
 
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
+
+        internal fun formatWeighTime(
+            timestampMs: Long,
+            selectedDate: LocalDate,
+            zone: ZoneId = ZoneId.systemDefault(),
+            today: LocalDate = LocalDate.now(zone),
+        ): String {
+            if (timestampMs <= 0L) return "体脂秤"
+            val zdt = Instant.ofEpochMilli(timestampMs).atZone(zone)
+            val hhmm = String.format(Locale.US, "%02d:%02d", zdt.hour, zdt.minute)
+            val sampleDate = zdt.toLocalDate()
+            val isToday = selectedDate == today
+            val dayPrefix = when {
+                sampleDate == selectedDate && isToday -> if (zdt.hour < 12) "今晨 " else "今日 "
+                sampleDate == selectedDate -> ""
+                sampleDate == selectedDate.minusDays(1) && isToday -> "昨日 "
+                else -> "${zdt.monthValue}月${zdt.dayOfMonth}日 "
+            }
+            return "$dayPrefix$hhmm · 体脂秤"
+        }
 
         fun weekdayShort(dow: DayOfWeek): String = when (dow) {
             DayOfWeek.MONDAY -> "一"

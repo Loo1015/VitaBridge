@@ -83,10 +83,18 @@ object VitaBridgeMetricDetailRepository {
         val window = periodWindow(day, today, range)
         val first = minOf(window.start, day.minusDays(if (cardId == TodayCardId.HRV) 6 else 1))
         val bounds = Bounds(first, window.endInclusive, day, zone)
-        val targets = ActivityUser().let {
-            Targets(it.stepsGoal, it.distanceGoalMeters / 1000f, it.activeTimeGoalMinutes, it.sleepDurationGoal, it.stepLengthCm)
-        }
         val devices = GBApplication.app().deviceManager.devices
+        val targets = ActivityUser().let {
+            Targets(
+                steps = it.stepsGoal,
+                km = it.distanceGoalMeters / 1000f,
+                active = it.activeTimeGoalMinutes,
+                sleep = it.sleepDurationGoal,
+                stepLengthCm = it.stepLengthCm,
+                supportsSteps = devices.any { dev -> dev.deviceCoordinator.supportsStepCounter(dev) },
+                supportsSleep = devices.any { dev -> dev.deviceCoordinator.supportsSleepMeasurement(dev) },
+            )
+        }
         val records = Records()
         if (devices.isNotEmpty() && upstreamRouteFor(cardId) != null) {
             readProvider("detail") {
@@ -185,7 +193,15 @@ object VitaBridgeMetricDetailRepository {
         fun date(seconds: Long): LocalDate = time(seconds).toLocalDate()
     }
 
-    private data class Targets(val steps: Int, val km: Float, val active: Int, val sleep: Int, val stepLengthCm: Int) {
+    internal data class Targets(
+        val steps: Int,
+        val km: Float,
+        val active: Int,
+        val sleep: Int,
+        val stepLengthCm: Int,
+        val supportsSteps: Boolean = true,
+        val supportsSleep: Boolean = true,
+    ) {
         fun forCard(cardId: TodayCardId): Float? = when (cardId) {
             TodayCardId.STEPS -> steps.toFloat()
             TodayCardId.DISTANCE -> km
@@ -196,20 +212,20 @@ object VitaBridgeMetricDetailRepository {
         }?.takeIf { it > 0f }
     }
 
-    private data class Movement(var steps: Long = 0, var km: Float = 0f, var activeSeconds: Long = 0) {
+    internal data class Movement(var steps: Long = 0, var km: Float = 0f, var activeSeconds: Long = 0) {
         val active: Int get() = (activeSeconds / 60).toInt()
     }
 
     internal data class Reading(val second: Long, val value: Int)
-    private data class Vitals(val latest: Int, val mean: Float, val min: Int, val max: Int, val count: Int)
-    private data class Night(val total: Int, val stages: List<Int>, val mainStages: List<SleepStage>, val awakeCount: Int)
-    private data class GoalProgress(val fractions: List<Float?>) {
+    internal data class Vitals(val latest: Int, val mean: Float, val min: Int, val max: Int, val count: Int)
+    internal data class Night(val total: Int, val stages: List<Int>, val mainStages: List<SleepStage>, val awakeCount: Int)
+    internal data class GoalProgress(val fractions: List<Float?>) {
         val total = fractions.count { it != null }
         val met = fractions.count { it != null && it >= 1f }
         val percent: Float? get() = if (total == 0) null else 100f * met / total
     }
 
-    private class Records {
+    internal class Records {
         val movement = mutableMapOf<LocalDate, Movement>()
         val sleep = mutableMapOf<LocalDate, Night>()
         val localSleep = LocalSleepSessions()
@@ -577,14 +593,19 @@ object VitaBridgeMetricDetailRepository {
         else -> null
     }
 
-    private fun goalProgress(date: LocalDate, targets: Targets, records: Records): GoalProgress {
+    internal fun goalProgress(date: LocalDate, targets: Targets, records: Records): GoalProgress {
         val movement = records.movement[date]
-        fun ratio(value: Float?, target: Float) = value?.takeIf { target > 0 }?.div(target)
+        val sleep = records.sleep[date]
+        val hasAnyDayData = (movement != null && (movement.steps > 0 || movement.km > 0f || movement.active > 0)) ||
+            sleep != null
+        if (!hasAnyDayData) return GoalProgress(listOf(null, null, null, null))
+        fun ratio(supported: Boolean, value: Float, target: Float): Float? =
+            if (supported && target > 0f) value / target else null
         return GoalProgress(listOf(
-            ratio(movement?.steps?.toFloat(), targets.steps.toFloat()),
-            ratio(movement?.km, targets.km),
-            ratio(movement?.active?.toFloat(), targets.active.toFloat()),
-            ratio(records.sleep[date]?.total?.toFloat(), targets.sleep.toFloat()),
+            ratio(targets.supportsSteps, movement?.steps?.toFloat() ?: 0f, targets.steps.toFloat()),
+            ratio(targets.supportsSteps, movement?.km ?: 0f, targets.km),
+            ratio(targets.supportsSteps, movement?.active?.toFloat() ?: 0f, targets.active.toFloat()),
+            ratio(targets.supportsSleep, sleep?.total?.toFloat() ?: 0f, targets.sleep.toFloat()),
         ))
     }
 
@@ -680,14 +701,14 @@ object VitaBridgeMetricDetailRepository {
         val average = values.takeIf { it.isNotEmpty() }?.average()?.toFloat()
         return MetricDetailPayload(
             cardId, pageTitleFor(cardId), bounds.day, range,
-            buildDay(context, cardId, bounds, records, targets, average),
+            buildDay(cardId, bounds, records, targets, average),
             summary, if (monthly) "逐月明细" else "逐日明细", rows, upstream?.first, upstream?.second ?: 0,
             sleepNaps = naps,
         )
     }
 
-    private fun buildDay(
-        context: Context, cardId: TodayCardId, bounds: Bounds, records: Records, targets: Targets, periodAverage: Float?,
+    internal fun buildDay(
+        cardId: TodayCardId, bounds: Bounds, records: Records, targets: Targets, periodAverage: Float?,
     ): MetricDayDetail {
         val day = bounds.day
         val current = value(day, cardId, targets, records)
@@ -759,8 +780,8 @@ object VitaBridgeMetricDetailRepository {
                 }
                 val steps = MetricStatCell(Aggregate.formatCount(movement.steps.toInt()), "步数")
                 val distance = MetricStatCell(Aggregate.formatDecimal(movement.km), "公里")
-                // The prototype's 活动分 cell displays the measured active minutes.
-                val active = MetricStatCell(Aggregate.formatCount(movement.active), "活动分")
+                // The prototype's 活动分钟 cell displays the measured active minutes.
+                val active = MetricStatCell(Aggregate.formatCount(movement.active), "活动分钟")
                 val (values, stats) = when (cardId) {
                     TodayCardId.STEPS -> records.hourlySteps to listOf(distance, active)
                     TodayCardId.DISTANCE -> records.hourlyKm to listOf(steps, active)
@@ -777,7 +798,7 @@ object VitaBridgeMetricDetailRepository {
                 checkNotNull(vital)
                 val ranges = records.stressRanges?.takeIf { it.size >= 4 }
                 val level = ranges?.let { StressType.fromStress(vital.mean.roundToInt(), it) }
-                val status = "${vital.min}–${vital.max}" + (level?.let { " · ${it.getLabel(context)}" } ?: "")
+                val status = "${vital.min}–${vital.max} · 监测 ${vital.count} 次"
                 val relaxed = ranges?.let {
                     records.dayReadings.count { reading -> StressType.fromStress(reading.value, it) == StressType.RELAXED }
                 }
