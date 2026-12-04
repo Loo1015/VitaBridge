@@ -197,7 +197,8 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             metrics.add(Triple(getString(setsLabel), strength.totalSets.toString(), getString(R.string.vb_ui_s_672ec38a)))
             if (strength.totalVolume > 0.0) {
                 val volumeLabel = if (strength.incomplete) R.string.vb_strength_recognized_volume else R.string.vb_ui_s_f1e9ffc2
-                val unit = strength.weightUnit ?: getString(R.string.vb_strength_weight_unit_unknown)
+                // OpenGym's Health Connect export omits the heading that holds the weight unit.
+                val unit = strength.weightUnit ?: "kg"
                 metrics.add(Triple(getString(volumeLabel), numFmt.format(strength.totalVolume.roundToInt()), unit))
             } else {
                 val repsLabel = if (strength.incomplete) R.string.vb_strength_recognized_reps else R.string.vb_ui_s_f8065947
