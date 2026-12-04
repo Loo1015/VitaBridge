@@ -984,7 +984,10 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     private val scrubBounds = RectF()
     private var activeReading: Reading? = null
 
-    fun setReadings(readings: List<Reading>) {
+    private var window: LongRange? = null
+
+    fun setReadings(readings: List<Reading>, window: LongRange? = null) {
+        this.window = window
         stopScrubbing()
         scrubBounds.setEmpty()
         this.readings = readings
@@ -1028,7 +1031,7 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
 
     private fun updateScrub(touchX: Float) {
         val fraction = (touchX - scrubBounds.left) / scrubBounds.width()
-        val reading = VitaBridgeWeightTrendMath.scrubReading(readings, fraction) ?: return
+        val reading = VitaBridgeWeightTrendMath.scrubReading(readings, fraction, window) ?: return
         if (activeReading != reading) {
             activeReading = reading
             invalidate()
@@ -1058,8 +1061,8 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val first = weights.firstOrNull() ?: return
-        val start = first.timestampMs
-        val end = weights.last().timestampMs
+        val start = window?.first ?: first.timestampMs
+        val end = window?.last ?: weights.last().timestampMs
         val weightScale = scale(weights, 0.6f)
         val fatScale = if (fat.measured.isNotEmpty()) scale(fat.measured + fat.carried, 0.5f) else null
         val gutter = listOfNotNull(weightScale, fatScale).maxOf {

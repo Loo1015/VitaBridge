@@ -430,11 +430,15 @@ object VitaBridgeWorkoutAssembler {
         lookbackDays: Int = 30,
         zoneId: ZoneId = ZoneId.systemDefault(),
         weekReferenceDate: LocalDate? = null,
-        targetDay: LocalDate? = null
+        targetDay: LocalDate? = null,
+        dateRange: ClosedRange<LocalDate>? = null,
     ): AssembledWorkoutsResult = withContext(Dispatchers.IO) {
         val now = Instant.now()
         val statsReferenceDate = weekReferenceDate ?: now.atZone(zoneId).toLocalDate()
-        val (since, end) = resolveQueryWindow(
+        val (since, end) = dateRange?.let {
+            it.start.atStartOfDay(zoneId).toInstant() to
+                minOf(now, it.endInclusive.plusDays(1).atStartOfDay(zoneId).toInstant())
+        } ?: resolveQueryWindow(
             now = now,
             zoneId = zoneId,
             weekReferenceDate = weekReferenceDate,
