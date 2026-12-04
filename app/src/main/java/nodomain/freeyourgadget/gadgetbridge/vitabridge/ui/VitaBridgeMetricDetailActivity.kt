@@ -399,12 +399,6 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
 
         addView(chart, params(top = 12, height = dp(140)))
 
-        if (payload.cardId == TodayCardId.SLEEP && payload.sleepNaps.isNotEmpty()) {
-            line(top = 12, bottom = 10)
-            addView(label("零星小睡", 12.5f, R.color.vb_ink2, bold = true))
-            addView(buildSleepNaps(payload), params(top = 8))
-        }
-
         if (!detail.hasData && latestWithData != null) {
             addView(
                 VitaBridgeButtons.rowCapsule(
@@ -430,6 +424,12 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                     })
                 }
             }, params())
+        }
+
+        if (payload.cardId == TodayCardId.SLEEP && payload.sleepNaps.isNotEmpty()) {
+            line(top = 12, bottom = 10)
+            addView(label("零星小睡", 12.5f, R.color.vb_ink2, bold = true))
+            addView(buildSleepNaps(payload), params(top = 8))
         }
     }
 
