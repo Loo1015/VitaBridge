@@ -1,18 +1,25 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
+import nodomain.freeyourgadget.gadgetbridge.test.TestBase
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pure-JVM coverage for the Watchface Center empty/error state mapping.
+ * Coverage for the Watchface Center empty/error state mapping and generic wearable capability routing.
  *
  * Guards that every state carries a concrete status value (a number or a real cause, never
- * subjective words like 良好/正常), a non-empty brand-neutral subtitle and action label, and that
- * an error always wins over stale connectivity/cache inputs.
+ * subjective words like 良好/正常), a non-empty brand-neutral subtitle and action label, that
+ * an error always wins over stale connectivity/cache inputs, and that all wearable devices
+ * gracefully route to UPSTREAM_APP_MANAGER / INSTALLER_ONLY while scales remain excluded.
  */
-class VitaBridgeWatchfaceCenterStateTest {
+class VitaBridgeWatchfaceCenterStateTest : TestBase() {
 
     private val subjectiveWords = listOf("良好", "正常", "很好", "优秀")
 
@@ -95,5 +102,60 @@ class VitaBridgeWatchfaceCenterStateTest {
         )
         assertEquals(4, states.size)
         states.forEach(::assertBrandNeutralAndConcrete)
+    }
+
+    @Test
+    fun genericWearablesFallbackToUpstreamAppManagerOrInstallerOnly() {
+        val pinetime = GBDevice("20:00:00:00:00:01", "InfiniTime", null, null, DeviceType.PINETIME_JF)
+        val asteroid = GBDevice("20:00:00:00:00:02", "AsteroidOS", null, null, DeviceType.ASTEROIDOS)
+        val colmi = GBDevice("20:00:00:00:00:03", "Colmi P10", null, null, DeviceType.COLMI_P10)
+        val cmf = GBDevice("20:00:00:00:00:04", "CMF Watch Pro", null, null, DeviceType.NOTHING_CMF_WATCH_PRO)
+        val bangle = GBDevice("20:00:00:00:00:05", "Bangle.js", null, null, DeviceType.BANGLEJS)
+
+        val pinetimeProfile = VitaBridgeWatchfaces.deviceProfile(pinetime)
+        assertNotNull("PineTime/InfiniTime must resolve a watchface profile", pinetimeProfile)
+        assertEquals(VitaBridgeWatchfaces.ManagementMode.INSTALLER_ONLY, pinetimeProfile!!.mode)
+
+        val asteroidProfile = VitaBridgeWatchfaces.deviceProfile(asteroid)
+        assertNotNull("AsteroidOS must resolve a watchface profile", asteroidProfile)
+        assertEquals(VitaBridgeWatchfaces.ManagementMode.INSTALLER_ONLY, asteroidProfile!!.mode)
+
+        val colmiProfile = VitaBridgeWatchfaces.deviceProfile(colmi)
+        assertNotNull("Colmi wearable must resolve a watchface profile", colmiProfile)
+        assertEquals(VitaBridgeWatchfaces.ManagementMode.INSTALLER_ONLY, colmiProfile!!.mode)
+
+        val cmfProfile = VitaBridgeWatchfaces.deviceProfile(cmf)
+        assertNotNull("CMF Watch Pro must resolve a watchface profile", cmfProfile)
+        assertEquals(VitaBridgeWatchfaces.ManagementMode.UPSTREAM_APP_MANAGER, cmfProfile!!.mode)
+        assertNotNull(cmfProfile.managementActivity)
+
+        val bangleProfile = VitaBridgeWatchfaces.deviceProfile(bangle)
+        assertNotNull("Bangle.js must never return null", bangleProfile)
+        assertTrue(
+            "Bangle.js must route to UPSTREAM_APP_MANAGER or INSTALLER_ONLY",
+            bangleProfile!!.mode == VitaBridgeWatchfaces.ManagementMode.UPSTREAM_APP_MANAGER ||
+                bangleProfile.mode == VitaBridgeWatchfaces.ManagementMode.INSTALLER_ONLY,
+        )
+    }
+
+    @Test
+    fun scalesAndNonWearableSensorsStillReturnNullProfile() {
+        val miScale = GBDevice("20:00:00:00:00:11", "Mi Scale", null, null, DeviceType.MISMARTSCALE)
+        val genericScale = GBDevice("20:00:00:00:00:12", "Scale", null, null, DeviceType.GENERIC_WEIGHT_SCALE)
+        val qnScale = GBDevice("20:00:00:00:00:13", "QN Scale", null, null, DeviceType.QN_SCALE)
+        val chestStrap = GBDevice("20:00:00:00:00:14", "HRM Pro", null, null, DeviceType.GARMIN_HRM_PRO_PLUS)
+        val pulseOx = GBDevice("20:00:00:00:00:15", "PulseOx", null, null, DeviceType.INNOVO_IP900BP_B)
+        val unknown = GBDevice("20:00:00:00:00:16", "Unknown", null, null, DeviceType.UNKNOWN)
+
+        assertNull(VitaBridgeWatchfaces.deviceProfile(miScale))
+        assertNull(VitaBridgeWatchfaces.deviceProfile(genericScale))
+        assertNull(VitaBridgeWatchfaces.deviceProfile(qnScale))
+        assertNull(VitaBridgeWatchfaces.deviceProfile(chestStrap))
+        assertNull(VitaBridgeWatchfaces.deviceProfile(pulseOx))
+        assertNull(VitaBridgeWatchfaces.deviceProfile(unknown))
+
+        assertFalse(VitaBridgeWatchfaces.supportsAnyWatchface(miScale))
+        assertFalse(VitaBridgeWatchfaces.supportsAnyWatchface(genericScale))
+        assertFalse(VitaBridgeWatchfaces.supportsAnyWatchface(qnScale))
     }
 }

@@ -117,6 +117,12 @@ object VitaBridgeWatchfaces {
         DeviceCoordinator.DeviceKind.VACUUM,
         DeviceCoordinator.DeviceKind.GAMEPAD,
         DeviceCoordinator.DeviceKind.GYM_EQUIPMENT,
+        DeviceCoordinator.DeviceKind.PULSE_OXIMETER,
+    )
+
+    private val WEARABLE_DEVICE_KINDS = setOf(
+        DeviceCoordinator.DeviceKind.WATCH,
+        DeviceCoordinator.DeviceKind.FITNESS_BAND,
     )
 
     private fun prefs(context: Context) = context.getSharedPreferences("vitabridge_watchfaces", Context.MODE_PRIVATE)
@@ -157,11 +163,14 @@ object VitaBridgeWatchfaces {
         val coordinator = runCatching { device.deviceCoordinator }.getOrNull() ?: return null
         val kind = runCatching { coordinator.getDeviceKind(device) }.getOrNull()
         if (kind in NON_WATCHFACE_DEVICE_KINDS) return null
+        if (VitaBridgeScalePowerManager.isScaleDevice(device)) return null
 
         val designer = runCatching { coordinator.getWatchfaceDesignerActivity(device) }.getOrNull()
         val appManager = runCatching { coordinator.getAppsManagementActivity(device) }.getOrNull()
         val supportsWf = runCatching { coordinator.supportsWatchfaceManagement(device) }.getOrDefault(false)
         val supportsApps = runCatching { coordinator.supportsAppsManagement(device) }.getOrDefault(false)
+        val supportsFlashing = runCatching { coordinator.supportsFlashing(device) }.getOrDefault(false)
+        val isWearable = kind in WEARABLE_DEVICE_KINDS
 
         return when {
             coordinator is HuaweiCoordinator && supportsWf -> {
@@ -210,7 +219,7 @@ object VitaBridgeWatchfaces {
                     managementActivity = appManager,
                 )
             }
-            coordinator is QHybridCoordinator || designer != null -> {
+            coordinator is QHybridCoordinator -> {
                 DeviceWatchfaceProfile(
                     mode = ManagementMode.DESIGNER,
                     brandLabel = "Fossil HR",
@@ -219,13 +228,26 @@ object VitaBridgeWatchfaces {
                     managementActivity = designer ?: appManager,
                 )
             }
-            supportsWf || (supportsApps && appManager != null) -> {
+            supportsWf || supportsApps || appManager != null || designer != null || isWearable || supportsFlashing -> {
+                val mode = when {
+                    designer != null -> ManagementMode.DESIGNER
+                    appManager != null -> ManagementMode.UPSTREAM_APP_MANAGER
+                    else -> ManagementMode.INSTALLER_ONLY
+                }
+                val manufacturer = runCatching { coordinator.manufacturer }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "通用穿戴"
+                val hint = when (mode) {
+                    ManagementMode.DESIGNER -> "支持表盘设计器与安装"
+                    ManagementMode.UPSTREAM_APP_MANAGER -> "支持表盘管理与文件安装"
+                    ManagementMode.INSTALLER_ONLY, ManagementMode.VITABRIDGE_NATIVE -> "支持表盘与文件安装"
+                }
                 DeviceWatchfaceProfile(
-                    mode = if (appManager != null) ManagementMode.UPSTREAM_APP_MANAGER else ManagementMode.INSTALLER_ONLY,
-                    brandLabel = "通用穿戴",
+                    mode = mode,
+                    brandLabel = manufacturer,
                     acceptedExtensions = emptySet(),
-                    formatHint = "支持表盘与文件安装",
-                    managementActivity = appManager,
+                    formatHint = hint,
+                    managementActivity = designer ?: appManager,
                 )
             }
             else -> null
