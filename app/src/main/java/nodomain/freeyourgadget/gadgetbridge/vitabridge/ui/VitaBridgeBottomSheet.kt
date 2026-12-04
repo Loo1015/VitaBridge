@@ -122,7 +122,7 @@ object VitaBridgeBottomSheet {
             // Non-scrolling column: shadows of nested cards must be able to render.
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(context, horizontalPaddingDp), 0, dp(context, horizontalPaddingDp), 0)
+            setPadding(dp(context, horizontalPaddingDp), 0, dp(context, horizontalPaddingDp), if (scrollable) dp(context, 12) else 0)
         }
 
         var scroller: NestedScrollView? = null
