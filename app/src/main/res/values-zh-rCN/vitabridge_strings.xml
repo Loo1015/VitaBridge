@@ -870,4 +870,19 @@
     <string name="vb_detail_fat_empty">暂无体脂数据</string>
     <string name="vb_detail_weight_chart_description">体重与体脂率趋势。体重 %1$s 到 %2$s 公斤。</string>
     <string name="vb_detail_fat_chart_description">体脂率 %1$s 到 %2$s。实测 %3$d 次，沿用 %4$d 次。</string>
+
+
+    <!-- 今日页居中图标空状态（全品牌及 Health Connect 通用） -->
+    <string name="vb_today_empty_all_hidden_title">已隐藏全部首页指标</string>
+    <string name="vb_today_empty_all_hidden_subtitle">可在首页管理中重新开启需要关注的指标</string>
+    <string name="vb_today_empty_no_devices_title">今日暂无可用指标</string>
+    <string name="vb_today_empty_no_devices_subtitle">配对穿戴设备或连接 Health Connect，即可在此查看今日健康概览</string>
+    <string name="vb_today_empty_no_data_title">当日暂无同步数据</string>
+    <string name="vb_today_empty_no_data_subtitle">下拉刷新或前往设备页同步最新健康数据</string>
+    <string name="vb_today_empty_manage">管理首页指标</string>
+    <string name="vb_today_empty_add_device">添加设备</string>
+    <string name="vb_today_empty_health_connect">Health Connect</string>
+    <string name="vb_today_empty_sync">去同步设备</string>
+    <string name="vb_today_empty_load_error">无法加载当日指标</string>
+    <string name="vb_today_empty_retry">重试</string>
 </resources>

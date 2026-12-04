@@ -313,7 +313,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 snapshot = null
                 binding.vbTodayCardsContainer.removeAllViews()
                 binding.vbTodayCardsContainer.addView(
-                    todayMessage("无法加载当日指标", "重试" to { refreshSnapshot(forceRefresh = true) })
+                    todayMessage(
+                        getString(R.string.vb_today_empty_load_error),
+                        getString(R.string.vb_today_empty_retry) to { refreshSnapshot(forceRefresh = true) },
+                    )
                 )
             }
             binding.vbTodayProgress.isVisible = false
@@ -602,56 +605,44 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun emptyState(allHidden: Boolean, hasDevices: Boolean): View {
-        val manage = "管理首页指标" to { openManagerSheet() }
         val ctx = requireContext()
+        fun guarded(action: () -> Unit): () -> Unit = { if (!binding.vbTodayProgress.isVisible) action() }
+        val manage = ctx.getString(R.string.vb_today_empty_manage) to guarded { openManagerSheet() }
         return when {
-            allHidden -> todayMessage("已隐藏全部首页指标", manage)
-            !hasDevices -> todayMessage(
-                "今日暂无可用指标",
-                "添加设备" to { requestHealthConnect.launch(Intent(ctx, DiscoveryActivityV2::class.java)) },
-                "Health Connect" to { requestHealthConnect.launch(Intent(ctx, VitaBridgeHealthConnectActivity::class.java)) },
+            allHidden -> buildEmptyStateCard(
+                ctx,
+                R.drawable.ic_vb_tab_today,
+                ctx.getString(R.string.vb_today_empty_all_hidden_title),
+                ctx.getString(R.string.vb_today_empty_all_hidden_subtitle),
+                manage,
             )
-            else -> todayMessage(
-                "当日暂无同步数据",
-                "去同步设备" to { (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_DEVICES) },
+            !hasDevices -> buildEmptyStateCard(
+                ctx,
+                R.drawable.ic_vb_tab_today,
+                ctx.getString(R.string.vb_today_empty_no_devices_title),
+                ctx.getString(R.string.vb_today_empty_no_devices_subtitle),
+                ctx.getString(R.string.vb_today_empty_add_device) to guarded { requestHealthConnect.launch(Intent(ctx, DiscoveryActivityV2::class.java)) },
+                ctx.getString(R.string.vb_today_empty_health_connect) to guarded { requestHealthConnect.launch(Intent(ctx, VitaBridgeHealthConnectActivity::class.java)) },
+            )
+            else -> buildEmptyStateCard(
+                ctx,
+                R.drawable.ic_vb_tab_today,
+                ctx.getString(R.string.vb_today_empty_no_data_title),
+                ctx.getString(R.string.vb_today_empty_no_data_subtitle),
+                ctx.getString(R.string.vb_today_empty_sync) to guarded { (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_DEVICES) },
                 manage,
             )
         }
     }
 
-    private fun todayMessage(message: String, vararg actions: Pair<String, () -> Unit>): View {
-        val ctx = requireContext()
-        fun dp(value: Int) = VitaBridgeUiMode.dp(ctx, value)
-        return LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            clipChildren = false
-            clipToPadding = false
-            setPadding(dp(8), dp(28), dp(8), dp(28))
-            addView(TextView(ctx).apply {
-                text = message
-                textSize = 13f
-                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-                gravity = Gravity.CENTER
-            })
-            addView(LinearLayout(ctx).apply {
-                gravity = Gravity.CENTER
-                clipChildren = false
-                clipToPadding = false
-                setPadding(0, dp(10), 0, 0)
-                actions.forEachIndexed { index, (title, action) ->
-                    addView(VitaBridgeButtons.rowCapsule(
-                        ctx,
-                        title,
-                        tone = VitaBridgeButtons.Tone.TONAL,
-                        onClick = { if (!binding.vbTodayProgress.isVisible) action() },
-                    ), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        if (index > 0) marginStart = dp(8)
-                    })
-                }
-            })
-        }
-    }
+    private fun todayMessage(message: String, vararg actions: Pair<String, () -> Unit>): View =
+        buildEmptyStateCard(
+            requireContext(),
+            R.drawable.ic_vb_tab_today,
+            message,
+            "",
+            *actions.map { (label, action) -> label to { if (!binding.vbTodayProgress.isVisible) action() } }.toTypedArray(),
+        )
 
     private data class CompactCardSpec(
         val title: String,
@@ -1765,6 +1756,77 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     companion object {
+        /**
+         * Direction A centered-icon empty state, shared by all three Today empty states and
+         * directly testable. The card uses the shared 20dp surface so it matches every other page.
+         */
+        internal fun buildEmptyStateCard(
+            ctx: Context,
+            iconRes: Int,
+            title: String,
+            subtitle: String,
+            vararg actions: Pair<String, () -> Unit>,
+        ): View {
+            fun dp(value: Int) = VitaBridgeUiMode.dp(ctx, value)
+            return VitaBridgeSurfaces.card(ctx, VitaBridgeSurfaces.Level.SURFACE).apply {
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(20), dp(28), dp(20), dp(28))
+                    addView(FrameLayout(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                            gravity = Gravity.CENTER_HORIZONTAL
+                        }
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(ContextCompat.getColor(ctx, R.color.vb_teal_tint))
+                        }
+                        addView(ImageView(ctx).apply {
+                            layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
+                            setImageResource(iconRes)
+                            setColorFilter(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        })
+                    })
+                    addView(TextView(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = dp(14) }
+                        text = title
+                        textSize = 15f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+                        gravity = Gravity.CENTER
+                    })
+                    addView(TextView(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = dp(6) }
+                        text = subtitle
+                        textSize = 13f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                        gravity = Gravity.CENTER
+                    })
+                    addView(LinearLayout(ctx).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(18) }
+                        gravity = Gravity.CENTER
+                        actions.forEachIndexed { index, (label, action) ->
+                            addView(VitaBridgeButtons.rowCapsule(
+                                ctx,
+                                label,
+                                tone = VitaBridgeButtons.Tone.TONAL,
+                                onClick = action,
+                            ), LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ).apply { if (index > 0) marginStart = dp(8) })
+                        }
+                    })
+                })
+            }
+        }
+
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
 
         fun weekdayShort(dow: DayOfWeek): String = when (dow) {
