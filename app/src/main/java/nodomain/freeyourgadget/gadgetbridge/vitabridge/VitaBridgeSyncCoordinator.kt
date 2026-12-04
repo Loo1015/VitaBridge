@@ -96,13 +96,7 @@ class VitaBridgeSyncCoordinator(
                 reader = reader,
                 devices = devices
             ) { envelope, rawJson ->
-                webhookClient.send(
-                    url = prefs.webhookUrl,
-                    bearerToken = secretStore.bearerToken,
-                    hmacSecret = secretStore.hmacSecret,
-                    envelope = envelope,
-                    rawJson = rawJson
-                )
+                sendWebhook(envelope, rawJson)
             }
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
             messages.add("Webhook 推送：${describeOutcome(outcome)}")
@@ -155,13 +149,7 @@ class VitaBridgeSyncCoordinator(
         var shouldRetry = false
 
         if (deliverWebhook) {
-            val outcome = webhookClient.send(
-                url = prefs.webhookUrl,
-                bearerToken = secretStore.bearerToken,
-                hmacSecret = secretStore.hmacSecret,
-                envelope = envelope,
-                rawJson = rawJson
-            )
+            val outcome = sendWebhook(envelope, rawJson)
             healthStore.recordDelivery(
                 sinkId = VitaBridgePrefs.SINK_WEBHOOK,
                 timestampMs = nowProvider().toEpochMilli(),
@@ -194,6 +182,28 @@ class VitaBridgeSyncCoordinator(
         }
 
         SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
+    }
+
+    private fun sendWebhook(envelope: VitaBridgeEnvelope, rawJson: String): DeliveryOutcome {
+        val url = prefs.webhookUrl
+        val managed = prefs.isCloudWebhook
+        val token = if (managed) {
+            runCatching { secretStore.cloudPushToken(url) }.getOrNull()
+                ?: return DeliveryOutcome.PermanentFailure(
+                    "云端推送凭证不可用，请重新执行一键配置",
+                    errorKind = SinkErrorKind.AUTH,
+                )
+        } else {
+            secretStore.bearerToken
+        }
+        return webhookClient.send(
+            url = url,
+            bearerToken = token,
+            hmacSecret = if (managed) "" else secretStore.hmacSecret,
+            envelope = envelope,
+            rawJson = rawJson,
+            followRedirects = !managed,
+        )
     }
 
     private suspend fun syncSingleSink(
@@ -298,6 +308,9 @@ class VitaBridgeSyncCoordinator(
     companion object {
         private val LOG = LoggerFactory.getLogger(VitaBridgeSyncCoordinator::class.java)
         private val deliveryMutex = Mutex()
+
+        internal suspend fun <T> updateWebhookConfiguration(update: () -> T): T =
+            deliveryMutex.withLock { update() }
 
         fun buildSyncEnvelope(
             syncPayload: SyncPayload,
