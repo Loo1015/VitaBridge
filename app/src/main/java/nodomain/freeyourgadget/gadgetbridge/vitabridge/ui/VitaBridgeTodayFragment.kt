@@ -562,7 +562,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         container.clipToPadding = false
 
         val (selection, plans) = VitaBridgePrefs(ctx).readTodayLayout()
-        val activeOrdered = VitaBridgeTodayLayoutEngine.resolveActiveEnabledIds(selection, plans, emptyList())
+        val layout = VitaBridgeTodayLayoutEngine.resolveCardLayout(selection, plans)
+        val activeOrdered = layout.orderedEnabledIds
 
         // Keep the Today tab compact by hiding cards with no data for the selected day.
         val visibleIds = snapshot.availableIds
@@ -607,12 +608,16 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
             }
         }
-        container.addView(briefActions(snapshot))
+        container.addView(briefActions(snapshot, layout.order, layout.enabled intersect visibleIds))
     }
 
-    private fun briefActions(snapshot: TodaySnapshot): View {
+    private fun briefActions(
+        snapshot: TodaySnapshot,
+        order: List<TodayCardId>,
+        enabled: Set<TodayCardId>,
+    ): View {
         val ctx = requireContext()
-        val brief = VitaBridgeDailyBriefFormatter.format(dailyBriefInput(snapshot))
+        val brief = VitaBridgeDailyBriefFormatter.format(dailyBriefInput(snapshot), order, enabled)
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER

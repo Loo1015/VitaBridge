@@ -1,5 +1,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -59,6 +60,19 @@ class VitaBridgeDailyBriefFormatterTest {
                 "活动消耗：180 kcal",
             ).joinToString("\n"),
             brief
+        )
+    }
+
+    @Test
+    fun followsCardOrderAndOmitsDisabledMetrics() {
+        val brief = VitaBridgeDailyBriefFormatter.format(
+            DailyBriefInput(date = day, steps = 8432, restingHr = 58, stressScore = 32),
+            order = listOf(TodayCardId.STRESS, TodayCardId.STEPS, TodayCardId.SPO2, TodayCardId.HR),
+            enabled = setOf(TodayCardId.HR, TodayCardId.SPO2, TodayCardId.STRESS),
+        )
+        assertEquals(
+            listOf("VitaBridge 健康简报 · 2026-12-04", "压力：32", "静息心率：58 bpm"),
+            brief.lines(),
         )
     }
 

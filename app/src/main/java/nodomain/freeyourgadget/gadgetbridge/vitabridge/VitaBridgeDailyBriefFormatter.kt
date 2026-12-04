@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import java.time.LocalDate
 
 /** Data available for a brand-neutral daily health brief. */
@@ -33,16 +34,29 @@ data class DailyBriefInput(
 /** Pure-Kotlin formatter for a concise, brand-neutral Chinese daily health brief. */
 object VitaBridgeDailyBriefFormatter {
 
-    /** Formats a daily brief; all-null metrics produce a single "no data" line. */
-    fun format(input: DailyBriefInput): String = buildList {
+    private val defaultOrder = listOf(
+        TodayCardId.STEPS, TodayCardId.SLEEP, TodayCardId.HR, TodayCardId.SPO2,
+        TodayCardId.STRESS, TodayCardId.KCAL, TodayCardId.WORKOUT,
+    )
+
+    fun format(input: DailyBriefInput): String = format(input, defaultOrder, defaultOrder.toSet())
+
+    fun format(input: DailyBriefInput, order: List<TodayCardId>, enabled: Set<TodayCardId>): String = buildList {
         add("VitaBridge 健康简报 · ${input.date}")
-        input.steps?.let { add("步数：$it") }
-        input.sleepText?.takeIf { it.isNotBlank() }?.let { add("睡眠：$it") }
-        input.restingHr?.let { add("静息心率：$it bpm") }
-        input.spo2Percent?.let { add("血氧：$it%") }
-        input.stressScore?.let { add("压力：$it") }
-        input.activeKcal?.let { add("活动消耗：$it kcal") }
-        input.workoutSummary?.takeIf { it.isNotBlank() }?.let { add("运动：$it") }
+        for (id in order) {
+            if (id !in enabled) continue
+            val line = when (id) {
+                TodayCardId.STEPS -> input.steps?.let { "步数：$it" }
+                TodayCardId.SLEEP -> input.sleepText?.takeIf { it.isNotBlank() }?.let { "睡眠：$it" }
+                TodayCardId.HR -> input.restingHr?.let { "静息心率：$it bpm" }
+                TodayCardId.SPO2 -> input.spo2Percent?.let { "血氧：$it%" }
+                TodayCardId.STRESS -> input.stressScore?.let { "压力：$it" }
+                TodayCardId.KCAL -> input.activeKcal?.let { "活动消耗：$it kcal" }
+                TodayCardId.WORKOUT -> input.workoutSummary?.takeIf { it.isNotBlank() }?.let { "运动：$it" }
+                else -> null
+            }
+            if (line != null) add(line)
+        }
         if (size == 1) add("今日暂无同步数据")
     }.joinToString("\n")
 }

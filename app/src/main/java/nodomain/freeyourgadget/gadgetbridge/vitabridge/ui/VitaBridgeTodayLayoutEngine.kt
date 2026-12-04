@@ -38,6 +38,21 @@ object VitaBridgeTodayLayoutEngine {
         val enabled: Set<TodayCardId>,
     )
 
+    data class CardLayout(val order: List<TodayCardId>, val enabled: Set<TodayCardId>) {
+        val orderedEnabledIds: List<TodayCardId> get() = order.filter(enabled::contains)
+    }
+
+    fun resolveCardLayout(
+        selection: String,
+        plans: List<SavedTodayPlan>,
+        fallbackPreset: TodayPreset = TodayPreset.WALKER,
+    ): CardLayout {
+        val plan = activePlan(selection, plans)
+        if (plan != null) return CardLayout(normalizeOrder(plan.order), plan.enabled)
+        val preset = presetFromPrefValue(selection) ?: fallbackPreset
+        return CardLayout(orderedIdsFor(preset), preset.enabled.toSet())
+    }
+
     /** The 12 fixed metric cards available on the Today tab. */
     enum class TodayCardId(
         val defaultWide: Boolean,
@@ -225,9 +240,7 @@ object VitaBridgeTodayLayoutEngine {
         fallbackPreset: TodayPreset = TodayPreset.WALKER,
     ): List<TodayCardId> {
         val (selection, migratedPlans) = migrateLegacyCustom(activeSelection, legacyCardOrder, plans)
-        val plan = activePlan(selection, migratedPlans)
-        return plan?.let { normalizeOrder(it.order).filter(it.enabled::contains) }
-            ?: (presetFromPrefValue(selection) ?: fallbackPreset).enabled
+        return resolveCardLayout(selection, migratedPlans, fallbackPreset).orderedEnabledIds
     }
 
     fun moveCard(order: List<TodayCardId>, fromIndex: Int, toIndex: Int): List<TodayCardId> {
