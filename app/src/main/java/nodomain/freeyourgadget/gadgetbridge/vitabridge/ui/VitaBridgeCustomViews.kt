@@ -42,6 +42,7 @@ import android.view.View
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Space
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -803,12 +804,18 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
         }
         delta = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_delta_text))
-            gravity = Gravity.END
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
             maxLines = 1
-            setPadding(dp(6), 0, 0, 0)
+            setPadding(dp(9), dp(4), dp(9), dp(4))
         }
         heroRow.addView(hero, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        heroRow.addView(delta, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        heroRow.addView(Space(context), LayoutParams(0, 1, 1f))
+        heroRow.addView(delta, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            marginStart = dp(6)
+        })
         addView(heroRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         lamp = VitaBridgeStatusLampView(context)
@@ -864,6 +871,11 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
             delta.text = deltaText
             delta.setTextColor(ContextCompat.getColor(context,
                 if (deltaPositive) R.color.vb_leaf_ink else R.color.vb_amber_ink))
+            delta.background = GradientDrawable().apply {
+                setColor(ContextCompat.getColor(context,
+                    if (deltaPositive) R.color.vb_leaf_tint else R.color.vb_amber_tint))
+                cornerRadius = dp(99).toFloat()
+            }
         }
         if (lampState == null || lampState.second.isBlank()) {
             lamp.visibility = GONE

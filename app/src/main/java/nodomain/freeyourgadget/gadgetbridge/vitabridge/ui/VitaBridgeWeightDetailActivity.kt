@@ -94,9 +94,9 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         range = MetricDetailRange.entries.getOrNull(
             savedInstanceState?.getInt(STATE_RANGE) ?: MetricDetailRange.MONTH.ordinal
         ) ?: MetricDetailRange.MONTH
-        val page = VitaBridgePageScaffold.attach(this, "体重与体成分").content
+        val page = VitaBridgePageScaffold.attach(this, getString(R.string.vb_r2_dtl_weight_title)).content
         page.addView(VitaBridgeSegmentedControl.build(
-            this, vitaBridgePeriodLabels, range.ordinal,
+            this, vitaBridgePeriodLabels(this), range.ordinal,
             allowVerticalOnLargeFont = true, fillWidth = true,
         ) { index ->
             range = MetricDetailRange.entries[index]
@@ -178,7 +178,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         val window = VitaBridgeWeightPeriodMath.window(endDate, zone, range)
         val periodItems = items.takeWhile { it.sample.timestamp in window }
         val entries = items.map { VitaBridgeBodyFatFallback.Entry(it.sample.timestamp, it.sample.weightKg, it.composition) }
-        val summary = VitaBridgeBodyFatFallback.resolve(entries, zone)
+        val summary = VitaBridgeBodyFatFallback.resolve(entries, zone, this)
         val latest = items.firstOrNull()
         if (latest != null) {
             val heightCm = ActivityUser().heightCm
@@ -188,30 +188,40 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             val latestTimeStr = Instant.ofEpochMilli(latest.sample.timestamp).atZone(zone).format(dtFmt)
             val delta = if (items.size > 1) latest.sample.weightKg - items[1].sample.weightKg else 0f
             val deltaText = if (items.size > 1) {
-                String.format(Locale.US, "%s %.1f kg 较上次", if (delta <= 0f) "↓" else "↑", kotlin.math.abs(delta))
-            } else "首条记录"
+                getString(
+                    R.string.vb_r2_dtl_weight_delta_prev,
+                    if (delta <= 0f) "↓" else "↑",
+                    kotlin.math.abs(delta),
+                )
+            } else {
+                getString(R.string.vb_r2_dtl_weight_first_record)
+            }
             val sevenDayText = summary?.sevenDayAvgBodyFatPercent?.let {
-                String.format(Locale.US, "%.1f%% (%d次)", it, summary.sevenDayValidCount)
+                getString(R.string.vb_r2_dtl_weight_7d_fat_value, it, summary.sevenDayValidCount)
             } ?: "--"
 
             val todayCard = VitaBridgeDetailCardView(this).apply {
                 setContent(
-                    label = "最近一次称重",
-                    meta = "$latestTimeStr · 体成分详情 ›",
+                    label = getString(R.string.vb_r2_dtl_weight_latest_label),
+                    meta = getString(R.string.vb_r2_dtl_weight_meta_fmt, latestTimeStr),
                     heroValue = String.format(Locale.US, "%.1f", latest.sample.weightKg),
                     heroUnit = "kg",
                     deltaText = deltaText,
                     deltaPositive = delta <= 0f,
-                    lampState = heroLampState(latest.sample.weightKg, bmi, summary),
+                    lampState = heroLampState(latest.sample.weightKg, bmi, summary, this@VitaBridgeWeightDetailActivity),
                     tags = emptyList(),
                     stats = listOf(
                         VitaBridgeDetailCardView.Stat(
                             if (bmi > 0f) String.format(Locale.US, "%.1f", bmi) else "--", "BMI"),
-                        VitaBridgeDetailCardView.Stat(sevenDayText, "7 天体脂均值"),
+                        VitaBridgeDetailCardView.Stat(sevenDayText, getString(R.string.vb_r2_dtl_weight_stat_7d_fat)),
                         VitaBridgeDetailCardView.Stat(
-                            latest.composition?.muscleMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--", "肌肉量 kg"),
+                            latest.composition?.muscleMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
+                            getString(R.string.vb_r2_dtl_weight_stat_muscle),
+                        ),
                         VitaBridgeDetailCardView.Stat(
-                            latest.composition?.boneMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--", "骨量 kg"),
+                            latest.composition?.boneMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
+                            getString(R.string.vb_r2_dtl_weight_stat_bone),
+                        ),
                     ),
                 )
                 isFocusable = true
@@ -226,7 +236,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             val emptyCard = makeCard(topMarginDp = if (latest == null) 0 else 12)
             emptyCard.addView(
                 TextView(this).apply {
-                    text = "这个周期暂无称重记录。"
+                    text = getString(R.string.vb_r2_dtl_weight_period_empty)
                     textSize = 13.5f
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
                     setPadding(dp(18), dp(22), dp(18), dp(22))
@@ -244,26 +254,26 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
         val daysLabel = when (range) {
-            MetricDetailRange.WEEK -> "近 7 天"
-            MetricDetailRange.MONTH -> "近 30 天"
-            MetricDetailRange.YEAR -> "近 365 天"
+            MetricDetailRange.WEEK -> getString(R.string.vb_r2_dtl_span_7d)
+            MetricDetailRange.MONTH -> getString(R.string.vb_r2_dtl_span_30d)
+            MetricDetailRange.YEAR -> getString(R.string.vb_r2_dtl_span_365d)
         }
         val deltaText = periodSummary.deltaKg?.let { String.format(Locale.US, "%+.1f kg", it) }
         fun value(number: Number?, unit: String): String =
             number?.let { String.format(Locale.US, "%.1f%s", it.toDouble(), unit) } ?: "—"
 
         trendBox.addView(TextView(this).apply {
-            text = "$daysLabel · ${periodItems.size} 次称重"
+            text = getString(R.string.vb_r2_dtl_weight_period_header, daysLabel, periodItems.size)
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
         })
-        trendBox.addPeriodRow("体重变化 · 较期内首次", deltaText ?: "—")
-        trendBox.addPeriodRow("平均体重", value(periodSummary.averageKg, " kg"))
-        trendBox.addPeriodRow("最高 / 最低体重",
+        trendBox.addPeriodRow(getString(R.string.vb_r2_dtl_weight_row_change), deltaText ?: "—")
+        trendBox.addPeriodRow(getString(R.string.vb_r2_dtl_weight_row_avg), value(periodSummary.averageKg, " kg"))
+        trendBox.addPeriodRow(getString(R.string.vb_r2_dtl_weight_row_minmax),
             "${value(periodSummary.maxKg, " kg")} / ${value(periodSummary.minKg, " kg")}")
-        trendBox.addPeriodRow("平均体脂 · 有记录", value(periodSummary.averageFat, "%"))
-        trendBox.addPeriodRow("最高 / 最低体脂 · 有记录",
+        trendBox.addPeriodRow(getString(R.string.vb_r2_dtl_weight_row_avg_fat), value(periodSummary.averageFat, "%"))
+        trendBox.addPeriodRow(getString(R.string.vb_r2_dtl_weight_row_minmax_fat),
             "${value(periodSummary.maxFat, "%")} / ${value(periodSummary.minFat, "%")}")
         trendBox.addView(VitaBridgeWeightTrendChartView(this).apply {
             setReadings(trendReadings, window)
@@ -282,7 +292,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         }
         listBox.addView(
             TextView(this).apply {
-                text = "历史记录（点单条查看体成分 / 删除）"
+                text = getString(R.string.vb_r2_dtl_weight_history_header)
                 textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
@@ -298,7 +308,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 setPadding(dp(2), dp(11), dp(2), dp(11))
                 VitaBridgeUiMode.applyRippleForeground(this)
                 setOnClickListener {
-                    val recordSummary = VitaBridgeBodyFatFallback.resolve(entries.subList(idx, entries.size), zone)
+                    val recordSummary = VitaBridgeBodyFatFallback.resolve(entries.subList(idx, entries.size), zone, this@VitaBridgeWeightDetailActivity)
                     showSingleMeasurementSheet(item, recordSummary)
                 }
             }
@@ -307,7 +317,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
             val fatStr = item.composition?.bodyFatPercent?.takeIf { it > 0f }
-                ?.let { String.format(Locale.US, "体脂 %.1f%%", it) } ?: "未测体脂"
+                ?.let { getString(R.string.vb_r2_dtl_weight_fat_pct, it) }
+                ?: getString(R.string.vb_r2_dtl_weight_fat_none)
             textCol.addView(
                 TextView(this).apply {
                     text = String.format(Locale.US, "%.1f kg · %s", item.sample.weightKg, fatStr)
@@ -369,11 +380,13 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         val heightCm = ActivityUser().heightCm
         val bmi = if (heightCm > 0) item.sample.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
 
-        val deletePill = VitaBridgeButtons.rowCapsule(this, "删除记录", tone = VitaBridgeButtons.Tone.DANGER_TONAL)
+        val deletePill = VitaBridgeButtons.rowCapsule(
+            this, getString(R.string.vb_r2_dtl_delete_record), tone = VitaBridgeButtons.Tone.DANGER_TONAL,
+        )
         // Shared sheet shell: one drag handle, one 20sp heading block and one EXPANDED behavior.
         val sheet = VitaBridgeBottomSheet.create(
             this,
-            title = String.format(Locale.US, "单次称重 · %.1f kg", item.sample.weightKg),
+            title = getString(R.string.vb_r2_dtl_weight_sheet_title, item.sample.weightKg),
             subtitle = "$tsStr · ${item.device.aliasOrName}",
             headerTrailing = deletePill,
             scrollable = true,
@@ -384,17 +397,26 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
 
         val metrics = buildList {
             add(
-                "体脂率" to (comp?.bodyFatPercent?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f%%（实测）", it) }
-                    ?: effFat?.let { String.format(Locale.US, "%.1f%%（%s）", it, summary?.bodyFatSourceDateLabel ?: "沿用") } ?: "--")
+                getString(R.string.vb_r2_dtl_comp_body_fat) to (
+                    comp?.bodyFatPercent?.takeIf { it > 0f }?.let {
+                        getString(R.string.vb_r2_dtl_comp_fat_measured, it)
+                    } ?: effFat?.let {
+                        getString(
+                            R.string.vb_r2_dtl_comp_fat_fallback,
+                            it,
+                            summary?.bodyFatSourceDateLabel ?: getString(R.string.vb_r2_dtl_comp_carried),
+                        )
+                    } ?: "--"
+                )
             )
-            add("瘦体重" to (leanKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "--"))
+            add(getString(R.string.vb_r2_dtl_comp_lean_mass) to (leanKg?.let { String.format(Locale.US, "%.1f kg", it) } ?: "--"))
             add("BMI" to (if (bmi > 0f) String.format(Locale.US, "%.1f", bmi) else "--"))
-            add("肌肉量" to (comp?.muscleMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f kg", it) } ?: "--"))
-            add("体水分率" to (comp?.bodyWaterPercent?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"))
-            add("骨量" to (comp?.boneMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.2f kg", it) } ?: "--"))
-            add("基础代谢估算" to (comp?.basalMetabolicRate?.takeIf { it > 0 }?.let { "$it kcal/天" } ?: "--"))
+            add(getString(R.string.vb_r2_dtl_comp_muscle_mass) to (comp?.muscleMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f kg", it) } ?: "--"))
+            add(getString(R.string.vb_r2_dtl_comp_body_water) to (comp?.bodyWaterPercent?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"))
+            add(getString(R.string.vb_r2_dtl_comp_bone_mass) to (comp?.boneMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.2f kg", it) } ?: "--"))
+            add(getString(R.string.vb_r2_dtl_comp_bmr) to (comp?.basalMetabolicRate?.takeIf { it > 0 }?.let { getString(R.string.vb_r2_dtl_comp_bmr_val, it) } ?: "--"))
             item.sample.impedanceOhm?.takeIf { it > 0 }?.let { ohm ->
-                add("测量阻抗" to "$ohm Ω")
+                add(getString(R.string.vb_r2_dtl_comp_impedance) to "$ohm Ω")
             }
         }
         val detailCard = makeCard()
@@ -430,10 +452,9 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         if (item.wasStabilized && item.rawComposition != null) {
             root.addView(
                 TextView(this).apply {
-                    text = String.format(
-                        Locale.US,
-                        "原始阻抗估算体脂 %.1f%% 波动偏大，已按近期同体重基线平滑校准",
-                        item.rawComposition.bodyFatPercent
+                    text = getString(
+                        R.string.vb_r2_dtl_weight_stabilized_note,
+                        item.rawComposition.bodyFatPercent,
                     )
                     textSize = 12f
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
@@ -449,9 +470,9 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     private fun confirmDeleteItem(item: WeightItem, parentSheet: BottomSheetDialog) {
         VitaBridgeDialogs.showConfirm(
             this,
-            "删除这条称重记录？",
-            "将删除本地记录，并尝试同步删除由 VitaBridge 写入 Health Connect 的对应记录；若该记录由第三方 App 写入 Health Connect，VitaBridge 将永久忽略它、不再重新读取。",
-            "确认删除",
+            getString(R.string.vb_r2_dtl_weight_delete_title),
+            getString(R.string.vb_r2_dtl_weight_delete_msg),
+            getString(R.string.vb_r2_dtl_weight_delete_confirm),
             destructive = true,
         ) {
             parentSheet.dismiss()
@@ -488,7 +509,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                     }
                 }
             }
-            Toast.makeText(this@VitaBridgeWeightDetailActivity, "已删除该条称重记录", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@VitaBridgeWeightDetailActivity, R.string.vb_r2_dtl_weight_delete_toast, Toast.LENGTH_SHORT).show()
             reloadData()
         }
     }
@@ -503,13 +524,16 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             weightKg: Float,
             bmi: Float,
             summary: VitaBridgeBodyFatFallback.Summary?,
+            context: Context? = null,
         ): Pair<VitaBridgeStatusLampView.Kind, String> {
             val fat = summary?.effectiveBodyFatPercent
             val text = when {
                 fat != null && summary.bodyFatSourceDateLabel == null ->
-                    String.format(Locale.US, "体脂 %.1f%% · 实测", fat)
+                    context?.getString(R.string.vb_r2_dtl_weight_lamp_measured, fat)
+                        ?: String.format(Locale.US, "体脂 %.1f%% · 实测", fat)
                 fat != null ->
-                    String.format(Locale.US, "体脂 %.1f%% · %s", fat, summary.bodyFatSourceDateLabel)
+                    context?.getString(R.string.vb_r2_dtl_weight_lamp_fallback, fat, summary.bodyFatSourceDateLabel)
+                        ?: String.format(Locale.US, "体脂 %.1f%% · %s", fat, summary.bodyFatSourceDateLabel)
                 bmi > 0f ->
                     String.format(Locale.US, "BMI %.1f", bmi)
                 else ->

@@ -183,7 +183,7 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
             gravity = Gravity.CENTER_VERTICAL
             lamp = VitaBridgeStatusLampView(context).also { addView(it) }
             addView(TextView(context).apply {
-                text = "实时心率"
+                text = context.getString(R.string.vb_r2_dtl_live_hr_title)
                 textSize = 12.5f
                 setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
@@ -208,7 +208,9 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
         rows.addView(statsText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = VitaBridgeUiMode.dp(context, 4)
         })
-        action = VitaBridgeButtons.rowCapsule(context, "开始测量", onClick = { onActionClick() })
+        action = VitaBridgeButtons.rowCapsule(
+            context, context.getString(R.string.vb_r2_dtl_live_hr_start), onClick = { onActionClick() },
+        )
         rows.addView(action, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = VitaBridgeUiMode.dp(context, 12)
         })
@@ -220,28 +222,35 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
         when (actionMode) {
             ActionMode.DEVICE_CONTROLLED -> {
                 VitaBridgeButtons.updateRowCapsule(
-                    action, "由设备端控制", VitaBridgeButtons.Tone.SECONDARY, enabled = false,
+                    action,
+                    context.getString(R.string.vb_r2_dtl_live_hr_device_controlled),
+                    VitaBridgeButtons.Tone.SECONDARY,
+                    enabled = false,
                 )
             }
-            ActionMode.STOP -> VitaBridgeButtons.updateRowCapsule(action, "停止", VitaBridgeButtons.Tone.TONAL)
-            ActionMode.START -> VitaBridgeButtons.updateRowCapsule(action, "开始测量", VitaBridgeButtons.Tone.TONAL)
+            ActionMode.STOP -> VitaBridgeButtons.updateRowCapsule(
+                action, context.getString(R.string.vb_r2_dtl_live_hr_stop), VitaBridgeButtons.Tone.TONAL,
+            )
+            ActionMode.START -> VitaBridgeButtons.updateRowCapsule(
+                action, context.getString(R.string.vb_r2_dtl_live_hr_start), VitaBridgeButtons.Tone.TONAL,
+            )
         }
     }
 
     private fun renderState() {
         if (!::lamp.isInitialized) return
         val state = controller.state
-        val (lampKind, lampText) = when (state) {
-            is LiveHrState.UNSUPPORTED -> VitaBridgeStatusLampView.Kind.OFF to "不支持"
-            is LiveHrState.IDLE -> VitaBridgeStatusLampView.Kind.IDLE to "待命"
-            is LiveHrState.CONNECTING -> VitaBridgeStatusLampView.Kind.ACTIVE to "等待采样…"
-            is LiveHrState.STREAMING -> VitaBridgeStatusLampView.Kind.ACTIVE to "实时监测中"
-            is LiveHrState.ONE_SHOT_DONE -> VitaBridgeStatusLampView.Kind.OK to "测量完成"
-            is LiveHrState.DEVICE_MANAGED -> VitaBridgeStatusLampView.Kind.ACTIVE to "实时监测中"
-            is LiveHrState.TIMED_OUT -> VitaBridgeStatusLampView.Kind.WARN to "15s 超时"
-            is LiveHrState.DISCONNECTED -> VitaBridgeStatusLampView.Kind.OFF to "已断开"
+        val (lampKind, lampTextRes) = when (state) {
+            is LiveHrState.UNSUPPORTED -> VitaBridgeStatusLampView.Kind.OFF to R.string.vb_r2_dtl_live_hr_unsupported
+            is LiveHrState.IDLE -> VitaBridgeStatusLampView.Kind.IDLE to R.string.vb_r2_dtl_live_hr_idle
+            is LiveHrState.CONNECTING -> VitaBridgeStatusLampView.Kind.ACTIVE to R.string.vb_r2_dtl_live_hr_connecting
+            is LiveHrState.STREAMING -> VitaBridgeStatusLampView.Kind.ACTIVE to R.string.vb_r2_dtl_live_hr_streaming
+            is LiveHrState.ONE_SHOT_DONE -> VitaBridgeStatusLampView.Kind.OK to R.string.vb_r2_dtl_live_hr_done
+            is LiveHrState.DEVICE_MANAGED -> VitaBridgeStatusLampView.Kind.ACTIVE to R.string.vb_r2_dtl_live_hr_streaming
+            is LiveHrState.TIMED_OUT -> VitaBridgeStatusLampView.Kind.WARN to R.string.vb_r2_dtl_live_hr_timeout
+            is LiveHrState.DISCONNECTED -> VitaBridgeStatusLampView.Kind.OFF to R.string.vb_r2_dtl_live_hr_disconnected
         }
-        lamp.setLamp(lampKind, lampText)
+        lamp.setLamp(lampKind, context.getString(lampTextRes))
 
         val newActionMode = when (state) {
             is LiveHrState.DEVICE_MANAGED -> ActionMode.DEVICE_CONTROLLED
@@ -259,8 +268,8 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
         }
         bpmText.text = stats?.currentBpm?.takeIf { it > 0 }?.toString() ?: "--"
         statsText.text = if (stats != null && stats.sampleCount > 0) {
-            String.format(
-                Locale.ROOT, "最小 %d · 最大 %d · 平均 %d",
+            context.getString(
+                R.string.vb_r2_dtl_live_hr_stats,
                 stats.minBpm, stats.maxBpm, stats.avgBpm,
             )
         } else {

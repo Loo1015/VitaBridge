@@ -32,7 +32,7 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     private val labels = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = runCatching { ResourcesCompat.getFont(context, R.font.vb_num) }.getOrNull() ?: Typeface.DEFAULT
         color = color(R.color.vb_ink4)
-        textSize = sp(11f)
+        textSize = sp(12f)
     }
     private val emptyLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = color(R.color.vb_ink3)
@@ -60,7 +60,10 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
         style = Paint.Style.FILL
         color = color(R.color.vb_sheet)
     }
-    private val peakLabel = Paint(readout).apply { textAlign = Paint.Align.CENTER }
+    private val peakLabel = Paint(readout).apply {
+        textAlign = Paint.Align.CENTER
+        textSize = sp(12f)
+    }
     private val pillStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1f)
@@ -80,8 +83,40 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     fun setChart(chart: MetricMiniChart) {
         this.chart = chart
         activeHit = null
-        contentDescription = (chart as? MetricMiniChart.Empty)?.message
+        contentDescription = buildContentDescription(chart)
         invalidate()
+    }
+
+    private fun buildContentDescription(chart: MetricMiniChart): String = when (chart) {
+        is MetricMiniChart.Empty -> chart.message
+        is MetricMiniChart.SmoothLine -> {
+            val valid = chart.points.filter { (x, y) -> x.isFinite() && y.isFinite() }
+            if (valid.isEmpty()) {
+                context.getString(R.string.vb_r2_dtl_chart_line_desc_empty)
+            } else {
+                val minText = valueText(valid.minOf { it.second }) + chart.unit
+                val maxText = valueText(valid.maxOf { it.second }) + chart.unit
+                context.getString(R.string.vb_r2_dtl_chart_line_desc, valid.size, minText, maxText)
+            }
+        }
+        is MetricMiniChart.RoundedBars -> {
+            val active = chart.values.filter { it.isFinite() && it > 0f }
+            if (active.isEmpty()) {
+                context.getString(R.string.vb_r2_dtl_chart_bars_desc_empty)
+            } else {
+                val maxText = valueText(active.max()) + chart.unit
+                context.getString(R.string.vb_r2_dtl_chart_bars_desc, active.size, maxText)
+            }
+        }
+        is MetricMiniChart.SleepHypnogram -> {
+            val start = chart.xLabels.firstOrNull().orEmpty()
+            val end = chart.xLabels.lastOrNull().orEmpty()
+            if (start.isNotEmpty() && end.isNotEmpty()) {
+                context.getString(R.string.vb_r2_dtl_chart_sleep_desc, start, end, chart.segments.size)
+            } else {
+                context.getString(R.string.vb_r2_dtl_chart_sleep_desc_no_window, chart.segments.size)
+            }
+        }
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -234,7 +269,12 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
         else -> String.format(Locale.US, "%.1f", value)
     }
 
-    private val stageNames = listOf("清醒", "REM", "浅睡", "深睡")
+    private val stageNames = listOf(
+        context.getString(R.string.vb_r2_dtl_sleep_stage_awake),
+        context.getString(R.string.vb_r2_dtl_sleep_stage_rem),
+        context.getString(R.string.vb_r2_dtl_sleep_stage_light),
+        context.getString(R.string.vb_r2_dtl_sleep_stage_deep),
+    )
 
     private fun drawSmoothLine(canvas: Canvas, chart: MetricMiniChart.SmoothLine) {
         val readings = chart.points.filter { (x, y) -> x.isFinite() && y.isFinite() }

@@ -447,8 +447,13 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 )
                 val rightSummary = when {
                     ex.hasUnparsedSets -> getString(R.string.vb_strength_unparsed_sets)
-                    ex.totalVolume > 0.0 -> "${ex.sets.size} 组 · ${numFmt.format(ex.totalVolume.roundToInt())}$weightUnit"
-                    else -> "${ex.sets.size} 组 · ${ex.totalReps} 次"
+                    ex.totalVolume > 0.0 -> getString(
+                        R.string.vb_r2_dtl_sets_volume,
+                        ex.sets.size,
+                        numFmt.format(ex.totalVolume.roundToInt()),
+                        weightUnit,
+                    )
+                    else -> getString(R.string.vb_r2_dtl_sets_reps, ex.sets.size, ex.totalReps)
                 }
                 header.addView(
                     TextView(this).apply {
@@ -513,7 +518,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                     val isFailure = set.tag == "F"
                     val weightStr = set.parts.first().weight?.let { w ->
                         if (w % 1.0 == 0.0) "${w.toInt()} kg × ${set.reps}" else "$w kg × ${set.reps}"
-                    } ?: "${set.reps} 次"
+                    } ?: getString(R.string.vb_r2_dtl_reps_count, set.reps)
                     val tagStr = VitaBridgeStrengthNotesParser.formatTagLabel(set.tag)?.let { " · $it" }.orEmpty()
                     flexRow.addView(
                         TextView(this).apply {

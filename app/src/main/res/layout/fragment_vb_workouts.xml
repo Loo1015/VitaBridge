@@ -125,7 +125,7 @@
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:clickable="true"
-                        android:contentDescription="上一周"
+                        android:contentDescription="@string/vb_r2_dtl_prev_week"
                         android:focusable="true">
 
                         <FrameLayout
@@ -164,7 +164,7 @@
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:clickable="true"
-                        android:contentDescription="下一周"
+                        android:contentDescription="@string/vb_r2_dtl_next_week"
                         android:focusable="true">
 
                         <FrameLayout

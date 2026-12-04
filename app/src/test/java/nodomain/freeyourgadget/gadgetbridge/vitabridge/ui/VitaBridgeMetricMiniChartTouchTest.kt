@@ -1,7 +1,9 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
+import android.graphics.Paint
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.MotionEvent
 import android.view.View
@@ -134,5 +136,44 @@ class VitaBridgeMetricMiniChartTouchTest {
             listOf(0f to 65f, 1f to 85f), listOf("00", "24"), 0, 50f, 90f,
         ))
         assertNull(view.activeHit)
+    }
+
+    @Test
+    fun allTextPaintsMeetTwelveSpMinimumAndAllSubtypesExposeContentDescription() {
+        val min12SpPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP, 12f, context().resources.displayMetrics,
+        )
+        val view = chartView(MetricMiniChart.SmoothLine(
+            listOf(0f to 60f, 0.5f to 80f, 1f to 70f), listOf("00", "12", "24"), 0, 50f, 90f,
+            unit = "bpm",
+        ))
+        for (fieldName in listOf("labels", "emptyLabel", "readout", "peakLabel")) {
+            val field = VitaBridgeMetricMiniChartView::class.java.getDeclaredField(fieldName)
+            field.isAccessible = true
+            val paint = field.get(view) as Paint
+            assertTrue("$fieldName textSize ${paint.textSize} < $min12SpPx", paint.textSize >= min12SpPx)
+        }
+
+        val lineDesc = view.contentDescription?.toString()
+        assertNotNull(lineDesc)
+        assertTrue(lineDesc!!.isNotBlank())
+
+        view.setChart(MetricMiniChart.RoundedBars(
+            listOf(100f, 200f, 300f), listOf("00", "12", "24"), 0, 400f, unit = "steps",
+        ))
+        val barsDesc = view.contentDescription?.toString()
+        assertNotNull(barsDesc)
+        assertTrue(barsDesc!!.isNotBlank())
+
+        view.setChart(MetricMiniChart.SleepHypnogram(
+            listOf(
+                MetricMiniChart.SleepBlock(0f, 0.5f, 2),
+                MetricMiniChart.SleepBlock(0.5f, 1f, 3),
+            ),
+            listOf("22:30", "02:30", "06:30"),
+        ))
+        val sleepDesc = view.contentDescription?.toString()
+        assertNotNull(sleepDesc)
+        assertTrue(sleepDesc!!.contains("22:30") && sleepDesc.contains("06:30"))
     }
 }
