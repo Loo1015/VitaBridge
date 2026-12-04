@@ -226,21 +226,20 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             )
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         })
-        val trendPoints = recent30.asReversed().map {
-            VitaBridgeWeightTrendMath.Point(it.sample.timestamp, it.sample.weightKg)
-        }
-        val fatPoints = recent30.indices.reversed().mapNotNull { index ->
+        val trendReadings = recent30.indices.reversed().map { index ->
+            val sample = recent30[index].sample
+            val weight = VitaBridgeWeightTrendMath.Point(sample.timestamp, sample.weightKg)
             // Resolve each weigh-in against its own past, including readings before the chart window.
             val reading = VitaBridgeBodyFatFallback.resolve(entries.subList(index, entries.size), zone)
-                ?: return@mapNotNull null
-            val value = reading.effectiveBodyFatPercent?.takeIf { it.isFinite() } ?: return@mapNotNull null
-            VitaBridgeWeightTrendMath.BodyFatPoint(
-                VitaBridgeWeightTrendMath.Point(reading.latestTimestampMs, value),
-                isMeasured = !reading.isBodyFatFallback,
-            )
+            val fat = reading?.let {
+                it.effectiveBodyFatPercent?.takeIf(Float::isFinite)?.let { value ->
+                    VitaBridgeWeightTrendMath.BodyFatPoint(weight.copy(value = value), !it.isBodyFatFallback)
+                }
+            }
+            VitaBridgeWeightTrendMath.Reading(weight, fat)
         }
         trendBox.addView(VitaBridgeWeightTrendChartView(this).apply {
-            setPoints(trendPoints, fatPoints)
+            setReadings(trendReadings)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) }

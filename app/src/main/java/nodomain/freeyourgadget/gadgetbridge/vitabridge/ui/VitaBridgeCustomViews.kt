@@ -48,14 +48,15 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.BodyFatPoint
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.Point
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.Reading
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeChartScrubMath.ScrubHit
 import java.text.NumberFormat
 import java.util.Locale
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -966,6 +967,8 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     }
     private val numberFormat = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
     private val dateFormat = DateTimeFormatter.ofPattern("M/d").withZone(ZoneId.systemDefault())
+    private val scrubDateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        .withZone(ZoneId.systemDefault())
     private val weightLabel = context.getString(R.string.vb_detail_weight_axis)
     private val fatLabel = context.getString(R.string.vb_detail_fat_axis)
     private val measuredLabel = context.getString(R.string.vb_detail_fat_measured)
@@ -977,11 +980,17 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     private var weights = emptyList<Point>()
     private var weightTrend = emptyList<Point>()
     private var fat = VitaBridgeWeightTrendMath.bodyFat(emptyList())
+    private var readings = emptyList<Reading>()
+    private val scrubBounds = RectF()
+    private var activeReading: Reading? = null
 
-    fun setPoints(weights: List<Point>, bodyFat: List<BodyFatPoint>) {
-        this.weights = weights
+    fun setReadings(readings: List<Reading>) {
+        stopScrubbing()
+        scrubBounds.setEmpty()
+        this.readings = readings
+        weights = readings.map { it.weight }
         weightTrend = VitaBridgeWeightTrendMath.smooth(weights)
-        fat = VitaBridgeWeightTrendMath.bodyFat(bodyFat)
+        fat = VitaBridgeWeightTrendMath.bodyFat(readings.mapNotNull { it.bodyFat })
         contentDescription = weights.firstOrNull()?.let { first ->
             val weightSummary = context.getString(
                 R.string.vb_detail_weight_chart_description,
@@ -995,6 +1004,49 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
             "$weightSummary $fatSummary"
         }
         invalidate()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!scrubBounds.contains(event.x, event.y)) return false
+                updateScrub(event.x)
+                if (activeReading == null) return false
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (activeReading == null) return false
+                updateScrub(event.x)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return stopScrubbing()
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.actionIndex == 0) return stopScrubbing()
+            }
+        }
+        return activeReading != null
+    }
+
+    private fun updateScrub(touchX: Float) {
+        val fraction = (touchX - scrubBounds.left) / scrubBounds.width()
+        val reading = VitaBridgeWeightTrendMath.scrubReading(readings, fraction) ?: return
+        if (activeReading != reading) {
+            activeReading = reading
+            invalidate()
+        }
+    }
+
+    private fun stopScrubbing(): Boolean {
+        if (activeReading == null) return false
+        activeReading = null
+        parent?.requestDisallowInterceptTouchEvent(false)
+        invalidate()
+        return true
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        stopScrubbing()
+        scrubBounds.setEmpty()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -1022,9 +1074,9 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
         val separateLegend = legendOnSeparateLine(width)
         val fatTop = fatHeader - labels.ascent() + dp(5) + if (separateLegend) labelHeight else 0f
         val fatPanel = RectF(gutter, fatTop, right, height - labelHeight - dp(13))
+        scrubBounds.set(gutter, weightTop, right, maxOf(weightPanel.bottom, fatPanel.bottom))
         val x: (Long) -> Float = { time ->
-            if (start == end) weightPanel.centerX()
-            else gutter + ((time - start).toDouble() / (end - start) * weightPanel.width()).toFloat()
+            gutter + VitaBridgeWeightTrendMath.timeFraction(time, start, end) * weightPanel.width()
         }
 
         canvas.drawText(weightLabel, 0f, -labels.ascent(), labels)
@@ -1051,6 +1103,47 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
         }
 
         drawDates(canvas, start, end, weightPanel, height - dp(5) - labels.descent())
+
+        activeReading?.let { reading ->
+            val weightDot = weightPosition(reading.weight)
+            paint.color = ink
+            paint.strokeWidth = dp(1)
+            canvas.drawLine(weightDot.x, weightPanel.top, weightDot.x, weightPanel.bottom, paint)
+            drawDot(canvas, weightDot, dp(5), weightColor, hollow = true)
+            if (fatScale != null) {
+                paint.color = ink
+                paint.strokeWidth = dp(1)
+                canvas.drawLine(weightDot.x, fatPanel.top, weightDot.x, fatPanel.bottom, paint)
+                reading.bodyFat?.let { bodyFat ->
+                    val fatDot = PointF(weightDot.x, fatScale.y(bodyFat.point.value, fatPanel))
+                    drawDot(canvas, fatDot, dp(5), fatColor, hollow = !bodyFat.isMeasured)
+                }
+            }
+            drawScrubReadout(canvas, reading, weightDot, weightPanel)
+        }
+    }
+
+    private fun drawScrubReadout(canvas: Canvas, reading: Reading, dot: PointF, panel: RectF) {
+        val fatValue = reading.bodyFat?.let {
+            val value = "${numberFormat.format(it.point.value)}%"
+            if (it.isMeasured) value else "$value · $carriedLabel"
+        }
+        val lines = listOfNotNull(
+            scrubDateFormat.format(Instant.ofEpochMilli(reading.weight.timestampMs)),
+            "${numberFormat.format(reading.weight.value)} kg",
+            fatValue,
+        )
+        val pad = dp(6)
+        val boxWidth = (lines.maxOf { labels.measureText(it) } + pad * 2).coerceAtMost(width.toFloat())
+        val boxHeight = labelHeight * lines.size + pad * 2
+        val left = VitaBridgeChartScrubMath.clampTooltipLeft(dot.x, boxWidth, 0f, width.toFloat())
+        val top = if (dot.y < panel.centerY()) panel.bottom - boxHeight else panel.top
+        paint.color = sheet
+        canvas.drawRoundRect(left, top, left + boxWidth, top + boxHeight, pad, pad, paint)
+        lines.forEachIndexed { index, line ->
+            val text = TextUtils.ellipsize(line, TextPaint(labels), maxOf(0f, boxWidth - pad * 2), TextUtils.TruncateAt.END)
+            canvas.drawText(text.toString(), left + pad, top + pad - labels.ascent() + index * labelHeight, labels)
+        }
     }
 
     private fun drawLegend(canvas: Canvas, baseline: Float, separateLine: Boolean) {
