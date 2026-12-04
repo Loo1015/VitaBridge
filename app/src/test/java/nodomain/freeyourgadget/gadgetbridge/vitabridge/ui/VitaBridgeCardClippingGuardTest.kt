@@ -57,4 +57,27 @@ class VitaBridgeCardClippingGuardTest {
         assertTrue("Card must clip inner rows to its rounded corners", card.preventCornerOverlap)
         assertTrue("Inner rows container should clip children cleanly", rows.clipChildren)
     }
+
+    @Test
+    fun pageScaffoldGivesContentGuttersInsideClippedScrollViewport() {
+        val ctx = context()
+        val scaffold = VitaBridgePageScaffold.buildRoot(ctx, "T")
+
+        assertTrue("Scroll viewport must keep clipChildren=true", scaffold.scrollView.clipChildren)
+        assertTrue("Scroll viewport must keep clipToPadding=true", scaffold.scrollView.clipToPadding)
+        assertFalse("Scaffold content must allow card shadows/strokes", scaffold.content.clipChildren)
+        assertFalse("Scaffold content must allow card padding shadows", scaffold.content.clipToPadding)
+        assertTrue(
+            "Scaffold content must have left gutter >= 16dp",
+            scaffold.content.paddingLeft >= VitaBridgeUiMode.dp(ctx, 16),
+        )
+        assertTrue(
+            "Scaffold content must have right gutter >= 16dp",
+            scaffold.content.paddingRight >= VitaBridgeUiMode.dp(ctx, 16),
+        )
+        assertTrue(
+            "Scaffold content must have bottom gutter >= 16dp",
+            scaffold.content.paddingBottom >= VitaBridgeUiMode.dp(ctx, 16),
+        )
+    }
 }
