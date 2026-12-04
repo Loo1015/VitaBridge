@@ -144,7 +144,7 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         )
         heroInner.addView(
             TextView(this).apply {
-                text = "版本 $versionStr · 点击复制"
+                text = getString(R.string.vb_r2_hc_about_version_copy, versionStr)
                 textSize = 12.5f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_teal_ink))
                 setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)

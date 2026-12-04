@@ -22,6 +22,7 @@ import android.graphics.BitmapFactory
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
+import nodomain.freeyourgadget.gadgetbridge.R
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.FileOutputStream
@@ -115,9 +116,9 @@ object VitaBridgeProfileAvatarHelper {
     fun formatSummary(context: Context): String {
         val file = avatarFile(context)
         return if (hasCustomAvatar(context)) {
-            "已自定义头像（保存于应用私有目录 ${file.name}，点击更换或恢复默认）"
+            context.getString(R.string.vb_r2_hc_avatar_custom_summary, file.name)
         } else {
-            "点击从相册选择个人头像（保存在应用私有目录，卸载前永久保留）"
+            context.getString(R.string.vb_r2_hc_avatar_default_summary)
         }
     }
 }

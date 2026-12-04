@@ -138,7 +138,7 @@ class VitaBridgeSafExportSettingsActivity : AbstractSettingsActivityV2() {
             } else if (uri.toString().contains("google.android.apps.docs", ignoreCase = true)) {
                 Toast.makeText(
                     requireContext(),
-                    "已绑定 Google 云盘目录；建议在系统应用启动管理中允许云端硬盘「关联启动」以防后台掉线",
+                    getString(R.string.vb_r2_hc_saf_drive_bound_tip),
                     Toast.LENGTH_LONG
                 ).show()
             }

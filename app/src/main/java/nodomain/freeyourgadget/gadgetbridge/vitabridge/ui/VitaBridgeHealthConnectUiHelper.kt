@@ -83,39 +83,39 @@ object VitaBridgeHealthConnectUiHelper {
         // 1. General overview section
         generalCat?.apply {
             order = 10
-            title = "双向互通总览"
-            summary = "Health Connect 是手机系统的健康中枢：支持把手环/体脂秤数据写进去，也支持把其他健康应用数据读回 VitaBridge"
+            title = ctx.getString(R.string.vb_r2_hc_overview_title)
+            summary = ctx.getString(R.string.vb_r2_hc_overview_summary)
         }
         fragment.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_ENABLED)?.apply {
             order = 10
-            title = "开启 Health Connect 双向互通"
-            summary = "开启后即可与系统健康中心互传步数、心率、睡眠、体脂与运动记录"
+            title = ctx.getString(R.string.vb_r2_hc_enable_title)
+            summary = ctx.getString(R.string.vb_r2_hc_enable_summary)
         }
         fragment.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_REQUEST_PERMISSIONS)?.apply {
             order = 20
-            title = "补充/重新授权读写权限"
-            summary = "若部分指标未能读写，点此一键补全 Health Connect 权限"
+            title = ctx.getString(R.string.vb_r2_hc_regrant_title)
+            summary = ctx.getString(R.string.vb_r2_hc_regrant_summary)
         }
         fragment.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_SETTINGS)?.apply {
             order = 30
-            title = "管理外部应用权限"
-            summary = "在系统界面查看已授权应用与数据来源优先级"
+            title = ctx.getString(R.string.vb_r2_hc_manage_apps_title)
+            summary = ctx.getString(R.string.vb_r2_hc_manage_apps_summary)
         }
         fragment.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_DISABLE_NOTICE)?.isVisible = false
 
         // 2. Direction 1: Device -> Health Connect (Write)
         syncCat?.apply {
             order = 20
-            title = "写入到 Health Connect"
-            summary = "将手环、手表与体脂秤采集的数据写入 Health Connect，供其他应用共享"
+            title = ctx.getString(R.string.vb_r2_hc_write_cat_title)
+            summary = ctx.getString(R.string.vb_r2_hc_write_cat_summary)
         }
 
         val deviceSelectPref = fragment.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION)
         if (deviceSelectPref != null && syncCat != null) {
             devicesCat?.removePreference(deviceSelectPref)
             deviceSelectPref.order = 40
-            deviceSelectPref.title = "允许写入的设备"
-            deviceSelectPref.summary = "勾选哪些已配对的手环或体脂秤需要把数据写入 Health Connect"
+            deviceSelectPref.title = ctx.getString(R.string.vb_r2_hc_write_devices_title)
+            deviceSelectPref.summary = ctx.getString(R.string.vb_r2_hc_write_devices_summary)
             syncCat.addPreference(deviceSelectPref)
         }
         if (devicesCat != null) {
@@ -126,24 +126,24 @@ object VitaBridgeHealthConnectUiHelper {
         if (manualPref != null && syncCat != null) {
             generalCat?.removePreference(manualPref)
             manualPref.order = 50
-            manualPref.title = "按日期补传历史数据"
-            manualPref.summary = "选择日期范围，将本机历史记录手动补写到 Health Connect"
+            manualPref.title = ctx.getString(R.string.vb_r2_hc_backfill_title)
+            manualPref.summary = ctx.getString(R.string.vb_r2_hc_backfill_summary)
             syncCat.addPreference(manualPref)
         }
 
         fragment.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_SYNC_STATUS)?.apply {
             order = 15
-            title = "最近写入状态"
+            title = ctx.getString(R.string.vb_r2_hc_write_status_title)
         }
         fragment.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_SYNC_ON_EVENT)?.apply {
             order = 20
-            title = "设备同步完成后自动写入"
-            summary = "每次手环或体脂秤同步结束，自动将新增数据写入 Health Connect"
+            title = ctx.getString(R.string.vb_r2_hc_auto_write_title)
+            summary = ctx.getString(R.string.vb_r2_hc_auto_write_summary)
         }
         fragment.findPreference<Preference>("health_connect_detailed_workout_sync")?.apply {
             order = 30
-            title = "写入详细运动轨迹与心率曲线"
-            summary = "同步运动时附带完整 GPS 路线与逐分钟心率样本"
+            title = ctx.getString(R.string.vb_r2_hc_detailed_workout_title)
+            summary = ctx.getString(R.string.vb_r2_hc_detailed_workout_summary)
         }
         fragment.findPreference<Preference>("health_connect_sync_notice")?.isVisible = false
 
@@ -152,8 +152,8 @@ object VitaBridgeHealthConnectUiHelper {
                 key = KEY_SYNC_NOW_WRITE
                 order = 5
                 setIcon(R.drawable.ic_vb_sync)
-                title = "立即同步到 Health Connect"
-                summary = "将已选设备的最新健康与运动记录同步至 Health Connect"
+                title = ctx.getString(R.string.vb_r2_hc_sync_now_write_title)
+                summary = ctx.getString(R.string.vb_r2_hc_sync_now_write_summary)
                 setOnPreferenceClickListener {
                     triggerWriteSyncWithConcurrencyGuard(fragment)
                     true
@@ -167,8 +167,8 @@ object VitaBridgeHealthConnectUiHelper {
             val readCat = PreferenceCategory(ctx).apply {
                 key = KEY_READ_CATEGORY
                 order = 30
-                title = "从 Health Connect 读取"
-                summary = "读取其他运动与健康应用写入的数据，汇总到「运动」页并供文件导出或 Webhook 推送"
+                title = ctx.getString(R.string.vb_r2_hc_read_cat_title)
+                summary = ctx.getString(R.string.vb_r2_hc_read_cat_summary)
                 isIconSpaceReserved = false
             }
             screen.addPreference(readCat)
@@ -177,8 +177,8 @@ object VitaBridgeHealthConnectUiHelper {
                 key = KEY_READ_STATUS
                 order = 10
                 setIcon(R.drawable.ic_vb_hc)
-                title = "读取权限与后台读取状态"
-                summary = "正在检查已授权的读取类别…"
+                title = ctx.getString(R.string.vb_r2_hc_read_status_title)
+                summary = ctx.getString(R.string.vb_r2_hc_read_status_checking)
                 setOnPreferenceClickListener {
                     fragment.findPreference<Preference>(GBPrefs.HEALTH_CONNECT_SETTINGS)?.performClick()
                     true
@@ -190,8 +190,8 @@ object VitaBridgeHealthConnectUiHelper {
                 key = KEY_PRIORITY_CHECK
                 order = 15
                 setIcon(R.drawable.ic_vb_hc)
-                title = "数据源优先级自检"
-                summary = "点此前往系统排序"
+                title = ctx.getString(R.string.vb_r2_hc_priority_check_title)
+                summary = ctx.getString(R.string.vb_r2_hc_priority_check_summary)
                 setOnPreferenceClickListener {
                     VitaBridgeHcPriorityChecker.openHealthConnectSettings(ctx)
                     true
@@ -203,8 +203,8 @@ object VitaBridgeHealthConnectUiHelper {
                 key = KEY_READ_PULL_NOW
                 order = 20
                 setIcon(R.drawable.ic_vb_cloud)
-                title = "外部应用数据"
-                summary = "拉取其他运动与健康应用的新增记录，并同步到已开启的导出或推送通道"
+                title = ctx.getString(R.string.vb_r2_hc_pull_external_title)
+                summary = ctx.getString(R.string.vb_r2_hc_pull_external_summary)
                 setOnPreferenceClickListener {
                     triggerReadPullWithConcurrencyGuard(fragment)
                     true
@@ -233,7 +233,7 @@ object VitaBridgeHealthConnectUiHelper {
 
     private suspend fun buildReadStatusText(context: Context): String {
         val client = HealthConnectClientProvider.healthConnectInit(context)
-            ?: return "当前设备暂不支持 Health Connect"
+            ?: return context.getString(R.string.vb_r2_hc_unavailable)
         val granted = runCatching { client.permissionController.getGrantedPermissions() }
             .getOrDefault(emptySet())
         val total = VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size
@@ -246,18 +246,19 @@ object VitaBridgeHealthConnectUiHelper {
             ) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
         }.getOrDefault(false)
         val bgText = when {
-            !bgSupported -> "系统无需额外授权"
-            HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted -> "已开启"
-            else -> "未开启（点击去开启）"
+            !bgSupported -> context.getString(R.string.vb_r2_hc_bg_not_required)
+            HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND in granted ->
+                context.getString(R.string.vb_r2_hc_bg_enabled)
+            else -> context.getString(R.string.vb_r2_hc_bg_disabled_tap)
         }
-        return "已授权读取 $count / $total 类健康指标 · 后台读取：$bgText"
+        return context.getString(R.string.vb_r2_hc_read_status_format, count, total, bgText)
     }
 
     private fun triggerWriteSyncWithConcurrencyGuard(fragment: PreferenceFragmentCompat) {
         val ctx = fragment.context ?: return
         val enabled = GBApplication.getPrefs().getBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, false)
         if (!enabled) {
-            GB.toast(ctx, "请先打开上方「开启 Health Connect 双向互通」开关", Toast.LENGTH_SHORT, GB.WARN)
+            GB.toast(ctx, ctx.getString(R.string.vb_r2_hc_toast_enable_first), Toast.LENGTH_SHORT, GB.WARN)
             return
         }
 
@@ -280,7 +281,7 @@ object VitaBridgeHealthConnectUiHelper {
                 ExistingWorkPolicy.KEEP,
                 request
             )
-            GB.toast(ctx, "已开始将最新设备数据同步到 Health Connect…", Toast.LENGTH_SHORT, GB.INFO)
+            GB.toast(ctx, ctx.getString(R.string.vb_r2_hc_toast_write_started), Toast.LENGTH_SHORT, GB.INFO)
         }
     }
 
@@ -298,17 +299,17 @@ object VitaBridgeHealthConnectUiHelper {
 
             val vbPrefs = VitaBridgePrefs(ctx)
             if (!vbPrefs.hasAnyActiveSink()) {
-                GB.toast(ctx, "已检查 Health Connect 读取通道（外部运动记录将在「运动」页自动展示）", Toast.LENGTH_SHORT, GB.INFO)
+                GB.toast(ctx, ctx.getString(R.string.vb_r2_hc_toast_read_checked), Toast.LENGTH_SHORT, GB.INFO)
                 refreshReadDirectionStatus(fragment)
                 return@launch
             }
 
-            GB.toast(ctx, "正在从 Health Connect 拉取最新数据…", Toast.LENGTH_SHORT, GB.INFO)
+            GB.toast(ctx, ctx.getString(R.string.vb_r2_hc_toast_pulling), Toast.LENGTH_SHORT, GB.INFO)
             val summary = withContext(Dispatchers.IO) {
                 VitaBridgeSyncCoordinator(ctx).runSync()
             }
             if (fragment.isAdded) {
-                val msg = summary.messages.joinToString("\n").ifBlank { "已完成 Health Connect 数据拉取" }
+                val msg = summary.messages.joinToString("\n").ifBlank { ctx.getString(R.string.vb_r2_hc_toast_pull_done) }
                 GB.toast(ctx, msg, Toast.LENGTH_LONG, GB.INFO)
                 refreshReadDirectionStatus(fragment)
             }

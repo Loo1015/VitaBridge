@@ -31,6 +31,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import org.slf4j.LoggerFactory
 import java.util.Locale
 
@@ -100,12 +101,12 @@ object VitaBridgeLocationHelper {
     @SuppressLint("MissingPermission")
     fun requestFreshLocation(context: Context, callback: Callback) {
         if (!hasLocationPermission(context)) {
-            callback.onLocationFailed("未授予位置权限，请在系统权限中允许访问位置")
+            callback.onLocationFailed(context.getString(R.string.vb_r2_hc_loc_no_permission))
             return
         }
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         if (lm == null) {
-            callback.onLocationFailed("当前设备不支持定位服务")
+            callback.onLocationFailed(context.getString(R.string.vb_r2_hc_loc_unsupported))
             return
         }
 
@@ -126,7 +127,7 @@ object VitaBridgeLocationHelper {
             if (fallback != null) {
                 callback.onLocationAcquired(fallback)
             } else {
-                callback.onLocationFailed("系统定位开关未开启，请在系统下拉栏打开定位服务")
+                callback.onLocationFailed(context.getString(R.string.vb_r2_hc_loc_disabled))
             }
             return
         }
@@ -144,7 +145,7 @@ object VitaBridgeLocationHelper {
             if (index == orderedProviders.size || remaining <= 0) {
                 val fallback = getBestLastKnownLocation(context)
                 if (fallback != null) callback.onLocationAcquired(fallback)
-                else callback.onLocationFailed("定位超时，请检查定位服务或手动设置位置")
+                else callback.onLocationFailed(context.getString(R.string.vb_r2_hc_loc_timeout))
                 return
             }
 

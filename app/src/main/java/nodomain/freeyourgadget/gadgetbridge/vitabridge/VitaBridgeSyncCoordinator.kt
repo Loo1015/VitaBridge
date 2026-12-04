@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import org.slf4j.LoggerFactory
@@ -56,7 +57,11 @@ class VitaBridgeSyncCoordinator(
         pullWithoutSinks: Boolean = false
     ): SyncRunSummary {
         if (!runWebhook && !runSaf && !pullWithoutSinks) {
-            return SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = listOf("未开启任何导出或推送通道"))
+            return SyncRunSummary(
+                anyEnabled = false,
+                shouldRetry = false,
+                messages = listOf(context.getString(R.string.vb_r2_hc_sync_no_active_outlet)),
+            )
         }
 
         return deliveryMutex.withLock {
@@ -76,7 +81,7 @@ class VitaBridgeSyncCoordinator(
 
         val hcClient = HealthConnectClientProvider.healthConnectInit(context)
         if (hcClient == null) {
-            val msg = "当前设备暂不支持 Health Connect"
+            val msg = context.getString(R.string.vb_r2_hc_unavailable)
             LOG.warn(msg)
             return SyncRunSummary(anyEnabled = true, shouldRetry = false, messages = listOf(msg))
         }
@@ -99,14 +104,15 @@ class VitaBridgeSyncCoordinator(
                 sendWebhook(envelope, rawJson)
             }
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
-            messages.add("Webhook 推送：${describeOutcome(outcome)}")
+            messages.add(context.getString(R.string.vb_r2_hc_sync_webhook_prefix, describeOutcome(outcome)))
         }
 
         if (runSaf) {
             val exporter = VitaBridgeSafExporter(
                 fileWriter = VitaBridgeSafExporter.AndroidSafFileWriter(context, prefs.safTreeUri, prefs.safMaxLines),
                 zoneId = zoneId,
-                nowProvider = nowProvider
+                nowProvider = nowProvider,
+                context = context,
             )
             val outcome = syncSingleSink(
                 sinkId = VitaBridgePrefs.SINK_SAF,
@@ -116,7 +122,7 @@ class VitaBridgeSyncCoordinator(
                 exporter.export(envelope, rawJson)
             }
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
-            messages.add("文件导出：${describeOutcome(outcome)}")
+            messages.add(context.getString(R.string.vb_r2_hc_sync_saf_prefix, describeOutcome(outcome)))
         }
 
         return SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
@@ -159,14 +165,20 @@ class VitaBridgeSyncCoordinator(
                 outcome = outcome
             )
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
-            messages.add(if (eventType == "test_ping") "Webhook 测试：${describeOutcome(outcome)}" else "Webhook 推送：${describeOutcome(outcome)}")
+            val prefixRes = if (eventType == "test_ping") {
+                R.string.vb_r2_hc_sync_webhook_test_prefix
+            } else {
+                R.string.vb_r2_hc_sync_webhook_prefix
+            }
+            messages.add(context.getString(prefixRes, describeOutcome(outcome)))
         }
 
         if (deliverSaf && eventType != "test_ping") {
             val exporter = VitaBridgeSafExporter(
                 fileWriter = VitaBridgeSafExporter.AndroidSafFileWriter(context, prefs.safTreeUri, prefs.safMaxLines),
                 zoneId = zoneId,
-                nowProvider = nowProvider
+                nowProvider = nowProvider,
+                context = context,
             )
             val outcome = exporter.export(envelope, rawJson)
             healthStore.recordDelivery(
@@ -178,7 +190,7 @@ class VitaBridgeSyncCoordinator(
                 outcome = outcome
             )
             if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
-            messages.add("文件导出：${describeOutcome(outcome)}")
+            messages.add(context.getString(R.string.vb_r2_hc_sync_saf_prefix, describeOutcome(outcome)))
         }
 
         SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
@@ -190,7 +202,7 @@ class VitaBridgeSyncCoordinator(
         val token = if (managed) {
             runCatching { secretStore.cloudPushToken(url) }.getOrNull()
                 ?: return DeliveryOutcome.PermanentFailure(
-                    "云端推送凭证不可用，请重新执行一键配置",
+                    context.getString(R.string.vb_r2_hc_sync_cloud_token_unavailable),
                     errorKind = SinkErrorKind.AUTH,
                 )
         } else {
@@ -203,6 +215,7 @@ class VitaBridgeSyncCoordinator(
             envelope = envelope,
             rawJson = rawJson,
             followRedirects = !managed,
+            context = context,
         )
     }
 
@@ -216,7 +229,7 @@ class VitaBridgeSyncCoordinator(
         val readResult = try {
             reader.readDelta(storedToken, prefs.initialLookbackDays)
         } catch (e: SecurityException) {
-            val reason = "缺少 Health Connect 读取或后台权限"
+            val reason = context.getString(R.string.vb_r2_hc_sync_missing_read_or_bg_perm)
             LOG.warn("Health Connect read denied for sink={}: {}", sinkId, e.message)
             val nowMs = nowProvider().toEpochMilli()
             prefs.recordSyncStatus(sinkId, nowMs, reason)
@@ -224,7 +237,7 @@ class VitaBridgeSyncCoordinator(
             healthStore.recordDelivery(sinkId, nowMs, "sync", null, 0, fail)
             return fail
         } catch (e: Exception) {
-            val reason = "读取 Health Connect 数据失败，请稍后重试"
+            val reason = context.getString(R.string.vb_r2_hc_sync_read_failed)
             LOG.error("Failed reading Health Connect delta for sink={}", sinkId, e)
             val nowMs = nowProvider().toEpochMilli()
             prefs.recordSyncStatus(sinkId, nowMs, reason)
@@ -235,7 +248,7 @@ class VitaBridgeSyncCoordinator(
 
         val syncPayload = readResult.syncPayload
         if (readResult.missingReadPermissions || syncPayload == null) {
-            val msg = "缺少 Health Connect 读取权限"
+            val msg = context.getString(R.string.vb_r2_hc_sync_missing_read_perm)
             val nowMs = nowProvider().toEpochMilli()
             prefs.recordSyncStatus(sinkId, nowMs, msg)
             val skipped = DeliveryOutcome.Skipped(msg)
@@ -248,7 +261,7 @@ class VitaBridgeSyncCoordinator(
             if (!syncPayload.hcTokenAfter.isNullOrBlank()) {
                 prefs.setChangesToken(sinkId, syncPayload.hcTokenAfter)
             }
-            val msg = "已是最新，暂无新增数据"
+            val msg = context.getString(R.string.vb_r2_hc_sync_up_to_date)
             val nowMs = nowProvider().toEpochMilli()
             prefs.recordSyncStatus(sinkId, nowMs, msg)
             val skipped = DeliveryOutcome.Skipped(msg)
@@ -268,14 +281,19 @@ class VitaBridgeSyncCoordinator(
                 prefs.recordSyncStatus(
                     sinkId,
                     nowMs,
-                    "已同步 $count 条记录（${outcome.details}）"
+                    context.resources.getQuantityString(
+                        R.plurals.vb_r2_hc_sync_synced_records,
+                        count,
+                        count,
+                        outcome.details,
+                    )
                 )
             }
             is DeliveryOutcome.RetryableFailure -> {
-                prefs.recordSyncStatus(sinkId, nowMs, "待重试：${outcome.reason}")
+                prefs.recordSyncStatus(sinkId, nowMs, context.getString(R.string.vb_r2_hc_sync_status_retry, outcome.reason))
             }
             is DeliveryOutcome.PermanentFailure -> {
-                prefs.recordSyncStatus(sinkId, nowMs, "失败：${outcome.reason}")
+                prefs.recordSyncStatus(sinkId, nowMs, context.getString(R.string.vb_r2_hc_sync_status_failed, outcome.reason))
             }
             is DeliveryOutcome.Skipped -> {
                 prefs.recordSyncStatus(sinkId, nowMs, outcome.reason)

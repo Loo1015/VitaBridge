@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec
 import nodomain.freeyourgadget.gadgetbridge.model.weather.Weather
 import org.json.JSONObject
@@ -90,20 +91,46 @@ object VitaBridgeWeatherFetcher {
     }
 
     @JvmStatic
-    fun wmoToZhLabel(wmo: Int): String = when (wmo) {
-        0 -> "晴"
-        1, 2 -> "多云"
-        3 -> "阴"
-        45, 48 -> "雾"
-        51, 53, 55, 56, 57 -> "毛毛雨"
-        61 -> "小雨"
-        63 -> "中雨"
-        65 -> "大雨"
-        66, 67 -> "冻雨"
-        71, 73, 75, 77, 85, 86 -> "雪"
-        80, 81, 82 -> "阵雨"
-        95, 96, 99 -> "雷阵雨"
-        else -> "未知"
+    fun wmoToZhLabel(wmo: Int): String = wmoToLabel(wmo, Locale.SIMPLIFIED_CHINESE)
+
+    @JvmStatic
+    fun wmoToLabel(wmo: Int, context: Context): String = context.getString(wmoLabelRes(wmo))
+
+    @JvmStatic
+    @JvmOverloads
+    fun wmoToLabel(wmo: Int, locale: Locale = Locale.getDefault()): String {
+        val isZh = locale.language.equals("zh", ignoreCase = true)
+        return when (wmo) {
+            0 -> if (isZh) "晴" else "Clear"
+            1, 2 -> if (isZh) "多云" else "Cloudy"
+            3 -> if (isZh) "阴" else "Overcast"
+            45, 48 -> if (isZh) "雾" else "Fog"
+            51, 53, 55, 56, 57 -> if (isZh) "毛毛雨" else "Drizzle"
+            61 -> if (isZh) "小雨" else "Light rain"
+            63 -> if (isZh) "中雨" else "Moderate rain"
+            65 -> if (isZh) "大雨" else "Heavy rain"
+            66, 67 -> if (isZh) "冻雨" else "Freezing rain"
+            71, 73, 75, 77, 85, 86 -> if (isZh) "雪" else "Snow"
+            80, 81, 82 -> if (isZh) "阵雨" else "Rain showers"
+            95, 96, 99 -> if (isZh) "雷阵雨" else "Thunderstorm"
+            else -> if (isZh) "未知" else "Unknown"
+        }
+    }
+
+    private fun wmoLabelRes(wmo: Int): Int = when (wmo) {
+        0 -> R.string.vb_r2_hc_weather_clear
+        1, 2 -> R.string.vb_r2_hc_weather_cloudy
+        3 -> R.string.vb_r2_hc_weather_overcast
+        45, 48 -> R.string.vb_r2_hc_weather_fog
+        51, 53, 55, 56, 57 -> R.string.vb_r2_hc_weather_drizzle
+        61 -> R.string.vb_r2_hc_weather_light_rain
+        63 -> R.string.vb_r2_hc_weather_moderate_rain
+        65 -> R.string.vb_r2_hc_weather_heavy_rain
+        66, 67 -> R.string.vb_r2_hc_weather_freezing_rain
+        71, 73, 75, 77, 85, 86 -> R.string.vb_r2_hc_weather_snow
+        80, 81, 82 -> R.string.vb_r2_hc_weather_showers
+        95, 96, 99 -> R.string.vb_r2_hc_weather_thunderstorm
+        else -> R.string.vb_r2_hc_weather_unknown
     }
 
     /**
@@ -126,13 +153,15 @@ object VitaBridgeWeatherFetcher {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun parseOpenMeteoToWeatherSpec(
         jsonText: String,
         cityName: String,
         latitude: Double,
         longitude: Double,
         nowSec: Int = (System.currentTimeMillis() / 1000L).toInt(),
-        zone: ZoneId = ZoneId.systemDefault()
+        zone: ZoneId = ZoneId.systemDefault(),
+        context: Context? = null,
     ): WeatherSpec {
         val root = JSONObject(jsonText)
         val forecastZone = runCatching { ZoneId.of(root.getString("timezone")) }.getOrDefault(zone)
@@ -153,7 +182,7 @@ object VitaBridgeWeatherFetcher {
             spec.feelsLikeTemp = celsiusToKelvin(current.optDouble("apparent_temperature", current.optDouble("temperature_2m", 20.0)))
             spec.currentHumidity = current.optInt("relative_humidity_2m", 0)
             spec.currentConditionCode = wmoToOwmConditionCode(curWmo)
-            spec.currentCondition = wmoToZhLabel(curWmo)
+            spec.currentCondition = if (context != null) wmoToLabel(curWmo, context) else wmoToLabel(curWmo)
             spec.windSpeed = current.optDouble("wind_speed_10m", 0.0).toFloat()
             spec.windDirection = current.optInt("wind_direction_10m", 0)
             spec.pressure = current.optDouble("surface_pressure", 0.0).toFloat()
@@ -261,7 +290,7 @@ object VitaBridgeWeatherFetcher {
                 return false
             }
             val body = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-            val spec = parseOpenMeteoToWeatherSpec(body, cityName, latitude, longitude)
+            val spec = parseOpenMeteoToWeatherSpec(body, cityName, latitude, longitude, context = context)
             @Suppress("DEPRECATION")
             Weather.setWeatherSpec(listOf(spec))
             val targets = GBApplication.app().deviceManager.devices.filter {

@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 import android.content.Context
 import androidx.work.WorkManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.preferences.HealthConnectPreferencesActivity
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,7 +41,7 @@ object VitaBridgeHealthConnectSyncGuard {
 
     /**
      * Checks whether any device BLE fetch, Health Connect worker, or VitaBridge hub sync
-     * is currently running. Returns a user-facing Chinese error reason if busy, or null if idle.
+     * is currently running. Returns a user-facing localized error reason if busy, or null if idle.
      */
     @JvmStatic
     fun checkBusyReason(context: Context): String? {
@@ -49,8 +50,12 @@ object VitaBridgeHealthConnectSyncGuard {
             GBApplication.app().deviceManager.devices.firstOrNull { it.isBusy }
         }.getOrNull()
         if (busyDevice != null) {
-            val task = busyDevice.busyTask?.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
-            return "无法开始同步：正在从 ${busyDevice.aliasOrName} 读取数据$task，请等待完成后重试"
+            val task = busyDevice.busyTask?.takeIf { it.isNotBlank() }
+            return if (task != null) {
+                context.getString(R.string.vb_r2_hc_guard_device_busy_with_task, busyDevice.aliasOrName, task)
+            } else {
+                context.getString(R.string.vb_r2_hc_guard_device_busy, busyDevice.aliasOrName)
+            }
         }
 
         // Queued Health Connect work also conflicts with a new manual pull or write.
@@ -61,12 +66,12 @@ object VitaBridgeHealthConnectSyncGuard {
             infos.any { !it.state.isFinished }
         }.getOrDefault(false)
         if (hcRunning) {
-            return "已有 Health Connect 同步任务，请等待完成后再试"
+            return context.getString(R.string.vb_r2_hc_guard_hc_running)
         }
 
         // 3. Check if VitaBridge delta sync / export is running
         if (vitaBridgeSyncActive.get()) {
-            return "无法开始同步：正在执行外部健康数据拉取或导出，请稍后再试"
+            return context.getString(R.string.vb_r2_hc_guard_sync_active)
         }
 
         return null

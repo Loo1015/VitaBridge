@@ -49,11 +49,32 @@ object VitaBridgeAccentColorSheet {
     internal fun shouldTick(current: AccentColor, picked: AccentColor): Boolean = current != picked
 
     /** Screen-reader label that announces both the option and its selected state. */
-    internal fun optionLabel(color: AccentColor, selected: Boolean): String =
-        if (selected) "${labelFor(color)}，已选中" else "${labelFor(color)}，点击选择"
+    internal fun optionLabel(
+        color: AccentColor,
+        selected: Boolean,
+        context: Context? = null,
+    ): String {
+        val colorLabel = labelFor(color, context)
+        if (context != null) {
+            val resId = if (selected) {
+                R.string.vb_r2_hc_accent_option_selected
+            } else {
+                R.string.vb_r2_hc_accent_option_unselected
+            }
+            return context.getString(resId, colorLabel)
+        }
+        return if (selected) "${colorLabel}，已选中" else "${colorLabel}，点击选择"
+    }
 
     /** Preview label that announces the accent in effect right now. */
-    internal fun previewLabel(color: AccentColor): String = "当前强调色：${labelFor(color)}"
+    internal fun previewLabel(color: AccentColor, context: Context? = null): String {
+        val colorLabel = labelFor(color, context)
+        return if (context != null) {
+            context.getString(R.string.vb_r2_hc_accent_preview, colorLabel)
+        } else {
+            "当前强调色：$colorLabel"
+        }
+    }
 
     /** Brand token for the default BLUE preset; other presets use their own swatch value. */
     private fun accentSwatch(context: Context, color: AccentColor, dark: Boolean): Int =
@@ -85,8 +106,8 @@ object VitaBridgeAccentColorSheet {
         var selected = current
         val sheet = VitaBridgeBottomSheet.create(
             context,
-            title = "选择主题强调色",
-            subtitle = "关闭「跟随壁纸动态色彩」后生效 · 医疗青为默认品牌色",
+            title = context.getString(R.string.vb_r2_hc_accent_sheet_title),
+            subtitle = context.getString(R.string.vb_r2_hc_accent_sheet_subtitle),
             scrollable = true,
         )
         val dialog = sheet.dialog
@@ -106,7 +127,7 @@ object VitaBridgeAccentColorSheet {
         val previewBar = View(context).apply {
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(8))
             background = previewFill
-            contentDescription = previewLabel(current)
+            contentDescription = previewLabel(current, context)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
         gridBox.addView(previewBar)
@@ -149,14 +170,14 @@ object VitaBridgeAccentColorSheet {
                     isClickable = true
                     isFocusable = true
                     this.isSelected = isSelected
-                    contentDescription = optionLabel(color, isSelected)
+                    contentDescription = optionLabel(color, isSelected, context)
                     setOnClickListener { view ->
                         if (shouldTick(selected, color)) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
                         selected = color
                         previewFill.setColor(accentSwatch(context, color, dark))
-                        previewBar.contentDescription = previewLabel(color)
+                        previewBar.contentDescription = previewLabel(color, context)
                         dialog.dismiss()
                         listener.onSelected(color)
                     }
@@ -190,7 +211,7 @@ object VitaBridgeAccentColorSheet {
                 inner.addView(dot)
                 inner.addView(
                     TextView(context).apply {
-                        text = labelFor(color)
+                        text = labelFor(color, context)
                         textSize = 12f
                         setTypeface(null, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
                         setTextColor(
@@ -214,19 +235,41 @@ object VitaBridgeAccentColorSheet {
     }
 
     @JvmStatic
-    fun labelFor(color: AccentColor): String = when (color) {
-        AccentColor.BLUE -> "医疗青（默认）"
-        AccentColor.TEAL -> "松石青"
-        AccentColor.CYAN -> "晴空蓝"
-        AccentColor.GREEN -> "森林绿"
-        AccentColor.LIME -> "青柠绿"
-        AccentColor.AMBER -> "琥珀金"
-        AccentColor.ORANGE -> "活力橙"
-        AccentColor.CORAL -> "珊瑚橙"
-        AccentColor.RED -> "朱砂红"
-        AccentColor.PINK -> "玫瑰粉"
-        AccentColor.VIOLET -> "紫罗兰"
-        AccentColor.INDIGO -> "深靛蓝"
-        AccentColor.WHITE -> "极简白"
+    @JvmOverloads
+    fun labelFor(color: AccentColor, context: Context? = null): String {
+        if (context != null) {
+            return context.getString(labelResFor(color))
+        }
+        return when (color) {
+            AccentColor.BLUE -> "医疗青（默认）"
+            AccentColor.TEAL -> "松石青"
+            AccentColor.CYAN -> "晴空蓝"
+            AccentColor.GREEN -> "森林绿"
+            AccentColor.LIME -> "青柠绿"
+            AccentColor.AMBER -> "琥珀金"
+            AccentColor.ORANGE -> "活力橙"
+            AccentColor.CORAL -> "珊瑚橙"
+            AccentColor.RED -> "朱砂红"
+            AccentColor.PINK -> "玫瑰粉"
+            AccentColor.VIOLET -> "紫罗兰"
+            AccentColor.INDIGO -> "深靛蓝"
+            AccentColor.WHITE -> "极简白"
+        }
+    }
+
+    private fun labelResFor(color: AccentColor): Int = when (color) {
+        AccentColor.BLUE -> R.string.vb_r2_hc_accent_blue
+        AccentColor.TEAL -> R.string.vb_r2_hc_accent_teal
+        AccentColor.CYAN -> R.string.vb_r2_hc_accent_cyan
+        AccentColor.GREEN -> R.string.vb_r2_hc_accent_green
+        AccentColor.LIME -> R.string.vb_r2_hc_accent_lime
+        AccentColor.AMBER -> R.string.vb_r2_hc_accent_amber
+        AccentColor.ORANGE -> R.string.vb_r2_hc_accent_orange
+        AccentColor.CORAL -> R.string.vb_r2_hc_accent_coral
+        AccentColor.RED -> R.string.vb_r2_hc_accent_red
+        AccentColor.PINK -> R.string.vb_r2_hc_accent_pink
+        AccentColor.VIOLET -> R.string.vb_r2_hc_accent_violet
+        AccentColor.INDIGO -> R.string.vb_r2_hc_accent_indigo
+        AccentColor.WHITE -> R.string.vb_r2_hc_accent_white
     }
 }

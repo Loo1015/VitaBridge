@@ -20,6 +20,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
+import nodomain.freeyourgadget.gadgetbridge.R
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.FileNotFoundException
@@ -41,7 +42,8 @@ import java.time.format.DateTimeFormatter
 class VitaBridgeSafExporter(
     private val fileWriter: SafFileWriter,
     private val zoneId: ZoneId = ZoneId.systemDefault(),
-    private val nowProvider: () -> Instant = { Instant.now() }
+    private val nowProvider: () -> Instant = { Instant.now() },
+    private val context: Context? = null,
 ) {
     interface SafFileWriter {
         fun isTreeTarget(): Boolean
@@ -60,15 +62,15 @@ class VitaBridgeSafExporter(
 
         override fun appendDailyTreeLine(fileName: String, jsonLine: String) {
             if (!hasPersistedWritePermission()) {
-                throw SecurityException("目标文件夹写入授权已失效，请重新选择导出文件夹")
+                throw SecurityException(context.getString(R.string.vb_r2_hc_saf_permission_revoked))
             }
             try {
                 writeDailyTreeLine(fileName, jsonLine)
             } catch (e: SecurityException) {
                 if (!hasPersistedWritePermission()) {
-                    throw SecurityException("目标文件夹写入授权已失效，请重新选择导出文件夹", e)
+                    throw SecurityException(context.getString(R.string.vb_r2_hc_saf_permission_revoked), e)
                 }
-                throw IOException(PROVIDER_WAKING_MESSAGE, e)
+                throw IOException(context.getString(R.string.vb_r2_hc_saf_provider_waking), e)
             }
         }
 
@@ -85,7 +87,7 @@ class VitaBridgeSafExporter(
             }
             val target = existing
                 ?: created
-                ?: throw IOException("暂时无法创建导出文件 $fileName，稍后将自动重试")
+                ?: throw IOException(context.getString(R.string.vb_r2_hc_saf_create_file_failed, fileName))
 
             val shadow = dayShadowFile(fileName)
             val existingLines = if (existing != null) {
@@ -118,7 +120,7 @@ class VitaBridgeSafExporter(
                 val rootDir = DocumentFile.fromTreeUri(context, targetUri)
                 if (rootDir?.canWrite() == true) return rootDir
             }
-            throw IOException(PROVIDER_WAKING_MESSAGE)
+            throw IOException(context.getString(R.string.vb_r2_hc_saf_provider_waking))
         }
 
         private fun createDailyFile(rootDir: DocumentFile, fileName: String): DocumentFile? =
@@ -196,7 +198,10 @@ class VitaBridgeSafExporter(
                     lastError = e
                     if (attempt == 0) continue
                     // Do NOT silently wipe existing cloud history if read failed due to transient network error
-                    throw IOException("读取已有导出文件失败，为防止覆盖历史记录已推迟本次写入: ${e.message}", e)
+                    throw IOException(
+                        context.getString(R.string.vb_r2_hc_saf_read_existing_failed, e.message.orEmpty()),
+                        e,
+                    )
                 }
             }
             if (lastError != null && isNoContentProviderError(lastError)) {
@@ -273,9 +278,9 @@ class VitaBridgeSafExporter(
         private fun buildProviderUnavailableMessage(e: Throwable): String {
             val isDrive = targetUriString.contains("google.android.apps.docs", ignoreCase = true)
             return if (isDrive) {
-                "Google 云盘文档服务暂不可用（请允许 Google 云盘后台运行并检查网络，或重新选择导出文件）"
+                context.getString(R.string.vb_r2_hc_saf_drive_unavailable)
             } else {
-                "目标文档服务暂不可用，请重新选择导出文件 (${e.message ?: "No content provider"})"
+                context.getString(R.string.vb_r2_hc_saf_provider_unavailable, e.message ?: "No content provider")
             }
         }
 
@@ -331,22 +336,32 @@ class VitaBridgeSafExporter(
                 DeliveryOutcome.Success(fileName)
             } else {
                 fileWriter.appendSingleDocumentLine(compactLine)
-                DeliveryOutcome.Success("已写入导出文件")
+                DeliveryOutcome.Success(
+                    context?.getString(R.string.vb_r2_hc_saf_exported_single) ?: "Exported to file"
+                )
             }
         } catch (e: SecurityException) {
             LOG.error("SAF permission revoked during export", e)
-            DeliveryOutcome.PermanentFailure(e.message?.takeIf { it.isNotBlank() } ?: "导出目录写入权限已失效，请重新选择", errorKind = SinkErrorKind.SAF_URI)
+            val fallback = context?.getString(R.string.vb_r2_hc_saf_perm_expired_fallback)
+                ?: "Export folder permission expired; please reselect"
+            DeliveryOutcome.PermanentFailure(
+                e.message?.takeIf { it.isNotBlank() } ?: fallback,
+                errorKind = SinkErrorKind.SAF_URI,
+            )
         } catch (e: IOException) {
             LOG.warn("SAF export I/O error: {}", e.message)
-            DeliveryOutcome.RetryableFailure(e.message?.takeIf { it.isNotBlank() } ?: "导出文件写入失败，稍后将重试")
+            val fallback = context?.getString(R.string.vb_r2_hc_saf_write_failed_fallback)
+                ?: "Failed to write export file; will retry later"
+            DeliveryOutcome.RetryableFailure(e.message?.takeIf { it.isNotBlank() } ?: fallback)
         } catch (e: Exception) {
             LOG.error("Unexpected SAF export error", e)
-            DeliveryOutcome.PermanentFailure(e.message?.takeIf { it.isNotBlank() } ?: "文件导出异常，请检查导出目录")
+            val fallback = context?.getString(R.string.vb_r2_hc_saf_export_error_fallback)
+                ?: "File export error; please check the export folder"
+            DeliveryOutcome.PermanentFailure(e.message?.takeIf { it.isNotBlank() } ?: fallback)
         }
     }
 
     companion object {
-        private const val PROVIDER_WAKING_MESSAGE = "云盘文档服务正在后台唤醒，稍后将自动重试"
         private val LOG = LoggerFactory.getLogger(VitaBridgeSafExporter::class.java)
         private val DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd")
         private val TIME_FMT = DateTimeFormatter.ofPattern("HHmmss")
@@ -376,39 +391,44 @@ class VitaBridgeSafExporter(
                 .resolveLocationSummary(context, uriString)
                 .trim()
             val isDrive = uriString.contains("google.android.apps.docs", ignoreCase = true)
+            val internalStorage = context.getString(R.string.vb_r2_hc_saf_internal_storage)
+            val googleDrive = context.getString(R.string.vb_r2_hc_saf_google_drive)
             val cleanBase = when {
                 resolved.startsWith("/storage/emulated/0/") ->
-                    "内部存储/" + resolved.removePrefix("/storage/emulated/0/")
-                resolved == "/storage/emulated/0" -> "内部存储"
+                    "$internalStorage/" + resolved.removePrefix("/storage/emulated/0/")
+                resolved == "/storage/emulated/0" -> internalStorage
                 isDrive && resolved.isNotBlank() && !resolved.startsWith("content://") && !resolved.contains("encoded=") ->
-                    "Google 云盘 / $resolved"
-                isDrive -> "Google 云盘"
+                    "$googleDrive / $resolved"
+                isDrive -> googleDrive
                 resolved.isNotBlank() && !resolved.startsWith("content://") -> resolved
-                else -> Uri.decode(uriString).substringAfterLast('/').substringAfterLast(':').ifBlank { "已选目录" }
+                else -> Uri.decode(uriString).substringAfterLast('/').substringAfterLast(':').ifBlank {
+                    context.getString(R.string.vb_r2_hc_saf_selected_folder)
+                }
             }
             return if (DocumentsContract.isTreeUri(uri)) {
                 val todayFile = buildDailyFileName(now, zoneId)
-                "$cleanBase/$todayFile（每天自动新建一份，永不覆盖）"
+                context.getString(R.string.vb_r2_hc_saf_tree_summary, cleanBase, todayFile)
             } else {
-                "$cleanBase（旧版单文件，点击可切换为按天目录导出）"
+                context.getString(R.string.vb_r2_hc_saf_legacy_file_summary, cleanBase)
             }
         }
 
         fun formatShortTarget(context: Context, uriString: String): String {
-            if (uriString.isBlank()) return "未选择"
+            if (uriString.isBlank()) return context.getString(R.string.vb_r2_hc_saf_not_selected)
             val resolved = nodomain.freeyourgadget.gadgetbridge.util.UriUtils
                 .resolveLocationSummary(context, uriString)
                 .trim()
             val isDrive = uriString.contains("google.android.apps.docs", ignoreCase = true)
+            val localFolder = context.getString(R.string.vb_r2_hc_saf_local_folder)
             return when {
                 isDrive && resolved.isNotBlank() && !resolved.startsWith("content://") && !resolved.contains("encoded=") ->
-                    "Google 云盘 · $resolved"
-                isDrive -> "Google 云盘"
+                    context.getString(R.string.vb_r2_hc_saf_google_drive_sub, resolved)
+                isDrive -> context.getString(R.string.vb_r2_hc_saf_google_drive)
                 resolved.startsWith("/storage/emulated/0/") ->
-                    resolved.removePrefix("/storage/emulated/0/").substringAfterLast('/').ifBlank { "本机目录" }
+                    resolved.removePrefix("/storage/emulated/0/").substringAfterLast('/').ifBlank { localFolder }
                 resolved.isNotBlank() && !resolved.startsWith("content://") ->
                     resolved.substringAfterLast('/').take(24)
-                else -> Uri.decode(uriString).substringAfterLast('/').substringAfterLast(':').take(24).ifBlank { "本机目录" }
+                else -> Uri.decode(uriString).substringAfterLast('/').substringAfterLast(':').take(24).ifBlank { localFolder }
             }
         }
 

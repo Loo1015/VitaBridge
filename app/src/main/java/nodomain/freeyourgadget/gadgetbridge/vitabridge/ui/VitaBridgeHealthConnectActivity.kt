@@ -329,13 +329,13 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
                 VitaBridgeHcStatusMapper.StatusKey.PARTIAL ->
                     getString(R.string.vb_ui_s_762ec4b3) + " · " + getString(R.string.vb_ui_s_ede20535)
                 VitaBridgeHcStatusMapper.StatusKey.READY ->
-                    getString(R.string.vb_ui_s_f2afde89) // "已就绪" — concrete count appended below
+                    getString(R.string.vb_ui_s_f2afde89) // "Ready" — concrete count appended below
                 else -> getString(R.string.vb_ui_s_e6caba5d) // checking
             }
             val countSuffix = if (decision.statusKey == VitaBridgeHcStatusMapper.StatusKey.UNAVAILABLE) {
                 ""
             } else {
-                " · ${decision.lampValue} · 后台读取：$bgLabel"
+                getString(R.string.vb_r2_hc_act_perm_suffix, decision.lampValue, bgLabel)
             }
             permissionStatus.text = baseStatus + countSuffix
             permissionLamp.setLamp(decision.kind.toViewKind(), decision.lampValue)
@@ -364,15 +364,19 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
         val devices = pairedDevices()
         val selected = devices.filter { it.address in addresses }
         deviceStatus.text = when {
-            devices.isEmpty() -> getString(R.string.vb_ui_s_b25a3fa0) + " · 请先在应用中配对设备"
-            selected.isEmpty() -> getString(R.string.vb_ui_s_28685023) // "请先选择允许写入的设备" — exact recovery action
-            else -> "${selected.size} 台 · ${selected.joinToString("、") { it.aliasOrName }}"
+            devices.isEmpty() -> getString(R.string.vb_r2_hc_act_pair_device_first, getString(R.string.vb_ui_s_b25a3fa0))
+            selected.isEmpty() -> getString(R.string.vb_ui_s_28685023)
+            else -> getString(
+                R.string.vb_r2_hc_act_selected_devices,
+                selected.size,
+                selected.joinToString(getString(R.string.vb_r2_hc_list_sep)) { it.aliasOrName },
+            )
         }
     }
 
     private fun refreshWriteStatus() {
         val raw = prefs.getString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, null)
-        writeStatus.text = VitaBridgeHcStatusFormatter.format(raw, activeWriteStatus)
+        writeStatus.text = VitaBridgeHcStatusFormatter.format(this, raw, activeWriteStatus)
     }
 
     private fun chooseDevices() {
@@ -442,7 +446,7 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             }
             val count = result.externalRecordCount
             toast(when {
-                count != null -> "已读取 $count 条外部健康记录"
+                count != null -> resources.getQuantityString(R.plurals.vb_r2_hc_act_pulled_count, count, count)
                 result.shouldRetry -> this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_9a0423ec)
                 else -> this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_ee1445d6)
             })
