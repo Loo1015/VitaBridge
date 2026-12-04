@@ -4,7 +4,7 @@
     android:id="@+id/streaks_dashboard"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vb_paper"
+    android:background="?android:attr/windowBackground"
     android:overScrollMode="never">
 
     <RelativeLayout
@@ -75,12 +75,13 @@
 
         <ImageButton
             android:id="@+id/step_streak_share_button"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:layout_alignParentEnd="true"
             android:layout_alignParentBottom="true"
             android:layout_margin="12dp"
             android:background="@drawable/vb_bg_round_btn"
+            android:contentDescription="@string/share"
             android:elevation="2dp"
             app:srcCompat="@drawable/ic_share"
             app:tint="@color/vb_ink" />

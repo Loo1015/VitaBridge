@@ -7,7 +7,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vb_paper"
+    android:background="?android:attr/windowBackground"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.discovery.DeviceTypePickerActivity">
 
     <com.google.android.material.appbar.AppBarLayout

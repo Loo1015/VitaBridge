@@ -30,6 +30,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AccentColor
@@ -61,6 +62,16 @@ object VitaBridgeAccentColorSheet {
         } else {
             color.swatch(dark)
         }
+
+    /** Picks dark slate ink or white depending on which achieves higher contrast on [swatchInt]. */
+    internal fun checkmarkTint(context: Context, swatchInt: Int): Int {
+        val darkInk = ContextCompat.getColor(context, R.color.vb_on_accent)
+        return if (ColorUtils.calculateContrast(darkInk, swatchInt) >= ColorUtils.calculateContrast(Color.WHITE, swatchInt)) {
+            darkInk
+        } else {
+            Color.WHITE
+        }
+    }
 
     @JvmStatic
     fun show(
@@ -137,6 +148,7 @@ object VitaBridgeAccentColorSheet {
                     strokeColor = if (isSelected) swatchInt else Color.TRANSPARENT
                     isClickable = true
                     isFocusable = true
+                    this.isSelected = isSelected
                     contentDescription = optionLabel(color, isSelected)
                     setOnClickListener { view ->
                         if (shouldTick(selected, color)) {
@@ -170,7 +182,7 @@ object VitaBridgeAccentColorSheet {
                             ImageView(context).apply {
                                 layoutParams = FrameLayout.LayoutParams(dp(17), dp(17), Gravity.CENTER)
                                 setImageResource(R.drawable.ic_vb_check)
-                                setColorFilter(if (color == AccentColor.WHITE) Color.BLACK else Color.WHITE)
+                                setColorFilter(checkmarkTint(context, swatchInt))
                             }
                         )
                     }

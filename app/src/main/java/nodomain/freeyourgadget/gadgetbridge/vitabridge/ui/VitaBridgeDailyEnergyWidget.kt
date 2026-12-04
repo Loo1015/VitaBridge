@@ -17,7 +17,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
-import android.graphics.Color
 import androidx.core.content.ContextCompat
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -141,7 +140,7 @@ object VitaBridgeDailyEnergyWidget : MetricWidget<VitaBridgeDailyEnergyWidget.Da
         val gauge = if (sum > 0f) {
             GaugeSpec.Zones(colors, FloatArray(3) { values[it] / sum }, gapBetweenSegments = false)
         } else {
-            GaugeSpec.Zones(intArrayOf(Color.argb(25, 128, 128, 128)), floatArrayOf(1f), gapBetweenSegments = false)
+            GaugeSpec.Zones(intArrayOf(ContextCompat.getColor(context, R.color.vb_sunk)), floatArrayOf(1f), gapBetweenSegments = false)
         }
         val kcal = { v: Int -> context.getString(R.string.widget_value_kcal, number.format(v)) }
         val activeTotal = data.neatKcal + data.workoutKcal

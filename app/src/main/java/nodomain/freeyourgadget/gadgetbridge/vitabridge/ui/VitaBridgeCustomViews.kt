@@ -302,7 +302,7 @@ class VitaBridgePipelineTrackView @JvmOverloads constructor(
     private val dotStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
-        color = 0xFF1FC8C0.toInt()
+        color = ContextCompat.getColor(context, R.color.vb_teal)
     }
 
     fun setState(hasWarning: Boolean, hasActiveOutlets: Boolean) {
@@ -328,7 +328,7 @@ class VitaBridgePipelineTrackView @JvmOverloads constructor(
                 x1, cy, x2L, cy,
                 intArrayOf(
                     ContextCompat.getColor(context, R.color.vb_sky),
-                    0xFF1FC8C0.toInt(),
+                    ContextCompat.getColor(context, R.color.vb_teal),
                     ContextCompat.getColor(context, R.color.vb_leaf)
                 ),
                 floatArrayOf(0f, 0.5f, 1f),
@@ -517,6 +517,12 @@ class VitaBridgeSegmentedBarView @JvmOverloads constructor(
     private var rangeEnd: Float = -1f
     private var rangeColorRes: Int = R.color.vb_coral
 
+    init {
+        if (contentDescription.isNullOrEmpty()) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
     fun setProgress(fraction: Float, colorRes: Int) {
         val f = fraction.coerceIn(0f, 1f)
         rangeStart = -1f
@@ -606,6 +612,12 @@ class VitaBridgeMiniSparkView @JvmOverloads constructor(
     private val fillPath = Path()
     private var colorRes: Int = R.color.vb_teal
 
+    init {
+        if (contentDescription.isNullOrEmpty()) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
     fun setPoints(values: List<Float>, accentColorRes: Int = R.color.vb_teal) {
         points = values
         colorRes = accentColorRes
@@ -685,6 +697,12 @@ class VitaBridgeCompactGoalRingsView @JvmOverloads constructor(
     private val bounds = android.graphics.RectF()
     private var rings: List<Ring> = emptyList()
 
+    init {
+        if (contentDescription.isNullOrEmpty()) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
     fun setRings(items: List<Ring>) {
         rings = items.take(4)
         invalidate()
@@ -744,6 +762,9 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
         background = GradientDrawable().apply {
             setColor(ContextCompat.getColor(context, R.color.vb_sheet))
             cornerRadius = resources.getDimension(R.dimen.vb_detail_card_radius)
+            if (VitaBridgeUiMode.isContrastingSurfaces(context)) {
+                setStroke(dp(1), ContextCompat.getColor(context, R.color.vb_hair))
+            }
         }
         val padding = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
         setPadding(padding, padding, padding, padding)
