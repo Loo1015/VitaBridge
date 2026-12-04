@@ -870,4 +870,8 @@
     <string name="vb_detail_fat_empty">暂无体脂数据</string>
     <string name="vb_detail_weight_chart_description">体重与体脂率趋势。体重 %1$s 到 %2$s 公斤。</string>
     <string name="vb_detail_fat_chart_description">体脂率 %1$s 到 %2$s。实测 %3$d 次，沿用 %4$d 次。</string>
+    <string name="vb_faq_search_hint">搜索问题或答案…</string>
+    <string name="vb_faq_no_results_title">没有找到相关内容</string>
+    <string name="vb_faq_no_results_subtitle">换个关键词试试，或清除搜索查看全部问题。</string>
+    <string name="vb_faq_clear_search">清除搜索</string>
 </resources>

@@ -891,4 +891,8 @@
     <string name="vb_detail_fat_empty">No body fat data</string>
     <string name="vb_detail_weight_chart_description">Weight and body fat trends. Weight %1$s to %2$s kg.</string>
     <string name="vb_detail_fat_chart_description">Body fat %1$s to %2$s percent. %3$d measured, %4$d carried over.</string>
+    <string name="vb_faq_search_hint">Search questions and answers…</string>
+    <string name="vb_faq_no_results_title">No matching answers</string>
+    <string name="vb_faq_no_results_subtitle">Try a different word, or clear the search to see all topics.</string>
+    <string name="vb_faq_clear_search">Clear search</string>
 </resources>
