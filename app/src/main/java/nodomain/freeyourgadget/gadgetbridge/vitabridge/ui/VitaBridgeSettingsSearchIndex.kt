@@ -49,7 +49,7 @@ internal object VitaBridgeSettingsSearchIndex {
         VOIP(Area.NOTIFICATIONS, "应用语音通话提醒", "App call alerts", "微信语音 语音通话 VoIP voice calls", Destination.NOTIFICATION_ROW),
         SCREEN_ON(Area.NOTIFICATIONS, "亮屏时不推送", "Pause while screen is on", "亮屏不推 锁屏 notification screen on", Destination.NOTIFICATION_ROW),
         PUSH_HOURS(Area.NOTIFICATIONS, "允许推送时段", "Allowed notification hours", "勿扰 免打扰 静默 quiet hours do not disturb DND", Destination.NOTIFICATION_ROW),
-        HEALTH_CONNECT(Area.HEALTH, "Health Connect", "Health Connect", "健康互联 健康连接 HC 授权 permissions"),
+        HEALTH_CONNECT(Area.HEALTH, "Health Connect", "Health Connect", "健康互联 健康连接 HC 授权 permissions 心率 heart rate"),
         OUTLETS(Area.HEALTH, "导出与推送", "Export & push", "数据出口 数据同步 data outlets"),
         JSONL(Area.HEALTH, "JSONL 文件导出", "JSONL file export", "自动导出 SAF 网盘 本地目录 file export"),
         WEBHOOK(Area.HEALTH, "Webhook 推送", "Webhook push", "服务器 HTTP web hook"),
@@ -63,7 +63,7 @@ internal object VitaBridgeSettingsSearchIndex {
         THEME(Area.PREFERENCES, "主题", "Theme", "主题模式 深色 浅色 跟随系统 dark mode light mode system", Destination.SETTINGS_ROW),
         LANGUAGE(Area.PREFERENCES, "应用语言", "App language", "语言与单位 中文 英文 locale", Destination.SETTINGS_ROW),
         UNITS(Area.PREFERENCES, "计量单位", "Measurement units", "公制 英制 距离单位 体重单位 温度单位 metric imperial kg lb Celsius Fahrenheit", Destination.SETTINGS_ROW),
-        SCREENSHOTS(Area.PREFERENCES, "截屏保护", "Screenshot protection", "截图 录屏 screenshot secure", Destination.SETTINGS_ROW),
+        SCREENSHOTS(Area.PREFERENCES, "截屏保护", "Screenshot protection", "截图 录屏 screenshot secure 隐私 隐私保护 privacy", Destination.SETTINGS_ROW),
         TODAY_LAYOUT(Area.PREFERENCES, "首页展示方案", "Today layout", "今日 卡片 人群预设 首页布局 dashboard cards preset"),
         WATCHFACES(Area.CONNECTION, "表盘中心", "Watchface center", "表盘 watch face watchfaces"),
         SCALE_POWER(Area.CONNECTION, "体脂秤唤醒策略", "Scale wake policy", "体脂秤 体重秤 功耗 智能秤 smart body fat scale Bluetooth power"),
@@ -95,6 +95,36 @@ internal object VitaBridgeSettingsSearchIndex {
     }
 
     val entries: List<Entry> get() = Entry.entries
+
+    /**
+     * Brand-neutral quick suggestions shown while the query is blank. Each query is a literal
+     * search phrase (Chinese for the CJK suggestions, English for Health Connect) so a tap fills
+     * the box and re-runs the same [search] path as typed input. The UI resolves its own display
+     * labels from string resources; [query] is the canonical, normalization-stable value.
+     */
+    enum class Suggestion(val query: String) {
+        KEEP_ALIVE("保活"),
+        HEALTH_CONNECT("Health Connect"),
+        WATCHFACES("表盘"),
+        HEART_RATE("心率"),
+        PRIVACY("隐私"),
+    }
+
+    /** Exact blank-query suggestion set, in display order. */
+    fun blankQuerySuggestions(): List<Suggestion> = Suggestion.entries
+
+    /** Every suggestion must lead to at least one real settings entry. */
+    fun suggestionsResolve(): Boolean = blankQuerySuggestions().all { search(it.query).isNotEmpty() }
+
+    /** Case-insensitive, punctuation-insensitive match for a tapped suggestion. */
+    fun suggestionForQuery(rawQuery: String): Suggestion? {
+        val normalized = normalize(rawQuery)
+        return blankQuerySuggestions().firstOrNull { normalize(it.query) == normalized }
+    }
+
+    /** True when a non-blank query produced no hits; drives the no-result card. */
+    fun isNoResult(rawQuery: String, results: List<Entry>): Boolean =
+        rawQuery.isNotBlank() && results.isEmpty() && normalize(rawQuery).isNotEmpty()
 
     fun find(id: String?): Entry? = entries.firstOrNull { it.id == id }
 

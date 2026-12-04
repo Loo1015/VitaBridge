@@ -3,6 +3,13 @@
     <string name="vb_settings_search_title">搜索设置</string>
     <string name="vb_settings_search_empty">没有找到匹配的设置</string>
     <string name="vb_settings_search_upstream">在完整原版设置中搜索</string>
+    <string name="vb_settings_search_suggestions">快捷搜索</string>
+    <string name="vb_settings_search_suggest_keep_alive">保活</string>
+    <string name="vb_settings_search_suggest_health_connect">Health Connect</string>
+    <string name="vb_settings_search_suggest_watchfaces">表盘</string>
+    <string name="vb_settings_search_suggest_heart_rate">心率</string>
+    <string name="vb_settings_search_suggest_privacy">隐私</string>
+    <string name="vb_settings_search_empty_subtitle">换个关键词、点选上方快捷搜索，或在完整原版设置中查找。</string>
     <string name="vb_settings_brand_about">关于 VitaBridge</string>
     <string name="vb_settings_fix_listener">通知监听未连接</string>
     <string name="vb_settings_grant_listener">授权后才能转发通知</string>

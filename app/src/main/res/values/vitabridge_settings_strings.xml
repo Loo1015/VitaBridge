@@ -3,6 +3,13 @@
     <string name="vb_settings_search_title">Search settings</string>
     <string name="vb_settings_search_empty">No matching settings</string>
     <string name="vb_settings_search_upstream">Search all original settings</string>
+    <string name="vb_settings_search_suggestions">Quick suggestions</string>
+    <string name="vb_settings_search_suggest_keep_alive">Background &amp; battery</string>
+    <string name="vb_settings_search_suggest_health_connect">Health Connect</string>
+    <string name="vb_settings_search_suggest_watchfaces">Watch faces</string>
+    <string name="vb_settings_search_suggest_heart_rate">Heart rate</string>
+    <string name="vb_settings_search_suggest_privacy">Privacy</string>
+    <string name="vb_settings_search_empty_subtitle">Try a different wording, a quick suggestion above, or search the complete original settings.</string>
     <string name="vb_settings_brand_about">About VitaBridge</string>
     <string name="vb_settings_fix_listener">Notification listener disconnected</string>
     <string name="vb_settings_grant_listener">Grant access to forward notifications</string>
