@@ -1198,7 +1198,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 w.calories?.let { cal ->
                     rightCol.addView(TextView(ctx).apply {
-                        text = styledValueUnit(ctx, VitaBridgeTodayLayoutEngine.formatCount(cal), "kcal", valueSp = 18f, unitSp = 11.5f)
+                        text = styledValueUnit(ctx, VitaBridgeTodayLayoutEngine.formatCount(cal), "kcal", valueSp = 18f, unitSp = 12f)
                         typeface = ResourcesCompat.getFont(ctx, R.font.vb_num_bold)
                         fontFeatureSettings = "tnum"
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
