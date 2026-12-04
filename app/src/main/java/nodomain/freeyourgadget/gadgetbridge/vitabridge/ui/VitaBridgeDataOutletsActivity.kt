@@ -32,12 +32,12 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
@@ -47,6 +47,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBackendClient
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudSession
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeEventWorker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
@@ -67,8 +69,20 @@ import java.time.Instant
 class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
     private lateinit var contentBox: LinearLayout
-    private lateinit var scroll: NestedScrollView
-    private val cardViews = mutableMapOf<String, MaterialCardView>()
+    private lateinit var outletPanel: LinearLayout
+    private var selectedOutlet = Outlet.SETUP
+    private var configuringCloud = false
+    private val cloudSecrets by lazy { VitaBridgeSecretStore(applicationContext) }
+
+    internal enum class Outlet(val section: String, val label: Int) {
+        SETUP("setup", R.string.vb_outlet_setup),
+        WEBHOOK(SECTION_WEBHOOK, R.string.vb_outlet_webhook),
+        FILE(SECTION_FILE, R.string.vb_outlet_file);
+
+        companion object {
+            fun fromSection(section: String?): Outlet = entries.firstOrNull { it.section == section } ?: SETUP
+        }
+    }
 
     private val safDirLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -82,18 +96,13 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
 
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         // Page skeleton (collapsing 20sp header + clipped scroll viewport) comes from the scaffold.
         val scaffold = VitaBridgePageScaffold.attach(this, getString(R.string.vb_ui_s_e2296972))
-        scroll = scaffold.scrollView
         contentBox = scaffold.content
 
-        renderAll()
-
-        when (intent.getStringExtra(EXTRA_FOCUS_SECTION)) {
-            SECTION_WEBHOOK -> scroll.post { cardViews[SECTION_WEBHOOK]?.let { focusCard(it) } }
-            SECTION_FILE -> scroll.post { cardViews[SECTION_FILE]?.let { focusCard(it) } }
-        }
+        selectedOutlet = Outlet.fromSection(
+            savedInstanceState?.getString(STATE_OUTLET) ?: intent.getStringExtra(EXTRA_FOCUS_SECTION),
+        )
     }
 
     override fun onResume() {
@@ -101,14 +110,19 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         renderAll()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_OUTLET, selectedOutlet.section)
+        super.onSaveInstanceState(outState)
+    }
+
     private fun renderAll() {
         contentBox.removeAllViews()
-        cardViews.clear()
+        renderAccountEntry()
         renderTopStatusCard()
-        addSectionTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_7f6a75bc), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b49944b8))
-        renderFileCard()
-        addSectionTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_a2e8d1cf), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_eca9e255))
-        renderWebhookCard()
+        renderOutletSelector()
+        outletPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        contentBox.addView(outletPanel)
+        renderOutletPanel()
         addSectionTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d7723063), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c8d43d05))
         renderEventsCard()
         addSectionTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_378a5408))
@@ -116,13 +130,153 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         VitaBridgeUiMode.disableClippingRecursively(contentBox)
     }
 
-    private fun focusCard(card: MaterialCardView) {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val target = (card.top - scroll.paddingTop - dp(12)).coerceAtLeast(0)
-        scroll.smoothScrollTo(0, target)
-        card.animate().alpha(0.6f).setDuration(150L).withEndAction {
-            card.animate().alpha(1f).setDuration(350L).start()
-        }.start()
+    private fun renderAccountEntry() {
+        val session = runCatching { cloudSecrets.cloudSession() }
+        val subtitle = if (session.isFailure) getText(R.string.vb_cloud_storage_error)
+        else session.getOrNull()?.account ?: getText(R.string.vb_cloud_signed_out)
+        val card = newCard()
+        card.addView(VitaBridgeRows.row(this, getText(R.string.vb_cloud_account), subtitle) {
+            openCloudAccount()
+        }.root)
+        contentBox.addView(card)
+    }
+
+    private fun renderOutletSelector() {
+        val vertical = resources.configuration.fontScale >= 1.5f ||
+            resources.configuration.screenWidthDp < 340
+        val bar = LinearLayout(this).apply {
+            orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        }
+        val pills = Outlet.entries.map { outlet ->
+            VitaBridgeButtons.rowCapsule(this, getText(outlet.label), outletTone(outlet), horizontalPaddingDp = 6)
+                .apply { isSelected = outlet == selectedOutlet }
+                .also { pill ->
+                    val width = if (vertical) ViewGroup.LayoutParams.MATCH_PARENT else 0
+                    val weight = when {
+                        vertical -> 0f
+                        outlet == Outlet.FILE -> 1.25f
+                        else -> 1f
+                    }
+                    bar.addView(pill, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, weight).apply {
+                        if (!vertical && outlet != Outlet.SETUP) marginStart = VitaBridgeUiMode.dp(this@VitaBridgeDataOutletsActivity, 4)
+                    })
+                }
+        }
+        Outlet.entries.zip(pills).forEach { (outlet, pill) ->
+            pill.setOnClickListener {
+                if (outlet != selectedOutlet) {
+                    selectedOutlet = outlet
+                    Outlet.entries.zip(pills).forEach { (option, view) ->
+                        view.isSelected = option == outlet
+                        VitaBridgeButtons.updateRowCapsule(view, getText(option.label), outletTone(option))
+                    }
+                    renderOutletPanel(animate = true)
+                }
+            }
+        }
+        contentBox.addView(bar)
+    }
+
+    private fun outletTone(outlet: Outlet): VitaBridgeButtons.Tone =
+        if (outlet == selectedOutlet) VitaBridgeButtons.Tone.TONAL else VitaBridgeButtons.Tone.SECONDARY
+
+    private fun renderOutletPanel(animate: Boolean = false) {
+        outletPanel.removeAllViews()
+        when (selectedOutlet) {
+            Outlet.SETUP -> renderSetupCard()
+            Outlet.FILE -> {
+                addSectionTitle(getString(R.string.vb_ui_s_7f6a75bc), getString(R.string.vb_ui_s_b49944b8), outletPanel)
+                renderFileCard()
+            }
+            Outlet.WEBHOOK -> {
+                addSectionTitle(getString(R.string.vb_ui_s_a2e8d1cf), getString(R.string.vb_ui_s_eca9e255), outletPanel)
+                renderWebhookCard()
+            }
+        }
+        if (animate) {
+            outletPanel.animate().cancel()
+            outletPanel.alpha = 0.65f
+            outletPanel.animate().alpha(1f).setDuration(160L).start()
+        }
+    }
+
+    private fun renderSetupCard() {
+        val session = runCatching { cloudSecrets.cloudSession() }.getOrNull()
+        val prefs = VitaBridgePrefs(this)
+        val page = VitaBridgeSettingsPage(this, outletPanel)
+        val rows = page.section(topMarginDp = 4)
+        val status = when {
+            !BuildConfig.INTERNET_ACCESS -> R.string.vb_cloud_network_disabled
+            session == null -> R.string.vb_outlet_setup_sign_in
+            configuringCloud -> R.string.vb_cloud_connecting
+            prefs.isCloudWebhook && prefs.webhookEnabled -> R.string.vb_outlet_setup_active
+            else -> R.string.vb_outlet_setup_description
+        }
+        if (!BuildConfig.INTERNET_ACCESS || configuringCloud) {
+            page.row(rows, getString(status))
+        } else {
+            page.actionRow(rows, getString(R.string.vb_outlet_setup_title),
+                getString(if (session == null) R.string.vb_cloud_login else R.string.vb_outlet_apply),
+                getString(status)) {
+                if (session == null) openCloudAccount() else confirmCloudSetup(session)
+            }
+        }
+    }
+
+    private fun openCloudAccount() {
+        startActivity(Intent(this, VitaBridgeAccountActivity::class.java))
+    }
+
+    private fun confirmCloudSetup(session: VitaBridgeCloudSession) {
+        val prefs = VitaBridgePrefs(this)
+        if (!prefs.isCloudWebhook && prefs.webhookUrl.isNotBlank()) {
+            VitaBridgeDialogs.showConfirm(
+                this, getText(R.string.vb_outlet_replace_title), getText(R.string.vb_outlet_replace_message),
+                positiveLabel = getText(R.string.vb_outlet_apply),
+            ) { applyCloudSetup(session) }
+        } else {
+            applyCloudSetup(session)
+        }
+    }
+
+    private fun applyCloudSetup(session: VitaBridgeCloudSession) {
+        if (configuringCloud) return
+        val prefs = VitaBridgePrefs(applicationContext)
+        val initialUrl = prefs.webhookUrl
+        val initiallyManaged = prefs.isCloudWebhook
+        configuringCloud = true
+        renderOutletPanel()
+        lifecycleScope.launch {
+            val error = withContext(Dispatchers.IO) {
+                try {
+                    val config = VitaBridgeBackendClient(session.server).fetchPushConfig(session.token)
+                    VitaBridgeSyncCoordinator.updateWebhookConfiguration {
+                        val current = cloudSecrets.cloudSession()
+                        check(current != null && current.token == session.token && current.server == session.server)
+                        check(prefs.webhookUrl == initialUrl && prefs.isCloudWebhook == initiallyManaged)
+                        cloudSecrets.saveCloudPushConfig(config)
+                        prefs.enableCloudWebhook(config.url)
+                    }
+                    VitaBridgeScheduler.reschedulePeriodicSync(applicationContext)
+                    VitaBridgeHealthStore.notifyOutletsChanged(applicationContext)
+                    null
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    failure
+                }
+            }
+            configuringCloud = false
+            val status = (error as? VitaBridgeBackendClient.HttpError)?.status
+            val message = when {
+                error == null -> getString(R.string.vb_outlet_setup_active)
+                status == 401 || status == 403 -> getString(R.string.vb_cloud_session_expired)
+                status != null -> getString(R.string.vb_cloud_http_error, status)
+                else -> getString(R.string.vb_cloud_operation_failed)
+            }
+            Toast.makeText(this@VitaBridgeDataOutletsActivity, message, Toast.LENGTH_LONG).show()
+            renderOutletPanel()
+        }
     }
 
     // ---------- Top: Health Connect read permission traffic-light ----------
@@ -204,7 +358,6 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         val prefs = VitaBridgePrefs(this)
         val health = VitaBridgeHealthStore(this).getSinkHealth(VitaBridgePrefs.SINK_SAF)
         val card = newCard()
-        cardViews[SECTION_FILE] = card
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         box.addView(VitaBridgeRows.switchRow(this,
@@ -282,7 +435,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         ))
 
         card.addView(box)
-        contentBox.addView(card)
+        outletPanel.addView(card)
     }
 
     private fun handlePickedSafUri(uri: Uri) {
@@ -329,7 +482,6 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         val secrets = VitaBridgeSecretStore(this)
         val health = VitaBridgeHealthStore(this).getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
         val card = newCard()
-        cardViews[SECTION_WEBHOOK] = card
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
         val sw = VitaBridgeRows.switchRow(this,
@@ -367,10 +519,19 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 this, getText(R.string.vb_ui_s_d0adcf93), field,
                 positiveLabel = getText(R.string.vb_ui_s_fadf24db),
             ) { value ->
-                prefs.webhookUrl = value.trim()
-                VitaBridgeScheduler.reschedulePeriodicSync(this)
-                VitaBridgeHealthStore.notifyOutletsChanged(this)
-                renderAll()
+                val url = value.trim()
+                if (url == prefs.webhookUrl) return@showTextInput true
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) {
+                        VitaBridgeSyncCoordinator.updateWebhookConfiguration {
+                            prefs.clearCloudWebhook()
+                            prefs.webhookUrl = url
+                        }
+                        VitaBridgeScheduler.reschedulePeriodicSync(applicationContext)
+                        VitaBridgeHealthStore.notifyOutletsChanged(applicationContext)
+                    }
+                    renderAll()
+                }
                 true
             }
         }.root)
@@ -378,7 +539,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
         box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_32831e23),
-            subtitle = if (secrets.bearerToken.isNotBlank()) this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_232447bf) else this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_328dc32c)
+            subtitle = if (prefs.isCloudWebhook) getString(R.string.vb_outlet_cloud_managed)
+            else if (secrets.bearerToken.isNotBlank()) getString(R.string.vb_ui_s_232447bf) else getString(R.string.vb_ui_s_328dc32c),
+            enabled = !prefs.isCloudWebhook,
         ) {
             showSecretDialog("Bearer Token", secrets.bearerToken) { value ->
                 secrets.bearerToken = value
@@ -388,7 +551,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         VitaBridgeSurfaces.addDivider(box)
         box.addView(VitaBridgeRows.row(this,
             title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c12d0c10),
-            subtitle = if (secrets.hmacSecret.isNotBlank()) this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_232447bf) else this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_928d5201)
+            subtitle = if (prefs.isCloudWebhook) getString(R.string.vb_outlet_cloud_managed)
+            else if (secrets.hmacSecret.isNotBlank()) getString(R.string.vb_ui_s_232447bf) else getString(R.string.vb_ui_s_928d5201),
+            enabled = !prefs.isCloudWebhook,
         ) {
             showSecretDialog(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_a10a811c), secrets.hmacSecret) { value ->
                 secrets.hmacSecret = value
@@ -465,7 +630,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         ))
 
         card.addView(box)
-        contentBox.addView(card)
+        outletPanel.addView(card)
     }
 
     private fun showSecretDialog(title: String, current: String, onSave: (String) -> Unit) {
@@ -577,7 +742,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     private fun newCard(bottomMarginDp: Int = 8): MaterialCardView =
         VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = bottomMarginDp)
 
-    private fun addSectionTitle(title: String, subtitle: String? = null) {
+    private fun addSectionTitle(title: String, subtitle: String? = null, parent: LinearLayout = contentBox) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         wrap.addView(VitaBridgeSurfaces.sectionHeader(this, title, topPaddingDp = 14, bottomPaddingDp = 2))
@@ -589,7 +754,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 setPadding(dp(2), 0, 0, dp(8))
             })
         }
-        contentBox.addView(wrap)
+        parent.addView(wrap)
     }
 
     private fun statusRow(health: nodomain.freeyourgadget.gadgetbridge.vitabridge.SinkHealth, isWebhook: Boolean): View {
@@ -665,6 +830,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         const val SECTION_FILE = "file"
         const val SECTION_WEBHOOK = "webhook"
         private const val EXTRA_FOCUS_SECTION = "vb_outlets_focus_section"
+        private const val STATE_OUTLET = "outlet"
 
         fun createIntent(context: Context, section: String? = null): Intent =
             Intent(context, VitaBridgeDataOutletsActivity::class.java).apply {

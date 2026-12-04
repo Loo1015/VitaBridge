@@ -64,6 +64,10 @@
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
         <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccountActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity"
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />

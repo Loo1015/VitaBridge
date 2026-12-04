@@ -63,7 +63,8 @@ class VitaBridgeWebhookClient(
         bearerToken: String,
         hmacSecret: String,
         envelope: VitaBridgeEnvelope,
-        rawJson: String = VitaBridgeJson.toJson(envelope)
+        rawJson: String = VitaBridgeJson.toJson(envelope),
+        followRedirects: Boolean = true,
     ): DeliveryOutcome {
         if (!internetAccessEnabled) {
             return DeliveryOutcome.Skipped("当前构建版本未开启网络访问")
@@ -98,7 +99,9 @@ class VitaBridgeWebhookClient(
         }
 
         return try {
-            httpClient.newCall(requestBuilder.build()).execute().use { response ->
+            val client = if (followRedirects) httpClient else httpClient.newBuilder()
+                .followRedirects(false).followSslRedirects(false).build()
+            client.newCall(requestBuilder.build()).execute().use { response ->
                 val code = response.code
                 if (code in 200..299) {
                     DeliveryOutcome.Success("成功 (HTTP $code)", httpCode = code)

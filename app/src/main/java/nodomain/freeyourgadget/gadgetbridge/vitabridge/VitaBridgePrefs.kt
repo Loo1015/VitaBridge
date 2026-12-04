@@ -27,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutE
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.SavedTodayPlan
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.util.Locale
 
 private fun List<String>.toCardIds(): List<TodayCardId> =
@@ -40,14 +41,61 @@ enum class HrDeadbandPreset(val bpm: Double, val label: String) {
 }
 
 /**
- * Encrypted storage for user-configured Webhook bearer token and HMAC signing secret.
+ * Stores Webhook secrets and the cloud account session. Cloud secrets require encryption.
  */
 @Suppress("DEPRECATION")
 class VitaBridgeSecretStore(
-    context: Context,
+    private val context: Context,
     preferencesOverride: SharedPreferences? = null
 ) {
-    private val preferences: SharedPreferences = preferencesOverride ?: createEncryptedPreferences(context)
+    private val preferences: SharedPreferences by lazy {
+        preferencesOverride ?: createEncryptedPreferences(context)
+    }
+    // Cloud credentials must fail closed even on devices using the legacy Webhook fallback.
+    private val cloudPreferences: SharedPreferences by lazy {
+        preferencesOverride ?: encryptedPreferences(context, "vitabridge_cloud_secrets")
+    }
+
+    internal fun cloudSession(): VitaBridgeCloudSession? {
+        val snapshot = cloudPreferences.all
+        val account = snapshot[KEY_CLOUD_ACCOUNT] as? String ?: return null
+        val token = snapshot[KEY_CLOUD_TOKEN] as? String ?: return null
+        val server = snapshot[KEY_CLOUD_SERVER] as? String ?: return null
+        return VitaBridgeCloudSession(server, account, token)
+    }
+
+    internal fun saveCloudSession(session: VitaBridgeCloudSession) {
+        if (!cloudPreferences.edit()
+                .putString(KEY_CLOUD_SERVER, session.server)
+                .putString(KEY_CLOUD_ACCOUNT, session.account)
+                .putString(KEY_CLOUD_TOKEN, session.token)
+                .remove(KEY_CLOUD_PUSH_URL)
+                .remove(KEY_CLOUD_PUSH_TOKEN)
+                .commit()
+        ) throw IOException("Could not save cloud session")
+    }
+
+    internal fun clearCloudSession() {
+        if (!cloudPreferences.edit()
+                .remove(KEY_CLOUD_SERVER)
+                .remove(KEY_CLOUD_ACCOUNT)
+                .remove(KEY_CLOUD_TOKEN)
+                .remove(KEY_CLOUD_PUSH_URL)
+                .remove(KEY_CLOUD_PUSH_TOKEN)
+                .commit()
+        ) throw IOException("Could not clear cloud session")
+    }
+
+    internal fun saveCloudPushConfig(config: VitaBridgeCloudPushConfig) {
+        if (!cloudPreferences.edit().putString(KEY_CLOUD_PUSH_URL, config.url)
+                .putString(KEY_CLOUD_PUSH_TOKEN, config.token).commit()
+        ) throw IOException("Could not save cloud push credentials")
+    }
+
+    internal fun cloudPushToken(url: String): String? {
+        val snapshot = cloudPreferences.all
+        return if (snapshot[KEY_CLOUD_PUSH_URL] == url) snapshot[KEY_CLOUD_PUSH_TOKEN] as? String else null
+    }
 
     var bearerToken: String
         get() = preferences.getString(KEY_BEARER_TOKEN, "").orEmpty()
@@ -63,27 +111,32 @@ class VitaBridgeSecretStore(
 
     private fun createEncryptedPreferences(context: Context): SharedPreferences {
         return try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                FILE_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            encryptedPreferences(context, FILE_NAME)
         } catch (e: Exception) {
             LOG.warn("EncryptedSharedPreferences unavailable, falling back to private prefs", e)
             context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
         }
     }
 
+    private fun encryptedPreferences(context: Context, fileName: String): SharedPreferences =
+        EncryptedSharedPreferences.create(
+            context,
+            fileName,
+            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+
     companion object {
         private val LOG = LoggerFactory.getLogger(VitaBridgeSecretStore::class.java)
         private const val FILE_NAME = "vitabridge_hub_secrets"
         private const val KEY_BEARER_TOKEN = "webhook_bearer_token"
         private const val KEY_HMAC_SECRET = "webhook_hmac_secret"
+        private const val KEY_CLOUD_SERVER = "cloud_server"
+        private const val KEY_CLOUD_ACCOUNT = "cloud_account"
+        private const val KEY_CLOUD_TOKEN = "cloud_token"
+        private const val KEY_CLOUD_PUSH_URL = "cloud_push_url"
+        private const val KEY_CLOUD_PUSH_TOKEN = "cloud_push_token"
     }
 }
 
@@ -102,6 +155,33 @@ class VitaBridgePrefs(
     var webhookUrl: String
         get() = prefs.getString(PREF_WEBHOOK_URL, "").orEmpty().trim()
         set(value) = prefs.edit { putString(PREF_WEBHOOK_URL, value.trim()) }
+
+    var cloudServer: String
+        get() = prefs.getString("vb_cloud_server", "").orEmpty()
+        set(value) = prefs.edit { putString("vb_cloud_server", value) }
+
+    internal val isCloudWebhook: Boolean
+        get() = prefs.getBoolean(KEY_CLOUD_WEBHOOK, false)
+
+    internal fun enableCloudWebhook(url: String) {
+        val destinationChanged = webhookUrl != url || !isCloudWebhook
+        prefs.edit {
+            putBoolean(KEY_CLOUD_WEBHOOK, true)
+            putString(PREF_WEBHOOK_URL, url)
+            putBoolean(PREF_WEBHOOK_ENABLED, true)
+            if (destinationChanged) remove("$KEY_CHANGES_TOKEN_PREFIX$SINK_WEBHOOK")
+        }
+    }
+
+    internal fun clearCloudWebhook() {
+        if (!isCloudWebhook) return
+        prefs.edit {
+            remove(KEY_CLOUD_WEBHOOK)
+            remove(PREF_WEBHOOK_URL)
+            putBoolean(PREF_WEBHOOK_ENABLED, false)
+            remove("$KEY_CHANGES_TOKEN_PREFIX$SINK_WEBHOOK")
+        }
+    }
 
     var webhookIntervalMinutes: Int
         get() = prefs.getString(PREF_WEBHOOK_INTERVAL_MINUTES, "60")?.toIntOrNull()?.coerceAtLeast(15) ?: 60
@@ -325,6 +405,7 @@ class VitaBridgePrefs(
 
         const val PREF_WEBHOOK_ENABLED = "vitabridge_webhook_enabled"
         const val PREF_WEBHOOK_URL = "vitabridge_webhook_url"
+        private const val KEY_CLOUD_WEBHOOK = "vitabridge_cloud_webhook"
         const val PREF_WEBHOOK_INTERVAL_MINUTES = "vitabridge_webhook_interval_minutes"
         const val PREF_WEBHOOK_BEARER_TOKEN = "vitabridge_webhook_bearer_token_ui"
         const val PREF_WEBHOOK_HMAC_SECRET = "vitabridge_webhook_hmac_secret_ui"

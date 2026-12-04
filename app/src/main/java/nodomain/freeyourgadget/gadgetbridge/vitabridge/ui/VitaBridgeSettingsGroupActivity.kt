@@ -736,6 +736,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         ) { startActivity(Intent(this, ElevationSettingsActivity::class.java)) }
 
         val integrationsCard = page.section(getString(R.string.vb_ui_s_0ed5b14d))
+        page.row(integrationsCard, getString(R.string.vb_cloud_account), getString(R.string.vb_cloud_settings_summary)) {
+            startActivity(Intent(this, VitaBridgeAccountActivity::class.java))
+        }
+        page.divider(integrationsCard)
         if (legacy) {
             page.row(integrationsCard, getString(R.string.vb_ui_s_76aaed91), getString(R.string.vb_ui_s_2e6ebb58)) {
                 openSettingsScreen("pref_screen_external_integrations")

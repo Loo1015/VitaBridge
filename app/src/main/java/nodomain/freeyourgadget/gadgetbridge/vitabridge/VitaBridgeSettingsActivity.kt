@@ -177,18 +177,29 @@ class VitaBridgeSettingsActivity : AbstractSettingsActivityV2() {
 
         private fun refreshWebhookSummaries(urlOverride: String? = null) {
             val url = urlOverride ?: prefs.webhookUrl
+            val cloudManaged = prefs.isCloudWebhook
+            if (BuildConfig.INTERNET_ACCESS) {
+                listOf(VitaBridgePrefs.PREF_WEBHOOK_URL, VitaBridgePrefs.PREF_WEBHOOK_BEARER_TOKEN,
+                    VitaBridgePrefs.PREF_WEBHOOK_HMAC_SECRET).forEach { key ->
+                    findPreference<Preference>(key)?.isEnabled = !cloudManaged
+                }
+            }
             findPreference<EditTextPreference>(VitaBridgePrefs.PREF_WEBHOOK_URL)?.summary =
                 url.ifBlank { getString(R.string.vitabridge_webhook_url_not_set) }
 
             findPreference<EditTextPreference>(VitaBridgePrefs.PREF_WEBHOOK_BEARER_TOKEN)?.summary =
-                if (secrets.bearerToken.isNotBlank()) {
+                if (cloudManaged) {
+                    getString(R.string.vb_outlet_cloud_managed)
+                } else if (secrets.bearerToken.isNotBlank()) {
                     getString(R.string.vitabridge_secret_configured)
                 } else {
                     getString(R.string.vitabridge_secret_not_set)
                 }
 
             findPreference<EditTextPreference>(VitaBridgePrefs.PREF_WEBHOOK_HMAC_SECRET)?.summary =
-                if (secrets.hmacSecret.isNotBlank()) {
+                if (cloudManaged) {
+                    getString(R.string.vb_outlet_cloud_managed)
+                } else if (secrets.hmacSecret.isNotBlank()) {
                     getString(R.string.vitabridge_secret_configured)
                 } else {
                     getString(R.string.vitabridge_secret_not_set)
