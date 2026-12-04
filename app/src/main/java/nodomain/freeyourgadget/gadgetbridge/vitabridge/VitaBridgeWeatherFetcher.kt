@@ -30,6 +30,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -105,6 +106,25 @@ object VitaBridgeWeatherFetcher {
         else -> "未知"
     }
 
+    /**
+     * Parses a local ISO-8601 timestamp in [zone] into epoch seconds.
+     * Returns null for malformed input or absurd epochs (not within ~100 years of [nowSec]).
+     * Pure JVM helper — safe to unit test without Android.
+     */
+    @JvmStatic
+    internal fun parseIsoLocalEpochSec(iso: String, zone: ZoneId, nowSec: Int): Int? {
+        if (iso.isBlank()) return null
+        val epoch = runCatching {
+            LocalDateTime.parse(iso, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                .atZone(zone).toEpochSecond()
+        }.getOrNull() ?: return null
+        // Guard against absurd values: within roughly 100 years before/after now.
+        if (epoch < nowSec - 100L * 365 * 24 * 3600 || epoch > nowSec + 100L * 365 * 24 * 3600) {
+            return null
+        }
+        return epoch.toInt()
+    }
+
     @JvmStatic
     fun parseOpenMeteoToWeatherSpec(
         jsonText: String,
@@ -116,7 +136,7 @@ object VitaBridgeWeatherFetcher {
     ): WeatherSpec {
         val root = JSONObject(jsonText)
         val forecastZone = runCatching { ZoneId.of(root.getString("timezone")) }.getOrDefault(zone)
-        val current = root.getJSONObject("current")
+        val current = root.optJSONObject("current")
         val daily = root.optJSONObject("daily")
         val hourly = root.optJSONObject("hourly")
 
@@ -127,67 +147,70 @@ object VitaBridgeWeatherFetcher {
         spec.longitude = longitude.toFloat()
         spec.isCurrentLocation = 1
 
-        val curWmo = current.optInt("weather_code", -1)
-        spec.currentTemp = celsiusToKelvin(current.optDouble("temperature_2m", 20.0))
-        spec.feelsLikeTemp = celsiusToKelvin(current.optDouble("apparent_temperature", current.optDouble("temperature_2m", 20.0)))
-        spec.currentHumidity = current.optInt("relative_humidity_2m", 0)
-        spec.currentConditionCode = wmoToOwmConditionCode(curWmo)
-        spec.currentCondition = wmoToZhLabel(curWmo)
-        spec.windSpeed = current.optDouble("wind_speed_10m", 0.0).toFloat()
-        spec.windDirection = current.optInt("wind_direction_10m", 0)
-        spec.pressure = current.optDouble("surface_pressure", 0.0).toFloat()
+        if (current != null) {
+            val curWmo = current.optInt("weather_code", -1)
+            spec.currentTemp = celsiusToKelvin(current.optDouble("temperature_2m", 20.0))
+            spec.feelsLikeTemp = celsiusToKelvin(current.optDouble("apparent_temperature", current.optDouble("temperature_2m", 20.0)))
+            spec.currentHumidity = current.optInt("relative_humidity_2m", 0)
+            spec.currentConditionCode = wmoToOwmConditionCode(curWmo)
+            spec.currentCondition = wmoToZhLabel(curWmo)
+            spec.windSpeed = current.optDouble("wind_speed_10m", 0.0).toFloat()
+            spec.windDirection = current.optInt("wind_direction_10m", 0)
+            spec.pressure = current.optDouble("surface_pressure", 0.0).toFloat()
+        }
 
-        if (daily != null) {
-            val maxArr = daily.optJSONArray("temperature_2m_max")
-            val minArr = daily.optJSONArray("temperature_2m_min")
-            val codeArr = daily.optJSONArray("weather_code")
-            val uvArr = daily.optJSONArray("uv_index_max")
-            val precipArr = daily.optJSONArray("precipitation_probability_max")
-            val count = minOf(
-                maxArr?.length() ?: 0,
-                minArr?.length() ?: 0,
-                codeArr?.length() ?: 0
-            )
+        val maxArr = daily?.optJSONArray("temperature_2m_max")
+        val minArr = daily?.optJSONArray("temperature_2m_min")
+        val dailyCodeArr = daily?.optJSONArray("weather_code")
+        // All three arrays are essential for a daily forecast entry.
+        if (maxArr != null && minArr != null && dailyCodeArr != null) {
+            val count = minOf(maxArr.length(), minArr.length(), dailyCodeArr.length())
             if (count > 0) {
-                spec.todayMaxTemp = celsiusToKelvin(maxArr!!.optDouble(0, 20.0))
-                spec.todayMinTemp = celsiusToKelvin(minArr!!.optDouble(0, 15.0))
-                if (uvArr != null && uvArr.length() > 0) {
-                    spec.uvIndex = uvArr.optDouble(0, 0.0).toFloat()
+                spec.todayMaxTemp = celsiusToKelvin(maxArr.optDouble(0, 20.0))
+                spec.todayMinTemp = celsiusToKelvin(minArr.optDouble(0, 15.0))
+                daily.optJSONArray("uv_index_max")?.let { uvArr ->
+                    if (uvArr.length() > 0) spec.uvIndex = uvArr.optDouble(0, 0.0).toFloat()
                 }
-                if (precipArr != null && precipArr.length() > 0) {
-                    spec.precipProbability = precipArr.optInt(0, 0)
+                daily.optJSONArray("precipitation_probability_max")?.let { precipArr ->
+                    if (precipArr.length() > 0) spec.precipProbability = precipArr.optInt(0, 0)
                 }
                 // WeatherSpec.forecasts starts from tomorrow onward (index 1..count-1)
                 for (i in 1 until count) {
                     val d = WeatherSpec.Daily()
                     d.maxTemp = celsiusToKelvin(maxArr.optDouble(i, 20.0))
                     d.minTemp = celsiusToKelvin(minArr.optDouble(i, 15.0))
-                    d.conditionCode = wmoToOwmConditionCode(codeArr!!.optInt(i, -1))
+                    d.conditionCode = wmoToOwmConditionCode(dailyCodeArr.optInt(i, -1))
                     spec.forecasts.add(d)
                 }
+            } else {
+                spec.todayMaxTemp = spec.currentTemp
+                spec.todayMinTemp = spec.currentTemp
             }
+        } else {
+            // No daily arrays: fall back to the current temperature rather than leaving 0 K.
+            spec.todayMaxTemp = spec.currentTemp
+            spec.todayMinTemp = spec.currentTemp
         }
 
-        if (hourly != null) {
-            val timeArr = hourly.optJSONArray("time")
-            val tempArr = hourly.optJSONArray("temperature_2m")
+        val timeArr = hourly?.optJSONArray("time")
+        val tempArr = hourly?.optJSONArray("temperature_2m")
+        val hourlyCodeArr = hourly?.optJSONArray("weather_code")
+        // time, temperature and weather code are essential for an hourly entry.
+        if (timeArr != null && tempArr != null && hourlyCodeArr != null) {
             val humArr = hourly.optJSONArray("relative_humidity_2m")
-            val codeArr = hourly.optJSONArray("weather_code")
             val windArr = hourly.optJSONArray("wind_speed_10m")
             val dirArr = hourly.optJSONArray("wind_direction_10m")
-            val count = minOf(timeArr?.length() ?: 0, tempArr?.length() ?: 0, codeArr?.length() ?: 0)
+            val count = minOf(timeArr.length(), tempArr.length(), hourlyCodeArr.length())
             var added = 0
             for (i in 0 until count) {
                 if (added >= 24) break
-                val iso = timeArr!!.optString(i, "")
-                val epochSec = runCatching {
-                    LocalDateTime.parse(iso).atZone(forecastZone).toEpochSecond().toInt()
-                }.getOrDefault(0)
+                val iso = timeArr.optString(i, "")
+                val epochSec = parseIsoLocalEpochSec(iso, forecastZone, nowSec) ?: continue
                 if (epochSec < nowSec - 1800) continue
                 val h = WeatherSpec.Hourly()
                 h.timestamp = epochSec
-                h.temp = celsiusToKelvin(tempArr!!.optDouble(i, 20.0))
-                h.conditionCode = wmoToOwmConditionCode(codeArr!!.optInt(i, -1))
+                h.temp = celsiusToKelvin(tempArr.optDouble(i, 20.0))
+                h.conditionCode = wmoToOwmConditionCode(hourlyCodeArr.optInt(i, -1))
                 h.humidity = humArr?.optInt(i, 0) ?: 0
                 h.windSpeed = windArr?.optDouble(i, 0.0)?.toFloat() ?: 0f
                 h.windDirection = dirArr?.optInt(i, 0) ?: 0
