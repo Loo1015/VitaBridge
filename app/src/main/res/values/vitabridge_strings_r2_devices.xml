@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Devices tab & drawer -->
+    <plurals name="vb_r2_dev_wearable_count">
+        <item quantity="one">%d wearable</item>
+        <item quantity="other">%d wearables</item>
+    </plurals>
+    <plurals name="vb_r2_dev_scale_count">
+        <item quantity="one">%d scale</item>
+        <item quantity="other">%d scales</item>
+    </plurals>
+    <string name="vb_r2_dev_devices_mix_both">%1$s · %2$s</string>
+    <string name="vb_r2_dev_devices_summary_with_hidden">%1$s · %2$d hidden</string>
+    <plurals name="vb_r2_dev_hidden_devices_count">
+        <item quantity="one">%d hidden device</item>
+        <item quantity="other">%d hidden devices</item>
+    </plurals>
+    <string name="vb_r2_dev_device_shown_toast">%1$s is visible again</string>
+
+    <!-- Scale weight sync -->
+    <string name="vb_r2_dev_weight_summary_synced">%1$s kg · Auto-synced from latest scale reading (tap to edit)</string>
+    <string name="vb_r2_dev_weight_summary_manual">%1$s kg · Set manually (auto-syncs on next weigh-in)</string>
+    <string name="vb_r2_dev_weight_summary_unset">Not set · Auto-syncs on first weigh-in</string>
+
+    <!-- Scale power manager -->
+    <string name="vb_r2_dev_scale_status_temp_awake">Temporary wake active · Step on scale</string>
+    <string name="vb_r2_dev_scale_status_manual">Power saving · Manual wake</string>
+    <string name="vb_r2_dev_scale_status_always">Wake on weigh-in</string>
+    <string name="vb_r2_dev_scale_status_scheduled_none">Scheduled listening (no windows enabled)</string>
+    <string name="vb_r2_dev_scale_status_scheduled_windows">Scheduled · %1$s</string>
+
+    <!-- Supported devices directory -->
+    <string name="vb_r2_dev_supported_cat_all">All</string>
+    <string name="vb_r2_dev_supported_cat_watch">Watches</string>
+    <string name="vb_r2_dev_supported_cat_band">Bands</string>
+    <string name="vb_r2_dev_supported_cat_scale">Scales</string>
+    <string name="vb_r2_dev_supported_cat_ring_strap">Rings &amp; Straps</string>
+    <string name="vb_r2_dev_supported_cat_medical">Health Monitors</string>
+    <string name="vb_r2_dev_supported_cat_peripheral">Audio &amp; Peripherals</string>
+    <string name="vb_r2_dev_supported_summary">%1$d brands · %2$d devices (%3$d experimental)</string>
+    <string name="vb_r2_dev_supported_empty_search">No matching device models found</string>
+    <string name="vb_r2_dev_supported_brand_count_exp">%1$d models · %2$d experimental</string>
+    <plurals name="vb_r2_dev_supported_brand_count">
+        <item quantity="one">%d model</item>
+        <item quantity="other">%d models</item>
+    </plurals>
+    <string name="vb_r2_dev_supported_experimental_badge">Experimental</string>
+    <string name="vb_r2_dev_supported_other_brands">Other Brands</string>
+
+    <!-- Device-specific settings grouper -->
+    <string name="vb_r2_dev_settings_group_health">Health &amp; Monitoring</string>
+    <string name="vb_r2_dev_settings_group_interactions">Alerts &amp; Interactions</string>
+    <string name="vb_r2_dev_settings_group_display">Display &amp; Connection</string>
+    <string name="vb_r2_dev_settings_sub_health">Monitoring &amp; Tracking</string>
+    <string name="vb_r2_dev_settings_sub_interactions">Alerts &amp; Controls</string>
+    <string name="vb_r2_dev_settings_sub_other">Other Options</string>
+    <string name="vb_r2_dev_settings_sub_default_title">Settings</string>
+    <string name="vb_r2_dev_settings_dev_cat">Advanced &amp; Developer</string>
+    <string name="vb_r2_dev_settings_dev_toggle_title">More advanced &amp; developer options</string>
+    <string name="vb_r2_dev_settings_dev_toggle_collapsed">Tap to expand developer options (not needed for typical use)</string>
+    <string name="vb_r2_dev_settings_dev_toggle_expanded">Tap to collapse developer options</string>
+
+    <!-- Watchface formats, profiles, compatibility, and previews -->
+    <string name="vb_r2_dev_brand_honor">Honor</string>
+    <string name="vb_r2_dev_brand_huawei">Huawei</string>
+    <string name="vb_r2_dev_brand_xiaomi_huami">Xiaomi / Huami</string>
+    <string name="vb_r2_dev_brand_xiaomi_redmi">Xiaomi / Redmi</string>
+    <string name="vb_r2_dev_brand_amazfit_huami">Amazfit / Huami</string>
+    <string name="vb_r2_dev_brand_generic_zip">Generic archive</string>
+    <string name="vb_r2_dev_brand_generic_wearable">Generic wearable</string>
+    <string name="vb_r2_dev_chip_honor_hnt">Honor .hnt</string>
+    <string name="vb_r2_dev_chip_huawei_hwt">Huawei .hwt</string>
+    <string name="vb_r2_dev_chip_xiaomi_huami_bin">Xiaomi/Huami .bin</string>
+    <string name="vb_r2_dev_chip_generic_zip">Generic .zip</string>
+    <string name="vb_r2_dev_wf_hint_honor">Honor · .hnt</string>
+    <string name="vb_r2_dev_wf_hint_huawei">Huawei · .hwt</string>
+    <string name="vb_r2_dev_wf_hint_xiaomi">Xiaomi / Redmi · .bin</string>
+    <string name="vb_r2_dev_wf_hint_fossil">Fossil HR · .wfb / Watchface Designer</string>
+    <string name="vb_r2_dev_wf_hint_generic_designer">Supports watchface designer &amp; installation</string>
+    <string name="vb_r2_dev_wf_hint_generic_manager">Supports watchface management &amp; file installation</string>
+    <string name="vb_r2_dev_wf_hint_generic_installer">Supports watchfaces &amp; file installation</string>
+    <string name="vb_r2_dev_wf_compat_unsupported_device">This device does not support watchface management</string>
+    <string name="vb_r2_dev_wf_compat_need_hnt">Honor devices require .hnt watchfaces</string>
+    <string name="vb_r2_dev_wf_compat_need_hwt">Huawei devices require .hwt watchfaces</string>
+    <string name="vb_r2_dev_wf_compat_need_connect_screen">Connect the device to verify screen resolution</string>
+    <string name="vb_r2_dev_wf_compat_screen_mismatch">Watchface resolution does not match this device</string>
+    <string name="vb_r2_dev_wf_compat_brand_expected">%1$s devices require %2$s watchfaces</string>
+    <string name="vb_r2_dev_wf_compat_unrecognized">Unrecognized watchface package format</string>
+    <string name="vb_r2_dev_wf_compat_ext_mismatch">File contents do not match the .%1$s extension</string>
+    <string name="vb_r2_dev_wf_adapter_invalid_package">Corrupted file or unrecognized watchface format</string>
+    <string name="vb_r2_dev_wf_adapter_missing_meta">Watchface is missing title or screen specification</string>
+    <string name="vb_r2_dev_wf_preview_unsupported">No embedded preview; still installable</string>
+    <string name="vb_r2_dev_wf_preview_has_aod">Includes AOD</string>
+    <string name="vb_r2_dev_wf_preview_xiaomi">Xiaomi / Redmi watchface</string>
+    <string name="vb_r2_dev_wf_preview_amazfit">Amazfit watchface</string>
+    <string name="vb_r2_dev_wf_preview_zeppos">Zepp OS watchface</string>
+    <string name="vb_r2_dev_wf_preview_local">Local watchface preview</string>
+
+    <!-- Watchface Center & Manager UI -->
+    <string name="vb_r2_dev_wf_manage_title">Watchface Manager</string>
+    <string name="vb_r2_dev_wf_phone_library">Phone watchface library</string>
+    <string name="vb_r2_dev_wf_supported_format">Supports %1$s</string>
+    <string name="vb_r2_dev_wf_supported_formats_all">Supports Honor .hnt, Huawei .hwt, Xiaomi/Huami .bin/.zpk/.wfz, Pebble .pbw, Fossil .wfb, etc.</string>
+    <string name="vb_r2_dev_wf_import_title">Import watchface</string>
+    <string name="vb_r2_dev_wf_import_action">Import</string>
+    <plurals name="vb_r2_dev_wf_cached_count">
+        <item quantity="one">%d cached watchface · Switch, edit notes, or delete</item>
+        <item quantity="other">%d cached watchfaces · Switch, edit notes, or delete</item>
+    </plurals>
+    <string name="vb_r2_dev_wf_sub_designer">Open watchface designer or manage device watchfaces</string>
+    <string name="vb_r2_dev_wf_sub_ok">View and manage watchfaces installed on device</string>
+    <string name="vb_r2_dev_wf_sub_connect">Connect your device to sync and manage watchfaces</string>
+    <string name="vb_r2_dev_wf_manage_device">Manage device watchfaces</string>
+    <string name="vb_r2_dev_wf_device_section">Device watchfaces</string>
+    <string name="vb_r2_dev_wf_no_devices_title">No watchface-compatible devices</string>
+    <string name="vb_r2_dev_wf_no_devices_subtitle">Pair a watch or band that supports watchfaces to manage them here</string>
+    <plurals name="vb_r2_dev_wf_synced_count">
+        <item quantity="one">%d synced watchface</item>
+        <item quantity="other">%d synced watchfaces</item>
+    </plurals>
+    <string name="vb_r2_dev_wf_supports_designer">Supports watchface designer</string>
+    <string name="vb_r2_dev_wf_supports_app_manager">Supports watchface management and push</string>
+    <string name="vb_r2_dev_wf_supports_push">Supports watchface push install</string>
+    <string name="vb_r2_dev_wf_saved_section">Saved watchfaces</string>
+    <string name="vb_r2_dev_wf_library_section">Watchface library</string>
+    <string name="vb_r2_dev_wf_loading">Loading watchfaces…</string>
+    <string name="vb_r2_dev_wf_filter_all">All (%1$d)</string>
+    <string name="vb_r2_dev_wf_filter_title">Filter by brand &amp; format</string>
+    <string name="vb_r2_dev_list_separator">, </string>
+    <string name="vb_r2_dev_wf_device_last_sync">%1$s (last sync)</string>
+    <string name="vb_r2_dev_wf_install_to_device">Install to device</string>
+    <string name="vb_r2_dev_wf_delete_from_library">Delete from library</string>
+    <string name="vb_r2_dev_wf_manage_named_device">Manage %1$s</string>
+    <string name="vb_r2_dev_wf_delete_library_installed_note"> Still available on: %1$s</string>
+    <string name="vb_r2_dev_wf_delete_library_message">This removes the original package from your phone.%1$s</string>
+    <string name="vb_r2_dev_wf_delete_package_action">Delete package</string>
+    <string name="vb_r2_dev_wf_delete_package_failed">Failed to delete package</string>
+    <string name="vb_r2_dev_wf_unsupported_format">Unsupported file format. Choose a .hnt / .hwt / .bin / .zpk / .wfz / .zip / .wfb / .pbw / .prg watchface file.</string>
+    <string name="vb_r2_dev_wf_file_too_large">Watchface file exceeds 64 MB</string>
+    <string name="vb_r2_dev_wf_file_empty">Watchface file is empty</string>
+    <string name="vb_r2_dev_wf_save_package_failed">Could not save watchface package</string>
+    <string name="vb_r2_dev_wf_saved_to_library">Saved to watchface library</string>
+    <string name="vb_r2_dev_wf_saved_done">Done</string>
+    <string name="vb_r2_dev_wf_read_failed">Could not read watchface</string>
+    <string name="vb_r2_dev_wf_unzip_too_large">Uncompressed watchface size exceeds 64 MB</string>
+    <string name="vb_r2_dev_wf_pair_device_first">Pair a watchface-compatible device first</string>
+    <string name="vb_r2_dev_wf_ready_to_install">Ready to install</string>
+    <string name="vb_r2_dev_wf_choose_install_device">Choose target device</string>
+    <string name="vb_r2_dev_wf_connect_before_install">Connect %1$s before installing</string>
+    <string name="vb_r2_dev_wf_already_installed">This version is already installed on the device</string>
+    <string name="vb_r2_dev_wf_duplicate_title">Watchface with same name exists</string>
+    <string name="vb_r2_dev_wf_duplicate_message">Installing will keep the existing watchface on the device. You can review and remove the old one from the device watchfaces page.</string>
+    <string name="vb_r2_dev_wf_continue_install">Install anyway</string>
+    <string name="vb_r2_dev_wf_install_from_phone_library">Install from phone library</string>
+    <string name="vb_r2_dev_wf_install_from_phone_library_sub">Filter compatible watchfaces and push to device</string>
+    <string name="vb_r2_dev_wf_import_local_install">Import local watchface</string>
+    <string name="vb_r2_dev_wf_choose_file">Choose file</string>
+    <string name="vb_r2_dev_wf_open_designer">Open watchface designer</string>
+    <string name="vb_r2_dev_wf_manage_installed">Manage installed watchfaces</string>
+    <string name="vb_r2_dev_wf_open_designer_sub">Customize watchface background and widget layout</string>
+    <string name="vb_r2_dev_wf_manage_installed_sub">View, reorder, or delete watchfaces and apps on your device</string>
+    <string name="vb_r2_dev_wf_local_ready_section">Local watchfaces ready to install</string>
+    <string name="vb_r2_dev_wf_install_action">Install</string>
+    <string name="vb_r2_dev_wf_install_from_library">Install from library</string>
+    <string name="vb_r2_dev_wf_install_from_library_sub">Filter watchfaces compatible with this device</string>
+    <string name="vb_r2_dev_wf_import_file">Import file</string>
+    <string name="vb_r2_dev_wf_refresh_title">Refresh device watchfaces</string>
+    <string name="vb_r2_dev_wf_refresh_action">Refresh</string>
+    <string name="vb_r2_dev_wf_last_sync_time">Last sync %1$s</string>
+    <string name="vb_r2_dev_wf_connect_first">Connect the device first</string>
+    <string name="vb_r2_dev_wf_section_current">In use</string>
+    <string name="vb_r2_dev_wf_section_known">Recognized</string>
+    <string name="vb_r2_dev_wf_section_unknown">Unknown watchfaces</string>
+    <string name="vb_r2_dev_wf_unknown_face">Unknown watchface %1$s</string>
+    <string name="vb_r2_dev_wf_change_cover_cd">Change cover for %1$s</string>
+    <string name="vb_r2_dev_wf_edit_action">Edit</string>
+    <string name="vb_r2_dev_wf_preinstalled">Pre-installed</string>
+    <string name="vb_r2_dev_wf_set_current">Set active</string>
+    <string name="vb_r2_dev_wf_more_action">More</string>
+    <string name="vb_r2_dev_wf_delete_from_device">Delete from device</string>
+    <string name="vb_r2_dev_wf_save_cover_failed">Could not save cover. Try another image.</string>
+    <string name="vb_r2_dev_wf_edit_dialog_title">Edit watchface</string>
+    <string name="vb_r2_dev_wf_custom_name_label">Custom name</string>
+    <string name="vb_r2_dev_wf_note_label">Note</string>
+    <string name="vb_r2_dev_wf_save">Save</string>
+    <string name="vb_r2_dev_wf_save_and_cover">Save &amp; change cover</string>
+    <string name="vb_r2_dev_wf_wait_connected_idle">Connect the device and wait for the current task to finish</string>
+    <string name="vb_r2_dev_wf_pending_op">Waiting for device to confirm the previous action</string>
+    <string name="vb_r2_dev_wf_delete_unconfirmed">Device has not confirmed deletion yet. Refresh the list to check.</string>
+    <string name="vb_r2_dev_wf_switch_unconfirmed">Device has not confirmed switching yet. Refresh the list to check.</string>
+    <string name="vb_r2_dev_wf_delete_device_message">Remove “%2$s” from %1$s.%3$s%4$s</string>
+    <string name="vb_r2_dev_wf_delete_device_reinstall"> You can reinstall it from the watchface library.</string>
+    <string name="vb_r2_dev_wf_delete_device_factory"> This is a pre-installed watchface and may not be individually restorable.</string>
+    <string name="vb_r2_dev_wf_choose_replacement">Choose replacement</string>
+    <string name="vb_r2_dev_wf_install_another_first">Install another watchface first</string>
+    <string name="vb_r2_dev_wf_switch_to">Switch to</string>
+    <plurals name="vb_r2_dev_wf_state_ready_subtitle">
+        <item quantity="one">available watchface · Install or switch</item>
+        <item quantity="other">available watchfaces · Install or switch</item>
+    </plurals>
+    <string name="vb_r2_dev_wf_state_ready_action">Manage watchfaces</string>
+    <string name="vb_r2_dev_wf_state_empty_subtitle">No compatible watchfaces yet. Import or install from the watchface library.</string>
+    <string name="vb_r2_dev_wf_state_empty_action">Connect device</string>
+    <string name="vb_r2_dev_wf_state_error_default">Sync failed</string>
+    <string name="vb_r2_dev_wf_state_error_subtitle">Check your connection and permissions, then retry.</string>
+    <string name="vb_r2_dev_wf_state_error_action">Retry</string>
+    <string name="vb_r2_dev_wf_state_disconnected_subtitle">Pair and connect a device to sync and manage watchfaces.</string>
+    <string name="vb_r2_dev_wf_state_disconnected_action">Connect device</string>
+
+    <!-- Flavor XML layouts -->
+    <string name="vb_r2_dev_alarm_label_section">Label</string>
+    <string name="vb_r2_dev_alarm_time_section">Time</string>
+    <string name="vb_r2_dev_alarm_options_section">Options</string>
+    <string name="vb_r2_dev_discovery_title">Search nearby Bluetooth devices</string>
+    <string name="vb_r2_dev_discovery_subtitle">Keep your band, watch, or smart scale near your phone and discoverable, then tap below to scan</string>
+    <string name="vb_r2_dev_reminder_time_section">Reminder schedule</string>
+    <string name="vb_r2_dev_reminder_once">Once</string>
+    <string name="vb_r2_dev_widget_picker_search_hint">Search widgets</string>
+    <string name="vb_r2_dev_widget_edit_title">Choose card style</string>
+</resources>

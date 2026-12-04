@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.devices.huami.amazfitbip.AmazfitBipFWHelper
 import java.util.zip.ZipEntry
 import android.graphics.Bitmap
@@ -49,7 +50,7 @@ import java.util.zip.ZipFile
  */
 object VitaBridgeWatchfacePreviewResolver {
 
-    const val UNSUPPORTED_PREVIEW_LABEL = "该格式无内嵌预览，仍可推送安装"
+    const val UNSUPPORTED_PREVIEW_LABEL = "No embedded preview; still installable"
     private const val MAX_METADATA_BYTES = 128 * 1024
     private const val PREVIEW_EDGE = 240
 
@@ -190,37 +191,39 @@ object VitaBridgeWatchfacePreviewResolver {
 
         val uri = Uri.fromFile(file)
 
+        val unsupportedLabel = context.getString(R.string.vb_r2_dev_wf_preview_unsupported)
+
         // 1. Honor / Huawei (.hnt / .hwt): zero-reverse-engineering ZIP extraction of description.xml + cover.jpg + aod.jpg
         if (ext == "hnt" || ext == "hwt") {
-            tryHonorHuaweiZip(file)?.let { return it }
+            tryHonorHuaweiZip(context, file)?.let { return it }
             tryHuaweiHelper(uri, context)?.let { return it }
-            tryGenericZipPreview(file)?.let { return it }
-            return PreviewResult(null, subtitle = UNSUPPORTED_PREVIEW_LABEL, isWatchfaceCandidate = true)
+            tryGenericZipPreview(context, file)?.let { return it }
+            return PreviewResult(null, subtitle = unsupportedLabel, isWatchfaceCandidate = true)
         }
 
         // 2. Zepp OS / Amazfit (.zpk / .wfz)
         if (ext == "zpk" || ext == "zip" || ext == "wfz") {
             tryZeppOs(uri, context)?.let { return it }
-            tryGenericZipPreview(file)?.let { return it }
-            return PreviewResult(null, subtitle = UNSUPPORTED_PREVIEW_LABEL, isWatchfaceCandidate = true)
+            tryGenericZipPreview(context, file)?.let { return it }
+            return PreviewResult(null, subtitle = unsupportedLabel, isWatchfaceCandidate = true)
         }
 
         // 3. Xiaomi / Redmi (.bin)
         if (ext == "bin") {
             tryXiaomi(uri, context)?.let { return it }
             tryLegacyHuami(uri, context)?.let { return it }
-            tryGenericZipPreview(file)?.let { return it }
-            return PreviewResult(null, subtitle = UNSUPPORTED_PREVIEW_LABEL, isWatchfaceCandidate = true)
+            tryGenericZipPreview(context, file)?.let { return it }
+            return PreviewResult(null, subtitle = unsupportedLabel, isWatchfaceCandidate = true)
         }
 
         // 4. Other ZIP-based formats (.wfb / .pbw)
         if (ext == "wfb" || ext == "pbw") {
-            tryGenericZipPreview(file)?.let { return it }
-            return PreviewResult(null, subtitle = UNSUPPORTED_PREVIEW_LABEL, isWatchfaceCandidate = true)
+            tryGenericZipPreview(context, file)?.let { return it }
+            return PreviewResult(null, subtitle = unsupportedLabel, isWatchfaceCandidate = true)
         }
 
         // 5. Known non-previewable formats (e.g. Garmin .prg)
-        return PreviewResult(null, subtitle = UNSUPPORTED_PREVIEW_LABEL, isWatchfaceCandidate = true)
+        return PreviewResult(null, subtitle = unsupportedLabel, isWatchfaceCandidate = true)
     }
 
     /**
@@ -242,7 +245,7 @@ object VitaBridgeWatchfacePreviewResolver {
         )
     }
 
-    private fun tryHonorHuaweiZip(file: File): PreviewResult? = runCatching {
+    private fun tryHonorHuaweiZip(context: Context, file: File): PreviewResult? = runCatching {
         ZipFile(file).use { zip ->
             val xmlEntry = zip.getEntry("description.xml") ?: zip.entries().asSequence().firstOrNull {
                 !it.isDirectory && it.name.substringAfterLast('/').equals("description.xml", ignoreCase = true)
@@ -310,7 +313,7 @@ object VitaBridgeWatchfacePreviewResolver {
                 resolvedScreen,
                 meta?.version?.let { "v$it" },
                 meta?.author,
-                if (aod != null) "含息屏 AOD" else null
+                if (aod != null) context.getString(R.string.vb_r2_dev_wf_preview_has_aod) else null
             )
             PreviewResult(
                 bitmap = cover,
@@ -340,23 +343,23 @@ object VitaBridgeWatchfacePreviewResolver {
         val helper = XiaomiFWHelper(uri, context)
         if (!helper.isWatchface) return null
         val bmp = helper.watchfacePreview ?: return null
-        PreviewResult(scaleDown(bmp, 240), null, null, "小米/红米表盘", null, null, true)
+        PreviewResult(scaleDown(bmp, 240), null, null, context.getString(R.string.vb_r2_dev_wf_preview_xiaomi), null, null, true)
     }.getOrNull()
 
     private fun tryLegacyHuami(uri: Uri, context: Context): PreviewResult? = runCatching {
         val helper = AmazfitBipFWHelper(uri, context)
         if (!helper.firmwareType.isWatchface) return null
         val preview = helper.preview ?: return null
-        PreviewResult(scaleDown(preview, PREVIEW_EDGE), subtitle = "Amazfit 表盘", isWatchfaceCandidate = true)
+        PreviewResult(scaleDown(preview, PREVIEW_EDGE), subtitle = context.getString(R.string.vb_r2_dev_wf_preview_amazfit), isWatchfaceCandidate = true)
     }.getOrNull()
 
     private fun tryZeppOs(uri: Uri, context: Context): PreviewResult? = runCatching {
         val helper = ZeppOsFwHelper(uri, context, emptyList(), emptySet())
         val bmp = helper.preview ?: return null
-        PreviewResult(scaleDown(bmp, 240), null, null, "Zepp OS 表盘", null, null, true)
+        PreviewResult(scaleDown(bmp, 240), null, null, context.getString(R.string.vb_r2_dev_wf_preview_zeppos), null, null, true)
     }.getOrNull()
 
-    private fun tryGenericZipPreview(file: File): PreviewResult? = runCatching {
+    private fun tryGenericZipPreview(context: Context, file: File): PreviewResult? = runCatching {
         ZipFile(file).use { zip ->
             val entries = zip.entries().asSequence()
                 .filter { !it.isDirectory }
@@ -369,7 +372,7 @@ object VitaBridgeWatchfacePreviewResolver {
                 .toList()
             for (entry in entries) {
                 val bmp = decodeZipBitmap(zip, entry)
-                if (bmp != null) return@runCatching PreviewResult(bmp, subtitle = "本地表盘预览", isWatchfaceCandidate = true)
+                if (bmp != null) return@runCatching PreviewResult(bmp, subtitle = context.getString(R.string.vb_r2_dev_wf_preview_local), isWatchfaceCandidate = true)
             }
             null
         }

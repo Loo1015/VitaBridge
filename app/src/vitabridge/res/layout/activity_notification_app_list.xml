@@ -70,7 +70,7 @@
                 android:textColor="@color/vb_teal_ink"
                 android:textSize="12sp"
                 android:textStyle="bold"
-                tools:text="已允许 12" />
+                tools:text="12 allowed" />
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/vb_notif_more"
@@ -282,7 +282,7 @@
                 android:textColor="@color/vb_ink"
                 android:textSize="14sp"
                 android:textStyle="bold"
-                tools:text="已选 2 项" />
+                tools:text="2 selected" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/vb_notif_done"

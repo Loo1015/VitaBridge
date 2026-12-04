@@ -20,6 +20,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -55,6 +56,7 @@ import java.io.File
 import java.security.MessageDigest
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     private val address get() = intent.getStringExtra("address")
@@ -106,7 +108,10 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         coverId = savedInstanceState?.getString("cover")
         selectedExtFilter = savedInstanceState?.getString("selectedExtFilter")
-        page = VitaBridgeSettingsPage(this, if (isLibrary) "表盘中心" else "表盘管理")
+        page = VitaBridgeSettingsPage(
+            this,
+            if (isLibrary) getString(R.string.vb_devices_watchface_center) else getString(R.string.vb_r2_dev_wf_manage_title),
+        )
         LocalBroadcastManager.getInstance(this).registerReceiver(receiver, IntentFilter().apply {
             addAction(Faces.ACTION_UPDATED)
             addAction(GBDevice.ACTION_DEVICE_CHANGED)
@@ -174,7 +179,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                     is WatchfaceCenterState.Disconnected -> LampState.OFF
                     else -> LampState.ACTIVE
                 },
-                state.statusValue,
+                state.statusValue(this@VitaBridgeWatchfaceActivity),
                 bold = true,
             )
             setPadding(0, dp(6), 0, 0)
@@ -184,12 +189,12 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             setPadding(dp(16), dp(16), dp(16), dp(18))
             addView(badge)
             addView(status)
-            addView(page.label(state.subtitle, 13f, R.color.vb_ink2).apply {
+            addView(page.label(state.subtitle(this@VitaBridgeWatchfaceActivity), 13f, R.color.vb_ink2).apply {
                 setPadding(0, dp(8), 0, dp(16))
             })
             addView(VitaBridgeButtons.full(
                 this@VitaBridgeWatchfaceActivity,
-                state.actionLabel,
+                state.actionLabel(this@VitaBridgeWatchfaceActivity),
                 onClick = { action() },
             ))
         }
@@ -217,11 +222,17 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
 
     private fun renderLibrary() {
         val currentTarget = target
-        val targetProfile = currentTarget?.let(Faces::deviceProfile)
-        val actions = page.section(currentTarget?.aliasOrName ?: "手机表盘库")
-        val importHint = targetProfile?.let { "支持 ${it.formatHint}" }
-            ?: "支持荣耀 .hnt、华为 .hwt、小米/华米 .bin/.zpk/.wfz、Pebble .pbw、Fossil .wfb 等"
-        page.actionRow(actions, "导入表盘", "导入", subtitle = importHint, primary = true) {
+        val targetProfile = currentTarget?.let { Faces.deviceProfile(it, this) }
+        val actions = page.section(currentTarget?.aliasOrName ?: getString(R.string.vb_r2_dev_wf_phone_library))
+        val importHint = targetProfile?.let { getString(R.string.vb_r2_dev_wf_supported_format, it.formatHint) }
+            ?: getString(R.string.vb_r2_dev_wf_supported_formats_all)
+        page.actionRow(
+            actions,
+            getString(R.string.vb_r2_dev_wf_import_title),
+            getString(R.string.vb_r2_dev_wf_import_action),
+            subtitle = importHint,
+            primary = true,
+        ) {
             picker.launch(arrayOf("*/*"))
         }
         if (currentTarget != null && targetProfile != null) {
@@ -231,37 +242,50 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                 Faces.snapshot(this, currentTarget.address)?.faces?.size
             } else null
             val sub = when {
-                snapCount != null -> "已缓存 $snapCount 个表盘 · 切换、备注或删除"
-                targetProfile.mode == Faces.ManagementMode.DESIGNER -> "打开表盘设计器或管理设备表盘"
-                decision.state == LampState.OK -> "查看并管理设备已安装表盘"
-                else -> "连接设备后可同步与管理设备表盘"
+                snapCount != null ->
+                    resources.getQuantityString(R.plurals.vb_r2_dev_wf_cached_count, snapCount, snapCount)
+                targetProfile.mode == Faces.ManagementMode.DESIGNER ->
+                    getString(R.string.vb_r2_dev_wf_sub_designer)
+                decision.state == LampState.OK ->
+                    getString(R.string.vb_r2_dev_wf_sub_ok)
+                else ->
+                    getString(R.string.vb_r2_dev_wf_sub_connect)
             }
             val lamp = VitaBridgeStatusLampView(this).apply { bind(decision) }
-            page.row(actions, "管理设备表盘", sub, trailing = lamp) {
+            page.row(actions, getString(R.string.vb_r2_dev_wf_manage_device), sub, trailing = lamp) {
                 startActivity(intent(this, currentTarget.address, false))
             }
         }
 
         // Brand-neutral device list when entered from Settings -> Watchface Center.
         if (currentTarget == null) {
-            val deviceSection = page.section("设备表盘")
+            val deviceSection = page.section(getString(R.string.vb_r2_dev_wf_device_section))
             val paired = devices
             if (paired.isEmpty()) {
-                page.row(deviceSection, "暂无支持表盘管理的设备", "配对支持表盘的手表或手环后可在此管理", enabled = false)
+                page.row(
+                    deviceSection,
+                    getString(R.string.vb_r2_dev_wf_no_devices_title),
+                    getString(R.string.vb_r2_dev_wf_no_devices_subtitle),
+                    enabled = false,
+                )
             } else {
                 paired.forEachIndexed { idx, device ->
                     if (idx > 0) page.divider(deviceSection)
-                    val profile = Faces.deviceProfile(device)
+                    val profile = Faces.deviceProfile(device, this)
                     val snapCount = if (profile?.mode == Faces.ManagementMode.VITABRIDGE_NATIVE) {
                         Faces.snapshot(this, device.address)?.faces?.size
                     } else null
                     val sub = listOfNotNull(
                         profile?.formatHint,
                         when {
-                            snapCount != null -> "$snapCount 个已同步表盘"
-                            profile?.mode == Faces.ManagementMode.DESIGNER -> "支持表盘设计器"
-                            profile?.mode == Faces.ManagementMode.UPSTREAM_APP_MANAGER -> "支持表盘管理与推送"
-                            else -> "支持表盘推送安装"
+                            snapCount != null ->
+                                resources.getQuantityString(R.plurals.vb_r2_dev_wf_synced_count, snapCount, snapCount)
+                            profile?.mode == Faces.ManagementMode.DESIGNER ->
+                                getString(R.string.vb_r2_dev_wf_supports_designer)
+                            profile?.mode == Faces.ManagementMode.UPSTREAM_APP_MANAGER ->
+                                getString(R.string.vb_r2_dev_wf_supports_app_manager)
+                            else ->
+                                getString(R.string.vb_r2_dev_wf_supports_push)
                         }
                     ).joinToString(" · ")
                     val lamp = VitaBridgeStatusLampView(this).apply { bind(deviceLampDecision(device)) }
@@ -272,7 +296,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             }
         }
 
-        val list = page.section("已保存的表盘")
+        val list = page.section(getString(R.string.vb_r2_dev_wf_saved_section))
         val allFiles = Faces.directory(this).listFiles().orEmpty()
             .filter { Faces.extension(it.name) != null }
             .sortedByDescending { it.lastModified() }
@@ -284,7 +308,11 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                 hasWatchfaces = false,
                 errorMessage = null,
             )
-            renderStateCard(state, ::openDeviceConnection, sectionTitle = "表盘库")
+            renderStateCard(
+                state,
+                ::openDeviceConnection,
+                sectionTitle = getString(R.string.vb_r2_dev_wf_library_section),
+            )
             return
         }
 
@@ -318,7 +346,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                 }
                 continue
             }
-            if (currentTarget != null && Faces.compatibility(currentTarget, file.extension, preview.screenSpec.orEmpty()) != null) {
+            if (currentTarget != null && Faces.compatibility(currentTarget, file.extension, preview.screenSpec.orEmpty(), this) != null) {
                 continue
             }
             if (shown++ > 0) page.divider(list)
@@ -326,7 +354,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         }
         if (shown == 0) {
             if (loadingPreviews.isNotEmpty()) {
-                page.row(list, "正在读取表盘…", enabled = false)
+                page.row(list, getString(R.string.vb_r2_dev_wf_loading), enabled = false)
             } else {
                 val state = WatchfaceCenterState.resolve(
                     isConnected = currentTarget?.isConnected == true || devices.any { it.isConnected },
@@ -350,14 +378,15 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         val counts = presentFormats.associateWith { fmt ->
             allFiles.count { Faces.extension(it.name) == fmt.ext }
         }
-        val entries: List<Pair<String?, String>> = listOf(null to "全部 (${allFiles.size})") +
-            presentFormats.map { fmt -> fmt.ext to "${fmt.chipLabel} (${counts[fmt] ?: 0})" }
+        val entries: List<Pair<String?, String>> =
+            listOf(null to getString(R.string.vb_r2_dev_wf_filter_all, allFiles.size)) +
+                presentFormats.map { fmt -> fmt.ext to "${fmt.chipLabel(this)} (${counts[fmt] ?: 0})" }
 
         if (entries.size <= 3) {
             val selectedIdx = entries.indexOfFirst { it.first == selectedExtFilter }.coerceAtLeast(0)
             page.segmentedRow(
                 card,
-                "按品牌与格式筛选",
+                getString(R.string.vb_r2_dev_wf_filter_title),
                 entries.map { it.second },
                 selectedIndex = selectedIdx,
                 stacked = true,
@@ -377,7 +406,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
-        block.addView(page.label("按品牌与格式筛选", 15f, R.color.vb_ink, bold = true))
+        block.addView(page.label(getString(R.string.vb_r2_dev_wf_filter_title), 15f, R.color.vb_ink, bold = true))
         val selectedIdx = entries.indexOfFirst { it.first == selectedExtFilter }.coerceAtLeast(0)
         val strip = VitaBridgeFilterChips.build(
             context = this,
@@ -408,21 +437,24 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     ) {
         val installedOn = installedDevices(file)
         val format = Faces.formatOf(file.name)
-        val brandFormat = format?.brandAndExt ?: ".${file.extension}"
+        val brandFormat = format?.brandAndExt(this) ?: ".${file.extension}"
         val displayTitle = preview.title?.takeIf { it.isNotBlank() }
             ?: Faces.libraryTitle(this, file.name)
             ?: file.name
         val extraHint = preview.subtitle?.takeIf {
-            it.isNotBlank() && it != VitaBridgeWatchfacePreviewResolver.UNSUPPORTED_PREVIEW_LABEL &&
+            it.isNotBlank() &&
+                it != VitaBridgeWatchfacePreviewResolver.UNSUPPORTED_PREVIEW_LABEL &&
+                it != getString(R.string.vb_r2_dev_wf_preview_unsupported) &&
                 preview.screenSpec == null && preview.version == null
         }
+        val sep = getString(R.string.vb_r2_dev_list_separator)
         val details = listOfNotNull(
             brandFormat,
             preview.screenSpec,
             preview.version,
             extraHint,
-            installedOn.takeIf { it.isNotEmpty() }?.joinToString("、") {
-                if (it.isConnected) it.aliasOrName else "${it.aliasOrName}（上次同步）"
+            installedOn.takeIf { it.isNotEmpty() }?.joinToString(sep) {
+                if (it.isConnected) it.aliasOrName else getString(R.string.vb_r2_dev_wf_device_last_sync, it.aliasOrName)
             }
         ).joinToString(" · ")
         val thumb = preview.bitmap?.let { bitmap ->
@@ -444,23 +476,37 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     }
 
     private fun libraryDetails(file: File, title: String, screen: String, installedOn: List<GBDevice>) {
-        val actions = listOf("安装到设备", "从表盘库删除") + installedOn.map { "管理 ${it.aliasOrName}" }
+        val actions = listOf(
+            getString(R.string.vb_r2_dev_wf_install_to_device),
+            getString(R.string.vb_r2_dev_wf_delete_from_library),
+        ) + installedOn.map { getString(R.string.vb_r2_dev_wf_manage_named_device, it.aliasOrName) }
         VitaBridgeDialogs.showActionList(this, title, actions.map { VitaBridgeDialogs.ChoiceItem(it) }) { index ->
             when (index) {
                 0 -> chooseDevice(file, screen, title)
-                1 -> VitaBridgeDialogs.showConfirm(
-                    this, "从表盘库删除",
-                    "将移除手机上的原始安装包。" +
-                        installedOn.joinToString("、", prefix = if (installedOn.isEmpty()) "" else "以下设备仍可继续使用：") { it.aliasOrName },
-                    "删除原包", destructive = true,
-                ) {
-                    if (file.delete()) {
-                        previews.remove(file)
-                        Faces.removeLibraryMeta(this, file.name)
+                1 -> {
+                    val installedNote = if (installedOn.isEmpty()) {
+                        ""
                     } else {
-                        message("删除原包失败")
+                        getString(
+                            R.string.vb_r2_dev_wf_delete_library_installed_note,
+                            installedOn.joinToString(getString(R.string.vb_r2_dev_list_separator)) { it.aliasOrName },
+                        )
                     }
-                    render()
+                    VitaBridgeDialogs.showConfirm(
+                        this,
+                        getString(R.string.vb_r2_dev_wf_delete_from_library),
+                        getString(R.string.vb_r2_dev_wf_delete_library_message, installedNote),
+                        getString(R.string.vb_r2_dev_wf_delete_package_action),
+                        destructive = true,
+                    ) {
+                        if (file.delete()) {
+                            previews.remove(file)
+                            Faces.removeLibraryMeta(this, file.name)
+                        } else {
+                            message(getString(R.string.vb_r2_dev_wf_delete_package_failed))
+                        }
+                        render()
+                    }
                 }
                 else -> startActivity(intent(this, installedOn[index - 2].address, false))
             }
@@ -470,7 +516,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     private fun importFile(uri: Uri) {
         val filename = Faces.fileName(this, uri)
         val format = Faces.formatOf(filename) ?: return message(
-            "暂不支持该文件格式，请选择 .hnt / .hwt / .bin / .zpk / .wfz / .zip / .wfb / .pbw / .prg 表盘文件"
+            getString(R.string.vb_r2_dev_wf_unsupported_format)
         )
         val extension = format.ext
         val stemTitle = filename.substringAfterLast('/').substringBeforeLast('.').ifBlank { filename }
@@ -489,11 +535,15 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                                     val count = input.read(buffer)
                                     if (count < 0) break
                                     size += count
-                                    require(size <= MAX_WATCHFACE_BYTES) { "表盘文件超过 64 MB" }
+                                    require(size <= MAX_WATCHFACE_BYTES) {
+                                        getString(R.string.vb_r2_dev_wf_file_too_large)
+                                    }
                                     digest.update(buffer, 0, count)
                                     output.write(buffer, 0, count)
                                 }
-                                require(size > 0L) { "表盘文件为空" }
+                                require(size > 0L) {
+                                    getString(R.string.vb_r2_dev_wf_file_empty)
+                                }
                             }
                         }
                         val hash = digest.digest().joinToString("") { "%02x".format(it) }
@@ -520,12 +570,16 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                         }
 
                         target?.let { device ->
-                            Faces.compatibility(device, extension, resolvedScreen)?.let { reason ->
+                            Faces.compatibility(device, extension, resolvedScreen, this@VitaBridgeWatchfaceActivity)?.let { reason ->
                                 throw IllegalArgumentException(reason)
                             }
                         }
 
-                        if (!candidate.exists()) check(temporary.renameTo(candidate)) { "无法保存表盘原包" }
+                        if (!candidate.exists()) {
+                            check(temporary.renameTo(candidate)) {
+                                getString(R.string.vb_r2_dev_wf_save_package_failed)
+                            }
+                        }
                         Faces.saveLibraryTitle(this@VitaBridgeWatchfaceActivity, candidate.name, resolvedTitle)
                         Triple(candidate, resolvedTitle, resolvedScreen)
                     } finally {
@@ -538,10 +592,14 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                 lastRetry = null
                 render()
                 VitaBridgeDialogs.showConfirm(
-                    this@VitaBridgeWatchfaceActivity, title, "已保存到表盘库", "安装到设备", negativeLabel = "完成",
+                    this@VitaBridgeWatchfaceActivity,
+                    title,
+                    getString(R.string.vb_r2_dev_wf_saved_to_library),
+                    getString(R.string.vb_r2_dev_wf_install_to_device),
+                    negativeLabel = getString(R.string.vb_r2_dev_wf_saved_done),
                 ) { chooseDevice(file, screen, title) }
             }.onFailure {
-                lastError = it.message ?: "无法读取表盘"
+                lastError = it.message ?: getString(R.string.vb_r2_dev_wf_read_failed)
                 lastRetry = { picker.launch(arrayOf("*/*")) }
                 render()
             }
@@ -552,9 +610,13 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         java.util.zip.ZipFile(file).use { zip ->
             var uncompressed = 0L
             zip.entries().asSequence().forEach { entry ->
-                require(entry.size in 0..MAX_WATCHFACE_BYTES) { "表盘解压大小超过 64 MB" }
+                require(entry.size in 0..MAX_WATCHFACE_BYTES) {
+                    getString(R.string.vb_r2_dev_wf_unzip_too_large)
+                }
                 uncompressed += entry.size
-                require(uncompressed <= MAX_WATCHFACE_BYTES) { "表盘解压大小超过 64 MB" }
+                require(uncompressed <= MAX_WATCHFACE_BYTES) {
+                    getString(R.string.vb_r2_dev_wf_unzip_too_large)
+                }
             }
         }
     }
@@ -563,29 +625,31 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         val selected = target
         if (selected != null) return install(file, screen, title, selected)
         val candidates = devices
-        if (candidates.isEmpty()) return message("请先配对支持表盘安装的设备")
+        if (candidates.isEmpty()) return message(getString(R.string.vb_r2_dev_wf_pair_device_first))
         val items = candidates.map { device ->
-            val status = Faces.compatibility(device, file.extension, screen) ?: if (!device.isConnected) "未连接" else "可以安装"
+            val status = Faces.compatibility(device, file.extension, screen, this)
+                ?: if (!device.isConnected) getString(R.string.vb_devices_disconnected) else getString(R.string.vb_r2_dev_wf_ready_to_install)
             VitaBridgeDialogs.ChoiceItem(device.aliasOrName, status)
         }
-        VitaBridgeDialogs.showSingleChoice(this, "选择安装设备", items) { index ->
+        VitaBridgeDialogs.showSingleChoice(this, getString(R.string.vb_r2_dev_wf_choose_install_device), items) { index ->
             install(file, screen, title, candidates[index])
         }
     }
 
     private fun install(file: File, screen: String, title: String, device: GBDevice) {
-        Faces.compatibility(device, file.extension, screen)?.let { return message(it) }
-        if (!device.isConnected) return message("连接 ${device.aliasOrName} 后再安装")
+        Faces.compatibility(device, file.extension, screen, this)?.let { return message(it) }
+        if (!device.isConnected) return message(getString(R.string.vb_r2_dev_wf_connect_before_install, device.aliasOrName))
         if (Faces.supports(device)) {
-            if (device in installedDevices(file)) return message("该设备已安装这个版本")
+            if (device in installedDevices(file)) return message(getString(R.string.vb_r2_dev_wf_already_installed))
             val hasSameTitle = Faces.snapshot(this, device.address)?.faces.orEmpty().any {
                 deviceTitle(device, it) == title
             }
             if (hasSameTitle) {
                 VitaBridgeDialogs.showConfirm(
-                    this, "设备已有同名表盘",
-                    "继续安装会保留设备上的原表盘。安装后可以在设备表盘页核对并删除旧版。",
-                    "继续安装",
+                    this,
+                    getString(R.string.vb_r2_dev_wf_duplicate_title),
+                    getString(R.string.vb_r2_dev_wf_duplicate_message),
+                    getString(R.string.vb_r2_dev_wf_continue_install),
                 ) { openInstaller(file, device) }
                 return
             }
@@ -613,7 +677,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             )
             return
         }
-        val profile = Faces.deviceProfile(device) ?: return
+        val profile = Faces.deviceProfile(device, this) ?: return
         if (profile.mode == Faces.ManagementMode.VITABRIDGE_NATIVE) {
             renderHuaweiDevice(device)
         } else {
@@ -630,11 +694,21 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             trailing = VitaBridgeStatusLampView(this).apply { bind(deviceLampDecision(device)) },
         )
         page.divider(actions)
-        page.row(actions, "从手机表盘库安装", "筛选兼容的表盘包并推送到设备") {
+        page.row(
+            actions,
+            getString(R.string.vb_r2_dev_wf_install_from_phone_library),
+            getString(R.string.vb_r2_dev_wf_install_from_phone_library_sub),
+        ) {
             startActivity(intent(this, device.address, true))
         }
         page.divider(actions)
-        page.actionRow(actions, "导入本地表盘安装", "选择文件", subtitle = "支持 ${profile.formatHint}", primary = true) {
+        page.actionRow(
+            actions,
+            getString(R.string.vb_r2_dev_wf_import_local_install),
+            getString(R.string.vb_r2_dev_wf_choose_file),
+            subtitle = getString(R.string.vb_r2_dev_wf_supported_format, profile.formatHint),
+            primary = true,
+        ) {
             picker.launch(arrayOf("*/*"))
         }
         val mgmtActivity = profile.managementActivity
@@ -643,8 +717,8 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             val isDesigner = profile.mode == Faces.ManagementMode.DESIGNER
             page.row(
                 actions,
-                if (isDesigner) "打开表盘设计器" else "管理设备已安装表盘",
-                if (isDesigner) "自定义表盘背景与组件布局" else "查看、排序或删除设备上的表盘与应用",
+                getString(if (isDesigner) R.string.vb_r2_dev_wf_open_designer else R.string.vb_r2_dev_wf_manage_installed),
+                getString(if (isDesigner) R.string.vb_r2_dev_wf_open_designer_sub else R.string.vb_r2_dev_wf_manage_installed_sub),
             ) {
                 startActivity(Intent(this, mgmtActivity).putExtra(GBDevice.EXTRA_DEVICE, device))
             }
@@ -653,10 +727,10 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         // Quick-install compatible files already present in the shared library
         val compatible = Faces.directory(this).listFiles().orEmpty()
             .filter { Faces.extension(it.name) != null }
-            .filter { Faces.compatibility(device, it.extension, "") == null }
+            .filter { Faces.compatibility(device, it.extension, "", this) == null }
             .sortedByDescending { it.lastModified() }
         if (compatible.isNotEmpty()) {
-            val section = page.section("可直接安装的本地表盘")
+            val section = page.section(getString(R.string.vb_r2_dev_wf_local_ready_section))
             compatible.forEachIndexed { idx, file ->
                 if (idx > 0) page.divider(section)
                 val preview = previews[file] ?: VitaBridgeWatchfacePreviewResolver.getCached(file)?.also { previews[file] = it }
@@ -670,8 +744,8 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                 val title = preview?.title?.takeIf { it.isNotBlank() }
                     ?: Faces.libraryTitle(this, file.name)
                     ?: file.name
-                val sub = Faces.formatOf(file.name)?.brandAndExt ?: ".${file.extension}"
-                page.actionRow(section, title, "安装", subtitle = sub) {
+                val sub = Faces.formatOf(file.name)?.brandAndExt(this) ?: ".${file.extension}"
+                page.actionRow(section, title, getString(R.string.vb_r2_dev_wf_install_action), subtitle = sub) {
                     install(file, preview?.screenSpec.orEmpty(), title, device)
                 }
             }
@@ -680,11 +754,20 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
 
     private fun renderHuaweiDevice(device: GBDevice) {
         val actions = page.section(device.aliasOrName)
-        page.row(actions, "从表盘库安装", "筛选兼容本设备的表盘包") {
+        page.row(
+            actions,
+            getString(R.string.vb_r2_dev_wf_install_from_library),
+            getString(R.string.vb_r2_dev_wf_install_from_library_sub),
+        ) {
             startActivity(intent(this, device.address, true))
         }
         page.divider(actions)
-        page.actionRow(actions, "导入文件", "导入", subtitle = Faces.deviceProfile(device)?.formatHint) {
+        page.actionRow(
+            actions,
+            getString(R.string.vb_r2_dev_wf_import_file),
+            getString(R.string.vb_r2_dev_wf_import_action),
+            subtitle = Faces.deviceProfile(device, this)?.formatHint,
+        ) {
             picker.launch(arrayOf("*/*"))
         }
         page.divider(actions)
@@ -692,19 +775,24 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         val time = snapshot?.let { DateFormat.getDateTimeInstance().format(Date(it.timestamp)) }
         page.actionRow(
             actions,
-            "刷新设备表盘",
-            "刷新",
+            getString(R.string.vb_r2_dev_wf_refresh_title),
+            getString(R.string.vb_r2_dev_wf_refresh_action),
             subtitle = listOfNotNull(
-                if (device.isConnected) "已连接" else "未连接",
-                time?.let { "上次同步 $it" }
+                getString(if (device.isConnected) R.string.vb_devices_connected else R.string.vb_devices_disconnected),
+                time?.let { getString(R.string.vb_r2_dev_wf_last_sync_time, it) }
             ).joinToString(" · ")
         ) {
-            if (device.isConnected) refresh() else message("请先连接设备")
+            if (device.isConnected) refresh() else message(getString(R.string.vb_r2_dev_wf_connect_first))
         }
         val all = snapshot?.faces.orEmpty()
         val (current, other) = all.partition { it.current }
         val (known, unknown) = other.partition { !it.factory && deviceTitle(device, it).isNotBlank() }
-        for ((label, rows) in listOf("当前使用" to current, "已识别" to known, "未知表盘" to unknown)) {
+        val sections = listOf(
+            getString(R.string.vb_r2_dev_wf_section_current) to current,
+            getString(R.string.vb_r2_dev_wf_section_known) to known,
+            getString(R.string.vb_r2_dev_wf_section_unknown) to unknown,
+        )
+        for ((label, rows) in sections) {
             val section = page.section(label)
             if (rows.isEmpty()) {
                 val state = WatchfaceCenterState.resolve(device.isConnected, false, lastError)
@@ -726,7 +814,9 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
 
     private fun renderFace(section: LinearLayout, device: GBDevice, face: Faces.Face, all: List<Faces.Face>) {
         val note = Faces.note(this, device.address, face.id)
-        val title = note.name.ifBlank { deviceTitle(device, face).ifBlank { "未知表盘 ${face.id}" } }
+        val title = note.name.ifBlank {
+            deviceTitle(device, face).ifBlank { getString(R.string.vb_r2_dev_wf_unknown_face, face.id) }
+        }
         val cover = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(page.dp(52), page.dp(56))
             scaleType = ImageView.ScaleType.FIT_CENTER
@@ -734,32 +824,46 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             val bitmap = if (file.isFile) BitmapFactory.decodeFile(file.absolutePath) else
                 VitaBridgeWatchfacePreviewResolver.lookupInstalledThumb(context, Faces.defaultCoverKey(device.address, face.id))?.bitmap
             if (bitmap != null) setImageBitmap(bitmap) else setImageResource(R.drawable.ic_watchface)
-            contentDescription = "更换 $title 的封面"
+            contentDescription = getString(R.string.vb_r2_dev_wf_change_cover_cd, title)
             setOnClickListener { selectCover(face.id) }
         }
         val tools = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(VitaBridgeButtons.rowCapsule(
-                this@VitaBridgeWatchfaceActivity, "编辑", tone = VitaBridgeButtons.Tone.TONAL,
+                this@VitaBridgeWatchfaceActivity,
+                getString(R.string.vb_r2_dev_wf_edit_action),
+                tone = VitaBridgeButtons.Tone.TONAL,
                 onClick = { edit(device, face, note) },
             ))
             addView(cover)
         }
-        page.row(section, title, listOf(face.version, note.text, if (face.factory) "设备预装" else "")
-            .filter { it.isNotBlank() }.joinToString(" · "), tools)
+        page.row(
+            section,
+            title,
+            listOf(
+                face.version,
+                note.text,
+                if (face.factory) getString(R.string.vb_r2_dev_wf_preinstalled) else "",
+            ).filter { it.isNotBlank() }.joinToString(" · "),
+            tools,
+        )
         val controls = LinearLayout(this).apply { setPadding(page.dp(12), 0, page.dp(12), page.dp(8)) }
         if (!face.current) controls.addView(
             VitaBridgeButtons.rowCapsule(
-                this@VitaBridgeWatchfaceActivity, "设为当前", tone = VitaBridgeButtons.Tone.TONAL,
+                this@VitaBridgeWatchfaceActivity,
+                getString(R.string.vb_r2_dev_wf_set_current),
+                tone = VitaBridgeButtons.Tone.TONAL,
                 onClick = { activate(device, face.id) },
             )
         )
         val more = VitaBridgeButtons.rowCapsule(
-            this@VitaBridgeWatchfaceActivity, "更多", tone = VitaBridgeButtons.Tone.SECONDARY,
+            this@VitaBridgeWatchfaceActivity,
+            getString(R.string.vb_r2_dev_wf_more_action),
+            tone = VitaBridgeButtons.Tone.SECONDARY,
         )
         more.setOnClickListener {
             PopupMenu(this, more).apply {
-                menu.add("从设备删除").setOnMenuItemClickListener {
+                menu.add(getString(R.string.vb_r2_dev_wf_delete_from_device)).setOnMenuItemClickListener {
                     confirmDelete(device, face, title, all)
                     true
                 }
@@ -802,7 +906,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                     }
                 }.isSuccess
             }
-            if (saved) render() else message("无法保存封面，请换一张图片")
+            if (saved) render() else message(getString(R.string.vb_r2_dev_wf_save_cover_failed))
         }
     }
 
@@ -813,16 +917,21 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             render()
         }
         VitaBridgeDialogs.showMultiTextInput(
-            this, "编辑表盘",
+            this,
+            getString(R.string.vb_r2_dev_wf_edit_dialog_title),
             fields = listOf(
-                VitaBridgeDialogs.InputFieldSpec(label = "自定义名称", initialText = note.name),
                 VitaBridgeDialogs.InputFieldSpec(
-                    label = "备注", initialText = note.text,
+                    label = getString(R.string.vb_r2_dev_wf_custom_name_label),
+                    initialText = note.name,
+                ),
+                VitaBridgeDialogs.InputFieldSpec(
+                    label = getString(R.string.vb_r2_dev_wf_note_label),
+                    initialText = note.text,
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
                 ),
             ),
-            positiveLabel = "保存",
-            alternateAction = "保存并换封面" to { values ->
+            positiveLabel = getString(R.string.vb_r2_dev_wf_save),
+            alternateAction = getString(R.string.vb_r2_dev_wf_save_and_cover) to { values ->
                 save(values)
                 selectCover(face.id)
                 true
@@ -842,8 +951,8 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     }
 
     private fun requestChange(device: GBDevice, change: Change) {
-        if (!device.isConnected || device.isBusy) return message("请先连接设备并等待当前任务结束")
-        if (pendingChange != null) return message("正在等待设备确认上一次操作")
+        if (!device.isConnected || device.isBusy) return message(getString(R.string.vb_r2_dev_wf_wait_connected_idle))
+        if (pendingChange != null) return message(getString(R.string.vb_r2_dev_wf_pending_op))
         pendingChange = change
         val service = GBApplication.deviceService(device)
         val uuid = VitaBridgeHuaweiWatchfaceAdapter.toWatchfaceUuid(change.id)
@@ -852,35 +961,51 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             if (pendingChange === change && !isDestroyed) {
                 pendingChange = null
                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
-                    message(if (change.remove) "设备尚未确认删除，请刷新列表查看结果" else "设备尚未确认切换，请刷新列表查看结果")
+                    message(
+                        getString(
+                            if (change.remove) R.string.vb_r2_dev_wf_delete_unconfirmed
+                            else R.string.vb_r2_dev_wf_switch_unconfirmed
+                        )
+                    )
                 }
             }
         }, DEVICE_CONFIRMATION_TIMEOUT_MS)
     }
 
     private fun confirmDelete(device: GBDevice, face: Faces.Face, title: String, all: List<Faces.Face>) {
-        if (!device.isConnected || device.isBusy) return message("请先连接设备并等待当前任务结束")
+        if (!device.isConnected || device.isBusy) return message(getString(R.string.vb_r2_dev_wf_wait_connected_idle))
         val packageName = Faces.packageName(this, device.address, face.id)
         val canReinstall = packageName != null && File(Faces.directory(this), packageName).isFile
-        val explanation = "将从 ${device.aliasOrName} 移除「$title」。" +
-            (if (canReinstall) "可从表盘库重新安装。" else "") +
-            if (face.factory) " 这是设备预装表盘，删除后可能无法单独恢复。" else ""
+        val reinstallPart = if (canReinstall) getString(R.string.vb_r2_dev_wf_delete_device_reinstall) else ""
+        val factoryPart = if (face.factory) getString(R.string.vb_r2_dev_wf_delete_device_factory) else ""
+        val explanation = getString(
+            R.string.vb_r2_dev_wf_delete_device_message,
+            device.aliasOrName,
+            title,
+            reinstallPart,
+            factoryPart,
+        )
         VitaBridgeDialogs.showConfirm(
-            this, "从设备删除", explanation,
-            if (face.current) "选择替换表盘" else "从设备删除", destructive = true,
+            this,
+            getString(R.string.vb_r2_dev_wf_delete_from_device),
+            explanation,
+            getString(if (face.current) R.string.vb_r2_dev_wf_choose_replacement else R.string.vb_r2_dev_wf_delete_from_device),
+            destructive = true,
         ) {
             if (!face.current) {
                 delete(device, face.id)
             } else {
                 val alternatives = all.filter { it.id != face.id }
-                if (alternatives.isEmpty()) return@showConfirm message("请先安装另一个表盘")
+                if (alternatives.isEmpty()) return@showConfirm message(getString(R.string.vb_r2_dev_wf_install_another_first))
                 val items = alternatives.map { candidate ->
                     val label = Faces.note(this, device.address, candidate.id).name.ifBlank {
-                        deviceTitle(device, candidate).ifBlank { "未知表盘 ${candidate.id}" }
+                        deviceTitle(device, candidate).ifBlank {
+                            getString(R.string.vb_r2_dev_wf_unknown_face, candidate.id)
+                        }
                     }
                     VitaBridgeDialogs.ChoiceItem(label)
                 }
-                VitaBridgeDialogs.showSingleChoice(this, "切换到", items) { index ->
+                VitaBridgeDialogs.showSingleChoice(this, getString(R.string.vb_r2_dev_wf_switch_to), items) { index ->
                     activate(device, alternatives[index].id, face.id)
                 }
             }
@@ -927,45 +1052,66 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
  * copy/action pair; the Activity only translates the result onto Direction A views.
  */
 internal sealed class WatchfaceCenterState {
-    abstract val statusValue: String
-    abstract val subtitle: String
-    abstract val actionLabel: String
     abstract val iconRes: Int
+
+    abstract fun statusValue(context: Context): String
+    abstract fun subtitle(context: Context): String
+    abstract fun actionLabel(context: Context): String
+
+    val statusValue: String get() = statusValue(fallbackZhContext())
+    val subtitle: String get() = subtitle(fallbackZhContext())
+    val actionLabel: String get() = actionLabel(fallbackZhContext())
 
     /** Fully usable screen: at least one compatible watch face is available. */
     class Ready(val faceCount: Int) : WatchfaceCenterState() {
-        override val statusValue get() = "$faceCount"
-        override val subtitle get() = "个可用表盘 · 可安装或切换"
-        override val actionLabel get() = "管理表盘"
         // Uses an existing generic vector; no new drawable resource is introduced.
         override val iconRes get() = R.drawable.ic_watchface
+        override fun statusValue(context: Context) = "$faceCount"
+        override fun subtitle(context: Context): String =
+            context.resources.getQuantityString(R.plurals.vb_r2_dev_wf_state_ready_subtitle, faceCount)
+        override fun actionLabel(context: Context): String =
+            context.getString(R.string.vb_r2_dev_wf_state_ready_action)
     }
 
     /** Connected, but no watch face matches this device yet. */
     data object Empty : WatchfaceCenterState() {
-        override val statusValue get() = "0"
-        override val subtitle get() = "尚无兼容表盘，可从手机表盘库导入或安装"
-        override val actionLabel get() = "去连接设备"
         override val iconRes get() = R.drawable.ic_watchface
+        override fun statusValue(context: Context) = "0"
+        override fun subtitle(context: Context): String =
+            context.getString(R.string.vb_r2_dev_wf_state_empty_subtitle)
+        override fun actionLabel(context: Context): String =
+            context.getString(R.string.vb_r2_dev_wf_state_empty_action)
     }
 
     /** The last operation failed; the cause is shown verbatim and a retry is offered. */
     data class Error(val cause: String) : WatchfaceCenterState() {
-        override val statusValue get() = cause.ifBlank { "同步失败" }
-        override val subtitle get() = "请检查连接与权限，然后重试刚才的操作"
-        override val actionLabel get() = "重试"
         override val iconRes get() = R.drawable.ic_watchface
+        override fun statusValue(context: Context): String =
+            cause.ifBlank { context.getString(R.string.vb_r2_dev_wf_state_error_default) }
+        override fun subtitle(context: Context): String =
+            context.getString(R.string.vb_r2_dev_wf_state_error_subtitle)
+        override fun actionLabel(context: Context): String =
+            context.getString(R.string.vb_r2_dev_wf_state_error_action)
     }
 
     /** No connected device that can manage watch faces. */
     data object Disconnected : WatchfaceCenterState() {
-        override val statusValue get() = "0"
-        override val subtitle get() = "配对并连接设备后即可同步与管理表盘"
-        override val actionLabel get() = "去连接设备"
         override val iconRes get() = R.drawable.ic_watchface
+        override fun statusValue(context: Context) = "0"
+        override fun subtitle(context: Context): String =
+            context.getString(R.string.vb_r2_dev_wf_state_disconnected_subtitle)
+        override fun actionLabel(context: Context): String =
+            context.getString(R.string.vb_r2_dev_wf_state_disconnected_action)
     }
 
     companion object {
+        private fun fallbackZhContext(): Context {
+            val base = GBApplication.getContext()
+            val config = Configuration(base.resources.configuration).apply {
+                setLocale(Locale.SIMPLIFIED_CHINESE)
+            }
+            return base.createConfigurationContext(config)
+        }
         /**
          * Priority: error > disconnected > empty > ready. A failed action is never masked by a
          * previously cached face count or by a stale "connected" flag.
