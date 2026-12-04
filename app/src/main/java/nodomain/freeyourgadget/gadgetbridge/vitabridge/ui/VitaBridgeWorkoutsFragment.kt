@@ -16,10 +16,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.SpannableStringBuilder
@@ -43,8 +41,9 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.flexbox.FlexDirection
 import com.google.android.flexbox.FlexWrap
 import com.google.android.flexbox.FlexboxLayout
@@ -56,10 +55,8 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbWorkoutsBinding
-import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectWorkoutSync
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.AssembledWorkoutsResult
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WeeklyWorkoutStats
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import java.text.NumberFormat
@@ -96,19 +93,11 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private var lastResult: AssembledWorkoutsResult? = null
     private var loadJob: Job? = null
     private var filterSnackbar: Snackbar? = null
-    private var receiverRegistered = false
     /** Programmatic host for the this-week vs last-week delta pills. */
     private var weeklyDeltaBadges: FlexboxLayout? = null
     private var searchBarHandle: VitaBridgeSearchBar.Handle? = null
     /** Day header views by date, so the 7-day bar strip can scroll the list to its group. */
     private val dayHeaderViews = mutableMapOf<LocalDate, View>()
-
-    private val receiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            VitaBridgeCalendarSheet.invalidateCache()
-            reloadData(silent = true)
-        }
-    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -147,28 +136,26 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbWkWeekLabel.setOnClickListener {
             if (weekReferenceDate != LocalDate.now()) {
                 weekReferenceDate = LocalDate.now()
-                reloadData(silent = false)
+                reloadData()
             }
         }
 
         binding.vbWkSummaryCard.onWeekSwipe = ::shiftWeek
 
-        val filter = IntentFilter().apply {
-            addAction(GBApplication.ACTION_NEW_DATA)
-            addAction(HealthConnectWorkoutSync.ACTION_STATE_CHANGED)
-        }
-        LocalBroadcastManager.getInstance(requireContext()).registerReceiver(receiver, filter)
-        receiverRegistered = true
-
         return binding.root
     }
 
-    override fun onResume() {
-        super.onResume()
-        reloadData(silent = lastResult != null)
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                VitaBridgeWorkoutCache.invalidations.collect { reloadData() }
+            }
+        }
     }
 
     override fun onPause() {
+        loadJob?.cancel()
         dismissFilterSnackbar()
         super.onPause()
     }
@@ -182,10 +169,6 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         searchBarHandle = null
         searchQuery = ""
         lastResult = null
-        if (receiverRegistered) {
-            LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
-            receiverRegistered = false
-        }
         _binding = null
         super.onDestroyView()
     }
@@ -194,26 +177,28 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         _binding?.vbWorkoutsScroll?.smoothScrollTo(0, 0)
     }
 
-    private fun reloadData(silent: Boolean) {
+    private fun reloadData() {
         val binding = _binding ?: return
         val ctx = binding.root.context.applicationContext
         val week = weekReferenceDate
         loadJob?.cancel()
-        if (!silent) {
-            binding.vbWorkoutsProgress.isVisible = true
-            dismissFilterSnackbar()
-        }
+        val cached = VitaBridgeWorkoutCache.peek(week)
+        binding.vbWorkoutsProgress.isVisible = cached == null
+        cached?.let { renderResult(it.result) }
+        if (cached?.isFresh == true) return
+
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            val result = VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
-                context = ctx,
-                lookbackDays = 45,
-                weekReferenceDate = week
-            )
-            lastResult = result
+            val result = VitaBridgeWorkoutCache.load(ctx, week)
             binding.vbWorkoutsProgress.isVisible = false
-            renderWeeklySummary(result.weeklyStats)
-            renderWorkoutList(result)
+            result?.let(::renderResult)
         }
+    }
+
+    private fun renderResult(result: AssembledWorkoutsResult) {
+        if (lastResult === result) return
+        lastResult = result
+        renderWeeklySummary(result.weeklyStats)
+        renderWorkoutList(result)
     }
 
     private fun renderWorkoutList(result: AssembledWorkoutsResult) {
@@ -554,9 +539,9 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         host.removeAllViews()
         val items = listOfNotNull(
             stats.deltaWorkouts?.let { "较上周 ${signed(it)} 次" },
-            stats.deltaMinutes?.let { "${signed(it)} 分" },
+            stats.deltaMinutes?.let { "${signed(it)} 分钟" },
             stats.deltaCalories?.let { "${signed(it)} kcal" }
-        ).filter { it != "较上周 0 次" && it != "0 分" && it != "0 kcal" }
+        ).filter { it != "较上周 0 次" && it != "0 分钟" && it != "0 kcal" }
         if (items.isEmpty()) {
             host.isVisible = false
             return
@@ -957,7 +942,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             }
             else -> return
         }
-        reloadData(silent = false)
+        dismissFilterSnackbar()
+        reloadData()
     }
 
     private fun openWeekPicker() {
@@ -968,7 +954,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             mode = VitaBridgeCalendarSheet.Mode.WEEK
         ) { picked ->
             weekReferenceDate = picked
-            reloadData(silent = false)
+            dismissFilterSnackbar()
+            reloadData()
         }
     }
 
