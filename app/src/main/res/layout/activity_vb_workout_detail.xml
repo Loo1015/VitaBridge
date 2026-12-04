@@ -90,7 +90,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="14dp"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -110,7 +110,7 @@
             android:layout_marginBottom="14dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -130,7 +130,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="心率曲线与区间"
+                        android:text="@string/vb_workout_detail_hr_curve_zones"
                         android:textColor="@color/vb_ink"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -166,7 +166,7 @@
             android:layout_marginBottom="14dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -186,7 +186,7 @@
             android:layout_marginBottom="14dp"
             android:visibility="gone"
             app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="22dp"
+            app:cardCornerRadius="20dp"
             app:cardElevation="2dp"
             app:strokeWidth="0dp">
 
@@ -199,7 +199,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="训练备注"
+                    android:text="@string/vb_workout_detail_notes"
                     android:textColor="@color/vb_ink"
                     android:textSize="15sp"
                     android:textStyle="bold" />
@@ -216,40 +216,11 @@
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Optional button to open upstream full GPS/chart details for local workouts -->
-        <com.google.android.material.card.MaterialCardView
+        <!-- Content is supplied at runtime by VitaBridgeButtons.full (Direction A tier 1). -->
+        <FrameLayout
             android:id="@+id/vb_detail_native_btn"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:visibility="gone"
-            app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="24dp"
-            app:cardElevation="2dp"
-            app:strokeWidth="0dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:includeFontPadding="false"
-                    android:text="查看完整轨迹与详细图表"
-                    android:textColor="@color/vb_teal_ink"
-                    android:textSize="13.5sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="4dp"
-                    android:src="@drawable/ic_vb_chev"
-                    app:tint="@color/vb_teal_ink" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>
