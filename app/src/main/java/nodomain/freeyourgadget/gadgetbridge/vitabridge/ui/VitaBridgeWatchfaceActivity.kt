@@ -46,10 +46,9 @@ import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
-import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiFwHelper
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
-import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiWatchfaceManager
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHuaweiWatchfaceAdapter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfacePreviewResolver
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces as Faces
 import java.io.File
@@ -505,14 +504,12 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                         }
 
                         val (resolvedTitle, resolvedScreen) = if (extension == "hnt" || extension == "hwt") {
-                            val helper = HuaweiFwHelper(Uri.fromFile(temporary), this@VitaBridgeWatchfaceActivity)
-                            require(helper.isWatchface) { "文件损坏或表盘格式无法识别" }
-                            val description = helper.watchfaceDescription
-                            require(description.isHonor == (extension == "hnt")) { "文件内容与 .$extension 后缀不符" }
-                            require(!description.title.isNullOrBlank() && !description.screen.isNullOrBlank()) {
-                                "表盘缺少名称或屏幕规格"
-                            }
-                            description.title to description.screen
+                            val metadata = VitaBridgeHuaweiWatchfaceAdapter.parseWatchfaceMetadata(
+                                this@VitaBridgeWatchfaceActivity,
+                                temporary,
+                                extension,
+                            )
+                            metadata.title to metadata.screen
                         } else {
                             val resolved = VitaBridgeWatchfacePreviewResolver.resolveBlocking(
                                 this@VitaBridgeWatchfaceActivity,
@@ -849,7 +846,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         if (pendingChange != null) return message("正在等待设备确认上一次操作")
         pendingChange = change
         val service = GBApplication.deviceService(device)
-        val uuid = HuaweiWatchfaceManager.toWatchfaceUUID(change.id)
+        val uuid = VitaBridgeHuaweiWatchfaceAdapter.toWatchfaceUuid(change.id)
         if (change.remove) service.onAppDelete(uuid) else service.onAppStart(uuid, true)
         page.content.postDelayed({
             if (pendingChange === change && !isDestroyed) {

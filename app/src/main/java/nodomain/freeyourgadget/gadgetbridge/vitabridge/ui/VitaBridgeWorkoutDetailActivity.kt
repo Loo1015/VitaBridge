@@ -33,8 +33,6 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import com.google.android.flexbox.FlexDirection
@@ -84,20 +82,6 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         ActivityTheme.apply(this, true)
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
-        binding = ActivityVbWorkoutDetailBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.vbDetailScroll)
-        VitaBridgeUiMode.applyRippleForeground(binding.vbDetailBack)
-
-        ViewCompat.setOnApplyWindowInsetsListener(binding.vbDetailRoot) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            val dp20 = VitaBridgeUiMode.dp(this, 20)
-            v.setPadding(dp20, bars.top + VitaBridgeUiMode.dp(this, 8), dp20, bars.bottom + VitaBridgeUiMode.dp(this, 28))
-            insets
-        }
-
-        binding.vbDetailBack.contentDescription = getString(R.string.vb_workout_detail_back)
-        binding.vbDetailBack.setOnClickListener { finish() }
 
         val workout = intent.extras?.getSerializableCompat<UnifiedWorkout>(EXTRA_WORKOUT)
         if (workout == null) {
@@ -105,22 +89,41 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             return
         }
 
-        renderWorkout(workout)
-    }
-
-    private fun renderWorkout(workout: UnifiedWorkout) {
         val zone = ZoneId.systemDefault()
         val dateTimeFmt = DateTimeFormatter.ofPattern(getString(R.string.vb_workout_detail_date_time_pattern))
         val startStr = dateTimeFmt.format(Instant.ofEpochMilli(workout.startTimeMs).atZone(zone))
         val endStr = TIME_FMT.format(Instant.ofEpochMilli(workout.endTimeMs).atZone(zone))
-
-        binding.vbDetailTitle.text = workout.title
-        binding.vbDetailTime.text = getString(
+        val subtitle = getString(
             R.string.vb_workout_detail_duration,
             "$startStr – $endStr",
             workout.durationMinutes,
         )
 
+        val scaffold = VitaBridgePageScaffold.attach(
+            activity = this,
+            title = workout.title,
+            subtitle = subtitle,
+        )
+        binding = ActivityVbWorkoutDetailBinding.inflate(layoutInflater, scaffold.content, true)
+        applyContrastingSurfaceStrokes()
+        renderWorkout(workout)
+    }
+
+    private fun applyContrastingSurfaceStrokes() {
+        val strokePx = if (VitaBridgeUiMode.isContrastingSurfaces(this)) VitaBridgeUiMode.dp(this, 1) else 0
+        val strokeColor = ContextCompat.getColor(this, R.color.vb_hair)
+        listOf(
+            binding.vbDetailHeroCard,
+            binding.vbDetailHrCard,
+            binding.vbDetailStrengthCard,
+            binding.vbDetailNotesCard,
+        ).forEach { card ->
+            card.strokeWidth = strokePx
+            card.setStrokeColor(strokeColor)
+        }
+    }
+
+    private fun renderWorkout(workout: UnifiedWorkout) {
         renderSourceBadges(workout)
 
         val parsedStrength = VitaBridgeStrengthNotesParser.parse(workout.notes, workout.notesSourcePackage)

@@ -55,20 +55,28 @@
 
             <FrameLayout
                 android:id="@+id/vb_workouts_btn_calendar"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/vb_bg_round_btn"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:clickable="true"
                 android:contentDescription="@string/vb_cd_show_calendar"
-                android:elevation="2dp"
                 android:focusable="true">
 
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_gravity="center"
-                    android:src="@drawable/ic_vb_cal"
-                    app:tint="@color/vb_ink" />
+                    android:background="@drawable/vb_bg_round_btn"
+                    android:elevation="2dp"
+                    android:importantForAccessibility="no">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_vb_cal"
+                        app:tint="@color/vb_ink" />
+                </FrameLayout>
             </FrameLayout>
         </LinearLayout>
 
@@ -114,20 +122,28 @@
 
                     <FrameLayout
                         android:id="@+id/vb_wk_btn_prev_week"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/vb_bg_pill_sunk"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
                         android:clickable="true"
                         android:contentDescription="上一周"
                         android:focusable="true">
 
-                        <ImageView
-                            android:layout_width="14dp"
-                            android:layout_height="14dp"
+                        <FrameLayout
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
                             android:layout_gravity="center"
-                            android:rotation="180"
-                            android:src="@drawable/ic_vb_chev"
-                            app:tint="@color/vb_ink" />
+                            android:background="@drawable/vb_bg_pill_sunk"
+                            android:importantForAccessibility="no">
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:rotation="180"
+                                android:src="@drawable/ic_vb_chev"
+                                app:tint="@color/vb_ink" />
+                        </FrameLayout>
                     </FrameLayout>
 
                     <TextView
@@ -145,19 +161,27 @@
 
                     <FrameLayout
                         android:id="@+id/vb_wk_btn_next_week"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/vb_bg_pill_sunk"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
                         android:clickable="true"
                         android:contentDescription="下一周"
                         android:focusable="true">
 
-                        <ImageView
-                            android:layout_width="14dp"
-                            android:layout_height="14dp"
+                        <FrameLayout
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_vb_chev"
-                            app:tint="@color/vb_ink" />
+                            android:background="@drawable/vb_bg_pill_sunk"
+                            android:importantForAccessibility="no">
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_vb_chev"
+                                app:tint="@color/vb_ink" />
+                        </FrameLayout>
                     </FrameLayout>
                 </LinearLayout>
 

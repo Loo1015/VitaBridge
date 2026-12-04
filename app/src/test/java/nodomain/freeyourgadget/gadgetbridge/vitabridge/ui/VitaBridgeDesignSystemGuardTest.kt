@@ -21,6 +21,7 @@ class VitaBridgeDesignSystemGuardTest {
     private val uiSource = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/ui")
     private val welcomeSource = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/welcome")
     private val notificationAppsSource = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/notifications/apps")
+    private val mainLayouts = File(repoRoot, "app/src/main/res/layout")
     private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
 
     private val buttonConstructors = listOf(
@@ -157,6 +158,28 @@ class VitaBridgeDesignSystemGuardTest {
         "R.drawable.vb_bg_round_btn",
     )
 
+    private val backChromeXmlTokens = listOf(
+        "@drawable/ic_vb_back",
+        "@drawable/vb_bg_round_btn",
+    )
+
+    /**
+     * Top-level tab fragments (owned outside the activity scaffold) have 0 ic_vb_back usages and
+     * pre-existing round action buttons / chevrons capped at their exact current baseline counts.
+     */
+    private val fragmentRoundButtonCaps = mapOf(
+        "fragment_vb_devices.xml" to 1,
+        "fragment_vb_today.xml" to 2,
+        "fragment_vb_workouts.xml" to 1,
+    )
+
+    private val fragmentChevronCaps = mapOf(
+        "fragment_vb_devices.xml" to 1,
+        "fragment_vb_settings.xml" to 1,
+        "fragment_vb_today.xml" to 3,
+        "fragment_vb_workouts.xml" to 3,
+    )
+
     private val cardConstructor = Regex("""\bMaterialCardView\s*\(""")
 
     /**
@@ -183,9 +206,29 @@ class VitaBridgeDesignSystemGuardTest {
                 }
             }
         }
+        for (file in mainActivityVbLayouts()) {
+            file.readLines().forEachIndexed { index, line ->
+                backChromeXmlTokens.forEach { token ->
+                    if (line.contains(token)) offenders += "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}"
+                }
+            }
+        }
+        for (file in mainFragmentVbLayouts()) {
+            val text = file.readText()
+            file.readLines().forEachIndexed { index, line ->
+                if (line.contains("@drawable/ic_vb_back")) {
+                    offenders += "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}"
+                }
+            }
+            val roundBtnCount = Regex(Regex.escape("@drawable/vb_bg_round_btn")).findAll(text).count()
+            val roundBtnCap = fragmentRoundButtonCaps[file.name] ?: 0
+            if (roundBtnCount > roundBtnCap) {
+                offenders += "${file.relativeTo(repoRoot)}: @drawable/vb_bg_round_btn count $roundBtnCount exceeds baseline cap $roundBtnCap"
+            }
+        }
         assertTrue(
             "Every page header must come from VitaBridgePageScaffold.buildHeader/attach; " +
-                "screens must not reference ${backChromeResources.joinToString()} directly:\n${offenders.joinToString("\n")}",
+                "screens and layouts must not hand-roll back chrome:\n${offenders.joinToString("\n")}",
             offenders.isEmpty(),
         )
     }
@@ -232,11 +275,25 @@ class VitaBridgeDesignSystemGuardTest {
             "VitaBridgeEnergyDetailActivity.kt",
             "VitaBridgeWeightDetailActivity.kt",
             "VitaBridgeMetricDetailActivity.kt",
+            "VitaBridgeWorkoutDetailActivity.kt",
         )
         val missing = screens.filter { name ->
             !File(uiSource, name).readText().contains("VitaBridgePageScaffold.attach(")
         }
         assertTrue("These screens must mount VitaBridgePageScaffold.attach: $missing", missing.isEmpty())
+
+        // Dynamic discovery: EVERY *Activity.kt in vitabridge/ui/ must mount the shared scaffold or VitaBridgeSettingsPage.
+        val discoveredActivities = kotlinFiles(uiSource).filter { it.name.endsWith("Activity.kt") }
+        assertTrue("Expected *Activity.kt files under ${uiSource.path}", discoveredActivities.isNotEmpty())
+        val unscaffoldedActivities = discoveredActivities.filter { file ->
+            val text = file.readText()
+            !text.contains("VitaBridgePageScaffold.attach(") && !text.contains("VitaBridgeSettingsPage(")
+        }.map { it.name }
+        assertTrue(
+            "Every Activity in vitabridge/ui/ must mount VitaBridgePageScaffold.attach or VitaBridgeSettingsPage: $unscaffoldedActivities",
+            unscaffoldedActivities.isEmpty(),
+        )
+
         // The settings page grammar and the permissions view share the same builders.
         assertTrue(File(uiSource, "VitaBridgeSettingsPage.kt").readText().contains("VitaBridgePageScaffold.attach("))
         assertTrue(File(uiSource, "VitaBridgePermissionsView.kt").readText().contains("VitaBridgePageScaffold.buildHeader("))
@@ -264,6 +321,20 @@ class VitaBridgeDesignSystemGuardTest {
                 if (line.contains("R.drawable." + "ic_vb_chev")) offenders += "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}"
             }
         }
+        for (file in mainActivityVbLayouts()) {
+            file.readLines().forEachIndexed { index, line ->
+                if (line.contains("@drawable/ic_vb_chev")) {
+                    offenders += "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}"
+                }
+            }
+        }
+        for (file in mainFragmentVbLayouts()) {
+            val count = Regex(Regex.escape("@drawable/ic_vb_chev")).findAll(file.readText()).count()
+            val cap = fragmentChevronCaps[file.name] ?: 0
+            if (count > cap) {
+                offenders += "${file.relativeTo(repoRoot)}: @drawable/ic_vb_chev count $count exceeds baseline cap $cap"
+            }
+        }
         assertTrue(
             "Trailing chevrons must use VitaBridgeRows.chevron(...) instead of the raw ic_vb_chev drawable:\n${offenders.joinToString("\n")}",
             offenders.isEmpty(),
@@ -271,6 +342,41 @@ class VitaBridgeDesignSystemGuardTest {
         assertTrue(
             "VitaBridgeRows.kt is the chevron single source of truth",
             File(uiSource, "VitaBridgeRows.kt").readText().contains("R.drawable." + "ic_vb_chev"),
+        )
+    }
+
+    @Test
+    fun fragmentLayoutBaselineCapsStayAccurate() {
+        val stale = mutableListOf<String>()
+        fragmentRoundButtonCaps.forEach { (name, cap) ->
+            val file = File(mainLayouts, name)
+            val actual = if (file.isFile) Regex(Regex.escape("@drawable/vb_bg_round_btn")).findAll(file.readText()).count() else -1
+            if (actual != cap) stale += "$name vb_bg_round_btn baseline=$cap actual=$actual"
+        }
+        fragmentChevronCaps.forEach { (name, cap) ->
+            val file = File(mainLayouts, name)
+            val actual = if (file.isFile) Regex(Regex.escape("@drawable/ic_vb_chev")).findAll(file.readText()).count() else -1
+            if (actual != cap) stale += "$name ic_vb_chev baseline=$cap actual=$actual"
+        }
+        assertTrue("Stale fragment XML baseline caps (tighten or prune):\n${stale.joinToString("\n")}", stale.isEmpty())
+    }
+
+    @Test
+    fun watchfaceActivityContainsNoHuaweiImports() {
+        val watchfaceActivity = File(uiSource, "VitaBridgeWatchfaceActivity.kt")
+        val offenders = watchfaceActivity.readLines().mapIndexedNotNull { index, line ->
+            val trimmed = line.trim()
+            if (trimmed.startsWith("import ") &&
+                (trimmed.contains(".devices.huawei.") || trimmed.contains(".service.devices.huawei."))
+            ) {
+                "${watchfaceActivity.relativeTo(repoRoot)}:${index + 1}: $trimmed"
+            } else {
+                null
+            }
+        }
+        assertTrue(
+            "VitaBridgeWatchfaceActivity must stay brand-neutral and delegate Huawei specifics to an adapter:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
         )
     }
 
@@ -422,6 +528,12 @@ class VitaBridgeDesignSystemGuardTest {
         val offenders = kotlinFiles(uiSource).flatMap { sourceMatches(it, literalColor) }
         assertTrue("Use VitaBridge color resources:\n${offenders.joinToString("\n")}", offenders.isEmpty())
     }
+
+    private fun mainActivityVbLayouts(): List<File> =
+        mainLayouts.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" && it.name.startsWith("activity_vb_") }
+
+    private fun mainFragmentVbLayouts(): List<File> =
+        mainLayouts.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" && it.name.startsWith("fragment_vb_") }
 
     private fun kotlinFiles(source: File): List<File> =
         source.listFiles().orEmpty().filter { it.isFile && it.extension == "kt" }
