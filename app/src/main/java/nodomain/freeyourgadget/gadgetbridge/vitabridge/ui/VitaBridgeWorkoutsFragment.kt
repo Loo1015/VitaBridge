@@ -45,6 +45,8 @@ import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import com.google.android.flexbox.FlexDirection
+import com.google.android.flexbox.FlexWrap
 import com.google.android.flexbox.FlexboxLayout
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.snackbar.Snackbar
@@ -73,6 +75,14 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/** Case-insensitive substring match over title, source and notes (which include strength exercise names). */
+internal fun matchesWorkoutSearchQuery(workout: UnifiedWorkout, query: String): Boolean {
+    if (query.isBlank()) return true
+    val needle = query.trim().lowercase()
+    return listOf(workout.title, workout.sourceLabel, workout.notes.orEmpty())
+        .any { it.lowercase().contains(needle) }
+}
+
 /**
  * VitaBridge Tab 2 ("运动"):
  * Shows a full-week overview above the reverse-chronological, filterable workout list.
@@ -81,11 +91,15 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private var _binding: FragmentVbWorkoutsBinding? = null
 
     private var selectedCategory: WorkoutCategory? = null
+    private var searchQuery: String = ""
     private var weekReferenceDate: LocalDate = LocalDate.now()
     private var lastResult: AssembledWorkoutsResult? = null
     private var loadJob: Job? = null
     private var filterSnackbar: Snackbar? = null
     private var receiverRegistered = false
+    /** Programmatic host for the this-week vs last-week delta pills. */
+    private var weeklyDeltaBadges: FlexboxLayout? = null
+    private var searchBarHandle: VitaBridgeSearchBar.Handle? = null
     /** Day header views by date, so the 7-day bar strip can scroll the list to its group. */
     private val dayHeaderViews = mutableMapOf<LocalDate, View>()
 
@@ -115,6 +129,18 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbWorkoutsBtnCalendar.setOnClickListener { openWeekPicker() }
         binding.vbWorkoutsFilterPill.setOnClickListener { openFilterMenu(it) }
         renderFilter(binding)
+
+        val search = VitaBridgeSearchBar.create(
+            requireContext(),
+            "搜索运动名称、来源或力量动作",
+            bottomMarginDp = 0
+        )
+        binding.vbWorkoutsSearchHost.addView(search.card)
+        searchBarHandle = search
+        search.onQueryChanged { query ->
+            searchQuery = query
+            lastResult?.let(::renderWorkoutList)
+        }
 
         binding.vbWkBtnPrevWeek.setOnClickListener { shiftWeek(-1) }
         binding.vbWkBtnNextWeek.setOnClickListener { shiftWeek(+1) }
@@ -152,6 +178,9 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         loadJob = null
         dismissFilterSnackbar()
         dayHeaderViews.clear()
+        weeklyDeltaBadges = null
+        searchBarHandle = null
+        searchQuery = ""
         lastResult = null
         if (receiverRegistered) {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
@@ -191,7 +220,10 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = _binding ?: return
         val ctx = binding.root.context
         val category = selectedCategory
-        val filtered = if (category == null) result.workouts else result.workouts.filter { it.category == category }
+        val filtered = result.workouts.filter { workout ->
+            (category == null || workout.category == category) &&
+                matchesWorkoutSearchQuery(workout, searchQuery)
+        }
         binding.vbWorkoutsListTitle.text = if (filtered.isEmpty()) {
             getString(R.string.vb_workouts_list_title)
         } else {
@@ -244,6 +276,11 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val actions = binding.vbWorkoutsEmptyActions
         val ctx = actions.context
         when {
+            searchQuery.isNotBlank() -> {
+                binding.vbWorkoutsEmptyTitle.text = getString(R.string.vb_workouts_empty_filter_title, searchQuery.trim())
+                binding.vbWorkoutsEmpty.setText(R.string.vb_workouts_empty_period_detail)
+                addEmptyAction(actions, "清除搜索") { clearSearch() }
+            }
             category != null && result.workouts.isNotEmpty() -> {
                 binding.vbWorkoutsEmptyTitle.text = getString(R.string.vb_workouts_empty_filter_title, categoryLabel(category))
                 val otherCount = result.workouts.size
@@ -277,12 +314,19 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         labelRes: Int,
         primary: Boolean = true,
         onClick: () -> Unit
+    ) = addEmptyAction(actions, actions.context.getText(labelRes), primary, onClick)
+
+    private fun addEmptyAction(
+        actions: FlexboxLayout,
+        label: CharSequence,
+        primary: Boolean = true,
+        onClick: () -> Unit
     ) {
         val ctx = actions.context
         val dp = { value: Int -> VitaBridgeUiMode.dp(ctx, value) }
         actions.addView(VitaBridgeButtons.rowCapsule(
             ctx,
-            ctx.getText(labelRes),
+            label,
             tone = if (primary) VitaBridgeButtons.Tone.TONAL else VitaBridgeButtons.Tone.SECONDARY,
             horizontalPaddingDp = 16,
             onClick = onClick,
@@ -387,6 +431,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbWkStatDuration.text = String.format(Locale.US, "%d:%02d", hrs, mins)
         binding.vbWkStatKcal.text = buildValueWithUnit(ctx, numFmt.format(stats.totalCaloriesKcal), " kcal")
 
+        renderWeeklyDeltaBadges(stats)
+
         // 4th cell: distance when the week actually covered ground; otherwise the
         // strength-only week would read "0.0 km". Fall back to average HR, then hide it
         // so the first three cells share the full width.
@@ -485,6 +531,63 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             barsRow.addView(col)
         }
     }
+
+    /**
+     * Direction A delta pills below the weekly KPIs. Hidden entirely when there is no
+     * previous-week baseline or every delta is zero; numeric parts use the vb_num face.
+     */
+    private fun renderWeeklyDeltaBadges(stats: WeeklyWorkoutStats) {
+        val ctx = context ?: return
+        val binding = _binding ?: return
+        val kpiRow = binding.vbWkStatCountCell.parent as? LinearLayout ?: return
+        val cardBody = kpiRow.parent as? LinearLayout ?: return
+        // Insert once directly after the KPI row; the card body is a vertical LinearLayout.
+        val host = weeklyDeltaBadges ?: FlexboxLayout(ctx).apply {
+            flexDirection = FlexDirection.ROW
+            flexWrap = FlexWrap.WRAP
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = VitaBridgeUiMode.dp(ctx, 8) }
+            cardBody.addView(this, cardBody.indexOfChild(kpiRow) + 1)
+        }.also { weeklyDeltaBadges = it }
+        host.removeAllViews()
+        val items = listOfNotNull(
+            stats.deltaWorkouts?.let { "较上周 ${signed(it)} 次" },
+            stats.deltaMinutes?.let { "${signed(it)} 分" },
+            stats.deltaCalories?.let { "${signed(it)} kcal" }
+        ).filter { it != "较上周 0 次" && it != "0 分" && it != "0 kcal" }
+        if (items.isEmpty()) {
+            host.isVisible = false
+            return
+        }
+        host.isVisible = true
+        val numFont = ResourcesCompat.getFont(ctx, R.font.vb_num)
+        for (label in items) {
+            val positive = !label.contains('-')
+            host.addView(
+                TextView(ctx).apply {
+                    text = label
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    setTextColor(ContextCompat.getColor(ctx, if (positive) R.color.vb_leaf_ink else R.color.vb_ink3))
+                    typeface = numFont
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = VitaBridgeUiMode.dp(ctx, 99).toFloat()
+                        setColor(ContextCompat.getColor(ctx, if (positive) R.color.vb_leaf_tint else R.color.vb_sunk))
+                    }
+                    setPadding(VitaBridgeUiMode.dp(ctx, 9), VitaBridgeUiMode.dp(ctx, 4), VitaBridgeUiMode.dp(ctx, 9), VitaBridgeUiMode.dp(ctx, 4))
+                    layoutParams = FlexboxLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginEnd = VitaBridgeUiMode.dp(ctx, 6) }
+                }
+            )
+        }
+    }
+
+    private fun signed(value: Int): String = if (value > 0) "+$value" else value.toString()
 
     private fun buildDayHeader(ctx: Context, date: LocalDate, today: LocalDate, isFirst: Boolean): View {
         val row = LinearLayout(ctx).apply {
@@ -888,6 +991,12 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         selectedCategory = category
         dismissFilterSnackbar()
         renderFilter(binding)
+        lastResult?.let(::renderWorkoutList)
+    }
+
+    private fun clearSearch() {
+        searchBarHandle?.input?.text?.clear()
+        searchQuery = ""
         lastResult?.let(::renderWorkoutList)
     }
 

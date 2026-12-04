@@ -17,6 +17,8 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -41,6 +43,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import com.google.android.material.snackbar.Snackbar
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
@@ -63,6 +66,8 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.DailyBriefInput
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDailyBriefFormatter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetActions
@@ -602,6 +607,62 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
             }
         }
+        container.addView(briefActions(snapshot))
+    }
+
+    private fun briefActions(snapshot: TodaySnapshot): View {
+        val ctx = requireContext()
+        val brief = VitaBridgeDailyBriefFormatter.format(dailyBriefInput(snapshot))
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, VitaBridgeUiMode.dp(ctx, 16), 0, 0)
+            addView(VitaBridgeButtons.rowCapsule(
+                ctx,
+                "复制简报",
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = {
+                    copyBriefToClipboard(ctx, brief)
+                    Snackbar.make(binding.root, "已复制今日健康简报", Snackbar.LENGTH_SHORT)
+                        .setAction("分享") { shareText(ctx, brief) }
+                        .show()
+                },
+            ), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+            addView(VitaBridgeButtons.rowCapsule(
+                ctx,
+                "分享简报",
+                tone = VitaBridgeButtons.Tone.SECONDARY,
+                onClick = { shareText(ctx, brief) },
+            ), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = VitaBridgeUiMode.dp(ctx, 8) })
+        }
+    }
+
+    private fun dailyBriefInput(s: TodaySnapshot) = DailyBriefInput(
+        date = s.day,
+        steps = s.steps?.total,
+        sleepText = s.sleep?.let { "${it.totalMinutes / 60}小时${it.totalMinutes % 60}分" },
+        restingHr = s.hr?.resting,
+        spo2Percent = s.spo2?.latest,
+        stressScore = s.stress?.value,
+        activeKcal = s.kcal?.active,
+        workoutSummary = s.workout?.let { "${it.title} · ${it.meta}" },
+    )
+
+    private fun copyBriefToClipboard(ctx: Context, brief: String) {
+        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("VitaBridge 健康简报", brief))
+    }
+
+    private fun shareText(ctx: Context, brief: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, brief)
+        }
+        runCatching { ctx.startActivity(Intent.createChooser(intent, "分享健康简报")) }
     }
 
     private fun emptyState(allHidden: Boolean, hasDevices: Boolean): View {

@@ -36,6 +36,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import com.google.android.flexbox.FlexDirection
 import com.google.android.flexbox.FlexWrap
 import com.google.android.flexbox.FlexboxLayout
@@ -47,11 +48,17 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityVbWorkoutDetailB
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getSerializableCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.ParsedStrengthWorkout
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthNotesParser
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.ParsedStrengthWorkout
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.StrengthExerciseProgression
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthNotesParser
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthProgressionEngine
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -69,6 +76,9 @@ import kotlin.math.roundToInt
 class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityVbWorkoutDetailBinding
+
+    /** Per-exercise chip rows, re-bound when the async 45-day history lookup completes. */
+    private val progressionChipRows = mutableMapOf<String, LinearLayout>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -446,6 +456,18 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 )
                 box.addView(header)
 
+                // Progression chips are populated when the 45-day history lookup completes.
+                val chipRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(4) }
+                }
+                progressionChipRows[VitaBridgeStrengthProgressionEngine.normalizeExerciseName(ex.name)] = chipRow
+                box.addView(chipRow)
+
                 // Relative volume visual bar (for weighted exercises)
                 if (!parsed.incomplete && ex.totalVolume > 0.0) {
                     val frac = (ex.totalVolume / maxVol).toFloat().coerceIn(0.08f, 1f)
@@ -524,6 +546,106 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 box.addView(flexRow)
             }
         }
+
+        loadProgressionHistory(workout, parsed)
+    }
+
+    /**
+     * Loads up to 45 days of earlier workouts off the main thread and re-binds progression chips.
+     * Only sessions in [start - 45d, start - 1ms] with a compatible unit are compared.
+     */
+    private fun loadProgressionHistory(workout: UnifiedWorkout, parsed: ParsedStrengthWorkout?) {
+        if (parsed == null) return
+        lifecycleScope.launch {
+            val progressions = withContext(Dispatchers.IO) {
+                val zone = ZoneId.systemDefault()
+                val cutoff = workout.startTimeMs - PROGRESSION_LOOKBACK_DAYS * 86_400_000L
+                val assembled = runCatching {
+                    VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
+                        context = applicationContext,
+                        lookbackDays = PROGRESSION_LOOKBACK_DAYS,
+                        zoneId = zone,
+                        weekReferenceDate = Instant.ofEpochMilli(workout.startTimeMs).atZone(zone).toLocalDate()
+                    )
+                }.getOrNull() ?: return@withContext emptyList()
+                val history = assembled.workouts.asSequence()
+                    .filter { it.id != workout.id && it.startTimeMs in cutoff until workout.startTimeMs }
+                    .sortedByDescending { it.startTimeMs }
+                    .mapNotNull { VitaBridgeStrengthNotesParser.parse(it.notes, it.notesSourcePackage) }
+                    .toList()
+                VitaBridgeStrengthProgressionEngine.compareWorkout(parsed, history)
+            }
+            if (!isFinishing && !isDestroyed) {
+                bindProgressionChips(progressions)
+            }
+        }
+    }
+
+    private fun bindProgressionChips(progressions: List<StrengthExerciseProgression>) {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+        val numFont = ResourcesCompat.getFont(this, R.font.vb_num)
+        for (progression in progressions) {
+            val row = progressionChipRows[progression.normalizedName] ?: continue
+            row.removeAllViews()
+            val deltaLabel = VitaBridgeStrengthProgressionEngine.formatDeltaVolumeChip(progression)
+            if (deltaLabel != null) {
+                val isPositive = (progression.deltaVolume ?: 0.0) > 0.0
+                row.addView(
+                    buildProgressionChip(
+                        label = deltaLabel,
+                        bgColor = if (isPositive) R.color.vb_leaf_tint else R.color.vb_sunk,
+                        fgColor = if (isPositive) R.color.vb_leaf_ink else R.color.vb_ink3,
+                        textSize = 12f,
+                        typeface = numFont,
+                        bold = false,
+                        marginEnd = if (progression.isNewPr) dp(6) else 0,
+                        dp = dp
+                    )
+                )
+            }
+            if (progression.isNewPr) {
+                row.addView(
+                    buildProgressionChip(
+                        label = "New PR",
+                        bgColor = R.color.vb_amber_tint,
+                        fgColor = R.color.vb_amber_ink,
+                        textSize = 12f,
+                        typeface = null,
+                        bold = true,
+                        marginEnd = 0,
+                        dp = dp
+                    )
+                )
+            }
+        }
+    }
+
+    private fun buildProgressionChip(
+        label: String,
+        bgColor: Int,
+        fgColor: Int,
+        textSize: Float,
+        typeface: Typeface?,
+        bold: Boolean,
+        marginEnd: Int,
+        dp: (Int) -> Int
+    ): TextView = TextView(this).apply {
+        text = label
+        this.textSize = textSize
+        gravity = Gravity.CENTER
+        includeFontPadding = false
+        setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, fgColor))
+        if (typeface != null) setTypeface(typeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        else setTypeface(null, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(99).toFloat()
+            setColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, bgColor))
+        }
+        setPadding(dp(9), dp(4), dp(9), dp(4))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { this.marginEnd = marginEnd }
     }
 
     private fun renderNativeButton(workout: UnifiedWorkout) {
@@ -601,6 +723,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_WORKOUT = "vb_extra_workout"
+        private const val PROGRESSION_LOOKBACK_DAYS = 45
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
 
         fun createIntent(context: Context, workout: UnifiedWorkout): Intent =
