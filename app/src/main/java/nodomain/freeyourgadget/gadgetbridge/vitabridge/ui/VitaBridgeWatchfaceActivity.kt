@@ -25,6 +25,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -46,6 +47,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerAct
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiFwHelper
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiWatchfaceManager
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfacePreviewResolver
@@ -63,6 +65,9 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     private lateinit var page: VitaBridgeSettingsPage
     private var coverId: String? = null
     private var selectedExtFilter: String? = null
+    // Last failed operation, surfaced in a retryable error card; cleared on the next successful action.
+    private var lastError: String? = null
+    private var lastRetry: (() -> Unit)? = null
     private data class Change(val id: String, val remove: Boolean, val removeAfterSwitch: String? = null)
     private var pendingChange: Change? = null
     private val loadingPreviews = mutableSetOf<File>()
@@ -137,6 +142,80 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         if (isLibrary) renderLibrary() else renderDevice()
     }
 
+    /**
+     * Direction A empty/error surface: 20dp vb_sheet card, teal-tinted 44dp icon badge, concrete
+     * status lamp (a number/value, never 良好/正常), a short brand-neutral subtitle and one
+     * verb capsule. Used wherever the screen would otherwise show a bare disabled text row.
+     */
+    private fun renderStateCard(
+        state: WatchfaceCenterState,
+        action: () -> Unit,
+        sectionTitle: String? = null,
+        parent: LinearLayout? = null,
+    ) {
+        // A caller-supplied parent (an already-labelled card) is used directly; otherwise a fresh
+        // 20dp vb_sheet card with an optional section label is created.
+        val section = parent ?: page.section(sectionTitle)
+        val dp = { value: Int -> page.dp(value) }
+        val badge = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(14).toFloat()
+                setColor(ContextCompat.getColor(this@VitaBridgeWatchfaceActivity, R.color.vb_teal_tint))
+            }
+            setImageResource(state.iconRes)
+            setColorFilter(ContextCompat.getColor(this@VitaBridgeWatchfaceActivity, R.color.vb_teal_ink))
+            setPadding(dp(11), dp(11), dp(11), dp(11))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val status = VitaBridgeStatusLampView(this).apply {
+            bindState(
+                when (state) {
+                    is WatchfaceCenterState.Error -> LampState.WARN
+                    is WatchfaceCenterState.Disconnected -> LampState.OFF
+                    else -> LampState.ACTIVE
+                },
+                state.statusValue,
+                bold = true,
+            )
+            setPadding(0, dp(6), 0, 0)
+        }
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(18))
+            addView(badge)
+            addView(status)
+            addView(page.label(state.subtitle, 13f, R.color.vb_ink2).apply {
+                setPadding(0, dp(8), 0, dp(16))
+            })
+            addView(VitaBridgeButtons.full(
+                this@VitaBridgeWatchfaceActivity,
+                state.actionLabel,
+                onClick = { action() },
+            ))
+        }
+        section.addView(block)
+    }
+
+    /** Opens the generic device settings / connection screen for any paired device, never a single brand. */
+    private fun openDeviceConnection() {
+        val device = target ?: devices.firstOrNull()
+        if (device != null) {
+            DeviceSettingsActivity.start(this, device)
+        } else {
+            // No paired devices at all: the generic discovery flow is brand-neutral.
+            startActivity(Intent(this, nodomain.freeyourgadget.gadgetbridge.activities.discovery.DeviceTypePickerActivity::class.java))
+        }
+    }
+
+    private fun retryLastAction() {
+        lastError = null
+        val retry = lastRetry
+        lastRetry = null
+        retry?.invoke() ?: refresh()
+        render()
+    }
+
     private fun renderLibrary() {
         val currentTarget = target
         val targetProfile = currentTarget?.let(Faces::deviceProfile)
@@ -199,6 +278,17 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             .filter { Faces.extension(it.name) != null }
             .sortedByDescending { it.lastModified() }
 
+        // A genuinely empty library gets an actionable Direction A card, not a bare disabled text row.
+        if (allFiles.isEmpty() && lastError == null && loadingPreviews.isEmpty()) {
+            val state = WatchfaceCenterState.resolve(
+                isConnected = currentTarget?.isConnected == true || devices.any { it.isConnected },
+                hasWatchfaces = false,
+                errorMessage = null,
+            )
+            renderStateCard(state, ::openDeviceConnection, sectionTitle = "表盘库")
+            return
+        }
+
         // Dynamic brand + extension filter built from files actually stored in the library.
         val presentFormats = allFiles.mapNotNull { Faces.formatOf(it.name) }
             .distinct()
@@ -236,14 +326,20 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             renderLibraryItem(list, file, preview)
         }
         if (shown == 0) {
-            val selectedLabel = Faces.WatchfaceFormat.fromExtension(selectedExtFilter)?.chipLabel
-            val emptyLabel = when {
-                loadingPreviews.isNotEmpty() -> "正在读取表盘…"
-                selectedLabel != null && allFiles.isNotEmpty() -> "暂无 $selectedLabel 表盘"
-                currentTarget != null && allFiles.isNotEmpty() -> "表盘库中暂无兼容 ${currentTarget.aliasOrName} 的表盘"
-                else -> "暂无已保存的表盘"
+            if (loadingPreviews.isNotEmpty()) {
+                page.row(list, "正在读取表盘…", enabled = false)
+            } else {
+                val state = WatchfaceCenterState.resolve(
+                    isConnected = currentTarget?.isConnected == true || devices.any { it.isConnected },
+                    hasWatchfaces = false,
+                    errorMessage = lastError,
+                )
+                renderStateCard(
+                    state,
+                    if (state is WatchfaceCenterState.Error) ::retryLastAction else ::openDeviceConnection,
+                    parent = list,
+                )
             }
-            page.row(list, emptyLabel, enabled = false)
         }
     }
 
@@ -441,11 +537,17 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                 }
             }
             result.onSuccess { (file, title, screen) ->
+                lastError = null
+                lastRetry = null
                 render()
                 VitaBridgeDialogs.showConfirm(
                     this@VitaBridgeWatchfaceActivity, title, "已保存到表盘库", "安装到设备", negativeLabel = "完成",
                 ) { chooseDevice(file, screen, title) }
-            }.onFailure { message(it.message ?: "无法读取表盘") }
+            }.onFailure {
+                lastError = it.message ?: "无法读取表盘"
+                lastRetry = { picker.launch(arrayOf("*/*")) }
+                render()
+            }
         }
     }
 
@@ -505,16 +607,13 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     private fun renderDevice() {
         val device = target
         if (device == null) {
-            val section = page.section(getString(R.string.vb_devices_installed_watchfaces))
-            page.actionRow(
-                section,
-                getString(R.string.vb_device_missing),
-                getString(R.string.vb_devices_watchface_center),
-                primary = true,
-            ) {
-                startActivity(intent(this))
-                finish()
-            }
+            val state = lastError?.let { WatchfaceCenterState.Error(it) }
+                ?: WatchfaceCenterState.Disconnected
+            renderStateCard(
+                state,
+                if (state is WatchfaceCenterState.Error) ::retryLastAction else ::openDeviceConnection,
+                sectionTitle = getString(R.string.vb_devices_installed_watchfaces),
+            )
             return
         }
         val profile = Faces.deviceProfile(device) ?: return
@@ -610,7 +709,14 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
         val (known, unknown) = other.partition { !it.factory && deviceTitle(device, it).isNotBlank() }
         for ((label, rows) in listOf("当前使用" to current, "已识别" to known, "未知表盘" to unknown)) {
             val section = page.section(label)
-            if (rows.isEmpty()) page.row(section, if (snapshot == null) "等待设备同步" else "暂无表盘", enabled = false)
+            if (rows.isEmpty()) {
+                val state = WatchfaceCenterState.resolve(device.isConnected, false, lastError)
+                renderStateCard(
+                    state,
+                    if (state is WatchfaceCenterState.Error) ::retryLastAction else ::refresh,
+                    parent = section,
+                )
+            }
             rows.forEachIndexed { index, face ->
                 if (index > 0) page.divider(section)
                 renderFace(section, device, face, all)
@@ -785,7 +891,10 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     }
 
     private fun message(text: String) {
-        VitaBridgeDialogs.showConfirm(this, null, text, getText(android.R.string.ok), negativeLabel = null) {}
+        // Surface failures as a retryable state card on the next render instead of a swipe-away dialog.
+        lastError = text
+        lastRetry = { refresh() }
+        render()
     }
 
     /**
@@ -810,5 +919,70 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             Intent(context, VitaBridgeWatchfaceActivity::class.java)
                 .putExtra("address", address)
                 .putExtra("library", library)
+    }
+}
+
+/**
+ * Pure state model for the Watchface Center empty/error surfaces.
+ *
+ * Maps three inputs into four mutually exclusive states. Keeping this Android-free lets plain JVM
+ * tests verify that every state carries a concrete (non-subjective) status value and a brand-neutral
+ * copy/action pair; the Activity only translates the result onto Direction A views.
+ */
+internal sealed class WatchfaceCenterState {
+    abstract val statusValue: String
+    abstract val subtitle: String
+    abstract val actionLabel: String
+    abstract val iconRes: Int
+
+    /** Fully usable screen: at least one compatible watch face is available. */
+    class Ready(val faceCount: Int) : WatchfaceCenterState() {
+        override val statusValue get() = "$faceCount"
+        override val subtitle get() = "个可用表盘 · 可安装或切换"
+        override val actionLabel get() = "管理表盘"
+        // Uses an existing generic vector; no new drawable resource is introduced.
+        override val iconRes get() = R.drawable.ic_watchface
+    }
+
+    /** Connected, but no watch face matches this device yet. */
+    data object Empty : WatchfaceCenterState() {
+        override val statusValue get() = "0"
+        override val subtitle get() = "尚无兼容表盘，可从手机表盘库导入或安装"
+        override val actionLabel get() = "去连接设备"
+        override val iconRes get() = R.drawable.ic_watchface
+    }
+
+    /** The last operation failed; the cause is shown verbatim and a retry is offered. */
+    data class Error(val cause: String) : WatchfaceCenterState() {
+        override val statusValue get() = cause.ifBlank { "同步失败" }
+        override val subtitle get() = "请检查连接与权限，然后重试刚才的操作"
+        override val actionLabel get() = "重试"
+        override val iconRes get() = R.drawable.ic_watchface
+    }
+
+    /** No connected device that can manage watch faces. */
+    data object Disconnected : WatchfaceCenterState() {
+        override val statusValue get() = "0"
+        override val subtitle get() = "配对并连接设备后即可同步与管理表盘"
+        override val actionLabel get() = "去连接设备"
+        override val iconRes get() = R.drawable.ic_watchface
+    }
+
+    companion object {
+        /**
+         * Priority: error > disconnected > empty > ready. A failed action is never masked by a
+         * previously cached face count or by a stale "connected" flag.
+         */
+        fun resolve(
+            isConnected: Boolean,
+            hasWatchfaces: Boolean,
+            errorMessage: String?,
+            faceCount: Int = 0,
+        ): WatchfaceCenterState = when {
+            !errorMessage.isNullOrBlank() -> Error(errorMessage)
+            !isConnected -> Disconnected
+            hasWatchfaces -> Ready(faceCount.coerceAtLeast(0))
+            else -> Empty
+        }
     }
 }
