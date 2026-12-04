@@ -244,7 +244,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         chartBox.addView(
             TextView(this).apply {
                 text = "构成对比（点击柱子切换当天）"
-                textSize = 11.5f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink3))
                 setPadding(0, 0, 0, dp(12))
             }
@@ -264,6 +264,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
                 isClickable = true
                 isFocusable = true
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                VitaBridgeUiMode.applyRippleForeground(this)
                 setOnClickListener {
                     selectedIndex = idx
                     renderContent()
@@ -298,7 +299,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
             col.addView(
                 TextView(this).apply {
                     text = item.date.format(mdFmt)
-                    textSize = 10.5f
+                    textSize = 12f
                     setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
                     setTextColor(
                         ContextCompat.getColor(
