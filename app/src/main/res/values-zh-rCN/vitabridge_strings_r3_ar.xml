@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AboutUserPreferencesActivity -->
+    <string name="vb_r3_ar_avatar_updated">头像已更新</string>
+    <string name="vb_r3_ar_avatar_load_failed">无法读取所选图片，请换一张重试</string>
+    <string name="vb_r3_ar_basic_info_title">基本信息</string>
+    <string name="vb_r3_ar_profile_avatar_title">个人头像</string>
+    <string name="vb_r3_ar_goals_summary">用于首页今日小组件进度对比、圆环达标率及手环每日目标同步</string>
+    <string name="vb_r3_ar_avatar_choose_gallery">从相册重新选择</string>
+    <string name="vb_r3_ar_avatar_reset_default">恢复默认头像</string>
+    <string name="vb_r3_ar_avatar_restored">已恢复默认头像</string>
+
+    <!-- SettingsActivity -->
+    <string name="vb_r3_ar_location_perm_prompt">请先授予位置权限后再点一次获取位置</string>
+    <string name="vb_r3_ar_location_acquiring">正在获取当前位置…</string>
+    <string name="vb_r3_ar_location_updated">位置已更新：%1$s, %2$s</string>
+    <string name="vb_r3_ar_accent_dynamic_summary">当前为动态色彩模式，已自动跟随系统壁纸取色（切换为浅色/深色主题后可手动选择）</string>
+
+    <!-- ActivityListingChartFragment & NotificationManagementActivity -->
+    <string name="vb_r3_ar_activity_records_title">活动记录</string>
+    <string name="vb_r3_ar_choose_ringtone">选择提示音</string>
+
+    <!-- Strength Workout Tags & PR Chip -->
+    <string name="vb_r3_ar_tag_failure">力竭</string>
+    <string name="vb_r3_ar_tag_warmup">热身</string>
+    <string name="vb_r3_ar_tag_drop">递减</string>
+    <string name="vb_r3_ar_tag_rest_pause">休息暂停</string>
+    <string name="vb_r3_ar_new_pr">刷新纪录</string>
+</resources>

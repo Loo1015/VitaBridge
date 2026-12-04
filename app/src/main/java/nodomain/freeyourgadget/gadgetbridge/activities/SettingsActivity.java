@@ -374,11 +374,11 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
                                 new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION},
                                 0
                         );
-                        GB.toast(requireContext(), "请先授予位置权限后再点一次获取位置", Toast.LENGTH_SHORT, GB.INFO);
+                        GB.toast(requireContext(), getString(R.string.vb_r3_ar_location_perm_prompt), Toast.LENGTH_SHORT, GB.INFO);
                         return true;
                     }
 
-                    GB.toast(requireContext(), "正在获取当前位置…", Toast.LENGTH_SHORT, GB.INFO);
+                    GB.toast(requireContext(), getString(R.string.vb_r3_ar_location_acquiring), Toast.LENGTH_SHORT, GB.INFO);
                     nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper.requestFreshLocation(
                             requireContext(),
                             new nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper.Callback() {
@@ -795,7 +795,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             androidx.preference.EditTextPreference lngPref = findPreference("location_longitude");
             if (lngPref != null) lngPref.setText(longitude);
 
-            GB.toast(requireContext(), "位置已更新：" + latitude + ", " + longitude, Toast.LENGTH_SHORT, GB.INFO);
+            GB.toast(requireContext(), getString(R.string.vb_r3_ar_location_updated, latitude, longitude), Toast.LENGTH_SHORT, GB.INFO);
         }
 
         private void showAccentColorPicker(final Preference accentColor) {
@@ -861,7 +861,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
         private void updateAccentColorSummary(final Preference accentColor) {
             if (!accentColor.isEnabled()) {
                 if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                    accentColor.setSummary("当前为动态色彩模式，已自动跟随系统壁纸取色（切换为浅色/深色主题后可手动选择）");
+                    accentColor.setSummary(getString(R.string.vb_r3_ar_accent_dynamic_summary));
                 } else {
                     accentColor.setSummary(R.string.pref_accent_color_dynamic_disabled_summary);
                 }
@@ -870,7 +870,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
                 accentColor.setSummary(
                         nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccentColorSheet
-                                .labelFor(themeRepository.getAccentColor())
+                                .labelFor(themeRepository.getAccentColor(), requireContext())
                 );
             } else {
                 accentColor.setSummary(AccentColors.nameRes(themeRepository.getAccentColor()));

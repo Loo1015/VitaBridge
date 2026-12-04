@@ -16,6 +16,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes
 
+import android.content.Context
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.opengym.OpenGymStrengthNotesParser
 import java.io.Serializable
 
@@ -134,11 +136,12 @@ internal object VitaBridgeStrengthNotesParser {
         return parsed.takeIf { it.isNotEmpty() }
     }
 
-    fun formatTagLabel(tag: String?): String? = when (tag?.uppercase()) {
-        "F" -> "力竭"
-        "W" -> "热身"
-        "D" -> "递减"
-        "R" -> "休息暂停"
+    @JvmOverloads
+    fun formatTagLabel(tag: String?, context: Context? = null): String? = when (tag?.uppercase()) {
+        "F" -> context?.getString(R.string.vb_r3_ar_tag_failure) ?: "力竭"
+        "W" -> context?.getString(R.string.vb_r3_ar_tag_warmup) ?: "热身"
+        "D" -> context?.getString(R.string.vb_r3_ar_tag_drop) ?: "递减"
+        "R" -> context?.getString(R.string.vb_r3_ar_tag_rest_pause) ?: "休息暂停"
         null, "" -> null
         else -> tag
     }
