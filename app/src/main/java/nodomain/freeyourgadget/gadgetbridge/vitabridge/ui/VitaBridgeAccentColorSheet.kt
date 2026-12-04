@@ -21,8 +21,10 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -42,6 +44,24 @@ object VitaBridgeAccentColorSheet {
         fun onSelected(color: AccentColor)
     }
 
+    /** A tick is only justified when the picked accent actually changes. */
+    internal fun shouldTick(current: AccentColor, picked: AccentColor): Boolean = current != picked
+
+    /** Screen-reader label that announces both the option and its selected state. */
+    internal fun optionLabel(color: AccentColor, selected: Boolean): String =
+        if (selected) "${labelFor(color)}，已选中" else "${labelFor(color)}，点击选择"
+
+    /** Preview label that announces the accent in effect right now. */
+    internal fun previewLabel(color: AccentColor): String = "当前强调色：${labelFor(color)}"
+
+    /** Brand token for the default BLUE preset; other presets use their own swatch value. */
+    private fun accentSwatch(context: Context, color: AccentColor, dark: Boolean): Int =
+        if (color == AccentColor.BLUE) {
+            ContextCompat.getColor(context, R.color.vb_teal)
+        } else {
+            color.swatch(dark)
+        }
+
     @JvmStatic
     fun show(
         context: Context,
@@ -51,6 +71,7 @@ object VitaBridgeAccentColorSheet {
     ) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
         val available = AccentColor.entries.filter { it.isAvailable(dark) }
+        var selected = current
         val sheet = VitaBridgeBottomSheet.create(
             context,
             title = "选择主题强调色",
@@ -61,17 +82,26 @@ object VitaBridgeAccentColorSheet {
 
         val gridBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
             // The shell already supplies the 20dp sheet gutter; this column only adds the card's
             // own vertical breathing room inside the clipped scroll viewport.
             setPadding(0, dp(4), 0, dp(4))
         }
+        // P3-03: a live preview of the current accent, rendered with VitaBridge theme tokens only.
+        val previewFill = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(99).toFloat()
+            setColor(accentSwatch(context, current, dark))
+        }
+        val previewBar = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(8))
+            background = previewFill
+            contentDescription = previewLabel(current)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        }
+        gridBox.addView(previewBar)
         available.chunked(3).forEachIndexed { rowIdx, rowColors ->
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                clipChildren = false
-                clipToPadding = false
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
@@ -91,12 +121,8 @@ object VitaBridgeAccentColorSheet {
                     )
                     continue
                 }
-                val isSelected = color == current
-                val swatchInt = if (color == AccentColor.BLUE) {
-                    ContextCompat.getColor(context, R.color.vb_teal)
-                } else {
-                    color.swatch(dark)
-                }
+                val isSelected = color == selected
+                val swatchInt = accentSwatch(context, color, dark)
                 // ALLOWLISTED: compact 2-column swatch tile. A 16dp radius keeps the small square tile
                 // from looking like a squircle; the 20dp content-card radius reads wrong at this size.
                 // See VitaBridgeDesignSystemGuardTest.noScreenHandRollsMaterialCardView.
@@ -111,7 +137,14 @@ object VitaBridgeAccentColorSheet {
                     strokeColor = if (isSelected) swatchInt else Color.TRANSPARENT
                     isClickable = true
                     isFocusable = true
-                    setOnClickListener {
+                    contentDescription = optionLabel(color, isSelected)
+                    setOnClickListener { view ->
+                        if (shouldTick(selected, color)) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        selected = color
+                        previewFill.setColor(accentSwatch(context, color, dark))
+                        previewBar.contentDescription = previewLabel(color)
                         dialog.dismiss()
                         listener.onSelected(color)
                     }

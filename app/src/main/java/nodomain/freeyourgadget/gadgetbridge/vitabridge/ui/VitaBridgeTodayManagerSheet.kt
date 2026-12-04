@@ -23,6 +23,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -60,6 +61,14 @@ object VitaBridgeTodayManagerSheet {
         Layout.activePlan(selection, plans)?.name
             ?: presetLabels.getValue(Layout.presetFromPrefValue(selection) ?: TodayPreset.WALKER)
 
+    /** True when a layout event is a discrete state change that deserves a tick (not mere scrolling). */
+    internal fun shouldTick(
+        previousOrder: List<TodayCardId>,
+        nextOrder: List<TodayCardId>,
+        previousEnabled: Set<TodayCardId>,
+        nextEnabled: Set<TodayCardId>,
+    ): Boolean = previousOrder != nextOrder || previousEnabled != nextEnabled
+
     fun show(context: Context, availableIds: Set<TodayCardId>? = null, onChanged: (() -> Unit)? = null) {
         Sheet(context, availableIds, onChanged).show()
     }
@@ -75,21 +84,20 @@ object VitaBridgeTodayManagerSheet {
         private val plans get() = layout.second
         private lateinit var sheet: VitaBridgeBottomSheet.SheetHandle
         private val dialog: BottomSheetDialog get() = sheet.dialog
-        private val adapter = MetricAdapter(availableIds, ::saveEdit, ::moveAccessibly)
         private val list = RecyclerView(context)
+        private val adapter = MetricAdapter(availableIds, ::saveEdit, ::moveAccessibly, { list })
         private val planSection = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
         }
+        // P3-03 guardrail: a scroll viewport and everything it clips must stay clipped.
         private val planScroll = HorizontalScrollView(context).apply {
             clipChildren = true
-            clipToPadding = false
+            clipToPadding = true
             isHorizontalScrollBarEnabled = false
         }
         private val planRow = LinearLayout(context).apply {
-            clipChildren = false
-            clipToPadding = false
+            clipChildren = true
+            clipToPadding = true
             // Phase 3 shadow audit: include the edge gutters in the scrollable content.
             setPadding(dp(4), dp(2), dp(4), dp(2))
         }
@@ -130,8 +138,6 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private fun buildPresetRow() = LinearLayout(context).apply {
-            clipChildren = false
-            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = dp(12) }
@@ -378,6 +384,7 @@ object VitaBridgeTodayManagerSheet {
         private val availableIds: Set<TodayCardId>?,
         private val onEdit: () -> Unit,
         private val onAccessibleMove: (Int, Int) -> Boolean,
+        private val hapticAnchor: () -> View,
     ) : RecyclerView.Adapter<MetricHolder>() {
         var startDrag: (RecyclerView.ViewHolder) -> Unit = {}
         var order: List<TodayCardId> = emptyList()
@@ -386,6 +393,17 @@ object VitaBridgeTodayManagerSheet {
             private set
 
         init { setHasStableIds(true) }
+
+        /** Fires only when the state actually changed; a repeated toggle or a no-op move stays silent. */
+        private fun tickIfChanged(
+            view: View,
+            previousOrder: List<TodayCardId>,
+            previousEnabled: Set<TodayCardId>,
+        ) {
+            if (shouldTick(previousOrder, order, previousEnabled, enabled)) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }
 
         override fun getItemCount(): Int = order.size
 
@@ -396,30 +414,38 @@ object VitaBridgeTodayManagerSheet {
                 holder.toggle.setOnCheckedChangeListener { _, checked ->
                     if (holder.bindingSwitch) return@setOnCheckedChangeListener
                     val id = order.getOrNull(holder.bindingAdapterPosition) ?: return@setOnCheckedChangeListener
+                    val previousEnabled = enabled
                     enabled = if (checked) enabled + id else enabled - id
+                    tickIfChanged(holder.toggle, order, previousEnabled)
+                    holder.updateToggleState(checked)
                     onEdit()
                 }
             }
 
         override fun onBindViewHolder(holder: MetricHolder, position: Int) {
             val id = order[position]
+            holder.metricName = cardLabel(id)
             holder.title.text = cardLabel(id)
             holder.description.text = if (availableIds != null && id !in availableIds) {
                 "${cardDesc(id)} · 今日无数据"
             } else {
                 cardDesc(id)
             }
-            holder.toggle.contentDescription = cardLabel(id)
             holder.bindingSwitch = true
             holder.toggle.isChecked = id in enabled
             holder.bindingSwitch = false
+            holder.updateToggleState(id in enabled)
         }
 
         fun move(from: Int, to: Int): Boolean {
+            val previousOrder = order
+            val previousEnabled = enabled
             val updated = Layout.moveCard(order, from, to)
             if (updated === order) return false
             order = updated
             notifyItemMoved(from, to)
+            // The list is the anchored touch target for drag reorders.
+            tickIfChanged(hapticAnchor(), previousOrder, previousEnabled)
             return true
         }
 
@@ -450,6 +476,17 @@ object VitaBridgeTodayManagerSheet {
         val toggle = context.newVitaBridgeSlimSwitch()
         var bindingSwitch = false
 
+        internal var metricName = ""
+
+        /** Keeps the screen-reader label in sync with the switch's current state. */
+        fun updateToggleState(checked: Boolean) {
+            toggle.contentDescription = if (checked) {
+                "$metricName，已显示，点击隐藏"
+            } else {
+                "$metricName，已隐藏，点击显示"
+            }
+        }
+
         init {
             val row = itemView as LinearLayout
             fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
@@ -470,10 +507,15 @@ object VitaBridgeTodayManagerSheet {
                 setImageResource(R.drawable.ic_vb_drag_handle)
                 imageTintList = ColorStateList.valueOf(color(context, R.color.vb_ink2))
                 scaleType = ImageView.ScaleType.CENTER
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                // Icon-only control: give touch drag an explicit screen-reader name.
+                contentDescription = "拖动排序手柄"
                 isClickable = true
-                setOnTouchListener { _, event ->
-                    if (event.actionMasked == MotionEvent.ACTION_DOWN) startDrag(this@MetricHolder)
+                isFocusable = true
+                setOnTouchListener { view, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        startDrag(this@MetricHolder)
+                    }
                     true
                 }
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
