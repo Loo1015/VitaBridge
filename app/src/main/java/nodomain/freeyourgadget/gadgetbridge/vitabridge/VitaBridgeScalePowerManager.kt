@@ -467,7 +467,7 @@ object VitaBridgeScalePowerManager {
 
     @JvmOverloads
     fun formatShortStatus(policy: ScalePowerPolicy, isTempAwake: Boolean, context: Context? = null): String {
-        val ctx = context ?: runCatching { GBApplication.getContext() }.getOrNull()
+        val ctx = context
         if (isTempAwake) {
             return ctx?.getString(R.string.vb_r2_dev_scale_status_temp_awake) ?: "临时唤醒中 · 请上秤"
         }

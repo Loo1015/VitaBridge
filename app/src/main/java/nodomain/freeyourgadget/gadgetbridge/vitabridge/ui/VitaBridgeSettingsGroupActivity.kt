@@ -395,7 +395,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 if (index > 0) page.divider(card)
                 val policy = VitaBridgeScalePowerManager.loadPolicy(this, device.address)
                 val awake = VitaBridgeScalePowerManager.isTemporarilyAwake(device.address)
-                page.row(card, device.aliasOrName, VitaBridgeScalePowerManager.formatShortStatus(policy, awake)) {
+                page.row(card, device.aliasOrName, VitaBridgeScalePowerManager.formatShortStatus(policy, awake, this)) {
                     startActivity(createIntent(this, MODE_SCALE_POWER, device.address))
                 }
             }
@@ -410,7 +410,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         }
 
         val statusCard = page.section(scale?.aliasOrName ?: getString(R.string.vb_ui_s_f56b4b2d))
-        val modeDesc = VitaBridgeScalePowerManager.formatShortStatus(policy, anyAwake)
+        val modeDesc = VitaBridgeScalePowerManager.formatShortStatus(policy, anyAwake, this)
         val statusSubtitle = if (policy.sleepAfterWeigh && policy.mode != ScalePowerMode.ALWAYS_LISTEN) {
             getString(R.string.vb_r2_hc_scale_sleep_status, modeDesc, policy.sleepDelaySeconds)
         } else if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) {
