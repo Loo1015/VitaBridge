@@ -1,5 +1,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.content.Context
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -7,7 +8,11 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import nodomain.freeyourgadget.gadgetbridge.R
 
-internal val vitaBridgePeriodLabels = listOf("本周", "本月", "全年")
+internal fun vitaBridgePeriodLabels(context: Context): List<String> = listOf(
+    context.getString(R.string.vb_r2_dtl_period_week),
+    context.getString(R.string.vb_r2_dtl_period_month),
+    context.getString(R.string.vb_r2_dtl_period_year),
+)
 
 internal fun LinearLayout.addPeriodRow(label: String, value: String) {
     val spacing = VitaBridgeUiMode.dp(context, 8)

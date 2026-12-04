@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import androidx.preference.PreferenceManager
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator
 import java.time.Instant
 import java.time.ZoneId
@@ -49,9 +50,11 @@ object VitaBridgeBodyFatFallback {
     )
 
     @JvmStatic
+    @JvmOverloads
     fun resolve(
         entriesNewestFirst: List<Entry>,
-        zone: ZoneId = ZoneId.systemDefault()
+        zone: ZoneId = ZoneId.systemDefault(),
+        context: Context? = null,
     ): Summary? {
         val latest = entriesNewestFirst.firstOrNull { it.weightKg > 0f } ?: return null
         val latestComp = latest.composition?.takeIf { it.bodyFatPercent > 0f }
@@ -65,7 +68,7 @@ object VitaBridgeBodyFatFallback {
         val isFallback = latestComp == null && fallbackEntry != null
         val sourceLabel = if (isFallback && fallbackEntry != null) {
             val md = Instant.ofEpochMilli(fallbackEntry.timestampMs).atZone(zone).toLocalDate().format(SHORT_DATE_FMT)
-            "沿用 $md"
+            context?.getString(R.string.vb_r2_dtl_fat_carried_date, md) ?: "沿用 $md"
         } else {
             null
         }

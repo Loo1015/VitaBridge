@@ -27,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 class VitaBridgeLiveHrCardBinderTest : TestBase() {
     private fun connectedTestDevice(address: String = "00:00:00:00:00:01") =
@@ -50,6 +51,7 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN")
     fun continuousStreamShowsConcreteStateAndStats() {
         val binder = VitaBridgeLiveHrCardBinder(app)
         binder.bind(connectedTestDevice(), RealtimeHeartRateMode.CONTINUOUS_STREAM)
@@ -78,6 +80,7 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN")
     fun oneShotShowsDoneStateWithoutContinuousStats() {
         val binder = VitaBridgeLiveHrCardBinder(app)
         binder.bind(connectedTestDevice(), RealtimeHeartRateMode.ONE_SHOT)
@@ -91,6 +94,7 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN")
     fun deviceManagedShowsPassiveCapsule() {
         val binder = VitaBridgeLiveHrCardBinder(app)
         binder.bind(connectedTestDevice(), RealtimeHeartRateMode.DEVICE_MANAGED)
@@ -117,13 +121,16 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
         val intent = VitaBridgeMetricDetailActivity.createIntent(app, TodayCardId.STEPS, java.time.LocalDate.now())
         val controller = org.robolectric.Robolectric.buildActivity(VitaBridgeMetricDetailActivity::class.java, intent).setup()
         try {
-            assertFalse(findText(controller.get().window.decorView, "实时心率"))
+            val activity = controller.get()
+            val title = activity.getString(nodomain.freeyourgadget.gadgetbridge.R.string.vb_r2_dtl_live_hr_title)
+            assertFalse(findText(activity.window.decorView, title))
         } finally {
             controller.pause().stop().destroy()
         }
     }
 
     @Test
+    @Config(qualifiers = "zh-rCN")
     fun metricDetailShowsStripForHrWithSupportedDevice() {
         registerDeviceWithManager(connectedTestDevice())
         val intent = VitaBridgeMetricDetailActivity.createIntent(app, TodayCardId.HR, java.time.LocalDate.now())
@@ -134,6 +141,27 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
         } finally {
             controller.pause().stop().destroy()
         }
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun englishLocaleRendersEnglishLiveHrStrings() {
+        val binder = VitaBridgeLiveHrCardBinder(app)
+        binder.bind(connectedTestDevice(), RealtimeHeartRateMode.CONTINUOUS_STREAM)
+
+        assertTrue(findText(binder.view, "Live heart rate"))
+        assertTrue(findText(binder.view, "Waiting for sample…"))
+        assertEquals("Stop", findActionText(binder.view))
+
+        binder.onHeartRateSample(72, 1_000L)
+        binder.onHeartRateSample(88, 2_000L)
+        assertTrue(findText(binder.view, "Streaming"))
+        assertTrue(findText(binder.view, "Min 72 · Max 88 · Avg 80"))
+
+        binder.onActionClick()
+        assertTrue(findText(binder.view, "Standby"))
+        assertEquals("Start", findActionText(binder.view))
+        binder.dispose()
     }
 
     private fun findText(root: View, text: String): Boolean {

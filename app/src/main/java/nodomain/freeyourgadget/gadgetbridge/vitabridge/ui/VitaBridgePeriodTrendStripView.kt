@@ -58,7 +58,7 @@ class VitaBridgePeriodTrendStripView(context: Context) : View(context) {
         this.range = range
         this.goalFraction = goalFraction
         this.onSelectDate = onSelectDate
-        contentDescription = "周期趋势：${sortedRows.size} 天，点按选择日期"
+        contentDescription = context.getString(R.string.vb_r2_dtl_period_trend_cd, sortedRows.size)
         invalidate()
     }
 

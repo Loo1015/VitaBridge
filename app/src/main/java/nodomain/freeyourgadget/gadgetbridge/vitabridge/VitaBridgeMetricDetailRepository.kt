@@ -29,11 +29,14 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampVi
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetHistory
 import org.slf4j.LoggerFactory
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -131,7 +134,10 @@ object VitaBridgeMetricDetailRepository {
         }
     }
 
-    fun pageTitleFor(cardId: TodayCardId): String = "${label(cardId)}详情"
+    fun pageTitleFor(cardId: TodayCardId, context: Context? = null): String {
+        val metric = label(cardId, context)
+        return context?.getString(R.string.vb_r2_dtl_page_title_fmt, metric) ?: "${metric}详情"
+    }
 
     fun upstreamRouteFor(cardId: TodayCardId): Pair<String, Int>? = when (cardId) {
         TodayCardId.HR -> "heartrate" to R.string.menuitem_hr
@@ -145,17 +151,46 @@ object VitaBridgeMetricDetailRepository {
         else -> null
     }
 
-    private fun label(cardId: TodayCardId): String = when (cardId) {
-        TodayCardId.HR -> "心率"
-        TodayCardId.SLEEP -> "睡眠"
+    private fun label(cardId: TodayCardId, context: Context? = null): String = when (cardId) {
+        TodayCardId.HR -> context?.getString(R.string.vb_r2_dtl_metric_hr) ?: "心率"
+        TodayCardId.SLEEP -> context?.getString(R.string.vb_r2_dtl_metric_sleep) ?: "睡眠"
         TodayCardId.HRV -> "HRV"
-        TodayCardId.STEPS -> "步数"
-        TodayCardId.DISTANCE -> "距离"
-        TodayCardId.ACTIVE_TIME -> "活动时间"
-        TodayCardId.STRESS -> "压力"
-        TodayCardId.SPO2 -> "血氧"
-        TodayCardId.GOALS -> "目标"
-        else -> "指标"
+        TodayCardId.STEPS -> context?.getString(R.string.vb_r2_dtl_metric_steps) ?: "步数"
+        TodayCardId.DISTANCE -> context?.getString(R.string.vb_r2_dtl_metric_distance) ?: "距离"
+        TodayCardId.ACTIVE_TIME -> context?.getString(R.string.vb_r2_dtl_metric_active_time) ?: "活动时间"
+        TodayCardId.STRESS -> context?.getString(R.string.vb_r2_dtl_metric_stress) ?: "压力"
+        TodayCardId.SPO2 -> context?.getString(R.string.vb_r2_dtl_metric_spo2) ?: "血氧"
+        TodayCardId.GOALS -> context?.getString(R.string.vb_r2_dtl_metric_goals) ?: "目标"
+        else -> context?.getString(R.string.vb_r2_dtl_metric_other) ?: "指标"
+    }
+
+    private fun noDataText(context: Context?): String =
+        context?.getString(R.string.vb_r2_dtl_no_data) ?: NO_DATA
+
+    private fun weekdayLabels(context: Context?): List<String> {
+        val locale = context?.resources?.configuration?.locales?.get(0)
+        if (locale == null || locale.language == "zh") return weekdays
+        return DayOfWeek.entries.map { it.getDisplayName(TextStyle.SHORT, locale) }
+    }
+
+    private fun goalLabels(context: Context?): List<String> = if (context == null) {
+        goalLabels
+    } else {
+        listOf(
+            context.getString(R.string.vb_r2_dtl_metric_steps),
+            context.getString(R.string.vb_r2_dtl_metric_distance),
+            context.getString(R.string.vb_r2_dtl_goal_active),
+            context.getString(R.string.vb_r2_dtl_metric_sleep),
+        )
+    }
+
+    private fun monthLabel(context: Context, monthValue: Int): String {
+        val locale = context.resources.configuration.locales[0]
+        return if (locale.language == "zh") {
+            "${monthValue}月"
+        } else {
+            Month.of(monthValue).getDisplayName(TextStyle.SHORT, locale)
+        }
     }
 
     private fun color(cardId: TodayCardId): Int = when (cardId) {
@@ -653,6 +688,7 @@ object VitaBridgeMetricDetailRepository {
             cardId, range, values, days.size, goalMetDays,
             observedMin = extrema.minOfOrNull { it.first }?.toFloat(),
             observedMax = extrema.maxOfOrNull { it.last }?.toFloat(),
+            context = context,
         )
         val monthly = range == MetricDetailRange.YEAR
         val rowValues = if (monthly) {
@@ -677,18 +713,19 @@ object VitaBridgeMetricDetailRepository {
         val chartValues = rowValues.mapNotNull { it.value }
         val minVal = if (Aggregate.isCumulative(cardId) || cardId == TodayCardId.GOALS) 0f else chartValues.minOrNull() ?: 0f
         val maxVal = if (cardId == TodayCardId.GOALS) 100f else chartValues.maxOrNull() ?: 0f
-        val unit = Aggregate.metricUnit(cardId)
+        val unit = Aggregate.metricUnit(cardId, context)
+        val dayNames = weekdayLabels(context)
         val rows = rowValues.map { row ->
             val date = row.date
             val formatted = when {
                 row.value == null -> "--"
-                monthly && cardId == TodayCardId.SLEEP -> Aggregate.formatSleepTotalDuration(row.value.roundToInt())
+                monthly && cardId == TodayCardId.SLEEP -> Aggregate.formatSleepTotalDuration(row.value.roundToInt(), context)
                 else -> Aggregate.formatMetric(cardId, row.value)
             }
             MetricDailyRow(
                 date = date,
-                datePrimary = if (monthly) "${date.monthValue}月" else "${date.monthValue}/${date.dayOfMonth}",
-                dateSecondary = if (monthly) date.year.toString() else weekdays[date.dayOfWeek.value - 1],
+                datePrimary = if (monthly) monthLabel(context, date.monthValue) else "${date.monthValue}/${date.dayOfMonth}",
+                dateSecondary = if (monthly) date.year.toString() else dayNames[date.dayOfWeek.value - 1],
                 valueText = formatted,
                 unitText = unit.takeIf { row.value != null }.orEmpty(),
                 barFraction = Aggregate.computeBarFraction(row.value ?: 0f, minVal, maxVal),
@@ -699,28 +736,39 @@ object VitaBridgeMetricDetailRepository {
         }
         val upstream = upstreamRouteFor(cardId)
         val average = values.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+        val breakdownTitle = context.getString(
+            if (monthly) R.string.vb_r2_dtl_monthly_breakdown else R.string.vb_r2_dtl_daily_breakdown,
+        )
         return MetricDetailPayload(
-            cardId, pageTitleFor(cardId), bounds.day, range,
-            buildDay(cardId, bounds, records, targets, average),
-            summary, if (monthly) "逐月明细" else "逐日明细", rows, upstream?.first, upstream?.second ?: 0,
+            cardId, pageTitleFor(cardId, context), bounds.day, range,
+            buildDay(cardId, bounds, records, targets, average, context),
+            summary, breakdownTitle, rows, upstream?.first, upstream?.second ?: 0,
             sleepNaps = naps,
         )
     }
 
     internal fun buildDay(
-        cardId: TodayCardId, bounds: Bounds, records: Records, targets: Targets, periodAverage: Float?,
+        cardId: TodayCardId,
+        bounds: Bounds,
+        records: Records,
+        targets: Targets,
+        periodAverage: Float?,
+        context: Context? = null,
     ): MetricDayDetail {
         val day = bounds.day
         val current = value(day, cardId, targets, records)
         val previous = value(day.minusDays(1), cardId, targets, records)
-        val (delta, deltaPositive) = Aggregate.formatDelta(cardId, current, previous)
-        val unit = Aggregate.metricUnit(cardId)
-        val metric = label(cardId)
+        val (delta, deltaPositive) = Aggregate.formatDelta(cardId, current, previous, context)
+        val unit = Aggregate.metricUnit(cardId, context)
+        val metric = label(cardId, context)
         val vital = records.vitals[day]
         val hrv = records.hrv[day]
         val movement = records.movement[day]
         val sleep = records.sleep[day]
         val color = color(cardId)
+        val noData = noDataText(context)
+
+        fun str(resId: Int, fallback: String): String = context?.getString(resId) ?: fallback
 
         fun detail(
             hero: String, lamp: String, chart: MetricMiniChart, cells: List<MetricStatCell>,
@@ -728,29 +776,52 @@ object VitaBridgeMetricDetailRepository {
         ) = MetricDayDetail(day, metric, hero, heroUnit, delta, deltaPositive, kind, lamp, chart, cells, true)
 
         if (current == null && (cardId != TodayCardId.HRV || hrv == null)) {
-            return MetricDayDetail(day, metric, "--", unit, null, false, Kind.IDLE, NO_DATA,
-                MetricMiniChart.Empty(NO_DATA), emptyList(), false)
+            return MetricDayDetail(day, metric, "--", unit, null, false, Kind.IDLE, noData,
+                MetricMiniChart.Empty(noData), emptyList(), false)
         }
         val formatted = current?.let { Aggregate.formatMetric(cardId, it) } ?: "--"
         return when (cardId) {
             TodayCardId.HR -> {
                 checkNotNull(vital)
                 val resting = checkNotNull(records.resting)
-                detail(vital.latest.toString(), "$resting bpm · 静息",
+                val restingLamp = context?.getString(R.string.vb_r2_dtl_hr_resting_lamp, resting) ?: "$resting bpm · 静息"
+                detail(
+                    vital.latest.toString(),
+                    restingLamp,
                     lineChart(bounds, records.dayReadings, color, denoise = true, unit = "bpm",
-                        hrDeadbandBpm = HrDeadbandPreset.FINE.bpm, showPeakLabels = true),
-                    cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
+                        hrDeadbandBpm = HrDeadbandPreset.FINE.bpm, showPeakLabels = true, noDataText = noData),
+                    cells(
+                        str(R.string.vb_r2_dtl_kpi_highest, "最高") to vital.max,
+                        str(R.string.vb_r2_dtl_kpi_lowest, "最低") to vital.min,
+                        str(R.string.vb_r2_dtl_kpi_daily_avg, "日均") to vital.mean.roundToInt(),
+                    ),
+                )
             }
             TodayCardId.SLEEP -> {
                 checkNotNull(sleep)
-                val chart = sleepChart(bounds, sleep.mainStages)
+                val chart = sleepChart(bounds, sleep.mainStages, noDataText = noData)
                 val time = (chart as? MetricMiniChart.SleepHypnogram)?.xLabels?.let { "${it.first()}–${it.last()}" }
                 val score = records.sleepScore
-                val status = if (score != null) "$score 分" else time ?: formatted
-                detail(formatted, "$status · 清醒 ${sleep.awakeCount} 次", chart,
-                    listOf(3 to "深睡", 2 to "浅睡", 1 to "REM", 0 to "清醒").map { (lane, title) ->
+                val status = if (score != null) {
+                    context?.getString(R.string.vb_r2_dtl_sleep_score, score) ?: "$score 分"
+                } else {
+                    time ?: formatted
+                }
+                val lamp = context?.getString(R.string.vb_r2_dtl_sleep_lamp, status, sleep.awakeCount)
+                    ?: "$status · 清醒 ${sleep.awakeCount} 次"
+                detail(
+                    formatted,
+                    lamp,
+                    chart,
+                    listOf(
+                        3 to str(R.string.vb_r2_dtl_sleep_stage_deep, "深睡"),
+                        2 to str(R.string.vb_r2_dtl_sleep_stage_light, "浅睡"),
+                        1 to str(R.string.vb_r2_dtl_sleep_stage_rem, "REM"),
+                        0 to str(R.string.vb_r2_dtl_sleep_stage_awake, "清醒"),
+                    ).map { (lane, title) ->
                         MetricStatCell(Aggregate.formatSleepSingle(sleep.stages[lane]), title)
-                    })
+                    },
+                )
             }
             TodayCardId.HRV -> {
                 checkNotNull(hrv)
@@ -758,11 +829,30 @@ object VitaBridgeMetricDetailRepository {
                 val valid = nights.filter { it > 0 }
                 val lastNight = hrv.lastNightAverage?.takeIf { it > 0 }
                 val weekMean = hrv.weeklyAverage?.takeIf { it > 0 } ?: valid.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
-                val status = lastNight?.let { "$it ms · 昨夜" } ?: "${valid.size} 晚 · 有记录"
-                detail(weekMean?.toString() ?: "--", status,
-                    bars(nights.map(Int::toFloat), listOf("6 日前", "3 日前", "昨夜"), color,
-                        unit = unit, slotLabels = (6 downTo 0).map { if (it == 0) "昨夜" else "$it 日前" }),
-                    cells("昨夜" to lastNight, "7日最高" to valid.maxOrNull(), "7日最低" to valid.minOrNull()))
+                val lastNightLabel = str(R.string.vb_r2_dtl_last_night, "昨夜")
+                val status = lastNight?.let {
+                    context?.getString(R.string.vb_r2_dtl_hrv_last_night_lamp, it) ?: "$it ms · 昨夜"
+                } ?: (context?.getString(R.string.vb_r2_dtl_hrv_nights_recorded, valid.size) ?: "${valid.size} 晚 · 有记录")
+                fun daysAgo(n: Int): String = if (n == 0) lastNightLabel else {
+                    context?.getString(R.string.vb_r2_dtl_days_ago, n) ?: "$n 日前"
+                }
+                detail(
+                    weekMean?.toString() ?: "--",
+                    status,
+                    bars(
+                        nights.map(Int::toFloat),
+                        listOf(daysAgo(6), daysAgo(3), lastNightLabel),
+                        color,
+                        unit = unit,
+                        slotLabels = (6 downTo 0).map(::daysAgo),
+                        noDataText = noData,
+                    ),
+                    cells(
+                        lastNightLabel to lastNight,
+                        str(R.string.vb_r2_dtl_hrv_7d_high, "7日最高") to valid.maxOrNull(),
+                        str(R.string.vb_r2_dtl_hrv_7d_low, "7日最低") to valid.minOrNull(),
+                    ),
+                )
             }
             TodayCardId.STEPS, TodayCardId.DISTANCE, TodayCardId.ACTIVE_TIME -> {
                 checkNotNull(current)
@@ -774,14 +864,32 @@ object VitaBridgeMetricDetailRepository {
                     cardId == TodayCardId.STEPS -> {
                         val goal = Aggregate.formatCount(target.roundToInt())
                         val remaining = Aggregate.formatCount((target - current).roundToInt())
-                        "目标 $goal · " + if (met) "已达标" else "还差 $remaining"
+                        if (met) {
+                            context?.getString(R.string.vb_r2_dtl_goal_reached, goal) ?: "目标 $goal · 已达标"
+                        } else {
+                            context?.getString(R.string.vb_r2_dtl_goal_remaining, goal, remaining) ?: "目标 $goal · 还差 $remaining"
+                        }
                     }
-                    else -> "目标 ${Aggregate.formatMetric(cardId, target)} $unit · ${percent(current / target)}"
+                    else -> {
+                        val goalStr = Aggregate.formatMetric(cardId, target)
+                        val pctStr = percent(current / target)
+                        context?.getString(R.string.vb_r2_dtl_goal_percent, goalStr, unit, pctStr)
+                            ?: "目标 $goalStr $unit · $pctStr"
+                    }
                 }
-                val steps = MetricStatCell(Aggregate.formatCount(movement.steps.toInt()), "步数")
-                val distance = MetricStatCell(Aggregate.formatDecimal(movement.km), "公里")
+                val steps = MetricStatCell(
+                    Aggregate.formatCount(movement.steps.toInt()),
+                    str(R.string.vb_r2_dtl_metric_steps, "步数"),
+                )
+                val distance = MetricStatCell(
+                    Aggregate.formatDecimal(movement.km),
+                    str(R.string.vb_r2_dtl_unit_km, "公里"),
+                )
                 // The prototype's 活动分钟 cell displays the measured active minutes.
-                val active = MetricStatCell(Aggregate.formatCount(movement.active), "活动分钟")
+                val active = MetricStatCell(
+                    Aggregate.formatCount(movement.active),
+                    str(R.string.vb_r2_dtl_active_minutes, "活动分钟"),
+                )
                 val (values, stats) = when (cardId) {
                     TodayCardId.STEPS -> records.hourlySteps to listOf(distance, active)
                     TodayCardId.DISTANCE -> records.hourlyKm to listOf(steps, active)
@@ -789,40 +897,76 @@ object VitaBridgeMetricDetailRepository {
                 }
                 val period = periodAverage?.let { Aggregate.formatMetric(cardId, it) } ?: "--"
                 val hourlyLabels = (0..23).map { String.format(Locale.US, "%02d:00", it) }
-                detail(formatted, status,
-                    bars(values.toList(), hours, color, unit = unit, slotLabels = hourlyLabels),
-                    stats + MetricStatCell(period, "周期日均"),
-                    if (met) Kind.OK else Kind.ACTIVE)
+                detail(
+                    formatted,
+                    status,
+                    bars(values.toList(), hours, color, unit = unit, slotLabels = hourlyLabels, noDataText = noData),
+                    stats + MetricStatCell(period, str(R.string.vb_r2_dtl_period_daily_avg, "周期日均")),
+                    if (met) Kind.OK else Kind.ACTIVE,
+                )
             }
             TodayCardId.STRESS -> {
                 checkNotNull(vital)
                 val ranges = records.stressRanges?.takeIf { it.size >= 4 }
                 val level = ranges?.let { StressType.fromStress(vital.mean.roundToInt(), it) }
-                val status = "${vital.min}–${vital.max} · 监测 ${vital.count} 次"
+                val status = context?.getString(R.string.vb_r2_dtl_readings_range_lamp, vital.min, vital.max, vital.count)
+                    ?: "${vital.min}–${vital.max} · 监测 ${vital.count} 次"
                 val relaxed = ranges?.let {
                     records.dayReadings.count { reading -> StressType.fromStress(reading.value, it) == StressType.RELAXED }
                 }
-                detail(formatted, status, lineChart(bounds, records.dayReadings, color, unit = unit),
-                    cells("最低" to vital.min, "最高" to vital.max) +
-                        MetricStatCell(relaxed?.let { percent(it.toFloat() / vital.count) } ?: "--", "放松占比"),
-                    if (level == StressType.HIGH) Kind.WARN else Kind.OK)
+                detail(
+                    formatted,
+                    status,
+                    lineChart(bounds, records.dayReadings, color, unit = unit, noDataText = noData),
+                    cells(
+                        str(R.string.vb_r2_dtl_kpi_lowest, "最低") to vital.min,
+                        str(R.string.vb_r2_dtl_kpi_highest, "最高") to vital.max,
+                    ) + MetricStatCell(
+                        relaxed?.let { percent(it.toFloat() / vital.count) } ?: "--",
+                        str(R.string.vb_r2_dtl_stress_relaxed_pct, "放松占比"),
+                    ),
+                    if (level == StressType.HIGH) Kind.WARN else Kind.OK,
+                )
             }
             TodayCardId.SPO2 -> {
                 checkNotNull(vital)
-                detail(vital.latest.toString(), "最低 ${vital.min}% · 监测 ${vital.count} 次",
-                    lineChart(bounds, records.dayReadings, color, unit = unit),
-                    cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
+                val lamp = context?.getString(R.string.vb_r2_dtl_spo2_lowest_lamp, vital.min, vital.count)
+                    ?: "最低 ${vital.min}% · 监测 ${vital.count} 次"
+                detail(
+                    vital.latest.toString(),
+                    lamp,
+                    lineChart(bounds, records.dayReadings, color, unit = unit, noDataText = noData),
+                    cells(
+                        str(R.string.vb_r2_dtl_kpi_highest, "最高") to vital.max,
+                        str(R.string.vb_r2_dtl_kpi_lowest, "最低") to vital.min,
+                        str(R.string.vb_r2_dtl_kpi_daily_avg, "日均") to vital.mean.roundToInt(),
+                    ),
+                )
             }
             TodayCardId.GOALS -> {
                 val goals = goalProgress(day, targets, records)
                 val complete = goals.met == goals.total
-                val stats = goalLabels.zip(goals.fractions).map { (name, fraction) ->
+                val stats = goalLabels(context).zip(goals.fractions).map { (name, fraction) ->
                     MetricStatCell(fraction?.let(::percent) ?: "--", name)
                 }
-                detail("${goals.met}/${goals.total}", "${goals.met}/${goals.total} 项达标",
-                    bars(goals.fractions.map { (it ?: 0f).coerceAtMost(1f) * 100f }, goalLabels, color, 100f,
-                        unit = "%", slotLabels = goalLabels),
-                    stats, if (complete) Kind.OK else Kind.ACTIVE, heroUnit = "")
+                val lamp = context?.getString(R.string.vb_r2_dtl_goals_met_lamp, goals.met, goals.total)
+                    ?: "${goals.met}/${goals.total} 项达标"
+                detail(
+                    "${goals.met}/${goals.total}",
+                    lamp,
+                    bars(
+                        goals.fractions.map { (it ?: 0f).coerceAtMost(1f) * 100f },
+                        goalLabels(context),
+                        color,
+                        100f,
+                        unit = "%",
+                        slotLabels = goalLabels(context),
+                        noDataText = noData,
+                    ),
+                    stats,
+                    if (complete) Kind.OK else Kind.ACTIVE,
+                    heroUnit = "",
+                )
             }
             else -> error("No detail for $cardId")
         }
@@ -840,9 +984,10 @@ object VitaBridgeMetricDetailRepository {
         max: Float? = null,
         unit: String = "",
         slotLabels: List<String> = emptyList(),
+        noDataText: String = NO_DATA,
     ): MetricMiniChart {
         val highest = values.maxOrNull() ?: 0f
-        if (highest <= 0f && max == null) return MetricMiniChart.Empty(NO_DATA)
+        if (highest <= 0f && max == null) return MetricMiniChart.Empty(noDataText)
         return MetricMiniChart.RoundedBars(values, labels, color, max ?: highest, unit, slotLabels)
     }
 
@@ -854,8 +999,9 @@ object VitaBridgeMetricDetailRepository {
         unit: String = "",
         hrDeadbandBpm: Double = VitaBridgeHrDownsample.DEFAULT_DEADBAND_BPM,
         showPeakLabels: Boolean = false,
+        noDataText: String = NO_DATA,
     ): MetricMiniChart {
-        if (readings.isEmpty()) return MetricMiniChart.Empty(NO_DATA)
+        if (readings.isEmpty()) return MetricMiniChart.Empty(noDataText)
         val length = (bounds.dayEnd - bounds.dayStart).toDouble()
         val raw = readings.map { ChartPoint(((it.second - bounds.dayStart) / length).coerceIn(0.0, 1.0), it.value.toDouble()) }
         val filtered = if (denoise) VitaBridgeHrDownsample.denoise(raw, hrDeadbandBpm) else raw
@@ -878,9 +1024,9 @@ object VitaBridgeMetricDetailRepository {
         )
     }
 
-    internal fun sleepChart(bounds: Bounds, stages: List<SleepStage>): MetricMiniChart {
+    internal fun sleepChart(bounds: Bounds, stages: List<SleepStage>, noDataText: String = NO_DATA): MetricMiniChart {
         val ordered = stages.filter { it.endTime > it.startTime && sleepLane(it.kind) != null }.sortedBy { it.startTime }
-        val start = ordered.firstOrNull()?.startTime ?: return MetricMiniChart.Empty(NO_DATA)
+        val start = ordered.firstOrNull()?.startTime ?: return MetricMiniChart.Empty(noDataText)
         val end = ordered.maxOf { it.endTime }
         val length = (end - start).toFloat()
         val segments = ordered.mapNotNull { stage ->

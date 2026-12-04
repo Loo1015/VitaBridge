@@ -1,6 +1,8 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.content.Context
 import androidx.annotation.ColorRes
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import java.time.LocalDate
@@ -113,13 +115,13 @@ data class MetricDetailPayload(
 )
 
 object VitaBridgeMetricDetailAggregator {
-    fun formatSleepTotalDuration(totalMinutes: Int): String {
+    fun formatSleepTotalDuration(totalMinutes: Int, context: Context? = null): String {
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
         return when {
-            hours == 0 -> "$minutes 分"
-            minutes == 0 -> "$hours 小时"
-            else -> "$hours 小时 $minutes 分"
+            hours == 0 -> context?.getString(R.string.vb_r2_dtl_dur_m, minutes) ?: "$minutes 分"
+            minutes == 0 -> context?.getString(R.string.vb_r2_dtl_dur_h, hours) ?: "$hours 小时"
+            else -> context?.getString(R.string.vb_r2_dtl_dur_hm, hours, minutes) ?: "$hours 小时 $minutes 分"
         }
     }
 
@@ -138,7 +140,12 @@ object VitaBridgeMetricDetailAggregator {
         else -> ((value - minVal) / (maxVal - minVal)).coerceIn(0.06f, 1f)
     }
 
-    fun formatDelta(cardId: TodayCardId, value: Float?, previous: Float?): Pair<String?, Boolean> {
+    fun formatDelta(
+        cardId: TodayCardId,
+        value: Float?,
+        previous: Float?,
+        context: Context? = null,
+    ): Pair<String?, Boolean> {
         if (value == null || previous == null) return null to false
         val difference = value - previous
         val sign = if (difference < 0) "−" else "+"
@@ -148,7 +155,8 @@ object VitaBridgeMetricDetailAggregator {
         }
         val unit = when (cardId) {
             TodayCardId.DISTANCE -> " km"
-            TodayCardId.SLEEP, TodayCardId.ACTIVE_TIME -> " 分钟"
+            TodayCardId.SLEEP, TodayCardId.ACTIVE_TIME ->
+                " " + (context?.getString(R.string.vb_r2_dtl_unit_min) ?: "分钟")
             TodayCardId.HR -> " bpm"
             TodayCardId.SPO2 -> "%"
             else -> ""
@@ -157,7 +165,9 @@ object VitaBridgeMetricDetailAggregator {
             TodayCardId.HR, TodayCardId.STRESS -> difference <= 0f
             else -> difference >= 0f
         }
-        return "较昨日 $sign$magnitude$unit" to positive
+        val text = context?.getString(R.string.vb_r2_dtl_vs_yesterday, "$sign$magnitude$unit")
+            ?: "较昨日 $sign$magnitude$unit"
+        return text to positive
     }
 
     fun buildPeriodSummary(
@@ -168,41 +178,85 @@ object VitaBridgeMetricDetailAggregator {
         goalMetDays: Int? = null,
         observedMin: Float? = null,
         observedMax: Float? = null,
+        context: Context? = null,
     ): MetricPeriodSummary {
         val (title, span) = when (range) {
-            MetricDetailRange.WEEK -> "本周汇总" to "近 7 天"
-            MetricDetailRange.MONTH -> "本月汇总" to "近 30 天"
-            MetricDetailRange.YEAR -> "全年汇总" to "近 12 个月"
+            MetricDetailRange.WEEK ->
+                (context?.getString(R.string.vb_r2_dtl_summary_week) ?: "本周汇总") to
+                    (context?.getString(R.string.vb_r2_dtl_span_7d) ?: "近 7 天")
+            MetricDetailRange.MONTH ->
+                (context?.getString(R.string.vb_r2_dtl_summary_month) ?: "本月汇总") to
+                    (context?.getString(R.string.vb_r2_dtl_span_30d) ?: "近 30 天")
+            MetricDetailRange.YEAR ->
+                (context?.getString(R.string.vb_r2_dtl_summary_year) ?: "全年汇总") to
+                    (context?.getString(R.string.vb_r2_dtl_span_12m) ?: "近 12 个月")
         }
         val average = values.takeIf { it.isNotEmpty() }?.average()?.toFloat()
         fun cell(label: String, value: Float?) =
-            MetricKpiCell(label, value?.let { formatMetric(cardId, it) } ?: "--", metricUnit(cardId))
+            MetricKpiCell(label, value?.let { formatMetric(cardId, it) } ?: "--", metricUnit(cardId, context))
         val coverage = goalMetDays ?: values.size
+        val coverageLabel = if (goalMetDays == null) {
+            context?.getString(R.string.vb_r2_dtl_kpi_recorded) ?: "记录"
+        } else {
+            context?.getString(R.string.vb_r2_dtl_kpi_goal_met) ?: "达标"
+        }
         val coverageCell = MetricKpiCell(
-            if (goalMetDays == null) "记录" else "达标",
+            coverageLabel,
             "$coverage / $totalDays",
-            "天",
+            context?.getString(R.string.vb_r2_dtl_unit_days) ?: "天",
         )
+        val dailyAvgLabel = context?.getString(R.string.vb_r2_dtl_kpi_daily_avg) ?: "日均"
         val kpis = if (isCumulative(cardId)) {
             val sum = values.takeIf { it.isNotEmpty() }?.sum()
+            val totalLabel = context?.getString(R.string.vb_r2_dtl_kpi_total) ?: "合计"
             val total = if (cardId == TodayCardId.SLEEP && sum != null) {
-                MetricKpiCell("合计", formatSleepTotalDuration(sum.roundToInt()))
+                MetricKpiCell(totalLabel, formatSleepTotalDuration(sum.roundToInt(), context))
             } else {
-                cell("合计", sum)
+                cell(totalLabel, sum)
             }
-            listOf(total, cell("日均", average), cell(if (cardId == TodayCardId.SLEEP) "最长一夜" else "峰值", values.maxOrNull()), coverageCell)
+            val maxLabel = if (cardId == TodayCardId.SLEEP) {
+                context?.getString(R.string.vb_r2_dtl_kpi_longest_night) ?: "最长一夜"
+            } else {
+                context?.getString(R.string.vb_r2_dtl_kpi_peak) ?: "峰值"
+            }
+            listOf(total, cell(dailyAvgLabel, average), cell(maxLabel, values.maxOrNull()), coverageCell)
         } else {
             val lows = if (cardId == TodayCardId.GOALS) values.minOrNull() else observedMin
             val highs = if (cardId == TodayCardId.GOALS) values.maxOrNull() else observedMax
-            listOf(cell("日均", average), cell("最高", highs), cell("最低", lows), coverageCell)
+            val highLabel = context?.getString(R.string.vb_r2_dtl_kpi_highest) ?: "最高"
+            val lowLabel = context?.getString(R.string.vb_r2_dtl_kpi_lowest) ?: "最低"
+            listOf(cell(dailyAvgLabel, average), cell(highLabel, highs), cell(lowLabel, lows), coverageCell)
         }
         val percent = if (totalDays > 0) (100f * coverage / totalDays).roundToInt() else 0
         val verdict = when {
-            values.isEmpty() -> Triple("", "暂无记录", "")
-            goalMetDays == null -> Triple("有 ", "$coverage", " 天有记录，占 $percent%。")
-            else -> Triple("有 ", "$coverage", " 天达到目标，占 $percent%。")
+            values.isEmpty() -> Triple("", context?.getString(R.string.vb_r2_dtl_no_data) ?: "暂无记录", "")
+            context == null && goalMetDays == null -> Triple("有 ", "$coverage", " 天有记录，占 $percent%。")
+            context == null -> Triple("有 ", "$coverage", " 天达到目标，占 $percent%。")
+            else -> splitHighlight(
+                context.getString(
+                    if (goalMetDays == null) R.string.vb_r2_dtl_verdict_recorded else R.string.vb_r2_dtl_verdict_goal_met,
+                    VERDICT_SENTINEL,
+                    percent,
+                ),
+                "$coverage",
+            )
         }
         return MetricPeriodSummary(title, span, kpis, verdict.first, verdict.second, verdict.third)
+    }
+
+    private const val VERDICT_SENTINEL = "\u0000"
+
+    private fun splitHighlight(formatted: String, highlight: String): Triple<String, String, String> {
+        val index = formatted.indexOf(VERDICT_SENTINEL)
+        return if (index >= 0) {
+            Triple(
+                formatted.substring(0, index),
+                highlight,
+                formatted.substring(index + VERDICT_SENTINEL.length),
+            )
+        } else {
+            Triple("", formatted, "")
+        }
     }
 
     internal fun isCumulative(cardId: TodayCardId): Boolean = when (cardId) {
@@ -216,12 +270,12 @@ object VitaBridgeMetricDetailAggregator {
         else -> formatCount(value.roundToInt())
     }
 
-    internal fun metricUnit(cardId: TodayCardId): String = when (cardId) {
+    internal fun metricUnit(cardId: TodayCardId, context: Context? = null): String = when (cardId) {
         TodayCardId.HR -> "bpm"
         TodayCardId.HRV -> "ms"
-        TodayCardId.STEPS -> "步"
+        TodayCardId.STEPS -> context?.getString(R.string.vb_r2_dtl_unit_steps) ?: "步"
         TodayCardId.DISTANCE -> "km"
-        TodayCardId.ACTIVE_TIME -> "分钟"
+        TodayCardId.ACTIVE_TIME -> context?.getString(R.string.vb_r2_dtl_unit_min) ?: "分钟"
         TodayCardId.SPO2, TodayCardId.GOALS -> "%"
         else -> ""
     }

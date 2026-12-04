@@ -121,7 +121,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
         val search = VitaBridgeSearchBar.create(
             requireContext(),
-            "搜索运动名称、来源或力量动作",
+            getString(R.string.vb_r2_dtl_workout_search_hint),
             bottomMarginDp = 0
         )
         binding.vbWorkoutsSearchHost.addView(search.card)
@@ -264,7 +264,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             searchQuery.isNotBlank() -> {
                 binding.vbWorkoutsEmptyTitle.text = getString(R.string.vb_workouts_empty_filter_title, searchQuery.trim())
                 binding.vbWorkoutsEmpty.setText(R.string.vb_workouts_empty_period_detail)
-                addEmptyAction(actions, "清除搜索") { clearSearch() }
+                addEmptyAction(actions, R.string.vb_r2_dtl_clear_search) { clearSearch() }
             }
             category != null && result.workouts.isNotEmpty() -> {
                 binding.vbWorkoutsEmptyTitle.text = getString(R.string.vb_workouts_empty_filter_title, categoryLabel(category))
@@ -393,9 +393,20 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val numFmt = NumberFormat.getIntegerInstance(Locale.US)
 
         val rangeStr = if (stats.weekStart.monthValue == stats.weekEnd.monthValue) {
-            "${stats.weekStart.monthValue}月${stats.weekStart.dayOfMonth}日 – ${stats.weekEnd.dayOfMonth}日"
+            getString(
+                R.string.vb_r2_dtl_week_range_same_month,
+                stats.weekStart.monthValue,
+                stats.weekStart.dayOfMonth,
+                stats.weekEnd.dayOfMonth,
+            )
         } else {
-            "${stats.weekStart.monthValue}月${stats.weekStart.dayOfMonth}日 – ${stats.weekEnd.monthValue}月${stats.weekEnd.dayOfMonth}日"
+            getString(
+                R.string.vb_r2_dtl_week_range_diff_month,
+                stats.weekStart.monthValue,
+                stats.weekStart.dayOfMonth,
+                stats.weekEnd.monthValue,
+                stats.weekEnd.dayOfMonth,
+            )
         }
         // Quick week navigator label + next-button state
         val today = LocalDate.now()
@@ -403,8 +414,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val todayMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val onCurrentWeek = !weekStartMonday.isBefore(todayMonday)
         binding.vbWkWeekLabel.text = when {
-            onCurrentWeek -> "本周 · $rangeStr"
-            weekStartMonday == todayMonday.minusWeeks(1) -> "上周 · $rangeStr"
+            onCurrentWeek -> getString(R.string.vb_r2_dtl_this_week_range, rangeStr)
+            weekStartMonday == todayMonday.minusWeeks(1) -> getString(R.string.vb_r2_dtl_last_week_range, rangeStr)
             else -> rangeStr
         }
         binding.vbWkBtnNextWeek.isEnabled = !onCurrentWeek
@@ -538,18 +549,23 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         }.also { weeklyDeltaBadges = it }
         host.removeAllViews()
         val items = listOfNotNull(
-            stats.deltaWorkouts?.let { "较上周 ${signed(it)} 次" },
-            stats.deltaMinutes?.let { "${signed(it)} 分钟" },
-            stats.deltaCalories?.let { "${signed(it)} kcal" }
-        ).filter { it != "较上周 0 次" && it != "0 分钟" && it != "0 kcal" }
+            stats.deltaWorkouts?.takeIf { it != 0 }?.let {
+                getString(R.string.vb_r2_dtl_delta_workouts, signed(it)) to (it >= 0)
+            },
+            stats.deltaMinutes?.takeIf { it != 0 }?.let {
+                getString(R.string.vb_r2_dtl_delta_minutes, signed(it)) to (it >= 0)
+            },
+            stats.deltaCalories?.takeIf { it != 0 }?.let {
+                "${signed(it)} kcal" to (it >= 0)
+            },
+        )
         if (items.isEmpty()) {
             host.isVisible = false
             return
         }
         host.isVisible = true
         val numFont = ResourcesCompat.getFont(ctx, R.font.vb_num)
-        for (label in items) {
-            val positive = !label.contains('-')
+        for ((label, positive) in items) {
             host.addView(
                 TextView(ctx).apply {
                     text = label
@@ -586,11 +602,11 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 bottomMargin = VitaBridgeUiMode.dp(ctx, 8)
             }
         }
-        val wd = VitaBridgeTodayFragment.weekdayShort(date.dayOfWeek)
+        val wd = weekdayLabel(date.dayOfWeek)
         val text = if (date == today) {
-            "今天 · 周$wd"
+            getString(R.string.vb_r2_dtl_today_weekday, wd)
         } else {
-            "周$wd · ${date.monthValue}月${date.dayOfMonth}日"
+            getString(R.string.vb_r2_dtl_weekday_date, wd, date.monthValue, date.dayOfMonth)
         }
         val tv = TextView(ctx).apply {
             this.text = text
@@ -664,7 +680,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val subText = if (workout.isLocalDb) {
             "${workout.sourceLabel} · $startStr – $endStr"
         } else {
-            "$startStr – $endStr · ${workout.durationMinutes} 分钟"
+            getString(R.string.vb_r2_dtl_workout_time_duration, startStr, endStr, workout.durationMinutes)
         }
         titleCol.addView(
             TextView(ctx).apply {
@@ -682,7 +698,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             workout.mergedSourceCount > 1 -> {
                 header.addView(
                     TextView(ctx).apply {
-                        text = "已合并 ${workout.mergedSourceCount} 个来源"
+                        text = getString(R.string.vb_workouts_merged, workout.mergedSourceCount)
                         textSize = 12f
                         gravity = Gravity.CENTER
                         includeFontPadding = false
@@ -806,7 +822,9 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
-            val kcalStr = workout.activeCaloriesKcal?.let { "活动消耗 $it kcal" } ?: "时长 ${workout.durationMinutes} 分钟"
+            val kcalStr = workout.activeCaloriesKcal?.let {
+                getString(R.string.vb_r2_dtl_workout_active_kcal, it)
+            } ?: getString(R.string.vb_r2_dtl_workout_duration_min, workout.durationMinutes)
             footer.addView(
                 TextView(ctx).apply {
                     text = kcalStr

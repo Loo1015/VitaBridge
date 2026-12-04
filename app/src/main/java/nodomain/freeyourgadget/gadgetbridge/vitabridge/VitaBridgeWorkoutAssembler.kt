@@ -33,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummary
 import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummaryDao
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
@@ -546,7 +547,7 @@ object VitaBridgeWorkoutAssembler {
 
         val kind = ActivityKind.fromCode(summary.activityKind)
         val category = mapActivityKind(kind)
-        val title = summary.name?.takeIf { it.isNotBlank() } ?: categoryDisplayTitle(category)
+        val title = summary.name?.takeIf { it.isNotBlank() } ?: categoryDisplayTitle(category, context)
 
         var avgHr: Int? = null
         var maxHr: Int? = null
@@ -755,7 +756,7 @@ object VitaBridgeWorkoutAssembler {
             val isBand = pkg in ownPkgs || pkg.startsWith("nodomain.freeyourgadget.")
             val srcLabel = if (isBand && bandDisplayName != null) bandDisplayName else resolveAppLabel(context, pkg)
             val category = mapHcExerciseType(s.exerciseType)
-            val title = s.title?.takeIf { it.isNotBlank() } ?: categoryDisplayTitle(category)
+            val title = s.title?.takeIf { it.isNotBlank() } ?: categoryDisplayTitle(category, context)
 
             val actKcal = activeCals
                 .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
@@ -805,7 +806,7 @@ object VitaBridgeWorkoutAssembler {
             val segSummaries = runCatching {
                 s.segments.map { seg ->
                     WorkoutSegmentSummary(
-                        label = "训练时段 #${seg.segmentType}",
+                        label = context.getString(R.string.vb_r2_dtl_workout_segment, seg.segmentType),
                         repetitions = seg.repetitions,
                         startTimeMs = seg.startTime.toEpochMilli(),
                         endTimeMs = seg.endTime.toEpochMilli()
@@ -922,13 +923,13 @@ object VitaBridgeWorkoutAssembler {
         else -> WorkoutCategory.OTHER
     }
 
-    fun categoryDisplayTitle(category: WorkoutCategory): String = when (category) {
-        WorkoutCategory.STRENGTH -> "力量训练"
-        WorkoutCategory.RUNNING -> "户外跑步"
-        WorkoutCategory.CYCLING -> "户外骑行"
-        WorkoutCategory.WALKING -> "健走"
-        WorkoutCategory.SWIMMING -> "游泳"
-        WorkoutCategory.OTHER -> "综合运动"
+    fun categoryDisplayTitle(category: WorkoutCategory, context: Context? = null): String = when (category) {
+        WorkoutCategory.STRENGTH -> context?.getString(R.string.vb_r2_dtl_cat_strength) ?: "力量训练"
+        WorkoutCategory.RUNNING -> context?.getString(R.string.vb_r2_dtl_cat_running) ?: "户外跑步"
+        WorkoutCategory.CYCLING -> context?.getString(R.string.vb_r2_dtl_cat_cycling) ?: "户外骑行"
+        WorkoutCategory.WALKING -> context?.getString(R.string.vb_r2_dtl_cat_walking) ?: "健走"
+        WorkoutCategory.SWIMMING -> context?.getString(R.string.vb_r2_dtl_cat_swimming) ?: "游泳"
+        WorkoutCategory.OTHER -> context?.getString(R.string.vb_r2_dtl_cat_other) ?: "综合运动"
     }
 
     private class MutableUnified(
