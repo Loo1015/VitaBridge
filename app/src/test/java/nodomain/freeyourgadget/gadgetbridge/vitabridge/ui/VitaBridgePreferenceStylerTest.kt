@@ -16,6 +16,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePreferenceStyler.ActionVerb
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePreferenceStyler.RowKind
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -50,7 +52,8 @@ class VitaBridgePreferenceStylerTest {
             title = "Send NotificationSpec",
         )
         assertEquals(RowKind.ACTION, send.kind)
-        assertEquals("发送", send.actionLabel)
+        assertEquals(ActionVerb.SEND, send.actionVerb)
+        assertEquals(R.string.vb_pref_action_send, send.actionVerb?.labelRes)
 
         val testNotif = VitaBridgePreferenceStyler.classifyMetadata(
             isCategory = false,
@@ -63,7 +66,8 @@ class VitaBridgePreferenceStylerTest {
             title = "Create test notification",
         )
         assertEquals(RowKind.ACTION, testNotif.kind)
-        assertEquals("测试", testNotif.actionLabel)
+        assertEquals(ActionVerb.TEST, testNotif.actionVerb)
+        assertEquals(R.string.vb_pref_action_test, testNotif.actionVerb?.labelRes)
 
         val addTestDevice = VitaBridgePreferenceStyler.classifyMetadata(
             isCategory = false,
@@ -76,7 +80,8 @@ class VitaBridgePreferenceStylerTest {
             title = "Add test device",
         )
         assertEquals(RowKind.ACTION, addTestDevice.kind)
-        assertEquals("添加", addTestDevice.actionLabel)
+        assertEquals(ActionVerb.ADD, addTestDevice.actionVerb)
+        assertEquals(R.string.vb_pref_action_add, addTestDevice.actionVerb?.labelRes)
     }
 
     @Test
@@ -92,7 +97,8 @@ class VitaBridgePreferenceStylerTest {
             title = "Reset fields",
         )
         assertEquals(RowKind.DANGER_ACTION, reset.kind)
-        assertEquals("重置", reset.actionLabel)
+        assertEquals(ActionVerb.RESET, reset.actionVerb)
+        assertEquals(R.string.vb_pref_action_reset, reset.actionVerb?.labelRes)
 
         val emptyDb = VitaBridgePreferenceStyler.classifyMetadata(
             isCategory = false,
@@ -105,7 +111,8 @@ class VitaBridgePreferenceStylerTest {
             title = "Empty database",
         )
         assertEquals(RowKind.DANGER_ACTION, emptyDb.kind)
-        assertEquals("清空", emptyDb.actionLabel)
+        assertEquals(ActionVerb.EMPTY, emptyDb.actionVerb)
+        assertEquals(R.string.vb_pref_action_empty, emptyDb.actionVerb?.labelRes)
 
         val reboot = VitaBridgePreferenceStyler.classifyMetadata(
             isCategory = false,
@@ -118,7 +125,8 @@ class VitaBridgePreferenceStylerTest {
             title = "Reboot",
         )
         assertEquals(RowKind.DANGER_ACTION, reboot.kind)
-        assertEquals("重启", reboot.actionLabel)
+        assertEquals(ActionVerb.REBOOT, reboot.actionVerb)
+        assertEquals(R.string.vb_pref_action_reboot, reboot.actionVerb?.labelRes)
     }
 
     @Test

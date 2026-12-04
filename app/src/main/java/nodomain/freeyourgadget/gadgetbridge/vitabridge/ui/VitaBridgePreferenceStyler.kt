@@ -32,6 +32,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.preference.DialogPreference
 import androidx.preference.Preference
@@ -75,9 +76,25 @@ object VitaBridgePreferenceStyler {
         INFO,
     }
 
+    internal enum class ActionVerb(@StringRes val labelRes: Int) {
+        REBOOT(R.string.vb_pref_action_reboot),
+        EMPTY(R.string.vb_pref_action_empty),
+        DELETE(R.string.vb_pref_action_delete),
+        CLEAR(R.string.vb_pref_action_clear),
+        RESET(R.string.vb_pref_action_reset),
+        SEND(R.string.vb_pref_action_send),
+        ADD(R.string.vb_pref_action_add),
+        TEST(R.string.vb_pref_action_test),
+        SHARE(R.string.vb_pref_action_share),
+        FETCH(R.string.vb_pref_action_fetch),
+        RETRY(R.string.vb_pref_action_retry),
+        SET(R.string.vb_pref_action_set),
+        RUN(R.string.vb_pref_action_run),
+    }
+
     internal data class RowSpec(
         val kind: RowKind,
-        val actionLabel: String? = null,
+        val actionVerb: ActionVerb? = null,
     )
 
     @JvmStatic
@@ -205,11 +222,11 @@ object VitaBridgePreferenceStyler {
             k.contains("clear_data")
         if (isDanger) {
             val verb = when {
-                k.contains("reboot") || t.contains("reboot") || t.contains("重启") -> "重启"
-                k.contains("empty") || t.contains("empty") || t.contains("清空") -> "清空"
-                k.contains("delete") || t.contains("delete") || t.contains("删除") -> "删除"
-                k.contains("clear") || t.contains("clear") || t.contains("清除") -> "清除"
-                else -> "重置"
+                k.contains("reboot") || t.contains("reboot") || t.contains("重启") -> ActionVerb.REBOOT
+                k.contains("empty") || t.contains("empty") || t.contains("清空") -> ActionVerb.EMPTY
+                k.contains("delete") || t.contains("delete") || t.contains("删除") -> ActionVerb.DELETE
+                k.contains("clear") || t.contains("clear") || t.contains("清除") -> ActionVerb.CLEAR
+                else -> ActionVerb.RESET
             }
             return RowSpec(RowKind.DANGER_ACTION, verb)
         }
@@ -251,14 +268,14 @@ object VitaBridgePreferenceStyler {
                 ))
         if (isInPlaceAction) {
             val verb = when {
-                k.contains("send") || k.contains("notification") && !k.contains("create_test") && t.contains("send") || t.startsWith("send ") || t.startsWith("发送") -> "发送"
-                k.contains("test") || t.contains("test") || t.contains("测试") -> if (k.contains("add_test") || t.startsWith("add ") || t.contains("添加")) "添加" else "测试"
-                k.contains("share") || t.contains("share") || t.contains("分享") -> "分享"
-                k.contains("fetch") || t.startsWith("fetch") || t.contains("获取") -> "获取"
-                k.contains("add") || t.startsWith("add ") || t.contains("添加") -> "添加"
-                k.contains("restart") || t.contains("restart") || t.contains("重启") -> "重试"
-                k.contains("set_") || t.startsWith("set ") -> "设置"
-                else -> "执行"
+                k.contains("send") || k.contains("notification") && !k.contains("create_test") && t.contains("send") || t.startsWith("send ") || t.startsWith("发送") -> ActionVerb.SEND
+                k.contains("test") || t.contains("test") || t.contains("测试") -> if (k.contains("add_test") || t.startsWith("add ") || t.contains("添加")) ActionVerb.ADD else ActionVerb.TEST
+                k.contains("share") || t.contains("share") || t.contains("分享") -> ActionVerb.SHARE
+                k.contains("fetch") || t.startsWith("fetch") || t.contains("获取") -> ActionVerb.FETCH
+                k.contains("add") || t.startsWith("add ") || t.contains("添加") -> ActionVerb.ADD
+                k.contains("restart") || t.contains("restart") || t.contains("重启") -> ActionVerb.RETRY
+                k.contains("set_") || t.startsWith("set ") -> ActionVerb.SET
+                else -> ActionVerb.RUN
             }
             return RowSpec(RowKind.ACTION, verb)
         }
@@ -430,8 +447,18 @@ object VitaBridgePreferenceStyler {
 
         when (spec.kind) {
             RowKind.NAVIGATION -> setTrailingChevron(ctx, widgetFrame)
-            RowKind.ACTION -> setTrailingActionPill(ctx, widgetFrame, spec.actionLabel ?: "执行", danger = false)
-            RowKind.DANGER_ACTION -> setTrailingActionPill(ctx, widgetFrame, spec.actionLabel ?: "重置", danger = true)
+            RowKind.ACTION -> setTrailingActionPill(
+                ctx,
+                widgetFrame,
+                ctx.getString(spec.actionVerb?.labelRes ?: R.string.vb_pref_action_run),
+                danger = false
+            )
+            RowKind.DANGER_ACTION -> setTrailingActionPill(
+                ctx,
+                widgetFrame,
+                ctx.getString(spec.actionVerb?.labelRes ?: R.string.vb_pref_action_reset),
+                danger = true
+            )
             RowKind.INTERACTIVE, RowKind.INFO, RowKind.CATEGORY -> removeTrailingWidget(view)
         }
     }

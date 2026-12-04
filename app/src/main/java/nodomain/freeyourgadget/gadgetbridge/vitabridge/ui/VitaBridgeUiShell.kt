@@ -37,6 +37,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.SinkErrorKind
@@ -116,20 +117,51 @@ object VitaBridgeUiMode {
     }
 
     @JvmStatic
-    fun formatIntervalMinutes(minutes: Int): String = when {
-        minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60} 小时"
-        else -> "$minutes 分钟"
+    fun formatIntervalMinutes(context: Context, minutes: Int): String = when {
+        minutes >= 60 && minutes % 60 == 0 -> {
+            val hours = minutes / 60
+            context.resources.getQuantityString(R.plurals.vb_interval_hours, hours, hours)
+        }
+        else -> context.resources.getQuantityString(R.plurals.vb_interval_minutes, minutes, minutes)
     }
 
     @JvmStatic
-    fun formatSinkErrorKind(kind: SinkErrorKind?): String = when (kind) {
-        SinkErrorKind.AUTH -> "鉴权失败，请检查令牌或密钥"
-        SinkErrorKind.CONFIG -> "配置无效，请检查地址或目录"
-        SinkErrorKind.HC_PERMISSION -> "缺少 Health Connect 读取权限"
-        SinkErrorKind.SAF_URI -> "导出目录权限已失效，请重新选择"
-        SinkErrorKind.NETWORK -> "网络连接失败，请稍后重试"
-        SinkErrorKind.SERVER -> "服务端返回异常，稍后将重试"
-        SinkErrorKind.NONE, SinkErrorKind.UNKNOWN, null -> "同步遇到问题，请点击查看"
+    fun formatIntervalMinutes(minutes: Int): String {
+        val ctx = runCatching { GBApplication.getContext() }.getOrNull()
+        if (ctx != null) return formatIntervalMinutes(ctx, minutes)
+        return when {
+            minutes >= 60 && minutes % 60 == 0 -> {
+                val hours = minutes / 60
+                if (hours == 1) "1 hour" else "$hours hours"
+            }
+            else -> if (minutes == 1) "1 minute" else "$minutes minutes"
+        }
+    }
+
+    @JvmStatic
+    fun formatSinkErrorKind(context: Context, kind: SinkErrorKind?): String = when (kind) {
+        SinkErrorKind.AUTH -> context.getString(R.string.vb_sink_error_auth)
+        SinkErrorKind.CONFIG -> context.getString(R.string.vb_sink_error_config)
+        SinkErrorKind.HC_PERMISSION -> context.getString(R.string.vb_sink_error_hc_permission)
+        SinkErrorKind.SAF_URI -> context.getString(R.string.vb_sink_error_saf_uri)
+        SinkErrorKind.NETWORK -> context.getString(R.string.vb_sink_error_network)
+        SinkErrorKind.SERVER -> context.getString(R.string.vb_sink_error_server)
+        SinkErrorKind.NONE, SinkErrorKind.UNKNOWN, null -> context.getString(R.string.vb_sink_error_generic)
+    }
+
+    @JvmStatic
+    fun formatSinkErrorKind(kind: SinkErrorKind?): String {
+        val ctx = runCatching { GBApplication.getContext() }.getOrNull()
+        if (ctx != null) return formatSinkErrorKind(ctx, kind)
+        return when (kind) {
+            SinkErrorKind.AUTH -> "Authentication failed. Check your token or secret."
+            SinkErrorKind.CONFIG -> "Invalid configuration. Check your URL or folder."
+            SinkErrorKind.HC_PERMISSION -> "Health Connect read permission is missing"
+            SinkErrorKind.SAF_URI -> "Export folder permission expired. Please select it again."
+            SinkErrorKind.NETWORK -> "Network connection failed. Please try again later."
+            SinkErrorKind.SERVER -> "Server returned an error. Will retry later."
+            SinkErrorKind.NONE, SinkErrorKind.UNKNOWN, null -> "Sync encountered an issue. Tap to view."
+        }
     }
 
     /**

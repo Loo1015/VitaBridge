@@ -889,4 +889,37 @@
     <string name="vb_faq_no_results_title">没有找到相关内容</string>
     <string name="vb_faq_no_results_subtitle">换个关键词试试，或清除搜索查看全部问题。</string>
     <string name="vb_faq_clear_search">清除搜索</string>
+    <!-- 补齐英文回退文件中新增条目及 PreferenceStyler / UiShell 本地化文案 -->
+    <string name="vb_today_manage_cards">管理首页指标</string>
+    <string name="vb_workouts_earlier_records">更早记录</string>
+    <string name="vb_workouts_hr_linked_suffix">%1$s · 手环心率已关联</string>
+
+    <string name="vb_pref_action_reboot">重启</string>
+    <string name="vb_pref_action_empty">清空</string>
+    <string name="vb_pref_action_delete">删除</string>
+    <string name="vb_pref_action_clear">清除</string>
+    <string name="vb_pref_action_reset">重置</string>
+    <string name="vb_pref_action_send">发送</string>
+    <string name="vb_pref_action_add">添加</string>
+    <string name="vb_pref_action_test">测试</string>
+    <string name="vb_pref_action_share">分享</string>
+    <string name="vb_pref_action_fetch">获取</string>
+    <string name="vb_pref_action_retry">重试</string>
+    <string name="vb_pref_action_set">设置</string>
+    <string name="vb_pref_action_run">执行</string>
+
+    <plurals name="vb_interval_hours">
+        <item quantity="other">%d 小时</item>
+    </plurals>
+    <plurals name="vb_interval_minutes">
+        <item quantity="other">%d 分钟</item>
+    </plurals>
+
+    <string name="vb_sink_error_auth">鉴权失败，请检查令牌或密钥</string>
+    <string name="vb_sink_error_config">配置无效，请检查地址或目录</string>
+    <string name="vb_sink_error_hc_permission">缺少 Health Connect 读取权限</string>
+    <string name="vb_sink_error_saf_uri">导出目录权限已失效，请重新选择</string>
+    <string name="vb_sink_error_network">网络连接失败，请稍后重试</string>
+    <string name="vb_sink_error_server">服务端返回异常，稍后将重试</string>
+    <string name="vb_sink_error_generic">同步遇到问题，请点击查看</string>
 </resources>
