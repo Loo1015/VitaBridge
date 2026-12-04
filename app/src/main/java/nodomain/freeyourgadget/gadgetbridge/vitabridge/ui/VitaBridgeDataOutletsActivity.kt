@@ -584,7 +584,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         if (subtitle != null) {
             wrap.addView(TextView(this).apply {
                 text = subtitle
-                textSize = 11.5f
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
                 setPadding(dp(2), 0, 0, dp(8))
             })
