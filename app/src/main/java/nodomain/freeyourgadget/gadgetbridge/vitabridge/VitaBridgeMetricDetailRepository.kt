@@ -1,4 +1,4 @@
-﻿package nodomain.freeyourgadget.gadgetbridge.vitabridge
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -584,7 +584,7 @@ object VitaBridgeMetricDetailRepository {
                 checkNotNull(vital)
                 val resting = records.resting ?: vital.mean.roundToInt()
                 detail(vital.latest.toString(), "$resting bpm · 静息",
-                    lineChart(bounds, records.dayReadings, color, denoise = true, unit = "bpm"),
+                    lineChart(bounds, records.dayReadings, color, denoise = true, unit = "bpm", hrDeadbandBpm = getHrDeadbandPreset(context).bpm),
                     cells("最高" to vital.max, "最低" to vital.min, "日均" to vital.mean.roundToInt()))
             }
             TodayCardId.SLEEP -> {
@@ -698,7 +698,8 @@ object VitaBridgeMetricDetailRepository {
         color: Int,
         denoise: Boolean = false,
         unit: String = "",
-        hrDeadbandBpm: Double = if (denoise) getHrDeadbandPreset(context).bpm else VitaBridgeHrDownsample.DEFAULT_DEADBAND_BPM,    ): MetricMiniChart {
+        hrDeadbandBpm: Double = VitaBridgeHrDownsample.DEFAULT_DEADBAND_BPM,
+    ): MetricMiniChart {
         if (readings.isEmpty()) return MetricMiniChart.Empty(NO_DATA)
         val length = (bounds.dayEnd - bounds.dayStart).toDouble()
         val raw = readings.map { ChartPoint(((it.second - bounds.dayStart) / length).coerceIn(0.0, 1.0), it.value.toDouble()) }
