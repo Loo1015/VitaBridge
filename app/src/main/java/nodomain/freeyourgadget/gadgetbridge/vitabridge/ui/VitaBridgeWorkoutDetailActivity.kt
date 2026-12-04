@@ -514,12 +514,13 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { topMargin = dp(6) }
                 }
+                val setUnit = parsed.weightUnit ?: "kg"
                 for (set in ex.sets) {
                     val isFailure = set.tag == "F"
                     val weightStr = set.parts.first().weight?.let { w ->
-                        if (w % 1.0 == 0.0) "${w.toInt()} kg × ${set.reps}" else "$w kg × ${set.reps}"
+                        if (w % 1.0 == 0.0) "${w.toInt()} $setUnit × ${set.reps}" else "$w $setUnit × ${set.reps}"
                     } ?: getString(R.string.vb_r2_dtl_reps_count, set.reps)
-                    val tagStr = VitaBridgeStrengthNotesParser.formatTagLabel(set.tag)?.let { " · $it" }.orEmpty()
+                    val tagStr = VitaBridgeStrengthNotesParser.formatTagLabel(set.tag, this)?.let { " · $it" }.orEmpty()
                     flexRow.addView(
                         TextView(this).apply {
                             text = set.originalText ?: "$weightStr$tagStr"
@@ -615,7 +616,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             if (progression.isNewPr) {
                 row.addView(
                     buildProgressionChip(
-                        label = "New PR",
+                        label = getString(R.string.vb_r3_ar_new_pr),
                         bgColor = R.color.vb_amber_tint,
                         fgColor = R.color.vb_amber_ink,
                         textSize = 12f,

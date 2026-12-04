@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AboutUserPreferencesActivity -->
+    <string name="vb_r3_ar_avatar_updated">Profile photo updated</string>
+    <string name="vb_r3_ar_avatar_load_failed">Couldn\'t load the selected image. Please try another one.</string>
+    <string name="vb_r3_ar_basic_info_title">Basic info</string>
+    <string name="vb_r3_ar_profile_avatar_title">Profile photo</string>
+    <string name="vb_r3_ar_goals_summary">Used for Today card progress, goal completion rings, and daily band goal sync</string>
+    <string name="vb_r3_ar_avatar_choose_gallery">Choose from gallery</string>
+    <string name="vb_r3_ar_avatar_reset_default">Reset to default photo</string>
+    <string name="vb_r3_ar_avatar_restored">Restored default profile photo</string>
+
+    <!-- SettingsActivity -->
+    <string name="vb_r3_ar_location_perm_prompt">Grant location permission first, then tap again to acquire location</string>
+    <string name="vb_r3_ar_location_acquiring">Getting current location…</string>
+    <string name="vb_r3_ar_location_updated">Location updated: %1$s, %2$s</string>
+    <string name="vb_r3_ar_accent_dynamic_summary">Dynamic color is active and follows your wallpaper automatically (switch to Light or Dark theme to pick manually)</string>
+
+    <!-- ActivityListingChartFragment & NotificationManagementActivity -->
+    <string name="vb_r3_ar_activity_records_title">Activity log</string>
+    <string name="vb_r3_ar_choose_ringtone">Choose alert tone</string>
+
+    <!-- Strength Workout Tags & PR Chip -->
+    <string name="vb_r3_ar_tag_failure">Failure</string>
+    <string name="vb_r3_ar_tag_warmup">Warm-up</string>
+    <string name="vb_r3_ar_tag_drop">Drop</string>
+    <string name="vb_r3_ar_tag_rest_pause">Rest-pause</string>
+    <string name="vb_r3_ar_new_pr">New PR</string>
+</resources>
