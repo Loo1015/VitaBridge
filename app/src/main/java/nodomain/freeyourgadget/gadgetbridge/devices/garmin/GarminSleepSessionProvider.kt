@@ -81,8 +81,6 @@ class GarminSleepSessionProvider(
             }
         }
 
-        // Naps become their own short sessions
-        // TODO: Dedicated nap support in Gb?
         val napSampleProvider = GarminNapSampleProvider(device, session)
         val napSamples: List<GarminNapSample> = napSampleProvider.getAllSamples(fromMillis, toMillis)
         for (napSample in napSamples) {
@@ -90,7 +88,8 @@ class GarminSleepSessionProvider(
                 SleepSession(
                     listOf(
                         SleepStage(ActivityKind.LIGHT_SLEEP, napSample.timestamp, napSample.endTimestamp)
-                    )
+                    ),
+                    true,
                 )
             )
         }

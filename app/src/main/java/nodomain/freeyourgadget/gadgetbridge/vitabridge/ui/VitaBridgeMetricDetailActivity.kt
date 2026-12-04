@@ -57,8 +57,10 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.setHrDeadbandPreset
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
 import java.time.LocalDate
+import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
 class VitaBridgeMetricDetailActivity : AppCompatActivity() {
@@ -331,6 +333,32 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         addCard(buildSummary(payload), 16, 16)
         cards.addView(sectionHeader(payload.rowsSectionTitle, "点某天查看"), params(14, 6))
         addCard(buildDailyRows(payload), 14, 6)
+        if (payload.cardId == TodayCardId.SLEEP && payload.sleepNaps.isNotEmpty()) {
+            cards.addView(sectionHeader("零星小睡", ""), params(14, 6))
+            addCard(buildSleepNaps(payload), 16, 12)
+        }
+    }
+
+    private fun buildSleepNaps(payload: MetricDetailPayload) = column().apply {
+        val zone = ZoneId.systemDefault()
+        val sameDay = DateTimeFormatter.ofPattern("HH:mm")
+        val otherDay = DateTimeFormatter.ofPattern("M/d HH:mm")
+        fun time(millis: Long): String {
+            val dateTime = Instant.ofEpochMilli(millis).atZone(zone)
+            return dateTime.format(if (dateTime.toLocalDate() == payload.selectedDate) sameDay else otherDay)
+        }
+        payload.sleepNaps.forEachIndexed { index, nap ->
+            if (index > 0) line(top = 10, bottom = 10)
+            addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(column().apply {
+                    addView(number("${time(nap.startMillis)}–${time(nap.endMillis)}", 16f))
+                    nap.source?.let { addView(label(it, 12f, R.color.vb_ink3), params(top = 3)) }
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                val duration = if (nap.durationMinutes == 0) "< 1" else nap.durationMinutes.toString()
+                addView(valueWithUnit(duration, "分钟", 17f, 12f, gap = 4, unitBottom = 1))
+            })
+        }
     }
 
     private fun buildDay(detail: MetricDayDetail, latestWithData: LocalDate? = null) = column().apply {

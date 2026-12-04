@@ -10,13 +10,19 @@ import java.util.Map;
  */
 public class SleepSession {
     private final List<SleepStage> stages;
+    private final boolean nap;
     private final Map<ActivityKind, Long> durationsByKind = new EnumMap<>(ActivityKind.class);
 
     public SleepSession(final List<SleepStage> stages) {
+        this(stages, false);
+    }
+
+    public SleepSession(final List<SleepStage> stages, final boolean nap) {
         if (stages == null || stages.isEmpty()) {
             throw new IllegalArgumentException("A sleep session must have at least one stage");
         }
         this.stages = Collections.unmodifiableList(stages);
+        this.nap = nap;
         for (final SleepStage stage : stages) {
             durationsByKind.merge(stage.getKind(), stage.getDuration(), Long::sum);
         }
@@ -24,6 +30,11 @@ public class SleepSession {
 
     public List<SleepStage> getStages() {
         return stages;
+    }
+
+    /** Whether the provider identified this session as a nap. */
+    public boolean isNap() {
+        return nap;
     }
 
     /**
