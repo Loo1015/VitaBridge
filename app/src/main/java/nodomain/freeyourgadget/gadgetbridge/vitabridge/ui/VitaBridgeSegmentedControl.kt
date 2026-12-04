@@ -155,8 +155,8 @@ object VitaBridgeSegmentedControl {
                     vertical -> LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
                     // fillWidth spreads a full-width tab switcher evenly across the track;
                     // the compact inline variant keeps natural label widths.
-                    stretch -> LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
-                    else -> LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                    stretch -> LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
+                    else -> LinearLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT)
                 }
                 foreground = VitaBridgeButtons.quietFeedback(context, THUMB_RADIUS_DP)
                 setOnClickListener {
