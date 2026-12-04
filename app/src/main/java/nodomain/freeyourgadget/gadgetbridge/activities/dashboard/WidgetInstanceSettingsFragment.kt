@@ -127,7 +127,6 @@ class WidgetInstanceSettingsFragment : AbstractPreferenceFragment(), SettingsRen
         val sheet = BottomSheetDialog(ctx)
         if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
             val view = layoutInflater.inflate(R.layout.dashboard_widget_edit_sheet, null)
-            view.findViewById<android.widget.TextView>(R.id.dashboard_edit_title)?.text = "选择卡片样式"
             showVariantPreviews(
                 view.findViewById(R.id.dashboard_edit_variants),
                 widget,

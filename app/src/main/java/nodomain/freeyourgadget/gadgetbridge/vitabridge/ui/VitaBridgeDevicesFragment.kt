@@ -1385,24 +1385,32 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             infoText = infoLines.joinToString("\n"),
         ) { raw ->
             val newAlias = raw.trim()
-            try {
-                GBApplication.acquireDB().use { dbHandler ->
-                    val session = dbHandler.daoSession
-                    val dbDevice = DBHelper.getDevice(device, session)
-                    dbDevice.alias = newAlias
-                    dbDevice.update()
+            val appCtx = ctx.applicationContext
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        GBApplication.acquireDB().use { dbHandler ->
+                            val session = dbHandler.daoSession
+                            val dbDevice = DBHelper.getDevice(device, session)
+                            dbDevice.alias = newAlias
+                            dbDevice.update()
+                        }
+                    }
                     device.alias = newAlias
+                    GB.toast(appCtx, appCtx.getString(R.string.vb_ui_s_0fdde09c), Toast.LENGTH_SHORT, GB.INFO)
+                } catch (ex: kotlinx.coroutines.CancellationException) {
+                    throw ex
+                } catch (ex: Exception) {
+                    GB.toast(appCtx, appCtx.getString(R.string.vb_devices_rename_failed), Toast.LENGTH_LONG, GB.ERROR, ex)
+                } finally {
+                    LocalBroadcastManager.getInstance(appCtx)
+                        .sendBroadcast(Intent(DeviceManager.ACTION_REFRESH_DEVICELIST))
+                    if (isAdded && _binding != null) {
+                        renderAll()
+                    }
                 }
-                GB.toast(ctx, getString(R.string.vb_ui_s_0fdde09c), Toast.LENGTH_SHORT, GB.INFO)
-                true
-            } catch (ex: Exception) {
-                GB.toast(ctx, getString(R.string.vb_devices_rename_failed), Toast.LENGTH_LONG, GB.ERROR, ex)
-                false
-            } finally {
-                LocalBroadcastManager.getInstance(ctx)
-                    .sendBroadcast(Intent(DeviceManager.ACTION_REFRESH_DEVICELIST))
-                renderAll()
             }
+            true
         }
     }
 

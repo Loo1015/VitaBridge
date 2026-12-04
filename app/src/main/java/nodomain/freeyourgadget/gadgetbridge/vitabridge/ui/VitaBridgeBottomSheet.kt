@@ -104,6 +104,7 @@ object VitaBridgeBottomSheet {
             setPadding(0, dp(context, ROOT_TOP_PADDING_DP), 0, dp(context, ROOT_BOTTOM_PADDING_DP))
         }
         val baseBottomPx = dp(context, ROOT_BOTTOM_PADDING_DP)
+        root.setTag(R.id.vb_sheet_insets_managed, true)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
             val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom

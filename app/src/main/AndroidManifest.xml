@@ -232,14 +232,6 @@
             android:label="@string/pref_header_automations"
             android:parentActivityName=".activities.SettingsActivity" />
         <activity
-            android:name=".vitabridge.VitaBridgeSettingsActivity"
-            android:label="@string/vitabridge_webhook_nav_title"
-            android:parentActivityName=".activities.SettingsActivity" />
-        <activity
-            android:name=".vitabridge.VitaBridgeSafExportSettingsActivity"
-            android:label="@string/vitabridge_saf_nav_title"
-            android:parentActivityName=".activities.automations.AutomationsSettingsActivity" />
-        <activity
             android:name=".activities.automations.AutoExportDbSettingsActivity"
             android:label="@string/pref_header_auto_export_db"
             android:parentActivityName=".activities.SettingsActivity" />
@@ -780,17 +772,6 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="connectedDevice" />
-
-        <receiver
-            android:name=".vitabridge.VitaBridgeScaleWakeReceiver"
-            android:enabled="true"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ACTION_SCALE_BLE_FOUND" />
-                <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-            </intent-filter>
-        </receiver>
 
         <receiver
             android:name=".externalevents.GenericWeatherReceiver"

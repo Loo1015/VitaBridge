@@ -110,5 +110,26 @@
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeFaqActivity"
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity"
+            android:exported="false"
+            android:label="@string/vitabridge_webhook_nav_title"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExportSettingsActivity"
+            android:exported="false"
+            android:label="@string/vitabridge_saf_nav_title"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.automations.AutomationsSettingsActivity" />
+
+        <receiver
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWakeReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ACTION_SCALE_BLE_FOUND" />
+                <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

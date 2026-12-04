@@ -529,6 +529,48 @@ class VitaBridgeDesignSystemGuardTest {
         assertTrue("Use VitaBridge color resources:\n${offenders.joinToString("\n")}", offenders.isEmpty())
     }
 
+    @Test
+    fun mainManifestContainsNoVitaBridgeComponents() {
+        val mainManifest = File(repoRoot, "app/src/main/AndroidManifest.xml").readText()
+        val vitaManifest = File(repoRoot, "app/src/vitabridge/AndroidManifest.xml").readText()
+
+        val leakedDeclarations = Regex("""android:name\s*=\s*"[^"]*\.vitabridge\.[^"]*"""")
+            .findAll(mainManifest)
+            .map { it.value }
+            .toList()
+        assertTrue(
+            "Main AndroidManifest.xml must not declare .vitabridge. components: $leakedDeclarations",
+            leakedDeclarations.isEmpty(),
+        )
+
+        val requiredVitaComponents = listOf(
+            "VitaBridgeSettingsActivity",
+            "VitaBridgeSafExportSettingsActivity",
+            "VitaBridgeScaleWakeReceiver",
+        )
+        val missing = requiredVitaComponents.filterNot { vitaManifest.contains(it) }
+        assertTrue(
+            "vitabridge AndroidManifest.xml is missing required components: $missing",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun widgetInstanceSettingsFragmentContainsNoHardcodedHan() {
+        val file = File(
+            repoRoot,
+            "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/dashboard/WidgetInstanceSettingsFragment.kt",
+        )
+        val hanRegex = Regex("""\p{IsHan}""")
+        val offenders = file.readLines().mapIndexedNotNull { index, line ->
+            if (hanRegex.containsMatchIn(line)) "${file.relativeTo(repoRoot)}:${index + 1}: ${line.trim()}" else null
+        }
+        assertTrue(
+            "WidgetInstanceSettingsFragment.kt must not contain hardcoded Han characters:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+    }
+
     private fun mainActivityVbLayouts(): List<File> =
         mainLayouts.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" && it.name.startsWith("activity_vb_") }
 

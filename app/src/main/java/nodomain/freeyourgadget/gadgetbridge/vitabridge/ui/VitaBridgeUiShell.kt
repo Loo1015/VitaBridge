@@ -29,6 +29,7 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.NestedScrollView
 import androidx.drawerlayout.widget.DrawerLayout
@@ -251,10 +252,27 @@ object VitaBridgeUiMode {
         view is androidx.core.widget.NestedScrollView ||
             view is android.widget.ScrollView ||
             view is android.widget.HorizontalScrollView ||
+            view is android.widget.AbsListView ||
             view is androidx.recyclerview.widget.RecyclerView ||
+            view is androidx.viewpager2.widget.ViewPager2 ||
             view is androidx.coordinatorlayout.widget.CoordinatorLayout ||
             view is DrawerLayout ||
             view.id == com.google.android.material.R.id.design_bottom_sheet
+
+    private fun containsNestedScrollView(view: View): Boolean {
+        if (view is NestedScrollView) {
+            view.clipChildren = true
+            return true
+        }
+        if (view !is ViewGroup) return false
+        var found = false
+        for (i in 0 until view.childCount) {
+            if (containsNestedScrollView(view.getChildAt(i))) {
+                found = true
+            }
+        }
+        return found
+    }
 
     /**
      * Template-level fix for MaterialCardView elevation shadow clipping:
@@ -294,14 +312,29 @@ object VitaBridgeUiMode {
     fun applyVitaBridgeBottomSheet(dialog: BottomSheetDialog, contentRoot: View) {
         contentRoot.setBackgroundResource(R.drawable.vb_bg_bottom_sheet)
         dialog.setContentView(contentRoot)
-        // Scrollable sheets can use a height cap without hiding fixed content.
-        if (contentRoot is NestedScrollView) {
+        // Scrollable sheets (including XML layouts wrapping a NestedScrollView) use an 86% height cap.
+        if ((contentRoot is NestedScrollView || containsNestedScrollView(contentRoot)) && dialog.behavior.maxHeight <= 0) {
             val windowHeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 dialog.window?.windowManager?.currentWindowMetrics?.bounds?.height()
             } else {
                 null
             } ?: dp(dialog.context, dialog.context.resources.configuration.screenHeightDp)
             dialog.behavior.maxHeight = (windowHeight * 0.86f).toInt()
+        }
+        if (contentRoot.getTag(R.id.vb_sheet_insets_managed) != true) {
+            val baseBottom = contentRoot.paddingBottom
+            contentRoot.setTag(R.id.vb_sheet_insets_managed, true)
+            ViewCompat.setOnApplyWindowInsetsListener(contentRoot) { view, insets ->
+                val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                view.setPadding(
+                    view.paddingLeft,
+                    view.paddingTop,
+                    view.paddingRight,
+                    baseBottom + maxOf(navBottom, imeBottom),
+                )
+                insets
+            }
         }
         dialog.setOnShowListener {
             dialog.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }

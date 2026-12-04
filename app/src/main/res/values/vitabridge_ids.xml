@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="vb_pref_styler_tag" type="id" />
+    <item name="vb_sheet_insets_managed" type="id" />
     <!-- Unified VitaBridge secondary headers (present in vitabridge flavor layouts) -->
     <item name="vb_settings_root" type="id" />
     <item name="vb_settings_appbar" type="id" />
