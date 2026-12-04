@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +62,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.GregorianCalendar
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -169,11 +171,37 @@ object VitaBridgeTodaySnapshotLoader {
     private var cachedProfile: CalorieUserProfile? = null
 
     /**
+     * Resolves the effective locale from [context] (falling back to [Locale.getDefault]).
+     */
+    internal fun effectiveLocale(context: Context? = null): Locale =
+        runCatching {
+            context?.resources?.configuration?.locales?.takeIf { !it.isEmpty }?.get(0)
+        }.getOrNull() ?: Locale.getDefault()
+
+    internal fun effectiveLocaleTag(context: Context? = null): String =
+        effectiveLocale(context).toLanguageTag()
+
+    /**
+     * Returns an application-backed [Context] that preserves [context]'s configuration locale
+     * so background loaders never leak an Activity or silently revert to the OS system locale.
+     */
+    internal fun localizedAppContext(context: Context): Context {
+        val base = context.applicationContext ?: context
+        val locale = effectiveLocale(context)
+        return runCatching {
+            val cfg = Configuration(base.resources.configuration)
+            cfg.setLocale(locale)
+            base.createConfigurationContext(cfg) ?: base
+        }.getOrDefault(base)
+    }
+
+    /**
      * Synchronous O(1) cache lookup safe to call from the main thread on date selection.
      */
-    fun peekCached(day: LocalDate): CachedSnapshot? {
+    @JvmOverloads
+    fun peekCached(day: LocalDate, context: Context? = null): CachedSnapshot? {
         val devices = GBApplication.app().deviceManager.devices
-        val fp = buildFingerprint(devices)
+        val fp = buildFingerprint(devices, effectiveLocaleTag(context))
         val entry = cache.peek(day, fp) ?: return null
         return CachedSnapshot(entry.value, entry.isFresh)
     }
@@ -193,9 +221,9 @@ object VitaBridgeTodaySnapshotLoader {
      * concurrent foreground requests for the same [day] automatically join this in-flight work.
      */
     suspend fun prefetch(context: Context, day: LocalDate) {
-        val appCtx = context.applicationContext
+        val appCtx = localizedAppContext(context)
         val devices = GBApplication.app().deviceManager.devices
-        val fp = buildFingerprint(devices)
+        val fp = buildFingerprint(devices, effectiveLocaleTag(context))
         if (cache.isFreshCached(day, fp)) return
         runCatching {
             cache.getOrLoad(day, fp, loaderScope, forceRefresh = false) {
@@ -209,19 +237,48 @@ object VitaBridgeTodaySnapshotLoader {
         day: LocalDate,
         forceRefresh: Boolean = false,
     ): TodaySnapshot {
-        val appCtx = context.applicationContext
+        val appCtx = localizedAppContext(context)
         val devices = GBApplication.app().deviceManager.devices
-        val fp = buildFingerprint(devices)
+        val fp = buildFingerprint(devices, effectiveLocaleTag(context))
         return cache.getOrLoad(day, fp, loaderScope, forceRefresh = forceRefresh) {
             loadFresh(appCtx, day, devices, fp)
         }
     }
 
-    private fun buildFingerprint(devices: List<GBDevice>): String {
+    internal fun buildFingerprint(
+        devices: List<GBDevice>,
+        localeTag: String = Locale.getDefault().toLanguageTag(),
+    ): String {
         val user = ActivityUser()
-        val devKey = devices.joinToString(",") { it.address }
-        return "$devKey|${user.stepsGoal}|${user.distanceGoalMeters}|${user.activeTimeGoalMinutes}|" +
-            "${user.sleepDurationGoal}|${user.stepLengthCm}|${user.heightCm}|${user.weightKg}|${user.gender}"
+        return buildFingerprint(
+            deviceAddresses = devices.map { it.address },
+            stepsGoal = user.stepsGoal,
+            distanceGoalMeters = user.distanceGoalMeters,
+            activeTimeGoalMinutes = user.activeTimeGoalMinutes,
+            sleepDurationGoal = user.sleepDurationGoal,
+            stepLengthCm = user.stepLengthCm,
+            heightCm = user.heightCm,
+            weightKg = user.weightKg,
+            gender = user.gender,
+            localeTag = localeTag,
+        )
+    }
+
+    internal fun buildFingerprint(
+        deviceAddresses: List<String>,
+        stepsGoal: Int,
+        distanceGoalMeters: Int,
+        activeTimeGoalMinutes: Int,
+        sleepDurationGoal: Int,
+        stepLengthCm: Int,
+        heightCm: Int,
+        weightKg: Int,
+        gender: Int,
+        localeTag: String = Locale.getDefault().toLanguageTag(),
+    ): String {
+        val devKey = deviceAddresses.joinToString(",")
+        return "$devKey|$stepsGoal|$distanceGoalMeters|$activeTimeGoalMinutes|" +
+            "$sleepDurationGoal|$stepLengthCm|$heightCm|$weightKg|$gender|$localeTag"
     }
 
     private fun getOrLoadProfile(context: Context, fingerprint: String): CalorieUserProfile? {

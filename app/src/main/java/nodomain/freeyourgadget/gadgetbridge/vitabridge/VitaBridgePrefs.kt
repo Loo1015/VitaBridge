@@ -28,6 +28,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.gson.GsonSerialized
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.SavedTodayPlan
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodaySnapshotLoader
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.Locale
@@ -151,10 +152,14 @@ class VitaBridgeSecretStore(
 /**
  * SharedPreferences wrapper for VitaBridge Webhook + SAF sync settings and per-sink cursors.
  */
-class VitaBridgePrefs(
-    private val prefs: SharedPreferences
+class VitaBridgePrefs @JvmOverloads constructor(
+    private val prefs: SharedPreferences,
+    private val appContext: Context? = null,
 ) {
-    constructor(context: Context) : this(PreferenceManager.getDefaultSharedPreferences(context))
+    constructor(context: Context) : this(
+        PreferenceManager.getDefaultSharedPreferences(context),
+        VitaBridgeTodaySnapshotLoader.localizedAppContext(context),
+    )
 
     var webhookEnabled: Boolean
         get() = prefs.getBoolean(PREF_WEBHOOK_ENABLED, false)
@@ -346,7 +351,12 @@ class VitaBridgePrefs(
             VitaBridgeJson.gson.fromJson(todaySavedPlansJson, Array<StoredTodayPlan>::class.java)
                 .orEmpty().filterNotNull().mapNotNull { it.toPlan() }
         }.getOrDefault(emptyList())
-        val migrated = VitaBridgeTodayLayoutEngine.migrateLegacyCustom(selection, todayCardOrder.toCardIds(), plans)
+        val migrated = VitaBridgeTodayLayoutEngine.migrateLegacyCustom(
+            selection,
+            todayCardOrder.toCardIds(),
+            plans,
+            appContext,
+        )
         if (migrated.first != selection || migrated.second != plans) {
             saveTodayLayout(migrated.first, migrated.second, clearLegacy = true)
         }

@@ -42,7 +42,6 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 
 /** Process-local workout snapshots. Cache state is confined to the main thread. */
 object VitaBridgeWorkoutCache {
@@ -53,7 +52,7 @@ object VitaBridgeWorkoutCache {
     // Each entry can contain 45 days of overlapping workout history and heart-rate samples.
     private const val MAX_WEEKS = 4
 
-    private data class Key(val monday: LocalDate, val zone: ZoneId, val locale: Locale)
+    internal data class Key(val monday: LocalDate, val zone: ZoneId, val localeTag: String)
 
     internal data class Snapshot(
         val result: AssembledWorkoutsResult,
@@ -83,25 +82,28 @@ object VitaBridgeWorkoutCache {
     @JvmStatic
     @MainThread
     fun preload(context: Context) {
-        val appContext = context.applicationContext
-        scope.launch { load(appContext, LocalDate.now()) }
+        val localizedCtx = VitaBridgeTodaySnapshotLoader.localizedAppContext(context)
+        scope.launch { load(localizedCtx, LocalDate.now()) }
     }
 
     @MainThread
-    internal fun peek(week: LocalDate): Snapshot? = snapshots.get(key(week))
+    @JvmOverloads
+    internal fun peek(week: LocalDate, context: Context? = null): Snapshot? =
+        snapshots.get(key(week, context))
 
     @MainThread
     internal suspend fun load(context: Context, week: LocalDate): AssembledWorkoutsResult? {
-        val appContext = context.applicationContext
-        registerReceiver(appContext)
-        val key = key(week)
+        val rawAppContext = context.applicationContext ?: context
+        registerReceiver(rawAppContext)
+        val localizedCtx = VitaBridgeTodaySnapshotLoader.localizedAppContext(context)
+        val key = key(week, context)
         val cached = snapshots.get(key)
         if (cached?.isFresh == true) return cached.result
 
         val pending = inFlight[key] ?: scope.async {
             try {
                 val result = VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
-                    context = appContext,
+                    context = localizedCtx,
                     lookbackDays = LOOKBACK_DAYS,
                     zoneId = key.zone,
                     weekReferenceDate = key.monday,
@@ -123,10 +125,10 @@ object VitaBridgeWorkoutCache {
         return pending.await()
     }
 
-    private fun key(week: LocalDate) = Key(
+    internal fun key(week: LocalDate, context: Context? = null) = Key(
         week.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
         ZoneId.systemDefault(),
-        Locale.getDefault(),
+        VitaBridgeTodaySnapshotLoader.effectiveLocaleTag(context),
     )
 
     private fun registerReceiver(context: Context) {

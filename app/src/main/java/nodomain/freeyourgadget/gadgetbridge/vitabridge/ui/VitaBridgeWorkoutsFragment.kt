@@ -179,16 +179,17 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun reloadData() {
         val binding = _binding ?: return
-        val ctx = binding.root.context.applicationContext
+        val ctx = binding.root.context
+        val appCtx = VitaBridgeTodaySnapshotLoader.localizedAppContext(ctx)
         val week = weekReferenceDate
         loadJob?.cancel()
-        val cached = VitaBridgeWorkoutCache.peek(week)
+        val cached = VitaBridgeWorkoutCache.peek(week, ctx)
         binding.vbWorkoutsProgress.isVisible = cached == null
         cached?.let { renderResult(it.result) }
         if (cached?.isFresh == true) return
 
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            val result = VitaBridgeWorkoutCache.load(ctx, week)
+            val result = VitaBridgeWorkoutCache.load(appCtx, week)
             binding.vbWorkoutsProgress.isVisible = false
             result?.let(::renderResult)
         }

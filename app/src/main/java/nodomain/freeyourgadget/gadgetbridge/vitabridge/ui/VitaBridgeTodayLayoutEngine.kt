@@ -185,6 +185,7 @@ object VitaBridgeTodayLayoutEngine {
     fun activePlan(activeSelection: String, plans: List<SavedTodayPlan>): SavedTodayPlan? =
         plans.firstOrNull { activeSelection == PLAN_PREFIX + it.id }
 
+    @JvmOverloads
     fun migrateLegacyCustom(
         presetPref: String?,
         legacyCardOrder: List<TodayCardId>,
@@ -204,21 +205,24 @@ object VitaBridgeTodayLayoutEngine {
         return migrated.first to (listOf(migrated.second.last()) + existingPlans)
     }
 
+    @JvmOverloads
     fun nextDefaultName(plans: List<SavedTodayPlan>, context: Context? = null): String {
         val names = defaultPlanNames(context)
         return names.drop(plans.size).plus(names.take(plans.size))
             .firstOrNull { name -> plans.none { it.name == name } } ?: names.last()
     }
 
+    @JvmOverloads
     fun applyUserEdit(
         activeSelection: String,
         plans: List<SavedTodayPlan>,
         newOrder: List<TodayCardId>,
         newEnabled: Set<TodayCardId>,
+        context: Context? = null,
     ): Pair<String, List<SavedTodayPlan>> {
         val selected = activePlan(activeSelection, plans)
         if (selected == null) {
-            saveAsNewPlan(plans, nextDefaultName(plans), newOrder, newEnabled)?.let { return it }
+            saveAsNewPlan(plans, nextDefaultName(plans, context), newOrder, newEnabled)?.let { return it }
         }
         // The manager confirms this replacement when editing a template at the five-plan limit.
         val target = selected ?: plans.last()
@@ -256,13 +260,15 @@ object VitaBridgeTodayLayoutEngine {
         return selection to remaining
     }
 
+    @JvmOverloads
     fun resolveActiveEnabledIds(
         activeSelection: String,
         plans: List<SavedTodayPlan>,
         legacyCardOrder: List<TodayCardId>,
         fallbackPreset: TodayPreset = TodayPreset.WALKER,
+        context: Context? = null,
     ): List<TodayCardId> {
-        val (selection, migratedPlans) = migrateLegacyCustom(activeSelection, legacyCardOrder, plans)
+        val (selection, migratedPlans) = migrateLegacyCustom(activeSelection, legacyCardOrder, plans, context)
         return resolveCardLayout(selection, migratedPlans, fallbackPreset).orderedEnabledIds
     }
 
