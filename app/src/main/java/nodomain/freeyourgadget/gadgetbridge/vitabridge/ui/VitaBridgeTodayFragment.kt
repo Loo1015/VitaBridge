@@ -651,9 +651,14 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         steps = s.steps?.total,
         sleepText = s.sleep?.let { "${it.totalMinutes / 60}小时${it.totalMinutes % 60}分" },
         restingHr = s.hr?.resting,
+        averageHr = s.hr?.avg,
+        maxHr = s.hr?.max,
+        minHr = s.hr?.min,
         spo2Percent = s.spo2?.latest,
         stressScore = s.stress?.value,
         activeKcal = s.kcal?.active,
+        totalKcal = s.kcal?.total,
+        restingKcal = s.kcal?.resting,
         workoutSummary = s.workout?.let { "${it.title} · ${it.meta}" },
     )
 
@@ -982,7 +987,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     }
                 })
 
-                if (sl == null) {
+                if (sl == null && s.napCount == 0) {
                     inner.addView(TextView(ctx).apply {
                         text = styledValueUnit(ctx, "--", "")
                         typeface = ResourcesCompat.getFont(ctx, R.font.vb_num_bold)
@@ -1007,7 +1012,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                         ).apply { topMargin = dp(10) }
                         setProgress(0f, R.color.vb_sunk)
                     })
-                } else {
+                } else if (sl != null) {
                     // Hero duration on left + awake episode count & duration on right
                     val awakeText = when {
                         sl.awakeCount > 0 && sl.awakeMinutes > 0 -> "清醒 ${sl.awakeCount} 次 · ${minutesLabel(sl.awakeMinutes)}"
@@ -1092,6 +1097,18 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(6)
                         ).apply { topMargin = dp(10) }
                         configureBar(TodayCardId.SLEEP, s, this)
+                    })
+                }
+                if (s.napCount > 0) {
+                    inner.addView(TextView(ctx).apply {
+                        val duration = if (s.napMinutes == 0) "< 1" else s.napMinutes.toString()
+                        text = "零星小睡 ${s.napCount} 次 · $duration 分钟"
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                        includeFontPadding = false
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { topMargin = dp(10) }
                     })
                 }
             }

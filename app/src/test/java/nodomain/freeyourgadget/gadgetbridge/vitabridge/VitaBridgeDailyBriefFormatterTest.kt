@@ -17,9 +17,14 @@ class VitaBridgeDailyBriefFormatterTest {
                 steps = 8432,
                 sleepText = "7小时12分",
                 restingHr = 58,
+                averageHr = 72,
+                maxHr = 142,
+                minHr = 49,
                 spo2Percent = 98,
                 stressScore = 32,
-                activeKcal = 420,
+                activeKcal = 480,
+                restingKcal = 1700,
+                totalKcal = 2180,
                 workoutSummary = "跑步 5.2 km",
             )
         )
@@ -28,10 +33,10 @@ class VitaBridgeDailyBriefFormatterTest {
                 "VitaBridge 健康简报 · 2026-12-04",
                 "步数：8432",
                 "睡眠：7小时12分",
-                "静息心率：58 bpm",
+                "心率：静息 58 bpm · 平均 72 / 最高 142 / 最低 49 bpm",
                 "血氧：98%",
                 "压力：32",
-                "活动消耗：420 kcal",
+                "综合热量：2,180 kcal（活动 480 + 静息 1,700）",
                 "运动：跑步 5.2 km",
             ).joinToString("\n"),
             brief
@@ -71,9 +76,32 @@ class VitaBridgeDailyBriefFormatterTest {
             enabled = setOf(TodayCardId.HR, TodayCardId.SPO2, TodayCardId.STRESS),
         )
         assertEquals(
-            listOf("VitaBridge 健康简报 · 2026-12-04", "压力：32", "静息心率：58 bpm"),
+            listOf("VitaBridge 健康简报 · 2026-12-04", "压力：32", "心率：静息 58 bpm"),
             brief.lines(),
         )
+    }
+
+    @Test
+    fun formatsTotalWithoutBreakdownAndHeartRateWithoutRestingSample() {
+        val brief = VitaBridgeDailyBriefFormatter.format(
+            DailyBriefInput(date = day, totalKcal = 2180, averageHr = 72, minHr = 49)
+        )
+        assertEquals(
+            listOf(
+                "VitaBridge 健康简报 · 2026-12-04",
+                "心率：平均 72 / 最低 49 bpm",
+                "综合热量：2,180 kcal",
+            ),
+            brief.lines(),
+        )
+    }
+
+    @Test
+    fun derivesTotalFromActiveAndRestingCalories() {
+        val brief = VitaBridgeDailyBriefFormatter.format(
+            DailyBriefInput(date = day, activeKcal = 0, restingKcal = 1700)
+        )
+        assertEquals("综合热量：1,700 kcal（活动 0 + 静息 1,700）", brief.lines().last())
     }
 
     @Test

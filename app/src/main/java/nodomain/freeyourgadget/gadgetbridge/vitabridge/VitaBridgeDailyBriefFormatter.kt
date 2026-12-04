@@ -17,7 +17,9 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import java.text.NumberFormat
 import java.time.LocalDate
+import java.util.Locale
 
 /** Data available for a brand-neutral daily health brief. */
 data class DailyBriefInput(
@@ -28,7 +30,12 @@ data class DailyBriefInput(
     val spo2Percent: Int? = null,
     val stressScore: Int? = null,
     val activeKcal: Int? = null,
-    val workoutSummary: String? = null
+    val workoutSummary: String? = null,
+    val averageHr: Int? = null,
+    val maxHr: Int? = null,
+    val minHr: Int? = null,
+    val totalKcal: Int? = null,
+    val restingKcal: Int? = null,
 )
 
 /** Pure-Kotlin formatter for a concise, brand-neutral Chinese daily health brief. */
@@ -48,10 +55,10 @@ object VitaBridgeDailyBriefFormatter {
             val line = when (id) {
                 TodayCardId.STEPS -> input.steps?.let { "步数：$it" }
                 TodayCardId.SLEEP -> input.sleepText?.takeIf { it.isNotBlank() }?.let { "睡眠：$it" }
-                TodayCardId.HR -> input.restingHr?.let { "静息心率：$it bpm" }
+                TodayCardId.HR -> heartRate(input)
                 TodayCardId.SPO2 -> input.spo2Percent?.let { "血氧：$it%" }
                 TodayCardId.STRESS -> input.stressScore?.let { "压力：$it" }
-                TodayCardId.KCAL -> input.activeKcal?.let { "活动消耗：$it kcal" }
+                TodayCardId.KCAL -> calories(input)
                 TodayCardId.WORKOUT -> input.workoutSummary?.takeIf { it.isNotBlank() }?.let { "运动：$it" }
                 else -> null
             }
@@ -59,4 +66,30 @@ object VitaBridgeDailyBriefFormatter {
         }
         if (size == 1) add("今日暂无同步数据")
     }.joinToString("\n")
+
+    private fun heartRate(input: DailyBriefInput): String? {
+        val stats = listOfNotNull(
+            input.averageHr?.let { "平均 $it" },
+            input.maxHr?.let { "最高 $it" },
+            input.minHr?.let { "最低 $it" },
+        )
+        val parts = listOfNotNull(
+            input.restingHr?.let { "静息 $it bpm" },
+            stats.takeIf { it.isNotEmpty() }?.joinToString(" / ", postfix = " bpm"),
+        )
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ", prefix = "心率：")
+    }
+
+    private fun calories(input: DailyBriefInput): String? {
+        val active = input.activeKcal
+        val resting = input.restingKcal
+        val total = input.totalKcal ?: if (active != null && resting != null) active + resting else null
+        val number = NumberFormat.getIntegerInstance(Locale.CHINA)
+        if (total == null) return active?.let { "活动消耗：${number.format(it)} kcal" }
+
+        val breakdown = if (active != null && resting != null) {
+            "（活动 ${number.format(active)} + 静息 ${number.format(resting)}）"
+        } else ""
+        return "综合热量：${number.format(total)} kcal$breakdown"
+    }
 }

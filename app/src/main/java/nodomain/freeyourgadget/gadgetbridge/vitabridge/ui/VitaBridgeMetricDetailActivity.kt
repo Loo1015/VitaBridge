@@ -328,15 +328,11 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         cards.removeAllViews()
         attachLiveHrCard()
         val latestWithData = findLatestDayWithData(payload.selectedDate, payload.rows)
-        addCard(buildDay(payload.dayDetail, latestWithData), 16, 16)
+        addCard(buildDay(payload, latestWithData), 16, 16)
         cards.addView(sectionHeader(payload.periodSummary.sectionTitle, payload.periodSummary.spanLabel), params(14, 6))
         addCard(buildSummary(payload), 16, 16)
         cards.addView(sectionHeader(payload.rowsSectionTitle, "点某天查看"), params(14, 6))
         addCard(buildDailyRows(payload), 14, 6)
-        if (payload.cardId == TodayCardId.SLEEP && payload.sleepNaps.isNotEmpty()) {
-            cards.addView(sectionHeader("零星小睡", ""), params(14, 6))
-            addCard(buildSleepNaps(payload), 16, 12)
-        }
     }
 
     private fun buildSleepNaps(payload: MetricDetailPayload) = column().apply {
@@ -361,7 +357,8 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildDay(detail: MetricDayDetail, latestWithData: LocalDate? = null) = column().apply {
+    private fun buildDay(payload: MetricDetailPayload, latestWithData: LocalDate?) = column().apply {
+        val detail = payload.dayDetail
         val date = if (detail.day == LocalDate.now()) "今天" else "${detail.day.monthValue} 月 ${detail.day.dayOfMonth} 日"
         val dayHeader = column().apply {
             addView(labelPair(detail.metricLabel, date, 12.5f))
@@ -409,6 +406,12 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         addView(VitaBridgeMetricMiniChartView(this@VitaBridgeMetricDetailActivity).apply {
             setChart(detail.miniChart)
         }, params(top = 12, height = dp(140)))
+
+        if (payload.cardId == TodayCardId.SLEEP && payload.sleepNaps.isNotEmpty()) {
+            line(top = 12, bottom = 10)
+            addView(label("零星小睡", 12.5f, R.color.vb_ink2, bold = true))
+            addView(buildSleepNaps(payload), params(top = 8))
+        }
 
         if (cardId == TodayCardId.HR && detail.hasData) {
             val currentPreset = getHrDeadbandPreset(this@VitaBridgeMetricDetailActivity)
