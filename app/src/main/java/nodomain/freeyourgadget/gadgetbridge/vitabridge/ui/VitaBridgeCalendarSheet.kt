@@ -181,7 +181,7 @@ object VitaBridgeCalendarSheet {
                     addView(
                         TextView(context).apply {
                             text = label
-                            textSize = 11.5f
+                            textSize = 12f
                             gravity = Gravity.CENTER
                             includeFontPadding = false
                             setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
@@ -530,7 +530,7 @@ object VitaBridgeCalendarSheet {
         addView(
             TextView(context).apply {
                 text = label
-                textSize = 10.5f
+                textSize = 12f
                 includeFontPadding = false
                 setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
             }
