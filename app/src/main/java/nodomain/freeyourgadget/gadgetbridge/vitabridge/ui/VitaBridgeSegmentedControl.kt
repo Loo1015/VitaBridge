@@ -16,15 +16,19 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.animation.PathInterpolator
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -39,8 +43,9 @@ import nodomain.freeyourgadget.gadgetbridge.R
  * Direction A single source of truth for segmented pickers and tab switchers.
  *
  * One track geometry (`vb_sunk` fill, 14dp corners, 4dp inset) and one active thumb (`vb_sheet`
- * fill, 10dp corners, 1dp elevation, `vb_teal_ink` bold 13sp) for every segmented control, whether
+ * fill, 10dp corners, `vb_teal_ink` bold 13sp) for every segmented control, whether
  * it is a compact inline settings row, a full-width tab switcher or the Welcome theme picker.
+ * Sliding tracks draw a single thumb behind the labels as it moves between segments.
  *
  * Two flavours share those exact tokens:
  * - [build] renders plain [TextView] segments for immediate-effect pickers / tab switchers.
@@ -83,20 +88,24 @@ object VitaBridgeSegmentedControl {
         minSegmentHeightDp: Int = DEFAULT_SEGMENT_MIN_HEIGHT_DP,
         allowVerticalOnLargeFont: Boolean = false,
         fillWidth: Boolean = false,
+        slideSelection: Boolean = false,
+        stackVertically: Boolean = false,
         onSelected: (Int) -> Unit,
     ): Handle {
-        val vertical = allowVerticalOnLargeFont && isLargeFont(context)
+        val vertical = stackVertically || (allowVerticalOnLargeFont && isLargeFont(context))
         val stretch = fillWidth || vertical
         val segments = mutableListOf<TextView>()
+        val slidingTrack = if (slideSelection) SlidingTrack(context) else null
 
         fun applySelection(index: Int) {
             // -1 (or any out-of-range index) means "nothing selected", e.g. a stored free-form value
             // that is not one of the presets yet. The track still renders and stays clickable.
+            slidingTrack?.select(segments.getOrNull(index))
             segments.forEachIndexed { i, segment ->
                 val selected = i == index
                 segment.isSelected = selected
-                segment.elevation = if (selected) dp(context, 1).toFloat() else 0f
-                segment.background = if (selected) {
+                segment.elevation = if (selected && !slideSelection) dp(context, 1).toFloat() else 0f
+                segment.background = if (selected && !slideSelection) {
                     roundedFill(context, R.color.vb_sheet, THUMB_RADIUS_DP)
                 } else {
                     null
@@ -110,7 +119,7 @@ object VitaBridgeSegmentedControl {
             }
         }
 
-        val track = LinearLayout(context).apply {
+        val track = (slidingTrack ?: LinearLayout(context)).apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             background = roundedFill(context, R.color.vb_sunk, TRACK_RADIUS_DP)
             setPadding(
@@ -130,7 +139,7 @@ object VitaBridgeSegmentedControl {
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                maxLines = 1
+                maxLines = if (slideSelection) 2 else 1
                 ellipsize = TextUtils.TruncateAt.END
                 minimumHeight = dp(context, minSegmentHeightDp)
                 setPadding(
@@ -149,7 +158,7 @@ object VitaBridgeSegmentedControl {
                     stretch -> LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
                     else -> LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
                 }
-                VitaBridgeUiMode.applyRippleForeground(this, THUMB_RADIUS_DP)
+                foreground = VitaBridgeButtons.quietFeedback(context, THUMB_RADIUS_DP)
                 setOnClickListener {
                     applySelection(index)
                     onSelected(index)
@@ -219,7 +228,7 @@ object VitaBridgeSegmentedControl {
                     )
                     addState(checkedStates[1], roundedColor(Color.TRANSPARENT, context, THUMB_RADIUS_DP))
                 }
-                VitaBridgeUiMode.applyRippleForeground(this, THUMB_RADIUS_DP)
+                foreground = VitaBridgeButtons.quietFeedback(context, THUMB_RADIUS_DP)
                 isClickable = true
                 isFocusable = true
             }
@@ -254,6 +263,52 @@ object VitaBridgeSegmentedControl {
         selectSilently(selectedIndex)
 
         return RadioHandle(group, ids, ::selectSilently)
+    }
+
+    private class SlidingTrack(context: Context) : LinearLayout(context) {
+        private val thumb = roundedFill(context, R.color.vb_sheet, THUMB_RADIUS_DP)
+        private val origin = Rect()
+        private var selected: View? = null
+        private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 200L
+            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            addUpdateListener { invalidate() }
+        }
+
+        fun select(view: View?) {
+            if (selected === view) return
+            val canSlide = isLaidOut && selected != null && view != null && !thumb.bounds.isEmpty
+            origin.set(thumb.bounds)
+            animator.cancel()
+            selected = view
+            if (canSlide) animator.start()
+            invalidate()
+        }
+
+        override fun dispatchDraw(canvas: Canvas) {
+            selected?.let { target ->
+                if (animator.isRunning) {
+                    val fraction = animator.animatedValue as Float
+                    fun interpolate(start: Int, end: Int): Int =
+                        start + ((end - start) * fraction).toInt()
+                    thumb.setBounds(
+                        interpolate(origin.left, target.left),
+                        interpolate(origin.top, target.top),
+                        interpolate(origin.right, target.right),
+                        interpolate(origin.bottom, target.bottom),
+                    )
+                } else {
+                    thumb.setBounds(target.left, target.top, target.right, target.bottom)
+                }
+                thumb.draw(canvas)
+            }
+            super.dispatchDraw(canvas)
+        }
+
+        override fun onDetachedFromWindow() {
+            animator.cancel()
+            super.onDetachedFromWindow()
+        }
     }
 
     private fun isLargeFont(context: Context): Boolean =

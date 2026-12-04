@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.content.Context
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -123,9 +124,13 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
         val modes = listOf(getText(R.string.vb_cloud_login), getText(R.string.vb_cloud_register))
         val identity = addInput(form, R.string.vb_cloud_identity, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val password = addInput(form, R.string.vb_cloud_password, InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        val submit = VitaBridgeButtons.full(this, modes[if (register) 1 else 0])
+        val submit = VitaBridgeButtons.full(this, modes[if (register) 1 else 0]).apply {
+            foreground = VitaBridgeButtons.quietFeedback(context, VitaBridgeButtons.PILL_CORNER_DP)
+        }
         val tabs = VitaBridgeSegmentedControl.build(this, modes, if (register) 1 else 0,
-            minSegmentHeightDp = 48, fillWidth = true) { index ->
+            minSegmentHeightDp = 48, allowVerticalOnLargeFont = true, fillWidth = true,
+            slideSelection = true) { index ->
+            if (register == (index == 1)) return@build
             register = index == 1
             submit.text = modes[index]
             password.text?.clear()
@@ -231,5 +236,15 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
 
     companion object {
         private const val STATE_REGISTER = "register"
+
+        internal fun showComingSoon(context: Context) {
+            VitaBridgeDialogs.showConfirm(
+                context,
+                context.getText(R.string.vb_cloud_coming_soon_title),
+                context.getText(R.string.vb_cloud_coming_soon_message),
+                positiveLabel = context.getText(android.R.string.ok),
+                negativeLabel = null,
+            ) {}
+        }
     }
 }
