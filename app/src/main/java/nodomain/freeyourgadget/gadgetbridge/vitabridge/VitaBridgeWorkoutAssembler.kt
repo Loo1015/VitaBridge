@@ -166,6 +166,8 @@ object VitaBridgeWorkoutAssembler {
     private const val MERGE_OVERLAP_THRESHOLD = 0.70
     private const val SELF_DEDUP_OVERLAP_THRESHOLD = 0.50
     private const val MAX_SERIES_POINTS = 48
+    // Suppress incidental movement up to the 0.02 km reported for indoor strength workouts.
+    private const val MIN_STRENGTH_DISTANCE_METERS = 25.0
 
     fun assemble(
         localItems: List<WorkoutRawItem>,
@@ -173,17 +175,19 @@ object VitaBridgeWorkoutAssembler {
         hrPoints: List<WorkoutHrPoint>,
         ownPackages: Set<String> = emptySet(),
         zoneId: ZoneId = ZoneId.systemDefault(),
-        weekReferenceDate: LocalDate = LocalDate.now(zoneId)
+        weekReferenceDate: LocalDate = LocalDate.now(zoneId),
+        loadLocalHeartRates: (List<LongRange>) -> List<WorkoutHrPoint> = { emptyList() }
     ): AssembledWorkoutsResult {
         val merged = mutableListOf<MutableUnified>()
 
         // 1. Seed with local DB workouts (canonical for band-recorded workouts)
         for (item in localItems.sortedByDescending { it.startTimeMs }) {
-            merged.add(MutableUnified.from(item))
+            merged.add(MutableUnified.from(withoutIncidentalStrengthDistance(item)))
         }
 
         // 2. Process Health Connect sessions with dedup + >=70% merge
-        for (hc in hcItems.sortedByDescending { it.startTimeMs }) {
+        for (item in hcItems.sortedByDescending { it.startTimeMs }) {
+            val hc = withoutIncidentalStrengthDistance(item)
             val isSelfOrigin = hc.sourcePackage != null && (
                 hc.sourcePackage in ownPackages ||
                     hc.sourcePackage.startsWith("nodomain.freeyourgadget.")
@@ -234,29 +238,16 @@ object VitaBridgeWorkoutAssembler {
         }
 
         // 3. Cross-device HR time-window correlation for sessions missing HR series
-        val sortedHr = hrPoints.sortedBy { it.timeMs }
-        for (w in merged) {
-            if (w.avgHeartRate != null && w.hrSeries.isNotEmpty()) continue
-            val windowSamples = sortedHr.filter { it.timeMs in w.startTimeMs..w.endTimeMs }
-            if (windowSamples.isEmpty()) continue
-
-            val preferredBand = windowSamples.filter { it.isBandOrigin }
-            val chosen = if (preferredBand.size >= 3) preferredBand else windowSamples
-            val bpms = chosen.map { it.bpm }.filter { it in 30..240 }
-            if (bpms.isEmpty()) continue
-
-            val avg = bpms.average().roundToInt()
-            val maxHr = bpms.maxOrNull()
-            w.avgHeartRate = w.avgHeartRate ?: avg
-            w.maxHeartRate = w.maxHeartRate ?: maxHr
-            if (w.hrSeries.isEmpty()) {
-                w.hrSeries = downsample(bpms.map { it.toFloat() }, MAX_SERIES_POINTS)
-            }
-            val srcName = chosen.first().sourceLabel
-            if (!w.isLocalDb && srcName != w.sourceLabel) {
-                w.hrSourceLabel = srcName
-                w.hrLinkedByTimeWindow = true
-            }
+        val sortedHr = hrPoints.filter { it.bpm in 30..240 }.sortedBy { it.timeMs }
+        val missingHr = merged.filter { workout ->
+            (workout.avgHeartRate == null || workout.hrSeries.isEmpty()) &&
+                !linkHeartRate(workout, sortedHr)
+        }
+        if (missingHr.isNotEmpty()) {
+            // Device samples may never have been exported to Health Connect.
+            val windows = mergeHeartRateWindows(missingHr.map { it.startTimeMs..it.endTimeMs }, Long.MAX_VALUE)
+            val localHr = loadLocalHeartRates(windows).sortedBy { it.timeMs }
+            missingHr.forEach { linkHeartRate(it, localHr, singleSource = true) }
         }
 
         val finalList = merged
@@ -265,6 +256,39 @@ object VitaBridgeWorkoutAssembler {
 
         val stats = computeWeeklyStats(finalList, zoneId, weekReferenceDate)
         return AssembledWorkoutsResult(workouts = finalList, weeklyStats = stats)
+    }
+
+    private fun withoutIncidentalStrengthDistance(item: WorkoutRawItem): WorkoutRawItem =
+        if (item.category == WorkoutCategory.STRENGTH &&
+            item.distanceMeters != null && item.distanceMeters < MIN_STRENGTH_DISTANCE_METERS
+        ) {
+            item.copy(distanceMeters = null, avgSpeedMps = null)
+        } else item
+
+    private fun linkHeartRate(
+        workout: MutableUnified,
+        sortedSamples: List<WorkoutHrPoint>,
+        singleSource: Boolean = false
+    ): Boolean {
+        val samples = sortedSamples.filter { it.timeMs in workout.startTimeMs..workout.endTimeMs }
+        if (samples.isEmpty()) return false
+
+        val bandSamples = samples.filter { it.isBandOrigin }
+        val chosen = if (singleSource) {
+            samples.groupBy { it.sourceLabel }.values.maxBy { it.size }
+        } else if (bandSamples.size >= 3) bandSamples else samples
+        val bpms = chosen.map { it.bpm }
+        workout.avgHeartRate = workout.avgHeartRate ?: bpms.average().roundToInt()
+        workout.maxHeartRate = workout.maxHeartRate ?: bpms.maxOrNull()
+        if (workout.hrSeries.isEmpty()) {
+            workout.hrSeries = downsample(bpms.map { it.toFloat() }, MAX_SERIES_POINTS)
+        }
+        val source = chosen.first().sourceLabel
+        if (!workout.isLocalDb && source != workout.sourceLabel) {
+            workout.hrSourceLabel = source
+            workout.hrLinkedByTimeWindow = true
+        }
+        return true
     }
 
     fun fillMissingCalories(
@@ -420,7 +444,7 @@ object VitaBridgeWorkoutAssembler {
         val localItems = if (since < end) loadLocalWorkouts(context, since, end) else emptyList()
         ensureActive()
         val healthConnect = if (since < end) {
-            loadHealthConnectWorkouts(context, since, end, localItems, now)
+            loadHealthConnectWorkouts(context, since, end, localItems, now, zoneId)
         } else {
             HealthConnectWorkouts()
         }
@@ -436,11 +460,49 @@ object VitaBridgeWorkoutAssembler {
             hrPoints = healthConnect.heartRates,
             ownPackages = ownPkgs,
             zoneId = zoneId,
-            weekReferenceDate = statsReferenceDate
+            weekReferenceDate = statsReferenceDate,
+            loadLocalHeartRates = ::readLocalHeartRates
         )
         val profile = VitaBridgeCalorieEstimator.loadUserProfile(context)
         fillMissingCalories(assembled, profile, zoneId, statsReferenceDate)
             .copy(canReadExerciseSessions = healthConnect.canReadExerciseSessions)
+    }
+
+    private fun readLocalHeartRates(windows: List<LongRange>): List<WorkoutHrPoint> {
+        return try {
+            val devices = GBApplication.app().deviceManager.devices
+            GBApplication.acquireDbReadOnly().use { db ->
+                devices.flatMap { device ->
+                    val coordinator = device.deviceCoordinator
+                    if (!coordinator.supportsHeartRateMeasurement(device)) return@flatMap emptyList()
+                    try {
+                        val provider = coordinator.getSampleProvider(device, db.daoSession)
+                            ?: return@flatMap emptyList()
+                        windows.flatMap { window ->
+                            val from = Instant.ofEpochMilli(window.first).epochSecond.toInt()
+                            val to = Instant.ofEpochMilli(window.last).epochSecond.toInt()
+                            val samples = if (provider.hasHighResData()) {
+                                provider.getAllActivitySamplesHighRes(from, to)
+                            } else {
+                                provider.getAllActivitySamples(from, to)
+                            }
+                            samples.mapNotNull { sample ->
+                                val timeMs = sample.timestamp * 1_000L
+                                if (timeMs in window && sample.heartRate in 30..240) {
+                                    WorkoutHrPoint(timeMs, sample.heartRate, device.aliasOrName, isBandOrigin = true)
+                                } else null
+                            }
+                        }
+                    } catch (e: Exception) {
+                        LOG.warn("Failed loading local workout heart rate for a device", e)
+                        emptyList()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            LOG.warn("Failed loading local workout heart rate", e)
+            emptyList()
+        }
     }
 
     private fun loadLocalWorkouts(context: Context, start: Instant, end: Instant): List<WorkoutRawItem> {
@@ -553,7 +615,8 @@ object VitaBridgeWorkoutAssembler {
         start: Instant,
         end: Instant,
         localItems: List<WorkoutRawItem>,
-        now: Instant
+        now: Instant,
+        zoneId: ZoneId
     ): HealthConnectWorkouts {
         val (client, granted) = try {
             val client = HealthConnectClientProvider.healthConnectInit(context) ?: return HealthConnectWorkouts()
@@ -592,7 +655,7 @@ object VitaBridgeWorkoutAssembler {
             val hrRecords = if (canHr) {
                 val workoutWindows = localItems.map { it.startTimeMs..it.endTimeMs } +
                     sessions.map { it.startTime.toEpochMilli()..it.endTime.toEpochMilli() }
-                mergeHeartRateWindows(workoutWindows, now.toEpochMilli()).flatMap { window ->
+                heartRateRecordWindows(workoutWindows, now, zoneId).flatMap { window ->
                     readAll(
                         client,
                         HeartRateRecord::class,
@@ -621,6 +684,15 @@ object VitaBridgeWorkoutAssembler {
             emptyList<WorkoutRawItem>() to emptyList()
         }
         return HealthConnectWorkouts(items, heartRates, canReadExerciseSessions)
+    }
+
+    internal fun heartRateRecordWindows(windows: List<LongRange>, now: Instant, zoneId: ZoneId): List<LongRange> {
+        // Health Connect reads by record start. Daily wearable batches can start before the workout.
+        return mergeHeartRateWindows(windows.filter { it.first <= now.toEpochMilli() }.map { window ->
+            val dayStart = Instant.ofEpochMilli(window.first).atZone(zoneId).toLocalDate()
+                .atStartOfDay(zoneId).toInstant().toEpochMilli()
+            dayStart..window.last
+        }, now.toEpochMilli())
     }
 
     internal fun mergeHeartRateWindows(windows: List<LongRange>, nowMs: Long): List<LongRange> {
@@ -693,12 +765,18 @@ object VitaBridgeWorkoutAssembler {
                     .takeIf { it > 0 }
 
             val distM = distances
-                .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
+                .filter {
+                    it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs &&
+                        (category != WorkoutCategory.STRENGTH || it.metadata.dataOrigin.packageName == pkg)
+                }
                 .sumOf { it.distance.inMeters }
                 .takeIf { it > 0.0 }
 
             val speedSamples = speeds
-                .filter { it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs }
+                .filter {
+                    it.startTime.toEpochMilli() < eMs && it.endTime.toEpochMilli() > sMs &&
+                        (category != WorkoutCategory.STRENGTH || it.metadata.dataOrigin.packageName == pkg)
+                }
                 .flatMap { it.samples }
                 .map { it.speed.inMetersPerSecond }
                 .filter { it > 0.0 }

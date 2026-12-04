@@ -18,10 +18,12 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -39,6 +41,63 @@ class VitaBridgeWorkoutAssemblerTest {
         date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
 
     @Test
+    fun `HC record query covers wearable batches that start before the workout`() {
+        val day = LocalDate.of(2026, 11, 28)
+        val now = Instant.ofEpochMilli(ms(day, 22, 0))
+        val firstWorkout = ms(day, 17, 0)..ms(day, 18, 0)
+        val secondWorkout = ms(day, 19, 0)..ms(day, 20, 0)
+        val windows = VitaBridgeWorkoutAssembler.heartRateRecordWindows(listOf(firstWorkout, secondWorkout), now, zone)
+
+        assertEquals(listOf(ms(day, 0, 0)..secondWorkout.last), windows)
+        assertTrue(ms(day, 8, 0) in windows.single())
+    }
+
+    @Test
+    fun `OpenGym falls back to local wearable HR inside the workout and drops incidental distance`() {
+        val day = LocalDate.of(2026, 11, 28)
+        val start = ms(day, 17, 0)
+        val end = ms(day, 18, 0)
+        val strength = WorkoutRawItem(
+            id = "opengym",
+            title = "Strength",
+            category = WorkoutCategory.STRENGTH,
+            startTimeMs = start,
+            endTimeMs = end,
+            sourcePackage = "ch.duartesantos.opengym",
+            sourceLabel = "OpenGym",
+            isLocalDb = false,
+            distanceMeters = 20.0,
+            avgSpeedMps = 20.0 / 3600.0
+        )
+        val result = VitaBridgeWorkoutAssembler.assemble(
+            localItems = emptyList(),
+            hcItems = listOf(strength),
+            hrPoints = listOf(WorkoutHrPoint(start, 255, "Other app", true)),
+            zoneId = zone,
+            weekReferenceDate = day,
+            loadLocalHeartRates = { windows ->
+                assertEquals(listOf(start..end), windows)
+                listOf(
+                    WorkoutHrPoint(start - 1, 180, "Wearable", true),
+                    WorkoutHrPoint(start, 110, "Wearable", true),
+                    WorkoutHrPoint(end, 130, "Wearable", true),
+                    WorkoutHrPoint(end + 1, 190, "Wearable", true)
+                )
+            }
+        )
+
+        val workout = result.workouts.single()
+        assertNull(workout.distanceMeters)
+        assertNull(workout.avgSpeedMps)
+        assertEquals(0.0, result.weeklyStats.totalDistanceKm, 0.0)
+        assertEquals(120, workout.avgHeartRate)
+        assertEquals(130, workout.maxHeartRate)
+        assertEquals(listOf(110f, 130f), workout.hrSeries)
+        assertEquals("Wearable", workout.hrSourceLabel)
+        assertTrue(workout.hrLinkedByTimeWindow)
+    }
+
+    @Test
     fun `merged notes keep their own source package`() {
         val day = LocalDate.of(2026, 12, 1)
         val local = WorkoutRawItem(
@@ -50,6 +109,7 @@ class VitaBridgeWorkoutAssemblerTest {
             sourcePackage = "nodomain.freeyourgadget.vitabridge",
             sourceLabel = "Band",
             isLocalDb = true,
+            distanceMeters = 20.0,
         )
         val openGym = local.copy(
             id = "openGym",
@@ -57,6 +117,7 @@ class VitaBridgeWorkoutAssemblerTest {
             sourceLabel = "openGym",
             isLocalDb = false,
             notes = "Press\n20×8 (RIR 1)",
+            distanceMeters = 60.0,
         )
         val workout = VitaBridgeWorkoutAssembler.assemble(
             localItems = listOf(local),
@@ -70,6 +131,7 @@ class VitaBridgeWorkoutAssemblerTest {
         assertEquals(local.sourcePackage, workout.sourcePackage)
         assertEquals(openGym.notes, workout.notes)
         assertEquals(openGym.sourcePackage, workout.notesSourcePackage)
+        assertEquals(60.0, workout.distanceMeters ?: 0.0, 0.0)
     }
 
     @Test

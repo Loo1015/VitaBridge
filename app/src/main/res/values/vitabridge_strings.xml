@@ -156,8 +156,8 @@
         <item quantity="other">%1$s, %2$d minutes</item>
     </plurals>
     <string name="vb_workout_detail_back">Back</string>
-    <string name="vb_workout_detail_hr_estimate_profile">Maximum heart rate is estimated at %2$d bpm using your profile age (%1$d years)</string>
-    <string name="vb_workout_detail_hr_estimate_default">Maximum heart rate is estimated at %2$d bpm using the default age (%1$d years). Set your birthday in your profile.</string>
+    <string name="vb_workout_detail_hr_estimate_profile">Maximum heart rate is estimated at %2$d bpm using your profile age (%1$d years). Heart rate is for reference only. Heart rate zones reflect your body’s predominant metabolic mode at the time. If you are worried about your weight, VitaBridge offers this explanation: a calorie deficit can lead to fat loss.</string>
+    <string name="vb_workout_detail_hr_estimate_default">Maximum heart rate is estimated at %2$d bpm using the default age (%1$d years). Set your birthday in your profile. Heart rate is for reference only. Heart rate zones reflect your body’s predominant metabolic mode at the time. If you are worried about your weight, VitaBridge offers this explanation: a calorie deficit can lead to fat loss.</string>
     <string name="vb_workouts_hr_curve">Heart rate</string>
     <string name="vb_workouts_hr_linked">HR matched by time window</string>
     <string name="vb_workouts_merged">Merged %1$d sources</string>
