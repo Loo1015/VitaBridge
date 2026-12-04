@@ -14,7 +14,6 @@
         android:id="@+id/vb_notif_top_zone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/vb_paper"
         android:clipChildren="false"
         android:clipToPadding="false"
         android:elevation="0dp"
