@@ -14,7 +14,7 @@
 | GPX 解析 | `nodomain.freeyourgadget.gadgetbridge.util.gpx.GpxParser` (`parseGpx(byte[])` / `isGpxFile(byte[])`) | 直接解析 `.gpx` 文件与校验魔数 |
 | FIT 解析 | `nodomain.freeyourgadget.gadgetbridge.model.FitActivityTrackProvider` / `FitFile` | 直接解析 `.fit` 文件为 `ActivityTrack` |
 | 全品牌手环/手表轨迹读取 | `device.deviceCoordinator.getActivityTrackProvider(device, context)?.getActivityTrack(summary)` | 品牌中立提取本地 `BaseActivitySummary` 的 `ActivityTrack`（经纬度、时间戳、海拔、心率、步频、速度） |
-| 离线矢量底图渲染 | `nodomain.freeyourgadget.gadgetbridge.util.maps.MapImageRenderer` & `MapsTrackActivity` | 已内置 `mapsforge 0.30.0`，用户配置离线 `.map` 时可叠加底图；未配置时用纯 Canvas 极简轨迹兜底 |
+| 离线矢量底图（进阶加分项） | `nodomain.freeyourgadget.gadgetbridge.util.maps.MapImageRenderer` & `MapsTrackActivity` | 已内置 `mapsforge 0.30.0`（OSM WGS-84，无火星坐标偏移）；仅当用户手动配置本地 `.map` 时作为进阶底图叠加，**95% 用户的主视图是精心打磨的纯 Canvas 路线海报** |
 | 运动跨源融合 & 心率拼接 | `nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler` | 负责本地 DB + Health Connect + 导入记录的时间窗去重与 `hrLinkedByTimeWindow` 手环心率自动拼接 |
 | Health Connect 轨迹结构 | `ExerciseSessionRecord.exerciseRouteResult`（参考 `VitaBridgeRecordMapper.kt:376`） | 读取外部 App 写入 HC 的 `ExerciseRoute`（注意优雅处理 `ConsentRequired`） |
 | SAF 目录持久化范式 | `VitaBridgeSafExporter.kt` & `VitaBridgeDataOutletsActivity.kt` | 复用 `ACTION_OPEN_DOCUMENT_TREE` + `takePersistableUriPermission` + `DocumentFile` 写法 |
@@ -80,15 +80,23 @@
      - `val avgCadenceSpm: Int? = null`（本地 `BaseActivitySummary` JSON 若已有 `averageCadence` / `stepsPerMinute` 直接提取）
    - 在 `mapHcSessions(...)` 中透传 `s.metadata.id` 到 `hcRecordId`。
 2. 新增 `app/src/main/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/workout/track/VitaBridgeWorkoutTrackLoader.kt`
-   - 统一异步入口：`suspend fun loadTrackSummary(context: Context, workout: UnifiedWorkout): TrackSummary?`（始终切换 `Dispatchers.IO` 执行，外层 `runCatching` 绝不崩溃）。
+   - 定义显式加载结果密封类 `TrackLoadResult`：
+     - `data class Loaded(val summary: TrackSummary) : TrackLoadResult`
+     - `data class ConsentRequired(val hcSessionId: String) : TrackLoadResult`（专门用于外部 Health Connect 记录需要单次路线授权弹窗的场景！）
+     - `object Unavailable : TrackLoadResult`
+   - 统一异步入口：`suspend fun loadTrack(context: Context, workout: UnifiedWorkout): TrackLoadResult`（始终切换 `Dispatchers.IO` 执行，外层 `runCatching` 绝不崩溃；**严禁在列表同步/后台定时任务中批量拉取第三方 HC `ExerciseRoute`**）。
    - 解析优先级（清晰确定）：
-     1. **本地导入轨迹文件**（`workout.importedTrackPath != null`）：按后缀/魔数分派 `GpxParser.parseGpx(...)` 或 `FitActivityTrackProvider` 读取点列（兼容 GPX `<extensions>` 里的 `<gpxtpx:hr>` / `<gpxtpx:cad>` / `<hr>`）；
-     2. **本地手环/手表记录**（`workout.isLocalDb && workout.localSummaryId != null`）：查 `BaseActivitySummaryDao.load(localSummaryId)` + 通过 `VitaBridgeWorkoutDeviceResolver` 找到对应 `GBDevice` → 调用 `device.deviceCoordinator.getActivityTrackProvider(device, context)?.getActivityTrack(summary)` 映射 `ActivityTrack.allPoints` 为 `List<TrackSample>`；
-     3. **Health Connect 轨迹**（`workout.hcRecordId != null`）：通过 `HealthConnectClientProvider` 读取该条 `ExerciseSessionRecord`，处理 `ExerciseRouteResult.Data` 映射为 `List<TrackSample>`；遇到 `ConsentRequired` 或无定位权限时静默返回 `null`（绝不弹报错崩溃）。
+     1. **本地导入轨迹文件**（`workout.importedTrackPath != null`）：零弹窗无缝读取，按后缀/魔数分派 `GpxParser.parseGpx(...)` 或 `FitActivityTrackProvider` 读取点列（兼容 GPX `<extensions>` 里的 `<gpxtpx:hr>` / `<gpxtpx:cad>` / `<hr>`）；
+     2. **本地手环/手表记录**（`workout.isLocalDb && workout.localSummaryId != null`）：零弹窗无缝读取，查 `BaseActivitySummaryDao.load(localSummaryId)` + 通过 `VitaBridgeWorkoutDeviceResolver` 找到对应 `GBDevice` → 调用 `device.deviceCoordinator.getActivityTrackProvider(device, context)?.getActivityTrack(summary)` 映射 `ActivityTrack.allPoints` 为 `List<TrackSample>`；
+     3. **外部 Health Connect 轨迹**（`workout.hcRecordId != null`）：仅在用户点进该条运动详情页时按需查询单条 `ExerciseSessionRecord.exerciseRouteResult`：
+        - `ExerciseRouteResult.Data` → 直接返回 `Loaded(summary)`；
+        - `ExerciseRouteResult.ConsentRequired` → 返回 `ConsentRequired(workout.hcRecordId)`，交由详情页渲染「点击授权加载路线」胶囊，经 `ExerciseRouteRequestContract()` 发起单次系统确认弹窗（注意 `androidx.health.connect:connect-client:1.1.0` 契约签名以编译实测为准）；
+        - `ExerciseRouteResult.NoData` / 无权限 → 返回 `Unavailable`。
+   - 提供纯映射助手 `analyzeExerciseRoute(route: ExerciseRoute, category: WorkoutCategory): TrackSummary?`，供 `ExerciseRouteRequestContract` 授权回调返回后直接复用，无需二次查 HC。
    - 解析得到 `List<TrackSample>` 后，若轨迹点缺少心率但本地数据库在 `startTimeMs..endTimeMs` 存在手环连续心率采样，按最近时间点（±90s 内）轻量关联心率，使每公里分段也能展示真实心率！
 3. 新增 `app/src/test/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/workout/track/VitaBridgeWorkoutTrackLoaderTest.kt`
-   - 覆盖标准 GPX（含 OpenTracks / Strava 风格 `<trkpt>`、`<ele>`、`<time>`、`<gpxtpx:hr>`、`<gpxtpx:cad>`）解析 → `TrackSummary` 完整链路；
-   - 覆盖空/损坏文件优雅返回 `null`。
+   - 覆盖标准 GPX（含 OpenTracks / Strava 风格 `<trkpt>`、`<ele>`、`<time>`、`<gpxtpx:hr>`、`<gpxtpx:cad>`）解析 → `TrackLoadResult.Loaded` 完整链路；
+   - 覆盖 `ExerciseRouteResult.ConsentRequired` → `TrackLoadResult.ConsentRequired` 路由与空/损坏文件返回 `Unavailable`。
 
 ### 验收标准
 - `VitaBridgeWorkoutTrackLoaderTest` 与现有 `VitaBridgeWorkout*Test` 全部通过。
@@ -103,24 +111,26 @@
 
 ### 新增与改动文件
 1. 新增 `app/src/main/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/ui/VitaBridgeRouteCanvasView.kt`
-   - 纯本地自定义 View（200dp 高，圆角裁剪内嵌在 Direction A 卡片内）：
-     - 自动按经纬度包围盒做等比例墨卡托投影（`cos(midLat)` 修正经度缩放，防止高纬度轨迹被拉扁！），四周留 `18dp` 安全内边距；
-     - 无离线底图时绘制极淡的方向网格底纹（`vb_hair` 低透明度）+ 柔光阴影底线 + `3.5dp` 圆帽抗锯齿轨迹主线（`vb_teal`）；
-     - 起点圆点（`vb_leaf` + 白/纸面描边）与终点圆点（`vb_coral` + 描边）；
-     - 可选支持后台异步调用仓库已有的 `MapImageRenderer`：仅当用户已配置离线 Mapsforge `.map` 文件且覆盖当前区域时，将离线矢量底图绘制在轨迹底层；未配置时零开销直接画纯轨迹；
-     - 底部角落叠加极简比例尺或起终点图例胶囊（≥12sp，遵循对比度守卫）。
+   - **头等公民定位**：95% 的普通用户不会自行下载几百 MB 的 Mapsforge 离线 `.map`，因此必须把 **纯 Canvas 极简路线海报** 打磨到像 Strava / Apple 健身那样精致耐看（Mapsforge 离线底图仅作为检测到本地 `.map` 时的进阶加分项叠加在底层）。
+   - 核心视觉设计（212dp 高，圆角裁剪内嵌在 Direction A 卡片内，完整适配 Light / Dark / AMOLED）：
+     - **精准投影**：按经纬度包围盒做等比例墨卡托投影（`cos(midLat)` 修正经度缩放，防止高纬度轨迹被拉扁），四周留 `20dp` 安全内边距；
+     - **极简参考网格**：极淡的方向经纬细网格（`vb_hair` 低透明度）+ 右下角简洁比例尺标尺；
+     - **配速渐变色轨迹线**：按相邻段瞬时配速相对整程均速归一化分段着渐变色（快段亮青绿 `vb_teal` → 均速天蓝 `vb_sky` → 偏慢柔橙 `vb_orange`；无时间戳时退化为统一 `vb_teal`），搭配柔和底阴影与 `3.5dp` 抗锯齿圆帽；
+     - **里程节点标点**：在每整公里落点绘制克制的迷你圆形序号标（`1`, `2`, `3`…，点数密集时自动按 2km/5km 步长稀疏防重叠），外加清晰**起点（`vb_leaf` 圆点 + 描边）与终点（`vb_coral` 圆点 + 描边）**；
+     - **进阶底图叠加（可选）**：仅当用户已配置 Mapsforge 离线 `.map` 文件且覆盖当前区域时，后台调用 `MapImageRenderer` 生成底图叠在轨迹下方；未配置时零开销直接展示纯路线海报。
 2. 新增双语资源：
    - `app/src/main/res/values/vitabridge_strings_workouts.xml`
    - `app/src/main/res/values-zh-rCN/vitabridge_strings_workouts.xml`
-   - 包含路线轨迹卡标题、查看全屏地图提示、每公里分段配速表头（公里 / 配速 / 心率 / 爬升）、最快分段标签、平均步频、以及 Batch P4/P5 所需收口文案。
+   - 包含路线轨迹卡标题、HC 按需授权引导文案（「点击授权加载路线」/ `"Grant access to view route"`）、查看全屏地图提示、每公里分段配速表头（公里 / 配速 / 心率 / 爬升）、最快分段标签、平均步频、以及 Batch P4/P5 所需收口文案。
 3. 修改 `app/src/main/res/layout/activity_vb_workout_detail.xml` 与 `VitaBridgeWorkoutDetailActivity.kt`：
+   - 注册 `registerForActivityResult(ExerciseRouteRequestContract())` 处理单次外部 Health Connect 路线授权回调；
    - 在 Hero 卡片与心率卡片之间，新增两个默认 `visibility="gone"` 的 Direction A 卡片容器（或编程挂载 `VitaBridgeSurfaces.cardContainer`）：
-     - **路线轨迹卡 (`vb_detail_route_card`)**：展示 `VitaBridgeRouteCanvasView` + 右上角总爬升/下降摘要；若记录带本地 `BaseActivitySummary` 且有离线地图，点击路线卡可跳转 `MapsTrackActivity` 查看交互地图；
+     - **路线轨迹卡 (`vb_detail_route_card`)**：
+       - `TrackLoadResult.Loaded`：渲染 `VitaBridgeRouteCanvasView`（配速渐变轨迹 + 公里节点 + 起终点）+ 右上角总爬升/下降摘要；若记录带本地 `BaseActivitySummary` 且有离线地图，点击可跳转 `MapsTrackActivity` 查看交互地图；
+       - `TrackLoadResult.ConsentRequired`：在轨迹卡内呈现干净的 Direction A 授权提示行 + `VitaBridgeButtons.rowCapsule`（「点击授权加载路线」），点击后拉起系统 `ExerciseRouteRequestContract` 弹窗，授权通过即刻原位切换成路线图与分段配速；
+       - `TrackLoadResult.Unavailable`：卡片保持 `GONE`，不占空间。
      - **每公里分段配速卡 (`vb_detail_splits_card`)**：每公里一行（序号 + 相对速度比例横向条 + `vb_num` 等宽配速 + 平均心率 + 爬升箭头），最快整公里条高亮 `vb_teal`，其余使用 `vb_teal_tint` / `vb_sky` 语义色，正文字号严格 `≥12sp`；
-   - `onCreate` 中 `lifecycleScope.launch` 异步调用 `VitaBridgeWorkoutTrackLoader.loadTrackSummary(this, workout)`：
-     - 有有效轨迹（`validPoints.size >= 2`）时显示路线卡，并回填步频/最佳配速到 Hero 补充行；
-     - `splits.isNotEmpty()` 且类别为 `RUNNING / WALKING / CYCLING` 时显示分段配速卡；
-     - 无轨迹的室内力量训练或纯计步记录保持原样不占任何空间；
+   - `onCreate` 中 `lifecycleScope.launch` 异步调用 `VitaBridgeWorkoutTrackLoader.loadTrack(this, workout)`，有轨迹时同步回填步频/最佳配速到 Hero 补充行；
    - `applyContrastingSurfaceStrokes()` 同步覆盖新增卡片，确保深色 / AMOLED 模式描边一致。
 4. 单测与守卫：
    - 新增 `app/src/test/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/ui/VitaBridgeRouteCanvasAndSplitsTest.kt`（Robolectric 验证路线卡绘制不抛异常、分段配速行在中/英文下渲染正确且 ≥12sp、无轨迹时卡片保持 `GONE`）；
@@ -157,14 +167,20 @@
      - `listInRange(context, fromMs, toMs): List<ImportedWorkoutRecord>`
      - `delete(context, id): Boolean`
 2. 修改 `app/src/main/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/VitaBridgeWorkoutAssembler.kt`
-   - 在 `loadWeek(...)` / `loadRange(...)` 中并行读取 `VitaBridgeImportedWorkoutStore.listInRange(...)`，转为 `WorkoutRawItem`（`isLocalDb = false` 但带 `importedTrackPath`，区分独立来源标签如 `OpenTracks` / `GPX`）；
-   - 复用现有时间窗去重逻辑：若导入的 `.gpx`/`.fit` 与本地手环记录或 Health Connect 记录时间窗高度重叠，优先合并保留更丰富的 GPS 轨迹（`importedTrackPath`）+ 本地手环心率；
-   - 若导入的记录本身不含心率（例如纯手机 OpenTracks / Keep 导出），**自动进入现有 `attachBandHeartRate(...)` 流程按时间窗拼接手环全天连续心率曲线**，并点亮「已关联手环心率」来源徽章！
+   - 在 `loadWeek(...)` / `loadRange(...)` 中并行读取 `VitaBridgeImportedWorkoutStore.listInRange(...)`，转为 `WorkoutRawItem`（`isLocalDb = false` 但带 `importedTrackPath`，区分独立来源标签如 `OpenTracks` / `GPX`，并记录原始心率采样点数 `hrSampleCount` 用于合并密度比较）；
+   - **精细化跨源去重合并规则（严禁丢失高频运动心率！）**：
+     - **触发条件**：两条记录类别兼容（或其中一条为 `OTHER`），且**时间窗交集时长 / 较短那条记录时长 ≥ 60%** 时触发合并（如手机 GPX/HC 跑步与手环自动识别的同一段跑步）；
+     - **主干字段选择**：优先保留带精准 GPS 轨迹（`importedTrackPath` 或本地带轨迹）的距离、配速、海拔与路线来源；
+     - **心率流择优策略（核心！）**：显式比较双方的有效心率采样密度（`hrSampleCount / durationMinutes`，或优先取 `hrSeries` 更密的那条）——手环自动识别/主动记录的运动心率往往是秒级高频，远准于全天 1–5 分钟一次的静息监测，**合并时必须保留采样更密的高频心率曲线与 avg/max HR，绝不可用空心率或低频心率覆盖高频运动心率**；
+     - **兜底补心率**：仅当合并后仍无心率流时，才回退进入 `attachBandHeartRate(...)` 按时间窗拼接手环全天连续心率曲线，并点亮「已关联手环心率」来源徽章！
 3. 可选 Health Connect 幂等写回（在 `VitaBridgeImportedWorkoutStore` 或独立 `VitaBridgeImportedWorkoutHcBridge.kt` 中异步 best-effort）：
    - 仅当用户已开启 Health Connect 集成并授了 `WRITE_EXERCISE` 权限时，使用确定性 `clientRecordId = "vb_import_${record.sha256.take(16)}"` 写入 `ExerciseSessionRecord`（有 `WRITE_EXERCISE_ROUTE` 时附带 `ExerciseRoute`），失败不影响本地保存。
 4. 单测：`app/src/test/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/workout/ingest/VitaBridgeImportedWorkoutStoreTest.kt`
    - 验证 GPX 与 FIT 字节流导入、creator 自动识别（如 `OpenTracks`）、非法文件/超大文件拒绝、SHA-256 幂等防重复导入、删除清理；
-   - 验证接入 `VitaBridgeWorkoutAssembler` 后：无心率 GPX 自动按时间窗拼接手环心率，且与同时间段手环记录去重不出现双条。
+   - 验证接入 `VitaBridgeWorkoutAssembler` 合并规则：
+     - 交集占较短时长 ≥ 60% 时准确触发合并（< 60% 不误合并）；
+     - 外部 GPX（带轨迹、无心率或低频心率）与手环同时间段运动（无轨迹、高频秒级心率）合并后：**保留 GPX 轨迹/距离/配速 + 保留手环高频运动心率**（绝不丢高频心率）；
+     - 无任何手环运动记录时，无心率 GPX 自动回退拼接手环全天连续心率。
 
 ### 验收标准
 - `VitaBridgeImportedWorkoutStoreTest` 与 `VitaBridgeWorkoutAssembler` 相关测试全绿。
