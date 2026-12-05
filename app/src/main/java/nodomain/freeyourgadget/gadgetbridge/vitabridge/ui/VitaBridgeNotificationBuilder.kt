@@ -22,16 +22,26 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * VitaBridge-styled persistent connection-status notification:
@@ -43,6 +53,31 @@ import java.util.Locale
  * or unit-test contexts degrade to a bare notification instead of crashing.
  */
 object VitaBridgeNotificationBuilder {
+
+    internal const val STEP_CACHE_TTL_MS = 60_000L
+
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var cachedDay: LocalDate? = null
+
+    @Volatile
+    private var cachedSteps: Int = 0
+
+    @Volatile
+    private var refreshedAtMs: Long = 0L
+
+    private val refreshInFlight = AtomicBoolean(false)
+
+    // Internal test hooks (default to production implementations)
+    internal var clockMs: () -> Long = { System.currentTimeMillis() }
+    internal var todayProvider: (ZoneId) -> LocalDate = { zone -> LocalDate.now(zone) }
+    internal var snapshotStepsPeek: (LocalDate, Context) -> Int? = { day, ctx ->
+        VitaBridgeTodaySnapshotLoader.peekCached(day, ctx)?.snapshot?.steps?.total
+    }
+    internal var backgroundRefreshLauncher: (Context, LocalDate, Int) -> Unit = { appCtx, today, previousSteps ->
+        launchBackgroundStepsRefresh(appCtx, today, previousSteps)
+    }
 
     @JvmStatic
     fun build(devices: List<GBDevice>, context: Context): Notification {
@@ -60,7 +95,7 @@ object VitaBridgeNotificationBuilder {
         builder.setOnlyAlertOnce(true)
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         builder.setContentIntent(contentIntent(context))
-        if (GBApplication.minimizeNotification()) {
+        if (runCatching { GBApplication.minimizeNotification() }.getOrDefault(false)) {
             builder.setPriority(Notification.PRIORITY_MIN)
         }
 
@@ -107,7 +142,7 @@ object VitaBridgeNotificationBuilder {
             val parts = mutableListOf<String>()
             val battery = device.getBatteryLevel(0)
             if (battery in 0..100) parts.add(context.getString(R.string.vb_r2_hc_notif_battery, battery))
-            val steps = todayStepsSafe(device)
+            val steps = todayStepsCachedOrScheduleRefresh(context, device)
             if (steps > 0) {
                 parts.add(
                     context.getString(
@@ -235,28 +270,127 @@ object VitaBridgeNotificationBuilder {
     }
 
     /**
-     * Today's total steps across the step-counter devices, matching the Steps widget logic.
-     * Fully defensive: returns 0 on any error so notification building can never throw.
+     * Reads today's steps strictly from in-memory caches so notification building never blocks
+     * the main thread on SQLite I/O. On a cache miss (or after [STEP_CACHE_TTL_MS] expiry),
+     * returns the last known value immediately and schedules at most one background IO refresh.
      */
-    private fun todayStepsSafe(device: GBDevice): Int {
+    private fun todayStepsCachedOrScheduleRefresh(context: Context, device: GBDevice): Int {
         return runCatching {
             if (!device.deviceCoordinator.supportsStepCounter(device)) return@runCatching 0
+            val zone = ZoneId.systemDefault()
+            val today = todayProvider(zone)
+            val nowMs = clockMs()
+
+            val snapshotSteps = runCatching {
+                snapshotStepsPeek(today, context)
+            }.getOrNull()
+            if (snapshotSteps != null) {
+                cachedSteps = snapshotSteps
+                cachedDay = today
+                refreshedAtMs = nowMs
+                return@runCatching snapshotSteps
+            }
+
+            val existingAtMs = refreshedAtMs
+            val existingDay = cachedDay
+            val existingSteps = cachedSteps
+            if (existingDay == today && nowMs >= existingAtMs && nowMs - existingAtMs < STEP_CACHE_TTL_MS) {
+                return@runCatching existingSteps
+            }
+
+            val previousSteps = if (existingDay == today) existingSteps else 0
+            scheduleBackgroundStepsRefresh(context, today, previousSteps)
+            previousSteps
+        }.getOrDefault(0)
+    }
+
+    private fun scheduleBackgroundStepsRefresh(
+        context: Context,
+        today: LocalDate,
+        previousSteps: Int,
+    ) {
+        if (!refreshInFlight.compareAndSet(false, true)) return
+        val appCtx = VitaBridgeTodaySnapshotLoader.localizedAppContext(context)
+        try {
+            backgroundRefreshLauncher(appCtx, today, previousSteps)
+        } catch (t: Throwable) {
+            refreshInFlight.set(false)
+            throw t
+        }
+    }
+
+    private fun launchBackgroundStepsRefresh(
+        appCtx: Context,
+        today: LocalDate,
+        previousSteps: Int,
+    ) {
+        refreshScope.launch {
+            var freshTotal: Int? = null
+            try {
+                freshTotal = loadTodayStepsFromDb(today)
+                if (freshTotal != null) {
+                    cachedSteps = freshTotal
+                    cachedDay = today
+                    refreshedAtMs = clockMs()
+                }
+            } finally {
+                refreshInFlight.set(false)
+            }
+            if (freshTotal != null && freshTotal != previousSteps) {
+                withContext(Dispatchers.Main) {
+                    runCatching {
+                        GB.updateNotification(GBApplication.app().deviceManager.devices, appCtx)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadTodayStepsFromDb(today: LocalDate): Int? {
+        return runCatching {
             GBApplication.acquireDbReadOnly().use { db ->
                 val devices = GBApplication.app().deviceManager.devices
                     .filter { it.deviceCoordinator.supportsStepCounter(it) }
                 if (devices.isEmpty()) return@runCatching 0
                 var total = 0L
-                val zone = java.time.ZoneId.systemDefault()
-                val dayEnd = java.time.LocalDate.now(zone)
-                    .atTime(java.time.LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+                val zone = ZoneId.systemDefault()
+                val dayEnd = today
+                    .atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
                 val dayCal = Calendar.getInstance().apply { timeInMillis = dayEnd }
                 devices.forEach { dev ->
-                    val totals = nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
-                        .getDailyTotalsForDevice(dev, dayCal, db)
+                    val totals = DailyTotals.getDailyTotalsForDevice(dev, dayCal, db)
                     total += totals.steps
                 }
                 total.toInt()
             }
-        }.getOrDefault(0)
+        }.getOrNull()
+    }
+
+    internal fun seedStepCacheForTest(day: LocalDate, steps: Int, refreshedAt: Long = clockMs()) {
+        cachedSteps = steps
+        cachedDay = day
+        refreshedAtMs = refreshedAt
+    }
+
+    internal fun completeRefreshForTest(day: LocalDate, steps: Int, refreshedAt: Long = clockMs()) {
+        cachedSteps = steps
+        cachedDay = day
+        refreshedAtMs = refreshedAt
+        refreshInFlight.set(false)
+    }
+
+    internal fun resetForTest() {
+        cachedDay = null
+        cachedSteps = 0
+        refreshedAtMs = 0L
+        refreshInFlight.set(false)
+        clockMs = { System.currentTimeMillis() }
+        todayProvider = { zone -> LocalDate.now(zone) }
+        snapshotStepsPeek = { day, ctx ->
+            VitaBridgeTodaySnapshotLoader.peekCached(day, ctx)?.snapshot?.steps?.total
+        }
+        backgroundRefreshLauncher = { appCtx, today, previousSteps ->
+            launchBackgroundStepsRefresh(appCtx, today, previousSteps)
+        }
     }
 }
