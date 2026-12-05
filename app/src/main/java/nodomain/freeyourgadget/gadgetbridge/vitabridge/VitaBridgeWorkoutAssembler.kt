@@ -92,7 +92,10 @@ data class WorkoutRawItem(
     val avgSpeedMps: Double? = null,
     val elevationGainMeters: Double? = null,
     val notes: String? = null,
-    val segments: List<WorkoutSegmentSummary> = emptyList()
+    val segments: List<WorkoutSegmentSummary> = emptyList(),
+    val hcRecordId: String? = null,
+    val importedTrackPath: String? = null,
+    val avgCadenceSpm: Int? = null
 )
 
 data class UnifiedWorkout(
@@ -119,7 +122,10 @@ data class UnifiedWorkout(
     val elevationGainMeters: Double?,
     val notes: String? = null,
     val segments: List<WorkoutSegmentSummary> = emptyList(),
-    val notesSourcePackage: String? = sourcePackage
+    val notesSourcePackage: String? = sourcePackage,
+    val hcRecordId: String? = null,
+    val importedTrackPath: String? = null,
+    val avgCadenceSpm: Int? = null
 ) : java.io.Serializable
 
 data class WeeklyDayBar(
@@ -232,6 +238,15 @@ object VitaBridgeWorkoutAssembler {
                 }
                 if (match.segments.isEmpty() && hc.segments.isNotEmpty()) {
                     match.segments = hc.segments
+                }
+                if (match.hcRecordId == null && hc.hcRecordId != null) {
+                    match.hcRecordId = hc.hcRecordId
+                }
+                if (match.importedTrackPath == null && hc.importedTrackPath != null) {
+                    match.importedTrackPath = hc.importedTrackPath
+                }
+                if (match.avgCadenceSpm == null && hc.avgCadenceSpm != null) {
+                    match.avgCadenceSpm = hc.avgCadenceSpm
                 }
             } else {
                 merged.add(MutableUnified.from(hc))
@@ -555,6 +570,7 @@ object VitaBridgeWorkoutAssembler {
         var distanceM: Double? = null
         var avgSpeed: Double? = null
         var elevation: Double? = null
+        var avgCadence: Int? = null
 
         runCatching {
             val raw = summary.summaryData
@@ -566,6 +582,12 @@ object VitaBridgeWorkoutAssembler {
                 distanceM = extractNumber(json, "distanceMeters", "distance")?.takeIf { it > 0.0 }
                 avgSpeed = extractNumber(json, "averageSpeed", "avgSpeed")?.takeIf { it > 0.0 }
                 elevation = extractNumber(json, "ascentMeters", "elevationGain", "totalAscent")?.takeIf { it > 0.0 }
+                avgCadence = extractNumber(
+                    json,
+                    ActivitySummaryEntries.CADENCE_AVG,
+                    "stepsPerMinute",
+                    "avgCadence"
+                )?.roundToInt()?.takeIf { it > 0 }
             }
         }
 
@@ -590,7 +612,8 @@ object VitaBridgeWorkoutAssembler {
             activeCaloriesKcal = calories,
             distanceMeters = distanceM,
             avgSpeedMps = avgSpeed,
-            elevationGainMeters = elevation
+            elevationGainMeters = elevation,
+            avgCadenceSpm = avgCadence
         )
     }
 
@@ -831,7 +854,8 @@ object VitaBridgeWorkoutAssembler {
                 avgSpeedMps = avgSpd,
                 elevationGainMeters = elevM,
                 notes = s.notes?.takeIf { it.isNotBlank() },
-                segments = segSummaries
+                segments = segSummaries,
+                hcRecordId = s.metadata.id.takeIf { it.isNotBlank() }
             )
         }
 
@@ -955,7 +979,10 @@ object VitaBridgeWorkoutAssembler {
         var elevationGainMeters: Double?,
         var notes: String?,
         var segments: List<WorkoutSegmentSummary>,
-        var notesSourcePackage: String?
+        var notesSourcePackage: String?,
+        var hcRecordId: String?,
+        var importedTrackPath: String?,
+        var avgCadenceSpm: Int?
     ) {
         fun toUnified(): UnifiedWorkout = UnifiedWorkout(
             id = id,
@@ -981,7 +1008,10 @@ object VitaBridgeWorkoutAssembler {
             elevationGainMeters = elevationGainMeters,
             notes = notes,
             segments = segments,
-            notesSourcePackage = notesSourcePackage
+            notesSourcePackage = notesSourcePackage,
+            hcRecordId = hcRecordId,
+            importedTrackPath = importedTrackPath,
+            avgCadenceSpm = avgCadenceSpm
         )
 
         companion object {
@@ -1008,7 +1038,10 @@ object VitaBridgeWorkoutAssembler {
                 elevationGainMeters = item.elevationGainMeters,
                 notes = item.notes,
                 segments = item.segments,
-                notesSourcePackage = item.sourcePackage
+                notesSourcePackage = item.sourcePackage,
+                hcRecordId = item.hcRecordId,
+                importedTrackPath = item.importedTrackPath,
+                avgCadenceSpm = item.avgCadenceSpm
             )
         }
     }
