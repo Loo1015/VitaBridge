@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_import_activity_title">导入运动记录</string>
+    <string name="vb_import_progress_reading">正在导入 GPX / FIT 运动记录…</string>
+    <string name="vb_import_button">导入</string>
+    <string name="vb_import_cd_button">导入 GPX 或 FIT 运动记录</string>
+    <string name="vb_import_sheet_title">导入运动记录</string>
+
+    <string name="vb_import_pick_files_title">导入 GPX / FIT 文件</string>
+    <string name="vb_import_pick_files_sub">选择一个或多个 .gpx / .fit 轨迹文件</string>
+
+    <string name="vb_import_folder_setup_title">自动收口文件夹</string>
+    <string name="vb_import_folder_setup_sub">可指向 OpenTracks 等 App 的自动导出目录，自动入库并拼手环心率</string>
+    <string name="vb_import_folder_configured_title">自动收口：%1$s</string>
+    <string name="vb_import_folder_configured_sub">点击可立即扫描、更换目录或停用</string>
+    <string name="vb_import_folder_revoked_sub">目录授权已失效，点击重新选择 %1$s</string>
+
+    <string name="vb_import_folder_actions_title">自动收口文件夹</string>
+    <string name="vb_import_folder_scan_now">立即扫描</string>
+    <string name="vb_import_folder_scan_now_sub">检查 %1$s 中的新增 GPX / FIT 文件</string>
+    <string name="vb_import_folder_change">更换目录</string>
+    <string name="vb_import_folder_change_sub">重新选择自动导出文件夹</string>
+    <string name="vb_import_folder_reselect">重新授权目录</string>
+    <string name="vb_import_folder_reselect_sub">恢复该文件夹的自动扫描读取权限</string>
+    <string name="vb_import_folder_disable">停用自动收口</string>
+    <string name="vb_import_folder_disable_sub">停止监听该目录（已导入的运动记录会保留）</string>
+
+    <string name="vb_import_toast_none">未找到可读取的 GPX 或 FIT 文件</string>
+    <string name="vb_import_toast_imported_one">已导入「%1$s」</string>
+    <string name="vb_import_toast_imported_many">已导入 %1$d 条运动记录</string>
+    <string name="vb_import_toast_duplicate_only">运动记录已存在（跳过 %1$d 条重复）</string>
+    <string name="vb_import_toast_invalid_only">无法导入（%1$d 个文件无效或不受支持）</string>
+    <string name="vb_import_toast_summary">成功 %1$d · 重复 %2$d · 失败 %3$d</string>
+
+    <string name="vb_import_scan_up_to_date">目录 %1$s 已是最新</string>
+    <string name="vb_import_scan_revoked">目录权限已失效，请重新选择文件夹</string>
+    <string name="vb_import_folder_disabled_toast">已停用自动收口文件夹</string>
+</resources>

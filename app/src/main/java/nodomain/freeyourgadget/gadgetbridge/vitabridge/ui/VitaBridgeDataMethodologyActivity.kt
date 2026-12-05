@@ -55,6 +55,7 @@ class VitaBridgeDataMethodologyActivity : AppCompatActivity() {
             SectionSpec(R.string.vb_methodology_sec_energy, R.string.vb_methodology_energy_body),
             SectionSpec(R.string.vb_methodology_sec_hr, R.string.vb_methodology_hr_body),
             SectionSpec(R.string.vb_methodology_sec_sleep, R.string.vb_methodology_sleep_body),
+            SectionSpec(R.string.vb_methodology_sec_open_ingest, R.string.vb_methodology_open_ingest_body),
         )
 
         sections.forEach { section ->

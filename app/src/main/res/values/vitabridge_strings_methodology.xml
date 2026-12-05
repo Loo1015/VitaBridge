@@ -36,5 +36,8 @@
     <string name="vb_methodology_sec_sleep">Sleep stages &amp; daytime naps</string>
     <string name="vb_methodology_sleep_body">• Main sleep &amp; stages: reads native sleep sessions (deep, light, REM, awake) reported by your wearable or Health Connect and aligns sleep-day boundaries cleanly across midnight.\n• Daytime naps: short daytime sleep segments are preserved separately from main overnight sleep and displayed alongside sleep stages in Sleep Detail and the daily health brief.</string>
 
+    <string name="vb_methodology_sec_open_ingest">Open GPX/FIT workout ingest &amp; wearable HR linking</string>
+    <string name="vb_methodology_open_ingest_body" formatted="false">• Brand-neutral GPX &amp; FIT import: tracks shared from external apps, picked manually, or placed in a watched SAF auto-import folder (such as OpenTracks exports) are archived locally by SHA-256 without altering upstream database tables.\n• High-density HR-preserving merge: when an external GPS track overlaps at least 60% with a compatible wearable workout, VitaBridge keeps the GPS route, distance, pace, and elevation while comparing effective HR sampling density and preserving the denser wearable workout heart-rate curve.\n• Continuous HR fallback: if no overlapping workout session exists, imported tracks without HR automatically link your wearable\'s continuous all-day heart-rate stream over that time window.</string>
+
     <string name="vb_methodology_footer">All calculations run 100% locally on your phone without altering raw sensor records in the database. Resetting calibration or updating profile fields immediately recalculates views cleanly.</string>
 </resources>

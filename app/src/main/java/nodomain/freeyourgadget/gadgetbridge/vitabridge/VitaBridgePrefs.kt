@@ -417,6 +417,44 @@ class VitaBridgePrefs @JvmOverloads constructor(
         hiddenDeviceAddresses = hiddenDeviceAddresses - address
     }
 
+    var workoutInboxTreeUri: String?
+        get() = prefs.getString(PREF_WORKOUT_INBOX_TREE_URI, null)?.trim()?.takeIf { it.isNotEmpty() }
+        set(value) = prefs.edit {
+            val cleaned = value?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleaned == null) remove(PREF_WORKOUT_INBOX_TREE_URI) else putString(PREF_WORKOUT_INBOX_TREE_URI, cleaned)
+        }
+
+    var workoutInboxDisplayName: String?
+        get() = prefs.getString(PREF_WORKOUT_INBOX_DISPLAY_NAME, null)?.trim()?.takeIf { it.isNotEmpty() }
+        set(value) = prefs.edit {
+            val cleaned = value?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleaned == null) remove(PREF_WORKOUT_INBOX_DISPLAY_NAME) else putString(PREF_WORKOUT_INBOX_DISPLAY_NAME, cleaned)
+        }
+
+    var workoutInboxLastScanMs: Long
+        get() = prefs.getLong(PREF_WORKOUT_INBOX_LAST_SCAN_MS, 0L)
+        set(value) = prefs.edit { putLong(PREF_WORKOUT_INBOX_LAST_SCAN_MS, value.coerceAtLeast(0L)) }
+
+    var workoutInboxSeenFingerprints: Set<String>
+        get() = prefs.getStringSet(PREF_WORKOUT_INBOX_SEEN_FINGERPRINTS, emptySet())?.toSet() ?: emptySet()
+        set(value) {
+            val capped = if (value.size > MAX_INBOX_SEEN_FINGERPRINTS) {
+                value.toList().takeLast(MAX_INBOX_SEEN_FINGERPRINTS).toSet()
+            } else {
+                value.toSet()
+            }
+            prefs.edit { putStringSet(PREF_WORKOUT_INBOX_SEEN_FINGERPRINTS, capped) }
+        }
+
+    fun clearWorkoutInbox() {
+        prefs.edit {
+            remove(PREF_WORKOUT_INBOX_TREE_URI)
+            remove(PREF_WORKOUT_INBOX_DISPLAY_NAME)
+            remove(PREF_WORKOUT_INBOX_LAST_SCAN_MS)
+            remove(PREF_WORKOUT_INBOX_SEEN_FINGERPRINTS)
+        }
+    }
+
     companion object {
         const val SINK_WEBHOOK = "webhook"
         const val SINK_SAF = "saf"
@@ -453,6 +491,12 @@ class VitaBridgePrefs @JvmOverloads constructor(
         const val PREF_PICK_SAF_FILE = "vitabridge_saf_pick_file"
 
         const val KEY_HR_DEADBAND_PRESET = "vitabridge_hr_deadband_preset"
+
+        const val PREF_WORKOUT_INBOX_TREE_URI = "vitabridge_workout_inbox_tree_uri"
+        const val PREF_WORKOUT_INBOX_DISPLAY_NAME = "vitabridge_workout_inbox_display_name"
+        const val PREF_WORKOUT_INBOX_LAST_SCAN_MS = "vitabridge_workout_inbox_last_scan_ms"
+        const val PREF_WORKOUT_INBOX_SEEN_FINGERPRINTS = "vitabridge_workout_inbox_seen_fps"
+        const val MAX_INBOX_SEEN_FINGERPRINTS = 1000
 
         private const val KEY_LAST_MORNING_WAKEUP_DATE = "vitabridge_last_morning_wakeup_date"
         private const val KEY_LAST_DEVICE_SYNC = "vitabridge_last_device_sync_ms"

@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.VitaBridgeWorkoutInboxScanner
 import org.slf4j.LoggerFactory
 
 class VitaBridgeSyncWorker(
@@ -29,6 +30,15 @@ class VitaBridgeSyncWorker(
     override suspend fun doWork(): Result {
         val prefs = VitaBridgePrefs(applicationContext)
         val mode = inputData.getString(INPUT_MODE) ?: MODE_ALL
+
+        runCatching {
+            val scan = VitaBridgeWorkoutInboxScanner.scanNow(applicationContext, force = false)
+            if (scan.importedCount > 0) {
+                LOG.info("VitaBridgeSyncWorker imported {} new workout(s) from SAF inbox", scan.importedCount)
+            }
+        }.onFailure { e ->
+            LOG.warn("Best-effort SAF workout inbox scan failed in sync worker", e)
+        }
 
         val runWebhook = (mode == MODE_ALL || mode == MODE_WEBHOOK) &&
             prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
