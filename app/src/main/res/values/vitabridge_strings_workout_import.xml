@@ -35,4 +35,9 @@
     <string name="vb_import_scan_up_to_date">Folder %1$s is up to date</string>
     <string name="vb_import_scan_revoked">Folder permission expired; please re-select the folder</string>
     <string name="vb_import_folder_disabled_toast">Auto-import folder disabled</string>
+
+    <string name="vb_import_delete_btn">Delete imported workout</string>
+    <string name="vb_import_delete_confirm_title">Delete imported workout?</string>
+    <string name="vb_import_delete_confirm_message">Only the copy imported into VitaBridge will be removed. Original files in other apps or folders will not be touched.</string>
+    <string name="vb_import_delete_done_toast">Imported workout deleted</string>
 </resources>

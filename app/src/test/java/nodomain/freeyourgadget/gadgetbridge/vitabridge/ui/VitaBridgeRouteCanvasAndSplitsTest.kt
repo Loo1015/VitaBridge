@@ -300,8 +300,11 @@ class VitaBridgeRouteCanvasAndSplitsTest : TestBase() {
         return out
     }
 
-    private fun workoutStub(hcRecordId: String? = null) = UnifiedWorkout(
-        id = "w-test-1",
+    private fun workoutStub(
+        hcRecordId: String? = null,
+        importedTrackPath: String? = null,
+    ) = UnifiedWorkout(
+        id = if (importedTrackPath != null) "import_deadbeef01234567" else "w-test-1",
         title = "Morning Run",
         category = WorkoutCategory.RUNNING,
         startTimeMs = 1_732_780_800_000L,
@@ -323,7 +326,20 @@ class VitaBridgeRouteCanvasAndSplitsTest : TestBase() {
         avgSpeedMps = 3.33,
         elevationGainMeters = 24.0,
         hcRecordId = hcRecordId,
+        importedTrackPath = importedTrackPath,
     )
+
+    @Test
+    fun deleteImportedButton_visibleOnlyWhenImportedTrackPathPresent() {
+        withDetailActivity(workoutStub(importedTrackPath = null)) { activity ->
+            val btn = activity.findViewById<View>(R.id.vb_detail_delete_import_btn)
+            assertEquals(View.GONE, btn.visibility)
+        }
+        withDetailActivity(workoutStub(importedTrackPath = "/tmp/nonexistent_import.gpx")) { activity ->
+            val btn = activity.findViewById<View>(R.id.vb_detail_delete_import_btn)
+            assertEquals(View.VISIBLE, btn.visibility)
+        }
+    }
 
     private fun buildMultiKmTrackSummary(): TrackSummary {
         val t0 = 1_732_780_800_000L

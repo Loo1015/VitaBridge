@@ -30,6 +30,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -58,6 +59,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.VitaBridgeImportedWorkoutStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.ParsedStrengthWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.StrengthExerciseProgression
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthNotesParser
@@ -154,6 +156,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         renderHeartRateCard(workout)
         renderStrengthOrNotes(workout, parsedStrength)
         renderNativeButton(workout)
+        renderDeleteImportedButton(workout)
         loadWorkoutTrack(workout)
     }
 
@@ -1160,6 +1163,51 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
         )
         binding.vbDetailNativeBtn.isVisible = true
+    }
+
+    private fun renderDeleteImportedButton(workout: UnifiedWorkout) {
+        val trackPath = workout.importedTrackPath?.takeIf { it.isNotBlank() }
+        if (trackPath == null) {
+            binding.vbDetailDeleteImportBtn.isVisible = false
+            return
+        }
+        binding.vbDetailDeleteImportBtn.removeAllViews()
+        binding.vbDetailDeleteImportBtn.addView(
+            VitaBridgeButtons.full(
+                context = this,
+                text = getString(R.string.vb_import_delete_btn),
+                tone = VitaBridgeButtons.Tone.DANGER_TONAL,
+            ) {
+                VitaBridgeDialogs.showConfirm(
+                    context = this,
+                    title = getString(R.string.vb_import_delete_confirm_title),
+                    message = getString(R.string.vb_import_delete_confirm_message),
+                    positiveLabel = getString(R.string.vb_import_delete_btn),
+                    destructive = true,
+                ) {
+                    lifecycleScope.launch {
+                        val deleted = withContext(Dispatchers.IO) {
+                            VitaBridgeImportedWorkoutStore.deleteByIdOrTrackPath(
+                                applicationContext,
+                                workout.id,
+                                trackPath,
+                            )
+                        }
+                        if (!isFinishing && !isDestroyed && deleted) {
+                            Toast.makeText(
+                                this@VitaBridgeWorkoutDetailActivity,
+                                getString(R.string.vb_import_delete_done_toast),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                            finish()
+                        }
+                    }
+                }
+            },
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        binding.vbDetailDeleteImportBtn.isVisible = true
     }
 
     private fun buildPlate(iconRes: Int, label: String, iconColorRes: Int, bgRes: Int): View {

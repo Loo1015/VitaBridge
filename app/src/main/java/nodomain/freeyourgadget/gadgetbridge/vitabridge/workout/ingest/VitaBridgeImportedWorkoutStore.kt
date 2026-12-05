@@ -207,11 +207,16 @@ object VitaBridgeImportedWorkoutStore {
     fun getTrackFile(context: Context, record: ImportedWorkoutRecord): File =
         File(tracksDir(context), record.trackFileName)
 
-    fun delete(context: Context, id: String): Boolean {
+    fun delete(context: Context, id: String): Boolean =
+        deleteByIdOrTrackPath(context, id, trackPath = null)
+
+    fun deleteByIdOrTrackPath(context: Context, id: String, trackPath: String?): Boolean {
         val removed = synchronized(lock) {
             val current = readIndexLocked(context)
-            val target = current.firstOrNull { it.id == id } ?: return false
-            val remaining = current.filterNot { it.id == id }
+            val target = current.firstOrNull { rec ->
+                rec.id == id || (trackPath != null && getTrackFile(context, rec).absolutePath == trackPath)
+            } ?: return false
+            val remaining = current.filterNot { it.id == target.id }
             writeIndexLocked(context, remaining)
             runCatching { getTrackFile(context, target).delete() }
             true

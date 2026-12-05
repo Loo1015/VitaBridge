@@ -341,4 +341,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:visibility="gone" />
+
+    <!-- Optional destructive action to delete a locally imported GPX/FIT copy -->
+    <FrameLayout
+        android:id="@+id/vb_detail_delete_import_btn"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:visibility="gone" />
 </LinearLayout>

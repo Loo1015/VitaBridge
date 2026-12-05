@@ -35,4 +35,9 @@
     <string name="vb_import_scan_up_to_date">目录 %1$s 已是最新</string>
     <string name="vb_import_scan_revoked">目录权限已失效，请重新选择文件夹</string>
     <string name="vb_import_folder_disabled_toast">已停用自动收口文件夹</string>
+
+    <string name="vb_import_delete_btn">删除导入记录</string>
+    <string name="vb_import_delete_confirm_title">删除导入的运动记录？</string>
+    <string name="vb_import_delete_confirm_message">仅会删除导入到 VitaBridge 的副本，不会影响其他 App 或文件夹中的原始轨迹文件。</string>
+    <string name="vb_import_delete_done_toast">已删除导入的运动记录</string>
 </resources>
