@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Workout detail: route poster & per-km splits -->
+    <string name="vb_workout_route_title">Route</string>
+    <string name="vb_workout_route_elevation_summary">↑ %1$d m · ↓ %2$d m</string>
+    <string name="vb_workout_route_elevation_gain">↑ %1$d m</string>
+    <string name="vb_workout_route_elevation_loss">↓ %1$d m</string>
+    <string name="vb_workout_route_consent_prompt">Health Connect requires confirmation to display the GPS route for this workout.</string>
+    <string name="vb_workout_route_consent_btn">Grant access to view route</string>
+    <string name="vb_workout_route_open_map">Open interactive map</string>
+    <string name="vb_workout_route_cd">Workout route map, %1$.2f km</string>
+
+    <string name="vb_workout_splits_title">Per-km splits</string>
+    <string name="vb_workout_splits_fastest">Fastest %1$s</string>
+    <string name="vb_workout_splits_col_km">Km</string>
+    <string name="vb_workout_splits_col_pace">Pace</string>
+    <string name="vb_workout_splits_col_hr">HR</string>
+    <string name="vb_workout_splits_col_elev">Elev</string>
+    <string name="vb_workout_splits_partial_km">%1$.1f km</string>
+
+    <string name="vb_workout_detail_best_pace">Best pace</string>
+    <string name="vb_workout_detail_avg_cadence">Avg cadence</string>
+    <string name="vb_workout_detail_cadence_unit">spm</string>
+</resources>

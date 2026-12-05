@@ -17,7 +17,7 @@
         android:gravity="center_vertical"
         android:orientation="horizontal" />
 
-    <!-- Hero metrics card -->
+        <!-- Hero metrics card -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/vb_detail_hero_card"
         android:layout_width="match_parent"
@@ -34,6 +34,191 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:padding="16dp" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Workout GPS route poster / HC route consent card -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/vb_detail_route_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/vb_detail_route_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/vb_workout_route_title"
+                        android:textColor="@color/vb_ink"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/vb_detail_route_elevation"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/vb_num"
+                        android:textColor="@color/vb_ink2"
+                        android:textSize="12.5sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRouteCanvasView
+                    android:id="@+id/vb_detail_route_canvas"
+                    android:layout_width="match_parent"
+                    android:layout_height="212dp"
+                    android:layout_marginTop="12dp"
+                    android:visibility="gone" />
+
+                <FrameLayout
+                    android:id="@+id/vb_detail_route_map_action"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/vb_detail_route_consent_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/vb_detail_route_consent_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:lineSpacingExtra="3dp"
+                        android:text="@string/vb_workout_route_consent_prompt"
+                        android:textColor="@color/vb_ink2"
+                        android:textSize="12.5sp" />
+
+                    <FrameLayout
+                        android:id="@+id/vb_detail_route_consent_btn_host"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Per-km splits breakdown card -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/vb_detail_splits_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/vb_detail_splits_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/vb_workout_splits_title"
+                        android:textColor="@color/vb_ink"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/vb_detail_splits_best_badge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/vb_num"
+                        android:textColor="@color/vb_teal_ink"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/vb_detail_splits_header"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingBottom="6dp">
+
+                    <TextView
+                        android:id="@+id/vb_detail_splits_col_km"
+                        android:layout_width="52dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/vb_workout_splits_col_km"
+                        android:textColor="@color/vb_ink3"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/vb_detail_splits_col_pace"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:gravity="end"
+                        android:text="@string/vb_workout_splits_col_pace"
+                        android:textColor="@color/vb_ink3"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/vb_detail_splits_col_hr"
+                        android:layout_width="58dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:text="@string/vb_workout_splits_col_hr"
+                        android:textColor="@color/vb_ink3"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/vb_detail_splits_col_elev"
+                        android:layout_width="52dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:text="@string/vb_workout_splits_col_elev"
+                        android:textColor="@color/vb_ink3"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/vb_detail_splits_rows"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+            </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <!-- Heart rate curve & 5-zone distribution card -->
