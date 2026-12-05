@@ -36,5 +36,8 @@
     <string name="vb_methodology_sec_sleep">睡眠分期与零星小睡</string>
     <string name="vb_methodology_sleep_body">• 主睡眠与分期：读取设备原生睡眠会话（深睡、浅睡、REM、清醒）及 Health Connect 睡眠记录，并按自然醒来日统一归属跨午夜睡眠。\n• 日间小睡：独立识别并保留白天零星小睡片段，在睡眠详情与每日健康简报中与主睡眠分期并列展示。</string>
 
+    <string name="vb_methodology_sec_open_ingest">开放 GPX/FIT 运动收口与手环心率关联</string>
+    <string name="vb_methodology_open_ingest_body" formatted="false">• 品牌中立收口：通过系统分享、文件选择或 SAF 自动收口文件夹（例如 OpenTracks 自动导出目录）导入的 .gpx / .fit 轨迹，均按 SHA-256 幂等归档在本地私有存储，不侵入上游数据库结构。\n• 高频运动心率优先合并：当外部 GPS 轨迹与同类穿戴设备运动的时间窗重叠度 ≥ 60% 时，保留精准的 GPS 路线、距离、配速与爬升，同时比较有效心率采样密度，绝不用空心率或低频采样覆盖手表/手环的高频运动心率曲线。\n• 全天连续心率兜底：若该时段没有重叠的穿戴设备运动记录，缺少心率的外部轨迹会自动按时间窗关联手环全天连续心率曲线并标注来源。</string>
+
     <string name="vb_methodology_footer">所有处理均 100% 在手机本地完成，绝不篡改数据库中的原始传感器记录。随时重置校准或更新个人资料后，所有页面会自动按最新参数重算。</string>
 </resources>

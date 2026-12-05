@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_import_activity_title">Import Workout</string>
+    <string name="vb_import_progress_reading">Importing GPX / FIT workout…</string>
+    <string name="vb_import_button">Import</string>
+    <string name="vb_import_cd_button">Import GPX or FIT workouts</string>
+    <string name="vb_import_sheet_title">Import Workouts</string>
+
+    <string name="vb_import_pick_files_title">Import GPX / FIT files</string>
+    <string name="vb_import_pick_files_sub">Select one or more .gpx or .fit track files</string>
+
+    <string name="vb_import_folder_setup_title">Auto-import folder</string>
+    <string name="vb_import_folder_setup_sub">Watch an export folder (e.g. OpenTracks) and auto-link wearable HR</string>
+    <string name="vb_import_folder_configured_title">Auto-import folder: %1$s</string>
+    <string name="vb_import_folder_configured_sub">Tap to scan now, change folder, or turn off</string>
+    <string name="vb_import_folder_revoked_sub">Folder access expired — tap to re-select %1$s</string>
+
+    <string name="vb_import_folder_actions_title">Auto-Import Folder</string>
+    <string name="vb_import_folder_scan_now">Scan now</string>
+    <string name="vb_import_folder_scan_now_sub">Check %1$s for new GPX / FIT files</string>
+    <string name="vb_import_folder_change">Change folder</string>
+    <string name="vb_import_folder_change_sub">Pick a different auto-export directory</string>
+    <string name="vb_import_folder_reselect">Re-select folder</string>
+    <string name="vb_import_folder_reselect_sub">Restore read access for auto-scanning</string>
+    <string name="vb_import_folder_disable">Disable auto-import</string>
+    <string name="vb_import_folder_disable_sub">Stop watching this folder (keeps imported workouts)</string>
+
+    <string name="vb_import_toast_none">No readable GPX or FIT files found</string>
+    <string name="vb_import_toast_imported_one">Imported \"%1$s\"</string>
+    <string name="vb_import_toast_imported_many">Imported %1$d workouts</string>
+    <string name="vb_import_toast_duplicate_only">Already imported (%1$d duplicate)</string>
+    <string name="vb_import_toast_invalid_only">Could not import (%1$d invalid or unsupported)</string>
+    <string name="vb_import_toast_summary">Imported %1$d · Duplicate %2$d · Failed %3$d</string>
+
+    <string name="vb_import_scan_up_to_date">Folder %1$s is up to date</string>
+    <string name="vb_import_scan_revoked">Folder permission expired; please re-select the folder</string>
+    <string name="vb_import_folder_disabled_toast">Auto-import folder disabled</string>
+</resources>

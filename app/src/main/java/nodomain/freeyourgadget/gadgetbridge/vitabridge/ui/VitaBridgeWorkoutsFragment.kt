@@ -19,7 +19,9 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.AbsoluteSizeSpan
@@ -35,11 +37,14 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
+import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -49,16 +54,26 @@ import com.google.android.flexbox.FlexWrap
 import com.google.android.flexbox.FlexboxLayout
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbWorkoutsBinding
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.AssembledWorkoutsResult
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExporter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WeeklyWorkoutStats
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.ImportResult
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.ScanStatus
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.ScanSummary
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.VitaBridgeImportedWorkoutStore
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.VitaBridgeWorkoutInboxScanner
 import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.Instant
@@ -92,7 +107,21 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private var weekReferenceDate: LocalDate = LocalDate.now()
     private var lastResult: AssembledWorkoutsResult? = null
     private var loadJob: Job? = null
+    private var inboxScanJob: Job? = null
+    private var importJob: Job? = null
     private var filterSnackbar: Snackbar? = null
+
+    private val openDocumentsLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) importPickedDocuments(uris)
+    }
+
+    private val openTreeLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) handlePickedInboxTree(uri)
+    }
     /** Programmatic host for the this-week vs last-week delta pills. */
     private var weeklyDeltaBadges: FlexboxLayout? = null
     private var searchBarHandle: VitaBridgeSearchBar.Handle? = null
@@ -117,6 +146,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
         binding.vbWorkoutsBtnCalendar.setOnClickListener { openWeekPicker() }
         binding.vbWorkoutsFilterPill.setOnClickListener { openFilterMenu(it) }
+        attachHeaderImportAction(binding)
         renderFilter(binding)
 
         val search = VitaBridgeSearchBar.create(
@@ -154,8 +184,14 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        triggerInboxAutoScan(force = false, showToastOnResult = false)
+    }
+
     override fun onPause() {
         loadJob?.cancel()
+        inboxScanJob?.cancel()
         dismissFilterSnackbar()
         super.onPause()
     }
@@ -163,6 +199,10 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     override fun onDestroyView() {
         loadJob?.cancel()
         loadJob = null
+        inboxScanJob?.cancel()
+        inboxScanJob = null
+        importJob?.cancel()
+        importJob = null
         dismissFilterSnackbar()
         dayHeaderViews.clear()
         weeklyDeltaBadges = null
@@ -944,6 +984,285 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun openWorkoutDetail(workout: UnifiedWorkout) {
         startActivity(VitaBridgeWorkoutDetailActivity.createIntent(requireContext(), workout))
+    }
+
+    private fun attachHeaderImportAction(binding: FragmentVbWorkoutsBinding) {
+        val headerRow = binding.vbWorkoutsBtnCalendar.parent as? LinearLayout ?: return
+        val ctx = headerRow.context
+        val insertIndex = headerRow.indexOfChild(binding.vbWorkoutsBtnCalendar).coerceAtLeast(0)
+        val importPill = VitaBridgeButtons.rowCapsule(
+            ctx,
+            getString(R.string.vb_import_button),
+            tone = VitaBridgeButtons.Tone.SECONDARY,
+            horizontalPaddingDp = 12,
+            leadingIconRes = R.drawable.ic_vb_plus,
+            onClick = { showImportActionSheet() },
+        ).apply {
+            contentDescription = getString(R.string.vb_import_cd_button)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginEnd = VitaBridgeUiMode.dp(ctx, 4)
+            }
+        }
+        headerRow.addView(importPill, insertIndex)
+    }
+
+    private fun showImportActionSheet() {
+        val ctx = context ?: return
+        val prefs = VitaBridgePrefs(ctx)
+        val uriStr = prefs.workoutInboxTreeUri
+        val hasFolder = !uriStr.isNullOrBlank()
+        val folderName = if (hasFolder) {
+            prefs.workoutInboxDisplayName ?: VitaBridgeSafExporter.formatShortTarget(ctx, uriStr!!)
+        } else {
+            null
+        }
+        val hasPermission = if (hasFolder) {
+            runCatching { VitaBridgeWorkoutInboxScanner.hasPersistedReadPermission(ctx, Uri.parse(uriStr)) }
+                .getOrDefault(false)
+        } else {
+            false
+        }
+
+        val folderItem = when {
+            !hasFolder -> VitaBridgeDialogs.ChoiceItem(
+                getString(R.string.vb_import_folder_setup_title),
+                getString(R.string.vb_import_folder_setup_sub),
+            )
+            !hasPermission -> VitaBridgeDialogs.ChoiceItem(
+                getString(R.string.vb_import_folder_configured_title, folderName),
+                getString(R.string.vb_import_folder_revoked_sub, folderName),
+            )
+            else -> VitaBridgeDialogs.ChoiceItem(
+                getString(R.string.vb_import_folder_configured_title, folderName),
+                getString(R.string.vb_import_folder_configured_sub),
+            )
+        }
+
+        val items = listOf(
+            VitaBridgeDialogs.ChoiceItem(
+                getString(R.string.vb_import_pick_files_title),
+                getString(R.string.vb_import_pick_files_sub),
+            ),
+            folderItem,
+        )
+
+        VitaBridgeDialogs.showActionList(
+            ctx,
+            getString(R.string.vb_import_sheet_title),
+            items,
+        ) { index ->
+            when (index) {
+                0 -> openDocumentsLauncher.launch(arrayOf("*/*"))
+                1 -> {
+                    if (!hasFolder) {
+                        openTreeLauncher.launch(null)
+                    } else {
+                        showConfiguredInboxActions(folderName ?: "", hasPermission)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showConfiguredInboxActions(folderName: String, hasPermission: Boolean) {
+        val ctx = context ?: return
+        val actions = if (hasPermission) {
+            listOf(
+                VitaBridgeDialogs.ChoiceItem(
+                    getString(R.string.vb_import_folder_scan_now),
+                    getString(R.string.vb_import_folder_scan_now_sub, folderName),
+                ),
+                VitaBridgeDialogs.ChoiceItem(
+                    getString(R.string.vb_import_folder_change),
+                    getString(R.string.vb_import_folder_change_sub),
+                ),
+                VitaBridgeDialogs.ChoiceItem(
+                    getString(R.string.vb_import_folder_disable),
+                    getString(R.string.vb_import_folder_disable_sub),
+                ),
+            )
+        } else {
+            listOf(
+                VitaBridgeDialogs.ChoiceItem(
+                    getString(R.string.vb_import_folder_reselect),
+                    getString(R.string.vb_import_folder_reselect_sub),
+                ),
+                VitaBridgeDialogs.ChoiceItem(
+                    getString(R.string.vb_import_folder_disable),
+                    getString(R.string.vb_import_folder_disable_sub),
+                ),
+            )
+        }
+
+        VitaBridgeDialogs.showActionList(
+            ctx,
+            getString(R.string.vb_import_folder_actions_title),
+            actions,
+        ) { index ->
+            if (hasPermission) {
+                when (index) {
+                    0 -> triggerInboxAutoScan(force = true, showToastOnResult = true)
+                    1 -> openTreeLauncher.launch(null)
+                    2 -> disableInboxFolder()
+                }
+            } else {
+                when (index) {
+                    0 -> openTreeLauncher.launch(null)
+                    1 -> disableInboxFolder()
+                }
+            }
+        }
+    }
+
+    private fun handlePickedInboxTree(uri: Uri) {
+        val ctx = context ?: return
+        val resolver = ctx.contentResolver
+        runCatching {
+            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val displayName = runCatching {
+            DocumentFile.fromTreeUri(ctx, uri)?.name?.takeIf { it.isNotBlank() }
+        }.getOrNull() ?: VitaBridgeSafExporter.formatShortTarget(ctx, uri.toString())
+
+        val prefs = VitaBridgePrefs(ctx)
+        prefs.workoutInboxTreeUri = uri.toString()
+        prefs.workoutInboxDisplayName = displayName
+        prefs.workoutInboxLastScanMs = 0L
+        triggerInboxAutoScan(force = true, showToastOnResult = true)
+    }
+
+    private fun disableInboxFolder() {
+        val ctx = context ?: return
+        val prefs = VitaBridgePrefs(ctx)
+        val uriStr = prefs.workoutInboxTreeUri
+        if (!uriStr.isNullOrBlank()) {
+            runCatching {
+                ctx.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(uriStr),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+        }
+        prefs.clearWorkoutInbox()
+        Toast.makeText(ctx, getString(R.string.vb_import_folder_disabled_toast), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun triggerInboxAutoScan(force: Boolean, showToastOnResult: Boolean) {
+        val ctx = context ?: return
+        val prefs = VitaBridgePrefs(ctx)
+        if (prefs.workoutInboxTreeUri.isNullOrBlank()) return
+        val appCtx = VitaBridgeTodaySnapshotLoader.localizedAppContext(ctx)
+        inboxScanJob?.cancel()
+        inboxScanJob = viewLifecycleOwner.lifecycleScope.launch {
+            val summary = try {
+                VitaBridgeWorkoutInboxScanner.scanNow(appCtx, force = force)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                ScanSummary(ScanStatus.OK, errorCount = 1)
+            }
+            if (!isAdded) return@launch
+            if (summary.importedCount > 0) {
+                reloadData()
+            }
+            if (showToastOnResult) {
+                val folderName = prefs.workoutInboxDisplayName
+                    ?: prefs.workoutInboxTreeUri?.let { VitaBridgeSafExporter.formatShortTarget(appCtx, it) }
+                    ?: ""
+                val msg = when {
+                    summary.status == ScanStatus.PERMISSION_REVOKED ->
+                        getString(R.string.vb_import_scan_revoked)
+                    summary.importedCount > 0 && summary.duplicateCount == 0 && summary.errorCount == 0 ->
+                        getString(R.string.vb_import_toast_imported_many, summary.importedCount)
+                    summary.importedCount == 0 && summary.duplicateCount == 0 && summary.errorCount == 0 ->
+                        getString(R.string.vb_import_scan_up_to_date, folderName)
+                    else ->
+                        getString(
+                            R.string.vb_import_toast_summary,
+                            summary.importedCount,
+                            summary.duplicateCount,
+                            summary.errorCount,
+                        )
+                }
+                Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun importPickedDocuments(uris: List<Uri>) {
+        val ctx = context ?: return
+        val appCtx = VitaBridgeTodaySnapshotLoader.localizedAppContext(ctx)
+        importJob?.cancel()
+        importJob = viewLifecycleOwner.lifecycleScope.launch {
+            val counts = withContext(Dispatchers.IO) {
+                var imported = 0
+                var dup = 0
+                var invalid = 0
+                var firstTitle: String? = null
+                for (uri in uris) {
+                    try {
+                        val name = resolvePickedFileName(appCtx, uri) ?: "workout"
+                        val bytes = appCtx.contentResolver.openInputStream(uri)?.use { stream ->
+                            VitaBridgeWorkoutInboxScanner.readBoundedBytes(stream, VitaBridgeImportedWorkoutStore.MAX_FILE_BYTES)
+                        }
+                        if (bytes == null || bytes.isEmpty()) {
+                            invalid++
+                            continue
+                        }
+                        when (val res = VitaBridgeImportedWorkoutStore.importBytes(appCtx, bytes, name)) {
+                            is ImportResult.Imported -> {
+                                imported++
+                                if (firstTitle == null) firstTitle = res.record.title
+                            }
+                            is ImportResult.Duplicate -> dup++
+                            is ImportResult.Invalid -> invalid++
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                        invalid++
+                    }
+                }
+                Triple(Triple(imported, dup, invalid), firstTitle, Unit)
+            }
+            if (!isAdded) return@launch
+            val (triple, firstTitle, _) = counts
+            val (imported, dup, invalid) = triple
+            if (imported > 0) {
+                reloadData()
+            }
+            val msg = when {
+                imported == 1 && dup == 0 && invalid == 0 && !firstTitle.isNullOrBlank() ->
+                    getString(R.string.vb_import_toast_imported_one, firstTitle)
+                imported > 0 && dup == 0 && invalid == 0 ->
+                    getString(R.string.vb_import_toast_imported_many, imported)
+                imported == 0 && dup > 0 && invalid == 0 ->
+                    getString(R.string.vb_import_toast_duplicate_only, dup)
+                imported == 0 && dup == 0 && invalid > 0 ->
+                    getString(R.string.vb_import_toast_invalid_only, invalid)
+                else ->
+                    getString(R.string.vb_import_toast_summary, imported, dup, invalid)
+            }
+            Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun resolvePickedFileName(ctx: Context, uri: Uri): String? {
+        runCatching {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val name = cursor.getString(idx)
+                        if (!name.isNullOrBlank()) return name
+                    }
+                }
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
     }
 
     private fun shiftWeek(deltaWeeks: Long) {
