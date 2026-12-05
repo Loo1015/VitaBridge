@@ -39,6 +39,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummaryDao
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySummaryEntries
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.VitaBridgeImportedWorkoutStore
 import org.slf4j.LoggerFactory
 import java.time.DayOfWeek
 import java.time.Instant
@@ -46,6 +47,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 import java.util.Date
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -95,7 +97,8 @@ data class WorkoutRawItem(
     val segments: List<WorkoutSegmentSummary> = emptyList(),
     val hcRecordId: String? = null,
     val importedTrackPath: String? = null,
-    val avgCadenceSpm: Int? = null
+    val avgCadenceSpm: Int? = null,
+    val hrSampleCount: Int = hrSeries.size
 )
 
 data class UnifiedWorkout(
@@ -125,7 +128,8 @@ data class UnifiedWorkout(
     val notesSourcePackage: String? = sourcePackage,
     val hcRecordId: String? = null,
     val importedTrackPath: String? = null,
-    val avgCadenceSpm: Int? = null
+    val avgCadenceSpm: Int? = null,
+    val hrSampleCount: Int = hrSeries.size
 ) : java.io.Serializable
 
 data class WeeklyDayBar(
@@ -163,14 +167,14 @@ data class AssembledWorkoutsResult(
 /**
  * Unifies local Gadgetbridge workouts and Health Connect ExerciseSessionRecords.
  * Strictly renders Health Connect standard fields and dynamic dataOrigin source badges:
- * - Deduplicates self-written HC copies against local DB entries
- * - Merges overlapping workouts (>= 70% overlap with compatible category)
+ * - Deduplicates self-written HC copies against local DB and locally imported entries
+ * - Merges overlapping workouts (>= 60% overlap with compatible category), keeping GPS tracks and denser HR
  * - Correlates band HeartRateRecords by time window for external sessions without HR
  * - Aggregates weekly totals and 7-day Mon-Sun workout visual bars
  */
 object VitaBridgeWorkoutAssembler {
     private val LOG = LoggerFactory.getLogger(VitaBridgeWorkoutAssembler::class.java)
-    private const val MERGE_OVERLAP_THRESHOLD = 0.70
+    internal const val MERGE_OVERLAP_THRESHOLD = 0.60
     private const val SELF_DEDUP_OVERLAP_THRESHOLD = 0.50
     private const val MAX_SERIES_POINTS = 48
     // Suppress incidental movement up to the 0.02 km reported for indoor strength workouts.
@@ -183,7 +187,8 @@ object VitaBridgeWorkoutAssembler {
         ownPackages: Set<String> = emptySet(),
         zoneId: ZoneId = ZoneId.systemDefault(),
         weekReferenceDate: LocalDate = LocalDate.now(zoneId),
-        loadLocalHeartRates: (List<LongRange>) -> List<WorkoutHrPoint> = { emptyList() }
+        loadLocalHeartRates: (List<LongRange>) -> List<WorkoutHrPoint> = { emptyList() },
+        importedItems: List<WorkoutRawItem> = emptyList(),
     ): AssembledWorkoutsResult {
         val merged = mutableListOf<MutableUnified>()
 
@@ -192,7 +197,21 @@ object VitaBridgeWorkoutAssembler {
             merged.add(MutableUnified.from(withoutIncidentalStrengthDistance(item)))
         }
 
-        // 2. Process Health Connect sessions with dedup + >=70% merge
+        // 2a. Merge locally imported GPX/FIT workouts (>= 60% overlap with compatible category)
+        for (item in importedItems.sortedByDescending { it.startTimeMs }) {
+            val imported = withoutIncidentalStrengthDistance(item)
+            val match = merged.firstOrNull { existing ->
+                val overlap = overlapRatio(existing.startTimeMs, existing.endTimeMs, imported.startTimeMs, imported.endTimeMs)
+                overlap >= MERGE_OVERLAP_THRESHOLD && categoriesCompatible(existing.category, imported.category)
+            }
+            if (match != null) {
+                mergeWorkoutInto(match, imported, isSelfOrigin = false)
+            } else {
+                merged.add(MutableUnified.from(imported))
+            }
+        }
+
+        // 2b. Process Health Connect sessions with self-dedup + >=60% cross-source merge
         for (item in hcItems.sortedByDescending { it.startTimeMs }) {
             val hc = withoutIncidentalStrengthDistance(item)
             val isSelfOrigin = hc.sourcePackage != null && (
@@ -202,7 +221,7 @@ object VitaBridgeWorkoutAssembler {
 
             val match = merged.firstOrNull { existing ->
                 val overlap = overlapRatio(existing.startTimeMs, existing.endTimeMs, hc.startTimeMs, hc.endTimeMs)
-                if (isSelfOrigin && existing.isLocalDb) {
+                if (isSelfOrigin && (existing.isLocalDb || existing.importedTrackPath != null)) {
                     overlap >= SELF_DEDUP_OVERLAP_THRESHOLD
                 } else {
                     overlap >= MERGE_OVERLAP_THRESHOLD && categoriesCompatible(existing.category, hc.category)
@@ -210,44 +229,7 @@ object VitaBridgeWorkoutAssembler {
             }
 
             if (match != null) {
-                // Only count as merged multi-source when from a distinct non-self origin
-                if (!isSelfOrigin && hc.sourcePackage != match.sourcePackage) {
-                    match.mergedSourceCount += 1
-                }
-                // Fill any missing standard HC fields
-                if (match.activeCaloriesKcal == null && hc.activeCaloriesKcal != null) {
-                    match.activeCaloriesKcal = hc.activeCaloriesKcal
-                }
-                if (match.distanceMeters == null && hc.distanceMeters != null) {
-                    match.distanceMeters = hc.distanceMeters
-                }
-                if (match.avgSpeedMps == null && hc.avgSpeedMps != null) {
-                    match.avgSpeedMps = hc.avgSpeedMps
-                }
-                if (match.elevationGainMeters == null && hc.elevationGainMeters != null) {
-                    match.elevationGainMeters = hc.elevationGainMeters
-                }
-                if (match.avgHeartRate == null && hc.avgHeartRate != null) {
-                    match.avgHeartRate = hc.avgHeartRate
-                    match.maxHeartRate = hc.maxHeartRate
-                    if (match.hrSeries.isEmpty()) match.hrSeries = hc.hrSeries
-                }
-                if (match.notes.isNullOrBlank() && !hc.notes.isNullOrBlank()) {
-                    match.notes = hc.notes
-                    match.notesSourcePackage = hc.sourcePackage
-                }
-                if (match.segments.isEmpty() && hc.segments.isNotEmpty()) {
-                    match.segments = hc.segments
-                }
-                if (match.hcRecordId == null && hc.hcRecordId != null) {
-                    match.hcRecordId = hc.hcRecordId
-                }
-                if (match.importedTrackPath == null && hc.importedTrackPath != null) {
-                    match.importedTrackPath = hc.importedTrackPath
-                }
-                if (match.avgCadenceSpm == null && hc.avgCadenceSpm != null) {
-                    match.avgCadenceSpm = hc.avgCadenceSpm
-                }
+                mergeWorkoutInto(match, hc, isSelfOrigin = isSelfOrigin)
             } else {
                 merged.add(MutableUnified.from(hc))
             }
@@ -272,6 +254,105 @@ object VitaBridgeWorkoutAssembler {
 
         val stats = computeWeeklyStats(finalList, zoneId, weekReferenceDate)
         return AssembledWorkoutsResult(workouts = finalList, weeklyStats = stats)
+    }
+
+    private fun mergeWorkoutInto(match: MutableUnified, incoming: WorkoutRawItem, isSelfOrigin: Boolean) {
+        // Only count as merged multi-source when from a distinct non-self origin
+        if (!isSelfOrigin && incoming.sourcePackage != match.sourcePackage) {
+            match.mergedSourceCount += 1
+        }
+
+        val incomingHasImportedTrack = !incoming.importedTrackPath.isNullOrBlank()
+        val matchHasImportedTrack = !match.importedTrackPath.isNullOrBlank()
+
+        // Track/Distance/Pace backbone: prefer an explicit imported GPS track over step-estimated metrics
+        if (incomingHasImportedTrack && !matchHasImportedTrack) {
+            match.importedTrackPath = incoming.importedTrackPath
+            incoming.distanceMeters?.let { match.distanceMeters = it }
+            incoming.avgSpeedMps?.let { match.avgSpeedMps = it }
+            incoming.elevationGainMeters?.let { match.elevationGainMeters = it }
+            if (match.avgCadenceSpm == null && incoming.avgCadenceSpm != null) {
+                match.avgCadenceSpm = incoming.avgCadenceSpm
+            }
+        } else {
+            if (match.distanceMeters == null && incoming.distanceMeters != null) {
+                match.distanceMeters = incoming.distanceMeters
+            }
+            if (match.avgSpeedMps == null && incoming.avgSpeedMps != null) {
+                match.avgSpeedMps = incoming.avgSpeedMps
+            }
+            if (match.elevationGainMeters == null && incoming.elevationGainMeters != null) {
+                match.elevationGainMeters = incoming.elevationGainMeters
+            }
+            if (match.importedTrackPath == null && incoming.importedTrackPath != null) {
+                match.importedTrackPath = incoming.importedTrackPath
+            }
+            if (match.avgCadenceSpm == null && incoming.avgCadenceSpm != null) {
+                match.avgCadenceSpm = incoming.avgCadenceSpm
+            }
+        }
+
+        if ((match.activeCaloriesKcal == null || match.activeCaloriesKcal == 0) && incoming.activeCaloriesKcal != null) {
+            match.activeCaloriesKcal = incoming.activeCaloriesKcal
+        }
+        if (match.notes.isNullOrBlank() && !incoming.notes.isNullOrBlank()) {
+            match.notes = incoming.notes
+            match.notesSourcePackage = incoming.sourcePackage
+        }
+        if (match.segments.isEmpty() && incoming.segments.isNotEmpty()) {
+            match.segments = incoming.segments
+        }
+        if (match.hcRecordId == null && incoming.hcRecordId != null) {
+            match.hcRecordId = incoming.hcRecordId
+        }
+
+        // HR stream selection: preserve whichever stream has higher sampling density (samples/min)
+        if (shouldPreferIncomingHr(match, incoming)) {
+            val prevAvg = match.avgHeartRate
+            val prevMax = match.maxHeartRate
+            match.avgHeartRate = incoming.avgHeartRate ?: prevAvg
+            match.maxHeartRate = incoming.maxHeartRate ?: prevMax
+            if (incoming.hrSeries.isNotEmpty()) {
+                match.hrSeries = incoming.hrSeries
+            }
+            match.hrSampleCount = maxOf(incoming.hrSampleCount, incoming.hrSeries.size)
+            if (incoming.sourceLabel.isNotBlank() && incoming.sourceLabel != match.sourceLabel) {
+                match.hrSourceLabel = incoming.sourceLabel
+            }
+        } else if (match.hrSourceLabel == null &&
+            (match.avgHeartRate != null || match.hrSeries.isNotEmpty()) &&
+            incomingHasImportedTrack &&
+            incoming.sourceLabel.isNotBlank() &&
+            incoming.sourceLabel != match.sourceLabel
+        ) {
+            match.hrSourceLabel = match.sourceLabel
+        }
+    }
+
+    internal fun shouldPreferIncomingHr(current: MutableUnified, incoming: WorkoutRawItem): Boolean {
+        val incCount = maxOf(incoming.hrSampleCount, incoming.hrSeries.size)
+        val curCount = maxOf(current.hrSampleCount, current.hrSeries.size)
+        val incHasScalar = incoming.avgHeartRate != null
+        val curHasScalar = current.avgHeartRate != null
+
+        if (incCount == 0 && !incHasScalar) return false
+        if (curCount == 0 && !curHasScalar) return true
+        if (incCount > 0 && curCount == 0) return true
+        if (curCount > 0 && incCount == 0) return false
+
+        val curDurMin = ((current.endTimeMs - current.startTimeMs) / 60_000.0).coerceAtLeast(1.0)
+        val incDurMin = ((incoming.endTimeMs - incoming.startTimeMs) / 60_000.0).coerceAtLeast(1.0)
+        val curDensity = curCount.toDouble() / curDurMin
+        val incDensity = incCount.toDouble() / incDurMin
+
+        if (abs(incDensity - curDensity) > 1e-6) {
+            return incDensity > curDensity
+        }
+        if (incCount != curCount) return incCount > curCount
+        if (incoming.hrSeries.size != current.hrSeries.size) {
+            return incoming.hrSeries.size > current.hrSeries.size
+        }
+        return !curHasScalar && incHasScalar
     }
 
     private fun withoutIncidentalStrengthDistance(item: WorkoutRawItem): WorkoutRawItem =
@@ -463,6 +544,8 @@ object VitaBridgeWorkoutAssembler {
         )
         val localItems = if (since < end) loadLocalWorkouts(context, since, end) else emptyList()
         ensureActive()
+        val importedItems = if (since < end) loadImportedWorkouts(context, since, end) else emptyList()
+        ensureActive()
         val healthConnect = if (since < end) {
             loadHealthConnectWorkouts(context, since, end, localItems, now, zoneId)
         } else {
@@ -481,7 +564,8 @@ object VitaBridgeWorkoutAssembler {
             ownPackages = ownPkgs,
             zoneId = zoneId,
             weekReferenceDate = statsReferenceDate,
-            loadLocalHeartRates = ::readLocalHeartRates
+            loadLocalHeartRates = ::readLocalHeartRates,
+            importedItems = importedItems
         )
         val profile = VitaBridgeCalorieEstimator.loadUserProfile(context)
         fillMissingCalories(assembled, profile, zoneId, statsReferenceDate)
@@ -525,6 +609,38 @@ object VitaBridgeWorkoutAssembler {
         }
     }
 
+    private fun loadImportedWorkouts(context: Context, start: Instant, end: Instant): List<WorkoutRawItem> {
+        return try {
+            val fromMs = start.toEpochMilli()
+            val toMs = end.toEpochMilli()
+            VitaBridgeImportedWorkoutStore.listInRange(context, fromMs, toMs).map { rec ->
+                WorkoutRawItem(
+                    id = rec.id,
+                    title = rec.title,
+                    category = rec.category,
+                    startTimeMs = rec.startTimeMs,
+                    endTimeMs = rec.endTimeMs,
+                    sourcePackage = "vitabridge.import.${rec.format}",
+                    sourceLabel = rec.sourceLabel,
+                    isLocalDb = false,
+                    avgHeartRate = rec.avgHeartRate,
+                    maxHeartRate = rec.maxHeartRate,
+                    hrSeries = rec.hrSeries,
+                    activeCaloriesKcal = rec.activeCaloriesKcal,
+                    distanceMeters = rec.distanceMeters,
+                    avgSpeedMps = rec.avgSpeedMps,
+                    elevationGainMeters = rec.elevationGainMeters,
+                    importedTrackPath = VitaBridgeImportedWorkoutStore.getTrackFile(context, rec).absolutePath,
+                    avgCadenceSpm = rec.avgCadenceSpm,
+                    hrSampleCount = rec.hrSampleCount
+                )
+            }
+        } catch (e: Exception) {
+            LOG.warn("Failed loading imported workouts", e)
+            emptyList()
+        }
+    }
+
     private fun loadLocalWorkouts(context: Context, start: Instant, end: Instant): List<WorkoutRawItem> {
         return try {
             val pairedDevices = GBApplication.app().deviceManager.devices
@@ -538,7 +654,9 @@ object VitaBridgeWorkoutAssembler {
                     .orderDesc(BaseActivitySummaryDao.Properties.StartTime)
                     .list()
 
-                list.mapNotNull { summary -> mapLocalSummary(context, summary, byIdentifier) }
+                list.mapNotNull { summary ->
+                    mapLocalSummary(context, summary, byIdentifier, db.daoSession)
+                }
             }
         } catch (e: Exception) {
             LOG.warn("Failed loading local workouts", e)
@@ -549,7 +667,8 @@ object VitaBridgeWorkoutAssembler {
     private fun mapLocalSummary(
         context: Context,
         summary: BaseActivitySummary,
-        devicesByAddr: Map<String, nodomain.freeyourgadget.gadgetbridge.impl.GBDevice>
+        devicesByAddr: Map<String, nodomain.freeyourgadget.gadgetbridge.impl.GBDevice>,
+        daoSession: nodomain.freeyourgadget.gadgetbridge.entities.DaoSession? = null
     ): WorkoutRawItem? {
         val startMs = summary.startTime?.time ?: return null
         val endMs = summary.endTime?.time ?: return null
@@ -596,6 +715,33 @@ object VitaBridgeWorkoutAssembler {
             avgSpeed = distanceM!! / sec
         }
 
+        var localHrSeries = emptyList<Float>()
+        var localHrCount = 0
+        if (daoSession != null && gbDevice != null && gbDevice.deviceCoordinator.supportsHeartRateMeasurement(gbDevice)) {
+            runCatching {
+                val provider = gbDevice.deviceCoordinator.getSampleProvider(gbDevice, daoSession)
+                if (provider != null) {
+                    val fromSec = (startMs / 1_000L).toInt()
+                    val toSec = (endMs / 1_000L).toInt()
+                    val samples = if (provider.hasHighResData()) {
+                        provider.getAllActivitySamplesHighRes(fromSec, toSec)
+                    } else {
+                        provider.getAllActivitySamples(fromSec, toSec)
+                    }
+                    val validBpms = samples.mapNotNull { s ->
+                        val tMs = s.timestamp * 1_000L
+                        if (tMs in startMs..endMs && s.heartRate in 30..240) s.heartRate else null
+                    }
+                    if (validBpms.isNotEmpty()) {
+                        localHrCount = validBpms.size
+                        localHrSeries = downsample(validBpms.map { it.toFloat() }, MAX_SERIES_POINTS)
+                        if (avgHr == null) avgHr = validBpms.average().roundToInt()
+                        if (maxHr == null) maxHr = validBpms.maxOrNull()
+                    }
+                }
+            }
+        }
+
         return WorkoutRawItem(
             id = "local_${summary.id}",
             title = title,
@@ -609,11 +755,13 @@ object VitaBridgeWorkoutAssembler {
             localDeviceAddress = gbDevice?.address ?: summary.device?.identifier,
             avgHeartRate = avgHr,
             maxHeartRate = maxHr,
+            hrSeries = localHrSeries,
             activeCaloriesKcal = calories,
             distanceMeters = distanceM,
             avgSpeedMps = avgSpeed,
             elevationGainMeters = elevation,
-            avgCadenceSpm = avgCadence
+            avgCadenceSpm = avgCadence,
+            hrSampleCount = localHrCount
         )
     }
 
@@ -855,7 +1003,8 @@ object VitaBridgeWorkoutAssembler {
                 elevationGainMeters = elevM,
                 notes = s.notes?.takeIf { it.isNotBlank() },
                 segments = segSummaries,
-                hcRecordId = s.metadata.id.takeIf { it.isNotBlank() }
+                hcRecordId = s.metadata.id.takeIf { it.isNotBlank() },
+                hrSampleCount = sameOriginHr.size
             )
         }
 
@@ -956,7 +1105,7 @@ object VitaBridgeWorkoutAssembler {
         WorkoutCategory.OTHER -> context?.getString(R.string.vb_r2_dtl_cat_other) ?: "综合运动"
     }
 
-    private class MutableUnified(
+    internal class MutableUnified(
         val id: String,
         val title: String,
         val category: WorkoutCategory,
@@ -982,7 +1131,8 @@ object VitaBridgeWorkoutAssembler {
         var notesSourcePackage: String?,
         var hcRecordId: String?,
         var importedTrackPath: String?,
-        var avgCadenceSpm: Int?
+        var avgCadenceSpm: Int?,
+        var hrSampleCount: Int
     ) {
         fun toUnified(): UnifiedWorkout = UnifiedWorkout(
             id = id,
@@ -1041,7 +1191,8 @@ object VitaBridgeWorkoutAssembler {
                 notesSourcePackage = item.sourcePackage,
                 hcRecordId = item.hcRecordId,
                 importedTrackPath = item.importedTrackPath,
-                avgCadenceSpm = item.avgCadenceSpm
+                avgCadenceSpm = item.avgCadenceSpm,
+                hrSampleCount = item.hrSampleCount
             )
         }
     }
