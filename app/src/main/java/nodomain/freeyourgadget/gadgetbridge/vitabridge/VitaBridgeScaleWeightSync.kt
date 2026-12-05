@@ -20,6 +20,7 @@ import android.content.Context
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -115,11 +116,14 @@ object VitaBridgeScaleWeightSync {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
         val preciseKg = prefs.getFloat(KEY_LAST_SYNCED_SCALE_KG, 0f)
         return if (isWeightSyncedFromScale(context) && preciseKg in 20f..300f) {
-            String.format(Locale.US, "%.1f kg · 已自动同步自最新体脂秤读数（点击可手动修改）", preciseKg)
+            context.getString(
+                R.string.vb_r2_dev_weight_summary_synced,
+                String.format(Locale.US, "%.1f", preciseKg),
+            )
         } else if (!currentText.isNullOrBlank()) {
-            "$currentText kg · 手动设置（下次上秤将自动同步更新）"
+            context.getString(R.string.vb_r2_dev_weight_summary_manual, currentText)
         } else {
-            "未设置 · 首次上秤将自动同步"
+            context.getString(R.string.vb_r2_dev_weight_summary_unset)
         }
     }
 }

@@ -2,6 +2,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Destination
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Entry
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Suggestion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -106,5 +107,50 @@ class VitaBridgeSettingsSearchIndexTest {
         }
         assertEquals(Entry.FORWARDED_APPS, VitaBridgeSettingsSearchIndex.originalNotificationEntry("pref_key_blacklist"))
         assertNull(VitaBridgeSettingsSearchIndex.originalNotificationEntry("unrelated"))
+    }
+
+    @Test
+    fun blankQuerySuggestionsAreExactlyTheFiveBrandNeutralEntries() {
+        assertEquals(
+            listOf(
+                Suggestion.KEEP_ALIVE,
+                Suggestion.HEALTH_CONNECT,
+                Suggestion.WATCHFACES,
+                Suggestion.HEART_RATE,
+                Suggestion.PRIVACY,
+            ),
+            VitaBridgeSettingsSearchIndex.blankQuerySuggestions(),
+        )
+    }
+
+    @Test
+    fun suggestionTapQueriesAreCaseInsensitiveAndNormalized() {
+        assertEquals(Suggestion.HEALTH_CONNECT, VitaBridgeSettingsSearchIndex.suggestionForQuery("health connect"))
+        assertEquals(Suggestion.HEALTH_CONNECT, VitaBridgeSettingsSearchIndex.suggestionForQuery("  HEALTH   CONNECT  "))
+        assertEquals(Suggestion.HEALTH_CONNECT, VitaBridgeSettingsSearchIndex.suggestionForQuery("Health-Connect"))
+        assertEquals(Suggestion.HEART_RATE, VitaBridgeSettingsSearchIndex.suggestionForQuery("心率"))
+        assertEquals(Suggestion.KEEP_ALIVE, VitaBridgeSettingsSearchIndex.suggestionForQuery("保活"))
+        assertEquals(Suggestion.WATCHFACES, VitaBridgeSettingsSearchIndex.suggestionForQuery("表盘"))
+        assertEquals(Suggestion.PRIVACY, VitaBridgeSettingsSearchIndex.suggestionForQuery("隐私"))
+        assertNull(VitaBridgeSettingsSearchIndex.suggestionForQuery("天气"))
+        assertNull(VitaBridgeSettingsSearchIndex.suggestionForQuery("   "))
+    }
+
+    @Test
+    fun everySuggestionQueryResolvesToARealSettingsEntry() {
+        assertTrue(VitaBridgeSettingsSearchIndex.suggestionsResolve())
+        VitaBridgeSettingsSearchIndex.blankQuerySuggestions().forEach { suggestion ->
+            assertTrue(suggestion.query, VitaBridgeSettingsSearchIndex.search(suggestion.query).isNotEmpty())
+        }
+    }
+
+    @Test
+    fun noResultPredicateOnlyFiresForNonBlankMisses() {
+        assertTrue(VitaBridgeSettingsSearchIndex.isNoResult("心率xyz", emptyList()))
+        assertTrue(VitaBridgeSettingsSearchIndex.isNoResult("does not exist at all", emptyList()))
+        assertTrue(!VitaBridgeSettingsSearchIndex.isNoResult("  ", emptyList()))
+        assertTrue(!VitaBridgeSettingsSearchIndex.isNoResult("保活", VitaBridgeSettingsSearchIndex.search("保活")))
+        assertTrue(!VitaBridgeSettingsSearchIndex.isNoResult("", emptyList()))
+        assertTrue(VitaBridgeSettingsSearchIndex.isNoResult("Health Connect", emptyList()))
     }
 }

@@ -1,4 +1,4 @@
-package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
+﻿package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -14,13 +14,16 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.DimenRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -34,8 +37,10 @@ import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity
+import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDailyRow
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDayDetail
@@ -48,8 +53,12 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRep
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
 import java.time.LocalDate
+import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import kotlin.math.abs
 
 class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     companion object {
@@ -63,6 +72,30 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             Intent(context, VitaBridgeMetricDetailActivity::class.java)
                 .putExtra(EXTRA_CARD_ID, cardId.name)
                 .putExtra(EXTRA_DATE_EPOCH_DAY, date.toEpochDay())
+
+        /**
+         * Picks the most recent day with data other than the currently selected day, using only
+         * the already-fetched [rows] (no additional DB queries).
+         */
+        @JvmStatic
+        internal fun findLatestDayWithData(selectedDate: LocalDate, rows: List<MetricDailyRow>): LocalDate? =
+            rows.filter { it.hasData && it.date != selectedDate }.maxByOrNull { it.date }?.date
+
+        /**
+         * Maps a horizontal swipe on the day-card header to a target day. Vertical drags, short
+         * taps and swipes past today are rejected so scrolling and future dates stay untouched.
+         */
+        @JvmStatic
+        internal fun resolveSwipeDayStep(
+            dx: Float, dy: Float, minDistancePx: Float, selectedDate: LocalDate, today: LocalDate,
+        ): LocalDate? {
+            if (abs(dx) < minDistancePx || abs(dx) <= abs(dy) * 1.5f) return null
+            return if (dx > 0f) {
+                if (selectedDate > LocalDate.MIN) selectedDate.minusDays(1) else null
+            } else {
+                if (selectedDate < today) selectedDate.plusDays(1) else null
+            }
+        }
     }
 
     private lateinit var cardId: TodayCardId
@@ -77,6 +110,27 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         runCatching { ResourcesCompat.getFont(this, R.font.vb_num_bold) }.getOrNull()
     }
     private val repository = VitaBridgeMetricDetailRepository
+    private var liveHrBinder: VitaBridgeLiveHrCardBinder? = null
+    private val liveHrReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val binder = liveHrBinder ?: return
+            when (intent.action) {
+                DeviceService.ACTION_REALTIME_SAMPLES -> {
+                    val sample = intent.getSerializableExtra(DeviceService.EXTRA_REALTIME_SAMPLE)
+                    if (sample is ActivitySample) {
+                        val bpm = sample.heartRate
+                        if (bpm > 0) binder.onHeartRateSample(bpm)
+                    }
+                }
+                GBDevice.ACTION_DEVICE_CHANGED -> {
+                    val device = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
+                    if (device != null && device.state != GBDevice.State.CONNECTED && device.address == binder.device?.address) {
+                        binder.hide()
+                    }
+                }
+            }
+        }
+    }
     private val refreshReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             repository.invalidateCache()
@@ -98,12 +152,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         range = MetricDetailRange.entries.getOrNull(savedInstanceState?.getInt(STATE_RANGE) ?: 0)
             ?: MetricDetailRange.WEEK
 
-        val nativeChartButton = VitaBridgePageScaffold.buildIconButton(this, R.drawable.ic_vb_chart, "高级图表") {
-            openUpstreamCharts()
-        }.apply {
-            visibility = if (repository.upstreamRouteFor(cardId) == null) View.GONE else View.VISIBLE
-        }
-        val scaffold = VitaBridgePageScaffold.attach(this, repository.pageTitleFor(cardId), trailing = nativeChartButton)
+        val scaffold = VitaBridgePageScaffold.attach(this, repository.pageTitleFor(cardId, this), trailing = null)
         scaffold.content.addView(controlBar(), params(top = 0, bottom = 12))
         cards = column()
         scaffold.content.addView(cards, params())
@@ -113,12 +162,21 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             addAction(GBApplication.ACTION_NEW_DATA)
             addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED)
         })
+        LocalBroadcastManager.getInstance(this).registerReceiver(liveHrReceiver, IntentFilter().apply {
+            addAction(DeviceService.ACTION_REALTIME_SAMPLES)
+            addAction(GBDevice.ACTION_DEVICE_CHANGED)
+        })
         reload()
     }
 
     override fun onResume() {
         super.onResume()
         updateDateStepper()
+    }
+
+    override fun onPause() {
+        liveHrBinder?.onPause()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -129,6 +187,9 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(refreshReceiver)
+        LocalBroadcastManager.getInstance(this).unregisterReceiver(liveHrReceiver)
+        liveHrBinder?.dispose()
+        liveHrBinder = null
         super.onDestroy()
     }
 
@@ -136,7 +197,13 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         clipChildren = false
         clipToPadding = false
         val segmented = VitaBridgeSegmentedControl.build(
-            this@VitaBridgeMetricDetailActivity, listOf("周", "月", "年"), range.ordinal,
+            this@VitaBridgeMetricDetailActivity,
+            listOf(
+                getString(R.string.vb_r2_dtl_seg_week),
+                getString(R.string.vb_r2_dtl_seg_month),
+                getString(R.string.vb_r2_dtl_seg_year),
+            ),
+            range.ordinal,
             minSegmentHeightDp = 32, fillWidth = true,
         ) { index ->
             val selected = MetricDetailRange.entries[index]
@@ -152,7 +219,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         val stepper = row().apply {
             background = rounded(R.color.vb_sheet, 99)
             elevation = dp(2).toFloat()
-            addView(dateArrow(R.drawable.ic_chevron_1, "前一天") {
+            addView(dateArrow(R.drawable.ic_chevron_1, getString(R.string.vb_r2_dtl_prev_day)) {
                 if (selectedDate > LocalDate.MIN) selectDate(selectedDate.minusDays(1))
             }, LinearLayout.LayoutParams(dp(34), MATCH_PARENT))
             dateLabel = label("", 12f, R.color.vb_ink, bold = true).apply {
@@ -161,7 +228,9 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                 maxLines = 1
             }
             addView(dateLabel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            nextDay = dateArrow(R.drawable.ic_chevron_1_right, "后一天") { selectDate(selectedDate.plusDays(1)) }
+            nextDay = dateArrow(R.drawable.ic_chevron_1_right, getString(R.string.vb_r2_dtl_next_day)) {
+                selectDate(selectedDate.plusDays(1))
+            }
             addView(nextDay, LinearLayout.LayoutParams(dp(34), MATCH_PARENT))
         }
         addView(stepper, LinearLayout.LayoutParams(WRAP_CONTENT, dp(36)))
@@ -197,8 +266,18 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     }
 
     private fun updateDateStepper() {
-        val weekday = "一二三四五六日"[selectedDate.dayOfWeek.value - 1]
-        dateLabel.text = "${selectedDate.monthValue}/${selectedDate.dayOfMonth} 周$weekday"
+        val locale = resources.configuration.locales[0]
+        val weekday = if (locale.language == "zh") {
+            "周${"一二三四五六日"[selectedDate.dayOfWeek.value - 1]}"
+        } else {
+            selectedDate.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        }
+        dateLabel.text = getString(
+            R.string.vb_r2_dtl_stepper_date,
+            selectedDate.monthValue,
+            selectedDate.dayOfMonth,
+            weekday,
+        )
         nextDay.isEnabled = selectedDate < LocalDate.now()
         nextDay.alpha = if (nextDay.isEnabled) 1f else 0.28f
     }
@@ -233,44 +312,138 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     private fun showMessage(message: Int) {
         rendered = null
         cards.removeAllViews()
-        addCard(label(getText(message), 12f, R.color.vb_ink3), 16, 16)
+        attachLiveHrCard()
+        val cardPad = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
+        addCardPx(label(getText(message), 12f, R.color.vb_ink3), cardPad, cardPad)
     }
 
-    private fun render(payload: MetricDetailPayload) {
+    /** Attaches the live HR strip at the top when viewing HR with a supported connected device. */
+    private fun attachLiveHrCard() {
+        liveHrBinder?.dispose()
+        liveHrBinder = null
+        if (cardId != TodayCardId.HR) return
+        val device = VitaBridgeLiveHrCardBinder.selectDevice(GBApplication.app().deviceManager.devices) ?: return
+        val mode = device.deviceCoordinator.getRealtimeHeartRateMode(device)
+        if (mode == RealtimeHeartRateMode.UNSUPPORTED) return
+        val binder = VitaBridgeLiveHrCardBinder(this)
+        liveHrBinder = binder
+        val cardPad = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
+        cards.addView(VitaBridgeSurfaces.card(this).apply {
+            setContentPadding(cardPad, cardPad, cardPad, cardPad)
+            addView(binder.view)
+        }, 0)
+        binder.bind(device, mode)
+    }
+
+    internal fun render(payload: MetricDetailPayload) {
         rendered = payload
         cards.removeAllViews()
-        addCard(buildDay(payload.dayDetail), 16, 16)
+        attachLiveHrCard()
+        val cardPad = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
+        val latestWithData = findLatestDayWithData(payload.selectedDate, payload.rows)
+        addCardPx(buildDay(payload, latestWithData), cardPad, cardPad)
         cards.addView(sectionHeader(payload.periodSummary.sectionTitle, payload.periodSummary.spanLabel), params(14, 6))
-        addCard(buildSummary(payload.periodSummary), 16, 16)
-        cards.addView(sectionHeader(payload.rowsSectionTitle, "点某天查看"), params(14, 6))
+        addCardPx(buildSummary(payload), cardPad, cardPad)
+        cards.addView(sectionHeader(payload.rowsSectionTitle, getString(R.string.vb_r2_dtl_tap_day_to_view)), params(14, 6))
         addCard(buildDailyRows(payload), 14, 6)
     }
 
-    private fun buildDay(detail: MetricDayDetail) = column().apply {
-        val date = if (detail.day == LocalDate.now()) "今天" else "${detail.day.monthValue} 月 ${detail.day.dayOfMonth} 日"
-        addView(labelPair(detail.metricLabel, date, 12.5f))
-        addView(row().apply {
-            gravity = Gravity.BOTTOM
-            addView(valueWithUnit(detail.heroValue, detail.heroUnit, 48f, 13f, gap = 5, unitBottom = 5),
-                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            detail.deltaText?.let { delta ->
-                val ink = if (detail.deltaPositive) R.color.vb_leaf_ink else R.color.vb_amber_ink
-                val tint = if (detail.deltaPositive) R.color.vb_leaf_tint else R.color.vb_amber_tint
-                addView(label(delta, 12f, ink, bold = true).apply {
-                    background = rounded(tint, 99)
-                    setPadding(dp(9), dp(4), dp(9), dp(4))
-                }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    marginStart = dp(6)
-                })
+    private fun buildSleepNaps(payload: MetricDetailPayload) = column().apply {
+        val zone = ZoneId.systemDefault()
+        val sameDay = DateTimeFormatter.ofPattern("HH:mm")
+        val otherDay = DateTimeFormatter.ofPattern("M/d HH:mm")
+        fun time(millis: Long): String {
+            val dateTime = Instant.ofEpochMilli(millis).atZone(zone)
+            return dateTime.format(if (dateTime.toLocalDate() == payload.selectedDate) sameDay else otherDay)
+        }
+        val sectionGap = resources.getDimensionPixelSize(R.dimen.vb_detail_section_gap)
+        payload.sleepNaps.forEachIndexed { index, nap ->
+            if (index > 0) linePx(top = sectionGap, bottom = sectionGap)
+            addView(row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(column().apply {
+                    addView(number("${time(nap.startMillis)}–${time(nap.endMillis)}", 16f))
+                    nap.source?.let { addView(label(it, 12f, R.color.vb_ink3), params(top = 3)) }
+                }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+                val duration = if (nap.durationMinutes == 0) "< 1" else nap.durationMinutes.toString()
+                addView(valueWithUnit(duration, getString(R.string.vb_r2_dtl_unit_min), 17f, 12f, gap = 4, unitBottom = 1))
+            })
+        }
+    }
+
+    private fun buildDay(payload: MetricDetailPayload, latestWithData: LocalDate?) = column().apply {
+        val detail = payload.dayDetail
+        val sectionGap = resources.getDimensionPixelSize(R.dimen.vb_detail_section_gap)
+        val date = if (detail.day == LocalDate.now()) {
+            getString(R.string.vb_r2_dtl_today)
+        } else {
+            getString(R.string.vb_r2_dtl_month_day_spaced, detail.day.monthValue, detail.day.dayOfMonth)
+        }
+        val dayHeader = column().apply {
+            addView(labelPair(detail.metricLabel, date, 12.5f))
+            addView(row().apply {
+                gravity = Gravity.BOTTOM
+                addView(
+                    valueWithUnit(
+                        detail.heroValue, detail.heroUnit,
+                        dimenSp(R.dimen.vb_detail_hero_size), 13f, gap = 5, unitBottom = 5,
+                    ),
+                    LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
+                )
+                detail.deltaText?.let { delta ->
+                    val ink = if (detail.deltaPositive) R.color.vb_leaf_ink else R.color.vb_amber_ink
+                    val tint = if (detail.deltaPositive) R.color.vb_leaf_tint else R.color.vb_amber_tint
+                    addView(label(delta, dimenSp(R.dimen.vb_detail_delta_text), ink, bold = true).apply {
+                        background = rounded(tint, 99)
+                        setPadding(dp(9), dp(4), dp(9), dp(4))
+                    }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        marginStart = dp(6)
+                    })
+                }
+            }, paramsPx(top = sectionGap))
+            addView(VitaBridgeStatusLampView(this@VitaBridgeMetricDetailActivity).apply {
+                setLamp(detail.lampKind, detail.lampText)
+            }, params(top = 9))
+        }
+        var downX = 0f
+        var downY = 0f
+        dayHeader.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.x
+                    downY = event.y
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val touchSlop = ViewConfiguration.get(this@VitaBridgeMetricDetailActivity).scaledTouchSlop.toFloat()
+                    val targetDate = resolveSwipeDayStep(
+                        event.x - downX, event.y - downY, touchSlop, selectedDate, LocalDate.now(),
+                    )
+                    if (targetDate != null) selectDate(targetDate)
+                    false
+                }
+                else -> false
             }
-        }, params(top = 10))
-        addView(VitaBridgeStatusLampView(this@VitaBridgeMetricDetailActivity).apply {
-            setLamp(detail.lampKind, detail.lampText)
-        }, params(top = 9))
-        addView(VitaBridgeMetricMiniChartView(this@VitaBridgeMetricDetailActivity).apply {
+        }
+        addView(dayHeader)
+        val chart = VitaBridgeMetricMiniChartView(this@VitaBridgeMetricDetailActivity).apply {
             setChart(detail.miniChart)
-        }, params(top = 12, height = dp(140)))
+        }
+
+        addView(chart, params(top = 12, height = dp(140)))
+
+        if (!detail.hasData && latestWithData != null) {
+            addView(
+                VitaBridgeButtons.rowCapsule(
+                    this@VitaBridgeMetricDetailActivity,
+                    getString(R.string.vb_r2_dtl_jump_latest_data_day, latestWithData.monthValue, latestWithData.dayOfMonth),
+                    tone = VitaBridgeButtons.Tone.TONAL,
+                    onClick = { selectDate(latestWithData) },
+                ),
+                paramsPx(top = sectionGap),
+            )
+        }
 
         if (detail.stats.isNotEmpty()) {
             line(top = 13, bottom = 12)
@@ -279,16 +452,29 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                 detail.stats.forEachIndexed { index, stat ->
                     addView(column().apply {
                         addView(number(stat.value, 17f))
-                        addView(label(stat.label, 12f, R.color.vb_ink3))
+                        addView(label(stat.label, dimenSp(R.dimen.vb_detail_stat_label), R.color.vb_ink3))
                     }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                         if (index > 0) marginStart = dp(8)
                     })
                 }
             }, params())
         }
+
+        if (payload.cardId == TodayCardId.SLEEP && payload.sleepNaps.isNotEmpty()) {
+            line(top = 12, bottom = sectionGap)
+            addView(label(getString(R.string.vb_r2_dtl_naps), 12.5f, R.color.vb_ink2, bold = true))
+            addView(buildSleepNaps(payload), params(top = 8))
+        }
     }
 
-    private fun buildSummary(summary: MetricPeriodSummary) = column().apply {
+    private fun buildSummary(payload: MetricDetailPayload) = column().apply {
+        val summary = payload.periodSummary
+        if (payload.rows.size >= 2) {
+            val sectionGap = resources.getDimensionPixelSize(R.dimen.vb_detail_section_gap)
+            addView(VitaBridgePeriodTrendStripView(this@VitaBridgeMetricDetailActivity).apply {
+                setRows(payload.rows, payload.selectedDate, payload.range, onSelectDate = { selectDate(it) })
+            }, paramsPx(bottom = sectionGap))
+        }
         repeat(2) { gridRow ->
             if (gridRow > 0) line()
             addView(row().apply {
@@ -375,27 +561,13 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginStart = dp(8) })
     }
 
-    private fun openUpstreamCharts() {
-        val (tab, title) = repository.upstreamRouteFor(cardId) ?: return
-        val device: GBDevice? = GBApplication.app().deviceManager.devices.firstOrNull()
-        if (device == null) {
-            VitaBridgeDialogs.showConfirm(
-                this, title = null, message = getText(R.string.no_supported_devices_found),
-                positiveLabel = getText(android.R.string.ok), negativeLabel = null,
-            ) {}
-            return
-        }
-        startActivity(Intent(this, ActivityChartsActivity::class.java).apply {
-            putExtra(GBDevice.EXTRA_DEVICE, device)
-            putExtra(ActivityChartsActivity.EXTRA_SINGLE_FRAGMENT_NAME, tab)
-            putExtra(ActivityChartsActivity.EXTRA_ACTIONBAR_TITLE, getString(title))
-            putExtra(ActivityChartsActivity.EXTRA_TIMESTAMP, selectedDate.atStartOfDay(ZoneId.systemDefault()).toEpochSecond().toInt())
-        })
+    private fun addCard(view: View, horizontal: Int, vertical: Int) {
+        addCardPx(view, dp(horizontal), dp(vertical))
     }
 
-    private fun addCard(view: View, horizontal: Int, vertical: Int) {
+    private fun addCardPx(view: View, horizontalPx: Int, verticalPx: Int) {
         cards.addView(VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE).apply {
-            setContentPadding(dp(horizontal), dp(vertical), dp(horizontal), dp(vertical))
+            setContentPadding(horizontalPx, verticalPx, horizontalPx, verticalPx)
             addView(view)
         })
     }
@@ -438,6 +610,10 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         addView(VitaBridgeSurfaces.divider(this@VitaBridgeMetricDetailActivity, 0), params(top, bottom, dp(1)))
     }
 
+    private fun LinearLayout.linePx(top: Int = 0, bottom: Int = 0) {
+        addView(VitaBridgeSurfaces.divider(this@VitaBridgeMetricDetailActivity, 0), paramsPx(top, bottom, dp(1)))
+    }
+
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
     private fun row() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -445,10 +621,16 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     }
 
     private fun params(top: Int = 0, bottom: Int = 0, height: Int = WRAP_CONTENT) =
+        paramsPx(dp(top), dp(bottom), height)
+
+    private fun paramsPx(top: Int = 0, bottom: Int = 0, height: Int = WRAP_CONTENT) =
         LinearLayout.LayoutParams(MATCH_PARENT, height).apply {
-            topMargin = dp(top)
-            bottomMargin = dp(bottom)
+            topMargin = top
+            bottomMargin = bottom
         }
+
+    private fun dimenSp(@DimenRes id: Int): Float =
+        resources.getDimension(id) / resources.displayMetrics.scaledDensity
 
     private fun ripple(background: Int, radius: Int) =
         RippleDrawable(ColorStateList.valueOf(color(R.color.vb_teal_glow)), rounded(background, radius), null)
@@ -461,3 +643,4 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     private fun dp(value: Int) = VitaBridgeUiMode.dp(this, value)
     private fun color(res: Int) = ContextCompat.getColor(this, res)
 }
+

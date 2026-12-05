@@ -164,7 +164,7 @@
                 android:maxLines="2"
                 android:text="@string/duration_short_day"
                 android:textColor="?attr/textColorSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:translationY="-14dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0"
@@ -179,7 +179,7 @@
                 android:maxLines="2"
                 android:text="@string/duration_short_week"
                 android:textColor="?attr/textColorSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:translationY="-14dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0.2"
@@ -194,7 +194,7 @@
                 android:maxLines="2"
                 android:text="@string/duration_short_two_weeks"
                 android:textColor="?attr/textColorSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:translationY="-14dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0.4"
@@ -209,7 +209,7 @@
                 android:maxLines="2"
                 android:text="@string/duration_short_month"
                 android:textColor="?attr/textColorSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:translationY="-14dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0.6"
@@ -224,7 +224,7 @@
                 android:maxLines="2"
                 android:text="@string/duration_short_six_months"
                 android:textColor="?attr/textColorSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:translationY="-14dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="0.8"
@@ -239,7 +239,7 @@
                 android:maxLines="2"
                 android:text="@string/duration_short_year"
                 android:textColor="?attr/textColorSecondary"
-                android:textSize="11sp"
+                android:textSize="12sp"
                 android:translationY="-14dp"
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintHorizontal_bias="1"
@@ -281,7 +281,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/activity_filter_date_from"
                         android:textColor="?attr/textColorSecondary"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/battery_status_date_from_text"
@@ -324,7 +324,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/activity_detail_duration_label"
                         android:textColor="?attr/textColorSecondary"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/battery_status_time_span_text"
@@ -370,7 +370,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/activity_filter_date_to"
                         android:textColor="?attr/textColorSecondary"
-                        android:textSize="11sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/battery_status_date_to_text"

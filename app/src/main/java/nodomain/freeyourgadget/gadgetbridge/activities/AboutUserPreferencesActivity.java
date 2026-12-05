@@ -80,9 +80,9 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
                                     .saveAvatarFromUri(requireContext(), uri);
                             if (ok) {
                                 refreshAvatarPreference();
-                                android.widget.Toast.makeText(requireContext(), "头像已更新", android.widget.Toast.LENGTH_SHORT).show();
+                                android.widget.Toast.makeText(requireContext(), getString(R.string.vb_r3_ar_avatar_updated), android.widget.Toast.LENGTH_SHORT).show();
                             } else {
-                                android.widget.Toast.makeText(requireContext(), "无法读取所选图片，请换一张重试", android.widget.Toast.LENGTH_SHORT).show();
+                                android.widget.Toast.makeText(requireContext(), getString(R.string.vb_r3_ar_avatar_load_failed), android.widget.Toast.LENGTH_SHORT).show();
                             }
                         }
                 );
@@ -134,11 +134,11 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
         private void setupVitaBridgeProfileExtras() {
             final androidx.preference.PreferenceCategory personalCat = findPreference("pref_category_activity_personal");
             if (personalCat != null) {
-                personalCat.setTitle("基本信息");
+                personalCat.setTitle(getString(R.string.vb_r3_ar_basic_info_title));
                 avatarPref = new Preference(requireContext());
                 avatarPref.setKey("vitabridge_profile_avatar");
                 avatarPref.setOrder(-1);
-                avatarPref.setTitle("个人头像");
+                avatarPref.setTitle(getString(R.string.vb_r3_ar_profile_avatar_title));
                 avatarPref.setOnPreferenceClickListener(p -> {
                     showAvatarActionDialog();
                     return true;
@@ -149,7 +149,7 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
 
             final androidx.preference.PreferenceCategory goalsCat = findPreference("pref_category_targets");
             if (goalsCat != null) {
-                goalsCat.setSummary("用于首页今日小组件进度对比、圆环达标率及手环每日目标同步");
+                goalsCat.setSummary(getString(R.string.vb_r3_ar_goals_summary));
             }
         }
 
@@ -177,20 +177,55 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
                 avatarPickerLauncher.launch("image/*");
                 return;
             }
-            new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("个人头像")
-                    .setItems(new CharSequence[]{"从相册重新选择", "恢复默认头像"}, (dialog, which) -> {
-                        if (which == 0) {
-                            avatarPickerLauncher.launch("image/*");
-                        } else {
-                            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
-                                    .clearAvatar(requireContext());
-                            refreshAvatarPreference();
-                            android.widget.Toast.makeText(requireContext(), "已恢复默认头像", android.widget.Toast.LENGTH_SHORT).show();
-                        }
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            final nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeBottomSheet.SheetHandle sheet =
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeBottomSheet.create(
+                            requireContext(),
+                            getString(R.string.vb_r3_ar_profile_avatar_title)
+                    );
+            final kotlin.Pair<com.google.android.material.card.MaterialCardView, android.widget.LinearLayout> cardPair =
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces.cardContainer(
+                            requireContext(),
+                            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces.Level.NESTED
+                    );
+            final android.widget.LinearLayout rows = cardPair.getSecond();
+            rows.addView(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows.row(
+                            requireContext(),
+                            getString(R.string.vb_r3_ar_avatar_choose_gallery),
+                            null, null, null, null, null, null, true,
+                            () -> {
+                                sheet.getDialog().dismiss();
+                                avatarPickerLauncher.launch("image/*");
+                                return kotlin.Unit.INSTANCE;
+                            }
+                    ).getRoot()
+            );
+            rows.addView(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces.divider(requireContext())
+            );
+            rows.addView(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows.row(
+                            requireContext(),
+                            getString(R.string.vb_r3_ar_avatar_reset_default),
+                            null, null, null, null, null, null, true,
+                            () -> {
+                                sheet.getDialog().dismiss();
+                                if (getContext() != null) {
+                                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
+                                            .clearAvatar(requireContext());
+                                    refreshAvatarPreference();
+                                    android.widget.Toast.makeText(
+                                            requireContext(),
+                                            getString(R.string.vb_r3_ar_avatar_restored),
+                                            android.widget.Toast.LENGTH_SHORT
+                                    ).show();
+                                }
+                                return kotlin.Unit.INSTANCE;
+                            }
+                    ).getRoot()
+            );
+            sheet.getBody().addView(cardPair.getFirst());
+            sheet.show();
         }
 
         private void syncAndBindVitaBridgeWeight() {

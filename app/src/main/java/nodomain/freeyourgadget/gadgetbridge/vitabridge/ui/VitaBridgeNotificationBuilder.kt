@@ -22,16 +22,26 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * VitaBridge-styled persistent connection-status notification:
@@ -43,6 +53,31 @@ import java.util.Locale
  * or unit-test contexts degrade to a bare notification instead of crashing.
  */
 object VitaBridgeNotificationBuilder {
+
+    internal const val STEP_CACHE_TTL_MS = 60_000L
+
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var cachedDay: LocalDate? = null
+
+    @Volatile
+    private var cachedSteps: Int = 0
+
+    @Volatile
+    private var refreshedAtMs: Long = 0L
+
+    private val refreshInFlight = AtomicBoolean(false)
+
+    // Internal test hooks (default to production implementations)
+    internal var clockMs: () -> Long = { System.currentTimeMillis() }
+    internal var todayProvider: (ZoneId) -> LocalDate = { zone -> LocalDate.now(zone) }
+    internal var snapshotStepsPeek: (LocalDate, Context) -> Int? = { day, ctx ->
+        VitaBridgeTodaySnapshotLoader.peekCached(day, ctx)?.snapshot?.steps?.total
+    }
+    internal var backgroundRefreshLauncher: (Context, LocalDate, Int) -> Unit = { appCtx, today, previousSteps ->
+        launchBackgroundStepsRefresh(appCtx, today, previousSteps)
+    }
 
     @JvmStatic
     fun build(devices: List<GBDevice>, context: Context): Notification {
@@ -60,12 +95,12 @@ object VitaBridgeNotificationBuilder {
         builder.setOnlyAlertOnce(true)
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         builder.setContentIntent(contentIntent(context))
-        if (GBApplication.minimizeNotification()) {
+        if (runCatching { GBApplication.minimizeNotification() }.getOrDefault(false)) {
             builder.setPriority(Notification.PRIORITY_MIN)
         }
 
         when {
-            displayDevices.isEmpty() -> buildIdle(builder)
+            displayDevices.isEmpty() -> buildIdle(builder, context)
             displayDevices.size == 1 -> buildSingle(builder, context, displayDevices[0])
             else -> buildMulti(builder, context, displayDevices)
         }
@@ -80,19 +115,19 @@ object VitaBridgeNotificationBuilder {
         return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun buildIdle(builder: NotificationCompat.Builder) {
+    private fun buildIdle(builder: NotificationCompat.Builder, context: Context) {
         builder.setSmallIcon(R.drawable.ic_vb_notification_disconnected)
-            .setContentTitle("VitaBridge 待机中")
-            .setContentText("暂无已连接的穿戴设备")
+            .setContentTitle(context.getString(R.string.vb_r2_hc_notif_idle_title))
+            .setContentText(context.getString(R.string.vb_r2_hc_notif_idle_text))
     }
 
-    private fun stateLabel(device: GBDevice): String = when {
-        device.isBusy -> "正在同步…"
-        device.isInitialized -> "已连接"
+    private fun stateLabel(device: GBDevice, context: Context): String = when {
+        device.isBusy -> context.getString(R.string.vb_r2_hc_notif_state_syncing)
+        device.isInitialized -> context.getString(R.string.vb_r2_hc_notif_state_connected)
         device.isConnecting ||
             device.isInitializing ||
-            device.state == GBDevice.State.CONNECTED -> "连接中…"
-        else -> "未连接"
+            device.state == GBDevice.State.CONNECTED -> context.getString(R.string.vb_r2_hc_notif_state_connecting)
+        else -> context.getString(R.string.vb_r2_hc_notif_state_disconnected)
     }
 
     private fun buildSingle(builder: NotificationCompat.Builder, context: Context, device: GBDevice) {
@@ -101,34 +136,42 @@ object VitaBridgeNotificationBuilder {
             if (connected) R.drawable.ic_vb_notification_connected
             else R.drawable.ic_vb_notification_disconnected
         )
-        builder.setContentTitle("${device.aliasOrName} · ${stateLabel(device)}")
+        builder.setContentTitle("${device.aliasOrName} · ${stateLabel(device, context)}")
 
         if (connected) {
             val parts = mutableListOf<String>()
             val battery = device.getBatteryLevel(0)
-            if (battery in 0..100) parts.add("电量 $battery%")
-            val steps = todayStepsSafe(device)
-            if (steps > 0) parts.add(String.format(Locale.US, "今日 %,d 步", steps))
+            if (battery in 0..100) parts.add(context.getString(R.string.vb_r2_hc_notif_battery, battery))
+            val steps = todayStepsCachedOrScheduleRefresh(context, device)
+            if (steps > 0) {
+                parts.add(
+                    context.getString(
+                        R.string.vb_r2_hc_notif_steps_today,
+                        String.format(Locale.US, "%,d", steps),
+                    )
+                )
+            }
             builder.setContentText(
-                if (parts.isEmpty()) "点击查看设备状态" else parts.joinToString(" · ")
+                if (parts.isEmpty()) context.getString(R.string.vb_r2_hc_notif_tap_status)
+                else parts.joinToString(" · ")
             )
 
             if (device.deviceCoordinator.supportsDataFetching(device)) {
                 builder.addAction(
                     R.drawable.ic_refresh,
-                    "立即同步",
+                    context.getString(R.string.vb_r2_hc_notif_action_sync_now),
                     fetchPendingIntent(context, null)
                 )
             }
         } else {
-            builder.setContentText("点击重新连接或查看状态")
+            builder.setContentText(context.getString(R.string.vb_r2_hc_notif_tap_reconnect))
             if (
                 device.state == GBDevice.State.NOT_CONNECTED ||
                 device.state == GBDevice.State.WAITING_FOR_RECONNECT
             ) {
                 builder.addAction(
                     R.drawable.ic_notification,
-                    "重新连接",
+                    context.getString(R.string.vb_r2_hc_notif_action_reconnect),
                     connectPendingIntent(context, device)
                 )
             }
@@ -146,9 +189,12 @@ object VitaBridgeNotificationBuilder {
             else R.drawable.ic_vb_notification_disconnected
         )
         val title = when {
-            connectedCount == displayDevices.size -> "已连接 $connectedCount 台穿戴设备"
-            connectedCount > 0 -> "已连接 $connectedCount/${displayDevices.size} 台设备"
-            else -> "${displayDevices.size} 台设备未连接"
+            connectedCount == displayDevices.size ->
+                context.getString(R.string.vb_r2_hc_notif_multi_all_connected, connectedCount)
+            connectedCount > 0 ->
+                context.getString(R.string.vb_r2_hc_notif_multi_partial_connected, connectedCount, displayDevices.size)
+            else ->
+                context.getString(R.string.vb_r2_hc_notif_multi_none_connected, displayDevices.size)
         }
         builder.setContentTitle(title)
 
@@ -156,21 +202,29 @@ object VitaBridgeNotificationBuilder {
         val summary = displayDevices.take(2).joinToString(" · ") { dev ->
             val battery = dev.getBatteryLevel(0)
             if (battery in 0..100) "${dev.aliasOrName} $battery%" else dev.aliasOrName
-        } + if (displayDevices.size > 2) " 等 ${displayDevices.size} 台" else ""
+        } + if (displayDevices.size > 2) {
+            context.getString(R.string.vb_r2_hc_notif_multi_more_suffix, displayDevices.size)
+        } else ""
         builder.setContentText(summary)
 
         // Expanded: one plain-text line per device (no fragile Html.fromHtml)
         val bigText = displayDevices.joinToString("\n") { dev ->
             val battery = dev.getBatteryLevel(0)
-            val batterySuffix = if (battery in 0..100) " · 电量 $battery%" else ""
-            "${dev.aliasOrName} · ${stateLabel(dev)}$batterySuffix"
+            val batterySuffix = if (battery in 0..100) {
+                " · ${context.getString(R.string.vb_r2_hc_notif_battery, battery)}"
+            } else ""
+            "${dev.aliasOrName} · ${stateLabel(dev, context)}$batterySuffix"
         }
         builder.setStyle(
             NotificationCompat.BigTextStyle().bigText(bigText).setBigContentTitle(title)
         )
 
         if (displayDevices.any { it.isInitialized && it.deviceCoordinator.supportsDataFetching(it) }) {
-            builder.addAction(R.drawable.ic_refresh, "全部同步", fetchPendingIntent(context, null))
+            builder.addAction(
+                R.drawable.ic_refresh,
+                context.getString(R.string.vb_r2_hc_notif_action_sync_all),
+                fetchPendingIntent(context, null),
+            )
         } else if (displayDevices.any {
                 it.state == GBDevice.State.NOT_CONNECTED ||
                     it.state == GBDevice.State.WAITING_FOR_RECONNECT
@@ -178,7 +232,7 @@ object VitaBridgeNotificationBuilder {
         ) {
             builder.addAction(
                 R.drawable.ic_notification,
-                "重新连接",
+                context.getString(R.string.vb_r2_hc_notif_action_reconnect),
                 connectPendingIntent(context, null)
             )
         }
@@ -216,28 +270,127 @@ object VitaBridgeNotificationBuilder {
     }
 
     /**
-     * Today's total steps across the step-counter devices, matching the Steps widget logic.
-     * Fully defensive: returns 0 on any error so notification building can never throw.
+     * Reads today's steps strictly from in-memory caches so notification building never blocks
+     * the main thread on SQLite I/O. On a cache miss (or after [STEP_CACHE_TTL_MS] expiry),
+     * returns the last known value immediately and schedules at most one background IO refresh.
      */
-    private fun todayStepsSafe(device: GBDevice): Int {
+    private fun todayStepsCachedOrScheduleRefresh(context: Context, device: GBDevice): Int {
         return runCatching {
             if (!device.deviceCoordinator.supportsStepCounter(device)) return@runCatching 0
+            val zone = ZoneId.systemDefault()
+            val today = todayProvider(zone)
+            val nowMs = clockMs()
+
+            val snapshotSteps = runCatching {
+                snapshotStepsPeek(today, context)
+            }.getOrNull()
+            if (snapshotSteps != null) {
+                cachedSteps = snapshotSteps
+                cachedDay = today
+                refreshedAtMs = nowMs
+                return@runCatching snapshotSteps
+            }
+
+            val existingAtMs = refreshedAtMs
+            val existingDay = cachedDay
+            val existingSteps = cachedSteps
+            if (existingDay == today && nowMs >= existingAtMs && nowMs - existingAtMs < STEP_CACHE_TTL_MS) {
+                return@runCatching existingSteps
+            }
+
+            val previousSteps = if (existingDay == today) existingSteps else 0
+            scheduleBackgroundStepsRefresh(context, today, previousSteps)
+            previousSteps
+        }.getOrDefault(0)
+    }
+
+    private fun scheduleBackgroundStepsRefresh(
+        context: Context,
+        today: LocalDate,
+        previousSteps: Int,
+    ) {
+        if (!refreshInFlight.compareAndSet(false, true)) return
+        val appCtx = VitaBridgeTodaySnapshotLoader.localizedAppContext(context)
+        try {
+            backgroundRefreshLauncher(appCtx, today, previousSteps)
+        } catch (t: Throwable) {
+            refreshInFlight.set(false)
+            throw t
+        }
+    }
+
+    private fun launchBackgroundStepsRefresh(
+        appCtx: Context,
+        today: LocalDate,
+        previousSteps: Int,
+    ) {
+        refreshScope.launch {
+            var freshTotal: Int? = null
+            try {
+                freshTotal = loadTodayStepsFromDb(today)
+                if (freshTotal != null) {
+                    cachedSteps = freshTotal
+                    cachedDay = today
+                    refreshedAtMs = clockMs()
+                }
+            } finally {
+                refreshInFlight.set(false)
+            }
+            if (freshTotal != null && freshTotal != previousSteps) {
+                withContext(Dispatchers.Main) {
+                    runCatching {
+                        GB.updateNotification(GBApplication.app().deviceManager.devices, appCtx)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadTodayStepsFromDb(today: LocalDate): Int? {
+        return runCatching {
             GBApplication.acquireDbReadOnly().use { db ->
                 val devices = GBApplication.app().deviceManager.devices
                     .filter { it.deviceCoordinator.supportsStepCounter(it) }
                 if (devices.isEmpty()) return@runCatching 0
                 var total = 0L
-                val zone = java.time.ZoneId.systemDefault()
-                val dayEnd = java.time.LocalDate.now(zone)
-                    .atTime(java.time.LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+                val zone = ZoneId.systemDefault()
+                val dayEnd = today
+                    .atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
                 val dayCal = Calendar.getInstance().apply { timeInMillis = dayEnd }
                 devices.forEach { dev ->
-                    val totals = nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
-                        .getDailyTotalsForDevice(dev, dayCal, db)
+                    val totals = DailyTotals.getDailyTotalsForDevice(dev, dayCal, db)
                     total += totals.steps
                 }
                 total.toInt()
             }
-        }.getOrDefault(0)
+        }.getOrNull()
+    }
+
+    internal fun seedStepCacheForTest(day: LocalDate, steps: Int, refreshedAt: Long = clockMs()) {
+        cachedSteps = steps
+        cachedDay = day
+        refreshedAtMs = refreshedAt
+    }
+
+    internal fun completeRefreshForTest(day: LocalDate, steps: Int, refreshedAt: Long = clockMs()) {
+        cachedSteps = steps
+        cachedDay = day
+        refreshedAtMs = refreshedAt
+        refreshInFlight.set(false)
+    }
+
+    internal fun resetForTest() {
+        cachedDay = null
+        cachedSteps = 0
+        refreshedAtMs = 0L
+        refreshInFlight.set(false)
+        clockMs = { System.currentTimeMillis() }
+        todayProvider = { zone -> LocalDate.now(zone) }
+        snapshotStepsPeek = { day, ctx ->
+            VitaBridgeTodaySnapshotLoader.peekCached(day, ctx)?.snapshot?.steps?.total
+        }
+        backgroundRefreshLauncher = { appCtx, today, previousSteps ->
+            launchBackgroundStepsRefresh(appCtx, today, previousSteps)
+        }
     }
 }

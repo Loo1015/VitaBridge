@@ -1,0 +1,239 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Health Connect UI Helper & Activity -->
+    <string name="vb_r2_hc_overview_title">Two-way sync overview</string>
+    <string name="vb_r2_hc_overview_summary">Health Connect is Android\'s health hub: write wearable and scale data into it, or read data from other health apps back into VitaBridge</string>
+    <string name="vb_r2_hc_enable_title">Enable Health Connect two-way sync</string>
+    <string name="vb_r2_hc_enable_summary">Sync steps, heart rate, sleep, body composition, and workouts with Health Connect</string>
+    <string name="vb_r2_hc_regrant_title">Grant or update permissions</string>
+    <string name="vb_r2_hc_regrant_summary">Grant missing Health Connect read/write permissions if some metrics do not sync</string>
+    <string name="vb_r2_hc_manage_apps_title">Manage connected apps</string>
+    <string name="vb_r2_hc_manage_apps_summary">View permitted apps and data source priority in system settings</string>
+
+    <string name="vb_r2_hc_write_cat_title">Write to Health Connect</string>
+    <string name="vb_r2_hc_write_cat_summary">Write data from bands, watches, and scales to Health Connect for other apps</string>
+    <string name="vb_r2_hc_write_devices_title">Devices allowed to write</string>
+    <string name="vb_r2_hc_write_devices_summary">Choose which paired bands, watches, or scales write data to Health Connect</string>
+    <string name="vb_r2_hc_backfill_title">Backfill history by date</string>
+    <string name="vb_r2_hc_backfill_summary">Select a date range to manually write local history to Health Connect</string>
+    <string name="vb_r2_hc_write_status_title">Last write status</string>
+    <string name="vb_r2_hc_auto_write_title">Auto-write after device sync</string>
+    <string name="vb_r2_hc_auto_write_summary">Automatically write new data to Health Connect after each wearable or scale sync</string>
+    <string name="vb_r2_hc_detailed_workout_title">Write detailed routes &amp; heart rate</string>
+    <string name="vb_r2_hc_detailed_workout_summary">Include full GPS routes and per-minute heart rate samples when syncing workouts</string>
+    <string name="vb_r2_hc_sync_now_write_title">Sync to Health Connect now</string>
+    <string name="vb_r2_hc_sync_now_write_summary">Sync the latest health and workout records from selected devices to Health Connect</string>
+
+    <string name="vb_r2_hc_read_cat_title">Read from Health Connect</string>
+    <string name="vb_r2_hc_read_cat_summary">Read data written by other fitness and health apps into Workouts, file export, or Webhook</string>
+    <string name="vb_r2_hc_read_status_title">Read &amp; background access status</string>
+    <string name="vb_r2_hc_read_status_checking">Checking granted read categories…</string>
+    <string name="vb_r2_hc_priority_check_title">Data source priority</string>
+    <string name="vb_r2_hc_priority_check_summary">Open system priority settings</string>
+    <string name="vb_r2_hc_pull_external_title">External app data</string>
+    <string name="vb_r2_hc_pull_external_summary">Fetch new records from other health apps and forward to enabled export or push outlets</string>
+
+    <string name="vb_r2_hc_unavailable">Health Connect is not available on this device</string>
+    <string name="vb_r2_hc_bg_not_required">Not required by system</string>
+    <string name="vb_r2_hc_bg_enabled">Enabled</string>
+    <string name="vb_r2_hc_bg_disabled_tap">Not enabled (tap to enable)</string>
+    <string name="vb_r2_hc_read_status_format">Read access: %1$d / %2$d types · Background read: %3$s</string>
+    <string name="vb_r2_hc_toast_enable_first">Please turn on \"Enable Health Connect two-way sync\" above first</string>
+    <string name="vb_r2_hc_toast_write_started">Started syncing latest device data to Health Connect…</string>
+    <string name="vb_r2_hc_toast_read_checked">Checked Health Connect read channel (external workouts appear automatically in Workouts)</string>
+    <string name="vb_r2_hc_toast_pulling">Fetching latest data from Health Connect…</string>
+    <string name="vb_r2_hc_toast_pull_done">Finished fetching Health Connect data</string>
+
+    <string name="vb_r2_hc_act_perm_suffix"> · %1$s · Background read: %2$s</string>
+    <string name="vb_r2_hc_act_pair_device_first">%1$s · Pair a device in the app first</string>
+    <string name="vb_r2_hc_act_selected_devices">%1$d selected · %2$s</string>
+    <string name="vb_r2_hc_list_sep">, </string>
+    <plurals name="vb_r2_hc_act_pulled_count">
+        <item quantity="one">Read %d external health record</item>
+        <item quantity="other">Read %d external health records</item>
+    </plurals>
+
+    <!-- Health Connect Sync Guard -->
+    <string name="vb_r2_hc_guard_device_busy">Cannot start sync: reading data from %1$s. Wait until it finishes and try again.</string>
+    <string name="vb_r2_hc_guard_device_busy_with_task">Cannot start sync: reading data from %1$s (%2$s). Wait until it finishes and try again.</string>
+    <string name="vb_r2_hc_guard_hc_running">A Health Connect sync task is already running. Wait until it finishes and try again.</string>
+    <string name="vb_r2_hc_guard_sync_active">Cannot start sync: external health data fetch or export is in progress. Try again later.</string>
+
+    <!-- Settings Refiner & Group Activity -->
+    <string name="vb_r2_hc_pref_ui_title">Theme &amp; dark mode</string>
+    <string name="vb_r2_hc_pref_theme_mode">Theme mode</string>
+    <string name="vb_r2_hc_pref_amoled_title">Pure black background in dark mode (AMOLED)</string>
+    <string name="vb_r2_hc_pref_amoled_summary">Saves power on OLED screens with a true black canvas</string>
+    <string name="vb_r2_hc_pref_accent_color">Accent color</string>
+    <string name="vb_r2_hc_pref_block_screenshots_title">Privacy · Block screenshots</string>
+    <string name="vb_r2_hc_pref_block_screenshots_summary">Prevent screenshots and hide content in the recent apps switcher</string>
+    <string name="vb_r2_hc_pref_pull_sync_title">Pull down on Today to sync</string>
+    <string name="vb_r2_hc_pref_pull_sync_summary">Swipe down at the top of Today to sync connected wearables</string>
+    <string name="vb_r2_hc_pref_general_title">Language, units &amp; location</string>
+    <string name="vb_r2_hc_pref_language">App language</string>
+    <string name="vb_r2_hc_pref_units">Measurement units (km / kg / °C)</string>
+    <string name="vb_r2_hc_pref_datetime">Device time sync</string>
+    <string name="vb_r2_hc_pref_location_cat_title">Location &amp; weather coordinates</string>
+    <string name="vb_r2_hc_pref_location_cat_summary">Used for sunrise/sunset times and weather on wearables (supports auto-refresh)</string>
+    <string name="vb_r2_hc_pref_location_acquire_title">Get current location now</string>
+    <string name="vb_r2_hc_pref_location_acquire_summary">Update coordinates below via fused or network location</string>
+    <string name="vb_r2_hc_pref_location_auto_title">Use latest location automatically</string>
+    <string name="vb_r2_hc_pref_location_auto_summary">Automatically use the phone\'s latest location when a device requests coordinates</string>
+    <string name="vb_r2_hc_pref_startup_bt_cat">Startup &amp; Bluetooth connection</string>
+    <string name="vb_r2_hc_pref_autostart_title">Start background service on boot</string>
+    <string name="vb_r2_hc_pref_autostart_summary">Automatically restore wearable connections in the background after reboot</string>
+    <string name="vb_r2_hc_pref_autoconnect_bt_title">Auto-reconnect when Bluetooth turns on</string>
+    <string name="vb_r2_hc_pref_autoconnect_bt_summary">Automatically reconnect paired devices when system Bluetooth turns back on</string>
+    <string name="vb_r2_hc_pref_reconnect_only_title">Only reconnect previously connected devices</string>
+    <string name="vb_r2_hc_pref_reconnect_only_summary">Only reconnect devices that were online last time, without waking manually disconnected ones</string>
+    <string name="vb_r2_hc_pref_changelog_title">Show changelog after update</string>
+    <string name="vb_r2_hc_pref_changelog_summary">Show release notes the first time you open a new version</string>
+
+    <string name="vb_r2_hc_settings_home_layout">Today layout preset</string>
+    <string name="vb_r2_hc_scale_sleep_status">%1$s · Disconnects and sleeps %2$d s after weighing</string>
+    <string name="vb_r2_hc_scale_current_status">Current status</string>
+    <string name="vb_r2_hc_scale_morning_window">Morning weighing window</string>
+    <string name="vb_r2_hc_scale_evening_window">Evening weighing window</string>
+    <string name="vb_r2_hc_scale_sleep_delay_title">Delay before sleep</string>
+    <string name="vb_r2_hc_seconds_short">%1$d s</string>
+    <string name="vb_r2_hc_scale_sleep_delay_subtitle">Allows time for body-composition measurement before disconnecting</string>
+
+    <!-- Accent Color Sheet -->
+    <string name="vb_r2_hc_accent_sheet_title">Choose accent color</string>
+    <string name="vb_r2_hc_accent_sheet_subtitle">Applies when \"Dynamic wallpaper colors\" is off · Medical Teal is the default</string>
+    <string name="vb_r2_hc_accent_option_selected">%1$s, selected</string>
+    <string name="vb_r2_hc_accent_option_unselected">%1$s, tap to select</string>
+    <string name="vb_r2_hc_accent_preview">Current accent color: %1$s</string>
+    <string name="vb_r2_hc_accent_blue">Medical Teal (Default)</string>
+    <string name="vb_r2_hc_accent_teal">Turquoise</string>
+    <string name="vb_r2_hc_accent_cyan">Sky Blue</string>
+    <string name="vb_r2_hc_accent_green">Forest Green</string>
+    <string name="vb_r2_hc_accent_lime">Lime Green</string>
+    <string name="vb_r2_hc_accent_amber">Amber Gold</string>
+    <string name="vb_r2_hc_accent_orange">Vibrant Orange</string>
+    <string name="vb_r2_hc_accent_coral">Coral Orange</string>
+    <string name="vb_r2_hc_accent_red">Cinnabar Red</string>
+    <string name="vb_r2_hc_accent_pink">Rose Pink</string>
+    <string name="vb_r2_hc_accent_violet">Violet</string>
+    <string name="vb_r2_hc_accent_indigo">Deep Indigo</string>
+    <string name="vb_r2_hc_accent_white">Minimal White</string>
+
+    <!-- About Activity -->
+    <string name="vb_r2_hc_about_version_copy">Version %1$s · Tap to copy</string>
+
+    <!-- Data Outlets & Delivery Log Sheet -->
+    <string name="vb_r2_hc_outlet_hc_ready_sub">Granted %1$d/%2$d types · Background read enabled</string>
+    <string name="vb_r2_hc_outlet_hc_partial_sub">Granted %1$d/%2$d types · Background read: %3$s (tap to enable)</string>
+    <string name="vb_r2_hc_outlet_saf_interval_sub">Checks for new records every %1$s and appends</string>
+    <string name="vb_r2_hc_outlet_webhook_interval_sub">Pushes new records every %1$s</string>
+    <string name="vb_r2_hc_outlet_backfill_started">Started backfill for the last %1$d days (existing files will not be deleted)</string>
+    <plurals name="vb_r2_hc_record_count">
+        <item quantity="one">%d record</item>
+        <item quantity="other">%d records</item>
+    </plurals>
+    <string name="vb_r2_hc_outlet_last_pushed">Last pushed %1$s · %2$s</string>
+    <string name="vb_r2_hc_outlet_last_exported">Last exported %1$s · %2$s</string>
+
+    <string name="vb_r2_hc_log_sheet_title">Sync history</string>
+    <string name="vb_r2_hc_log_sheet_subtitle">Recent exports and pushes; expand failed items to copy details</string>
+    <string name="vb_r2_hc_log_empty_webhook">No Webhook delivery history yet</string>
+    <string name="vb_r2_hc_log_empty_jsonl">No JSONL export history yet</string>
+    <string name="vb_r2_hc_log_webhook_success">Delivered %1$s</string>
+    <string name="vb_r2_hc_log_jsonl_success">Exported %1$s</string>
+    <string name="vb_r2_hc_log_webhook_failed">Push failed</string>
+    <string name="vb_r2_hc_log_jsonl_failed">Export failed</string>
+    <string name="vb_r2_hc_log_copy_error">Copy error details</string>
+    <string name="vb_r2_hc_log_copied_toast">Error details copied</string>
+    <string name="vb_r2_hc_log_view_error">Show error</string>
+    <string name="vb_r2_hc_log_collapse">Hide</string>
+
+    <!-- SAF Exporter & Settings -->
+    <string name="vb_r2_hc_saf_permission_revoked">Write permission for the export folder expired; please choose the folder again</string>
+    <string name="vb_r2_hc_saf_create_file_failed">Unable to create export file %1$s right now; will retry automatically</string>
+    <string name="vb_r2_hc_saf_read_existing_failed">Failed to read existing export file; postponed write to avoid overwriting history: %1$s</string>
+    <string name="vb_r2_hc_saf_drive_unavailable">Google Drive document service is temporarily unavailable (allow Google Drive background activity and check network, or reselect the export folder)</string>
+    <string name="vb_r2_hc_saf_provider_unavailable">Target document provider is unavailable; please reselect the export folder (%1$s)</string>
+    <string name="vb_r2_hc_saf_provider_waking">Cloud document provider is waking up in the background; will retry automatically</string>
+    <string name="vb_r2_hc_saf_exported_single">Exported to file</string>
+    <string name="vb_r2_hc_saf_perm_expired_fallback">Export folder permission expired; please reselect</string>
+    <string name="vb_r2_hc_saf_write_failed_fallback">Failed to write export file; will retry later</string>
+    <string name="vb_r2_hc_saf_export_error_fallback">File export error; please check the export folder</string>
+    <string name="vb_r2_hc_saf_internal_storage">Internal storage</string>
+    <string name="vb_r2_hc_saf_google_drive">Google Drive</string>
+    <string name="vb_r2_hc_saf_google_drive_sub">Google Drive · %1$s</string>
+    <string name="vb_r2_hc_saf_selected_folder">Selected folder</string>
+    <string name="vb_r2_hc_saf_tree_summary">%1$s/%2$s (new daily file, never overwritten)</string>
+    <string name="vb_r2_hc_saf_legacy_file_summary">%1$s (legacy single file; tap to switch to daily folder)</string>
+    <string name="vb_r2_hc_saf_not_selected">Not selected</string>
+    <string name="vb_r2_hc_saf_local_folder">Local folder</string>
+    <string name="vb_r2_hc_saf_drive_bound_tip">Google Drive folder linked; consider allowing background launch for Google Drive in system app settings</string>
+
+    <!-- Sync Coordinator & Webhook Client -->
+    <string name="vb_r2_hc_sync_no_active_outlet">No export or push outlet is enabled</string>
+    <string name="vb_r2_hc_sync_webhook_prefix">Webhook push: %1$s</string>
+    <string name="vb_r2_hc_sync_webhook_test_prefix">Webhook test: %1$s</string>
+    <string name="vb_r2_hc_sync_saf_prefix">File export: %1$s</string>
+    <string name="vb_r2_hc_sync_cloud_token_unavailable">Cloud push credentials unavailable; please run quick setup again</string>
+    <string name="vb_r2_hc_sync_missing_read_or_bg_perm">Missing Health Connect read or background permission</string>
+    <string name="vb_r2_hc_sync_read_failed">Failed to read Health Connect data; please retry later</string>
+    <string name="vb_r2_hc_sync_missing_read_perm">Missing Health Connect read permission</string>
+    <string name="vb_r2_hc_sync_up_to_date">Up to date; no new records</string>
+    <plurals name="vb_r2_hc_sync_synced_records">
+        <item quantity="one">Synced %1$d record (%2$s)</item>
+        <item quantity="other">Synced %1$d records (%2$s)</item>
+    </plurals>
+    <string name="vb_r2_hc_sync_status_retry">Retry pending: %1$s</string>
+    <string name="vb_r2_hc_sync_status_failed">Failed: %1$s</string>
+
+    <string name="vb_r2_hc_webhook_network_disabled">Internet access is disabled in this build</string>
+    <string name="vb_r2_hc_webhook_invalid_url">Invalid endpoint URL; must start with https:// or http://</string>
+    <string name="vb_r2_hc_webhook_success_http">Success (HTTP %1$d)</string>
+    <string name="vb_r2_hc_webhook_network_error">Network connection failed; please retry later</string>
+    <string name="vb_r2_hc_webhook_unknown_error">Push failed; check configuration and retry</string>
+
+    <!-- Persistent Notification Builder -->
+    <string name="vb_r2_hc_notif_idle_title">VitaBridge standby</string>
+    <string name="vb_r2_hc_notif_idle_text">No wearables connected</string>
+    <string name="vb_r2_hc_notif_state_syncing">Syncing…</string>
+    <string name="vb_r2_hc_notif_state_connected">Connected</string>
+    <string name="vb_r2_hc_notif_state_connecting">Connecting…</string>
+    <string name="vb_r2_hc_notif_state_disconnected">Disconnected</string>
+    <string name="vb_r2_hc_notif_battery">Battery %1$d%%</string>
+    <string name="vb_r2_hc_notif_steps_today">%1$s steps today</string>
+    <string name="vb_r2_hc_notif_tap_status">Tap to view device status</string>
+    <string name="vb_r2_hc_notif_action_sync_now">Sync now</string>
+    <string name="vb_r2_hc_notif_tap_reconnect">Tap to reconnect or view status</string>
+    <string name="vb_r2_hc_notif_action_reconnect">Reconnect</string>
+    <string name="vb_r2_hc_notif_action_sync_all">Sync all</string>
+    <string name="vb_r2_hc_notif_multi_all_connected">%1$d wearables connected</string>
+    <string name="vb_r2_hc_notif_multi_partial_connected">%1$d/%2$d devices connected</string>
+    <string name="vb_r2_hc_notif_multi_none_connected">%1$d devices disconnected</string>
+    <string name="vb_r2_hc_notif_multi_more_suffix"> (%1$d total)</string>
+
+    <!-- Weather, Location, Avatar, Prefs -->
+    <string name="vb_r2_hc_weather_clear">Clear</string>
+    <string name="vb_r2_hc_weather_cloudy">Cloudy</string>
+    <string name="vb_r2_hc_weather_overcast">Overcast</string>
+    <string name="vb_r2_hc_weather_fog">Fog</string>
+    <string name="vb_r2_hc_weather_drizzle">Drizzle</string>
+    <string name="vb_r2_hc_weather_light_rain">Light rain</string>
+    <string name="vb_r2_hc_weather_moderate_rain">Moderate rain</string>
+    <string name="vb_r2_hc_weather_heavy_rain">Heavy rain</string>
+    <string name="vb_r2_hc_weather_freezing_rain">Freezing rain</string>
+    <string name="vb_r2_hc_weather_snow">Snow</string>
+    <string name="vb_r2_hc_weather_showers">Rain showers</string>
+    <string name="vb_r2_hc_weather_thunderstorm">Thunderstorm</string>
+    <string name="vb_r2_hc_weather_unknown">Unknown</string>
+
+    <string name="vb_r2_hc_loc_no_permission">Location permission not granted; please allow location access in system settings</string>
+    <string name="vb_r2_hc_loc_unsupported">Location services are not supported on this device</string>
+    <string name="vb_r2_hc_loc_disabled">System location is off; please enable Location in quick settings</string>
+    <string name="vb_r2_hc_loc_timeout">Location timed out; check location services or enter coordinates manually</string>
+
+    <string name="vb_r2_hc_avatar_custom_summary">Custom avatar set (saved in app private storage as %1$s; tap to change or reset)</string>
+    <string name="vb_r2_hc_avatar_default_summary">Tap to choose an avatar from your gallery (saved in app private storage)</string>
+
+    <string name="vb_r2_hc_hr_deadband_fine">Fine</string>
+    <string name="vb_r2_hc_hr_deadband_standard">Standard</string>
+    <string name="vb_r2_hc_hr_deadband_smooth">Smooth</string>
+</resources>

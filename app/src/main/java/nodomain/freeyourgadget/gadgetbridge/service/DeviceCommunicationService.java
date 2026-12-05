@@ -450,6 +450,13 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             mVbUserPresentReceiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
+                    if (intent == null) {
+                        return;
+                    }
+                    final String act = intent.getAction();
+                    if (!Intent.ACTION_USER_PRESENT.equals(act) && !Intent.ACTION_SCREEN_ON.equals(act)) {
+                        return;
+                    }
                     nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
                             .onUserPresentCheck(context);
                     VitaBridgeNotificationWatchdog.requestRebindIfNeeded(context, "user_present");
@@ -458,7 +465,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             IntentFilter upFilter = new IntentFilter();
             upFilter.addAction(Intent.ACTION_USER_PRESENT);
             upFilter.addAction(Intent.ACTION_SCREEN_ON);
-            ContextCompat.registerReceiver(this, mVbUserPresentReceiver, upFilter, ContextCompat.RECEIVER_EXPORTED);
+            ContextCompat.registerReceiver(this, mVbUserPresentReceiver, upFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
         }
     }
 

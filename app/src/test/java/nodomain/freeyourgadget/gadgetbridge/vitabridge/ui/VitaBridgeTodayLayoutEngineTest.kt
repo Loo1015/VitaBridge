@@ -14,6 +14,22 @@ class VitaBridgeTodayLayoutEngineTest {
     private val E = VitaBridgeTodayLayoutEngine
 
     @Test
+    fun resolvesNewlySavedPlanBySelectionWithFullOrderAndVisibility() {
+        val (_, plans) = checkNotNull(E.saveAsNewPlan(emptyList(), "第一条", emptyList(), emptySet()))
+        val (selection, updated) = checkNotNull(
+            E.saveAsNewPlan(
+                plans, "周末", listOf(TodayCardId.HR, TodayCardId.SLEEP, TodayCardId.STEPS),
+                setOf(TodayCardId.STEPS, TodayCardId.HR),
+            ),
+        )
+
+        val layout = E.resolveCardLayout(selection, updated)
+        assertEquals(listOf(TodayCardId.HR, TodayCardId.SLEEP, TodayCardId.STEPS), layout.order.take(3))
+        assertEquals(TodayCardId.entries.size, layout.order.size)
+        assertEquals(listOf(TodayCardId.HR, TodayCardId.STEPS), layout.orderedEnabledIds)
+    }
+
+    @Test
     fun legacyCustomMigratesOnceAndRetainsOrderedEnabledCards() {
         val legacy = listOf(TodayCardId.HRV, TodayCardId.SLEEP, TodayCardId.HRV)
         val migrated = E.migrateLegacyCustom("custom", legacy, emptyList())

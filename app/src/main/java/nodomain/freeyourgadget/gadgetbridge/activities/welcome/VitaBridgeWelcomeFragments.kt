@@ -319,7 +319,6 @@ internal fun Context.welcomeButton(
     this,
     getText(label),
     tone = if (style == WelcomeButtonStyle.PRIMARY) VitaBridgeButtons.Tone.PRIMARY else VitaBridgeButtons.Tone.SECONDARY,
-    heightDp = 48,
     horizontalPaddingDp = 12,
     onClick = action,
 ).apply {

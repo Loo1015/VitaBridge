@@ -10,7 +10,7 @@
     android:id="@+id/constraintLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/vb_bg_paper_canvas"
+    android:background="?android:attr/windowBackground"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.ReminderDetails">
 
     <ScrollView
@@ -36,7 +36,7 @@
                 android:layout_height="wrap_content"
                 android:paddingStart="2dp"
                 android:paddingBottom="8dp"
-                android:text="提醒时间"
+                android:text="@string/vb_r2_dev_reminder_time_section"
                 android:textColor="@color/vb_ink2"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -88,7 +88,7 @@
                             android:ellipsize="end"
                             android:gravity="end"
                             android:maxLines="1"
-                            android:text="Once"
+                            android:text="@string/vb_r2_dev_reminder_once"
                             android:textColor="@color/vb_ink3"
                             android:textSize="13.5sp"
                             android:textStyle="bold" />
@@ -141,7 +141,7 @@
                             android:fontFeatureSettings="tnum"
                             android:gravity="end"
                             android:maxLines="1"
-                            android:text="2019-08-17"
+                            tools:text="2019-08-17"
                             android:textColor="@color/vb_ink3"
                             android:textSize="13.5sp"
                             android:textStyle="bold" />
@@ -199,7 +199,7 @@
                                 android:fontFeatureSettings="tnum"
                                 android:gravity="end"
                                 android:maxLines="1"
-                                android:text="16:35"
+                                tools:text="16:35"
                                 android:textColor="@color/vb_ink3"
                                 android:textSize="13.5sp"
                                 android:textStyle="bold" />

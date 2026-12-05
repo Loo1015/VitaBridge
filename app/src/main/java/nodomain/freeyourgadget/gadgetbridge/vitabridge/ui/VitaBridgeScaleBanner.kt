@@ -88,7 +88,12 @@ object VitaBridgeScaleBanner {
      */
     @JvmStatic
     fun showWeightRecorded(context: Context, weightKg: Float) {
-        showBanner(context, "已记录体重", if (weightKg > 0f) String.format(Locale.US, "%.1f kg", weightKg) else null)
+        showBanner(
+            context,
+            context.getString(R.string.vb_r2_tdy_scale_weight_recorded),
+            if (weightKg > 0f) String.format(Locale.US, "%.1f kg", weightKg) else null,
+            isSyncedBadge = false,
+        )
     }
 
     /**
@@ -97,16 +102,21 @@ object VitaBridgeScaleBanner {
      */
     @JvmStatic
     fun showBodyCompositionRecorded(context: Context) {
-        showBanner(context, "已记录身体成分", "已同步")
+        showBanner(
+            context,
+            context.getString(R.string.vb_r2_tdy_scale_comp_recorded),
+            context.getString(R.string.vb_r2_tdy_scale_synced),
+            isSyncedBadge = true,
+        )
     }
 
-    private fun showBanner(context: Context, title: String, badge: String?) {
+    private fun showBanner(context: Context, title: String, badge: String?, isSyncedBadge: Boolean) {
         mainHandler.post {
             val activity = resumedActivityRef?.get()
             if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
                 showInActivity(activity, title, badge)
             } else {
-                val fallback = if (badge != null && badge != "已同步") "$title · $badge" else title
+                val fallback = if (badge != null && !isSyncedBadge) "$title · $badge" else title
                 Toast.makeText(context.applicationContext, fallback, Toast.LENGTH_SHORT).show()
             }
         }

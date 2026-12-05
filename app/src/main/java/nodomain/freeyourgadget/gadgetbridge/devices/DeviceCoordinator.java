@@ -916,6 +916,21 @@ public interface DeviceCoordinator {
     boolean supportsRealtimeData(@NonNull final GBDevice device);
 
     /**
+     * Returns how the device delivers heart rate readings when live data is requested.
+     * Coordinators with a device-specific delivery mechanism may override this.
+     */
+    @NonNull
+    default RealtimeHeartRateMode getRealtimeHeartRateMode(@NonNull final GBDevice device) {
+        if (supportsRealtimeData(device) && supportsHeartRateMeasurement(device)) {
+            return RealtimeHeartRateMode.CONTINUOUS_STREAM;
+        }
+        if (supportsHeartRateMeasurement(device)) {
+            return RealtimeHeartRateMode.ONE_SHOT;
+        }
+        return RealtimeHeartRateMode.UNSUPPORTED;
+    }
+
+    /**
      * Indicates whether the device supports REM sleep tracking.
      */
     boolean supportsRemSleep(@NonNull final GBDevice device);

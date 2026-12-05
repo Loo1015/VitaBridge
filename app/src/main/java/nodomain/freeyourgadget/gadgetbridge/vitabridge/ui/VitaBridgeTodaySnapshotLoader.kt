@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +25,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityAnalysis
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.StepAnalysis
@@ -40,12 +42,14 @@ import nodomain.freeyourgadget.gadgetbridge.model.SleepSession
 import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
 import nodomain.freeyourgadget.gadgetbridge.util.SleepRangeUtils
-import nodomain.freeyourgadget.gadgetbridge.util.TimeWeightedAverageAccumulator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.CalorieUserProfile
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository.LocalSleepSessions
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeRestingHrEstimator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
@@ -58,6 +62,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.GregorianCalendar
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -81,9 +86,11 @@ data class TodaySnapshot(
     val weight: WeightData?,
     val workout: WorkoutData?,
     val goals: GoalsData?,
+    val napCount: Int = 0,
+    val napMinutes: Int = 0,
 ) {
     data class KcalData(val total: Int, val active: Int, val resting: Int)
-    data class HrData(val latest: Int, val resting: Int, val min: Int, val max: Int)
+    data class HrData(val latest: Int, val resting: Int, val min: Int, val max: Int, val avg: Int)
     data class SleepData(
         val totalMinutes: Int,
         val score: Int,
@@ -164,11 +171,37 @@ object VitaBridgeTodaySnapshotLoader {
     private var cachedProfile: CalorieUserProfile? = null
 
     /**
+     * Resolves the effective locale from [context] (falling back to [Locale.getDefault]).
+     */
+    internal fun effectiveLocale(context: Context? = null): Locale =
+        runCatching {
+            context?.resources?.configuration?.locales?.takeIf { !it.isEmpty }?.get(0)
+        }.getOrNull() ?: Locale.getDefault()
+
+    internal fun effectiveLocaleTag(context: Context? = null): String =
+        effectiveLocale(context).toLanguageTag()
+
+    /**
+     * Returns an application-backed [Context] that preserves [context]'s configuration locale
+     * so background loaders never leak an Activity or silently revert to the OS system locale.
+     */
+    internal fun localizedAppContext(context: Context): Context {
+        val base = context.applicationContext ?: context
+        val locale = effectiveLocale(context)
+        return runCatching {
+            val cfg = Configuration(base.resources.configuration)
+            cfg.setLocale(locale)
+            base.createConfigurationContext(cfg) ?: base
+        }.getOrDefault(base)
+    }
+
+    /**
      * Synchronous O(1) cache lookup safe to call from the main thread on date selection.
      */
-    fun peekCached(day: LocalDate): CachedSnapshot? {
+    @JvmOverloads
+    fun peekCached(day: LocalDate, context: Context? = null): CachedSnapshot? {
         val devices = GBApplication.app().deviceManager.devices
-        val fp = buildFingerprint(devices)
+        val fp = buildFingerprint(devices, effectiveLocaleTag(context))
         val entry = cache.peek(day, fp) ?: return null
         return CachedSnapshot(entry.value, entry.isFresh)
     }
@@ -188,9 +221,9 @@ object VitaBridgeTodaySnapshotLoader {
      * concurrent foreground requests for the same [day] automatically join this in-flight work.
      */
     suspend fun prefetch(context: Context, day: LocalDate) {
-        val appCtx = context.applicationContext
+        val appCtx = localizedAppContext(context)
         val devices = GBApplication.app().deviceManager.devices
-        val fp = buildFingerprint(devices)
+        val fp = buildFingerprint(devices, effectiveLocaleTag(context))
         if (cache.isFreshCached(day, fp)) return
         runCatching {
             cache.getOrLoad(day, fp, loaderScope, forceRefresh = false) {
@@ -204,19 +237,48 @@ object VitaBridgeTodaySnapshotLoader {
         day: LocalDate,
         forceRefresh: Boolean = false,
     ): TodaySnapshot {
-        val appCtx = context.applicationContext
+        val appCtx = localizedAppContext(context)
         val devices = GBApplication.app().deviceManager.devices
-        val fp = buildFingerprint(devices)
+        val fp = buildFingerprint(devices, effectiveLocaleTag(context))
         return cache.getOrLoad(day, fp, loaderScope, forceRefresh = forceRefresh) {
             loadFresh(appCtx, day, devices, fp)
         }
     }
 
-    private fun buildFingerprint(devices: List<GBDevice>): String {
+    internal fun buildFingerprint(
+        devices: List<GBDevice>,
+        localeTag: String = Locale.getDefault().toLanguageTag(),
+    ): String {
         val user = ActivityUser()
-        val devKey = devices.joinToString(",") { it.address }
-        return "$devKey|${user.stepsGoal}|${user.distanceGoalMeters}|${user.activeTimeGoalMinutes}|" +
-            "${user.sleepDurationGoal}|${user.stepLengthCm}|${user.heightCm}|${user.weightKg}|${user.gender}"
+        return buildFingerprint(
+            deviceAddresses = devices.map { it.address },
+            stepsGoal = user.stepsGoal,
+            distanceGoalMeters = user.distanceGoalMeters,
+            activeTimeGoalMinutes = user.activeTimeGoalMinutes,
+            sleepDurationGoal = user.sleepDurationGoal,
+            stepLengthCm = user.stepLengthCm,
+            heightCm = user.heightCm,
+            weightKg = user.weightKg,
+            gender = user.gender,
+            localeTag = localeTag,
+        )
+    }
+
+    internal fun buildFingerprint(
+        deviceAddresses: List<String>,
+        stepsGoal: Int,
+        distanceGoalMeters: Int,
+        activeTimeGoalMinutes: Int,
+        sleepDurationGoal: Int,
+        stepLengthCm: Int,
+        heightCm: Int,
+        weightKg: Int,
+        gender: Int,
+        localeTag: String = Locale.getDefault().toLanguageTag(),
+    ): String {
+        val devKey = deviceAddresses.joinToString(",")
+        return "$devKey|$stepsGoal|$distanceGoalMeters|$activeTimeGoalMinutes|" +
+            "$sleepDurationGoal|$stepLengthCm|$heightCm|$weightKg|$gender|$localeTag"
     }
 
     private fun getOrLoadProfile(context: Context, fingerprint: String): CalorieUserProfile? {
@@ -231,9 +293,11 @@ object VitaBridgeTodaySnapshotLoader {
         return loaded
     }
 
+    private data class CoreHr(val latest: Int, val deviceResting: Int?, val samples: List<Int>)
+
     private data class CoreDbBundle(
         val hourlyBand: FloatArray,
-        val hr: TodaySnapshot.HrData?,
+        val hr: CoreHr?,
         val sleep: TodaySnapshot.SleepData?,
         val hrv: TodaySnapshot.HrvData?,
         val steps: TodaySnapshot.StepsData?,
@@ -258,6 +322,8 @@ object VitaBridgeTodaySnapshotLoader {
         val dayEndSec = day.plusDays(1).atStartOfDay(zone).toEpochSecond() - 1L
         val dayStartMs = dayStartSec * 1000L
         val dayEndMs = dayEndSec * 1000L
+        val sleepRange = SleepRangeUtils.getSleepRange(dayEndSec.toInt())
+        val localSleep = LocalSleepSessions()
 
         coroutineScope {
             // 1. Load workouts (local DB + Health Connect) ONCE in parallel with SQLite metrics.
@@ -289,12 +355,24 @@ object VitaBridgeTodaySnapshotLoader {
                     dayEndSec = dayEndSec,
                     dayStartMs = dayStartMs,
                     dayEndMs = dayEndMs,
+                    sleepRange = sleepRange,
+                    localSleep = localSleep,
                 )
             }
 
             val workouts = workoutsDeferred.await()
             val profile = profileDeferred.await()
             val core = coreDeferred.await()
+            val hr = core.hr?.let { local ->
+                val resting = VitaBridgeRestingHrEstimator.resolve(local.deviceResting, {
+                    VitaBridgeRestingHrEstimator.readHealthConnect(context, dayStartSec, dayEndSec + 1)
+                }, local.samples)
+                TodaySnapshot.HrData(
+                    local.latest, checkNotNull(resting), local.samples.min(), local.samples.max(),
+                    local.samples.average().roundToInt(),
+                )
+            }
+            val naps = VitaBridgeMetricDetailRepository.loadSleepNaps(context, sleepRange, localSleep)
 
             val kcal = if (profile != null) {
                 runCatching {
@@ -318,29 +396,47 @@ object VitaBridgeTodaySnapshotLoader {
                 null
             }
 
-            val workout = workouts.maxByOrNull { it.startTimeMs }?.let(::mapWorkout)
+            val workout = workouts.maxByOrNull { it.startTimeMs }?.let { mapWorkout(context, it) }
 
-            val available = buildSet {
-                if (kcal != null) add(TodayCardId.KCAL)
-                if (core.hr != null) add(TodayCardId.HR)
-                if (core.sleep != null) add(TodayCardId.SLEEP)
-                if (core.hrv != null) add(TodayCardId.HRV)
-                if (core.steps != null) add(TodayCardId.STEPS)
-                if (core.distance != null) add(TodayCardId.DISTANCE)
-                if (core.activeTime != null) add(TodayCardId.ACTIVE_TIME)
-                if (core.stress != null) add(TodayCardId.STRESS)
-                if (core.spo2 != null) add(TodayCardId.SPO2)
-                if (core.weight != null) add(TodayCardId.WEIGHT)
-                if (workout != null) add(TodayCardId.WORKOUT)
-                if (core.goals != null) add(TodayCardId.GOALS)
-            }
+            val dayActivity = hasDayActivity(
+                isToday = isToday,
+                day = day,
+                zone = zone,
+                hasWorkouts = workouts.isNotEmpty(),
+                hasHr = hr != null,
+                hasSleep = core.sleep != null || naps.isNotEmpty(),
+                hasHrv = core.hrv != null,
+                hasSteps = core.steps != null,
+                hasDistance = core.distance != null,
+                hasActiveTime = core.activeTime != null,
+                hasStress = core.stress != null,
+                hasSpo2 = core.spo2 != null,
+                weightTimestampMs = core.weight?.timestampMs,
+            )
+
+            val available = resolveAvailableIds(
+                isToday = isToday,
+                hasDayActivity = dayActivity,
+                hasKcal = kcal != null,
+                hasHr = hr != null,
+                hasSleep = core.sleep != null || naps.isNotEmpty(),
+                hasHrv = core.hrv != null,
+                hasSteps = core.steps != null,
+                hasDistance = core.distance != null,
+                hasActiveTime = core.activeTime != null,
+                hasStress = core.stress != null,
+                hasSpo2 = core.spo2 != null,
+                hasWeight = core.weight != null,
+                hasWorkout = workout != null,
+                hasGoals = core.goals != null,
+            )
 
             TodaySnapshot(
                 day = day,
                 devices = devices,
                 availableIds = available,
                 kcal = kcal,
-                hr = core.hr,
+                hr = hr,
                 sleep = core.sleep,
                 hrv = core.hrv,
                 steps = core.steps,
@@ -351,6 +447,8 @@ object VitaBridgeTodaySnapshotLoader {
                 weight = core.weight,
                 workout = workout,
                 goals = core.goals,
+                napCount = naps.size,
+                napMinutes = naps.sumOf { it.durationMinutes },
             )
         }
     }
@@ -365,6 +463,8 @@ object VitaBridgeTodaySnapshotLoader {
         dayEndSec: Long,
         dayStartMs: Long,
         dayEndMs: Long,
+        sleepRange: IntArray,
+        localSleep: LocalSleepSessions,
     ): CoreDbBundle {
         val emptyHourly = FloatArray(WidgetHistory.HOURS_PER_DAY)
         if (devices.isEmpty()) {
@@ -465,12 +565,12 @@ object VitaBridgeTodaySnapshotLoader {
 
                 // --- 3. Heart Rate from the SAME samples + resting HR sample query ---
                 val hr = runCatching {
-                    computeHrFromSamples(devices, samplesByDevice, db, dayStartMs, dayEndMs)
+                    computeHrFromSamples(devices, samplesByDevice, db, dayStartMs, dayEndSec * 1000L + 999L)
                 }.getOrNull()
 
                 // --- 4. Sleep: single SleepSessionProvider read for stages + bedtime/wake + awake count ---
                 val sleep = runCatching {
-                    computeSleep(devices, db, day, zone, dayStartMs, dayEndMs)
+                    computeSleep(devices, db, sleepRange, localSleep, dayStartMs, dayEndMs)
                 }.getOrNull()
 
                 // --- 5. HRV (today's summary only — skip unused 7-night history!) ---
@@ -496,6 +596,7 @@ object VitaBridgeTodaySnapshotLoader {
                 // --- 9. Goals (built directly from already-computed values; streak only if day met) ---
                 val goals = runCatching {
                     computeGoals(
+                        context = context,
                         devices = devices,
                         db = db,
                         user = user,
@@ -534,39 +635,27 @@ object VitaBridgeTodaySnapshotLoader {
         db: DBHandler,
         dayStartMs: Long,
         dayEndMs: Long,
-    ): TodaySnapshot.HrData? {
+    ): CoreHr? {
         val hrDevices = devices.filter { it.deviceCoordinator.supportsHeartRateMeasurement(it) }
         if (hrDevices.isEmpty()) return null
 
         val utils = HeartRateUtils.getInstance()
         var latestHr = 0
         var latestTs = 0
-        var maxGapMinutes = 0
-        val points = mutableListOf<TimedValue>()
+        val points = mutableListOf<Int>()
 
         for (dev in hrDevices) {
-            maxGapMinutes = maxOf(maxGapMinutes, dev.deviceCoordinator.getMaxHeartRateMeasurementsGapMinutes(dev))
             val samples = samplesByDevice[dev].orEmpty()
             for (sample in samples) {
-                if (!utils.isValidHeartRateValue(sample.heartRate)) continue
+                if (!utils.isValidHeartRateValue(sample.heartRate) || !VitaBridgeRestingHrEstimator.isValid(sample.heartRate)) continue
                 if (sample.timestamp > latestTs) {
                     latestTs = sample.timestamp
                     latestHr = sample.heartRate
                 }
-                points += TimedValue(sample.timestamp.toLong(), sample.heartRate.toFloat())
+                points += sample.heartRate
             }
         }
         if (latestHr <= 0) return null
-
-        points.sortBy { it.seconds }
-        val acc = TimeWeightedAverageAccumulator(60L * maxGapMinutes.coerceAtLeast(1), 60)
-        for (p in points) {
-            acc.add(p.seconds, p.value.toDouble())
-        }
-        val hasStats = acc.count > 0
-        val avg = if (hasStats) acc.average.roundToInt() else 0
-        val min = if (hasStats) acc.min.roundToInt() else 0
-        val max = if (hasStats) acc.max.roundToInt() else 0
 
         val restingFromDevice = hrDevices
             .filter { it.deviceCoordinator.supportsHeartRateRestingMeasurement(it) }
@@ -577,32 +666,23 @@ object VitaBridgeTodaySnapshotLoader {
                         .orEmpty()
                 }.getOrDefault(emptyList())
             }
-            .filter { it.heartRate > 0 }
+            .filter { VitaBridgeRestingHrEstimator.isValid(it.heartRate) }
             .maxByOrNull { it.timestamp }
-            ?.heartRate ?: 0
+            ?.heartRate
 
-        return TodaySnapshot.HrData(
-            latest = latestHr,
-            resting = restingFromDevice.takeIf { it > 0 } ?: avg,
-            min = min,
-            max = max,
-        )
+        return CoreHr(latestHr, restingFromDevice, points)
     }
 
     private fun computeSleep(
         devices: List<GBDevice>,
         db: DBHandler,
-        day: LocalDate,
-        zone: ZoneId,
+        range: IntArray,
+        localSleep: LocalSleepSessions,
         dayStartMs: Long,
         dayEndMs: Long,
     ): TodaySnapshot.SleepData? {
         val sleepDevices = devices.filter { it.deviceCoordinator.supportsSleepMeasurement(it) }
         if (sleepDevices.isEmpty()) return null
-
-        val cal = GregorianCalendar.getInstance()
-        cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
-        val range = SleepRangeUtils.getSleepRange(cal)
 
         val deviceStageArrays = mutableListOf<LongArray>()
         var bestSessions: List<SleepSession> = emptyList()
@@ -614,6 +694,7 @@ object VitaBridgeTodaySnapshotLoader {
                     .getSleepSessionsEndingIn(range[0], range[1])
             }.getOrDefault(emptyList())
             if (sessions.isEmpty()) continue
+            localSleep.addDeviceSessions(sessions, dev.aliasOrName)
 
             var lightSec = 0L
             var deepSec = 0L
@@ -909,11 +990,11 @@ object VitaBridgeTodaySnapshotLoader {
         )
     }
 
-    private fun mapWorkout(w: UnifiedWorkout): TodaySnapshot.WorkoutData {
+    private fun mapWorkout(context: Context, w: UnifiedWorkout): TodaySnapshot.WorkoutData {
         val start = Instant.ofEpochMilli(w.startTimeMs).atZone(ZoneId.systemDefault())
         val time = String.format(java.util.Locale.US, "%02d:%02d", start.hour, start.minute)
-        val parts = mutableListOf(time, "${w.durationMinutes} 分")
-        w.avgHeartRate?.takeIf { it > 0 }?.let { parts.add("均心率 $it") }
+        val parts = mutableListOf(time, context.getString(R.string.vb_r2_tdy_unit_min_value, w.durationMinutes))
+        w.avgHeartRate?.takeIf { it > 0 }?.let { parts.add(context.getString(R.string.vb_r2_tdy_workout_avg_hr, it)) }
         w.distanceMeters?.takeIf { it > 0.0 }?.let { parts.add(String.format(java.util.Locale.US, "%.1f km", it / 1000.0)) }
         return TodaySnapshot.WorkoutData(
             raw = w,
@@ -925,11 +1006,68 @@ object VitaBridgeTodaySnapshotLoader {
         )
     }
 
+    internal fun hasDayActivity(
+        isToday: Boolean,
+        day: LocalDate,
+        zone: ZoneId,
+        hasWorkouts: Boolean,
+        hasHr: Boolean,
+        hasSleep: Boolean,
+        hasHrv: Boolean,
+        hasSteps: Boolean,
+        hasDistance: Boolean,
+        hasActiveTime: Boolean,
+        hasStress: Boolean,
+        hasSpo2: Boolean,
+        weightTimestampMs: Long?,
+    ): Boolean = isToday ||
+        hasWorkouts ||
+        hasHr ||
+        hasSleep ||
+        hasHrv ||
+        hasSteps ||
+        hasDistance ||
+        hasActiveTime ||
+        hasStress ||
+        hasSpo2 ||
+        (weightTimestampMs != null && Instant.ofEpochMilli(weightTimestampMs).atZone(zone).toLocalDate() == day)
+
+    internal fun resolveAvailableIds(
+        isToday: Boolean,
+        hasDayActivity: Boolean,
+        hasKcal: Boolean,
+        hasHr: Boolean,
+        hasSleep: Boolean,
+        hasHrv: Boolean,
+        hasSteps: Boolean,
+        hasDistance: Boolean,
+        hasActiveTime: Boolean,
+        hasStress: Boolean,
+        hasSpo2: Boolean,
+        hasWeight: Boolean,
+        hasWorkout: Boolean,
+        hasGoals: Boolean,
+    ): Set<TodayCardId> = buildSet {
+        if (hasKcal && hasDayActivity) add(TodayCardId.KCAL)
+        if (hasHr) add(TodayCardId.HR)
+        if (hasSleep) add(TodayCardId.SLEEP)
+        if (hasHrv) add(TodayCardId.HRV)
+        if (hasSteps) add(TodayCardId.STEPS)
+        if (hasDistance) add(TodayCardId.DISTANCE)
+        if (hasActiveTime) add(TodayCardId.ACTIVE_TIME)
+        if (hasStress) add(TodayCardId.STRESS)
+        if (hasSpo2) add(TodayCardId.SPO2)
+        if (hasWeight && (isToday || hasDayActivity)) add(TodayCardId.WEIGHT)
+        if (hasWorkout) add(TodayCardId.WORKOUT)
+        if (hasGoals) add(TodayCardId.GOALS)
+    }
+
     /**
      * Builds GoalsData directly from already-computed daily metrics (no duplicate DB queries).
      * Only inspects prior days inside the same DB session when [day] itself met all goals.
      */
     private fun computeGoals(
+        context: Context,
         devices: List<GBDevice>,
         db: DBHandler,
         user: ActivityUser,
@@ -942,117 +1080,158 @@ object VitaBridgeTodaySnapshotLoader {
     ): TodaySnapshot.GoalsData? {
         val supportsSteps = devices.any { it.deviceCoordinator.supportsStepCounter(it) }
         val supportsSleep = devices.any { it.deviceCoordinator.supportsSleepMeasurement(it) }
-        if (!supportsSteps && !supportsSleep) return null
+        return buildGoalsData(
+            supportsSteps = supportsSteps,
+            supportsSleep = supportsSleep,
+            stepsGoal = user.stepsGoal,
+            distanceGoalMeters = user.distanceGoalMeters,
+            activeTimeGoalMinutes = user.activeTimeGoalMinutes,
+            sleepGoalMinutes = user.sleepDurationGoal,
+            steps = steps,
+            distance = distance,
+            activeTime = activeTime,
+            sleep = sleep,
+            context = context,
+            computeStreak = {
+                var streak = 1
+                val stepDevices = devices.filter { it.deviceCoordinator.supportsStepCounter(it) }
+                val sleepDevices = devices.filter { it.deviceCoordinator.supportsSleepMeasurement(it) }
+                val activityAnalysis = ActivityAnalysis()
+                val stepAnalysis = StepAnalysis()
+                var cursor = day.minusDays(1)
+                for (i in 1 until STREAK_LOOKBACK_DAYS) {
+                    val met = didDayMeetAllGoalsInDb(
+                        db = db,
+                        day = cursor,
+                        zone = zone,
+                        user = user,
+                        stepDevices = stepDevices,
+                        sleepDevices = sleepDevices,
+                        activityAnalysis = activityAnalysis,
+                        stepAnalysis = stepAnalysis,
+                    )
+                    if (!met) break
+                    streak++
+                    cursor = cursor.minusDays(1)
+                }
+                streak
+            },
+        )
+    }
 
-        val sleepGoalMinutes = user.sleepDurationGoal
+    internal fun buildGoalsData(
+        supportsSteps: Boolean,
+        supportsSleep: Boolean,
+        stepsGoal: Int,
+        distanceGoalMeters: Int,
+        activeTimeGoalMinutes: Int,
+        sleepGoalMinutes: Int,
+        steps: TodaySnapshot.StepsData?,
+        distance: TodaySnapshot.DistanceData?,
+        activeTime: TodaySnapshot.ActiveTimeData?,
+        sleep: TodaySnapshot.SleepData?,
+        context: Context? = null,
+        computeStreak: () -> Int = { 0 },
+    ): TodaySnapshot.GoalsData? {
+        if (!supportsSteps && !supportsSleep) return null
+        if (steps == null && distance == null && activeTime == null && sleep == null) return null
+
         val E = VitaBridgeTodayLayoutEngine
+        val todayChecks = mutableListOf<Boolean>()
         val goalItems = buildList {
-            steps?.takeIf { it.goal > 0 }?.let {
+            if (supportsSteps && stepsGoal > 0) {
+                val total = steps?.total ?: 0
                 add(
                     TodaySnapshot.GoalRowItem(
-                        label = "步数",
-                        valueText = E.formatCount(it.total),
-                        targetText = "/${E.formatCount(it.goal)}",
-                        fraction = (it.total.toFloat() / it.goal.toFloat()).coerceIn(0f, 1.5f),
-                        colorRes = nodomain.freeyourgadget.gadgetbridge.R.color.vb_leaf,
+                        label = context?.getString(R.string.vb_r2_tdy_goal_steps) ?: "步数",
+                        valueText = E.formatCount(total),
+                        targetText = "/${E.formatCount(stepsGoal)}",
+                        fraction = (total.toFloat() / stepsGoal.toFloat()).coerceIn(0f, 1.5f),
+                        colorRes = R.color.vb_leaf,
                     )
                 )
+                todayChecks += total >= stepsGoal
             }
-            distance?.takeIf { it.goalMeters > 0 }?.let {
+            if (supportsSteps && distanceGoalMeters > 0) {
+                val meters = distance?.meters ?: 0f
                 add(
                     TodaySnapshot.GoalRowItem(
-                        label = "距离",
-                        valueText = E.formatDecimal(it.meters / 1000f),
-                        targetText = "/${E.formatDecimal(it.goalMeters / 1000f)} km",
-                        fraction = (it.meters / it.goalMeters.toFloat()).coerceIn(0f, 1.5f),
-                        colorRes = nodomain.freeyourgadget.gadgetbridge.R.color.vb_distance,
+                        label = context?.getString(R.string.vb_r2_tdy_goal_distance) ?: "距离",
+                        valueText = E.formatDecimal(meters / 1000f),
+                        targetText = "/${E.formatDecimal(distanceGoalMeters / 1000f)} km",
+                        fraction = (meters / distanceGoalMeters.toFloat()).coerceIn(0f, 1.5f),
+                        colorRes = R.color.vb_distance,
                     )
                 )
+                todayChecks += meters >= distanceGoalMeters
             }
-            activeTime?.takeIf { it.goalMinutes > 0 }?.let {
+            if (supportsSteps && activeTimeGoalMinutes > 0) {
+                val minutes = activeTime?.minutes ?: 0
                 add(
                     TodaySnapshot.GoalRowItem(
-                        label = "活动",
-                        valueText = "${it.minutes}",
-                        targetText = "/${it.goalMinutes} 分",
-                        fraction = (it.minutes.toFloat() / it.goalMinutes.toFloat()).coerceIn(0f, 1.5f),
-                        colorRes = nodomain.freeyourgadget.gadgetbridge.R.color.vb_violet,
+                        label = context?.getString(R.string.vb_r2_tdy_goal_active) ?: "活动",
+                        valueText = "$minutes",
+                        targetText = context?.getString(R.string.vb_r2_tdy_goal_active_target, activeTimeGoalMinutes)
+                            ?: "/$activeTimeGoalMinutes 分",
+                        fraction = (minutes.toFloat() / activeTimeGoalMinutes.toFloat()).coerceIn(0f, 1.5f),
+                        colorRes = R.color.vb_violet,
                     )
                 )
+                todayChecks += minutes >= activeTimeGoalMinutes
             }
-            sleep?.takeIf { sleepGoalMinutes > 0 }?.let {
-                val curH = it.totalMinutes / 60
-                val curM = it.totalMinutes % 60
+            if (supportsSleep && sleepGoalMinutes > 0) {
+                val totalMinutes = sleep?.totalMinutes ?: 0
+                val curH = totalMinutes / 60
+                val curM = totalMinutes % 60
                 val goalH = sleepGoalMinutes / 60
                 val goalM = sleepGoalMinutes % 60
                 add(
                     TodaySnapshot.GoalRowItem(
-                        label = "睡眠",
+                        label = context?.getString(R.string.vb_r2_tdy_goal_sleep) ?: "睡眠",
                         valueText = String.format(java.util.Locale.US, "%d:%02d", curH, curM),
                         targetText = String.format(java.util.Locale.US, "/%d:%02d", goalH, goalM),
-                        fraction = (it.totalMinutes.toFloat() / sleepGoalMinutes.toFloat()).coerceIn(0f, 1.5f),
-                        colorRes = nodomain.freeyourgadget.gadgetbridge.R.color.vb_sky,
+                        fraction = (totalMinutes.toFloat() / sleepGoalMinutes.toFloat()).coerceIn(0f, 1.5f),
+                        colorRes = R.color.vb_sky,
                     )
                 )
+                todayChecks += totalMinutes >= sleepGoalMinutes
             }
         }
+        if (goalItems.isEmpty()) return null
 
-        val finalItems = if (goalItems.isNotEmpty()) {
-            goalItems
-        } else {
-            buildList {
-                if (supportsSteps) {
-                    add(TodaySnapshot.GoalRowItem("步数", "0%", "", 0f, nodomain.freeyourgadget.gadgetbridge.R.color.vb_leaf))
-                    add(TodaySnapshot.GoalRowItem("距离", "0%", "", 0f, nodomain.freeyourgadget.gadgetbridge.R.color.vb_distance))
-                    add(TodaySnapshot.GoalRowItem("活动", "0%", "", 0f, nodomain.freeyourgadget.gadgetbridge.R.color.vb_violet))
-                }
-                if (supportsSleep) {
-                    add(TodaySnapshot.GoalRowItem("睡眠", "0%", "", 0f, nodomain.freeyourgadget.gadgetbridge.R.color.vb_sky))
-                }
-            }
-        }
-        if (finalItems.isEmpty()) return null
-
-        val todayChecks = listOfNotNull(
-            steps?.let { it.total >= it.goal && it.goal > 0 },
-            distance?.let { it.meters >= it.goalMeters && it.goalMeters > 0 },
-            activeTime?.let { it.minutes >= it.goalMinutes && it.goalMinutes > 0 },
-            sleep?.let { it.totalMinutes >= sleepGoalMinutes && sleepGoalMinutes > 0 },
-        )
-
-        var streak = 0
-        if (todayChecks.isNotEmpty() && todayChecks.all { it }) {
-            streak = 1
-            val stepDevices = devices.filter { it.deviceCoordinator.supportsStepCounter(it) }
-            val sleepDevices = devices.filter { it.deviceCoordinator.supportsSleepMeasurement(it) }
-            val activityAnalysis = ActivityAnalysis()
-            val stepAnalysis = StepAnalysis()
-            var cursor = day.minusDays(1)
-            for (i in 1 until STREAK_LOOKBACK_DAYS) {
-                val met = didDayMeetAllGoalsInDb(
-                    db = db,
-                    day = cursor,
-                    zone = zone,
-                    user = user,
-                    stepDevices = stepDevices,
-                    sleepDevices = sleepDevices,
-                    activityAnalysis = activityAnalysis,
-                    stepAnalysis = stepAnalysis,
-                )
-                if (!met) break
-                streak++
-                cursor = cursor.minusDays(1)
-            }
-        }
-
-        val effectiveMet = finalItems.count { it.fraction >= 1f }
+        val streak = if (todayChecks.isNotEmpty() && todayChecks.all { it }) computeStreak() else 0
+        val effectiveMet = goalItems.count { it.fraction >= 1f }
         return TodaySnapshot.GoalsData(
-            items = finalItems,
-            progress = finalItems.map { it.fraction },
+            items = goalItems,
+            progress = goalItems.map { it.fraction },
             metCount = effectiveMet,
-            totalCount = finalItems.size,
+            totalCount = goalItems.size,
             streakDays = streak,
         )
+    }
+
+    internal fun didDayMeetAllGoals(
+        hasStepDevice: Boolean,
+        hasSleepDevice: Boolean,
+        stepsGoal: Int,
+        distanceGoalMeters: Int,
+        activeTimeGoalMinutes: Int,
+        sleepDurationGoal: Int,
+        totalSteps: Long,
+        totalDistanceCm: Long,
+        totalActiveMin: Long,
+        sleepMin: Int,
+    ): Boolean {
+        val checks = buildList {
+            if (hasStepDevice) {
+                if (stepsGoal > 0) add(totalSteps >= stepsGoal)
+                val distM = totalDistanceCm * 0.01f
+                if (distanceGoalMeters > 0) add(distM >= distanceGoalMeters)
+                if (activeTimeGoalMinutes > 0) add(totalActiveMin >= activeTimeGoalMinutes)
+            }
+            if (hasSleepDevice && sleepDurationGoal > 0) add(sleepMin >= sleepDurationGoal)
+        }
+        return checks.isNotEmpty() && checks.all { it }
     }
 
     private fun didDayMeetAllGoalsInDb(
@@ -1115,14 +1294,18 @@ object VitaBridgeTodaySnapshotLoader {
             }
         }
 
-        val checks = buildList {
-            if (totalSteps > 0L && user.stepsGoal > 0) add(totalSteps >= user.stepsGoal)
-            val distM = totalDistanceCm * 0.01f
-            if (distM > 0f && user.distanceGoalMeters > 0) add(distM >= user.distanceGoalMeters)
-            if (totalActiveMin > 0L && user.activeTimeGoalMinutes > 0) add(totalActiveMin >= user.activeTimeGoalMinutes)
-            if (sleepMin > 0 && user.sleepDurationGoal > 0) add(sleepMin >= user.sleepDurationGoal)
-        }
-        return checks.isNotEmpty() && checks.all { it }
+        return didDayMeetAllGoals(
+            hasStepDevice = stepDevices.isNotEmpty(),
+            hasSleepDevice = sleepDevices.isNotEmpty(),
+            stepsGoal = user.stepsGoal,
+            distanceGoalMeters = user.distanceGoalMeters,
+            activeTimeGoalMinutes = user.activeTimeGoalMinutes,
+            sleepDurationGoal = user.sleepDurationGoal,
+            totalSteps = totalSteps,
+            totalDistanceCm = totalDistanceCm,
+            totalActiveMin = totalActiveMin,
+            sleepMin = sleepMin,
+        )
     }
 }
 

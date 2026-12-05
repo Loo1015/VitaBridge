@@ -218,8 +218,8 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     private fun renderAppearance() {
         val appearance = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_a1d84edf))
         val (selection, plans) = VitaBridgePrefs(this).readTodayLayout()
-        val presetLabel = VitaBridgeTodayManagerSheet.selectionLabel(selection, plans)
-        page.choiceRow(appearance, "首页展示方案", presetLabel) {
+        val presetLabel = VitaBridgeTodayManagerSheet.selectionLabel(selection, plans, this)
+        page.choiceRow(appearance, getString(R.string.vb_r2_hc_settings_home_layout), presetLabel) {
             VitaBridgeTodayManagerSheet.show(this) { renderMode() }
         }
         page.divider(appearance)
@@ -250,7 +250,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         )
         page.segmentedRow(
             modeCard,
-            "主题模式",
+            getString(R.string.vb_r2_hc_pref_theme_mode),
             modeLabels,
             selectedIndex = modes.indexOf(staticSelection).coerceAtLeast(0),
             stacked = false,
@@ -395,7 +395,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 if (index > 0) page.divider(card)
                 val policy = VitaBridgeScalePowerManager.loadPolicy(this, device.address)
                 val awake = VitaBridgeScalePowerManager.isTemporarilyAwake(device.address)
-                page.row(card, device.aliasOrName, VitaBridgeScalePowerManager.formatShortStatus(policy, awake)) {
+                page.row(card, device.aliasOrName, VitaBridgeScalePowerManager.formatShortStatus(policy, awake, this)) {
                     startActivity(createIntent(this, MODE_SCALE_POWER, device.address))
                 }
             }
@@ -410,9 +410,9 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         }
 
         val statusCard = page.section(scale?.aliasOrName ?: getString(R.string.vb_ui_s_f56b4b2d))
-        val modeDesc = VitaBridgeScalePowerManager.formatShortStatus(policy, anyAwake)
+        val modeDesc = VitaBridgeScalePowerManager.formatShortStatus(policy, anyAwake, this)
         val statusSubtitle = if (policy.sleepAfterWeigh && policy.mode != ScalePowerMode.ALWAYS_LISTEN) {
-            "$modeDesc · 称重完成 ${policy.sleepDelaySeconds} 秒后自动断开休眠"
+            getString(R.string.vb_r2_hc_scale_sleep_status, modeDesc, policy.sleepDelaySeconds)
         } else if (policy.mode == ScalePowerMode.ALWAYS_LISTEN) {
             "$modeDesc · ${this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_2fabace1)}"
         } else {
@@ -428,7 +428,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         }
         page.actionRow(
             statusCard,
-            "当前状态",
+            getString(R.string.vb_r2_hc_scale_current_status),
             wakeLabel,
             subtitle = statusSubtitle,
             primary = policy.mode != ScalePowerMode.ALWAYS_LISTEN || anyAwake,
@@ -486,7 +486,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             val eveningRange = "${VitaBridgeScalePowerManager.formatMinute(policy.eveningStartMinute)} – ${VitaBridgeScalePowerManager.formatMinute(policy.eveningEndMinute)}"
             page.toggle(
                 windowCard,
-                "早间称重时段",
+                getString(R.string.vb_r2_hc_scale_morning_window),
                 policy.morningEnabled,
                 this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b7a97293),
             ) { checked ->
@@ -506,7 +506,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             page.divider(windowCard)
             page.toggle(
                 windowCard,
-                "晚间称重时段",
+                getString(R.string.vb_r2_hc_scale_evening_window),
                 policy.eveningEnabled,
                 this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_996c3293),
             ) { checked ->
@@ -541,10 +541,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 val delayChoices = listOf(10, 15, 30, 60)
                 page.segmentedRow(
                     sleepCard,
-                    "称重后等待时长",
-                    delayChoices.map { "$it 秒" },
+                    getString(R.string.vb_r2_hc_scale_sleep_delay_title),
+                    delayChoices.map { getString(R.string.vb_r2_hc_seconds_short, it) },
                     selectedIndex = delayChoices.indexOf(policy.sleepDelaySeconds).coerceAtLeast(0),
-                    subtitle = "预留体脂测量时间，到点后自动断开休眠",
+                    subtitle = getString(R.string.vb_r2_hc_scale_sleep_delay_subtitle),
                     stacked = true,
                 ) { idx ->
                     save(policy.copy(sleepDelaySeconds = delayChoices[idx]))
@@ -736,6 +736,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         ) { startActivity(Intent(this, ElevationSettingsActivity::class.java)) }
 
         val integrationsCard = page.section(getString(R.string.vb_ui_s_0ed5b14d))
+        page.row(integrationsCard, getString(R.string.vb_cloud_account), getString(R.string.vb_cloud_settings_summary)) {
+            VitaBridgeAccountActivity.showComingSoon(this)
+        }
+        page.divider(integrationsCard)
         if (legacy) {
             page.row(integrationsCard, getString(R.string.vb_ui_s_76aaed91), getString(R.string.vb_ui_s_2e6ebb58)) {
                 openSettingsScreen("pref_screen_external_integrations")

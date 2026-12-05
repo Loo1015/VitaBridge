@@ -1,6 +1,7 @@
 package nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps
 
 import android.content.Intent
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -215,9 +216,11 @@ class NotificationAppListActivity : AbstractGBActivity() {
     private fun setupVitaBridgeLayout() {
         supportActionBar?.hide()
         setTopShade(null)
-        VitaBridgeUiMode.applyPaperOrBlackBackground(binding.root)
+        // Keep the transparent status bar and any area outside the content on the same canvas.
+        val canvasColor = VitaBridgeUiMode.canvasColor(this)
+        window.setBackgroundDrawable(ColorDrawable(canvasColor))
+        binding.root.setBackgroundColor(canvasColor)
         val topZone = findViewById<View>(R.id.vb_notif_top_zone)
-        topZone.setBackgroundColor(VitaBridgeUiMode.canvasColor(this))
         findViewById<View>(R.id.vb_notif_back).apply {
             VitaBridgeUiMode.applyRippleForeground(this, 20)
             setOnClickListener { onBackPressedDispatcher.onBackPressed() }

@@ -6,9 +6,14 @@ import android.graphics.Typeface
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
+import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import nodomain.freeyourgadget.gadgetbridge.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -138,6 +143,28 @@ class VitaBridgeBottomSheetTest {
     }
 
     @Test
+    @Config(sdk = [35])
+    fun rootAppliesNavigationAndImeBottomInsetsOnTopOfBasePadding() {
+        val ctx = context()
+        val sheet = VitaBridgeBottomSheet.create(ctx)
+        val baseBottom = VitaBridgeUiMode.dp(ctx, VitaBridgeBottomSheet.ROOT_BOTTOM_PADDING_DP)
+        assertEquals(baseBottom, sheet.root.paddingBottom)
+
+        val navInsets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(sheet.root, navInsets)
+        assertEquals(baseBottom + 48, sheet.root.paddingBottom)
+
+        val imeInsets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 320))
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(sheet.root, imeInsets)
+        assertEquals(baseBottom + 320, sheet.root.paddingBottom)
+    }
+
+    @Test
     fun showReturnsTheDialogItShows() {
         val ctx = context()
         val sheet = VitaBridgeBottomSheet.create(ctx, title = "标题")
@@ -145,5 +172,74 @@ class VitaBridgeBottomSheetTest {
         assertSame(sheet.dialog, shown)
         assertTrue(shown.isShowing)
         shown.dismiss()
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun applyVitaBridgeBottomSheetCapsNestedScrollViewChildAndAvoidsDoublePadding() {
+        val ctx = context()
+        val dialog = BottomSheetDialog(ctx)
+        val xmlRoot = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 12, 0, 20)
+        }
+        val childScroller = NestedScrollView(ctx).apply {
+            clipChildren = false
+        }
+        xmlRoot.addView(childScroller)
+
+        VitaBridgeUiMode.applyVitaBridgeBottomSheet(dialog, xmlRoot)
+
+        assertTrue("Nested ScrollView inside LinearLayout must cap maxHeight", dialog.behavior.maxHeight > 0)
+        assertTrue("NestedScrollView child must enforce clipChildren = true", childScroller.clipChildren)
+        assertEquals(true, xmlRoot.getTag(R.id.vb_sheet_insets_managed))
+
+        val navInsets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(xmlRoot, navInsets)
+        assertEquals(20 + 48, xmlRoot.paddingBottom)
+
+        val imeInsets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48))
+            .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, 200))
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(xmlRoot, imeInsets)
+        assertEquals(20 + 200, xmlRoot.paddingBottom)
+
+        // VitaBridgeBottomSheet.create already manages insets and must not double-pad.
+        val managed = VitaBridgeBottomSheet.create(ctx, title = "滚动弹窗", scrollable = true)
+        val baseBottom = VitaBridgeUiMode.dp(ctx, VitaBridgeBottomSheet.ROOT_BOTTOM_PADDING_DP)
+        assertTrue(managed.dialog.behavior.maxHeight > 0)
+        assertEquals(true, managed.root.getTag(R.id.vb_sheet_insets_managed))
+        ViewCompat.dispatchApplyWindowInsets(managed.root, navInsets)
+        assertEquals(baseBottom + 48, managed.root.paddingBottom)
+        VitaBridgeUiMode.applyVitaBridgeBottomSheet(managed.dialog, managed.root)
+        ViewCompat.dispatchApplyWindowInsets(managed.root, navInsets)
+        assertEquals(baseBottom + 48, managed.root.paddingBottom)
+    }
+
+    @Test
+    fun disableClippingRecursivelyPreservesViewportClipOnListViewAndViewPager2() {
+        val ctx = context()
+        val container = LinearLayout(ctx).apply {
+            clipChildren = true
+            clipToPadding = true
+        }
+        val listView = ListView(ctx).apply {
+            clipChildren = false
+        }
+        val viewPager = ViewPager2(ctx).apply {
+            clipChildren = false
+        }
+        container.addView(listView)
+        container.addView(viewPager)
+
+        VitaBridgeUiMode.disableClippingRecursively(container)
+
+        assertFalse(container.clipChildren)
+        assertFalse(container.clipToPadding)
+        assertTrue("ListView must preserve clipChildren = true", listView.clipChildren)
+        assertTrue("ViewPager2 must preserve clipChildren = true", viewPager.clipChildren)
     }
 }

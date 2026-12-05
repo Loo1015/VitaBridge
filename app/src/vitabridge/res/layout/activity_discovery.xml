@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/vb_bg_paper_canvas"
+    android:background="?android:attr/windowBackground"
     android:clipChildren="false"
     android:clipToPadding="false"
     android:orientation="vertical"
@@ -32,7 +32,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="搜索附近蓝牙设备"
+                android:text="@string/vb_r2_dev_discovery_title"
                 android:textColor="@color/vb_ink"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -41,7 +41,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="请将手环、手表或体脂秤靠近手机并保持可发现状态，点击下方开始扫描"
+                android:text="@string/vb_r2_dev_discovery_subtitle"
                 android:textColor="@color/vb_ink3"
                 android:textSize="12.5sp" />
 

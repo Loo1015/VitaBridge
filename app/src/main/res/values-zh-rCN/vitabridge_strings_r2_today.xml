@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- fragment_vb_today.xml -->
+    <string name="vb_r2_tdy_prev_week">上一周</string>
+    <string name="vb_r2_tdy_next_week">下一周</string>
+    <string name="vb_r2_tdy_close_hint">关闭提示</string>
+
+    <!-- VitaBridgeTodayLayoutEngine -->
+    <string name="vb_r2_tdy_plan_default_1">我的方案</string>
+    <string name="vb_r2_tdy_plan_default_2">方案二</string>
+    <string name="vb_r2_tdy_plan_default_3">方案三</string>
+    <string name="vb_r2_tdy_plan_default_4">方案四</string>
+    <string name="vb_r2_tdy_plan_default_5">方案五</string>
+    <string name="vb_r2_tdy_lamp_kcal">活动 %1$s</string>
+    <string name="vb_r2_tdy_lamp_hr">静息 %1$d</string>
+    <string name="vb_r2_tdy_lamp_sleep">%1$d 分</string>
+    <string name="vb_r2_tdy_lamp_stress">均值 %1$d</string>
+    <string name="vb_r2_tdy_lamp_spo2">最低 %1$d%%</string>
+    <string name="vb_r2_tdy_lamp_goals">%1$d/%2$d 项</string>
+    <string name="vb_r2_tdy_lamp_active_time">%1$d 分</string>
+
+    <!-- VitaBridgeDailyBriefFormatter -->
+    <string name="vb_r2_tdy_brief_header">VitaBridge 健康简报 · %1$s</string>
+    <string name="vb_r2_tdy_brief_steps">步数：%1$d</string>
+    <string name="vb_r2_tdy_brief_sleep">睡眠：%1$s</string>
+    <string name="vb_r2_tdy_brief_spo2">血氧：%1$d%%</string>
+    <string name="vb_r2_tdy_brief_stress">压力：%1$d</string>
+    <string name="vb_r2_tdy_brief_workout">运动：%1$s</string>
+    <string name="vb_r2_tdy_brief_empty">今日暂无同步数据</string>
+    <string name="vb_r2_tdy_brief_hr_avg">平均 %1$d</string>
+    <string name="vb_r2_tdy_brief_hr_max">最高 %1$d</string>
+    <string name="vb_r2_tdy_brief_hr_min">最低 %1$d</string>
+    <string name="vb_r2_tdy_brief_hr_rest">静息 %1$d bpm</string>
+    <string name="vb_r2_tdy_brief_hr_line">心率：%1$s</string>
+    <string name="vb_r2_tdy_brief_kcal_active_only">活动消耗：%1$s kcal</string>
+    <string name="vb_r2_tdy_brief_kcal_total">综合热量：%1$s kcal</string>
+    <string name="vb_r2_tdy_brief_kcal_total_breakdown">综合热量：%1$s kcal（活动 %2$s + 静息 %3$s）</string>
+
+    <!-- VitaBridgeTodaySnapshotLoader -->
+    <string name="vb_r2_tdy_unit_min_value">%1$d 分</string>
+    <string name="vb_r2_tdy_workout_avg_hr">均心率 %1$d</string>
+    <string name="vb_r2_tdy_goal_steps">步数</string>
+    <string name="vb_r2_tdy_goal_distance">距离</string>
+    <string name="vb_r2_tdy_goal_active">活动</string>
+    <string name="vb_r2_tdy_goal_active_target">/%1$d 分</string>
+    <string name="vb_r2_tdy_goal_sleep">睡眠</string>
+
+    <!-- VitaBridgeTodayFragment -->
+    <string name="vb_r2_tdy_month_weekday">%1$s · %2$s</string>
+    <string name="vb_r2_tdy_weekday_header_mon">周一</string>
+    <string name="vb_r2_tdy_weekday_header_tue">周二</string>
+    <string name="vb_r2_tdy_weekday_header_wed">周三</string>
+    <string name="vb_r2_tdy_weekday_header_thu">周四</string>
+    <string name="vb_r2_tdy_weekday_header_fri">周五</string>
+    <string name="vb_r2_tdy_weekday_header_sat">周六</string>
+    <string name="vb_r2_tdy_weekday_header_sun">周日</string>
+    <string name="vb_r2_tdy_weekday_short_mon">一</string>
+    <string name="vb_r2_tdy_weekday_short_tue">二</string>
+    <string name="vb_r2_tdy_weekday_short_wed">三</string>
+    <string name="vb_r2_tdy_weekday_short_thu">四</string>
+    <string name="vb_r2_tdy_weekday_short_fri">五</string>
+    <string name="vb_r2_tdy_weekday_short_sat">六</string>
+    <string name="vb_r2_tdy_weekday_short_sun">日</string>
+    <string name="vb_r2_tdy_month_day_pattern">M月d日</string>
+    <string name="vb_r2_tdy_a11y_day_with_wd">%1$s %2$s</string>
+    <string name="vb_r2_tdy_a11y_sep">，</string>
+    <string name="vb_r2_tdy_today">今天</string>
+    <string name="vb_r2_tdy_selected">已选中</string>
+    <string name="vb_r2_tdy_steps_goal_met">步数已达标</string>
+    <string name="vb_r2_tdy_copy_brief">复制简报</string>
+    <string name="vb_r2_tdy_brief_copied">已复制今日健康简报</string>
+    <string name="vb_r2_tdy_share">分享</string>
+    <string name="vb_r2_tdy_share_brief">分享简报</string>
+    <string name="vb_r2_tdy_sleep_duration_text">%1$d小时%2$d分</string>
+    <string name="vb_r2_tdy_brief_clip_label">VitaBridge 健康简报</string>
+    <string name="vb_r2_tdy_share_brief_chooser">分享健康简报</string>
+    <string name="vb_r2_tdy_no_record_day">当日暂无记录</string>
+    <string name="vb_r2_tdy_card_kcal">综合热量</string>
+    <string name="vb_r2_tdy_card_hr">心率</string>
+    <string name="vb_r2_tdy_card_sleep">睡眠</string>
+    <string name="vb_r2_tdy_card_hrv">HRV</string>
+    <string name="vb_r2_tdy_card_steps">步数</string>
+    <string name="vb_r2_tdy_card_distance">步行距离</string>
+    <string name="vb_r2_tdy_card_active_time">活动时长</string>
+    <string name="vb_r2_tdy_card_stress">压力</string>
+    <string name="vb_r2_tdy_card_spo2">血氧</string>
+    <string name="vb_r2_tdy_card_goals">今日目标</string>
+    <string name="vb_r2_tdy_card_weight">体重与体成分</string>
+    <string name="vb_r2_tdy_card_workout">今日活动记录</string>
+    <string name="vb_r2_tdy_kcal_sub">休息 %1$s · 占比 %2$s</string>
+    <string name="vb_r2_tdy_hr_sub">区间 %1$d–%2$d bpm</string>
+    <string name="vb_r2_tdy_hrv_sub">昨夜 %1$d ms</string>
+    <string name="vb_r2_tdy_steps_sub_remaining">目标 %1$s · 还差 %2$s</string>
+    <string name="vb_r2_tdy_steps_sub_exceeded">目标 %1$s · 超出 %2$s</string>
+    <string name="vb_r2_tdy_distance_sub">目标 %1$s km · %2$s</string>
+    <string name="vb_r2_tdy_unit_min">分</string>
+    <string name="vb_r2_tdy_active_time_sub">目标 %1$d 分</string>
+    <string name="vb_r2_tdy_unit_pts">分</string>
+    <string name="vb_r2_tdy_stress_sub_range">全天波动 %1$d–%2$d</string>
+    <string name="vb_r2_tdy_stress_sub_day">当日压力</string>
+    <string name="vb_r2_tdy_spo2_sub">最低 %1$d%%</string>
+    <string name="vb_r2_tdy_sleep_empty">当日暂无睡眠记录</string>
+    <string name="vb_r2_tdy_sleep_awake_count_dur">清醒 %1$d 次 · %2$s</string>
+    <string name="vb_r2_tdy_sleep_awake_count">清醒 %1$d 次</string>
+    <string name="vb_r2_tdy_sleep_awake_dur">清醒 %1$s</string>
+    <string name="vb_r2_tdy_sleep_no_awake">全程未醒</string>
+    <string name="vb_r2_tdy_sleep_deep">深睡</string>
+    <string name="vb_r2_tdy_sleep_light">浅睡</string>
+    <string name="vb_r2_tdy_sleep_awake">清醒</string>
+    <string name="vb_r2_tdy_sleep_nap">零星小睡 %1$d 次 · %2$s 分钟</string>
+    <string name="vb_r2_tdy_weight_empty">暂无近期称重记录</string>
+    <string name="vb_r2_tdy_body_fat">体脂</string>
+    <string name="vb_r2_tdy_muscle">肌肉</string>
+    <string name="vb_r2_tdy_goals_empty">当日暂无目标数据</string>
+    <string name="vb_r2_tdy_goals_streak">连续 %1$d 天</string>
+    <string name="vb_r2_tdy_outlet_error_prefix">出口 · %1$s</string>
+    <string name="vb_r2_tdy_preset_hint">可切换首页视图 · %1$s ›</string>
+    <string name="vb_r2_tdy_setup_hc">连接 Health Connect</string>
+    <string name="vb_r2_tdy_setup_device">发现新设备</string>
+    <string name="vb_r2_tdy_setup_outlets">数据出口设置</string>
+    <string name="vb_r2_tdy_scale_label">体脂秤</string>
+    <string name="vb_r2_tdy_weigh_morning">今晨</string>
+    <string name="vb_r2_tdy_weigh_today">今日</string>
+    <string name="vb_r2_tdy_weigh_yesterday">昨日</string>
+    <string name="vb_r2_tdy_weigh_time_prefixed">%1$s %2$s · %3$s</string>
+    <string name="vb_r2_tdy_weigh_time_bare">%1$s · %2$s</string>
+
+    <!-- VitaBridgeTodayManagerSheet -->
+    <string name="vb_r2_tdy_preset_gym">健身 · 体成分</string>
+    <string name="vb_r2_tdy_preset_walker">日常散步党</string>
+    <string name="vb_r2_tdy_preset_recovery">睡眠 · 恢复</string>
+    <string name="vb_r2_tdy_done">完成</string>
+    <string name="vb_r2_tdy_mgr_title">管理首页指标</string>
+    <string name="vb_r2_tdy_mgr_subtitle">拖动右侧手柄排序 · 无数据自动隐藏</string>
+    <string name="vb_r2_tdy_mgr_my_plans">我的方案</string>
+    <string name="vb_r2_tdy_mgr_plan_hint">长按改名/删除</string>
+    <string name="vb_r2_tdy_mgr_presets">预设模板</string>
+    <string name="vb_r2_tdy_mgr_save_as_btn">+ 另存</string>
+    <string name="vb_r2_tdy_mgr_save_plan_title">是否保存该方案</string>
+    <string name="vb_r2_tdy_mgr_replace_subtitle">已保存 %1$d 个方案，保存将替换「%2$s」。</string>
+    <string name="vb_r2_tdy_mgr_save_as_title">另存为方案</string>
+    <string name="vb_r2_tdy_rename">重命名</string>
+    <string name="vb_r2_tdy_delete">删除</string>
+    <string name="vb_r2_tdy_mgr_confirm_delete">删除「%1$s」？</string>
+    <string name="vb_r2_tdy_mgr_plan_name_hint">方案名称</string>
+    <string name="vb_r2_tdy_mgr_plan_name_empty">请输入方案名称</string>
+    <string name="vb_r2_tdy_save">保存</string>
+    <string name="vb_r2_tdy_dont_save">不保存</string>
+    <string name="vb_r2_tdy_mgr_no_data_suffix">%1$s · 今日无数据</string>
+    <string name="vb_r2_tdy_mgr_toggle_shown">%1$s，已显示，点击隐藏</string>
+    <string name="vb_r2_tdy_mgr_toggle_hidden">%1$s，已隐藏，点击显示</string>
+    <string name="vb_r2_tdy_mgr_drag_handle">拖动排序手柄</string>
+    <string name="vb_r2_tdy_mgr_move_up">上移</string>
+    <string name="vb_r2_tdy_mgr_move_down">下移</string>
+    <string name="vb_r2_tdy_mgr_move_top">移到最前</string>
+    <string name="vb_r2_tdy_mgr_move_bottom">移到最后</string>
+    <string name="vb_r2_tdy_mgr_card_goals_title">今日目标四环</string>
+    <string name="vb_r2_tdy_desc_kcal">休息与活动消耗拆解</string>
+    <string name="vb_r2_tdy_desc_hr">实时心率与静息区间</string>
+    <string name="vb_r2_tdy_desc_sleep">全宽卡 · 起止时间、评分、清醒统计与 4 期拆解</string>
+    <string name="vb_r2_tdy_desc_hrv">夜间恢复与 7 日均值</string>
+    <string name="vb_r2_tdy_desc_steps">日步数、目标进度与剩余提示</string>
+    <string name="vb_r2_tdy_desc_distance">全天步行与散步里程</string>
+    <string name="vb_r2_tdy_desc_active_time">中高强度步行与活动分钟</string>
+    <string name="vb_r2_tdy_desc_stress">全天压力与波动范围</string>
+    <string name="vb_r2_tdy_desc_spo2">夜间血氧饱和度</string>
+    <string name="vb_r2_tdy_desc_goals">全宽卡 · 四环目标与连续达标</string>
+    <string name="vb_r2_tdy_desc_weight">全宽卡 · 体重、体脂、肌肉与 30 天曲线</string>
+    <string name="vb_r2_tdy_desc_workout">全宽卡 · 散步或健身记录（无记录隐藏）</string>
+
+    <!-- VitaBridgeCalendarSheet -->
+    <string name="vb_r2_tdy_cal_back_today">回到今天</string>
+    <string name="vb_r2_tdy_cal_title_day">选择日期</string>
+    <string name="vb_r2_tdy_cal_title_week">选择运动日期</string>
+    <string name="vb_r2_tdy_cal_prev_month">上个月</string>
+    <string name="vb_r2_tdy_cal_next_month">下个月</string>
+    <string name="vb_r2_tdy_cal_legend_goal">步数达标</string>
+    <string name="vb_r2_tdy_cal_legend_workout">有运动记录</string>
+    <string name="vb_r2_tdy_cal_month_pattern">yyyy年M月</string>
+
+    <!-- VitaBridgeScaleBanner -->
+    <string name="vb_r2_tdy_scale_weight_recorded">已记录体重</string>
+    <string name="vb_r2_tdy_scale_comp_recorded">已记录身体成分</string>
+    <string name="vb_r2_tdy_scale_synced">已同步</string>
+</resources>

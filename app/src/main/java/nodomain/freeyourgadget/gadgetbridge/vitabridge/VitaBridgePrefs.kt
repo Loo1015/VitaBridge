@@ -18,29 +18,93 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.core.content.edit
 import androidx.preference.PreferenceManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.gson.GsonSerialized
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.SavedTodayPlan
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodaySnapshotLoader
 import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.util.Locale
 
 private fun List<String>.toCardIds(): List<TodayCardId> =
     mapNotNull { runCatching { TodayCardId.valueOf(it) }.getOrNull() }
 
+/** Heart-rate day-view smoothing presets: deadband width in bpm around the local baseline. */
+enum class HrDeadbandPreset(
+    val bpm: Double,
+    val label: String,
+    @StringRes val labelRes: Int,
+) {
+    FINE(1.0, "Fine", R.string.vb_r2_hc_hr_deadband_fine),
+    STANDARD(3.0, "Standard", R.string.vb_r2_hc_hr_deadband_standard),
+    SMOOTH(5.0, "Smooth", R.string.vb_r2_hc_hr_deadband_smooth);
+
+    fun label(context: Context): String = context.getString(labelRes)
+}
+
 /**
- * Encrypted storage for user-configured Webhook bearer token and HMAC signing secret.
+ * Stores Webhook secrets and the cloud account session. Cloud secrets require encryption.
  */
 @Suppress("DEPRECATION")
 class VitaBridgeSecretStore(
-    context: Context,
+    private val context: Context,
     preferencesOverride: SharedPreferences? = null
 ) {
-    private val preferences: SharedPreferences = preferencesOverride ?: createEncryptedPreferences(context)
+    private val preferences: SharedPreferences by lazy {
+        preferencesOverride ?: createEncryptedPreferences(context)
+    }
+    // Cloud credentials must fail closed even on devices using the legacy Webhook fallback.
+    private val cloudPreferences: SharedPreferences by lazy {
+        preferencesOverride ?: encryptedPreferences(context, "vitabridge_cloud_secrets")
+    }
+
+    internal fun cloudSession(): VitaBridgeCloudSession? {
+        val snapshot = cloudPreferences.all
+        val account = snapshot[KEY_CLOUD_ACCOUNT] as? String ?: return null
+        val token = snapshot[KEY_CLOUD_TOKEN] as? String ?: return null
+        val server = snapshot[KEY_CLOUD_SERVER] as? String ?: return null
+        return VitaBridgeCloudSession(server, account, token)
+    }
+
+    internal fun saveCloudSession(session: VitaBridgeCloudSession) {
+        if (!cloudPreferences.edit()
+                .putString(KEY_CLOUD_SERVER, session.server)
+                .putString(KEY_CLOUD_ACCOUNT, session.account)
+                .putString(KEY_CLOUD_TOKEN, session.token)
+                .remove(KEY_CLOUD_PUSH_URL)
+                .remove(KEY_CLOUD_PUSH_TOKEN)
+                .commit()
+        ) throw IOException("Could not save cloud session")
+    }
+
+    internal fun clearCloudSession() {
+        if (!cloudPreferences.edit()
+                .remove(KEY_CLOUD_SERVER)
+                .remove(KEY_CLOUD_ACCOUNT)
+                .remove(KEY_CLOUD_TOKEN)
+                .remove(KEY_CLOUD_PUSH_URL)
+                .remove(KEY_CLOUD_PUSH_TOKEN)
+                .commit()
+        ) throw IOException("Could not clear cloud session")
+    }
+
+    internal fun saveCloudPushConfig(config: VitaBridgeCloudPushConfig) {
+        if (!cloudPreferences.edit().putString(KEY_CLOUD_PUSH_URL, config.url)
+                .putString(KEY_CLOUD_PUSH_TOKEN, config.token).commit()
+        ) throw IOException("Could not save cloud push credentials")
+    }
+
+    internal fun cloudPushToken(url: String): String? {
+        val snapshot = cloudPreferences.all
+        return if (snapshot[KEY_CLOUD_PUSH_URL] == url) snapshot[KEY_CLOUD_PUSH_TOKEN] as? String else null
+    }
 
     var bearerToken: String
         get() = preferences.getString(KEY_BEARER_TOKEN, "").orEmpty()
@@ -56,37 +120,46 @@ class VitaBridgeSecretStore(
 
     private fun createEncryptedPreferences(context: Context): SharedPreferences {
         return try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                FILE_NAME,
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            encryptedPreferences(context, FILE_NAME)
         } catch (e: Exception) {
             LOG.warn("EncryptedSharedPreferences unavailable, falling back to private prefs", e)
             context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
         }
     }
 
+    private fun encryptedPreferences(context: Context, fileName: String): SharedPreferences =
+        EncryptedSharedPreferences.create(
+            context,
+            fileName,
+            MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+
     companion object {
         private val LOG = LoggerFactory.getLogger(VitaBridgeSecretStore::class.java)
         private const val FILE_NAME = "vitabridge_hub_secrets"
         private const val KEY_BEARER_TOKEN = "webhook_bearer_token"
         private const val KEY_HMAC_SECRET = "webhook_hmac_secret"
+        private const val KEY_CLOUD_SERVER = "cloud_server"
+        private const val KEY_CLOUD_ACCOUNT = "cloud_account"
+        private const val KEY_CLOUD_TOKEN = "cloud_token"
+        private const val KEY_CLOUD_PUSH_URL = "cloud_push_url"
+        private const val KEY_CLOUD_PUSH_TOKEN = "cloud_push_token"
     }
 }
 
 /**
  * SharedPreferences wrapper for VitaBridge Webhook + SAF sync settings and per-sink cursors.
  */
-class VitaBridgePrefs(
-    private val prefs: SharedPreferences
+class VitaBridgePrefs @JvmOverloads constructor(
+    private val prefs: SharedPreferences,
+    private val appContext: Context? = null,
 ) {
-    constructor(context: Context) : this(PreferenceManager.getDefaultSharedPreferences(context))
+    constructor(context: Context) : this(
+        PreferenceManager.getDefaultSharedPreferences(context),
+        VitaBridgeTodaySnapshotLoader.localizedAppContext(context),
+    )
 
     var webhookEnabled: Boolean
         get() = prefs.getBoolean(PREF_WEBHOOK_ENABLED, false)
@@ -95,6 +168,33 @@ class VitaBridgePrefs(
     var webhookUrl: String
         get() = prefs.getString(PREF_WEBHOOK_URL, "").orEmpty().trim()
         set(value) = prefs.edit { putString(PREF_WEBHOOK_URL, value.trim()) }
+
+    var cloudServer: String
+        get() = prefs.getString("vb_cloud_server", "").orEmpty()
+        set(value) = prefs.edit { putString("vb_cloud_server", value) }
+
+    internal val isCloudWebhook: Boolean
+        get() = prefs.getBoolean(KEY_CLOUD_WEBHOOK, false)
+
+    internal fun enableCloudWebhook(url: String) {
+        val destinationChanged = webhookUrl != url || !isCloudWebhook
+        prefs.edit {
+            putBoolean(KEY_CLOUD_WEBHOOK, true)
+            putString(PREF_WEBHOOK_URL, url)
+            putBoolean(PREF_WEBHOOK_ENABLED, true)
+            if (destinationChanged) remove("$KEY_CHANGES_TOKEN_PREFIX$SINK_WEBHOOK")
+        }
+    }
+
+    internal fun clearCloudWebhook() {
+        if (!isCloudWebhook) return
+        prefs.edit {
+            remove(KEY_CLOUD_WEBHOOK)
+            remove(PREF_WEBHOOK_URL)
+            putBoolean(PREF_WEBHOOK_ENABLED, false)
+            remove("$KEY_CHANGES_TOKEN_PREFIX$SINK_WEBHOOK")
+        }
+    }
 
     var webhookIntervalMinutes: Int
         get() = prefs.getString(PREF_WEBHOOK_INTERVAL_MINUTES, "60")?.toIntOrNull()?.coerceAtLeast(15) ?: 60
@@ -145,6 +245,12 @@ class VitaBridgePrefs(
     var initialLookbackDays: Int
         get() = prefs.getString(PREF_INITIAL_LOOKBACK_DAYS, "7")?.toIntOrNull()?.coerceIn(1, 30) ?: 7
         set(value) = prefs.edit { putString(PREF_INITIAL_LOOKBACK_DAYS, value.coerceIn(1, 30).toString()) }
+
+    /** Heart-rate day-view smoothing; unknown or legacy values fall back to [HrDeadbandPreset.STANDARD]. */
+    var hrDeadbandPreset: HrDeadbandPreset
+        get() = runCatching { prefs.getString(KEY_HR_DEADBAND_PRESET, null)?.let(HrDeadbandPreset::valueOf) }
+            .getOrNull() ?: HrDeadbandPreset.STANDARD
+        set(value) = prefs.edit { putString(KEY_HR_DEADBAND_PRESET, value.name) }
 
     internal val lastMorningWakeupDate: String
         get() = prefs.getString(KEY_LAST_MORNING_WAKEUP_DATE, "").orEmpty()
@@ -245,7 +351,12 @@ class VitaBridgePrefs(
             VitaBridgeJson.gson.fromJson(todaySavedPlansJson, Array<StoredTodayPlan>::class.java)
                 .orEmpty().filterNotNull().mapNotNull { it.toPlan() }
         }.getOrDefault(emptyList())
-        val migrated = VitaBridgeTodayLayoutEngine.migrateLegacyCustom(selection, todayCardOrder.toCardIds(), plans)
+        val migrated = VitaBridgeTodayLayoutEngine.migrateLegacyCustom(
+            selection,
+            todayCardOrder.toCardIds(),
+            plans,
+            appContext,
+        )
         if (migrated.first != selection || migrated.second != plans) {
             saveTodayLayout(migrated.first, migrated.second, clearLegacy = true)
         }
@@ -312,6 +423,7 @@ class VitaBridgePrefs(
 
         const val PREF_WEBHOOK_ENABLED = "vitabridge_webhook_enabled"
         const val PREF_WEBHOOK_URL = "vitabridge_webhook_url"
+        private const val KEY_CLOUD_WEBHOOK = "vitabridge_cloud_webhook"
         const val PREF_WEBHOOK_INTERVAL_MINUTES = "vitabridge_webhook_interval_minutes"
         const val PREF_WEBHOOK_BEARER_TOKEN = "vitabridge_webhook_bearer_token_ui"
         const val PREF_WEBHOOK_HMAC_SECRET = "vitabridge_webhook_hmac_secret_ui"
@@ -340,6 +452,8 @@ class VitaBridgePrefs(
         const val PREF_SYNC_NOW = "vitabridge_sync_now"
         const val PREF_PICK_SAF_FILE = "vitabridge_saf_pick_file"
 
+        const val KEY_HR_DEADBAND_PRESET = "vitabridge_hr_deadband_preset"
+
         private const val KEY_LAST_MORNING_WAKEUP_DATE = "vitabridge_last_morning_wakeup_date"
         private const val KEY_LAST_DEVICE_SYNC = "vitabridge_last_device_sync_ms"
         private const val KEY_PENDING_MORNING_WAKEUP = "vitabridge_pending_morning_wakeup"
@@ -347,4 +461,12 @@ class VitaBridgePrefs(
         private const val KEY_LAST_SYNC_MS_PREFIX = "vitabridge_last_sync_ms_"
         private const val KEY_LAST_SYNC_STATUS_PREFIX = "vitabridge_last_sync_status_"
     }
+}
+
+/** Reads the configured HR smoothing preset from default shared preferences (default STANDARD). */
+fun getHrDeadbandPreset(context: Context): HrDeadbandPreset = VitaBridgePrefs(context).hrDeadbandPreset
+
+/** Persists the configured HR smoothing preset to default shared preferences. */
+fun setHrDeadbandPreset(context: Context, preset: HrDeadbandPreset) {
+    VitaBridgePrefs(context).hrDeadbandPreset = preset
 }

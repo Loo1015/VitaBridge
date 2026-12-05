@@ -36,21 +36,28 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
 import android.util.AttributeSet
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Space
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.BodyFatPoint
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.Point
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath.Reading
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeChartScrubMath.ScrubHit
 import java.text.NumberFormat
+import java.util.Locale
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -65,7 +72,12 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private var samples: List<Float> = emptyList()
+    private var durationMinutes: Int = 0
     private val density = resources.displayMetrics.density
+
+    /** Active scrub target; exposed for tests and the overlay renderer. */
+    internal var activeHit: ScrubHit? = null
+        private set
 
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -86,12 +98,86 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    private val crosshairPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = ContextCompat.getColor(context, R.color.vb_hair)
+    }
+    private val dotRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ContextCompat.getColor(context, R.color.vb_sheet)
+    }
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ContextCompat.getColor(context, R.color.vb_orange)
+    }
+    private val pillFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = ContextCompat.getColor(context, R.color.vb_sheet)
+    }
+    private val pillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = ContextCompat.getColor(context, R.color.vb_hair)
+    }
+    private val readoutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = runCatching { ResourcesCompat.getFont(context, R.font.vb_num) }.getOrNull() ?: Typeface.DEFAULT
+        color = ContextCompat.getColor(context, R.color.vb_ink)
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
+    }
+
     private val linePath = Path()
     private val fillPath = Path()
 
-    fun setSamples(values: List<Float>) {
+    /** [durationMinutes] enables relative-time labels (e.g. "142 bpm · 18:30"). */
+    @JvmOverloads
+    fun setSamples(values: List<Float>, durationMinutes: Int = 0) {
         samples = values
+        this.durationMinutes = durationMinutes
+        activeHit = null
         invalidate()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (samples.size < 2 || width <= 0) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                val fractionX = (event.x / width).coerceIn(0f, 1f)
+                val points = samples.mapIndexed { index, value -> index.toFloat() / (samples.size - 1).toFloat() to value }
+                val hit = VitaBridgeChartScrubMath.hitSmoothLine(points, fractionX) ?: return false
+                if (activeHit?.index != hit.index) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    activeHit = hit
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (activeHit != null) {
+                    activeHit = null
+                    invalidate()
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Internal for tests: relative time at [fraction] of the workout, e.g. "18:30". */
+    internal fun relativeTime(fraction: Float): String {
+        if (durationMinutes <= 0) return ""
+        val totalSeconds = (durationMinutes * 60 * fraction.coerceIn(0f, 1f)).toLong()
+        return String.format(Locale.US, "%02d:%02d", totalSeconds / 60, totalSeconds % 60)
+    }
+
+    /** Internal for tests: readout text for a given sample index. */
+    internal fun readout(index: Int): String {
+        val value = samples.getOrNull(index) ?: return ""
+        val bpm = if (value >= 10f) "%.0f".format(Locale.US, value) else "%.1f".format(Locale.US, value)
+        val time = relativeTime(index.toFloat() / (samples.size - 1).toFloat().coerceAtLeast(1f))
+        return listOfNotNull("$bpm bpm", time.takeIf { it.isNotEmpty() }).joinToString(" · ")
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -140,6 +226,29 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
 
         canvas.drawPath(fillPath, fillPaint)
         canvas.drawPath(linePath, linePaint)
+        activeHit?.let { drawScrubOverlay(canvas, it, w, h, minV, span, padTop, drawH) }
+    }
+
+    private fun drawScrubOverlay(
+        canvas: Canvas, hit: ScrubHit, w: Float, h: Float,
+        minV: Float, span: Float, padTop: Float, drawH: Float,
+    ) {
+        val anchorX = hit.fractionX * w
+        val norm = ((hit.value ?: minV) - minV) / span
+        val dotY = padTop + (1f - norm.coerceIn(0f, 1f)) * drawH
+        canvas.drawLine(anchorX, 0f, anchorX, h, crosshairPaint)
+        canvas.drawCircle(anchorX, dotY, 6f * density, dotRingPaint)
+        canvas.drawCircle(anchorX, dotY, 4f * density, dotPaint)
+
+        val text = readout(hit.index)
+        val pillWidth = readoutPaint.measureText(text) + 20f * density
+        val pillHeight = 28f * density
+        val left = VitaBridgeChartScrubMath.clampTooltipLeft(anchorX, pillWidth, 0f, w)
+        val top = 2f * density
+        canvas.drawRoundRect(left, top, left + pillWidth, top + pillHeight, 99f * density, 99f * density, pillFillPaint)
+        canvas.drawRoundRect(left, top, left + pillWidth, top + pillHeight, 99f * density, 99f * density, pillStrokePaint)
+        val baseline = top + pillHeight / 2f - (readoutPaint.ascent() + readoutPaint.descent()) / 2f
+        canvas.drawText(text, left + 10f * density, baseline, readoutPaint)
     }
 }
 
@@ -194,7 +303,7 @@ class VitaBridgePipelineTrackView @JvmOverloads constructor(
     private val dotStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f * density
-        color = 0xFF1FC8C0.toInt()
+        color = ContextCompat.getColor(context, R.color.vb_teal)
     }
 
     fun setState(hasWarning: Boolean, hasActiveOutlets: Boolean) {
@@ -220,7 +329,7 @@ class VitaBridgePipelineTrackView @JvmOverloads constructor(
                 x1, cy, x2L, cy,
                 intArrayOf(
                     ContextCompat.getColor(context, R.color.vb_sky),
-                    0xFF1FC8C0.toInt(),
+                    ContextCompat.getColor(context, R.color.vb_teal),
                     ContextCompat.getColor(context, R.color.vb_leaf)
                 ),
                 floatArrayOf(0f, 0.5f, 1f),
@@ -409,6 +518,12 @@ class VitaBridgeSegmentedBarView @JvmOverloads constructor(
     private var rangeEnd: Float = -1f
     private var rangeColorRes: Int = R.color.vb_coral
 
+    init {
+        if (contentDescription.isNullOrEmpty()) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
     fun setProgress(fraction: Float, colorRes: Int) {
         val f = fraction.coerceIn(0f, 1f)
         rangeStart = -1f
@@ -498,6 +613,12 @@ class VitaBridgeMiniSparkView @JvmOverloads constructor(
     private val fillPath = Path()
     private var colorRes: Int = R.color.vb_teal
 
+    init {
+        if (contentDescription.isNullOrEmpty()) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
     fun setPoints(values: List<Float>, accentColorRes: Int = R.color.vb_teal) {
         points = values
         colorRes = accentColorRes
@@ -577,6 +698,12 @@ class VitaBridgeCompactGoalRingsView @JvmOverloads constructor(
     private val bounds = android.graphics.RectF()
     private var rings: List<Ring> = emptyList()
 
+    init {
+        if (contentDescription.isNullOrEmpty()) {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+    }
+
     fun setRings(items: List<Ring>) {
         rings = items.take(4)
         invalidate()
@@ -636,6 +763,9 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
         background = GradientDrawable().apply {
             setColor(ContextCompat.getColor(context, R.color.vb_sheet))
             cornerRadius = resources.getDimension(R.dimen.vb_detail_card_radius)
+            if (VitaBridgeUiMode.isContrastingSurfaces(context)) {
+                setStroke(dp(1), ContextCompat.getColor(context, R.color.vb_hair))
+            }
         }
         val padding = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
         setPadding(padding, padding, padding, padding)
@@ -674,12 +804,18 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
         }
         delta = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_delta_text))
-            gravity = Gravity.END
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
             maxLines = 1
-            setPadding(dp(6), 0, 0, 0)
+            setPadding(dp(9), dp(4), dp(9), dp(4))
         }
         heroRow.addView(hero, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
-        heroRow.addView(delta, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        heroRow.addView(Space(context), LayoutParams(0, 1, 1f))
+        heroRow.addView(delta, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            marginStart = dp(6)
+        })
         addView(heroRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         lamp = VitaBridgeStatusLampView(context)
@@ -735,6 +871,11 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
             delta.text = deltaText
             delta.setTextColor(ContextCompat.getColor(context,
                 if (deltaPositive) R.color.vb_leaf_ink else R.color.vb_amber_ink))
+            delta.background = GradientDrawable().apply {
+                setColor(ContextCompat.getColor(context,
+                    if (deltaPositive) R.color.vb_leaf_tint else R.color.vb_amber_tint))
+                cornerRadius = dp(99).toFloat()
+            }
         }
         if (lampState == null || lampState.second.isBlank()) {
             lamp.visibility = GONE
@@ -859,6 +1000,8 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     }
     private val numberFormat = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }
     private val dateFormat = DateTimeFormatter.ofPattern("M/d").withZone(ZoneId.systemDefault())
+    private val scrubDateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+        .withZone(ZoneId.systemDefault())
     private val weightLabel = context.getString(R.string.vb_detail_weight_axis)
     private val fatLabel = context.getString(R.string.vb_detail_fat_axis)
     private val measuredLabel = context.getString(R.string.vb_detail_fat_measured)
@@ -870,11 +1013,20 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     private var weights = emptyList<Point>()
     private var weightTrend = emptyList<Point>()
     private var fat = VitaBridgeWeightTrendMath.bodyFat(emptyList())
+    private var readings = emptyList<Reading>()
+    private val scrubBounds = RectF()
+    private var activeReading: Reading? = null
 
-    fun setPoints(weights: List<Point>, bodyFat: List<BodyFatPoint>) {
-        this.weights = weights
+    private var window: LongRange? = null
+
+    fun setReadings(readings: List<Reading>, window: LongRange? = null) {
+        this.window = window
+        stopScrubbing()
+        scrubBounds.setEmpty()
+        this.readings = readings
+        weights = readings.map { it.weight }
         weightTrend = VitaBridgeWeightTrendMath.smooth(weights)
-        fat = VitaBridgeWeightTrendMath.bodyFat(bodyFat)
+        fat = VitaBridgeWeightTrendMath.bodyFat(readings.mapNotNull { it.bodyFat })
         contentDescription = weights.firstOrNull()?.let { first ->
             val weightSummary = context.getString(
                 R.string.vb_detail_weight_chart_description,
@@ -890,6 +1042,49 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
         invalidate()
     }
 
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!scrubBounds.contains(event.x, event.y)) return false
+                updateScrub(event.x)
+                if (activeReading == null) return false
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (activeReading == null) return false
+                updateScrub(event.x)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return stopScrubbing()
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (event.actionIndex == 0) return stopScrubbing()
+            }
+        }
+        return activeReading != null
+    }
+
+    private fun updateScrub(touchX: Float) {
+        val fraction = (touchX - scrubBounds.left) / scrubBounds.width()
+        val reading = VitaBridgeWeightTrendMath.scrubReading(readings, fraction, window) ?: return
+        if (activeReading != reading) {
+            activeReading = reading
+            invalidate()
+        }
+    }
+
+    private fun stopScrubbing(): Boolean {
+        if (activeReading == null) return false
+        activeReading = null
+        parent?.requestDisallowInterceptTouchEvent(false)
+        invalidate()
+        return true
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        stopScrubbing()
+        scrubBounds.setEmpty()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availableWidth = resolveSize(dp(280).toInt(), widthMeasureSpec)
         val height = dp(204) + labelHeight * if (legendOnSeparateLine(availableWidth)) 4 else 3
@@ -899,8 +1094,8 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val first = weights.firstOrNull() ?: return
-        val start = first.timestampMs
-        val end = weights.last().timestampMs
+        val start = window?.first ?: first.timestampMs
+        val end = window?.last ?: weights.last().timestampMs
         val weightScale = scale(weights, 0.6f)
         val fatScale = if (fat.measured.isNotEmpty()) scale(fat.measured + fat.carried, 0.5f) else null
         val gutter = listOfNotNull(weightScale, fatScale).maxOf {
@@ -915,9 +1110,9 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
         val separateLegend = legendOnSeparateLine(width)
         val fatTop = fatHeader - labels.ascent() + dp(5) + if (separateLegend) labelHeight else 0f
         val fatPanel = RectF(gutter, fatTop, right, height - labelHeight - dp(13))
+        scrubBounds.set(gutter, weightTop, right, maxOf(weightPanel.bottom, fatPanel.bottom))
         val x: (Long) -> Float = { time ->
-            if (start == end) weightPanel.centerX()
-            else gutter + ((time - start).toDouble() / (end - start) * weightPanel.width()).toFloat()
+            gutter + VitaBridgeWeightTrendMath.timeFraction(time, start, end) * weightPanel.width()
         }
 
         canvas.drawText(weightLabel, 0f, -labels.ascent(), labels)
@@ -944,6 +1139,47 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
         }
 
         drawDates(canvas, start, end, weightPanel, height - dp(5) - labels.descent())
+
+        activeReading?.let { reading ->
+            val weightDot = weightPosition(reading.weight)
+            paint.color = ink
+            paint.strokeWidth = dp(1)
+            canvas.drawLine(weightDot.x, weightPanel.top, weightDot.x, weightPanel.bottom, paint)
+            drawDot(canvas, weightDot, dp(5), weightColor, hollow = true)
+            if (fatScale != null) {
+                paint.color = ink
+                paint.strokeWidth = dp(1)
+                canvas.drawLine(weightDot.x, fatPanel.top, weightDot.x, fatPanel.bottom, paint)
+                reading.bodyFat?.let { bodyFat ->
+                    val fatDot = PointF(weightDot.x, fatScale.y(bodyFat.point.value, fatPanel))
+                    drawDot(canvas, fatDot, dp(5), fatColor, hollow = !bodyFat.isMeasured)
+                }
+            }
+            drawScrubReadout(canvas, reading, weightDot, weightPanel)
+        }
+    }
+
+    private fun drawScrubReadout(canvas: Canvas, reading: Reading, dot: PointF, panel: RectF) {
+        val fatValue = reading.bodyFat?.let {
+            val value = "${numberFormat.format(it.point.value)}%"
+            if (it.isMeasured) value else "$value · $carriedLabel"
+        }
+        val lines = listOfNotNull(
+            scrubDateFormat.format(Instant.ofEpochMilli(reading.weight.timestampMs)),
+            "${numberFormat.format(reading.weight.value)} kg",
+            fatValue,
+        )
+        val pad = dp(6)
+        val boxWidth = (lines.maxOf { labels.measureText(it) } + pad * 2).coerceAtMost(width.toFloat())
+        val boxHeight = labelHeight * lines.size + pad * 2
+        val left = VitaBridgeChartScrubMath.clampTooltipLeft(dot.x, boxWidth, 0f, width.toFloat())
+        val top = if (dot.y < panel.centerY()) panel.bottom - boxHeight else panel.top
+        paint.color = sheet
+        canvas.drawRoundRect(left, top, left + boxWidth, top + boxHeight, pad, pad, paint)
+        lines.forEachIndexed { index, line ->
+            val text = TextUtils.ellipsize(line, TextPaint(labels), maxOf(0f, boxWidth - pad * 2), TextUtils.TruncateAt.END)
+            canvas.drawText(text.toString(), left + pad, top + pad - labels.ascent() + index * labelHeight, labels)
+        }
     }
 
     private fun drawLegend(canvas: Canvas, baseline: Float, separateLine: Boolean) {

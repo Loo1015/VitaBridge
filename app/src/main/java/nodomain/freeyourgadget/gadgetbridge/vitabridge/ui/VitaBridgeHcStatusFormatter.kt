@@ -16,12 +16,19 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.content.Context
+import java.util.Locale
+
 /**
  * Formats upstream Health Connect sync progress and completion strings into concise,
- * user-friendly Chinese without leaking raw Kotlin record class names, uppercase enums,
- * ISO timestamps, or zero-count entries.
+ * user-friendly localized messages without leaking raw Kotlin record class names,
+ * uppercase enums, ISO timestamps, or zero-count entries.
  */
 object VitaBridgeHcStatusFormatter {
+
+    private data class LocalizedLabel(val zh: String, val en: String) {
+        fun pick(isZh: Boolean): String = if (isZh) zh else en
+    }
 
     private val TIME_REGEX = Regex("""\b(\d{1,2}:\d{2})\b""")
     private val PAREN_CONTENT_REGEX = Regex("""[（(]([^()（）]+)[)）]""")
@@ -29,61 +36,73 @@ object VitaBridgeHcStatusFormatter {
     private val ISO_RANGE_REGEX = Regex("""[:：]?\s*\d{4}-\d{2}-\d{2}T[^\s]*(?:\s*(?:到|to|-)\s*\d{4}-\d{2}-\d{2}T[^\s]*)?""")
 
     private val DATA_TYPE_LABELS = mapOf(
-        "ACTIVITY" to "活动",
-        "SLEEP" to "睡眠",
-        "WORKOUTS" to "运动",
-        "WEIGHT" to "体重",
-        "BODY_COMPOSITION" to "体成分",
-        "SPO2" to "血氧",
-        "HRV" to "心率变异性",
-        "RESTING_HEART_RATE" to "静息心率",
-        "RESPIRATORY_RATE" to "呼吸频率",
-        "VO2MAX" to "最大摄氧量",
-        "TEMPERATURE" to "体温",
-        "BASAL_METABOLIC_RATE" to "基础代谢",
-        "BLOOD_PRESSURE" to "血压",
-        "BLOOD_GLUCOSE" to "血糖",
-        "HYDRATION" to "饮水",
+        "ACTIVITY" to LocalizedLabel("活动", "Activity"),
+        "SLEEP" to LocalizedLabel("睡眠", "Sleep"),
+        "WORKOUTS" to LocalizedLabel("运动", "Workouts"),
+        "WEIGHT" to LocalizedLabel("体重", "Weight"),
+        "BODY_COMPOSITION" to LocalizedLabel("体成分", "Body composition"),
+        "SPO2" to LocalizedLabel("血氧", "SpO2"),
+        "HRV" to LocalizedLabel("心率变异性", "HRV"),
+        "RESTING_HEART_RATE" to LocalizedLabel("静息心率", "Resting heart rate"),
+        "RESPIRATORY_RATE" to LocalizedLabel("呼吸频率", "Respiratory rate"),
+        "VO2MAX" to LocalizedLabel("最大摄氧量", "VO2 max"),
+        "TEMPERATURE" to LocalizedLabel("体温", "Temperature"),
+        "BASAL_METABOLIC_RATE" to LocalizedLabel("基础代谢", "BMR"),
+        "BLOOD_PRESSURE" to LocalizedLabel("血压", "Blood pressure"),
+        "BLOOD_GLUCOSE" to LocalizedLabel("血糖", "Blood glucose"),
+        "HYDRATION" to LocalizedLabel("饮水", "Hydration"),
     )
 
     private val RECORD_TYPE_LABELS = mapOf(
-        "StepsRecord" to "步数",
-        "HeartRate" to "心率",
-        "HeartRateRecord" to "心率",
-        "ActiveCaloriesBurnedRecord" to "活动热量",
-        "TotalCaloriesBurnedRecord" to "总热量",
-        "DistanceRecord" to "距离",
-        "Sleep" to "睡眠",
-        "SleepSessionRecord" to "睡眠",
-        "Workout" to "运动",
-        "ExerciseSessionRecord" to "运动",
-        "WeightRecord" to "体重",
-        "BodyComposition" to "体成分",
-        "BodyFatRecord" to "体成分",
-        "LeanBodyMassRecord" to "体成分",
-        "BoneMassRecord" to "体成分",
-        "BodyWaterMassRecord" to "体成分",
-        "OxygenSaturationRecord" to "血氧",
-        "HeartRateVariabilityRmssdRecord" to "HRV",
-        "RestingHeartRateRecord" to "静息心率",
-        "RespiratoryRateRecord" to "呼吸频率",
-        "Vo2MaxRecord" to "最大摄氧量",
-        "Temperature" to "体温",
-        "BodyTemperatureRecord" to "体温",
-        "SkinTemperatureRecord" to "皮肤温度",
-        "BasalMetabolicRateRecord" to "基础代谢",
-        "BloodPressureRecord" to "血压",
-        "BloodGlucoseRecord" to "血糖",
-        "HydrationRecord" to "饮水",
+        "StepsRecord" to LocalizedLabel("步数", "Steps"),
+        "HeartRate" to LocalizedLabel("心率", "Heart rate"),
+        "HeartRateRecord" to LocalizedLabel("心率", "Heart rate"),
+        "ActiveCaloriesBurnedRecord" to LocalizedLabel("活动热量", "Active calories"),
+        "TotalCaloriesBurnedRecord" to LocalizedLabel("总热量", "Total calories"),
+        "DistanceRecord" to LocalizedLabel("距离", "Distance"),
+        "Sleep" to LocalizedLabel("睡眠", "Sleep"),
+        "SleepSessionRecord" to LocalizedLabel("睡眠", "Sleep"),
+        "Workout" to LocalizedLabel("运动", "Workouts"),
+        "ExerciseSessionRecord" to LocalizedLabel("运动", "Workouts"),
+        "WeightRecord" to LocalizedLabel("体重", "Weight"),
+        "BodyComposition" to LocalizedLabel("体成分", "Body composition"),
+        "BodyFatRecord" to LocalizedLabel("体成分", "Body composition"),
+        "LeanBodyMassRecord" to LocalizedLabel("体成分", "Body composition"),
+        "BoneMassRecord" to LocalizedLabel("体成分", "Body composition"),
+        "BodyWaterMassRecord" to LocalizedLabel("体成分", "Body composition"),
+        "OxygenSaturationRecord" to LocalizedLabel("血氧", "SpO2"),
+        "HeartRateVariabilityRmssdRecord" to LocalizedLabel("HRV", "HRV"),
+        "RestingHeartRateRecord" to LocalizedLabel("静息心率", "Resting heart rate"),
+        "RespiratoryRateRecord" to LocalizedLabel("呼吸频率", "Respiratory rate"),
+        "Vo2MaxRecord" to LocalizedLabel("最大摄氧量", "VO2 max"),
+        "Temperature" to LocalizedLabel("体温", "Temperature"),
+        "BodyTemperatureRecord" to LocalizedLabel("体温", "Temperature"),
+        "SkinTemperatureRecord" to LocalizedLabel("皮肤温度", "Skin temperature"),
+        "BasalMetabolicRateRecord" to LocalizedLabel("基础代谢", "BMR"),
+        "BloodPressureRecord" to LocalizedLabel("血压", "Blood pressure"),
+        "BloodGlucoseRecord" to LocalizedLabel("血糖", "Blood glucose"),
+        "HydrationRecord" to LocalizedLabel("饮水", "Hydration"),
     )
 
-    fun format(rawStatus: String?, activeProgress: String? = null): String {
+    fun format(
+        context: Context,
+        rawStatus: String?,
+        activeProgress: String? = null,
+    ): String = format(rawStatus, activeProgress, resolveLocale(context))
+
+    @JvmOverloads
+    fun format(
+        rawStatus: String?,
+        activeProgress: String? = null,
+        locale: Locale = Locale.SIMPLIFIED_CHINESE,
+    ): String {
+        val isZh = locale.language.equals("zh", ignoreCase = true)
         if (!activeProgress.isNullOrBlank()) {
-            return formatActiveProgress(activeProgress.trim())
+            return formatActiveProgress(activeProgress.trim(), isZh)
         }
         val raw = rawStatus?.trim().orEmpty()
         if (raw.isEmpty() || raw.equals("Ready", ignoreCase = true) || raw == "就绪" || raw == "已就绪") {
-            return "已就绪"
+            return if (isZh) "已就绪" else "Ready"
         }
 
         val timePrefix = TIME_REGEX.find(raw)?.groupValues?.get(1)?.let { "$it " }.orEmpty()
@@ -97,7 +116,11 @@ object VitaBridgeHcStatusFormatter {
             raw.contains("exception", ignoreCase = true)
 
         if (hasError) {
-            return "${timePrefix}同步遇到问题，请检查权限后重试"
+            return if (isZh) {
+                "${timePrefix}同步遇到问题，请检查权限后重试"
+            } else {
+                "${timePrefix}Sync issue; check permissions and retry"
+            }
         }
 
         // Parse parenthesized stats like "(StepsRecord: 48, HeartRate: 12, Sleep: 0)"
@@ -111,45 +134,56 @@ object VitaBridgeHcStatusFormatter {
                     val key = pair.groupValues[1]
                     val count = pair.groupValues[2].toIntOrNull() ?: 0
                     if (count > 0) {
-                        val label = RECORD_TYPE_LABELS[key]
-                            ?: DATA_TYPE_LABELS[key.uppercase()]
+                        val label = RECORD_TYPE_LABELS[key]?.pick(isZh)
+                            ?: DATA_TYPE_LABELS[key.uppercase()]?.pick(isZh)
                             ?: key
                         aggregated[label] = (aggregated[label] ?: 0) + count
                     }
                 }
                 return if (aggregated.isEmpty()) {
-                    "${timePrefix}已同步 · 暂无新增数据"
+                    if (isZh) "${timePrefix}已同步 · 暂无新增数据" else "${timePrefix}Synced · No new records"
                 } else {
                     val entries = aggregated.entries.toList()
-                    val head = entries.take(4).joinToString("、") { "${it.key} ${it.value}" }
-                    val suffix = if (entries.size > 4) " 等" else ""
-                    "${timePrefix}已同步 · $head$suffix"
+                    if (isZh) {
+                        val head = entries.take(4).joinToString("、") { "${it.key} ${it.value}" }
+                        val suffix = if (entries.size > 4) " 等" else ""
+                        "${timePrefix}已同步 · $head$suffix"
+                    } else {
+                        val head = entries.take(4).joinToString(", ") { "${it.key} ${it.value}" }
+                        val suffix = if (entries.size > 4) ", …" else ""
+                        "${timePrefix}Synced · $head$suffix"
+                    }
                 }
             }
         }
 
         if (raw.contains("没有可同步的数据") || raw.contains("no data", ignoreCase = true)) {
-            return "${timePrefix}已同步 · 暂无新增数据"
+            return if (isZh) "${timePrefix}已同步 · 暂无新增数据" else "${timePrefix}Synced · No new records"
         }
         if (raw.contains("完成了") || raw.contains("Finished", ignoreCase = true)) {
-            return "${timePrefix}已同步"
+            return if (isZh) "${timePrefix}已同步" else "${timePrefix}Synced"
         }
         if (raw.contains("正在同步") || raw.contains("Syncing", ignoreCase = true)) {
-            return formatActiveProgress(raw)
+            return formatActiveProgress(raw, isZh)
         }
         return raw
     }
 
-    private fun formatActiveProgress(progress: String): String {
-        if (progress == "正在同步…" || progress == "等待同步") return progress
+    private fun formatActiveProgress(progress: String, isZh: Boolean): String {
+        if (progress == "正在同步…" || progress == "Syncing…") {
+            return if (isZh) "正在同步…" else "Syncing…"
+        }
+        if (progress == "等待同步" || progress == "Waiting to sync") {
+            return if (isZh) "等待同步" else "Waiting to sync"
+        }
         var cleaned = ISO_RANGE_REGEX.replace(progress, "").trim()
             .trimEnd(':', '：', '-', ' ')
 
         var matchedType: String? = null
-        for ((enumName, zh) in DATA_TYPE_LABELS) {
+        for ((enumName, label) in DATA_TYPE_LABELS) {
             val regex = Regex("""\b$enumName\b""")
             if (regex.containsMatchIn(cleaned)) {
-                matchedType = zh
+                matchedType = label.pick(isZh)
                 cleaned = regex.replace(cleaned, "").trim()
                 break
             }
@@ -160,13 +194,27 @@ object VitaBridgeHcStatusFormatter {
             .removePrefix("Syncing")
             .trim()
             .trimStart(':', '：', ' ')
-            .trimEnd(':', '：', ' ')
+            .trimEnd(':', '：', '·', '-', ' ')
 
-        return when {
-            cleaned.isNotBlank() && matchedType != null -> "正在同步：$cleaned · $matchedType"
-            cleaned.isNotBlank() -> "正在同步：$cleaned"
-            matchedType != null -> "正在同步：$matchedType"
-            else -> "正在同步…"
+        return if (isZh) {
+            when {
+                cleaned.isNotBlank() && matchedType != null -> "正在同步：$cleaned · $matchedType"
+                cleaned.isNotBlank() -> "正在同步：$cleaned"
+                matchedType != null -> "正在同步：$matchedType"
+                else -> "正在同步…"
+            }
+        } else {
+            when {
+                cleaned.isNotBlank() && matchedType != null -> "Syncing: $cleaned · $matchedType"
+                cleaned.isNotBlank() -> "Syncing: $cleaned"
+                matchedType != null -> "Syncing: $matchedType"
+                else -> "Syncing…"
+            }
         }
+    }
+
+    private fun resolveLocale(context: Context): Locale {
+        val locales = context.resources.configuration.locales
+        return if (!locales.isEmpty) locales[0] else Locale.getDefault()
     }
 }

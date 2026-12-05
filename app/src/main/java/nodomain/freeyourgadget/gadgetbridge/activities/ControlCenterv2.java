@@ -103,6 +103,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTabHost;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayFragment;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutsFragment;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutCache;
 
 //TODO: extend AbstractGBActivity, but it requires actionbar that is not available
 public class ControlCenterv2 extends AppCompatActivity
@@ -532,6 +533,9 @@ public class ControlCenterv2 extends AppCompatActivity
         Looper.myQueue().addIdleHandler(() -> {
             if (!isDestroyed()) {
                 viewPager.setOffscreenPageLimit(1);
+                if (VitaBridgeUiMode.isEnabled()) {
+                    VitaBridgeWorkoutCache.preload(getApplicationContext());
+                }
             }
             return false;
         });

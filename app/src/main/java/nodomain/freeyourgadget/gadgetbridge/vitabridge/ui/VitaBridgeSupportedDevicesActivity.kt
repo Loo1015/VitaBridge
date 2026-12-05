@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -25,6 +26,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
@@ -49,14 +51,14 @@ import java.util.Locale
  */
 class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
 
-    enum class Category(val label: String) {
-        ALL("全部"),
-        WATCH("手表"),
-        BAND("手环"),
-        SCALE("体脂秤"),
-        RING_STRAP("戒指与胸带"),
-        MEDICAL("健康监测"),
-        PERIPHERAL("耳机与外设")
+    enum class Category(@StringRes val labelRes: Int) {
+        ALL(R.string.vb_r2_dev_supported_cat_all),
+        WATCH(R.string.vb_r2_dev_supported_cat_watch),
+        BAND(R.string.vb_r2_dev_supported_cat_band),
+        SCALE(R.string.vb_r2_dev_supported_cat_scale),
+        RING_STRAP(R.string.vb_r2_dev_supported_cat_ring_strap),
+        MEDICAL(R.string.vb_r2_dev_supported_cat_medical),
+        PERIPHERAL(R.string.vb_r2_dev_supported_cat_peripheral)
     }
 
     private data class DeviceEntry(
@@ -86,6 +88,7 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             this,
             getString(R.string.vb_ui_s_20502e27),
             subtitle = getString(R.string.vb_ui_s_5007f40f),
+            avoidKeyboard = true,
         )
         val root = scaffold.content
         countLabel = scaffold.subtitleView
@@ -124,7 +127,7 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             allEntries = withContext(Dispatchers.IO) { loadAllDevices() }
             val brandCount = allEntries.map { it.brand }.distinct().size
             val expCount = allEntries.count { it.experimental }
-            countLabel.text = "共收录 $brandCount 个品牌 · ${allEntries.size} 款设备（含 $expCount 款实验性适配）"
+            countLabel.text = getString(R.string.vb_r2_dev_supported_summary, brandCount, allEntries.size, expCount)
             renderCategoryStrip()
             renderGroups()
         }
@@ -138,7 +141,7 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
         }
         val labels = categories.map { cat ->
             val count = if (cat == Category.ALL) allEntries.size else allEntries.count { it.category == cat }
-            "${cat.label} $count"
+            "${getString(cat.labelRes)} $count"
         }
         // Direction A chip strip: 32dp pill in a 48dp touch target, teal_solid + on_accent when
         // picked, sunk_outline + ink2 otherwise. No raw white on brand teal.
@@ -171,13 +174,13 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             val qOk = q.isEmpty() ||
                 entry.model.lowercase(Locale.ROOT).contains(q) ||
                 entry.brand.lowercase(Locale.ROOT).contains(q) ||
-                entry.category.label.contains(q)
+                getString(entry.category.labelRes).lowercase(Locale.ROOT).contains(q)
             catOk && qOk
         }
 
         if (filtered.isEmpty()) {
             listContainer.addView(TextView(this).apply {
-                text = "未找到匹配的设备型号"
+                text = getString(R.string.vb_r2_dev_supported_empty_search)
                 textSize = 13.5f
                 gravity = Gravity.CENTER
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
@@ -186,12 +189,16 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             return
         }
 
-        val priorityBrands = listOf("Honor", "Huawei", "Xiaomi", "Huami / Amazfit", "Garmin", "Samsung", "Withings", "Pebble", "Casio", "Bangle.js")
+        val pairedBrands = runCatching {
+            GBApplication.app().deviceManager.devices.mapNotNull { device ->
+                val type = device.type ?: return@mapNotNull null
+                val rawManufacturer = runCatching { device.deviceCoordinator?.manufacturer }.getOrNull().orEmpty().trim()
+                normalizeBrand(rawManufacturer, type.name)
+            }.toSet()
+        }.getOrDefault(emptySet())
         val byBrand = filtered.groupBy { it.brand }.entries.sortedWith(
-            compareBy<Map.Entry<String, List<DeviceEntry>>> {
-                val idx = priorityBrands.indexOf(it.key)
-                if (idx >= 0) idx else priorityBrands.size
-            }.thenBy { it.key.lowercase(Locale.US) }
+            compareByDescending<Map.Entry<String, List<DeviceEntry>>> { it.key in pairedBrands }
+                .thenBy { it.key.lowercase(Locale.US) }
         )
 
         for ((brand, models) in byBrand) {
@@ -225,9 +232,15 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             })
             val expInBrand = models.count { it.experimental }
             headerRow.addView(TextView(this).apply {
-                text = if (expInBrand > 0) "${models.size} 款 · 含 $expInBrand 实验" else "${models.size} 款"
-                textSize = 11.5f
+                text = if (expInBrand > 0) {
+                    getString(R.string.vb_r2_dev_supported_brand_count_exp, models.size, expInBrand)
+                } else {
+                    resources.getQuantityString(R.plurals.vb_r2_dev_supported_brand_count, models.size, models.size)
+                }
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
+                setSingleLine()
+                ellipsize = TextUtils.TruncateAt.END
                 setPadding(0, 0, dp(8), 0)
             })
             headerRow.addView(VitaBridgeRows.chevron(this, tintRes = R.color.vb_ink4).apply {
@@ -314,22 +327,26 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
                 setPadding(0, dp(2), 0, 0)
             }
             metaRow.addView(TextView(this@VitaBridgeSupportedDevicesActivity).apply {
-                text = entry.category.label
-                textSize = 10f
+                text = getString(entry.category.labelRes)
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink3))
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                setSingleLine()
+                ellipsize = TextUtils.TruncateAt.END
             })
             if (entry.experimental) {
                 metaRow.addView(TextView(this@VitaBridgeSupportedDevicesActivity).apply {
-                    text = "实验性"
-                    textSize = 9.5f
+                    text = getString(R.string.vb_r2_dev_supported_experimental_badge)
+                    textSize = 12f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_amber_ink))
                     setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
-                    setPadding(dp(5), dp(1), dp(5), dp(1))
+                    setPadding(dp(7), dp(2), dp(7), dp(2))
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { marginStart = dp(5) }
+                    ).apply { marginStart = dp(6) }
+                    setSingleLine()
                 })
             }
             col.addView(metaRow)
@@ -422,7 +439,7 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
             s.contains("pebble") -> "Pebble"
             s.contains("casio") -> "Casio"
             raw.isNotBlank() -> raw
-            else -> "其他品牌"
+            else -> getString(R.string.vb_r2_dev_supported_other_brands)
         }
     }
 

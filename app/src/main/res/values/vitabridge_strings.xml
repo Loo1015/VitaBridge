@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vb_strength_detail">Exercise details (%1$d exercises · %2$d sets)</string>
     <string name="vb_strength_detail_partial">Exercise details (%1$d exercises · %2$d recognized sets)</string>
@@ -156,8 +156,8 @@
         <item quantity="other">%1$s, %2$d minutes</item>
     </plurals>
     <string name="vb_workout_detail_back">Back</string>
-    <string name="vb_workout_detail_hr_estimate_profile">Maximum heart rate is estimated at %2$d bpm using your profile age (%1$d years)</string>
-    <string name="vb_workout_detail_hr_estimate_default">Maximum heart rate is estimated at %2$d bpm using the default age (%1$d years). Set your birthday in your profile.</string>
+    <string name="vb_workout_detail_hr_estimate_profile">Maximum heart rate is estimated at %2$d bpm using your profile age (%1$d years). Heart rate is for reference only. Heart rate zones reflect your body’s predominant metabolic mode at the time. If you are worried about your weight, VitaBridge offers this explanation: a calorie deficit can lead to fat loss.</string>
+    <string name="vb_workout_detail_hr_estimate_default">Maximum heart rate is estimated at %2$d bpm using the default age (%1$d years). Set your birthday in your profile. Heart rate is for reference only. Heart rate zones reflect your body’s predominant metabolic mode at the time. If you are worried about your weight, VitaBridge offers this explanation: a calorie deficit can lead to fat loss.</string>
     <string name="vb_workouts_hr_curve">Heart rate</string>
     <string name="vb_workouts_hr_linked">HR matched by time window</string>
     <string name="vb_workouts_merged">Merged %1$d sources</string>
@@ -273,476 +273,476 @@
     <string name="vb_energy_workout">Workout</string>
 
     <!-- Extracted VitaBridge UI strings (ready for multi-language translation) -->
-    <string name="vb_ui_s_00550213" formatted="false">应用界面语言</string>
-    <string name="vb_ui_s_01757b08" formatted="false">VitaBridge 的底层蓝牙协议驱动、设备固件通信与离线数据库核心均源自优秀的自由软件项目 Gadgetbridge（AGPL-3.0）。衷心感谢 Gadgetbridge 全体维护者与全球社区贡献者多年来的无私开发。</string>
-    <string name="vb_ui_s_01e1eaed" formatted="false">闹钟与提醒</string>
-    <string name="vb_ui_s_01ec3505" formatted="false">当前设备暂不支持 Health Connect</string>
-    <string name="vb_ui_s_03961319" formatted="false">调整图表样式、心率分区阈值与步数目标细节</string>
-    <string name="vb_ui_s_041f7424" formatted="false">未选择设备</string>
-    <string name="vb_ui_s_04ac163d" formatted="false">文件导出 · Webhook 推送均已开启</string>
-    <string name="vb_ui_s_056421f9" formatted="false">保存名称</string>
-    <string name="vb_ui_s_08c86780" formatted="false">全部颜色</string>
-    <string name="vb_ui_s_096977ed" formatted="false">配置体脂秤省电策略</string>
-    <string name="vb_ui_s_0a832ba1" formatted="false">旧版单文件</string>
-    <string name="vb_ui_s_0aa11942" formatted="false">查看蓝牙连接与高级参数</string>
-    <string name="vb_ui_s_0b18f8b1" formatted="false">点击前往授权，否则导出与推送无法读取健康数据</string>
-    <string name="vb_ui_s_0be13df1" formatted="false">爬升</string>
-    <string name="vb_ui_s_0bf18f83" formatted="false">Health Connect 读取未开启</string>
-    <string name="vb_ui_s_0e4b4316" formatted="false">Gadgetbridge 官方网站与设备 Wiki</string>
-    <string name="vb_ui_s_0e4bbfd7" formatted="false">同步转发常用社交应用的语音与视频通话提醒</string>
-    <string name="vb_ui_s_0e6078cd" formatted="false">请在 Health Connect 中授予健康数据权限</string>
-    <string name="vb_ui_s_0e73f42c" formatted="false">请先授予健康数据写入权限</string>
-    <string name="vb_ui_s_0ec1a363" formatted="false">无氧 (80–90%)</string>
-    <string name="vb_ui_s_0ed5b14d" formatted="false">第三方与系统扩展</string>
-    <string name="vb_ui_s_0f08e2a7" formatted="false">数据库备份与还原</string>
-    <string name="vb_ui_s_0f0db6f7" formatted="false">活力橙</string>
-    <string name="vb_ui_s_0f1b84d1" formatted="false">体脂秤硬件参数</string>
+    <string name="vb_ui_s_00550213" formatted="false">App language</string>
+    <string name="vb_ui_s_01757b08" formatted="false">VitaBridge’s Bluetooth protocol drivers, device firmware communication, and offline database core are built on the free software project Gadgetbridge (AGPL-3.0). Deep thanks to all Gadgetbridge maintainers and contributors worldwide.</string>
+    <string name="vb_ui_s_01e1eaed" formatted="false">Alarms &amp; reminders</string>
+    <string name="vb_ui_s_01ec3505" formatted="false">Health Connect is not available on this device</string>
+    <string name="vb_ui_s_03961319" formatted="false">Customize chart style, heart rate zones, and step goals</string>
+    <string name="vb_ui_s_041f7424" formatted="false">No devices selected</string>
+    <string name="vb_ui_s_04ac163d" formatted="false">File export &amp; Webhook push enabled</string>
+    <string name="vb_ui_s_056421f9" formatted="false">Save name</string>
+    <string name="vb_ui_s_08c86780" formatted="false">All colors</string>
+    <string name="vb_ui_s_096977ed" formatted="false">Configure scale power-saving mode</string>
+    <string name="vb_ui_s_0a832ba1" formatted="false">Legacy single file</string>
+    <string name="vb_ui_s_0aa11942" formatted="false">View Bluetooth connection &amp; advanced options</string>
+    <string name="vb_ui_s_0b18f8b1" formatted="false">Tap to grant access so exports and pushes can read health data</string>
+    <string name="vb_ui_s_0be13df1" formatted="false">Elev. gain</string>
+    <string name="vb_ui_s_0bf18f83" formatted="false">Health Connect read access is off</string>
+    <string name="vb_ui_s_0e4b4316" formatted="false">Gadgetbridge website &amp; device wiki</string>
+    <string name="vb_ui_s_0e4bbfd7" formatted="false">Forward voice and video call alerts from messaging apps</string>
+    <string name="vb_ui_s_0e6078cd" formatted="false">Please grant health data permissions in Health Connect</string>
+    <string name="vb_ui_s_0e73f42c" formatted="false">Please grant health data write permission first</string>
+    <string name="vb_ui_s_0ec1a363" formatted="false">Anaerobic (80–90%)</string>
+    <string name="vb_ui_s_0ed5b14d" formatted="false">Third-party &amp; system integrations</string>
+    <string name="vb_ui_s_0f08e2a7" formatted="false">Database backup &amp; restore</string>
+    <string name="vb_ui_s_0f0db6f7" formatted="false">Vibrant Orange</string>
+    <string name="vb_ui_s_0f1b84d1" formatted="false">Scale hardware settings</string>
     <string name="vb_ui_s_0f48b082" formatted="false">Choose a wearable to associate</string>
     <string name="vb_ui_s_0fd1d392" formatted="false">Display name (leave blank to use the default)</string>
     <string name="vb_ui_s_0fdde09c" formatted="false">Device name updated</string>
-    <string name="vb_ui_s_105a3885" formatted="false">唤醒</string>
-    <string name="vb_ui_s_111c777f" formatted="false">移除设备？</string>
-    <string name="vb_ui_s_120f2383" formatted="false">朱砂红</string>
-    <string name="vb_ui_s_12795351" formatted="false">在下方时间段内、主睡眠 ≥ 3 小时且确认真正醒来后触发，每天最多 1 次</string>
-    <string name="vb_ui_s_12907f1d" formatted="false">请输入以 https:// 或 http:// 开头的有效地址</string>
-    <string name="vb_ui_s_13a89c62" formatted="false">选择要推送的应用</string>
-    <string name="vb_ui_s_13d6f709" formatted="false">从首页移除</string>
-    <string name="vb_ui_s_13e97dce" formatted="false">查看 Gadgetbridge 原始关于页面、版本信息与官方致谢</string>
+    <string name="vb_ui_s_105a3885" formatted="false">Wake</string>
+    <string name="vb_ui_s_111c777f" formatted="false">Remove device?</string>
+    <string name="vb_ui_s_120f2383" formatted="false">Vermilion Red</string>
+    <string name="vb_ui_s_12795351" formatted="false">Triggers once per day when main sleep ≥ 3 h ends inside the window below</string>
+    <string name="vb_ui_s_12907f1d" formatted="false">Please enter a valid URL starting with https:// or http://</string>
+    <string name="vb_ui_s_13a89c62" formatted="false">Select apps to forward</string>
+    <string name="vb_ui_s_13d6f709" formatted="false">Remove from Today</string>
+    <string name="vb_ui_s_13e97dce" formatted="false">View original Gadgetbridge About page, version info, and credits</string>
     <string name="vb_ui_s_13ec1708" formatted="false">Enable</string>
-    <string name="vb_ui_s_152ab2bf" formatted="false">请先在系统中安装或启用 Health Connect</string>
-    <string name="vb_ui_s_15435995" formatted="false">尚未配对体脂秤设备</string>
-    <string name="vb_ui_s_16351e58" formatted="false">定时推送周期</string>
-    <string name="vb_ui_s_168b0e32" formatted="false">上秤称重完成后立刻同步</string>
-    <string name="vb_ui_s_1747e21b" formatted="false">开启自动导出文件</string>
-    <string name="vb_ui_s_185bb1c6" formatted="false">按品牌浏览兼容设备</string>
+    <string name="vb_ui_s_152ab2bf" formatted="false">Please install or enable Health Connect in system settings first</string>
+    <string name="vb_ui_s_15435995" formatted="false">No smart scale paired yet</string>
+    <string name="vb_ui_s_16351e58" formatted="false">Push interval</string>
+    <string name="vb_ui_s_168b0e32" formatted="false">Sync immediately after weighing</string>
+    <string name="vb_ui_s_1747e21b" formatted="false">Enable automatic file export</string>
+    <string name="vb_ui_s_185bb1c6" formatted="false">Browse compatible devices by brand</string>
     <string name="vb_ui_s_186edf5c" formatted="false">Some phones stop background services when you swipe the app away. Open Recents and use the app card’s menu to lock VitaBridge in place.</string>
-    <string name="vb_ui_s_18cfeb85" formatted="false">双向互通总览</string>
-    <string name="vb_ui_s_19b44fb4" formatted="false">系统无需额外授权</string>
+    <string name="vb_ui_s_18cfeb85" formatted="false">Two-way sync overview</string>
+    <string name="vb_ui_s_19b44fb4" formatted="false">Not required</string>
     <string name="vb_ui_s_1ae29aef" formatted="false">Notification access (app forwarding)</string>
-    <string name="vb_ui_s_1afffb44" formatted="false">温度单位</string>
-    <string name="vb_ui_s_1d6a3bfa" formatted="false">正在获取位置…</string>
-    <string name="vb_ui_s_1d755b4b" formatted="false">后台保活</string>
-    <string name="vb_ui_s_1dbc7aa2" formatted="false">纬度须在 −90 到 90 之间</string>
-    <string name="vb_ui_s_1ddf42b2" formatted="false">管理设备内置闹钟</string>
-    <string name="vb_ui_s_1eaf2396" formatted="false">暂时无法打开系统 Health Connect</string>
+    <string name="vb_ui_s_1afffb44" formatted="false">Temperature unit</string>
+    <string name="vb_ui_s_1d6a3bfa" formatted="false">Getting location…</string>
+    <string name="vb_ui_s_1d755b4b" formatted="false">Background keep-alive</string>
+    <string name="vb_ui_s_1dbc7aa2" formatted="false">Latitude must be between −90 and 90</string>
+    <string name="vb_ui_s_1ddf42b2" formatted="false">Manage built-in device alarms</string>
+    <string name="vb_ui_s_1eaf2396" formatted="false">Unable to open Health Connect right now</string>
     <string name="vb_ui_s_1efeec44" formatted="false">Associated</string>
     <string name="vb_ui_s_1f2998c9" formatted="false">Open settings</string>
-    <string name="vb_ui_s_1f4213a5" formatted="false">本机文件</string>
-    <string name="vb_ui_s_1f7ed7aa" formatted="false">均速</string>
-    <string name="vb_ui_s_20502e27" formatted="false">支持的设备目录</string>
-    <string name="vb_ui_s_21131b73" formatted="false">最晚触发时间</string>
-    <string name="vb_ui_s_215f712a" formatted="false">位置可用时更新天气坐标</string>
-    <string name="vb_ui_s_2184fccc" formatted="false">已开始补传历史数据</string>
+    <string name="vb_ui_s_1f4213a5" formatted="false">Local file</string>
+    <string name="vb_ui_s_1f7ed7aa" formatted="false">Avg speed</string>
+    <string name="vb_ui_s_20502e27" formatted="false">Supported devices</string>
+    <string name="vb_ui_s_21131b73" formatted="false">Latest trigger time</string>
+    <string name="vb_ui_s_215f712a" formatted="false">Update weather coordinates when location is available</string>
+    <string name="vb_ui_s_2184fccc" formatted="false">Started backfilling history</string>
     <string name="vb_ui_s_2217d123" formatted="false">Health Connect background read</string>
-    <string name="vb_ui_s_228d4591" formatted="false">称重后延迟休眠时长</string>
-    <string name="vb_ui_s_231eb6ad" formatted="false">其他兼容外设（耳机 / 手柄 / 相机等）</string>
-    <string name="vb_ui_s_232447bf" formatted="false">已配置（点击修改或清空）</string>
-    <string name="vb_ui_s_23df1523" formatted="false">该设备已在系统蓝牙列表中显示</string>
-    <string name="vb_ui_s_2450e30b" formatted="false">Gadgetbridge 上游源码 (Codeberg)</string>
-    <string name="vb_ui_s_250249ef" formatted="false">等待同步</string>
-    <string name="vb_ui_s_256c284e" formatted="false">Google 云盘在手机后台休眠时会拒绝写入并导致同步报错。请改选手机本机目录（例如内部存储下的文件夹）；如需上云，建议配合 Webhook 或第三方本机同步工具。</string>
-    <string name="vb_ui_s_26c11506" formatted="false">发送测试</string>
-    <string name="vb_ui_s_2715df8c" formatted="false">已完成导出</string>
-    <string name="vb_ui_s_279e4c24" formatted="false">最近 30 天</string>
-    <string name="vb_ui_s_27ad6641" formatted="false">上游项目与开源许可</string>
-    <string name="vb_ui_s_28685023" formatted="false">请先选择允许写入的设备</string>
-    <string name="vb_ui_s_28ffd935" formatted="false">唤醒中</string>
-    <string name="vb_ui_s_29b208b6" formatted="false">外观与语言</string>
-    <string name="vb_ui_s_29d0552d" formatted="false">时长</string>
-    <string name="vb_ui_s_2a0a052c" formatted="false">最近 7 天</string>
-    <string name="vb_ui_s_2a2ae04f" formatted="false">平均配速</string>
-    <string name="vb_ui_s_2a919e33" formatted="false">重新补导历史数据</string>
-    <string name="vb_ui_s_2bfa3013" formatted="false">同步已选设备的活动、睡眠、心率、血氧、体脂与运动等记录</string>
-    <string name="vb_ui_s_2d3cf304" formatted="false">手动立即连接体脂秤</string>
-    <string name="vb_ui_s_2d5d8781" formatted="false">体脂秤每天只在称重时工作几分钟，保持全天蓝牙扫描非常费电。默认开启「上秤自动唤醒」，直接上秤即可记录。如需进一步省电，可在「省电与重连策略」中切换为定时监听或手动唤醒，称重完成后自动休眠。</string>
-    <string name="vb_ui_s_2d93308f" formatted="false">其他功能</string>
-    <string name="vb_ui_s_2df05316" formatted="false">已复制版本信息</string>
-    <string name="vb_ui_s_2e59b525" formatted="false">允许推送时段</string>
-    <string name="vb_ui_s_2e6ebb58" formatted="false">OsmAnd、CoMaps、OpenTracks、天气推送等扩展</string>
-    <string name="vb_ui_s_2e8f1ac5" formatted="false">语言与计量单位（公里 / 公斤 / ℃）</string>
-    <string name="vb_ui_s_2eec5887" formatted="false">手机来电时手环或手表同步震动提醒</string>
-    <string name="vb_ui_s_2f752c00" formatted="false">移除</string>
-    <string name="vb_ui_s_2fabace1" formatted="false">保持全天待命连接</string>
-    <string name="vb_ui_s_3009434c" formatted="false">同步到系统蓝牙列表</string>
-    <string name="vb_ui_s_30b2c979" formatted="false">深色</string>
-    <string name="vb_ui_s_31605c2c" formatted="false">致谢上游 · Gadgetbridge</string>
-    <string name="vb_ui_s_3258af9e" formatted="false">数据源优先级自检</string>
-    <string name="vb_ui_s_32831e23" formatted="false">Bearer Token（可选）</string>
-    <string name="vb_ui_s_328dc32c" formatted="false">未配置（接口无需鉴权可留空）</string>
-    <string name="vb_ui_s_329884b1" formatted="false">正在同步…</string>
-    <string name="vb_ui_s_32f35f37" formatted="false">"   最高 "</string>
-    <string name="vb_ui_s_33d3e67b" formatted="false">正在检查授权…</string>
-    <string name="vb_ui_s_33fa6626" formatted="false">点击统一授权读写权限，汇总手环与外部 App 数据</string>
-    <string name="vb_ui_s_33ff1d3a" formatted="false">AMOLED 纯黑背景</string>
-    <string name="vb_ui_s_34182ef3" formatted="false">放弃更改？</string>
-    <string name="vb_ui_s_34fe38b7" formatted="false">选择补导天数</string>
-    <string name="vb_ui_s_352b1da2" formatted="false">正在等待上秤（点此延长 3 分钟）</string>
-    <string name="vb_ui_s_3595f6a7" formatted="false">帮助与更多选项</string>
-    <string name="vb_ui_s_35a3129f" formatted="false">仅在下方时段内转发通知，其余时段保持静默</string>
+    <string name="vb_ui_s_228d4591" formatted="false">Sleep delay after weighing</string>
+    <string name="vb_ui_s_231eb6ad" formatted="false">Other compatible peripherals (headphones, controllers, cameras, etc.)</string>
+    <string name="vb_ui_s_232447bf" formatted="false">Configured (tap to edit or clear)</string>
+    <string name="vb_ui_s_23df1523" formatted="false">Already listed in system Bluetooth settings</string>
+    <string name="vb_ui_s_2450e30b" formatted="false">Upstream Gadgetbridge source (Codeberg)</string>
+    <string name="vb_ui_s_250249ef" formatted="false">Waiting to sync</string>
+    <string name="vb_ui_s_256c284e" formatted="false">Google Drive often rejects writes when the phone sleeps in the background, causing sync failures. Please choose a local folder on your device instead; for cloud sync, pair local files with Webhook or a third-party sync tool.</string>
+    <string name="vb_ui_s_26c11506" formatted="false">Send test</string>
+    <string name="vb_ui_s_2715df8c" formatted="false">Export complete</string>
+    <string name="vb_ui_s_279e4c24" formatted="false">Last 30 days</string>
+    <string name="vb_ui_s_27ad6641" formatted="false">Upstream project &amp; licenses</string>
+    <string name="vb_ui_s_28685023" formatted="false">Please select devices allowed to write first</string>
+    <string name="vb_ui_s_28ffd935" formatted="false">Waking</string>
+    <string name="vb_ui_s_29b208b6" formatted="false">Appearance &amp; Language</string>
+    <string name="vb_ui_s_29d0552d" formatted="false">Duration</string>
+    <string name="vb_ui_s_2a0a052c" formatted="false">Last 7 days</string>
+    <string name="vb_ui_s_2a2ae04f" formatted="false">Avg pace</string>
+    <string name="vb_ui_s_2a919e33" formatted="false">Re-export history</string>
+    <string name="vb_ui_s_2bfa3013" formatted="false">Sync activity, sleep, heart rate, SpO2, body composition, and workouts from selected devices</string>
+    <string name="vb_ui_s_2d3cf304" formatted="false">Connect scale now</string>
+    <string name="vb_ui_s_2d5d8781" formatted="false">Smart scales only run for a few minutes a day during weigh-ins, so scanning all day drains battery. “Wake on weigh-in” is on by default—just step on to record. For extra savings, switch to Scheduled listening or Manual wake in Power &amp; reconnect.</string>
+    <string name="vb_ui_s_2d93308f" formatted="false">More</string>
+    <string name="vb_ui_s_2df05316" formatted="false">Version info copied</string>
+    <string name="vb_ui_s_2e59b525" formatted="false">Allowed hours</string>
+    <string name="vb_ui_s_2e6ebb58" formatted="false">OsmAnd, CoMaps, OpenTracks, weather, and more</string>
+    <string name="vb_ui_s_2e8f1ac5" formatted="false">Language &amp; units (km / kg / °C)</string>
+    <string name="vb_ui_s_2eec5887" formatted="false">Vibrate band or watch on incoming phone calls</string>
+    <string name="vb_ui_s_2f752c00" formatted="false">Remove</string>
+    <string name="vb_ui_s_2fabace1" formatted="false">Stay connected all day</string>
+    <string name="vb_ui_s_3009434c" formatted="false">Pair with system Bluetooth</string>
+    <string name="vb_ui_s_30b2c979" formatted="false">Dark</string>
+    <string name="vb_ui_s_31605c2c" formatted="false">Upstream · Gadgetbridge</string>
+    <string name="vb_ui_s_3258af9e" formatted="false">Data source priority</string>
+    <string name="vb_ui_s_32831e23" formatted="false">Bearer Token (optional)</string>
+    <string name="vb_ui_s_328dc32c" formatted="false">Not set (leave blank if no auth required)</string>
+    <string name="vb_ui_s_329884b1" formatted="false">Syncing…</string>
+    <string name="vb_ui_s_32f35f37" formatted="false">"   Max "</string>
+    <string name="vb_ui_s_33d3e67b" formatted="false">Checking permissions…</string>
+    <string name="vb_ui_s_33fa6626" formatted="false">Grant read/write access to unify wearable and external app data</string>
+    <string name="vb_ui_s_33ff1d3a" formatted="false">AMOLED pure black</string>
+    <string name="vb_ui_s_34182ef3" formatted="false">Discard changes?</string>
+    <string name="vb_ui_s_34fe38b7" formatted="false">Select days to backfill</string>
+    <string name="vb_ui_s_352b1da2" formatted="false">Waiting for weigh-in (tap to extend 3 min)</string>
+    <string name="vb_ui_s_3595f6a7" formatted="false">Help &amp; more</string>
+    <string name="vb_ui_s_35a3129f" formatted="false">Forward notifications only during this window; stay silent otherwise</string>
     <string name="vb_ui_s_3614c5ae" formatted="false">Associate a wearable with Android to help keep it connected in the background.</string>
-    <string name="vb_ui_s_362ec039" formatted="false">色彩风格</string>
-    <string name="vb_ui_s_369f5860" formatted="false">配置运动轨迹地图源与离线瓦片缓存</string>
-    <string name="vb_ui_s_36c4d4b2" formatted="false">未找到匹配的设备型号</string>
+    <string name="vb_ui_s_362ec039" formatted="false">Color style</string>
+    <string name="vb_ui_s_369f5860" formatted="false">Configure workout map tiles and offline cache</string>
+    <string name="vb_ui_s_36c4d4b2" formatted="false">No matching device models found</string>
     <string name="vb_ui_s_3705e939" formatted="false">App details</string>
-    <string name="vb_ui_s_378a5408" formatted="false">高级选项</string>
-    <string name="vb_ui_s_38161bc2" formatted="false">体重单位</string>
-    <string name="vb_ui_s_38fb18ce" formatted="false">请先授予健康数据读取权限</string>
-    <string name="vb_ui_s_39ff3442" formatted="false">选择最早触发时间</string>
-    <string name="vb_ui_s_3a36c41a" formatted="false">仅在设备列表隐藏，不影响后台连接与同步</string>
-    <string name="vb_ui_s_3cdb83bc" formatted="false">暂时无法读取权限状态</string>
-    <string name="vb_ui_s_3cfaf2d1" formatted="false">微信、QQ 等应用语音通话提醒</string>
-    <string name="vb_ui_s_3e392c40" formatted="false">查找设备</string>
-    <string name="vb_ui_s_3f155ff4" formatted="false">完成组数</string>
-    <string name="vb_ui_s_3f4b182c" formatted="false">手环重连后自动校准时间与时区</string>
-    <string name="vb_ui_s_4053a97c" formatted="false">配对手环或手表后，可向系统注册为伴侣应用以抬高后台进程优先级</string>
-    <string name="vb_ui_s_40d4a5f9" formatted="false">蓝牙扫描与底层发现参数</string>
-    <string name="vb_ui_s_419cc973" formatted="false">关于 Gadgetbridge</string>
-    <string name="vb_ui_s_420db60c" formatted="false">蓝牙监听模式</string>
-    <string name="vb_ui_s_42ab490a" formatted="false">琥珀金</string>
-    <string name="vb_ui_s_43499b16" formatted="false">6 小时</string>
-    <string name="vb_ui_s_44e3d9c4" formatted="false">按品牌与型号快速检索全部兼容手环、手表与体脂秤</string>
-    <string name="vb_ui_s_44ea2ece" formatted="false">自动获取本机位置</string>
-    <string name="vb_ui_s_45a0172d" formatted="false">帮助与常见问题 (FAQ)</string>
-    <string name="vb_ui_s_465b3847" formatted="false">医疗青</string>
-    <string name="vb_ui_s_467171fe" formatted="false">自定义手机控制中心里的快捷按钮</string>
+    <string name="vb_ui_s_378a5408" formatted="false">Advanced</string>
+    <string name="vb_ui_s_38161bc2" formatted="false">Weight unit</string>
+    <string name="vb_ui_s_38fb18ce" formatted="false">Please grant health data read permission first</string>
+    <string name="vb_ui_s_39ff3442" formatted="false">Choose earliest trigger time</string>
+    <string name="vb_ui_s_3a36c41a" formatted="false">Hidden from device list only; background sync continues</string>
+    <string name="vb_ui_s_3cdb83bc" formatted="false">Unable to read permission status right now</string>
+    <string name="vb_ui_s_3cfaf2d1" formatted="false">Voice call alerts for WeChat, QQ, and other apps</string>
+    <string name="vb_ui_s_3e392c40" formatted="false">Find device</string>
+    <string name="vb_ui_s_3f155ff4" formatted="false">Sets</string>
+    <string name="vb_ui_s_3f4b182c" formatted="false">Automatically sync time and time zone on reconnect</string>
+    <string name="vb_ui_s_4053a97c" formatted="false">Register as a companion app after pairing to keep background priority higher</string>
+    <string name="vb_ui_s_40d4a5f9" formatted="false">Bluetooth scanning and discovery options</string>
+    <string name="vb_ui_s_419cc973" formatted="false">About Gadgetbridge</string>
+    <string name="vb_ui_s_420db60c" formatted="false">Bluetooth listening mode</string>
+    <string name="vb_ui_s_42ab490a" formatted="false">Amber Gold</string>
+    <string name="vb_ui_s_43499b16" formatted="false">6 hours</string>
+    <string name="vb_ui_s_44e3d9c4" formatted="false">Search all supported bands, watches, and scales by brand or model</string>
+    <string name="vb_ui_s_44ea2ece" formatted="false">Get location automatically</string>
+    <string name="vb_ui_s_45a0172d" formatted="false">Help &amp; FAQ</string>
+    <string name="vb_ui_s_465b3847" formatted="false">Clinical Teal</string>
+    <string name="vb_ui_s_467171fe" formatted="false">Customize Quick Settings tiles</string>
     <string name="vb_ui_s_4697a5bd" formatted="false">Permissions &amp; background protection</string>
-    <string name="vb_ui_s_46b95e64" formatted="false">连接与自动重连</string>
-    <string name="vb_ui_s_472aca39" formatted="false">}（点击补全）</string>
-    <string name="vb_ui_s_473bc210" formatted="false">体脂秤记录新读数后立即拉取最新数据并触发导出/推送</string>
-    <string name="vb_ui_s_478efd9b" formatted="false">5. 手环连上 App 后，在系统蓝牙列表看不到怎么办？</string>
-    <string name="vb_ui_s_47969892" formatted="false">写入详细运动轨迹与心率曲线</string>
-    <string name="vb_ui_s_489d611a" formatted="false">服务端暂时不可用</string>
-    <string name="vb_ui_s_48eacccc" formatted="false">2. Google 云盘自动导出报 No content provider 怎么办？</string>
-    <string name="vb_ui_s_4a6a350b" formatted="false">立即同步数据</string>
-    <string name="vb_ui_s_4b077644" formatted="false">网络连接失败</string>
-    <string name="vb_ui_s_4b571bdb" formatted="false">关于 VitaBridge</string>
-    <string name="vb_ui_s_4b6c370a" formatted="false">从设备列表隐藏</string>
+    <string name="vb_ui_s_46b95e64" formatted="false">Connection &amp; reconnect</string>
+    <string name="vb_ui_s_472aca39" formatted="false">} (tap to complete)</string>
+    <string name="vb_ui_s_473bc210" formatted="false">Fetch new weigh-in records immediately and trigger export/push</string>
+    <string name="vb_ui_s_478efd9b" formatted="false">5. Why doesn’t my connected band appear in system Bluetooth settings?</string>
+    <string name="vb_ui_s_47969892" formatted="false">Write detailed workout routes and heart rate curves</string>
+    <string name="vb_ui_s_489d611a" formatted="false">Server temporarily unavailable</string>
+    <string name="vb_ui_s_48eacccc" formatted="false">2. What if Google Drive auto-export reports “No content provider”?</string>
+    <string name="vb_ui_s_4a6a350b" formatted="false">Sync data now</string>
+    <string name="vb_ui_s_4b077644" formatted="false">Network connection failed</string>
+    <string name="vb_ui_s_4b571bdb" formatted="false">About VitaBridge</string>
+    <string name="vb_ui_s_4b6c370a" formatted="false">Hide from device list</string>
     <string name="vb_ui_s_4c3fdb83" formatted="false">Keep Bluetooth connected and let scheduled Health Connect sync run in the background.</string>
-    <string name="vb_ui_s_4c7921a8" formatted="false">界面语言 · 计量单位 · 定位</string>
-    <string name="vb_ui_s_4c9ddd58" formatted="false">请允许访问位置，或手动输入坐标</string>
+    <string name="vb_ui_s_4c7921a8" formatted="false">Language · Units · Location</string>
+    <string name="vb_ui_s_4c9ddd58" formatted="false">Allow location access or enter coordinates manually</string>
     <string name="vb_ui_s_4cb6eeb1" formatted="false">Companion device association</string>
-    <string name="vb_ui_s_4d0b4688" formatted="false">取消</string>
-    <string name="vb_ui_s_4d726c80" formatted="false">令牌可能已失效</string>
-    <string name="vb_ui_s_4d904865" formatted="false">立即推送</string>
-    <string name="vb_ui_s_4dce6acf" formatted="false">尝试重新连接</string>
-    <string name="vb_ui_s_4e556071" formatted="false">调整勿扰起止时间与详细规则</string>
-    <string name="vb_ui_s_4fc0f1f5" formatted="false">Health Connect 读取已就绪</string>
-    <string name="vb_ui_s_5007f40f" formatted="false">正在加载品牌与型号目录…</string>
-    <string name="vb_ui_s_50acdb55" formatted="false">跟随壁纸动态色彩</string>
-    <string name="vb_ui_s_51b76ccf" formatted="false">开始补传</string>
-    <string name="vb_ui_s_52a69b5c" formatted="false">管理外部应用权限</string>
+    <string name="vb_ui_s_4d0b4688" formatted="false">Cancel</string>
+    <string name="vb_ui_s_4d726c80" formatted="false">Token may have expired</string>
+    <string name="vb_ui_s_4d904865" formatted="false">Push now</string>
+    <string name="vb_ui_s_4dce6acf" formatted="false">Reconnect</string>
+    <string name="vb_ui_s_4e556071" formatted="false">Adjust Do Not Disturb schedule and rules</string>
+    <string name="vb_ui_s_4fc0f1f5" formatted="false">Health Connect read access ready</string>
+    <string name="vb_ui_s_5007f40f" formatted="false">Loading brands and models…</string>
+    <string name="vb_ui_s_50acdb55" formatted="false">Dynamic wallpaper colors</string>
+    <string name="vb_ui_s_51b76ccf" formatted="false">Start backfill</string>
+    <string name="vb_ui_s_52a69b5c" formatted="false">Manage external app permissions</string>
     <string name="vb_ui_s_530ebc15" formatted="false">Persistent keep-alive notification</string>
-    <string name="vb_ui_s_53b5eb5e" formatted="false">调整早间起止时间</string>
-    <string name="vb_ui_s_545cb027" formatted="false">自定义首页卡片尺寸、参数或位置</string>
-    <string name="vb_ui_s_5480e0ad" formatted="false">拉取其他运动与健康应用的新增记录</string>
-    <string name="vb_ui_s_54c7fa18" formatted="false">本地备份 · GPX/FIT 轨迹</string>
-    <string name="vb_ui_s_54df3576" formatted="false">加深卡片与背景之间的对比</string>
-    <string name="vb_ui_s_54fb8e33" formatted="false">多源汇总训练记录</string>
-    <string name="vb_ui_s_55b5f8f0" formatted="false">已发起系统蓝牙 LE 配对，请确认系统弹窗或设备提示</string>
-    <string name="vb_ui_s_577d6ee0" formatted="false">侧载权限、云盘导出、体脂秤省电与保活排查指南</string>
-    <string name="vb_ui_s_5998849a" formatted="false">立即临时唤醒称重（3 分钟）</string>
-    <string name="vb_ui_s_599ad7e6" formatted="false">关于与帮助</string>
-    <string name="vb_ui_s_59b52bcc" formatted="false">切换卡片尺寸与样式</string>
-    <string name="vb_ui_s_5ad2c9cb" formatted="false">定时导出 DB / GPX / FIT</string>
-    <string name="vb_ui_s_5ae09ffd" formatted="false">称重后立即触发推送</string>
-    <string name="vb_ui_s_5b0acd18" formatted="false">" 分钟"</string>
-    <string name="vb_ui_s_5c4bc9b8" formatted="false">正在使用手机时避免手环或手表重复震动</string>
+    <string name="vb_ui_s_53b5eb5e" formatted="false">Adjust morning window</string>
+    <string name="vb_ui_s_545cb027" formatted="false">Customize card size, options, or order</string>
+    <string name="vb_ui_s_5480e0ad" formatted="false">Pull new records from other fitness and health apps</string>
+    <string name="vb_ui_s_54c7fa18" formatted="false">Local backup · GPX/FIT routes</string>
+    <string name="vb_ui_s_54df3576" formatted="false">Increase contrast between cards and background</string>
+    <string name="vb_ui_s_54fb8e33" formatted="false">Aggregate multi-source workouts</string>
+    <string name="vb_ui_s_55b5f8f0" formatted="false">Bluetooth LE pairing started; confirm the prompt on your phone or device</string>
+    <string name="vb_ui_s_577d6ee0" formatted="false">Sideload permissions, Drive export, scale battery, and keep-alive guide</string>
+    <string name="vb_ui_s_5998849a" formatted="false">Wake scale for weigh-in (3 min)</string>
+    <string name="vb_ui_s_599ad7e6" formatted="false">About &amp; Help</string>
+    <string name="vb_ui_s_59b52bcc" formatted="false">Switch card size and layout</string>
+    <string name="vb_ui_s_5ad2c9cb" formatted="false">Scheduled DB / GPX / FIT export</string>
+    <string name="vb_ui_s_5ae09ffd" formatted="false">Push immediately after weighing</string>
+    <string name="vb_ui_s_5b0acd18" formatted="false">" min"</string>
+    <string name="vb_ui_s_5c4bc9b8" formatted="false">Avoid vibrating wearable while actively using your phone</string>
     <string name="vb_ui_s_5c643b12" formatted="false">Discover, pair, and reconnect watches, bands, and smart scales via Bluetooth.</string>
-    <string name="vb_ui_s_5c939138" formatted="false">燃脂 (60–70%)</string>
-    <string name="vb_ui_s_5d581564" formatted="false">收起</string>
-    <string name="vb_ui_s_5d91a360" formatted="false">开启保存调试日志、详细日志追踪与外部 Intent 接口</string>
-    <string name="vb_ui_s_5e2b3c43" formatted="false">已开始同步</string>
-    <string name="vb_ui_s_5e56ce56" formatted="false">晴空蓝</string>
-    <string name="vb_ui_s_5ec65f12" formatted="false">设备专属设置</string>
-    <string name="vb_ui_s_5fce4fb2" formatted="false">已隐藏</string>
-    <string name="vb_ui_s_60e09e76" formatted="false">来电提醒</string>
-    <string name="vb_ui_s_61aa8a61" formatted="false">全部历史数据</string>
-    <string name="vb_ui_s_61cbc8fb" formatted="false">自定义标题、数据来源设备与显示选项</string>
-    <string name="vb_ui_s_624050fd" formatted="false">关闭壁纸动态色彩后可选</string>
-    <string name="vb_ui_s_62bbbfac" formatted="false">扫描兼容模式、底层配对绑定策略与设备发现选项</string>
-    <string name="vb_ui_s_63ee9e17" formatted="false">先取消</string>
+    <string name="vb_ui_s_5c939138" formatted="false">Fat burn (60–70%)</string>
+    <string name="vb_ui_s_5d581564" formatted="false">Collapse</string>
+    <string name="vb_ui_s_5d91a360" formatted="false">Enable debug logs, verbose tracing, and external intents</string>
+    <string name="vb_ui_s_5e2b3c43" formatted="false">Sync started</string>
+    <string name="vb_ui_s_5e56ce56" formatted="false">Sky Blue</string>
+    <string name="vb_ui_s_5ec65f12" formatted="false">Device-specific settings</string>
+    <string name="vb_ui_s_5fce4fb2" formatted="false">Hidden</string>
+    <string name="vb_ui_s_60e09e76" formatted="false">Call alerts</string>
+    <string name="vb_ui_s_61aa8a61" formatted="false">All history</string>
+    <string name="vb_ui_s_61cbc8fb" formatted="false">Customize title, data source, and display options</string>
+    <string name="vb_ui_s_624050fd" formatted="false">Available when dynamic colors are off</string>
+    <string name="vb_ui_s_62bbbfac" formatted="false">Scan compatibility, pairing behavior, and discovery options</string>
+    <string name="vb_ui_s_63ee9e17" formatted="false">Not now</string>
     <string name="vb_ui_s_6438a97e" formatted="false">Choose end time</string>
-    <string name="vb_ui_s_64415fab" formatted="false">已唤醒体脂秤 3 分钟，请上秤测量</string>
-    <string name="vb_ui_s_649a59b6" formatted="false">缺少 Health Connect 读取权限</string>
-    <string name="vb_ui_s_65fe35c4" formatted="false">已连接</string>
+    <string name="vb_ui_s_64415fab" formatted="false">Scale awake for 3 minutes—step on to weigh</string>
+    <string name="vb_ui_s_649a59b6" formatted="false">Health Connect read permission missing</string>
+    <string name="vb_ui_s_65fe35c4" formatted="false">Connected</string>
     <string name="vb_ui_s_668822a2" formatted="false">Choose start time</string>
-    <string name="vb_ui_s_668e334a" formatted="false">已发起连接体脂秤</string>
-    <string name="vb_ui_s_672ec38a" formatted="false">" 组"</string>
-    <string name="vb_ui_s_673cf911" formatted="false">查看导出日志</string>
-    <string name="vb_ui_s_67533812" formatted="false">导出失败</string>
-    <string name="vb_ui_s_683317c6" formatted="false">称重完成后自动断开休眠</string>
-    <string name="vb_ui_s_688fe144" formatted="false">从 Health Connect 读取</string>
-    <string name="vb_ui_s_6899410e" formatted="false">勾选允许转发到手环/手表的应用（社交与支付类已自动置顶）</string>
-    <string name="vb_ui_s_6a7a6365" formatted="false">重新选择本机目录</string>
+    <string name="vb_ui_s_668e334a" formatted="false">Connecting to scale…</string>
+    <string name="vb_ui_s_672ec38a" formatted="false">" sets"</string>
+    <string name="vb_ui_s_673cf911" formatted="false">View export log</string>
+    <string name="vb_ui_s_67533812" formatted="false">Export failed</string>
+    <string name="vb_ui_s_683317c6" formatted="false">Disconnect and sleep after weighing</string>
+    <string name="vb_ui_s_688fe144" formatted="false">Read from Health Connect</string>
+    <string name="vb_ui_s_6899410e" formatted="false">Choose apps allowed to forward alerts (messaging &amp; payment apps pinned)</string>
+    <string name="vb_ui_s_6a7a6365" formatted="false">Choose local folder</string>
     <string name="vb_ui_s_6b5b71aa" formatted="false">Background checks complete</string>
-    <string name="vb_ui_s_6b9d7653" formatted="false">选择最晚触发时间</string>
-    <string name="vb_ui_s_6ba7664a" formatted="false">步行 / 健走</string>
-    <string name="vb_ui_s_6bb9e247" formatted="false">应用白名单与过滤</string>
-    <string name="vb_ui_s_6c14bd7f" formatted="false">关闭</string>
-    <string name="vb_ui_s_6c7866ab" formatted="false">帮助与常见问题</string>
-    <string name="vb_ui_s_6ca53cdd" formatted="false">立即导出</string>
-    <string name="vb_ui_s_6ccb02fa" formatted="false">运动爬升与气压海拔修正参数</string>
-    <string name="vb_ui_s_6f0ccaf5" formatted="false">已发送测试</string>
-    <string name="vb_ui_s_6f67371e" formatted="false">强调色</string>
-    <string name="vb_ui_s_704a90e7" formatted="false">4. 体脂秤为什么平时显示「休眠中」？怎么省电？</string>
-    <string name="vb_ui_s_71903a56" formatted="false">选择紧凑、宽幅或大图展示形式</string>
+    <string name="vb_ui_s_6b9d7653" formatted="false">Choose latest trigger time</string>
+    <string name="vb_ui_s_6ba7664a" formatted="false">Walking</string>
+    <string name="vb_ui_s_6bb9e247" formatted="false">App allowlist &amp; filters</string>
+    <string name="vb_ui_s_6c14bd7f" formatted="false">Close</string>
+    <string name="vb_ui_s_6c7866ab" formatted="false">Help &amp; FAQ</string>
+    <string name="vb_ui_s_6ca53cdd" formatted="false">Export now</string>
+    <string name="vb_ui_s_6ccb02fa" formatted="false">Elevation gain and barometric altitude calibration</string>
+    <string name="vb_ui_s_6f0ccaf5" formatted="false">Test sent</string>
+    <string name="vb_ui_s_6f67371e" formatted="false">Accent color</string>
+    <string name="vb_ui_s_704a90e7" formatted="false">4. Why does my smart scale show “Dormant”? How does it save battery?</string>
+    <string name="vb_ui_s_71903a56" formatted="false">Choose compact, wide, or large card style</string>
     <string name="vb_ui_s_730aad45" formatted="false">If Android greys out this switch for a sideloaded app, open App details and choose Allow restricted settings in the menu.</string>
-    <string name="vb_ui_s_735a46c3" formatted="false">更多显示选项</string>
-    <string name="vb_ui_s_7395ba05" formatted="false">应用白名单</string>
-    <string name="vb_ui_s_759d5c05" formatted="false">开源许可证 (AGPL-3.0)</string>
+    <string name="vb_ui_s_735a46c3" formatted="false">More display options</string>
+    <string name="vb_ui_s_7395ba05" formatted="false">App allowlist</string>
+    <string name="vb_ui_s_759d5c05" formatted="false">Open-source license (AGPL-3.0)</string>
     <string name="vb_ui_s_762ec4b3" formatted="false">Grant access</string>
-    <string name="vb_ui_s_7667ec84" formatted="false">设备设置</string>
-    <string name="vb_ui_s_76881e45" formatted="false">系统下拉快捷磁贴</string>
-    <string name="vb_ui_s_76aaed91" formatted="false">外部集成（导航转发 / 天气 / OpenTracks）</string>
-    <string name="vb_ui_s_76ca3f60" formatted="false">手动唤醒省电（高级省电策略）</string>
-    <string name="vb_ui_s_76edd0a4" formatted="false">称重后自动休眠</string>
-    <string name="vb_ui_s_779058a3" formatted="false">已发送查找指令</string>
-    <string name="vb_ui_s_793578ec" formatted="false">" 次"</string>
-    <string name="vb_ui_s_7a10bc51" formatted="false">暂时无法拉取健康数据，请稍后重试</string>
-    <string name="vb_ui_s_7a1384be" formatted="false">按日期补传历史数据</string>
-    <string name="vb_ui_s_7a66c0d0" formatted="false">通知</string>
-    <string name="vb_ui_s_7a9bdff5" formatted="false">省电与重连策略</string>
-    <string name="vb_ui_s_7b248d32" formatted="false">导出目录与今日文件</string>
-    <string name="vb_ui_s_7b681e76" formatted="false">仅在深色或跟随系统模式下生效</string>
-    <string name="vb_ui_s_7b926a5a" formatted="false">如需撤销系统权限，请在 Health Connect 中管理授权</string>
-    <string name="vb_ui_s_7cfa2fed" formatted="false">经度</string>
-    <string name="vb_ui_s_7d76faa4" formatted="false">查看本项目及第三方依赖的开源许可协议</string>
-    <string name="vb_ui_s_7d96d633" formatted="false">管理表盘与设备应用</string>
-    <string name="vb_ui_s_7debf9cb" formatted="false">设置</string>
-    <string name="vb_ui_s_7e66723e" formatted="false">海拔高度校正</string>
-    <string name="vb_ui_s_7e9f7787" formatted="false">纬度</string>
-    <string name="vb_ui_s_7ec57a52" formatted="false">修改设备别名，查看 MAC 地址与固件版本</string>
-    <string name="vb_ui_s_7f3d667a" formatted="false">主题外观与深色模式</string>
-    <string name="vb_ui_s_7f6a75bc" formatted="false">方式一：导出到本地文件夹</string>
-    <string name="vb_ui_s_80ec9e2b" formatted="false">浅色</string>
-    <string name="vb_ui_s_81ff498d" formatted="false">Android 13 及以上系统会限制侧载应用的敏感权限。请打开「系统设置 → 应用 → VitaBridge」应用详情页，点击右上角三个点 → 选择「允许受限设置」，验证锁屏密码后再回来开启通知使用权即可。</string>
-    <string name="vb_ui_s_83529b5d" formatted="false">体脂秤省电与重连策略</string>
-    <string name="vb_ui_s_84af9707" formatted="false">按关键词快速查找所有高级与细节设置</string>
-    <string name="vb_ui_s_8572b96f" formatted="false">切换界面语言、距离、体重与温度单位</string>
-    <string name="vb_ui_s_85888b3b" formatted="false">调试与日志工具</string>
-    <string name="vb_ui_s_859501dc" formatted="false">健康监测、抬腕亮屏、震动与连接参数</string>
-    <string name="vb_ui_s_866e1c6e" formatted="false">立即同步到 Health Connect</string>
-    <string name="vb_ui_s_86f70cf2" formatted="false">通知推送规则</string>
+    <string name="vb_ui_s_7667ec84" formatted="false">Device settings</string>
+    <string name="vb_ui_s_76881e45" formatted="false">Quick Settings tiles</string>
+    <string name="vb_ui_s_76aaed91" formatted="false">Integrations (Navigation / Weather / OpenTracks)</string>
+    <string name="vb_ui_s_76ca3f60" formatted="false">Manual wake (max battery saving)</string>
+    <string name="vb_ui_s_76edd0a4" formatted="false">Auto-sleep after weighing</string>
+    <string name="vb_ui_s_779058a3" formatted="false">Find command sent</string>
+    <string name="vb_ui_s_793578ec" formatted="false">×</string>
+    <string name="vb_ui_s_7a10bc51" formatted="false">Unable to fetch health data right now; try again later</string>
+    <string name="vb_ui_s_7a1384be" formatted="false">Backfill history by date</string>
+    <string name="vb_ui_s_7a66c0d0" formatted="false">Notifications</string>
+    <string name="vb_ui_s_7a9bdff5" formatted="false">Power &amp; reconnect</string>
+    <string name="vb_ui_s_7b248d32" formatted="false">Export folder &amp; today’s file</string>
+    <string name="vb_ui_s_7b681e76" formatted="false">Applies in Dark or System theme only</string>
+    <string name="vb_ui_s_7b926a5a" formatted="false">Manage or revoke system permissions in Health Connect</string>
+    <string name="vb_ui_s_7cfa2fed" formatted="false">Longitude</string>
+    <string name="vb_ui_s_7d76faa4" formatted="false">View open-source licenses for this app and dependencies</string>
+    <string name="vb_ui_s_7d96d633" formatted="false">Manage watchfaces and device apps</string>
+    <string name="vb_ui_s_7debf9cb" formatted="false">Settings</string>
+    <string name="vb_ui_s_7e66723e" formatted="false">Altitude calibration</string>
+    <string name="vb_ui_s_7e9f7787" formatted="false">Latitude</string>
+    <string name="vb_ui_s_7ec57a52" formatted="false">Rename device and view MAC address or firmware version</string>
+    <string name="vb_ui_s_7f3d667a" formatted="false">Theme &amp; dark mode</string>
+    <string name="vb_ui_s_7f6a75bc" formatted="false">Option 1: Export to local folder</string>
+    <string name="vb_ui_s_80ec9e2b" formatted="false">Light</string>
+    <string name="vb_ui_s_81ff498d" formatted="false">Android 13+ restricts sensitive permissions for sideloaded apps. Open System Settings → Apps → VitaBridge, tap the top-right menu (⋮) → Allow restricted settings, authenticate, then return to enable Notification Access.</string>
+    <string name="vb_ui_s_83529b5d" formatted="false">Scale power &amp; reconnect</string>
+    <string name="vb_ui_s_84af9707" formatted="false">Search all advanced and detailed settings by keyword</string>
+    <string name="vb_ui_s_8572b96f" formatted="false">Switch app language and distance, weight, or temperature units</string>
+    <string name="vb_ui_s_85888b3b" formatted="false">Debug &amp; logging tools</string>
+    <string name="vb_ui_s_859501dc" formatted="false">Health tracking, lift-to-wake, vibration, and connection options</string>
+    <string name="vb_ui_s_866e1c6e" formatted="false">Sync to Health Connect now</string>
+    <string name="vb_ui_s_86f70cf2" formatted="false">Notification rules</string>
     <string name="vb_ui_s_87c0df87" formatted="false">Forward alerts from selected phone apps to your wearable.</string>
-    <string name="vb_ui_s_87c943d5" formatted="false">平均心率</string>
-    <string name="vb_ui_s_89e31e1a" formatted="false">热身 (&lt;60%)</string>
-    <string name="vb_ui_s_8af2f308" formatted="false">全局高频规则</string>
-    <string name="vb_ui_s_8bd5c789" formatted="false">支持的设备目录（按品牌浏览）</string>
-    <string name="vb_ui_s_8bd5dfbc" formatted="false">图表、地图与运动轨迹</string>
-    <string name="vb_ui_s_8c50e372" formatted="false">调整晚间起止时间</string>
-    <string name="vb_ui_s_8c5d6617" formatted="false">导出或恢复本机完整健康数据库，更换手机时迁移历史记录</string>
-    <string name="vb_ui_s_8ca77201" formatted="false">"平均 "</string>
-    <string name="vb_ui_s_8e33adca" formatted="false">外部应用数据</string>
-    <string name="vb_ui_s_914c8971" formatted="false">位置与天气坐标</string>
-    <string name="vb_ui_s_9199a160" formatted="false">数据与备份</string>
-    <string name="vb_ui_s_928d5201" formatted="false">未配置（可留空）</string>
-    <string name="vb_ui_s_9350212a" formatted="false">所有设备已隐藏，展开下方列表可恢复</string>
-    <string name="vb_ui_s_9380aa2f" formatted="false">导航 · 天气 · 扩展</string>
-    <string name="vb_ui_s_9450765e" formatted="false">累计爬升</string>
-    <string name="vb_ui_s_9480ca50" formatted="false">立即进行 5 项保活体检</string>
-    <string name="vb_ui_s_94c6de76" formatted="false">开启 Health Connect 双向互通</string>
-    <string name="vb_ui_s_94f1af04" formatted="false">禁止截屏</string>
-    <string name="vb_ui_s_9560fe2a" formatted="false">FAQ · 版本 · 开源协议</string>
-    <string name="vb_ui_s_959042a4" formatted="false">搜索品牌或型号，如 Watch、Band、Scale、Garmin</string>
-    <string name="vb_ui_s_962b2191" formatted="false">查看设备专属连接与高级参数</string>
-    <string name="vb_ui_s_975b4549" formatted="false">清晨睡醒后立刻同步</string>
-    <string name="vb_ui_s_97e9368b" formatted="false">按天导出健康文件 · 或推送到外部接口</string>
-    <string name="vb_ui_s_98f4a064" formatted="false">保持全天低功耗待命</string>
+    <string name="vb_ui_s_87c943d5" formatted="false">Avg HR</string>
+    <string name="vb_ui_s_89e31e1a" formatted="false">Warm-up (&lt;60%)</string>
+    <string name="vb_ui_s_8af2f308" formatted="false">Common rules</string>
+    <string name="vb_ui_s_8bd5c789" formatted="false">Supported devices (browse by brand)</string>
+    <string name="vb_ui_s_8bd5dfbc" formatted="false">Charts, maps &amp; routes</string>
+    <string name="vb_ui_s_8c50e372" formatted="false">Adjust evening window</string>
+    <string name="vb_ui_s_8c5d6617" formatted="false">Back up or restore the full local database when switching phones</string>
+    <string name="vb_ui_s_8ca77201" formatted="false">"Avg "</string>
+    <string name="vb_ui_s_8e33adca" formatted="false">External app data</string>
+    <string name="vb_ui_s_914c8971" formatted="false">Location &amp; weather coordinates</string>
+    <string name="vb_ui_s_9199a160" formatted="false">Data &amp; Backup</string>
+    <string name="vb_ui_s_928d5201" formatted="false">Not set (optional)</string>
+    <string name="vb_ui_s_9350212a" formatted="false">All devices are hidden. Expand the list below to restore.</string>
+    <string name="vb_ui_s_9380aa2f" formatted="false">Navigation · Weather · Extensions</string>
+    <string name="vb_ui_s_9450765e" formatted="false">Total elevation</string>
+    <string name="vb_ui_s_9480ca50" formatted="false">Run 5-point keep-alive check</string>
+    <string name="vb_ui_s_94c6de76" formatted="false">Enable two-way Health Connect sync</string>
+    <string name="vb_ui_s_94f1af04" formatted="false">Block screenshots</string>
+    <string name="vb_ui_s_9560fe2a" formatted="false">FAQ · Version · Licenses</string>
+    <string name="vb_ui_s_959042a4" formatted="false">Search brand or model (e.g. Watch, Band, Scale, Garmin)</string>
+    <string name="vb_ui_s_962b2191" formatted="false">View device-specific connection and advanced options</string>
+    <string name="vb_ui_s_975b4549" formatted="false">Sync on morning wake-up</string>
+    <string name="vb_ui_s_97e9368b" formatted="false">Export daily health files or push to an external endpoint</string>
+    <string name="vb_ui_s_98f4a064" formatted="false">Low-power standby all day</string>
     <string name="vb_ui_s_996a5d49" formatted="false">Lock VitaBridge in Recents</string>
-    <string name="vb_ui_s_996c3293" formatted="false">睡前常见称重窗口</string>
-    <string name="vb_ui_s_9a0423ec" formatted="false">拉取遇到问题，可在「数据导出与推送」查看记录</string>
-    <string name="vb_ui_s_9ad0f46c" formatted="false">1. 侧载安装后「通知使用权」开关是灰色的怎么办？</string>
-    <string name="vb_ui_s_9b7b73e0" formatted="false">自动定时导出本机数据库、压缩包或运动轨迹文件（与「数据导出与推送」互不影响）</string>
-    <string name="vb_ui_s_9cef3902" formatted="false">森林绿</string>
-    <string name="vb_ui_s_9d02d121" formatted="false">连接中…</string>
-    <string name="vb_ui_s_9d809d1d" formatted="false">部分低功耗蓝牙手环直连时不会自动出现在系统蓝牙列表中。在「设备」页点击手环卡片，若尚未绑定，可点「同步到系统蓝牙列表」手动完成系统配对。</string>
-    <string name="vb_ui_s_9e153042" formatted="false">侧载权限、Google 云盘导出、体脂秤省电与保活排查指南</string>
-    <string name="vb_ui_s_9f5c1f37" formatted="false">总里程</string>
-    <string name="vb_ui_s_9f91f615" formatted="false">其他品牌</string>
+    <string name="vb_ui_s_996c3293" formatted="false">Typical bedtime weigh-in window</string>
+    <string name="vb_ui_s_9a0423ec" formatted="false">Fetch failed; view logs in Data Export &amp; Push</string>
+    <string name="vb_ui_s_9ad0f46c" formatted="false">1. Why is Notification Access greyed out after sideloading?</string>
+    <string name="vb_ui_s_9b7b73e0" formatted="false">Schedule automatic exports of local DB, archives, or route files (independent of Data Export &amp; Push)</string>
+    <string name="vb_ui_s_9cef3902" formatted="false">Forest Green</string>
+    <string name="vb_ui_s_9d02d121" formatted="false">Connecting…</string>
+    <string name="vb_ui_s_9d809d1d" formatted="false">Some BLE bands don’t automatically appear in system Bluetooth settings when connected directly. Open the device card on the Devices tab and tap “Pair with system Bluetooth” to bond manually.</string>
+    <string name="vb_ui_s_9e153042" formatted="false">Troubleshooting sideload permissions, Google Drive export, scale power, and keep-alive</string>
+    <string name="vb_ui_s_9f5c1f37" formatted="false">Distance</string>
+    <string name="vb_ui_s_9f91f615" formatted="false">Other brands</string>
     <string name="vb_ui_s_a0bb9f49" formatted="false">End</string>
-    <string name="vb_ui_s_a0de79d8" formatted="false">开机自动启动服务</string>
-    <string name="vb_ui_s_a10a811c" formatted="false">HMAC 签名密钥</string>
+    <string name="vb_ui_s_a0de79d8" formatted="false">Start service on boot</string>
+    <string name="vb_ui_s_a10a811c" formatted="false">HMAC signing secret</string>
     <string name="vb_ui_s_a1988454" formatted="false">Associate</string>
-    <string name="vb_ui_s_a1b9adca" formatted="false">后台连接 · 体脂秤省电</string>
-    <string name="vb_ui_s_a1d84edf" formatted="false">外观、语言与单位</string>
-    <string name="vb_ui_s_a23ad6c9" formatted="false">① Health Connect 统一授权</string>
-    <string name="vb_ui_s_a2e8d1cf" formatted="false">方式二：Webhook 推送</string>
+    <string name="vb_ui_s_a1b9adca" formatted="false">Background · Scale power</string>
+    <string name="vb_ui_s_a1d84edf" formatted="false">Appearance, Language &amp; Units</string>
+    <string name="vb_ui_s_a23ad6c9" formatted="false">1. Grant Health Connect permissions</string>
+    <string name="vb_ui_s_a2e8d1cf" formatted="false">Option 2: Webhook push</string>
     <string name="vb_ui_s_a2ff7793" formatted="false">Checking background requirements…</string>
-    <string name="vb_ui_s_a3d5088a" formatted="false">缺少蓝牙连接权限</string>
-    <string name="vb_ui_s_a43b0a5b" formatted="false">12 小时</string>
-    <string name="vb_ui_s_a4618818" formatted="false">极限 (≥90%)</string>
-    <string name="vb_ui_s_a470be50" formatted="false">手机重启后自动恢复设备后台连接</string>
-    <string name="vb_ui_s_a488b646" formatted="false">按时段监听 / 称重后休眠</string>
-    <string name="vb_ui_s_a49c6781" formatted="false">6. 后台容易被系统杀掉导致断连 / 漏推通知？</string>
-    <string name="vb_ui_s_a4d48ca8" formatted="false">点此前往系统排序</string>
-    <string name="vb_ui_s_a5ab2602" formatted="false">从 VitaBridge 移除此设备并断开连接</string>
-    <string name="vb_ui_s_a8a3365e" formatted="false">在首页再添加一份同类小组件</string>
-    <string name="vb_ui_s_a8afda45" formatted="false">调试台 · 日志 · Intent</string>
-    <string name="vb_ui_s_a917552e" formatted="false">暂不建议选择 Google 云盘目录</string>
-    <string name="vb_ui_s_a9c53500" formatted="false">断开当前蓝牙连接</string>
-    <string name="vb_ui_s_aa6f706b" formatted="false">连接设备</string>
-    <string name="vb_ui_s_aab63612" formatted="false">通知转发</string>
-    <string name="vb_ui_s_aeb42de0" formatted="false">临时唤醒称重</string>
-    <string name="vb_ui_s_af4d7a21" formatted="false">Health Connect 暂不可用</string>
-    <string name="vb_ui_s_af5be013" formatted="false">已关联手环心率</string>
-    <string name="vb_ui_s_b088c471" formatted="false">将本机历史健康记录补写到 Health Connect</string>
-    <string name="vb_ui_s_b0e24833" formatted="false">展开</string>
-    <string name="vb_ui_s_b190e658" formatted="false">每次穿戴设备同步完成时额外发送一条设备电量与状态事件（默认关闭）</string>
-    <string name="vb_ui_s_b1b8d55b" formatted="false">写入到 Health Connect</string>
-    <string name="vb_ui_s_b25a3fa0" formatted="false">尚未配对设备</string>
-    <string name="vb_ui_s_b25c3f3a" formatted="false">平时彻底休眠不扫蓝牙，零额外耗电；称重前点一下「唤醒」即可</string>
-    <string name="vb_ui_s_b310a970" formatted="false">计量单位</string>
-    <string name="vb_ui_s_b3421759" formatted="false">手动输入坐标</string>
-    <string name="vb_ui_s_b3480678" formatted="false">距离</string>
-    <string name="vb_ui_s_b38d8013" formatted="false">立即拉取</string>
-    <string name="vb_ui_s_b4182a9e" formatted="false">暂时无法检查 Health Connect 权限</string>
-    <string name="vb_ui_s_b42519bb" formatted="false">浅色 · 深色 · 主题色</string>
-    <string name="vb_ui_s_b49944b8" formatted="false">每天在所选本机目录自动生成日期命名的 JSONL 文件，不依赖云盘后台服务</string>
-    <string name="vb_ui_s_b4dbd77a" formatted="false">这通常不是授权丢了，而是手机后台杀掉了「Google 云端硬盘」且拦截了跨应用关联启动。\n\n解决方式：\n① 前往手机「设置 → 应用 → 应用启动管理 → 云端硬盘」，关闭自动管理并打开「允许关联启动」与「允许后台活动」；\n② 或在导出设置中改选手机本机文件夹（如 Documents/VitaBridge），本机目录 100% 永不掉线。</string>
-    <string name="vb_ui_s_b52e1225" formatted="false">按天把健康增量写成 JSONL 文件</string>
-    <string name="vb_ui_s_b66f447b" formatted="false">游泳</string>
-    <string name="vb_ui_s_b796f2d4" formatted="false">就绪</string>
-    <string name="vb_ui_s_b7a97293" formatted="false">起床后常见称重窗口</string>
-    <string name="vb_ui_s_b7e23ca4" formatted="false">设备调试台</string>
-    <string name="vb_ui_s_b7e9787c" formatted="false">允许写入的设备</string>
-    <string name="vb_ui_s_b8325f05" formatted="false">浅色与深色模式</string>
-    <string name="vb_ui_s_b8a81b7a" formatted="false">放弃</string>
-    <string name="vb_ui_s_b8b28031" formatted="false">Health Connect 权限不完整</string>
-    <string name="vb_ui_s_b9004e6f" formatted="false">未开启</string>
-    <string name="vb_ui_s_b923b26d" formatted="false">查看日志</string>
-    <string name="vb_ui_s_bac95e1e" formatted="false">重新连接</string>
-    <string name="vb_ui_s_bacbbddd" formatted="false">提取壁纸颜色作为主题强调色</string>
-    <string name="vb_ui_s_bbb0bad4" formatted="false">移除 / 解除配对设备</string>
-    <string name="vb_ui_s_bdb2a616" formatted="false">系统蓝牙重新打开后自动回连已配对常连设备</string>
-    <string name="vb_ui_s_bf33bd3f" formatted="false">保护界面上的健康数据</string>
-    <string name="vb_ui_s_bf6bc6f6" formatted="false">③ 配置数据出口（Webhook / JSONL）</string>
-    <string name="vb_ui_s_bf73f85c" formatted="false">已触发一次健康数据同步</string>
-    <string name="vb_ui_s_bfc5a1a0" formatted="false">搜索全部设置项</string>
-    <string name="vb_ui_s_bfdad727" formatted="false">3 小时</string>
-    <string name="vb_ui_s_c110bc98" formatted="false">有氧 (70–80%)</string>
-    <string name="vb_ui_s_c12d0c10" formatted="false">HMAC 签名密钥（可选）</string>
-    <string name="vb_ui_s_c18aacae" formatted="false">通过官方页面了解如何参与贡献或赞助上游开源团队</string>
-    <string name="vb_ui_s_c2d5df8c" formatted="false">经度须在 −180 到 180 之间</string>
-    <string name="vb_ui_s_c3a17b0e" formatted="false">按品牌与型号浏览全部兼容的手环、手表与体脂秤</string>
-    <string name="vb_ui_s_c51e7413" formatted="false">获取本机位置</string>
+    <string name="vb_ui_s_a3d5088a" formatted="false">Bluetooth permission missing</string>
+    <string name="vb_ui_s_a43b0a5b" formatted="false">12 hours</string>
+    <string name="vb_ui_s_a4618818" formatted="false">Peak (≥90%)</string>
+    <string name="vb_ui_s_a470be50" formatted="false">Automatically reconnect devices after reboot</string>
+    <string name="vb_ui_s_a488b646" formatted="false">Scheduled listening / auto-sleep</string>
+    <string name="vb_ui_s_a49c6781" formatted="false">6. Why does the system kill the app in the background?</string>
+    <string name="vb_ui_s_a4d48ca8" formatted="false">Open system priority</string>
+    <string name="vb_ui_s_a5ab2602" formatted="false">Disconnect and remove this device from VitaBridge</string>
+    <string name="vb_ui_s_a8a3365e" formatted="false">Add another card of this type to Today</string>
+    <string name="vb_ui_s_a8afda45" formatted="false">Debug · Logs · Intents</string>
+    <string name="vb_ui_s_a917552e" formatted="false">Google Drive folder not recommended</string>
+    <string name="vb_ui_s_a9c53500" formatted="false">Disconnect Bluetooth now</string>
+    <string name="vb_ui_s_aa6f706b" formatted="false">Connect device</string>
+    <string name="vb_ui_s_aab63612" formatted="false">Notification forwarding</string>
+    <string name="vb_ui_s_aeb42de0" formatted="false">Wake to weigh</string>
+    <string name="vb_ui_s_af4d7a21" formatted="false">Health Connect unavailable</string>
+    <string name="vb_ui_s_af5be013" formatted="false">Wearable HR linked</string>
+    <string name="vb_ui_s_b088c471" formatted="false">Backfill local health history to Health Connect</string>
+    <string name="vb_ui_s_b0e24833" formatted="false">Expand</string>
+    <string name="vb_ui_s_b190e658" formatted="false">Also send a battery and status event after every wearable sync (off by default)</string>
+    <string name="vb_ui_s_b1b8d55b" formatted="false">Write to Health Connect</string>
+    <string name="vb_ui_s_b25a3fa0" formatted="false">No devices paired</string>
+    <string name="vb_ui_s_b25c3f3a" formatted="false">Stays completely dormant with zero background scanning; tap “Wake” before weighing</string>
+    <string name="vb_ui_s_b310a970" formatted="false">Units</string>
+    <string name="vb_ui_s_b3421759" formatted="false">Enter coordinates manually</string>
+    <string name="vb_ui_s_b3480678" formatted="false">Distance</string>
+    <string name="vb_ui_s_b38d8013" formatted="false">Fetch now</string>
+    <string name="vb_ui_s_b4182a9e" formatted="false">Unable to check Health Connect permissions right now</string>
+    <string name="vb_ui_s_b42519bb" formatted="false">Light · Dark · Accent color</string>
+    <string name="vb_ui_s_b49944b8" formatted="false">Creates daily date-named JSONL files in your local folder without relying on cloud sync services</string>
+    <string name="vb_ui_s_b4dbd77a" formatted="false">Permissions aren’t lost—the system killed Google Drive in the background or blocked cross-app launch.\n\nHow to fix:\n1. In System Settings → Apps → App launch → Google Drive, disable automatic management and allow secondary launch and background activity;\n2. Or switch to a local folder (such as Documents/VitaBridge), which stays 100% reliable.</string>
+    <string name="vb_ui_s_b52e1225" formatted="false">Write daily health updates as JSONL files</string>
+    <string name="vb_ui_s_b66f447b" formatted="false">Swimming</string>
+    <string name="vb_ui_s_b796f2d4" formatted="false">Ready</string>
+    <string name="vb_ui_s_b7a97293" formatted="false">Typical morning weigh-in window</string>
+    <string name="vb_ui_s_b7e23ca4" formatted="false">Device debug console</string>
+    <string name="vb_ui_s_b7e9787c" formatted="false">Allowed write devices</string>
+    <string name="vb_ui_s_b8325f05" formatted="false">Light &amp; Dark mode</string>
+    <string name="vb_ui_s_b8a81b7a" formatted="false">Discard</string>
+    <string name="vb_ui_s_b8b28031" formatted="false">Health Connect permissions incomplete</string>
+    <string name="vb_ui_s_b9004e6f" formatted="false">Not enabled</string>
+    <string name="vb_ui_s_b923b26d" formatted="false">View logs</string>
+    <string name="vb_ui_s_bac95e1e" formatted="false">Reconnect</string>
+    <string name="vb_ui_s_bacbbddd" formatted="false">Use wallpaper colors as the app accent</string>
+    <string name="vb_ui_s_bbb0bad4" formatted="false">Remove / unpair device</string>
+    <string name="vb_ui_s_bdb2a616" formatted="false">Automatically reconnect paired devices when Bluetooth turns back on</string>
+    <string name="vb_ui_s_bf33bd3f" formatted="false">Protect health data on screen</string>
+    <string name="vb_ui_s_bf6bc6f6" formatted="false">3. Configure data outlets (Webhook / JSONL)</string>
+    <string name="vb_ui_s_bf73f85c" formatted="false">Health data sync triggered</string>
+    <string name="vb_ui_s_bfc5a1a0" formatted="false">Search all settings</string>
+    <string name="vb_ui_s_bfdad727" formatted="false">3 hours</string>
+    <string name="vb_ui_s_c110bc98" formatted="false">Aerobic (70–80%)</string>
+    <string name="vb_ui_s_c12d0c10" formatted="false">HMAC signing secret (optional)</string>
+    <string name="vb_ui_s_c18aacae" formatted="false">Learn how to contribute or sponsor the upstream open-source project</string>
+    <string name="vb_ui_s_c2d5df8c" formatted="false">Longitude must be between −180 and 180</string>
+    <string name="vb_ui_s_c3a17b0e" formatted="false">Browse all supported bands, watches, and scales by brand and model</string>
+    <string name="vb_ui_s_c51e7413" formatted="false">Get current location</string>
     <string name="vb_ui_s_c5431ab8" formatted="false">Keep the connection notification visible in the status bar to help background sync stay active.</string>
-    <string name="vb_ui_s_c56afacf" formatted="false">距离与配速单位</string>
-    <string name="vb_ui_s_c5fe6dea" formatted="false">自动监听时段</string>
-    <string name="vb_ui_s_c6052d03" formatted="false">打开后台保活体检页</string>
-    <string name="vb_ui_s_c62521b5" formatted="false">称重完成后立即导出或推送数据，无需保持体脂秤长连接</string>
-    <string name="vb_ui_s_c63ea434" formatted="false">图表与心率区间细节</string>
-    <string name="vb_ui_s_c64f6048" formatted="false">请先开启 Health Connect 双向互通</string>
-    <string name="vb_ui_s_c66442a8" formatted="false">体脂秤已唤醒（点此延长 3 分钟）</string>
-    <string name="vb_ui_s_c76ad9f4" formatted="false">配速</string>
-    <string name="vb_ui_s_c77f5c7a" formatted="false">消耗</string>
-    <string name="vb_ui_s_c7880de7" formatted="false">• 写入（设备 → Health Connect）：把你的手环、手表、体脂秤测得的步数、心率、睡眠与体脂写入系统 Health Connect，供其他健康应用读取。\n• 读取（外部应用 → VitaBridge）：自动读取其他运动与健康应用写入的训练记录，与手环心率合并展示在「运动」页，并支持自动导出与 Webhook 推送。</string>
-    <string name="vb_ui_s_c81b7260" formatted="false">仅需在系统「健康数据共享」中按需调整各应用写入顺序，其他运动应用同时写入数据属正常现象。</string>
-    <string name="vb_ui_s_c86158a8" formatted="false">小组件参数设置</string>
-    <string name="vb_ui_s_c8d43d05" formatted="false">触发前会先刷新设备与 Health Connect 最新数据，再同步到已开启的通道</string>
-    <string name="vb_ui_s_c8fb1c7a" formatted="false">1 小时</string>
+    <string name="vb_ui_s_c56afacf" formatted="false">Distance &amp; pace unit</string>
+    <string name="vb_ui_s_c5fe6dea" formatted="false">Listening schedule</string>
+    <string name="vb_ui_s_c6052d03" formatted="false">Open background keep-alive check</string>
+    <string name="vb_ui_s_c62521b5" formatted="false">Export or push right after weighing without keeping the scale permanently connected</string>
+    <string name="vb_ui_s_c63ea434" formatted="false">Charts &amp; heart rate zone details</string>
+    <string name="vb_ui_s_c64f6048" formatted="false">Please enable two-way Health Connect sync first</string>
+    <string name="vb_ui_s_c66442a8" formatted="false">Scale awake (tap to extend 3 min)</string>
+    <string name="vb_ui_s_c76ad9f4" formatted="false">Pace</string>
+    <string name="vb_ui_s_c77f5c7a" formatted="false">Burned</string>
+    <string name="vb_ui_s_c7880de7" formatted="false">• Write (Devices → Health Connect): Save steps, heart rate, sleep, and body composition from your wearables and scales into Health Connect.\n• Read (External apps → VitaBridge): Pull workouts written by other apps, merge them with wearable heart rate on the Workouts tab, and export or push via Webhook.</string>
+    <string name="vb_ui_s_c81b7260" formatted="false">Adjust app priority order in system Health Connect settings if needed; multiple apps writing data simultaneously is normal.</string>
+    <string name="vb_ui_s_c86158a8" formatted="false">Widget settings</string>
+    <string name="vb_ui_s_c8d43d05" formatted="false">Refreshes device and Health Connect data before syncing to enabled outlets</string>
+    <string name="vb_ui_s_c8fb1c7a" formatted="false">1 hour</string>
     <string name="vb_ui_s_c92e95c4" formatted="false">In your phone’s app launch or battery settings, also allow autostart and background activity.</string>
-    <string name="vb_ui_s_c94b8625" formatted="false">让手环/手表震动提醒位置</string>
+    <string name="vb_ui_s_c94b8625" formatted="false">Vibrate band or watch to locate it</string>
     <string name="vb_ui_s_c9eb9d48" formatted="false">Read authorized workout and health records while the app is in the background.</string>
-    <string name="vb_ui_s_ca708436" formatted="false">主题外观</string>
-    <string name="vb_ui_s_cb9f251d" formatted="false">Webhook 推送已开启 · 文件导出未开启</string>
-    <string name="vb_ui_s_cd2a1e65" formatted="false">设备同步完成后自动写入</string>
-    <string name="vb_ui_s_cd2b69b9" formatted="false">取消隐藏</string>
-    <string name="vb_ui_s_cd8e8be0" formatted="false">返回今天 ›</string>
-    <string name="vb_ui_s_cd99b225" formatted="false">语言</string>
-    <string name="vb_ui_s_ce31fffc" formatted="false">更多通知选项</string>
-    <string name="vb_ui_s_ce8d402d" formatted="false">自动导出周期</string>
-    <string name="vb_ui_s_cebd88d2" formatted="false">请确保完成「后台保活体检」里的全部 5 项检查：蓝牙权限、通知使用权、常驻保活通知权限、忽略电池优化、Health Connect 后台读取，并在系统应用启动管理中为 VitaBridge 开启允许自启与后台活动。</string>
-    <string name="vb_ui_s_cebf9f95" formatted="false">拉取步数、心率与睡眠</string>
-    <string name="vb_ui_s_cf1bce15" formatted="false">体脂秤省电与唤醒策略</string>
-    <string name="vb_ui_s_cf29ce3e" formatted="false">按天分文件</string>
-    <string name="vb_ui_s_cf4fd81a" formatted="false">设备名称与详情</string>
-    <string name="vb_ui_s_cfc1d0a5" formatted="false">15 分钟</string>
-    <string name="vb_ui_s_d0416dde" formatted="false">手环同步时上报电量</string>
-    <string name="vb_ui_s_d0adcf93" formatted="false">接收地址</string>
-    <string name="vb_ui_s_d13d8ef9" formatted="false">点击可前往 Health Connect 授权</string>
-    <string name="vb_ui_s_d1864cd2" formatted="false">支持设备目录</string>
-    <string name="vb_ui_s_d2130d70" formatted="false">今</string>
-    <string name="vb_ui_s_d2d8c37b" formatted="false">请先填写接收地址</string>
-    <string name="vb_ui_s_d2e1dc34" formatted="false">② 配对手环或体脂秤</string>
-    <string name="vb_ui_s_d50afe85" formatted="false">VitaBridge GitHub 仓库</string>
-    <string name="vb_ui_s_d5553ea4" formatted="false">查看所有高级配置项</string>
-    <string name="vb_ui_s_d747e0b0" formatted="false">移出后可随时通过底部「添加小组件」恢复</string>
-    <string name="vb_ui_s_d7723063" formatted="false">即时触发事件</string>
+    <string name="vb_ui_s_ca708436" formatted="false">Theme</string>
+    <string name="vb_ui_s_cb9f251d" formatted="false">Webhook push enabled · File export off</string>
+    <string name="vb_ui_s_cd2a1e65" formatted="false">Write automatically after device sync</string>
+    <string name="vb_ui_s_cd2b69b9" formatted="false">Unhide</string>
+    <string name="vb_ui_s_cd8e8be0" formatted="false">Back to today ›</string>
+    <string name="vb_ui_s_cd99b225" formatted="false">Language</string>
+    <string name="vb_ui_s_ce31fffc" formatted="false">More notification options</string>
+    <string name="vb_ui_s_ce8d402d" formatted="false">Export interval</string>
+    <string name="vb_ui_s_cebd88d2" formatted="false">Complete all 5 checks in Background keep-alive (Bluetooth, Notification Access, Persistent Notification, Battery Optimization, and Health Connect background read), and allow autostart &amp; background activity in system app settings.</string>
+    <string name="vb_ui_s_cebf9f95" formatted="false">Pull steps, heart rate, and sleep</string>
+    <string name="vb_ui_s_cf1bce15" formatted="false">Scale power &amp; wake policy</string>
+    <string name="vb_ui_s_cf29ce3e" formatted="false">Daily files</string>
+    <string name="vb_ui_s_cf4fd81a" formatted="false">Device name &amp; details</string>
+    <string name="vb_ui_s_cfc1d0a5" formatted="false">15 minutes</string>
+    <string name="vb_ui_s_d0416dde" formatted="false">Report battery on band sync</string>
+    <string name="vb_ui_s_d0adcf93" formatted="false">Endpoint URL</string>
+    <string name="vb_ui_s_d13d8ef9" formatted="false">Tap to authorize in Health Connect</string>
+    <string name="vb_ui_s_d1864cd2" formatted="false">Supported devices</string>
+    <string name="vb_ui_s_d2130d70" formatted="false">Today</string>
+    <string name="vb_ui_s_d2d8c37b" formatted="false">Please enter an endpoint URL first</string>
+    <string name="vb_ui_s_d2e1dc34" formatted="false">2. Pair a band or scale</string>
+    <string name="vb_ui_s_d50afe85" formatted="false">VitaBridge GitHub repository</string>
+    <string name="vb_ui_s_d5553ea4" formatted="false">View all advanced settings</string>
+    <string name="vb_ui_s_d747e0b0" formatted="false">You can restore it anytime from “Add widget” at the bottom</string>
+    <string name="vb_ui_s_d7723063" formatted="false">Instant events</string>
     <string name="vb_ui_s_d78cde07" formatted="false">Enabled</string>
-    <string name="vb_ui_s_d7a73254" formatted="false">应用白名单、来电与勿扰时段</string>
-    <string name="vb_ui_s_d85c3557" formatted="false">系统蓝牙配对显示</string>
-    <string name="vb_ui_s_d8d589be" formatted="false">%.1f kg（自动同步体脂秤）</string>
-    <string name="vb_ui_s_d98b5fcc" formatted="false">点击填写接口地址（支持 https:// 或 http://）</string>
-    <string name="vb_ui_s_da19fd90" formatted="false">设置允许时段起止点、超时、长文本与通知过滤细项</string>
-    <string name="vb_ui_s_da56ff3b" formatted="false">防杀后台进阶建议</string>
-    <string name="vb_ui_s_dac7ef91" formatted="false">高对比度卡片</string>
-    <string name="vb_ui_s_dbcd9e74" formatted="false">唤醒 3 分钟等待上秤</string>
-    <string name="vb_ui_s_dc1e7013" formatted="false">查看连接日志、发送测试指令、模拟事件与诊断设备状态</string>
-    <string name="vb_ui_s_dca61f3c" formatted="false">未设置（点击获取）</string>
-    <string name="vb_ui_s_def77a2c" formatted="false">从 Health Connect 重新读取并导出所选天数，不会删除已有文件</string>
-    <string name="vb_ui_s_df251c1c" formatted="false">Google 云盘</string>
-    <string name="vb_ui_s_e05d8289" formatted="false">上秤自动唤醒（默认推荐）</string>
-    <string name="vb_ui_s_e0a6999c" formatted="false">最早触发时间</string>
-    <string name="vb_ui_s_e124cb81" formatted="false">手动连接蓝牙</string>
-    <string name="vb_ui_s_e1fbe90d" formatted="false">语言与单位</string>
-    <string name="vb_ui_s_e2174995" formatted="false">完整原始设置列表</string>
-    <string name="vb_ui_s_e21f8a35" formatted="false">未选择目录（点击选择）</string>
-    <string name="vb_ui_s_e22826d7" formatted="false">开启 Webhook 推送</string>
-    <string name="vb_ui_s_e2296972" formatted="false">数据导出与推送</string>
-    <string name="vb_ui_s_e25493db" formatted="false">后台低功耗监听广播，直接上秤即可自动连接并记录数据（日均耗电约 1–3%）</string>
-    <string name="vb_ui_s_e3046cc9" formatted="false">开发者选项</string>
-    <string name="vb_ui_s_e4092773" formatted="false">支持上游 Gadgetbridge 开发者</string>
-    <string name="vb_ui_s_e52f442f" formatted="false">自动导出文件已开启 · Webhook 未开启</string>
-    <string name="vb_ui_s_e622f84e" formatted="false">连接时自动同步时间</string>
-    <string name="vb_ui_s_e6caba5d" formatted="false">正在检查 Health Connect 读取权限…</string>
-    <string name="vb_ui_s_e6e20ae5" formatted="false">夜间勿扰已开</string>
-    <string name="vb_ui_s_e719cfb1" formatted="false">开发者选项（文件日志 / Trace / Intent）</string>
-    <string name="vb_ui_s_e860d951" formatted="false">请先选择导出目录</string>
+    <string name="vb_ui_s_d7a73254" formatted="false">App allowlist, calls, and quiet hours</string>
+    <string name="vb_ui_s_d85c3557" formatted="false">System Bluetooth listing</string>
+    <string name="vb_ui_s_d8d589be" formatted="false">%.1f kg (synced from scale)</string>
+    <string name="vb_ui_s_d98b5fcc" formatted="false">Tap to enter URL (https:// or http://)</string>
+    <string name="vb_ui_s_da19fd90" formatted="false">Configure schedule, timeout, long text, and filter details</string>
+    <string name="vb_ui_s_da56ff3b" formatted="false">Advanced keep-alive tips</string>
+    <string name="vb_ui_s_dac7ef91" formatted="false">High-contrast cards</string>
+    <string name="vb_ui_s_dbcd9e74" formatted="false">Wake for 3 min to weigh in</string>
+    <string name="vb_ui_s_dc1e7013" formatted="false">View connection logs, send test commands, simulate events, and diagnose devices</string>
+    <string name="vb_ui_s_dca61f3c" formatted="false">Not set (tap to fetch)</string>
+    <string name="vb_ui_s_def77a2c" formatted="false">Re-read and export selected days from Health Connect without deleting existing files</string>
+    <string name="vb_ui_s_df251c1c" formatted="false">Google Drive</string>
+    <string name="vb_ui_s_e05d8289" formatted="false">Wake on weigh-in (Recommended)</string>
+    <string name="vb_ui_s_e0a6999c" formatted="false">Earliest trigger time</string>
+    <string name="vb_ui_s_e124cb81" formatted="false">Connect Bluetooth manually</string>
+    <string name="vb_ui_s_e1fbe90d" formatted="false">Language &amp; Units</string>
+    <string name="vb_ui_s_e2174995" formatted="false">Full legacy settings</string>
+    <string name="vb_ui_s_e21f8a35" formatted="false">No folder selected (tap to choose)</string>
+    <string name="vb_ui_s_e22826d7" formatted="false">Enable Webhook push</string>
+    <string name="vb_ui_s_e2296972" formatted="false">Data Export &amp; Push</string>
+    <string name="vb_ui_s_e25493db" formatted="false">Listens in low power in the background and connects automatically when you step on (~1–3% daily battery)</string>
+    <string name="vb_ui_s_e3046cc9" formatted="false">Developer options</string>
+    <string name="vb_ui_s_e4092773" formatted="false">Support upstream Gadgetbridge developers</string>
+    <string name="vb_ui_s_e52f442f" formatted="false">Auto-export enabled · Webhook off</string>
+    <string name="vb_ui_s_e622f84e" formatted="false">Sync time on connect</string>
+    <string name="vb_ui_s_e6caba5d" formatted="false">Checking Health Connect read access…</string>
+    <string name="vb_ui_s_e6e20ae5" formatted="false">Night DND active</string>
+    <string name="vb_ui_s_e719cfb1" formatted="false">Developer options (logs / trace / intents)</string>
+    <string name="vb_ui_s_e860d951" formatted="false">Please choose an export folder first</string>
     <string name="vb_ui_s_e8868af6" formatted="false">Start</string>
-    <string name="vb_ui_s_e910e7cf" formatted="false">称重后不主动断开</string>
-    <string name="vb_ui_s_e924e312" formatted="false">在深色模式下使用纯黑背景</string>
-    <string name="vb_ui_s_ea880723" formatted="false">读写权限状态</string>
-    <string name="vb_ui_s_eb6e8f87" formatted="false">推送失败</string>
-    <string name="vb_ui_s_eb724612" formatted="false">断开连接</string>
-    <string name="vb_ui_s_eb88019a" formatted="false">读数稳定保存后自动释放蓝牙连接，节省体脂秤与手机电量</string>
-    <string name="vb_ui_s_ec4e49f4" formatted="false">复制一张相同卡片</string>
-    <string name="vb_ui_s_ec59aa08" formatted="false">仅在设定的早/晚称重时段自动等待上秤，其余时段彻底休眠</string>
-    <string name="vb_ui_s_eca9e255" formatted="false">有新健康数据时自动推送到你的服务器或自动化服务</string>
-    <string name="vb_ui_s_ede20535" formatted="false">点击前往 Health Connect 设置页查看</string>
-    <string name="vb_ui_s_ee1445d6" formatted="false">已完成拉取，可在「数据导出与推送」查看结果</string>
-    <string name="vb_ui_s_eeb5b370" formatted="false">亮屏免打扰</string>
-    <string name="vb_ui_s_eec77d2c" formatted="false">其他兼容外设匹配结果</string>
-    <string name="vb_ui_s_eefe7b0b" formatted="false">接收地址（必填）</string>
-    <string name="vb_ui_s_ef169fbe" formatted="false">已完成推送</string>
-    <string name="vb_ui_s_f03c0d58" formatted="false">训练时长</string>
+    <string name="vb_ui_s_e910e7cf" formatted="false">Stay connected after weighing</string>
+    <string name="vb_ui_s_e924e312" formatted="false">Use pure black background in dark mode</string>
+    <string name="vb_ui_s_ea880723" formatted="false">Read/write permissions</string>
+    <string name="vb_ui_s_eb6e8f87" formatted="false">Push failed</string>
+    <string name="vb_ui_s_eb724612" formatted="false">Disconnect</string>
+    <string name="vb_ui_s_eb88019a" formatted="false">Release Bluetooth automatically once reading is saved to save battery</string>
+    <string name="vb_ui_s_ec4e49f4" formatted="false">Duplicate this card</string>
+    <string name="vb_ui_s_ec59aa08" formatted="false">Listen only during your morning/evening weigh-in windows; dormant otherwise</string>
+    <string name="vb_ui_s_eca9e255" formatted="false">Automatically push new health records to your server or automation</string>
+    <string name="vb_ui_s_ede20535" formatted="false">Tap to view in Health Connect settings</string>
+    <string name="vb_ui_s_ee1445d6" formatted="false">Fetch complete; view results in Data Export &amp; Push</string>
+    <string name="vb_ui_s_eeb5b370" formatted="false">Quiet when screen is on</string>
+    <string name="vb_ui_s_eec77d2c" formatted="false">Other compatible peripherals</string>
+    <string name="vb_ui_s_eefe7b0b" formatted="false">Endpoint URL (required)</string>
+    <string name="vb_ui_s_ef169fbe" formatted="false">Push complete</string>
+    <string name="vb_ui_s_f03c0d58" formatted="false">Duration</string>
     <string name="vb_ui_s_f159b442" formatted="false">Bluetooth scanning and connection</string>
-    <string name="vb_ui_s_f1b3535d" formatted="false">地图瓦片与轨迹显示</string>
-    <string name="vb_ui_s_f1e9ffc2" formatted="false">总训练容量</string>
-    <string name="vb_ui_s_f25b9a5f" formatted="false">称重后不断开</string>
-    <string name="vb_ui_s_f280e8be" formatted="false">亮屏时不推送</string>
-    <string name="vb_ui_s_f2afde89" formatted="false">已就绪</string>
-    <string name="vb_ui_s_f2f3e980" formatted="false">未连接</string>
-    <string name="vb_ui_s_f3a169b9" formatted="false">当前构建版本未开启网络访问，无法使用 Webhook 推送</string>
-    <string name="vb_ui_s_f4bbd91f" formatted="false">跟随系统</string>
-    <string name="vb_ui_s_f56b4b2d" formatted="false">体脂秤省电策略</string>
-    <string name="vb_ui_s_f5eec974" formatted="false">活动消耗</string>
-    <string name="vb_ui_s_f6845cc9" formatted="false">最近 14 天</string>
-    <string name="vb_ui_s_f687f3e1" formatted="false">表盘与应用</string>
-    <string name="vb_ui_s_f6e8a13a" formatted="false">发起系统配对未成功，请唤醒设备屏幕后重试</string>
-    <string name="vb_ui_s_f746c038" formatted="false">开源个人健康数据中枢。基于 Gadgetbridge 二次开发，专注于多穿戴设备汇总、Health Connect 双向互通、OpenGym 训练详情解析、体脂秤省电策略，以及面向个人服务与 AI 的 Webhook / 按天 JSONL 自动导出。</string>
-    <string name="vb_ui_s_f77f5850" formatted="false">切换浅色 / 深色 / 跟随系统与纯黑背景</string>
-    <string name="vb_ui_s_f7a5881b" formatted="false">外部睡眠监测应用联动设置</string>
-    <string name="vb_ui_s_f8065947" formatted="false">总重复次数</string>
-    <string name="vb_ui_s_f83df1e0" formatted="false">30 分钟</string>
+    <string name="vb_ui_s_f1b3535d" formatted="false">Map tiles &amp; route display</string>
+    <string name="vb_ui_s_f1e9ffc2" formatted="false">Total volume</string>
+    <string name="vb_ui_s_f25b9a5f" formatted="false">Keep connected after weighing</string>
+    <string name="vb_ui_s_f280e8be" formatted="false">Mute while screen is on</string>
+    <string name="vb_ui_s_f2afde89" formatted="false">Ready</string>
+    <string name="vb_ui_s_f2f3e980" formatted="false">Disconnected</string>
+    <string name="vb_ui_s_f3a169b9" formatted="false">Internet permission is disabled in this build; Webhook push is unavailable</string>
+    <string name="vb_ui_s_f4bbd91f" formatted="false">System</string>
+    <string name="vb_ui_s_f56b4b2d" formatted="false">Scale power policy</string>
+    <string name="vb_ui_s_f5eec974" formatted="false">Active cal</string>
+    <string name="vb_ui_s_f6845cc9" formatted="false">Last 14 days</string>
+    <string name="vb_ui_s_f687f3e1" formatted="false">Watchfaces &amp; Apps</string>
+    <string name="vb_ui_s_f6e8a13a" formatted="false">System pairing failed; wake the device screen and try again</string>
+    <string name="vb_ui_s_f746c038" formatted="false">Open-source personal health data hub built on Gadgetbridge, featuring multi-wearable aggregation, two-way Health Connect sync, OpenGym workout parsing, smart scale power policies, and Webhook / daily JSONL exports.</string>
+    <string name="vb_ui_s_f77f5850" formatted="false">Switch between Light, Dark, System, and pure black</string>
+    <string name="vb_ui_s_f7a5881b" formatted="false">External sleep tracker integration</string>
+    <string name="vb_ui_s_f8065947" formatted="false">Total reps</string>
+    <string name="vb_ui_s_f83df1e0" formatted="false">30 minutes</string>
     <string name="vb_ui_s_f8818810" formatted="false">Ignore battery optimization</string>
-    <string name="vb_ui_s_f917c048" formatted="false">已连接 · 测量中</string>
-    <string name="vb_ui_s_f95a9ad4" formatted="false">平均速度</string>
-    <string name="vb_ui_s_fa1d8c0c" formatted="false">3. Health Connect 的「写入」和「读取」有什么区别？</string>
-    <string name="vb_ui_s_fa61b6f6" formatted="false">开启蓝牙时自动重连</string>
-    <string name="vb_ui_s_fadf24db" formatted="false">保存</string>
-    <string name="vb_ui_s_fd1b64db" formatted="false">当前定位坐标</string>
-    <string name="vb_ui_s_fdab5c08" formatted="false">本机数据库与运动轨迹导出</string>
-    <string name="vb_ui_s_ff2fb081" formatted="false">定时监听（高级省电策略）</string>
+    <string name="vb_ui_s_f917c048" formatted="false">Connected · Measuring</string>
+    <string name="vb_ui_s_f95a9ad4" formatted="false">Avg speed</string>
+    <string name="vb_ui_s_fa1d8c0c" formatted="false">3. What is the difference between “Write” and “Read” in Health Connect?</string>
+    <string name="vb_ui_s_fa61b6f6" formatted="false">Reconnect when Bluetooth turns on</string>
+    <string name="vb_ui_s_fadf24db" formatted="false">Save</string>
+    <string name="vb_ui_s_fd1b64db" formatted="false">Current coordinates</string>
+    <string name="vb_ui_s_fdab5c08" formatted="false">Local database and route export</string>
+    <string name="vb_ui_s_ff2fb081" formatted="false">Scheduled listening (power saving)</string>
 
     <!-- Keep-alive manual checklist -->
     <string name="vb_keepalive_manual_pending">Needs review</string>
@@ -758,9 +758,9 @@
     <string name="vb_keepalive_manual_mark_done">Mark as set</string>
     <string name="vb_keepalive_lock_mark_done">Mark as locked</string>
     <string name="vb_keepalive_summary_manual_pending">Core requirements ready · %1$d background settings to review</string>
-    <string name="vb_today_manage_cards">管理首页指标</string>
-    <string name="vb_workouts_earlier_records">更早记录</string>
-    <string name="vb_workouts_hr_linked_suffix">%1$s · 手环心率已关联</string>
+    <string name="vb_today_manage_cards">Manage Today metrics</string>
+    <string name="vb_workouts_earlier_records">Earlier records</string>
+    <string name="vb_workouts_hr_linked_suffix">%1$s · Wearable HR linked</string>
     <string name="vb_scale_listening_count">Listening %1$s</string>
     <string name="vb_outlet_status_ok">Healthy</string>
     <string name="vb_outlet_status_warn">Needs attention</string>
@@ -891,4 +891,53 @@
     <string name="vb_detail_fat_empty">No body fat data</string>
     <string name="vb_detail_weight_chart_description">Weight and body fat trends. Weight %1$s to %2$s kg.</string>
     <string name="vb_detail_fat_chart_description">Body fat %1$s to %2$s percent. %3$d measured, %4$d carried over.</string>
+
+    <!-- Today tab centered-icon empty state (brand-neutral across all devices and Health Connect) -->
+    <string name="vb_today_empty_all_hidden_title">All today metrics are hidden</string>
+    <string name="vb_today_empty_all_hidden_subtitle">Re-enable the metrics you care about from the home manager</string>
+    <string name="vb_today_empty_no_devices_title">No metrics available today</string>
+    <string name="vb_today_empty_no_devices_subtitle">Pair a wearable or connect Health Connect to see your daily health overview here</string>
+    <string name="vb_today_empty_no_data_title">No synced data for this day</string>
+    <string name="vb_today_empty_no_data_subtitle">Pull to refresh or visit the device page to sync the latest health data</string>
+    <string name="vb_today_empty_manage">Manage metrics</string>
+    <string name="vb_today_empty_add_device">Add device</string>
+    <string name="vb_today_empty_health_connect">Health Connect</string>
+    <string name="vb_today_empty_sync">Sync device</string>
+    <string name="vb_today_empty_load_error">Unable to load today\'s metrics</string>
+    <string name="vb_today_empty_retry">Retry</string>
+    <string name="vb_faq_search_hint">Search questions and answers…</string>
+    <string name="vb_faq_no_results_title">No matching answers</string>
+    <string name="vb_faq_no_results_subtitle">Try a different word, or clear the search to see all topics.</string>
+    <string name="vb_faq_clear_search">Clear search</string>
+    <!-- PreferenceStyler action verb pills & UiShell localized status/interval strings -->
+    <string name="vb_pref_action_reboot">Reboot</string>
+    <string name="vb_pref_action_empty">Empty</string>
+    <string name="vb_pref_action_delete">Delete</string>
+    <string name="vb_pref_action_clear">Clear</string>
+    <string name="vb_pref_action_reset">Reset</string>
+    <string name="vb_pref_action_send">Send</string>
+    <string name="vb_pref_action_add">Add</string>
+    <string name="vb_pref_action_test">Test</string>
+    <string name="vb_pref_action_share">Share</string>
+    <string name="vb_pref_action_fetch">Fetch</string>
+    <string name="vb_pref_action_retry">Retry</string>
+    <string name="vb_pref_action_set">Set</string>
+    <string name="vb_pref_action_run">Run</string>
+
+    <plurals name="vb_interval_hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <plurals name="vb_interval_minutes">
+        <item quantity="one">%d minute</item>
+        <item quantity="other">%d minutes</item>
+    </plurals>
+
+    <string name="vb_sink_error_auth">Authentication failed. Check your token or secret.</string>
+    <string name="vb_sink_error_config">Invalid configuration. Check your URL or folder.</string>
+    <string name="vb_sink_error_hc_permission">Health Connect read permission is missing</string>
+    <string name="vb_sink_error_saf_uri">Export folder permission expired. Please select it again.</string>
+    <string name="vb_sink_error_network">Network connection failed. Please try again later.</string>
+    <string name="vb_sink_error_server">Server returned an error. Will retry later.</string>
+    <string name="vb_sink_error_generic">Sync encountered an issue. Tap to view.</string>
 </resources>

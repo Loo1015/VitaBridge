@@ -4,7 +4,7 @@
     <!--
       Direction A button styles (XML single source of truth).
       Mirrors VitaBridgeButtons.Tone so MaterialButton layouts and programmatic buttons share the
-      same fill / ink / 99dp pill geometry. Only declared in the vitabridge source set because the
+      same fill / ink / 999dp pill geometry. Only declared in the vitabridge source set because the
       layouts that use them are also vitabridge-only.
 
       materialThemeOverlay is cleared because the default ThemeOverlay.Material3.Button would
@@ -24,10 +24,14 @@
         <item name="backgroundTint">@color/vb_teal</item>
         <item name="android:textColor">@color/vb_on_accent</item>
         <item name="iconTint">@color/vb_on_accent</item>
-        <item name="cornerRadius">99dp</item>
-        <item name="android:minHeight">44dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">999dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:maxHeight">48dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:insetTop">5dp</item>
+        <item name="android:insetBottom">5dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
@@ -40,10 +44,14 @@
         <item name="backgroundTint">@color/vb_teal_tint</item>
         <item name="android:textColor">@color/vb_teal_ink</item>
         <item name="iconTint">@color/vb_teal_ink</item>
-        <item name="cornerRadius">99dp</item>
-        <item name="android:minHeight">44dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">999dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:maxHeight">48dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:insetTop">5dp</item>
+        <item name="android:insetBottom">5dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
@@ -58,10 +66,14 @@
         <item name="strokeWidth">1dp</item>
         <item name="android:textColor">@color/vb_ink2</item>
         <item name="iconTint">@color/vb_ink2</item>
-        <item name="cornerRadius">99dp</item>
-        <item name="android:minHeight">44dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">999dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:maxHeight">48dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:insetTop">5dp</item>
+        <item name="android:insetBottom">5dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
@@ -74,10 +86,14 @@
         <item name="backgroundTint">@color/vb_coral</item>
         <item name="android:textColor">@color/vb_on_danger</item>
         <item name="iconTint">@color/vb_on_danger</item>
-        <item name="cornerRadius">99dp</item>
-        <item name="android:minHeight">44dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">999dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:maxHeight">48dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:insetTop">5dp</item>
+        <item name="android:insetBottom">5dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
@@ -90,10 +106,14 @@
         <item name="backgroundTint">@color/vb_coral_tint</item>
         <item name="android:textColor">@color/vb_coral</item>
         <item name="iconTint">@color/vb_coral</item>
-        <item name="cornerRadius">99dp</item>
-        <item name="android:minHeight">44dp</item>
-        <item name="android:insetTop">0dp</item>
-        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">999dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:maxHeight">48dp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:insetTop">5dp</item>
+        <item name="android:insetBottom">5dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
@@ -105,7 +125,7 @@
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
         <item name="android:textColor">@color/vb_teal_ink</item>
         <item name="iconTint">@color/vb_teal_ink</item>
-        <item name="cornerRadius">99dp</item>
+        <item name="cornerRadius">999dp</item>
         <item name="android:textSize">13.5sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textAllCaps">false</item>
@@ -136,6 +156,8 @@
 
     <style name="Widget.VitaBridge.Button.RowCapsule" parent="Widget.VitaBridge.Button.Tonal">
         <item name="android:minHeight">32dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
         <item name="android:minWidth">0dp</item>
         <item name="android:paddingHorizontal">14dp</item>
         <item name="android:textSize">12.5sp</item>

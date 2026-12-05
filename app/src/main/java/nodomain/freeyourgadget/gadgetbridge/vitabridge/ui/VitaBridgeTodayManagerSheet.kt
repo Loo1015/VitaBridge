@@ -23,6 +23,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -56,9 +57,29 @@ object VitaBridgeTodayManagerSheet {
         TodayPreset.RECOVERY to "睡眠 · 恢复",
     )
 
-    fun selectionLabel(selection: String, plans: List<SavedTodayPlan>): String =
-        Layout.activePlan(selection, plans)?.name
-            ?: presetLabels.getValue(Layout.presetFromPrefValue(selection) ?: TodayPreset.WALKER)
+    private val presetLabelResIds = linkedMapOf(
+        TodayPreset.GYM to R.string.vb_r2_tdy_preset_gym,
+        TodayPreset.WALKER to R.string.vb_r2_tdy_preset_walker,
+        TodayPreset.RECOVERY to R.string.vb_r2_tdy_preset_recovery,
+    )
+
+    fun selectionLabel(
+        selection: String,
+        plans: List<SavedTodayPlan>,
+        context: Context? = null,
+    ): String {
+        Layout.activePlan(selection, plans)?.name?.let { return it }
+        val preset = Layout.presetFromPrefValue(selection) ?: TodayPreset.WALKER
+        return context?.getString(presetLabelResIds.getValue(preset)) ?: presetLabels.getValue(preset)
+    }
+
+    /** True when a layout event is a discrete state change that deserves a tick (not mere scrolling). */
+    internal fun shouldTick(
+        previousOrder: List<TodayCardId>,
+        nextOrder: List<TodayCardId>,
+        previousEnabled: Set<TodayCardId>,
+        nextEnabled: Set<TodayCardId>,
+    ): Boolean = previousOrder != nextOrder || previousEnabled != nextEnabled
 
     fun show(context: Context, availableIds: Set<TodayCardId>? = null, onChanged: (() -> Unit)? = null) {
         Sheet(context, availableIds, onChanged).show()
@@ -75,21 +96,20 @@ object VitaBridgeTodayManagerSheet {
         private val plans get() = layout.second
         private lateinit var sheet: VitaBridgeBottomSheet.SheetHandle
         private val dialog: BottomSheetDialog get() = sheet.dialog
-        private val adapter = MetricAdapter(availableIds, ::saveEdit, ::moveAccessibly)
         private val list = RecyclerView(context)
+        private val adapter = MetricAdapter(availableIds, ::moveAccessibly, { list })
         private val planSection = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
         }
+        // P3-03 guardrail: a scroll viewport and everything it clips must stay clipped.
         private val planScroll = HorizontalScrollView(context).apply {
             clipChildren = true
-            clipToPadding = false
+            clipToPadding = true
             isHorizontalScrollBarEnabled = false
         }
         private val planRow = LinearLayout(context).apply {
-            clipChildren = false
-            clipToPadding = false
+            clipChildren = true
+            clipToPadding = true
             // Phase 3 shadow audit: include the edge gutters in the scrollable content.
             setPadding(dp(4), dp(2), dp(4), dp(2))
         }
@@ -100,19 +120,24 @@ object VitaBridgeTodayManagerSheet {
         private fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
 
         fun show() {
-            val donePill = pill("完成", primary = true) { dialog.dismiss() }
+            val donePill = pill(context.getString(R.string.vb_r2_tdy_done), primary = true, onClick = ::finishEditing)
             sheet = VitaBridgeBottomSheet.create(
                 context,
-                title = "管理首页指标",
-                subtitle = "拖动右侧手柄排序 · 无数据自动隐藏",
+                title = context.getString(R.string.vb_r2_tdy_mgr_title),
+                subtitle = context.getString(R.string.vb_r2_tdy_mgr_subtitle),
                 headerTrailing = donePill,
             )
             val root = sheet.body
             root.addView(planSection.apply {
-                addView(sectionLabel("我的方案", "长按改名/删除"))
+                addView(
+                    sectionLabel(
+                        context.getString(R.string.vb_r2_tdy_mgr_my_plans),
+                        context.getString(R.string.vb_r2_tdy_mgr_plan_hint),
+                    )
+                )
                 addView(planScroll.apply { addView(planRow) })
             })
-            root.addView(sectionLabel("预设模板"))
+            root.addView(sectionLabel(context.getString(R.string.vb_r2_tdy_mgr_presets)))
             root.addView(buildPresetRow())
             root.addView(buildListCard())
 
@@ -130,14 +155,12 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private fun buildPresetRow() = LinearLayout(context).apply {
-            clipChildren = false
-            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = dp(12) }
-            presetLabels.entries.forEachIndexed { index, (preset, title) ->
+            presetLabelResIds.entries.forEachIndexed { index, (preset, titleRes) ->
                 val key = Layout.prefValue(preset)
-                val button = pill(title) { select(key) }
+                val button = pill(context.getString(titleRes)) { select(key) }
                 presetButtons[key] = button
                 addView(button, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                     if (index > 0) marginStart = dp(6)
@@ -182,8 +205,6 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private inner class MetricDragCallback : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
-            private var dragStartOrder: List<TodayCardId>? = null
-
             override fun isLongPressDragEnabled() = false
 
             override fun onMove(list: RecyclerView, holder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder): Boolean =
@@ -194,14 +215,10 @@ object VitaBridgeTodayManagerSheet {
             override fun onSelectedChanged(holder: RecyclerView.ViewHolder?, actionState: Int) {
                 super.onSelectedChanged(holder, actionState)
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && holder != null) {
-                    dragStartOrder = adapter.order
                     dialog.behavior.isDraggable = false
                     holder.itemView.setBackgroundColor(color(context, R.color.vb_teal_tint))
                 } else if (actionState == ItemTouchHelper.ACTION_STATE_IDLE) {
                     dialog.behavior.isDraggable = true
-                    val originalOrder = dragStartOrder
-                    dragStartOrder = null
-                    if (originalOrder != null && originalOrder != adapter.order) saveEdit()
                 }
             }
 
@@ -214,7 +231,6 @@ object VitaBridgeTodayManagerSheet {
         private fun moveAccessibly(from: Int, to: Int): Boolean {
             if (!adapter.move(from, to)) return false
             list.scrollToPosition(to)
-            saveEdit()
             return true
         }
 
@@ -228,12 +244,8 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private fun showSelection() {
-            val plan = Layout.activePlan(selection, plans)
-            val preset = Layout.presetFromPrefValue(selection) ?: TodayPreset.WALKER
-            adapter.replace(
-                plan?.let { Layout.normalizeOrder(it.order) } ?: Layout.orderedIdsFor(preset),
-                plan?.enabled ?: preset.enabled.toSet(),
-            )
+            val cards = Layout.resolveCardLayout(selection, plans)
+            adapter.replace(cards.order, cards.enabled)
             renderPlanControls()
         }
 
@@ -247,11 +259,7 @@ object VitaBridgeTodayManagerSheet {
                 plans.forEach { plan ->
                     val key = Layout.PLAN_PREFIX + plan.id
                     val button = pill(plan.name) { select(key) }.apply {
-                        // Long-press opens rename/delete; the inner pill must not swallow the press.
-                        findViewById<TextView>(R.id.vb_button_pill)?.setOnLongClickListener {
-                            plans.firstOrNull { it.id == plan.id }?.let(::showPlanMenu)
-                            true
-                        }
+                        // Keep both gestures on the wrapper so the visual pill cannot consume taps.
                         setOnLongClickListener {
                             plans.firstOrNull { it.id == plan.id }?.let(::showPlanMenu)
                             true
@@ -261,7 +269,7 @@ object VitaBridgeTodayManagerSheet {
                     addPlanPill(button)
                 }
                 if (plans.size in 1 until Layout.MAX_SAVED_PLANS) {
-                    addPlanPill(pill("+ 另存") { saveAs() })
+                    addPlanPill(pill(context.getString(R.string.vb_r2_tdy_mgr_save_as_btn)) { saveAs() })
                 }
                 planButtons[selection]?.let { button ->
                     planScroll.post { planScroll.smoothScrollTo(button.right - planScroll.width, 0) }
@@ -287,22 +295,37 @@ object VitaBridgeTodayManagerSheet {
             layout = key to savedPlans
         }
 
-        private fun saveEdit() {
-            val (key, savedPlans) = Layout.applyUserEdit(selection, plans, adapter.order, adapter.enabled)
-            if (Layout.activePlan(selection, plans) == null && plans.size == Layout.MAX_SAVED_PLANS) {
-                var confirmed = false
-                VitaBridgeDialogs.showConfirm(
-                    context,
-                    "更新「${plans.last().name}」？",
-                    "已保存 ${Layout.MAX_SAVED_PLANS} 个方案。确认后，用当前指标设置更新最后一条。",
-                    "更新",
-                ) {
-                    confirmed = true
-                    applyEdit(key, savedPlans)
-                }.setOnDismissListener { if (!confirmed) showSelection() }
+        private fun finishEditing() {
+            val original = Layout.resolveCardLayout(selection, plans)
+            if (!shouldTick(original.order, adapter.order, original.enabled, adapter.enabled)) {
+                dialog.dismiss()
                 return
             }
-            applyEdit(key, savedPlans)
+            if (Layout.activePlan(selection, plans) != null) {
+                val (key, savedPlans) = Layout.applyUserEdit(selection, plans, adapter.order, adapter.enabled)
+                applyEdit(key, savedPlans)
+                dialog.dismiss()
+                return
+            }
+
+            val replacement = plans.lastOrNull()?.takeIf { plans.size >= Layout.MAX_SAVED_PLANS }
+            requestName(
+                title = context.getString(R.string.vb_r2_tdy_mgr_save_plan_title),
+                initialName = replacement?.name ?: Layout.nextDefaultName(plans, context),
+                subtitle = replacement?.let {
+                    context.getString(R.string.vb_r2_tdy_mgr_replace_subtitle, Layout.MAX_SAVED_PLANS, it.name)
+                },
+                onDiscard = { dialog.dismiss() },
+            ) { name ->
+                val (key, savedPlans) = if (replacement == null) {
+                    checkNotNull(Layout.saveAsNewPlan(plans, name, adapter.order, adapter.enabled))
+                } else {
+                    val (key, updated) = Layout.applyUserEdit(selection, plans, adapter.order, adapter.enabled)
+                    key to Layout.renamePlan(updated, replacement.id, name)
+                }
+                applyEdit(key, savedPlans)
+                dialog.dismiss()
+            }
         }
 
         private fun applyEdit(key: String, savedPlans: List<SavedTodayPlan>) {
@@ -312,7 +335,10 @@ object VitaBridgeTodayManagerSheet {
         }
 
         private fun saveAs() {
-            requestName("另存为方案", Layout.nextDefaultName(plans)) { name ->
+            requestName(
+                context.getString(R.string.vb_r2_tdy_mgr_save_as_title),
+                Layout.nextDefaultName(plans, context),
+            ) { name ->
                 Layout.saveAsNewPlan(plans, name, adapter.order, adapter.enabled)?.let { (key, savedPlans) ->
                     applyEdit(key, savedPlans)
                 }
@@ -321,10 +347,15 @@ object VitaBridgeTodayManagerSheet {
 
         private fun showPlanMenu(plan: SavedTodayPlan) {
             VitaBridgeDialogs.showActionList(
-                context, plan.name, listOf("重命名", "删除").map { VitaBridgeDialogs.ChoiceItem(it) },
+                context,
+                plan.name,
+                listOf(
+                    context.getString(R.string.vb_r2_tdy_rename),
+                    context.getString(R.string.vb_r2_tdy_delete),
+                ).map { VitaBridgeDialogs.ChoiceItem(it) },
             ) { item ->
                 when (item) {
-                    0 -> requestName("重命名", plan.name) { name ->
+                    0 -> requestName(context.getString(R.string.vb_r2_tdy_rename), plan.name) { name ->
                         applyEdit(selection, Layout.renamePlan(plans, plan.id, name))
                     }
                     1 -> confirmDelete(plan)
@@ -334,7 +365,10 @@ object VitaBridgeTodayManagerSheet {
 
         private fun confirmDelete(plan: SavedTodayPlan) {
             VitaBridgeDialogs.showConfirm(
-                context, "删除「${plan.name}」？", positiveLabel = "删除", destructive = true,
+                context,
+                context.getString(R.string.vb_r2_tdy_mgr_confirm_delete, plan.name),
+                positiveLabel = context.getString(R.string.vb_r2_tdy_delete),
+                destructive = true,
             ) {
                 val (key, savedPlans) = Layout.deletePlan(plans, plan.id, selection)
                 persist(key, savedPlans)
@@ -343,14 +377,32 @@ object VitaBridgeTodayManagerSheet {
             }
         }
 
-        private fun requestName(title: String, initialName: String, onSave: (String) -> Unit) {
+        private fun requestName(
+            title: String,
+            initialName: String,
+            subtitle: String? = null,
+            onDiscard: (() -> Unit)? = null,
+            onSave: (String) -> Unit,
+        ) {
             val field = VitaBridgeDialogs.InputFieldSpec(
-                hint = "方案名称",
+                hint = context.getString(R.string.vb_r2_tdy_mgr_plan_name_hint),
                 initialText = initialName,
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
                 selectAllOnFocus = true,
-            ) { if (it.isBlank()) "请输入方案名称" else null }
-            VitaBridgeDialogs.showTextInput(context, title, field, positiveLabel = "保存") { value ->
+            ) { if (it.isBlank()) context.getString(R.string.vb_r2_tdy_mgr_plan_name_empty) else null }
+            VitaBridgeDialogs.showTextInput(
+                context,
+                title,
+                field,
+                subtitle = subtitle,
+                positiveLabel = context.getString(R.string.vb_r2_tdy_save),
+                negativeLabel = if (onDiscard == null) {
+                    context.getText(android.R.string.cancel)
+                } else {
+                    context.getString(R.string.vb_r2_tdy_dont_save)
+                },
+                onCancel = onDiscard,
+            ) { value ->
                 onSave(value.trim())
                 true
             }
@@ -376,8 +428,8 @@ object VitaBridgeTodayManagerSheet {
 
     private class MetricAdapter(
         private val availableIds: Set<TodayCardId>?,
-        private val onEdit: () -> Unit,
         private val onAccessibleMove: (Int, Int) -> Boolean,
+        private val hapticAnchor: () -> View,
     ) : RecyclerView.Adapter<MetricHolder>() {
         var startDrag: (RecyclerView.ViewHolder) -> Unit = {}
         var order: List<TodayCardId> = emptyList()
@@ -386,6 +438,17 @@ object VitaBridgeTodayManagerSheet {
             private set
 
         init { setHasStableIds(true) }
+
+        /** Fires only when the state actually changed; a repeated toggle or a no-op move stays silent. */
+        private fun tickIfChanged(
+            view: View,
+            previousOrder: List<TodayCardId>,
+            previousEnabled: Set<TodayCardId>,
+        ) {
+            if (shouldTick(previousOrder, order, previousEnabled, enabled)) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }
 
         override fun getItemCount(): Int = order.size
 
@@ -396,30 +459,40 @@ object VitaBridgeTodayManagerSheet {
                 holder.toggle.setOnCheckedChangeListener { _, checked ->
                     if (holder.bindingSwitch) return@setOnCheckedChangeListener
                     val id = order.getOrNull(holder.bindingAdapterPosition) ?: return@setOnCheckedChangeListener
+                    val previousEnabled = enabled
                     enabled = if (checked) enabled + id else enabled - id
-                    onEdit()
+                    tickIfChanged(holder.toggle, order, previousEnabled)
+                    holder.updateToggleState(checked)
                 }
             }
 
         override fun onBindViewHolder(holder: MetricHolder, position: Int) {
+            val ctx = holder.itemView.context
             val id = order[position]
-            holder.title.text = cardLabel(id)
+            val name = cardLabel(ctx, id)
+            val desc = cardDesc(ctx, id)
+            holder.metricName = name
+            holder.title.text = name
             holder.description.text = if (availableIds != null && id !in availableIds) {
-                "${cardDesc(id)} · 今日无数据"
+                ctx.getString(R.string.vb_r2_tdy_mgr_no_data_suffix, desc)
             } else {
-                cardDesc(id)
+                desc
             }
-            holder.toggle.contentDescription = cardLabel(id)
             holder.bindingSwitch = true
             holder.toggle.isChecked = id in enabled
             holder.bindingSwitch = false
+            holder.updateToggleState(id in enabled)
         }
 
         fun move(from: Int, to: Int): Boolean {
+            val previousOrder = order
+            val previousEnabled = enabled
             val updated = Layout.moveCard(order, from, to)
             if (updated === order) return false
             order = updated
             notifyItemMoved(from, to)
+            // The list is the anchored touch target for drag reorders.
+            tickIfChanged(hapticAnchor(), previousOrder, previousEnabled)
             return true
         }
 
@@ -450,6 +523,17 @@ object VitaBridgeTodayManagerSheet {
         val toggle = context.newVitaBridgeSlimSwitch()
         var bindingSwitch = false
 
+        internal var metricName = ""
+
+        /** Keeps the screen-reader label in sync with the switch's current state. */
+        fun updateToggleState(checked: Boolean) {
+            val ctx = itemView.context
+            toggle.contentDescription = ctx.getString(
+                if (checked) R.string.vb_r2_tdy_mgr_toggle_shown else R.string.vb_r2_tdy_mgr_toggle_hidden,
+                metricName,
+            )
+        }
+
         init {
             val row = itemView as LinearLayout
             fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
@@ -470,10 +554,15 @@ object VitaBridgeTodayManagerSheet {
                 setImageResource(R.drawable.ic_vb_drag_handle)
                 imageTintList = ColorStateList.valueOf(color(context, R.color.vb_ink2))
                 scaleType = ImageView.ScaleType.CENTER
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                // Icon-only control: give touch drag an explicit screen-reader name.
+                contentDescription = context.getString(R.string.vb_r2_tdy_mgr_drag_handle)
                 isClickable = true
-                setOnTouchListener { _, event ->
-                    if (event.actionMasked == MotionEvent.ACTION_DOWN) startDrag(this@MetricHolder)
+                isFocusable = true
+                setOnTouchListener { view, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        startDrag(this@MetricHolder)
+                    }
                     true
                 }
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
@@ -485,10 +574,10 @@ object VitaBridgeTodayManagerSheet {
                     from != RecyclerView.NO_POSITION && onMove(from, target(from, last))
                 }
             }
-            addMoveAction("上移") { from, _ -> from - 1 }
-            addMoveAction("下移") { from, _ -> from + 1 }
-            addMoveAction("移到最前") { _, _ -> 0 }
-            addMoveAction("移到最后") { _, last -> last }
+            addMoveAction(context.getString(R.string.vb_r2_tdy_mgr_move_up)) { from, _ -> from - 1 }
+            addMoveAction(context.getString(R.string.vb_r2_tdy_mgr_move_down)) { from, _ -> from + 1 }
+            addMoveAction(context.getString(R.string.vb_r2_tdy_mgr_move_top)) { _, _ -> 0 }
+            addMoveAction(context.getString(R.string.vb_r2_tdy_mgr_move_bottom)) { _, last -> last }
         }
     }
 
@@ -502,33 +591,37 @@ object VitaBridgeTodayManagerSheet {
             if (bold) setTypeface(null, Typeface.BOLD)
         }
 
-    private fun cardLabel(id: TodayCardId): String = when (id) {
-        TodayCardId.KCAL -> "综合热量"
-        TodayCardId.HR -> "心率"
-        TodayCardId.SLEEP -> "睡眠"
-        TodayCardId.HRV -> "HRV"
-        TodayCardId.STEPS -> "步数"
-        TodayCardId.DISTANCE -> "步行距离"
-        TodayCardId.ACTIVE_TIME -> "活动时长"
-        TodayCardId.STRESS -> "压力"
-        TodayCardId.SPO2 -> "血氧"
-        TodayCardId.GOALS -> "今日目标四环"
-        TodayCardId.WEIGHT -> "体重与体成分"
-        TodayCardId.WORKOUT -> "今日活动记录"
-    }
+    private fun cardLabel(context: Context, id: TodayCardId): String = context.getString(
+        when (id) {
+            TodayCardId.KCAL -> R.string.vb_r2_tdy_card_kcal
+            TodayCardId.HR -> R.string.vb_r2_tdy_card_hr
+            TodayCardId.SLEEP -> R.string.vb_r2_tdy_card_sleep
+            TodayCardId.HRV -> R.string.vb_r2_tdy_card_hrv
+            TodayCardId.STEPS -> R.string.vb_r2_tdy_card_steps
+            TodayCardId.DISTANCE -> R.string.vb_r2_tdy_card_distance
+            TodayCardId.ACTIVE_TIME -> R.string.vb_r2_tdy_card_active_time
+            TodayCardId.STRESS -> R.string.vb_r2_tdy_card_stress
+            TodayCardId.SPO2 -> R.string.vb_r2_tdy_card_spo2
+            TodayCardId.GOALS -> R.string.vb_r2_tdy_mgr_card_goals_title
+            TodayCardId.WEIGHT -> R.string.vb_r2_tdy_card_weight
+            TodayCardId.WORKOUT -> R.string.vb_r2_tdy_card_workout
+        }
+    )
 
-    private fun cardDesc(id: TodayCardId): String = when (id) {
-        TodayCardId.KCAL -> "休息与活动消耗拆解"
-        TodayCardId.HR -> "实时心率与静息区间"
-        TodayCardId.SLEEP -> "全宽卡 · 起止时间、评分、清醒统计与 4 期拆解"
-        TodayCardId.HRV -> "夜间恢复与 7 日均值"
-        TodayCardId.STEPS -> "日步数、目标进度与剩余提示"
-        TodayCardId.DISTANCE -> "全天步行与散步里程"
-        TodayCardId.ACTIVE_TIME -> "中高强度步行与活动分钟"
-        TodayCardId.STRESS -> "全天压力与波动范围"
-        TodayCardId.SPO2 -> "夜间血氧饱和度"
-        TodayCardId.GOALS -> "全宽卡 · 四环目标与连续达标"
-        TodayCardId.WEIGHT -> "全宽卡 · 体重、体脂、肌肉与 30 天曲线"
-        TodayCardId.WORKOUT -> "全宽卡 · 散步或健身记录（无记录隐藏）"
-    }
+    private fun cardDesc(context: Context, id: TodayCardId): String = context.getString(
+        when (id) {
+            TodayCardId.KCAL -> R.string.vb_r2_tdy_desc_kcal
+            TodayCardId.HR -> R.string.vb_r2_tdy_desc_hr
+            TodayCardId.SLEEP -> R.string.vb_r2_tdy_desc_sleep
+            TodayCardId.HRV -> R.string.vb_r2_tdy_desc_hrv
+            TodayCardId.STEPS -> R.string.vb_r2_tdy_desc_steps
+            TodayCardId.DISTANCE -> R.string.vb_r2_tdy_desc_distance
+            TodayCardId.ACTIVE_TIME -> R.string.vb_r2_tdy_desc_active_time
+            TodayCardId.STRESS -> R.string.vb_r2_tdy_desc_stress
+            TodayCardId.SPO2 -> R.string.vb_r2_tdy_desc_spo2
+            TodayCardId.GOALS -> R.string.vb_r2_tdy_desc_goals
+            TodayCardId.WEIGHT -> R.string.vb_r2_tdy_desc_weight
+            TodayCardId.WORKOUT -> R.string.vb_r2_tdy_desc_workout
+        }
+    )
 }

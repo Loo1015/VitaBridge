@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_cloud_account">VitaBridge cloud account</string>
+    <string name="vb_cloud_settings_summary">Cloud account integration in progress</string>
+    <string name="vb_cloud_coming_soon_title">Coming soon</string>
+    <string name="vb_cloud_coming_soon_message">VitaBridge cloud account integration is in progress. Stay tuned.</string>
+    <string name="vb_cloud_server">Server address</string>
+    <string name="vb_cloud_server_required">Set your server address</string>
+    <string name="vb_cloud_server_invalid">Enter a valid HTTPS server address</string>
+    <string name="vb_cloud_signed_in">Signed in</string>
+    <string name="vb_cloud_signed_out">Sign in or register</string>
+    <string name="vb_cloud_sign_out">Sign out</string>
+    <string name="vb_cloud_sign_out_push">Signing out also turns off push to this VitaBridge server.</string>
+    <string name="vb_cloud_login">Sign in</string>
+    <string name="vb_cloud_register">Register</string>
+    <string name="vb_cloud_identity">Username or email</string>
+    <string name="vb_cloud_identity_required">Enter a username or email</string>
+    <string name="vb_cloud_password">Password</string>
+    <string name="vb_cloud_password_required">Enter your password</string>
+    <string name="vb_cloud_storage_error">Secure account storage unavailable</string>
+    <string name="vb_cloud_network_disabled">Network access is disabled in this build</string>
+    <string name="vb_cloud_connecting">Connecting…</string>
+    <string name="vb_cloud_auth_rejected">The server rejected the credentials. Check your details and try again.</string>
+    <string name="vb_cloud_account_exists">This account already exists. Try signing in.</string>
+    <string name="vb_cloud_http_error">The server returned HTTP %1$d.</string>
+    <string name="vb_cloud_operation_failed">Could not complete the request. Check the server address or connection and try again.</string>
+    <string name="vb_cloud_session_expired">The server rejected this session. Sign out, then sign in again.</string>
+    <string name="vb_outlet_setup">One-click setup</string>
+    <string name="vb_outlet_webhook">Webhook push</string>
+    <string name="vb_outlet_file">Local folder</string>
+    <string name="vb_outlet_setup_title">VitaBridge server push</string>
+    <string name="vb_outlet_setup_sign_in">Sign in to fetch push settings from your server.</string>
+    <string name="vb_outlet_setup_description">Fetch your server’s Webhook settings and turn on push.</string>
+    <string name="vb_outlet_setup_active">VitaBridge server push is enabled.</string>
+    <string name="vb_outlet_apply">Apply</string>
+    <string name="vb_outlet_replace_title">Replace the current Webhook destination?</string>
+    <string name="vb_outlet_replace_message">Applying this setup sends Webhook data to your VitaBridge server.</string>
+    <string name="vb_outlet_cloud_managed">Managed by one-click setup</string>
+</resources>

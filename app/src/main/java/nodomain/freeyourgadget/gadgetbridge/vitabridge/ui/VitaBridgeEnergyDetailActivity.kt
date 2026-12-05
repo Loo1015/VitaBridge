@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -29,7 +30,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.card.MaterialCardView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -37,6 +41,9 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.BmrMethod
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeEnergyPeriodMath
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeEnergyPeriodMath.Day
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.widgets.DashboardQuery
@@ -46,8 +53,10 @@ import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.Month
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 /**
@@ -58,21 +67,16 @@ import java.util.Locale
  * 1. Selected day's total expenditure + BMR / NEAT / Workout stacked bar.
  * 2. 7-day stacked column comparison (tap any bar to inspect that day).
  * 3. Transparent formula and multi-source deduplication note.
+ * 4. Cycle through calendar week, month and year summaries through the selected date.
  */
 class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
 
-    private data class DayEnergy(
-        val date: LocalDate,
-        val totalKcal: Int,
-        val restingKcal: Int,
-        val neatKcal: Int,
-        val workoutKcal: Int,
-        val bmrMethod: BmrMethod
-    )
-
     private lateinit var contentRoot: LinearLayout
-    private var days: List<DayEnergy> = emptyList()
-    private var selectedIndex: Int = 6
+    private var days: List<Day> = emptyList()
+    private val dayCache = mutableMapOf<LocalDate, Day>()
+    private var selectedIndex = 6
+    private var tab = 0
+    private var loadJob: Job? = null
     private val numFmt = NumberFormat.getIntegerInstance(Locale.US)
     private val mdFmt = DateTimeFormatter.ofPattern("M/d", Locale.US)
 
@@ -82,7 +86,8 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         // Page skeleton (collapsing 20sp header + clipped scroll viewport) comes from the scaffold.
-        contentRoot = VitaBridgePageScaffold.attach(this, "综合热量消耗").content
+        val page = VitaBridgePageScaffold.attach(this, getString(R.string.vb_r2_dtl_energy_title)).content
+        tab = savedInstanceState?.getInt(STATE_TAB)?.coerceIn(0, 3) ?: 0
 
         val targetEpochSec = intent.getIntExtra(EXTRA_TIMESTAMP_SEC, 0)
         val zone = ZoneId.systemDefault()
@@ -92,16 +97,36 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
             LocalDate.now(zone)
         }
 
-        renderLoading()
-        loadSevenDays(endDay, zone)
+        val today = LocalDate.now(zone)
+        val end = minOf(endDay, today)
+        val dayLabel = getString(if (end == today) R.string.vb_r2_dtl_today else R.string.vb_r2_dtl_energy_day)
+        page.addView(VitaBridgeSegmentedControl.build(
+            this, listOf(dayLabel) + vitaBridgePeriodLabels(this), tab,
+            allowVerticalOnLargeFont = true, fillWidth = true,
+        ) { index ->
+            if (tab != index) {
+                tab = index
+                loadPeriod(end, zone)
+            }
+        }.root)
+        contentRoot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(contentRoot, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = VitaBridgeUiMode.dp(this@VitaBridgeEnergyDetailActivity, 12) })
+        loadPeriod(end, zone)
     }
 
-    private fun renderLoading() {
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt(STATE_TAB, tab)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun renderMessage(message: String) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         contentRoot.removeAllViews()
         contentRoot.addView(
             TextView(this).apply {
-                text = "正在汇总近 7 天基础代谢、日常活动与运动消耗…"
+                text = message
                 textSize = 13f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink3))
                 setPadding(dp(4), dp(24), dp(4), dp(24))
@@ -109,60 +134,138 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         )
     }
 
-    private fun loadSevenDays(endDay: LocalDate, zone: ZoneId) {
-        lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                val ctx = applicationContext
-                val profile = VitaBridgeCalorieEstimator.loadUserProfile(ctx)
-                val today = LocalDate.now(zone)
-                val assembled = runCatching {
-                    VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
-                        context = ctx,
-                        lookbackDays = 14,
-                        zoneId = zone,
-                        weekReferenceDate = endDay
-                    )
-                }.getOrNull()
-                val allWorkouts = assembled?.workouts.orEmpty()
-                val devices = GBApplication.app().deviceManager.devices
-
-                (6 downTo 0).map { offset ->
-                    val d = endDay.minusDays(offset.toLong())
-                    val scope = WidgetDataScope(
-                        query = DashboardQuery.forDay(d),
-                        devices = devices
-                    )
-                    val hourlyBand = runCatching { CaloriesWidget.hourlyKcal(scope) }.getOrElse { FloatArray(24) }
-                    val dayWorkouts = allWorkouts.filter { w ->
-                        Instant.ofEpochMilli(w.startTimeMs).atZone(zone).toLocalDate() == d
-                    }
-                    val elapsedMinutes = if (d == today) {
-                        val now = LocalTime.now(zone)
-                        now.hour * 60 + now.minute
-                    } else {
-                        1440
-                    }
-                    val est = VitaBridgeCalorieEstimator.estimateDailyEnergy(
-                        date = d,
-                        profile = profile,
-                        elapsedMinutesOfDay = elapsedMinutes,
-                        hourlyBandActiveKcal = hourlyBand,
-                        dayWorkouts = dayWorkouts,
-                        zoneId = zone
-                    )
-                    DayEnergy(
-                        date = d,
-                        totalKcal = est.totalKcal,
-                        restingKcal = est.restingKcal,
-                        neatKcal = est.neatKcal,
-                        workoutKcal = est.workoutKcal,
-                        bmrMethod = est.bmrMethod
-                    )
+    private fun loadPeriod(end: LocalDate, zone: ZoneId) {
+        loadJob?.cancel()
+        val range = MetricDetailRange.entries.getOrNull(tab - 1)
+        val start = range?.let { VitaBridgeEnergyPeriodMath.start(end, it) } ?: end.minusDays(6)
+        val dates = generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.toList()
+        val missing = dates.filterNot(dayCache::containsKey)
+        if (missing.isNotEmpty()) renderMessage(getString(R.string.vb_r2_dtl_energy_loading))
+        loadJob = lifecycleScope.launch {
+            try {
+                if (missing.isNotEmpty()) {
+                    val loaded = withContext(Dispatchers.IO) { readDays(missing, zone) }
+                    dayCache.putAll(loaded.associateBy { it.date })
                 }
+                days = dates.map(dayCache::getValue)
+                if (range == null) {
+                    selectedIndex = days.lastIndex
+                    renderContent()
+                } else {
+                    renderPeriod(range)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                renderMessage(getString(R.string.vb_r2_dtl_energy_error))
             }
-            days = loaded
-            selectedIndex = (days.size - 1).coerceAtLeast(0)
-            renderContent()
+        }
+    }
+
+    private suspend fun readDays(dates: List<LocalDate>, zone: ZoneId): List<Day> {
+        val ctx = applicationContext
+        val profile = VitaBridgeCalorieEstimator.loadUserProfile(ctx)
+        val today = LocalDate.now(zone)
+        val workoutsByDate = VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
+            context = ctx,
+            zoneId = zone,
+            weekReferenceDate = dates.last(),
+            dateRange = dates.first()..dates.last(),
+        ).workouts.groupBy { Instant.ofEpochMilli(it.startTimeMs).atZone(zone).toLocalDate() }
+        val devices = GBApplication.app().deviceManager.devices
+        return dates.map { date ->
+            kotlin.coroutines.coroutineContext.ensureActive()
+            val scope = WidgetDataScope(DashboardQuery.forDay(date), devices)
+            val hourlyBand = CaloriesWidget.hourlyKcal(scope)
+            val dayWorkouts = workoutsByDate[date].orEmpty()
+            val elapsedMinutes = if (date == today) {
+                val now = LocalTime.now(zone)
+                now.hour * 60 + now.minute
+            } else {
+                1440
+            }
+            val estimate = VitaBridgeCalorieEstimator.estimateDailyEnergy(
+                date = date,
+                profile = profile,
+                elapsedMinutesOfDay = elapsedMinutes,
+                hourlyBandActiveKcal = hourlyBand,
+                dayWorkouts = dayWorkouts,
+                zoneId = zone,
+            )
+            Day(date, estimate.restingKcal, estimate.neatKcal, estimate.workoutKcal,
+                estimate.bmrMethod, hourlyBand.any { it > 0 } || dayWorkouts.isNotEmpty())
+        }
+    }
+
+    private fun renderPeriod(range: MetricDetailRange) {
+        contentRoot.removeAllViews()
+        val summary = VitaBridgeEnergyPeriodMath.summarize(days) ?: return
+        val dp = { value: Int -> VitaBridgeUiMode.dp(this, value) }
+        val dates = "${days.first().date.format(mdFmt)} – ${days.last().date.format(mdFmt)}"
+        contentRoot.addView(VitaBridgeDetailCardView(this).apply {
+            setContent(
+                label = getString(R.string.vb_r2_dtl_energy_period_total),
+                meta = dates,
+                heroValue = numFmt.format(summary.totalKcal),
+                heroUnit = "kcal",
+            )
+        })
+        fun card(title: String, rows: LinearLayout.() -> Unit) {
+            contentRoot.addView(makeCard(topMarginDp = 12).apply {
+                addView(LinearLayout(this@VitaBridgeEnergyDetailActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    addView(TextView(context).apply {
+                        text = title
+                        textSize = 14f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
+                        setPadding(0, dp(4), 0, dp(4))
+                    })
+                    rows()
+                })
+            })
+        }
+        card(getString(R.string.vb_r2_dtl_energy_period_stats)) {
+            addPeriodRow(getString(R.string.vb_r2_dtl_energy_avg_daily), "${numFmt.format(summary.averageKcal)} kcal")
+            addPeriodRow(
+                getString(R.string.vb_r2_dtl_energy_high_date, summary.highest.date.format(mdFmt)),
+                "${numFmt.format(summary.highest.totalKcal)} kcal",
+            )
+            addPeriodRow(
+                getString(R.string.vb_r2_dtl_energy_low_date, summary.lowest.date.format(mdFmt)),
+                "${numFmt.format(summary.lowest.totalKcal)} kcal",
+            )
+            addPeriodRow(
+                getString(R.string.vb_r2_dtl_energy_covered_days),
+                getString(R.string.vb_r2_dtl_energy_covered_val, summary.coveredDays, days.size),
+            )
+        }
+        card(getString(R.string.vb_r2_dtl_energy_breakdown)) {
+            addPeriodRow(getString(R.string.vb_r2_dtl_energy_bmr), "${numFmt.format(summary.restingKcal)} kcal")
+            addPeriodRow(getString(R.string.vb_r2_dtl_energy_neat), "${numFmt.format(summary.neatKcal)} kcal")
+            addPeriodRow(getString(R.string.vb_r2_dtl_energy_workout), "${numFmt.format(summary.workoutKcal)} kcal")
+        }
+        val buckets = when (range) {
+            MetricDetailRange.WEEK -> days.map { listOf(it) }
+            MetricDetailRange.MONTH -> days.chunked(7)
+            MetricDetailRange.YEAR -> days.groupBy { it.date.month }.values.toList()
+        }
+        val locale = resources.configuration.locales[0]
+        card(getString(R.string.vb_r2_dtl_energy_trend_daily)) {
+            for (bucket in buckets) {
+                val label = when (range) {
+                    MetricDetailRange.WEEK -> bucket.first().date.format(mdFmt)
+                    MetricDetailRange.MONTH -> "${bucket.first().date.format(mdFmt)} – ${bucket.last().date.format(mdFmt)}"
+                    MetricDetailRange.YEAR -> if (locale.language == "zh") {
+                        "${bucket.first().date.monthValue} 月"
+                    } else {
+                        Month.of(bucket.first().date.monthValue).getDisplayName(TextStyle.SHORT, locale)
+                    }
+                }
+                val average = requireNotNull(VitaBridgeEnergyPeriodMath.summarize(bucket)).averageKcal
+                addPeriodRow(label, "${numFmt.format(average)} kcal")
+            }
         }
     }
 
@@ -175,24 +278,32 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         val prev = days.getOrNull(selectedIndex - 1)
         val dayDelta = if (prev != null) selected.totalKcal - prev.totalKcal else null
         val detailCard = VitaBridgeDetailCardView(this).apply {
+            val workoutPct = if (selected.totalKcal > 0) selected.workoutKcal * 100 / selected.totalKcal else 0
             setContent(
-                label = "当日总消耗",
-                meta = "${selected.date.format(mdFmt)} · 零重复计算",
+                label = getString(R.string.vb_r2_dtl_energy_day_total),
+                meta = getString(R.string.vb_r2_dtl_energy_meta, selected.date.format(mdFmt)),
                 heroValue = numFmt.format(selected.totalKcal),
                 heroUnit = "kcal",
-                deltaText = dayDelta?.let { "${if (it <= 0) "↓" else "↑"} ${numFmt.format(kotlin.math.abs(it))} kcal 较前一日" },
-                deltaPositive = dayDelta == null || dayDelta <= 0f,
-                lampState = VitaBridgeStatusLampView.Kind.ACTIVE to
-                        "运动 ${numFmt.format(selected.workoutKcal)} kcal · 占 ${
-                            if (selected.totalKcal > 0) selected.workoutKcal * 100 / selected.totalKcal else 0
-                        }%",
+                deltaText = dayDelta?.let {
+                    getString(
+                        R.string.vb_r2_dtl_energy_delta_prev,
+                        if (it <= 0) "↓" else "↑",
+                        numFmt.format(kotlin.math.abs(it)),
+                    )
+                },
+                deltaPositive = dayDelta == null || dayDelta >= 0,
+                lampState = VitaBridgeStatusLampView.Kind.ACTIVE to getString(
+                    R.string.vb_r2_dtl_energy_workout_lamp,
+                    numFmt.format(selected.workoutKcal),
+                    workoutPct,
+                ),
                 stats = listOf(
-                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.restingKcal), "基础代谢 BMR"),
-                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.neatKcal), "日常 NEAT"),
-                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.workoutKcal), "运动消耗"),
+                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.restingKcal), getString(R.string.vb_r2_dtl_energy_stat_bmr)),
+                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.neatKcal), getString(R.string.vb_r2_dtl_energy_stat_neat)),
+                    VitaBridgeDetailCardView.Stat(numFmt.format(selected.workoutKcal), getString(R.string.vb_r2_dtl_energy_stat_workout)),
                     VitaBridgeDetailCardView.Stat(
                         if (selected.totalKcal > 0) "${selected.restingKcal * 100 / selected.totalKcal}%" else "--",
-                        "基础代谢占比"
+                        getString(R.string.vb_r2_dtl_energy_stat_bmr_pct),
                     ),
                 ),
             )
@@ -202,26 +313,33 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         contentRoot.addView(detailCard)
 
         // Stacked composition bar, kept as a slim visual under the card
-        val barTotalSafe = selected.totalKcal.coerceAtLeast(1).toFloat()
-        val barRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(10)
-            ).apply { topMargin = dp(10) }
-        }
-        fun addBarSeg(kcal: Int, colorRes: Int) {
-            if (kcal <= 0) return
-            barRow.addView(
-                View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, kcal / barTotalSafe)
-                    setBackgroundColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, colorRes))
+        if (selected.totalKcal > 0) {
+            val barTotalSafe = selected.totalKcal.toFloat()
+            val barRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(10)
+                ).apply { topMargin = dp(10) }
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(5).toFloat()
+                    setColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_sunk))
                 }
-            )
+                clipToOutline = true
+            }
+            fun addBarSeg(kcal: Int, colorRes: Int) {
+                if (kcal <= 0) return
+                barRow.addView(
+                    View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, kcal / barTotalSafe)
+                        setBackgroundColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, colorRes))
+                    }
+                )
+            }
+            addBarSeg(selected.restingKcal, R.color.vb_sky)
+            addBarSeg(selected.neatKcal, R.color.vb_teal)
+            addBarSeg(selected.workoutKcal, R.color.vb_orange)
+            contentRoot.addView(barRow)
         }
-        addBarSeg(selected.restingKcal, R.color.vb_sky)
-        addBarSeg(selected.neatKcal, R.color.vb_teal)
-        addBarSeg(selected.workoutKcal, R.color.vb_orange)
-        contentRoot.addView(barRow)
 
         // 2. 7-Day Stacked Bar Chart Card
         val chartCard = makeCard(topMarginDp = 12)
@@ -234,8 +352,8 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         val avgWorkout = if (days.isNotEmpty()) days.sumOf { it.workoutKcal } / days.size else 0
         chartBox.addView(VitaBridgeConclusionView(this).apply {
             setContent(
-                avgText = "近 7 日均耗 ${numFmt.format(avgTotal)} kcal",
-                changeText = "日均运动 ${numFmt.format(avgWorkout)} kcal",
+                avgText = getString(R.string.vb_r2_dtl_energy_7d_avg, numFmt.format(avgTotal)),
+                changeText = getString(R.string.vb_r2_dtl_energy_7d_workout, numFmt.format(avgWorkout)),
                 positive = true,
             )
             layoutParams = LinearLayout.LayoutParams(
@@ -243,8 +361,8 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         })
         chartBox.addView(
             TextView(this).apply {
-                text = "构成对比（点击柱子切换当天）"
-                textSize = 11.5f
+                text = getString(R.string.vb_r2_dtl_energy_bars_hint)
+                textSize = 12f
                 setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink3))
                 setPadding(0, 0, 0, dp(12))
             }
@@ -263,7 +381,14 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
                 isClickable = true
                 isFocusable = true
+                isSelected = isSel
+                contentDescription = getString(
+                    if (isSel) R.string.vb_r2_dtl_energy_bar_cd_selected else R.string.vb_r2_dtl_energy_bar_cd,
+                    item.date.format(mdFmt),
+                    numFmt.format(item.totalKcal),
+                )
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                VitaBridgeUiMode.applyRippleForeground(this)
                 setOnClickListener {
                     selectedIndex = idx
                     renderContent()
@@ -298,7 +423,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
             col.addView(
                 TextView(this).apply {
                     text = item.date.format(mdFmt)
-                    textSize = 10.5f
+                    textSize = 12f
                     setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
                     setTextColor(
                         ContextCompat.getColor(
@@ -321,10 +446,13 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
         }
-        val bmrName = if (selected.bmrMethod == BmrMethod.KATCH_MCARDLE) "Katch-McArdle（基于瘦体重）" else "Mifflin-St Jeor（基于身高体重）"
+        val bmrName = getString(
+            if (selected.bmrMethod == BmrMethod.KATCH_MCARDLE) R.string.vb_r2_dtl_energy_bmr_katch
+            else R.string.vb_r2_dtl_energy_bmr_mifflin,
+        )
         infoBox.addView(
             TextView(this).apply {
-                text = "计算口径与数据来源"
+                text = getString(R.string.vb_r2_dtl_energy_methodology_title)
                 textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink))
@@ -332,7 +460,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         )
         infoBox.addView(
             TextView(this).apply {
-                text = "• 基础代谢（BMR）：采用 $bmrName 按日内已过时间累计。\n• 日常 NEAT：来自已连接穿戴设备的非运动活动消耗。\n• 运动消耗：合并本地运动与 Health Connect 记录，自动剔除重叠时段防止重复计费。"
+                text = getString(R.string.vb_r2_dtl_energy_methodology_body, bmrName)
                 textSize = 12.5f
                 setLineSpacing(dp(3).toFloat(), 1f)
                 setTextColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_ink2))
@@ -347,6 +475,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, topMarginDp = topMarginDp)
 
     companion object {
+        private const val STATE_TAB = "energy_tab"
         private const val EXTRA_TIMESTAMP_SEC = "extra_timestamp_sec"
 
         @JvmStatic

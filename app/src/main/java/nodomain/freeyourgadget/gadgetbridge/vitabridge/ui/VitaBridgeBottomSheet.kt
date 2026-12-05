@@ -27,6 +27,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -102,6 +103,14 @@ object VitaBridgeBottomSheet {
             clipToPadding = false
             setPadding(0, dp(context, ROOT_TOP_PADDING_DP), 0, dp(context, ROOT_BOTTOM_PADDING_DP))
         }
+        val baseBottomPx = dp(context, ROOT_BOTTOM_PADDING_DP)
+        root.setTag(R.id.vb_sheet_insets_managed, true)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+            val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            view.setPadding(view.paddingLeft, view.paddingTop, view.paddingRight, baseBottomPx + maxOf(navBottom, imeBottom))
+            insets
+        }
 
         root.addView(
             View(context).apply {
@@ -122,7 +131,7 @@ object VitaBridgeBottomSheet {
             // Non-scrolling column: shadows of nested cards must be able to render.
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(context, horizontalPaddingDp), 0, dp(context, horizontalPaddingDp), 0)
+            setPadding(dp(context, horizontalPaddingDp), 0, dp(context, horizontalPaddingDp), if (scrollable) dp(context, 12) else 0)
         }
 
         var scroller: NestedScrollView? = null

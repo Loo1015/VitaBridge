@@ -45,7 +45,7 @@
                 android:textColor="@color/vb_ink"
                 android:textSize="15sp"
                 android:textStyle="bold"
-                tools:text="微信" />
+                tools:text="Messages" />
 
             <TextView
                 android:id="@+id/notification_app_package"

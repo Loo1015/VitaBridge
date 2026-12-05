@@ -4,7 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vb_paper"
+    android:background="@android:color/transparent"
     android:overScrollMode="never">
 
     <LinearLayout
@@ -86,7 +86,7 @@
                                 android:gravity="center"
                                 android:text="@string/sony_speak_to_chat_sensitivity_low"
                                 android:textColor="@color/vb_ink3"
-                                android:textSize="11.5sp" />
+                                android:textSize="12sp" />
 
                             <TextView
                                 android:id="@+id/pai_line_low_inc"
@@ -139,7 +139,7 @@
                                 android:gravity="center"
                                 android:text="@string/stress_moderate"
                                 android:textColor="@color/vb_ink3"
-                                android:textSize="11.5sp" />
+                                android:textSize="12sp" />
 
                             <TextView
                                 android:id="@+id/pai_line_moderate_inc"
@@ -191,7 +191,7 @@
                                 android:gravity="center"
                                 android:text="@string/stress_high"
                                 android:textColor="@color/vb_ink3"
-                                android:textSize="11.5sp" />
+                                android:textSize="12sp" />
 
                             <TextView
                                 android:id="@+id/pai_line_high_inc"

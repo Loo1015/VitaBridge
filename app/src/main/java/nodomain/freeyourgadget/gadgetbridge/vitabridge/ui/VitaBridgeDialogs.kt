@@ -197,9 +197,10 @@ object VitaBridgeDialogs {
         infoText: CharSequence? = null,
         positiveLabel: CharSequence = context.getText(R.string.save),
         negativeLabel: CharSequence = context.getText(android.R.string.cancel),
+        onCancel: (() -> Unit)? = null,
         onConfirm: (String) -> Boolean,
     ): AlertDialog = showMultiTextInput(
-        context, title, subtitle, infoText, listOf(field), positiveLabel, negativeLabel,
+        context, title, subtitle, infoText, listOf(field), positiveLabel, negativeLabel, onCancel = onCancel,
     ) { onConfirm(it.single()) }
 
     @JvmStatic
@@ -212,11 +213,12 @@ object VitaBridgeDialogs {
         positiveLabel: CharSequence = context.getText(R.string.save),
         negativeLabel: CharSequence = context.getText(android.R.string.cancel),
         alternateAction: Pair<CharSequence, (List<String>) -> Boolean>? = null,
+        onCancel: (() -> Unit)? = null,
         onConfirm: (List<String>) -> Boolean,
     ): AlertDialog {
         val card = Card(context, title, subtitle, hasInput = true)
         if (!infoText.isNullOrEmpty()) card.addInfo(infoText)
-        card.addInputs(fields, positiveLabel, negativeLabel, alternateAction = alternateAction, onConfirm = onConfirm)
+        card.addInputs(fields, positiveLabel, negativeLabel, alternateAction = alternateAction, onCancel = onCancel, onConfirm = onConfirm)
         return card.show()
     }
 
@@ -541,7 +543,8 @@ object VitaBridgeDialogs {
         private val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.vb_bg_dialog_card)
-            setPadding(context.dp(20), context.dp(20), context.dp(20), context.dp(16))
+            elevation = context.dp(4).toFloat()
+            setPadding(context.dp(24), context.dp(22), context.dp(24), context.dp(18))
             addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
             ViewCompat.setAccessibilityPaneTitle(this, title)
         }
@@ -611,6 +614,7 @@ object VitaBridgeDialogs {
             onSelect: (Int) -> Unit,
         ): List<OptionRow> {
             scroll.screenFraction = 0.52f
+            var group: LinearLayout? = null
             return items.mapIndexed { index, item ->
                 val groupTitle = groupTitles[index]
                 if (!groupTitle.isNullOrEmpty()) {
@@ -618,10 +622,29 @@ object VitaBridgeDialogs {
                         ViewCompat.setAccessibilityHeading(this, true)
                         setPaddingRelative(context.dp(12), 0, 0, 0)
                     }, 12)
+                    group = null
+                }
+                val options = group ?: LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundResource(R.drawable.vb_bg_dialog_options)
+                    clipToOutline = true
+                    val border = context.dp(1)
+                    setPadding(border, border, border, border)
+                    addContent(this, if (groupTitle.isNullOrEmpty()) 12 else 4)
+                    group = this
+                }
+                if (options.isNotEmpty()) {
+                    options.addView(View(context).apply {
+                        setBackgroundColor(context.color(R.color.vb_hair))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(MATCH_PARENT, context.dp(1)).apply {
+                        marginStart = context.dp(14) - options.paddingStart
+                        marginEnd = context.dp(14) - options.paddingEnd
+                    })
                 }
                 OptionRow(context, item, kind).apply {
                     checked = isChecked(index)
-                    addContent(this, if (index == 0 && groupTitle.isNullOrEmpty()) 12 else 4)
+                    options.addView(this, MATCH_PARENT, WRAP_CONTENT)
                     setOnClickListener {
                         onSelect(index)
                         checked = isChecked(index)
@@ -641,6 +664,7 @@ object VitaBridgeDialogs {
             validateWhileTyping: Boolean = false,
             showErrorWhenEmpty: Boolean = false,
             alternateAction: Pair<CharSequence, (List<String>) -> Boolean>? = null,
+            onCancel: (() -> Unit)? = null,
             onConfirm: (List<String>) -> Boolean,
         ) {
             require(specs.isNotEmpty())
@@ -667,7 +691,7 @@ object VitaBridgeDialogs {
                     setOnClickListener { if (submit(confirm)) dialog.dismiss() }
                 }, 12)
             }
-            val positive = addActions(negativeLabel, positiveLabel) { submit(onConfirm) }
+            val positive = addActions(negativeLabel, positiveLabel, onCancel = onCancel) { submit(onConfirm) }
             fun refreshValidity() {
                 val errors = fields.map { it.validationError() }
                 positive?.isEnabled = errors.all { it == null }
@@ -733,7 +757,6 @@ object VitaBridgeDialogs {
                     danger -> VitaBridgeButtons.Tone.DANGER_SOLID
                     else -> VitaBridgeButtons.Tone.PRIMARY
                 },
-                heightDp = 48,
                 horizontalPaddingDp = 10,
             )
     }
@@ -749,7 +772,12 @@ object VitaBridgeDialogs {
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             // Replace the stock panel so its hidden buttons cannot shadow android.R.id.button1.
-            setContentView(card)
+            setContentView(FrameLayout(context).apply {
+                val shadowSpace = context.dp(8)
+                setPadding(shadowSpace, shadowSpace, shadowSpace, shadowSpace)
+                clipToPadding = false
+                addView(card, MATCH_PARENT, WRAP_CONTENT)
+            })
         }
 
         override fun onSaveInstanceState(): Bundle = super.onSaveInstanceState().apply {
@@ -774,8 +802,9 @@ object VitaBridgeDialogs {
             window?.apply {
                 setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
                 addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                setDimAmount(0.44f)
-                setLayout(context.dp((availableWidth - 48).coerceIn(1, 400)), WRAP_CONTENT)
+                setDimAmount(0.36f)
+                setWindowAnimations(R.style.Animation_VitaBridge_Dialog)
+                setLayout(context.dp((availableWidth - 48).coerceIn(1, 400) + 16), WRAP_CONTENT)
                 if (hasInput) {
                     clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
                     setSoftInputMode(
@@ -804,14 +833,18 @@ object VitaBridgeDialogs {
         private val kind: ChoiceKind,
     ) : LinearLayout(context) {
         private val title = context.label(item.title, 15f, R.color.vb_ink)
+        private val subtitle = item.subtitle?.takeUnless { it.isEmpty() }?.let {
+            context.label(it, 12f, R.color.vb_ink3)
+        }
         private val indicator = ImageView(context)
         var checked = false
             set(value) {
                 val changed = field != value
                 field = value
                 title.setTextColor(context.color(if (value) R.color.vb_teal_ink else R.color.vb_ink))
+                subtitle?.setTextColor(context.color(if (value) R.color.vb_teal_ink else R.color.vb_ink3))
                 title.setTypeface(null, if (value) Typeface.BOLD else Typeface.NORMAL)
-                setBackgroundResource(if (value) R.drawable.vb_bg_dialog_option_selected else 0)
+                setBackgroundColor(if (value) context.color(R.color.vb_teal_tint) else Color.TRANSPARENT)
                 if (kind != ChoiceKind.ACTION) {
                     indicator.background = context.shape(
                         if (kind == ChoiceKind.MULTI) 5 else 10,
@@ -833,9 +866,7 @@ object VitaBridgeDialogs {
                 orientation = VERTICAL
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 addView(title)
-                if (!item.subtitle.isNullOrEmpty()) {
-                    addView(context.label(item.subtitle, 12f, R.color.vb_ink3))
-                }
+                subtitle?.let { addView(it) }
             }
             addView(labels, LayoutParams(0, WRAP_CONTENT, 1f))
             if (kind != ChoiceKind.ACTION) {
@@ -846,7 +877,7 @@ object VitaBridgeDialogs {
                     marginStart = context.dp(12)
                 })
             }
-            VitaBridgeUiMode.applyRippleForeground(this, 14)
+            VitaBridgeUiMode.applyRippleForeground(this)
             ViewCompat.setAccessibilityDelegate(this, object : AccessibilityDelegateCompat() {
                 override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
                     super.onInitializeAccessibilityNodeInfo(host, info)

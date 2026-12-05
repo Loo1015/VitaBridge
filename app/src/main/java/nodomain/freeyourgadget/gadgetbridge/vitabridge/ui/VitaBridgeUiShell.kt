@@ -28,6 +28,8 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.NestedScrollView
 import androidx.drawerlayout.widget.DrawerLayout
@@ -36,6 +38,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.SinkErrorKind
@@ -115,20 +118,51 @@ object VitaBridgeUiMode {
     }
 
     @JvmStatic
-    fun formatIntervalMinutes(minutes: Int): String = when {
-        minutes >= 60 && minutes % 60 == 0 -> "${minutes / 60} 小时"
-        else -> "$minutes 分钟"
+    fun formatIntervalMinutes(context: Context, minutes: Int): String = when {
+        minutes >= 60 && minutes % 60 == 0 -> {
+            val hours = minutes / 60
+            context.resources.getQuantityString(R.plurals.vb_interval_hours, hours, hours)
+        }
+        else -> context.resources.getQuantityString(R.plurals.vb_interval_minutes, minutes, minutes)
     }
 
     @JvmStatic
-    fun formatSinkErrorKind(kind: SinkErrorKind?): String = when (kind) {
-        SinkErrorKind.AUTH -> "鉴权失败，请检查令牌或密钥"
-        SinkErrorKind.CONFIG -> "配置无效，请检查地址或目录"
-        SinkErrorKind.HC_PERMISSION -> "缺少 Health Connect 读取权限"
-        SinkErrorKind.SAF_URI -> "导出目录权限已失效，请重新选择"
-        SinkErrorKind.NETWORK -> "网络连接失败，请稍后重试"
-        SinkErrorKind.SERVER -> "服务端返回异常，稍后将重试"
-        SinkErrorKind.NONE, SinkErrorKind.UNKNOWN, null -> "同步遇到问题，请点击查看"
+    fun formatIntervalMinutes(minutes: Int): String {
+        val ctx = runCatching { GBApplication.getContext() }.getOrNull()
+        if (ctx != null) return formatIntervalMinutes(ctx, minutes)
+        return when {
+            minutes >= 60 && minutes % 60 == 0 -> {
+                val hours = minutes / 60
+                if (hours == 1) "1 hour" else "$hours hours"
+            }
+            else -> if (minutes == 1) "1 minute" else "$minutes minutes"
+        }
+    }
+
+    @JvmStatic
+    fun formatSinkErrorKind(context: Context, kind: SinkErrorKind?): String = when (kind) {
+        SinkErrorKind.AUTH -> context.getString(R.string.vb_sink_error_auth)
+        SinkErrorKind.CONFIG -> context.getString(R.string.vb_sink_error_config)
+        SinkErrorKind.HC_PERMISSION -> context.getString(R.string.vb_sink_error_hc_permission)
+        SinkErrorKind.SAF_URI -> context.getString(R.string.vb_sink_error_saf_uri)
+        SinkErrorKind.NETWORK -> context.getString(R.string.vb_sink_error_network)
+        SinkErrorKind.SERVER -> context.getString(R.string.vb_sink_error_server)
+        SinkErrorKind.NONE, SinkErrorKind.UNKNOWN, null -> context.getString(R.string.vb_sink_error_generic)
+    }
+
+    @JvmStatic
+    fun formatSinkErrorKind(kind: SinkErrorKind?): String {
+        val ctx = runCatching { GBApplication.getContext() }.getOrNull()
+        if (ctx != null) return formatSinkErrorKind(ctx, kind)
+        return when (kind) {
+            SinkErrorKind.AUTH -> "Authentication failed. Check your token or secret."
+            SinkErrorKind.CONFIG -> "Invalid configuration. Check your URL or folder."
+            SinkErrorKind.HC_PERMISSION -> "Health Connect read permission is missing"
+            SinkErrorKind.SAF_URI -> "Export folder permission expired. Please select it again."
+            SinkErrorKind.NETWORK -> "Network connection failed. Please try again later."
+            SinkErrorKind.SERVER -> "Server returned an error. Will retry later."
+            SinkErrorKind.NONE, SinkErrorKind.UNKNOWN, null -> "Sync encountered an issue. Tap to view."
+        }
     }
 
     /**
@@ -218,10 +252,27 @@ object VitaBridgeUiMode {
         view is androidx.core.widget.NestedScrollView ||
             view is android.widget.ScrollView ||
             view is android.widget.HorizontalScrollView ||
+            view is android.widget.AbsListView ||
             view is androidx.recyclerview.widget.RecyclerView ||
+            view is androidx.viewpager2.widget.ViewPager2 ||
             view is androidx.coordinatorlayout.widget.CoordinatorLayout ||
             view is DrawerLayout ||
             view.id == com.google.android.material.R.id.design_bottom_sheet
+
+    private fun containsNestedScrollView(view: View): Boolean {
+        if (view is NestedScrollView) {
+            view.clipChildren = true
+            return true
+        }
+        if (view !is ViewGroup) return false
+        var found = false
+        for (i in 0 until view.childCount) {
+            if (containsNestedScrollView(view.getChildAt(i))) {
+                found = true
+            }
+        }
+        return found
+    }
 
     /**
      * Template-level fix for MaterialCardView elevation shadow clipping:
@@ -261,8 +312,8 @@ object VitaBridgeUiMode {
     fun applyVitaBridgeBottomSheet(dialog: BottomSheetDialog, contentRoot: View) {
         contentRoot.setBackgroundResource(R.drawable.vb_bg_bottom_sheet)
         dialog.setContentView(contentRoot)
-        // Scrollable sheets can use a height cap without hiding fixed content.
-        if (contentRoot is NestedScrollView) {
+        // Scrollable sheets (including XML layouts wrapping a NestedScrollView) use an 86% height cap.
+        if ((contentRoot is NestedScrollView || containsNestedScrollView(contentRoot)) && dialog.behavior.maxHeight <= 0) {
             val windowHeight = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 dialog.window?.windowManager?.currentWindowMetrics?.bounds?.height()
             } else {
@@ -270,13 +321,31 @@ object VitaBridgeUiMode {
             } ?: dp(dialog.context, dialog.context.resources.configuration.screenHeightDp)
             dialog.behavior.maxHeight = (windowHeight * 0.86f).toInt()
         }
+        if (contentRoot.getTag(R.id.vb_sheet_insets_managed) != true) {
+            val baseBottom = contentRoot.paddingBottom
+            contentRoot.setTag(R.id.vb_sheet_insets_managed, true)
+            ViewCompat.setOnApplyWindowInsetsListener(contentRoot) { view, insets ->
+                val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+                view.setPadding(
+                    view.paddingLeft,
+                    view.paddingTop,
+                    view.paddingRight,
+                    baseBottom + maxOf(navBottom, imeBottom),
+                )
+                insets
+            }
+        }
         dialog.setOnShowListener {
+            dialog.window?.let { WindowCompat.setDecorFitsSystemWindows(it, false) }
             dialog.findViewById<ViewGroup>(com.google.android.material.R.id.design_bottom_sheet)?.let { sheet ->
                 sheet.clipChildren = true
                 sheet.setBackgroundColor(Color.TRANSPARENT)
+                sheet.setPadding(sheet.paddingLeft, sheet.paddingTop, sheet.paddingRight, 0)
                 BottomSheetBehavior.from(sheet).apply {
                     isFitToContents = true
                     skipCollapsed = true
+                    isGestureInsetBottomIgnored = true
                     state = BottomSheetBehavior.STATE_EXPANDED
                 }
             }

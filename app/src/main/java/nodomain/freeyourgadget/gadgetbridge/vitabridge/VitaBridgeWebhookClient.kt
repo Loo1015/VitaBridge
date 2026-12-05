@@ -16,7 +16,9 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.content.Context
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
+import nodomain.freeyourgadget.gadgetbridge.R
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -56,22 +58,30 @@ sealed class DeliveryOutcome {
 class VitaBridgeWebhookClient(
     private val httpClient: OkHttpClient = defaultClient(),
     private val internetAccessEnabled: Boolean = BuildConfig.INTERNET_ACCESS,
-    private val nowSecondsProvider: () -> Long = { Instant.now().epochSecond }
+    private val nowSecondsProvider: () -> Long = { Instant.now().epochSecond },
+    private val defaultContext: Context? = null,
 ) {
+    @JvmOverloads
     fun send(
         url: String,
         bearerToken: String,
         hmacSecret: String,
         envelope: VitaBridgeEnvelope,
-        rawJson: String = VitaBridgeJson.toJson(envelope)
+        rawJson: String = VitaBridgeJson.toJson(envelope),
+        followRedirects: Boolean = true,
+        context: Context? = defaultContext,
     ): DeliveryOutcome {
         if (!internetAccessEnabled) {
-            return DeliveryOutcome.Skipped("当前构建版本未开启网络访问")
+            return DeliveryOutcome.Skipped(
+                context?.getString(R.string.vb_r2_hc_webhook_network_disabled)
+                    ?: "Internet access is disabled in this build"
+            )
         }
         val trimmedUrl = url.trim()
         if (!isValidWebhookUrl(trimmedUrl)) {
             return DeliveryOutcome.PermanentFailure(
-                reason = "接收地址无效，请以 https:// 或 http:// 开头",
+                reason = context?.getString(R.string.vb_r2_hc_webhook_invalid_url)
+                    ?: "Invalid endpoint URL; must start with https:// or http://",
                 errorKind = SinkErrorKind.CONFIG
             )
         }
@@ -98,10 +108,16 @@ class VitaBridgeWebhookClient(
         }
 
         return try {
-            httpClient.newCall(requestBuilder.build()).execute().use { response ->
+            val client = if (followRedirects) httpClient else httpClient.newBuilder()
+                .followRedirects(false).followSslRedirects(false).build()
+            client.newCall(requestBuilder.build()).execute().use { response ->
                 val code = response.code
                 if (code in 200..299) {
-                    DeliveryOutcome.Success("成功 (HTTP $code)", httpCode = code)
+                    DeliveryOutcome.Success(
+                        context?.getString(R.string.vb_r2_hc_webhook_success_http, code)
+                            ?: "Success (HTTP $code)",
+                        httpCode = code,
+                    )
                 } else if (code == 408 || code == 429 || code in 500..599) {
                     DeliveryOutcome.RetryableFailure("HTTP $code ${response.message}", httpCode = code, errorKind = SinkErrorKind.SERVER)
                 } else if (code == 401 || code == 403) {
@@ -112,10 +128,17 @@ class VitaBridgeWebhookClient(
             }
         } catch (e: IOException) {
             LOG.warn("Webhook request failed due to network error: {}", e.message)
-            DeliveryOutcome.RetryableFailure("网络连接失败，请稍后重试", errorKind = SinkErrorKind.NETWORK)
+            DeliveryOutcome.RetryableFailure(
+                context?.getString(R.string.vb_r2_hc_webhook_network_error)
+                    ?: "Network connection failed; please retry later",
+                errorKind = SinkErrorKind.NETWORK,
+            )
         } catch (e: Exception) {
             LOG.error("Unexpected Webhook request error", e)
-            DeliveryOutcome.PermanentFailure("推送失败，请检查配置后重试")
+            DeliveryOutcome.PermanentFailure(
+                context?.getString(R.string.vb_r2_hc_webhook_unknown_error)
+                    ?: "Push failed; check configuration and retry"
+            )
         }
     }
 

@@ -15,6 +15,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.widget.NestedScrollView
 import nodomain.freeyourgadget.gadgetbridge.R
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutWeekCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,6 +57,90 @@ class VitaBridgeWorkoutWeekCardTest {
             View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
         )
         pager.layout(0, 0, 600, 400)
+    }
+
+    private val zone = ZoneId.of("UTC")
+
+    private fun workout(day: LocalDate, minutes: Int, calories: Int): UnifiedWorkout {
+        val start = day.atTime(10, 0).atZone(zone).toInstant()
+        return UnifiedWorkout(
+            id = "$day-$minutes-$calories",
+            title = "Workout",
+            category = WorkoutCategory.RUNNING,
+            startTimeMs = start.toEpochMilli(),
+            endTimeMs = start.plusSeconds(minutes * 60L).toEpochMilli(),
+            durationMinutes = minutes,
+            sourcePackage = null,
+            sourceLabel = "Test",
+            isLocalDb = true,
+            localSummaryId = null,
+            localDeviceAddress = null,
+            mergedSourceCount = 1,
+            avgHeartRate = null,
+            maxHeartRate = null,
+            hrSeries = emptyList(),
+            hrSourceLabel = null,
+            hrLinkedByTimeWindow = false,
+            activeCaloriesKcal = calories,
+            distanceMeters = null,
+            avgSpeedMps = null,
+            elevationGainMeters = null
+        )
+    }
+
+    @Test
+    fun weeklyStatsComputePositiveAndNegativeDeltasAgainstPreviousWeek() {
+        val week = LocalDate.of(2026, 12, 7) // Monday
+        val previous = week.minusDays(7)
+        val current = listOf(
+            workout(week, 45, 300),
+            workout(week.plusDays(1), 30, 200)
+        )
+        val lastWeek = listOf(
+            workout(previous, 60, 400),
+            workout(previous.plusDays(2), 30, 200),
+            workout(previous.plusDays(3), 15, 100)
+        )
+
+        val more = VitaBridgeWorkoutAssembler.computeWeeklyStats(current + lastWeek, zone, week)
+        assertEquals(3, more.prevWeekWorkouts)
+        assertEquals(105, more.prevWeekMinutes)
+        assertEquals(700, more.prevWeekCalories)
+        assertEquals(-1, more.deltaWorkouts)
+        assertEquals(-30, more.deltaMinutes)
+        assertEquals(-200, more.deltaCalories)
+
+        val less = VitaBridgeWorkoutAssembler.computeWeeklyStats(lastWeek, zone, week)
+        assertEquals(0, less.sessionCount)
+        assertEquals(3, less.prevWeekWorkouts)
+        assertEquals(-3, less.deltaWorkouts)
+        assertEquals(-105, less.deltaMinutes)
+        assertEquals(-700, less.deltaCalories)
+
+        val biggerCurrent = listOf(
+            workout(week, 45, 300),
+            workout(week.plusDays(1), 30, 200),
+            workout(week.plusDays(2), 60, 500),
+            workout(week.plusDays(3), 20, 100)
+        )
+        val positive = VitaBridgeWorkoutAssembler.computeWeeklyStats(biggerCurrent + lastWeek, zone, week)
+        assertEquals(1, positive.deltaWorkouts)
+        assertEquals(50, positive.deltaMinutes)
+        assertEquals(400, positive.deltaCalories)
+    }
+
+    @Test
+    fun weeklyStatsHideDeltasWhenPreviousWeekHasNoWorkouts() {
+        val week = LocalDate.of(2026, 12, 7)
+        val stats = VitaBridgeWorkoutAssembler.computeWeeklyStats(
+            listOf(workout(week, 45, 300)), zone, week
+        )
+        assertEquals(0, stats.prevWeekWorkouts)
+        assertEquals(0, stats.prevWeekMinutes)
+        assertEquals(0, stats.prevWeekCalories)
+        assertEquals(null, stats.deltaWorkouts)
+        assertEquals(null, stats.deltaMinutes)
+        assertEquals(null, stats.deltaCalories)
     }
 
     @Test

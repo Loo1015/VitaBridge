@@ -16,11 +16,13 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.content.Context
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceScreen
+import nodomain.freeyourgadget.gadgetbridge.R
 
 /**
  * Organizes device-specific settings screens for VitaBridge V3:
@@ -48,9 +50,11 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     private const val MIN_FLAT_TO_GROUP = 4
 
     @JvmStatic
-    fun groupIntoThreeCards(fragment: PreferenceFragmentCompat) {
+    @JvmOverloads
+    fun groupIntoThreeCards(fragment: PreferenceFragmentCompat, context: Context? = null) {
         if (!VitaBridgeUiMode.isEnabled()) return
         val screen = runCatching { fragment.preferenceScreen }.getOrNull() ?: return
+        val ctx = context ?: runCatching { screen.context }.getOrNull()
 
         // 1) Remove dead upstream screens anywhere in the root tree.
         removeHiddenKeys(screen)
@@ -95,21 +99,23 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
                 }
             }
 
-            addCard(screen, "vb_dev_settings_health", "健康与监测", 100, health)
-            addCard(screen, "vb_dev_settings_interactions", "提醒与交互", 200, interactions)
-            addCard(screen, "vb_dev_settings_display", "显示与连接", 300, displayConnection)
+            addCard(screen, "vb_dev_settings_health", ctx?.getString(R.string.vb_r2_dev_settings_group_health) ?: "健康与监测", 100, health)
+            addCard(screen, "vb_dev_settings_interactions", ctx?.getString(R.string.vb_r2_dev_settings_group_interactions) ?: "提醒与交互", 200, interactions)
+            addCard(screen, "vb_dev_settings_display", ctx?.getString(R.string.vb_r2_dev_settings_group_display) ?: "显示与连接", 300, displayConnection)
         }
 
         // 3) Append collapsible Developer Options card strictly at the bottom (order 9999).
         if (developerPref != null) {
-            addCollapsibleDeveloperCard(screen, developerPref)
+            addCollapsibleDeveloperCard(screen, developerPref, ctx)
         }
     }
 
     @JvmStatic
-    fun groupSubScreen(fragment: PreferenceFragmentCompat, rootKey: String?) {
+    @JvmOverloads
+    fun groupSubScreen(fragment: PreferenceFragmentCompat, rootKey: String?, context: Context? = null) {
         if (!VitaBridgeUiMode.isEnabled() || rootKey.isNullOrBlank()) return
         val screen = runCatching { fragment.preferenceScreen }.getOrNull() ?: return
+        val ctx = context ?: runCatching { screen.context }.getOrNull()
 
         val topLevel = (0 until screen.preferenceCount).map { screen.getPreference(it) }
         val existingCategories = topLevel.filterIsInstance<PreferenceCategory>().filter { it.preferenceCount > 0 }
@@ -146,14 +152,16 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
             val nonEmptyBuckets = listOf(health, interactions, other).count { it.isNotEmpty() }
             if (nonEmptyBuckets >= 2) {
                 for (pref in flatPrefs) screen.removePreference(pref)
-                addCard(screen, "vb_sub_${rootKey}_health", "监测与采集", 100, health)
-                addCard(screen, "vb_sub_${rootKey}_interactions", "提醒与控制", 200, interactions)
-                addCard(screen, "vb_sub_${rootKey}_other", "其他选项", 300, other)
+                addCard(screen, "vb_sub_${rootKey}_health", ctx?.getString(R.string.vb_r2_dev_settings_sub_health) ?: "监测与采集", 100, health)
+                addCard(screen, "vb_sub_${rootKey}_interactions", ctx?.getString(R.string.vb_r2_dev_settings_sub_interactions) ?: "提醒与控制", 200, interactions)
+                addCard(screen, "vb_sub_${rootKey}_other", ctx?.getString(R.string.vb_r2_dev_settings_sub_other) ?: "其他选项", 300, other)
                 return
             }
         }
 
-        val cardTitle = screen.title?.toString()?.takeIf { it.isNotBlank() } ?: "参数设置"
+        val cardTitle = screen.title?.toString()?.takeIf { it.isNotBlank() }
+            ?: ctx?.getString(R.string.vb_r2_dev_settings_sub_default_title)
+            ?: "参数设置"
         for (pref in flatPrefs) screen.removePreference(pref)
         addCard(screen, "vb_sub_${rootKey}_all", cardTitle, 100, flatPrefs)
     }
@@ -184,11 +192,13 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         return null
     }
 
-    private fun addCollapsibleDeveloperCard(screen: PreferenceScreen, developerPref: Preference) {
-        val ctx = screen.context
+    private fun addCollapsibleDeveloperCard(screen: PreferenceScreen, developerPref: Preference, context: Context? = null) {
+        val ctx = context ?: screen.context
+        val collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_collapsed)
+        val expandedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_expanded)
         val devCategory = PreferenceCategory(ctx).apply {
             key = "vb_dev_settings_developer_cat"
-            title = "高级与开发者"
+            title = ctx.getString(R.string.vb_r2_dev_settings_dev_cat)
             order = 9999
             isIconSpaceReserved = false
         }
@@ -198,18 +208,14 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
         val toggleRow = Preference(ctx).apply {
             key = "vb_dev_settings_developer_toggle"
-            title = "更多高级与开发者选项"
-            summary = "点击展开设备开发者选项（普通用户无需修改）"
+            title = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_title)
+            summary = collapsedSummary
             order = 1
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
                 expanded = !expanded
                 developerPref.isVisible = expanded
-                summary = if (expanded) {
-                    "点击收起设备开发者选项"
-                } else {
-                    "点击展开设备开发者选项（普通用户无需修改）"
-                }
+                summary = if (expanded) expandedSummary else collapsedSummary
                 true
             }
         }

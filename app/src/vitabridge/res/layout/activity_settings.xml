@@ -4,7 +4,7 @@
     android:id="@+id/vb_settings_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/vb_bg_paper_canvas"
+    android:background="?android:attr/windowBackground"
     android:clipChildren="true"
     android:clipToPadding="true">
 
@@ -12,7 +12,7 @@
         android:id="@id/vb_settings_appbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/vb_paper"
+        android:background="?android:attr/windowBackground"
         android:stateListAnimator="@null"
         app:elevation="0dp"
         app:liftOnScroll="false">
@@ -31,21 +31,28 @@
 
             <FrameLayout
                 android:id="@+id/vb_settings_back"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/vb_bg_round_btn"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:clickable="true"
-                android:contentDescription="返回"
-                android:elevation="2dp"
+                android:contentDescription="@string/vb_workout_detail_back"
                 android:focusable="true">
 
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_gravity="center"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_vb_back"
-                    app:tint="@color/vb_ink" />
+                    android:background="@drawable/vb_bg_round_btn"
+                    android:elevation="2dp"
+                    android:importantForAccessibility="no">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_vb_back"
+                        app:tint="@color/vb_ink" />
+                </FrameLayout>
             </FrameLayout>
 
             <TextView
@@ -62,23 +69,30 @@
 
             <FrameLayout
                 android:id="@+id/vb_settings_header_search"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/vb_bg_round_btn"
                 android:clickable="true"
                 android:contentDescription="@string/search"
-                android:elevation="2dp"
                 android:focusable="true"
                 android:visibility="gone">
 
-                <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_gravity="center"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_vb_search"
-                    app:tint="@color/vb_ink" />
+                    android:background="@drawable/vb_bg_round_btn"
+                    android:elevation="2dp"
+                    android:importantForAccessibility="no">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_vb_search"
+                        app:tint="@color/vb_ink" />
+                </FrameLayout>
             </FrameLayout>
         </LinearLayout>
     </com.google.android.material.appbar.AppBarLayout>

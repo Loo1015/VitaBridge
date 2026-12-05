@@ -55,20 +55,28 @@
 
             <FrameLayout
                 android:id="@+id/vb_workouts_btn_calendar"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="@drawable/vb_bg_round_btn"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:clickable="true"
                 android:contentDescription="@string/vb_cd_show_calendar"
-                android:elevation="2dp"
                 android:focusable="true">
 
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:layout_gravity="center"
-                    android:src="@drawable/ic_vb_cal"
-                    app:tint="@color/vb_ink" />
+                    android:background="@drawable/vb_bg_round_btn"
+                    android:elevation="2dp"
+                    android:importantForAccessibility="no">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_vb_cal"
+                        app:tint="@color/vb_ink" />
+                </FrameLayout>
             </FrameLayout>
         </LinearLayout>
 
@@ -114,20 +122,28 @@
 
                     <FrameLayout
                         android:id="@+id/vb_wk_btn_prev_week"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/vb_bg_pill_sunk"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
                         android:clickable="true"
-                        android:contentDescription="上一周"
+                        android:contentDescription="@string/vb_r2_dtl_prev_week"
                         android:focusable="true">
 
-                        <ImageView
-                            android:layout_width="14dp"
-                            android:layout_height="14dp"
+                        <FrameLayout
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
                             android:layout_gravity="center"
-                            android:rotation="180"
-                            android:src="@drawable/ic_vb_chev"
-                            app:tint="@color/vb_ink" />
+                            android:background="@drawable/vb_bg_pill_sunk"
+                            android:importantForAccessibility="no">
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:rotation="180"
+                                android:src="@drawable/ic_vb_chev"
+                                app:tint="@color/vb_ink" />
+                        </FrameLayout>
                     </FrameLayout>
 
                     <TextView
@@ -145,19 +161,27 @@
 
                     <FrameLayout
                         android:id="@+id/vb_wk_btn_next_week"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="@drawable/vb_bg_pill_sunk"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
                         android:clickable="true"
-                        android:contentDescription="下一周"
+                        android:contentDescription="@string/vb_r2_dtl_next_week"
                         android:focusable="true">
 
-                        <ImageView
-                            android:layout_width="14dp"
-                            android:layout_height="14dp"
+                        <FrameLayout
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_vb_chev"
-                            app:tint="@color/vb_ink" />
+                            android:background="@drawable/vb_bg_pill_sunk"
+                            android:importantForAccessibility="no">
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_vb_chev"
+                                app:tint="@color/vb_ink" />
+                        </FrameLayout>
                     </FrameLayout>
                 </LinearLayout>
 
@@ -357,6 +381,14 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Host for the shared VitaBridgeSearchBar (created programmatically in the fragment) -->
+        <FrameLayout
+            android:id="@+id/vb_workouts_search_host"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="8dp" />
+
         <!-- Reverse-chronological day-grouped workout cards -->
         <LinearLayout
             android:id="@+id/vb_workouts_list_container"
@@ -380,10 +412,26 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <!-- 44dp teal-tint circle with the workouts tab glyph in teal ink, matching the shared empty-state badge pattern. -->
+            <FrameLayout
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/vb_bg_circle_tint"
+                android:importantForAccessibility="no">
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_vb_tab_workouts"
+                    app:tint="@color/vb_teal_ink" />
+            </FrameLayout>
+
             <TextView
                 android:id="@+id/vb_workouts_empty_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
                 android:gravity="center"
                 android:textColor="@color/vb_ink"
                 android:textSize="15sp"

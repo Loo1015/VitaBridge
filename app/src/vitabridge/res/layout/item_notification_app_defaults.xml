@@ -86,7 +86,7 @@
                     android:textColor="@color/vb_teal_ink"
                     android:textSize="12sp"
                     android:textStyle="bold"
-                    tools:text="发送" />
+                    tools:text="Send" />
 
                 <ImageView
                     android:layout_width="16dp"

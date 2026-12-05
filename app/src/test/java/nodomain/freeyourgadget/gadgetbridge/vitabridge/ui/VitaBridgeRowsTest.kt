@@ -11,6 +11,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import nodomain.freeyourgadget.gadgetbridge.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,6 +123,17 @@ class VitaBridgeRowsTest {
         assertEquals("同步, 说明", handle.toggle.contentDescription)
         assertEquals(dp(ctx, 48), handle.toggle.minimumHeight)
         assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, (handle.titleView.parent as View).importantForAccessibility)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, handle.toggle.importantForAccessibility)
+        assertFalse(handle.toggle.isClickable)
+        assertFalse(handle.toggle.isFocusable)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, handle.root.importantForAccessibility)
+        assertTrue(handle.root.isFocusable)
+        assertNotNull(handle.root.foreground)
+        val nodeInfo = AccessibilityNodeInfoCompat.obtain()
+        ViewCompat.onInitializeAccessibilityNodeInfo(handle.root, nodeInfo)
+        assertEquals(android.widget.Switch::class.java.name, nodeInfo.className)
+        assertTrue(nodeInfo.isCheckable)
+        assertTrue(nodeInfo.isEnabled)
         assertTrue(chevrons(handle.root).isEmpty())
 
         handle.root.performClick()
@@ -134,6 +147,10 @@ class VitaBridgeRowsTest {
         val changes = mutableListOf<Boolean>()
         val handle = VitaBridgeRows.switchRow(ctx, "同步", checked = false, enabled = false, onChanged = { changes += it })
         assertEquals(0.45f, handle.root.alpha, 0.001f)
+        assertFalse(handle.root.isFocusable)
+        val nodeInfo = AccessibilityNodeInfoCompat.obtain()
+        ViewCompat.onInitializeAccessibilityNodeInfo(handle.root, nodeInfo)
+        assertFalse(nodeInfo.isEnabled)
         handle.root.performClick()
         assertFalse(handle.toggle.isChecked)
         assertTrue(changes.isEmpty())
@@ -170,6 +187,21 @@ class VitaBridgeRowsTest {
         // The row itself never owns the click: the capsule is the action.
         handle.root.performClick()
         assertEquals(1, actions)
+    }
+
+    @Test
+    fun disabledActionRowBlocksCapsuleClicksWithoutDoubleDimming() {
+        val ctx = context()
+        var actions = 0
+        val handle = VitaBridgeRows.actionRow(ctx, "系统设置", "前往", enabled = false, onAction = { actions++ })
+        assertEquals(0.45f, handle.root.alpha, 0.001f)
+        assertEquals(1f, handle.actionView.alpha, 0.001f)
+        assertFalse(handle.actionView.isEnabled)
+        assertFalse(handle.actionView.isClickable)
+        assertFalse(handle.actionView.isFocusable)
+        handle.actionView.performClick()
+        handle.root.performClick()
+        assertEquals(0, actions)
     }
 
     @Test
