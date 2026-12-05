@@ -44,6 +44,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DefaultSleepSessionProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.FallbackSleepSessionProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.HuaweiStressSampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.InstallHandler;
+import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode;
 import nodomain.freeyourgadget.gadgetbridge.devices.SampleProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.SleepSessionProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider;
@@ -287,6 +288,13 @@ public abstract class HuaweiCoordinator extends AbstractDeviceCoordinator {
     @Override
     public boolean supportsHeartRateMeasurement(@NonNull final GBDevice device) {
         return HuaweiDeviceStateManager.get(device).supportsHeartRate(device);
+    }
+
+    @NonNull
+    @Override
+    public RealtimeHeartRateMode getRealtimeHeartRateMode(@NonNull final GBDevice device) {
+        // HuaweiSupportProvider does not implement phone-triggered onEnableRealtimeHeartRateMeasurement.
+        return RealtimeHeartRateMode.UNSUPPORTED;
     }
 
     @Override

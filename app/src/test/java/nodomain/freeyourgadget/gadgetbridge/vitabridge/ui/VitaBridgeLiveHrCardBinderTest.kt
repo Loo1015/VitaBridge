@@ -34,10 +34,14 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
         createDummyGDevice(address).apply { setState(nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.State.CONNECTED) }
 
     @Test
-    fun selectDevicePicksConnectedDeviceOnly() {
+    fun selectDevicePicksConnectedOrInitializedDeviceOnly() {
         assertNull(VitaBridgeLiveHrCardBinder.selectDevice(listOf(createDummyGDevice("00:00:00:00:00:02"))))
         val connected = connectedTestDevice()
         assertEquals(connected, VitaBridgeLiveHrCardBinder.selectDevice(listOf(connected)))
+        val initialized = createDummyGDevice("00:00:00:00:00:03").apply {
+            setState(nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.State.INITIALIZED)
+        }
+        assertEquals(initialized, VitaBridgeLiveHrCardBinder.selectDevice(listOf(initialized)))
     }
 
     @Test

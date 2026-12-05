@@ -23,7 +23,6 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
@@ -115,36 +114,128 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
         }
     }
 
-    /** Blank-query quick suggestions: a teal-tinted 20dp Direction A surface card of chips. */
+    /** Blank-query quick suggestions: plain label + standalone wrapped pills directly on the canvas. */
     private fun addSuggestions() {
         val dp = { value: Int -> VitaBridgeUiMode.dp(this, value) }
-        val (card, body) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.SURFACE)
-        // Direction A: the shared 20dp surface card carries a soft teal wash so the suggestion
-        // strip reads as a distinct, tinted area; the token itself supplies the palette colour.
-        card.setCardBackgroundColor(ContextCompat.getColor(this, R.color.vb_teal_tint))
-        body.setPadding(dp(16), dp(12), dp(16), dp(12))
-        body.addView(TextView(this).apply {
-            text = getString(R.string.vb_settings_search_suggestions)
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(ContextCompat.getColor(context, R.color.vb_teal_ink))
-            includeFontPadding = false
-        })
-        // Chips use the shared pill strip (32dp pill in a 48dp touch target, 13sp bold, semantic
-        // tokens). Tapping fills the query with the canonical suggestion and re-runs search.
-        val suggestions = VitaBridgeSettingsSearchIndex.blankQuerySuggestions()
-        val chips = VitaBridgeFilterChips.build(this, suggestions.map(::suggestionLabel), selectedIndex = -1) { index ->
-            applySuggestion(suggestions[index])
-        }
-        body.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) }
-            addView(chips.root)
+            ).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(4)
+            }
+        }
+        container.addView(TextView(this).apply {
+            text = getString(R.string.vb_settings_search_suggestions)
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
+            includeFontPadding = false
+            setPadding(dp(4), 0, dp(4), dp(4))
         })
-        results.addView(card)
+        // Standalone neutral-outline pills arranged in a wrapped flow directly beneath the search bar.
+        val suggestions = VitaBridgeSettingsSearchIndex.blankQuerySuggestions()
+        val chips = VitaBridgeFilterChips.build(
+            this,
+            suggestions.map(::suggestionLabel),
+            selectedIndex = -1,
+            spacingDp = 0,
+        ) { index ->
+            applySuggestion(suggestions[index])
+        }
+        val chipViews = (0 until chips.root.childCount).map { chips.root.getChildAt(it) }
+        chips.root.removeAllViews()
+        val flow = SuggestionFlowLayout(this, horizontalGapPx = dp(8), verticalGapPx = 0).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        chipViews.forEach { chip ->
+            flow.addView(
+                chip,
+                ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        container.addView(flow)
+        results.addView(container)
+    }
+
+    private class SuggestionFlowLayout(
+        context: Context,
+        private val horizontalGapPx: Int,
+        private val verticalGapPx: Int,
+    ) : ViewGroup(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val maxWidth = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+            val widthMode = MeasureSpec.getMode(widthMeasureSpec)
+            val childWidthSpec = if (widthMode == MeasureSpec.UNSPECIFIED) {
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            } else {
+                MeasureSpec.makeMeasureSpec(maxWidth, MeasureSpec.AT_MOST)
+            }
+            val childHeightSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+            var lineWidth = 0
+            var lineHeight = 0
+            var totalHeight = paddingTop + paddingBottom
+            var maxLineWidth = 0
+
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.visibility == GONE) continue
+                child.measure(childWidthSpec, childHeightSpec)
+                val cw = child.measuredWidth
+                val ch = child.measuredHeight
+                val nextWidth = if (lineWidth == 0) cw else lineWidth + horizontalGapPx + cw
+                if (widthMode != MeasureSpec.UNSPECIFIED && lineWidth > 0 && nextWidth > maxWidth) {
+                    totalHeight += lineHeight + verticalGapPx
+                    maxLineWidth = maxOf(maxLineWidth, lineWidth)
+                    lineWidth = cw
+                    lineHeight = ch
+                } else {
+                    lineWidth = nextWidth
+                    lineHeight = maxOf(lineHeight, ch)
+                }
+            }
+            if (lineHeight > 0) {
+                totalHeight += lineHeight
+                maxLineWidth = maxOf(maxLineWidth, lineWidth)
+            }
+            val finalWidth = resolveSize(maxLineWidth + paddingLeft + paddingRight, widthMeasureSpec)
+            val finalHeight = resolveSize(totalHeight, heightMeasureSpec)
+            setMeasuredDimension(finalWidth, finalHeight)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val maxRight = (r - l) - paddingRight
+            var x = paddingLeft
+            var y = paddingTop
+            var lineHeight = 0
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (child.visibility == GONE) continue
+                val cw = child.measuredWidth
+                val ch = child.measuredHeight
+                if (x > paddingLeft && x + cw > maxRight) {
+                    x = paddingLeft
+                    y += lineHeight + verticalGapPx
+                    lineHeight = 0
+                }
+                child.layout(x, y, x + cw, y + ch)
+                x += cw + horizontalGapPx
+                lineHeight = maxOf(lineHeight, ch)
+            }
+        }
     }
 
     /** Direction A no-result card: title, short explanation and one clear-search verb capsule. */

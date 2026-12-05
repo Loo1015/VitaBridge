@@ -29,14 +29,16 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextUtils
 import android.text.style.AbsoluteSizeSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
-import android.view.GestureDetector
+import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -94,7 +96,6 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private var goalMetDays: Set<LocalDate> = emptySet()
     private val weekGoalMetCache = HashMap<LocalDate, Set<LocalDate>>()
     private var loadedWeekMonday: LocalDate? = null
-    private var weekSwipeDetector: GestureDetector? = null
     private var snapshot: TodaySnapshot? = null
     private var loadJob: Job? = null
     private var weekGoalJob: Job? = null
@@ -180,26 +181,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             }
         }
 
-        val weekSwipe = GestureDetector(requireContext(), object : GestureDetector.SimpleOnGestureListener() {
-            override fun onDown(e: MotionEvent): Boolean = true
-
-            override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                val start = e1 ?: return false
-                val dx = e2.x - start.x
-                val dy = e2.y - start.y
-                if (dx > 80 && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3) {
-                    shiftSelectedWeek(-1)
-                    return true
-                }
-                if (dx < -80 && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.3) {
-                    shiftSelectedWeek(+1)
-                    return true
-                }
-                return false
-            }
-        })
-        weekSwipeDetector = weekSwipe
-        binding.vbTodayWeekStrip.setOnTouchListener { _, event -> weekSwipe.onTouchEvent(event) }
+        binding.vbTodayDateHeader.onHorizontalSwipe = ::shiftSelectedDay
+        binding.vbTodayWeekBar.onHorizontalSwipe = ::shiftSelectedWeek
 
         val filter = IntentFilter().apply {
             addAction(GBApplication.ACTION_NEW_DATA)
@@ -250,7 +233,6 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
             receiverRegistered = false
         }
-        weekSwipeDetector = null
         _binding = null
         super.onDestroyView()
     }
@@ -401,6 +383,11 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
+    private fun shiftSelectedDay(deltaDays: Long) {
+        val target = minOf(selectedDate.plusDays(deltaDays), LocalDate.now())
+        if (target != selectedDate) selectDate(target)
+    }
+
     private fun shiftSelectedWeek(deltaWeeks: Long) {
         val today = LocalDate.now()
         val currentMonday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
@@ -450,10 +437,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(0, VitaBridgeUiMode.dp(ctx, 66), 1f).apply {
-                    marginStart = VitaBridgeUiMode.dp(ctx, 2)
-                    marginEnd = VitaBridgeUiMode.dp(ctx, 2)
+                    marginStart = VitaBridgeUiMode.dp(ctx, 1)
+                    marginEnd = VitaBridgeUiMode.dp(ctx, 1)
                 }
-                setPadding(0, VitaBridgeUiMode.dp(ctx, 6), 0, VitaBridgeUiMode.dp(ctx, 6))
+                setPadding(VitaBridgeUiMode.dp(ctx, 1), VitaBridgeUiMode.dp(ctx, 6), VitaBridgeUiMode.dp(ctx, 1), VitaBridgeUiMode.dp(ctx, 6))
                 when {
                     isSelected -> setBackgroundResource(R.drawable.vb_bg_today_pill)
                     isToday -> setBackgroundResource(R.drawable.vb_bg_today_ring)
@@ -477,26 +464,21 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     if (goalMet) add(ctx.getString(R.string.vb_r2_tdy_steps_goal_met))
                 }.joinToString(a11ySep)
                 alpha = if (isFuture) 0.42f else 1f
-                if (isFuture) {
-                    setOnTouchListener { _, ev -> weekSwipeDetector?.onTouchEvent(ev); true }
-                } else {
-                    setOnTouchListener { v, ev ->
-                        val handled = weekSwipeDetector?.onTouchEvent(ev) == true
-                        if (handled && ev.actionMasked == MotionEvent.ACTION_UP) {
-                            v.isPressed = false
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                }
                 if (!isFuture) setOnClickListener { selectDate(day) }
             }
             col.addView(TextView(ctx).apply {
                 text = if (isToday) getString(R.string.vb_ui_s_d2130d70) else weekdayShort(day.dayOfWeek, ctx)
                 textSize = 12f
+                maxLines = 1
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                letterSpacing = -0.02f
                 gravity = Gravity.CENTER
                 includeFontPadding = false
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                )
                 setTypeface(null, if (isToday || isSelected) Typeface.BOLD else Typeface.NORMAL)
                 setTextColor(ContextCompat.getColor(ctx, when {
                     isSelected -> R.color.vb_today_pill_dot
@@ -2042,5 +2024,77 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 DayOfWeek.SUNDAY -> "日"
             }
         }
+    }
+}
+
+/**
+ * Intercepts horizontal swipes on Today's header & week strip before the outer ViewPager2 can
+ * steal them, while preserving normal taps on day tiles and action buttons as well as vertical
+ * scrolling of the parent NestedScrollView.
+ */
+class VitaBridgeSwipeableHeaderLayout @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : LinearLayout(context, attrs, defStyleAttr) {
+    var onHorizontalSwipe: ((Long) -> Unit)? = null
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val swipeDistance = maxOf(touchSlop, VitaBridgeUiMode.dp(context, 48))
+    private var startX = 0f
+    private var startY = 0f
+    private var tracking = false
+    private var draggingHorizontally = false
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> beginTracking(event)
+            MotionEvent.ACTION_MOVE -> if (detectHorizontalDrag(event)) return true
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endTracking()
+        }
+        return super.onInterceptTouchEvent(event)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> beginTracking(event)
+            MotionEvent.ACTION_MOVE -> detectHorizontalDrag(event)
+            MotionEvent.ACTION_UP -> {
+                val dx = event.x - startX
+                if (tracking && draggingHorizontally && kotlin.math.abs(dx) >= swipeDistance) {
+                    onHorizontalSwipe?.invoke(if (dx > 0f) -1L else 1L)
+                }
+                endTracking()
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> endTracking()
+        }
+        return true
+    }
+
+    private fun beginTracking(event: MotionEvent) {
+        startX = event.x
+        startY = event.y
+        tracking = true
+        draggingHorizontally = false
+        // Claim horizontal motion ahead of the outer tab ViewPager2.
+        parent?.requestDisallowInterceptTouchEvent(true)
+    }
+
+    private fun endTracking() {
+        tracking = false
+        draggingHorizontally = false
+        parent?.requestDisallowInterceptTouchEvent(false)
+    }
+
+    private fun detectHorizontalDrag(event: MotionEvent): Boolean {
+        if (!tracking || draggingHorizontally) return draggingHorizontally
+        val dx = kotlin.math.abs(event.x - startX)
+        val dy = kotlin.math.abs(event.y - startY)
+        if (dx > touchSlop && dx > dy * 1.3f) {
+            draggingHorizontally = true
+            return true
+        }
+        if (dy > touchSlop) endTracking()
+        return false
     }
 }

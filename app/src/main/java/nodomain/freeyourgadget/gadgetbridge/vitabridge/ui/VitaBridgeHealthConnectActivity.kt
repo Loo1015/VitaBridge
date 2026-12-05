@@ -157,12 +157,12 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
                 trailing = permissionAction,
             )
         )
-        page.divider(card)
         card.addView(permissionLamp.apply {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-                setMargins(page.dp(16), 0, page.dp(16), page.dp(8))
+                setMargins(page.dp(16), 0, page.dp(16), page.dp(12))
             }
         })
+        page.divider(card)
         page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_3258af9e), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_a4d48ca8)) {
             openSystemSettings()
         }

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.DailyBriefInput
@@ -209,5 +210,32 @@ class VitaBridgeTodayTouchI18nTest {
             "Daily Walker",
             VitaBridgeTodayManagerSheet.selectionLabel("walker", emptyList(), enCtx),
         )
+    }
+
+    @Test
+    fun todayHeaderAndWeekBarInterceptHorizontalSwipes() {
+        val ctx = themedContext(Locale.US)
+        val root = LayoutInflater.from(ctx).inflate(R.layout.fragment_vb_today, null, false)
+        val dateHeader = root.findViewById<VitaBridgeSwipeableHeaderLayout>(R.id.vb_today_date_header)
+        val weekBar = root.findViewById<VitaBridgeSwipeableHeaderLayout>(R.id.vb_today_week_bar)
+        assertNotNull(dateHeader)
+        assertNotNull(weekBar)
+
+        val swipes = mutableListOf<Long>()
+        dateHeader.onHorizontalSwipe = { swipes.add(it) }
+
+        val down = MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 200f, 40f, 0)
+        val move = MotionEvent.obtain(0L, 20L, MotionEvent.ACTION_MOVE, 60f, 44f, 0)
+        val up = MotionEvent.obtain(0L, 40L, MotionEvent.ACTION_UP, 40f, 46f, 0)
+        try {
+            assertFalse(dateHeader.onInterceptTouchEvent(down))
+            assertTrue("Horizontal drag must be intercepted", dateHeader.onInterceptTouchEvent(move))
+            assertTrue(dateHeader.onTouchEvent(up))
+            assertEquals(listOf(1L), swipes)
+        } finally {
+            down.recycle()
+            move.recycle()
+            up.recycle()
+        }
     }
 }

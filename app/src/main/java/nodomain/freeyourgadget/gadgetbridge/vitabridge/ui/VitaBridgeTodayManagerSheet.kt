@@ -116,6 +116,7 @@ object VitaBridgeTodayManagerSheet {
         private val planButtons = mutableMapOf<String, FrameLayout>()
         private val presetButtons = mutableMapOf<String, FrameLayout>()
         private var shownPlans: List<Pair<String, String>> = emptyList()
+        private var unsavedPromptShowing = false
 
         private fun dp(value: Int) = VitaBridgeUiMode.dp(context, value)
 
@@ -126,6 +127,7 @@ object VitaBridgeTodayManagerSheet {
                 title = context.getString(R.string.vb_r2_tdy_mgr_title),
                 subtitle = context.getString(R.string.vb_r2_tdy_mgr_subtitle),
                 headerTrailing = donePill,
+                onCancelIntercept = ::handleCancelAttempt,
             )
             val root = sheet.body
             root.addView(planSection.apply {
@@ -295,9 +297,31 @@ object VitaBridgeTodayManagerSheet {
             layout = key to savedPlans
         }
 
-        private fun finishEditing() {
+        private fun hasUnsavedChanges(): Boolean {
             val original = Layout.resolveCardLayout(selection, plans)
-            if (!shouldTick(original.order, adapter.order, original.enabled, adapter.enabled)) {
+            return shouldTick(original.order, adapter.order, original.enabled, adapter.enabled)
+        }
+
+        private fun handleCancelAttempt(): Boolean {
+            if (!hasUnsavedChanges()) return false
+            if (unsavedPromptShowing) return true
+            unsavedPromptShowing = true
+            val confirm = VitaBridgeDialogs.showConfirm(
+                context,
+                title = context.getString(R.string.vb_r2_tdy_mgr_unsaved_title),
+                message = context.getString(R.string.vb_r2_tdy_mgr_unsaved_message),
+                positiveLabel = context.getString(R.string.vb_r2_tdy_save),
+                negativeLabel = context.getString(R.string.vb_r2_tdy_dont_save),
+                onCancel = { dialog.dismiss() },
+            ) {
+                finishEditing()
+            }
+            confirm.setOnDismissListener { unsavedPromptShowing = false }
+            return true
+        }
+
+        private fun finishEditing() {
+            if (!hasUnsavedChanges()) {
                 dialog.dismiss()
                 return
             }

@@ -45,7 +45,13 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
         nowMs = { System.currentTimeMillis() },
         transport = object : VitaBridgeLiveHeartRateController.Transport {
             override fun setRealtimeEnabled(enabled: Boolean) {
-                GBApplication.deviceService().onEnableRealtimeHeartRateMeasurement(enabled)
+                val target = device
+                val service = if (target != null) {
+                    GBApplication.deviceService(target)
+                } else {
+                    GBApplication.deviceService()
+                }
+                service.onEnableRealtimeHeartRateMeasurement(enabled)
             }
         },
     )
@@ -80,11 +86,11 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
     companion object {
         private const val TICK_INTERVAL_MS = 1_000L
 
-        /** Picks the first connected device that supports live heart rate, by mode priority. */
+        /** Picks the first connected/initialized device that supports live heart rate, by mode priority. */
         @JvmStatic
         fun selectDevice(devices: List<GBDevice>): GBDevice? = devices
             .asSequence()
-            .filter { it.state == GBDevice.State.CONNECTED }
+            .filter { it.state == GBDevice.State.INITIALIZED || it.state == GBDevice.State.CONNECTED }
             .mapNotNull { device -> modeOf(device).takeIf { it != RealtimeHeartRateMode.UNSUPPORTED }?.let { device to it } }
             .sortedByDescending { it.second.priority() }
             .firstOrNull()

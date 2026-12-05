@@ -29,6 +29,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import nodomain.freeyourgadget.gadgetbridge.R
 
@@ -95,8 +96,23 @@ object VitaBridgeBottomSheet {
         headerTrailing: View? = null,
         horizontalPaddingDp: Int = DEFAULT_HORIZONTAL_PADDING_DP,
         scrollable: Boolean = false,
+        onCancelIntercept: (() -> Boolean)? = null,
     ): SheetHandle {
-        val dialog = BottomSheetDialog(context)
+        val dialog = if (onCancelIntercept == null) {
+            BottomSheetDialog(context)
+        } else {
+            object : BottomSheetDialog(context) {
+                override fun cancel() {
+                    if (onCancelIntercept.invoke()) {
+                        if (behavior.state == BottomSheetBehavior.STATE_HIDDEN) {
+                            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+                        }
+                        return
+                    }
+                    super.cancel()
+                }
+            }
+        }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false

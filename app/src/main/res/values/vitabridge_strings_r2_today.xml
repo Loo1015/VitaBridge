@@ -146,6 +146,8 @@
     <string name="vb_r2_tdy_mgr_plan_name_empty">Please enter a plan name</string>
     <string name="vb_r2_tdy_save">Save</string>
     <string name="vb_r2_tdy_dont_save">Don\'t save</string>
+    <string name="vb_r2_tdy_mgr_unsaved_title">Save layout changes?</string>
+    <string name="vb_r2_tdy_mgr_unsaved_message">You changed the card order or visibility. Save before closing?</string>
     <string name="vb_r2_tdy_mgr_no_data_suffix">%1$s · No data today</string>
     <string name="vb_r2_tdy_mgr_toggle_shown">%1$s, shown, tap to hide</string>
     <string name="vb_r2_tdy_mgr_toggle_hidden">%1$s, hidden, tap to show</string>

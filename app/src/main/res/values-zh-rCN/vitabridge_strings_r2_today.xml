@@ -146,6 +146,8 @@
     <string name="vb_r2_tdy_mgr_plan_name_empty">请输入方案名称</string>
     <string name="vb_r2_tdy_save">保存</string>
     <string name="vb_r2_tdy_dont_save">不保存</string>
+    <string name="vb_r2_tdy_mgr_unsaved_title">是否保存布局修改？</string>
+    <string name="vb_r2_tdy_mgr_unsaved_message">你已调整首页卡片顺序或开关，关闭前要保存吗？</string>
     <string name="vb_r2_tdy_mgr_no_data_suffix">%1$s · 今日无数据</string>
     <string name="vb_r2_tdy_mgr_toggle_shown">%1$s，已显示，点击隐藏</string>
     <string name="vb_r2_tdy_mgr_toggle_hidden">%1$s，已隐藏，点击显示</string>

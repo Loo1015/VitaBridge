@@ -242,4 +242,30 @@ class VitaBridgeBottomSheetTest {
         assertTrue("ListView must preserve clipChildren = true", listView.clipChildren)
         assertTrue("ViewPager2 must preserve clipChildren = true", viewPager.clipChildren)
     }
+
+    @Test
+    fun cancelInterceptBlocksOutsideDismissUntilAllowed() {
+        val ctx = context()
+        var blockCancel = true
+        var interceptCalls = 0
+        val sheet = VitaBridgeBottomSheet.create(
+            ctx,
+            title = "管理指标",
+            onCancelIntercept = {
+                interceptCalls++
+                blockCancel
+            },
+        )
+        sheet.show()
+        assertTrue(sheet.dialog.isShowing)
+
+        sheet.dialog.cancel()
+        assertEquals(1, interceptCalls)
+        assertTrue("Intercepted cancel must keep sheet open", sheet.dialog.isShowing)
+
+        blockCancel = false
+        sheet.dialog.cancel()
+        assertEquals(2, interceptCalls)
+        assertFalse("Allowed cancel must dismiss sheet", sheet.dialog.isShowing)
+    }
 }

@@ -27,7 +27,8 @@
             android:paddingBottom="36dp">
 
             <!-- Header: big date numeral + month/weekday + calendar & adjust round buttons -->
-            <LinearLayout
+            <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSwipeableHeaderLayout
+                android:id="@+id/vb_today_date_header"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:clipChildren="false"
@@ -126,15 +127,16 @@
                             app:tint="@color/vb_ink" />
                     </FrameLayout>
                 </FrameLayout>
-            </LinearLayout>
+            </nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSwipeableHeaderLayout>
 
             <!-- 7-day week strip flanked by compact week arrows -->
-            <LinearLayout
+            <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSwipeableHeaderLayout
+                android:id="@+id/vb_today_week_bar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="4dp">
+                android:paddingHorizontal="0dp">
 
                 <FrameLayout
                     android:id="@+id/vb_today_btn_prev_week"
@@ -159,6 +161,7 @@
                     android:id="@+id/vb_today_week_strip"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="-8dp"
                     android:layout_weight="1"
                     android:orientation="horizontal"
                     android:paddingTop="4dp"
@@ -181,7 +184,7 @@
                         android:src="@drawable/ic_vb_chev"
                         app:tint="@color/vb_ink3" />
                 </FrameLayout>
-            </LinearLayout>
+            </nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSwipeableHeaderLayout>
 
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/vb_today_progress"
