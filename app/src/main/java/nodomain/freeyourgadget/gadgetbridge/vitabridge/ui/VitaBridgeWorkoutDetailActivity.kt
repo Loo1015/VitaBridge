@@ -33,7 +33,10 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
+import androidx.health.connect.client.contracts.ExerciseRouteRequestContract
+import androidx.health.connect.client.records.ExerciseRoute
 import androidx.lifecycle.lifecycleScope
 import com.google.android.flexbox.FlexDirection
 import com.google.android.flexbox.FlexWrap
@@ -41,8 +44,10 @@ import com.google.android.flexbox.FlexboxLayout
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
+import nodomain.freeyourgadget.gadgetbridge.activities.maps.MapsTrackActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.workouts.WorkoutDetailsActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityVbWorkoutDetailBinding
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getSerializableCompat
@@ -57,6 +62,11 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.ParsedStren
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.StrengthExerciseProgression
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthNotesParser
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthProgressionEngine
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.KmSplit
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.TrackLoadResult
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.TrackSummary
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.VitaBridgeTrackAnalytics
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.VitaBridgeWorkoutTrackLoader
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -77,6 +87,14 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
 
     /** Per-exercise chip rows, re-bound when the async 45-day history lookup completes. */
     private val progressionChipRows = mutableMapOf<String, LinearLayout>()
+
+    private var currentWorkout: UnifiedWorkout? = null
+    private var currentParsedStrength: ParsedStrengthWorkout? = null
+    private var currentTrackSummary: TrackSummary? = null
+
+    private val exerciseRouteLauncher = registerForActivityResult(ExerciseRouteRequestContract()) { route ->
+        handleConsentedExerciseRoute(route)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -114,6 +132,8 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         val strokeColor = ContextCompat.getColor(this, R.color.vb_hair)
         listOf(
             binding.vbDetailHeroCard,
+            binding.vbDetailRouteCard,
+            binding.vbDetailSplitsCard,
             binding.vbDetailHrCard,
             binding.vbDetailStrengthCard,
             binding.vbDetailNotesCard,
@@ -124,13 +144,384 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
     }
 
     private fun renderWorkout(workout: UnifiedWorkout) {
-        renderSourceBadges(workout)
-
+        currentWorkout = workout
         val parsedStrength = VitaBridgeStrengthNotesParser.parse(workout.notes, workout.notesSourcePackage)
-        renderHeroMetrics(workout, parsedStrength)
+        currentParsedStrength = parsedStrength
+        currentTrackSummary = null
+
+        renderSourceBadges(workout)
+        renderHeroMetrics(workout, parsedStrength, trackSummary = null)
         renderHeartRateCard(workout)
         renderStrengthOrNotes(workout, parsedStrength)
         renderNativeButton(workout)
+        loadWorkoutTrack(workout)
+    }
+
+    private fun loadWorkoutTrack(workout: UnifiedWorkout) {
+        lifecycleScope.launch {
+            val result = VitaBridgeWorkoutTrackLoader.loadTrack(this@VitaBridgeWorkoutDetailActivity, workout)
+            if (!isFinishing && !isDestroyed && currentWorkout?.id == workout.id) {
+                applyTrackLoadResult(workout, result)
+            }
+        }
+    }
+
+    internal fun handleConsentedExerciseRoute(route: ExerciseRoute?) {
+        if (route == null) return
+        val workout = currentWorkout ?: return
+        lifecycleScope.launch {
+            val summary = withContext(Dispatchers.Default) {
+                VitaBridgeWorkoutTrackLoader.analyzeExerciseRoute(route, workout.category)
+            }
+            if (!isFinishing && !isDestroyed && currentWorkout?.id == workout.id) {
+                if (summary != null) {
+                    applyTrackLoadResult(workout, TrackLoadResult.Loaded(summary))
+                } else {
+                    applyTrackLoadResult(workout, TrackLoadResult.Unavailable)
+                }
+            }
+        }
+    }
+
+    internal fun applyTrackLoadResult(workout: UnifiedWorkout, result: TrackLoadResult) {
+        when (result) {
+            is TrackLoadResult.Loaded -> {
+                val summary = result.summary
+                currentTrackSummary = summary
+                binding.vbDetailRouteCard.isVisible = true
+                binding.vbDetailRouteConsentContainer.isVisible = false
+                binding.vbDetailRouteCanvas.isVisible = true
+
+                bindRouteElevationHeader(summary)
+                binding.vbDetailRouteCanvas.setTrackSummary(summary)
+                loadOptionalBasemapAsync(summary)
+                bindInteractiveMapFooter(workout, summary)
+                renderSplitsCard(summary)
+                renderHeroMetrics(workout, currentParsedStrength, summary)
+            }
+            is TrackLoadResult.ConsentRequired -> {
+                currentTrackSummary = null
+                binding.vbDetailRouteCard.isVisible = true
+                binding.vbDetailRouteElevation.isVisible = false
+                binding.vbDetailRouteCanvas.isVisible = false
+                binding.vbDetailRouteMapAction.isVisible = false
+                binding.vbDetailRouteConsentContainer.isVisible = true
+                binding.vbDetailRouteConsentBtnHost.removeAllViews()
+                binding.vbDetailRouteConsentBtnHost.addView(
+                    VitaBridgeButtons.rowCapsule(
+                        context = this,
+                        text = getString(R.string.vb_workout_route_consent_btn),
+                        tone = VitaBridgeButtons.Tone.TONAL,
+                        onClick = {
+                            exerciseRouteLauncher.launch(result.hcSessionId)
+                        },
+                    ),
+                )
+                binding.vbDetailSplitsCard.isVisible = false
+            }
+            TrackLoadResult.Unavailable -> {
+                currentTrackSummary = null
+                binding.vbDetailRouteCard.isVisible = false
+                binding.vbDetailSplitsCard.isVisible = false
+            }
+        }
+    }
+
+    private fun bindRouteElevationHeader(summary: TrackSummary) {
+        val gain = summary.elevationGainMeters.roundToInt()
+        val loss = summary.elevationLossMeters.roundToInt()
+        val label = when {
+            gain >= 1 && loss >= 1 -> getString(R.string.vb_workout_route_elevation_summary, gain, loss)
+            gain >= 1 -> getString(R.string.vb_workout_route_elevation_gain, gain)
+            loss >= 1 -> getString(R.string.vb_workout_route_elevation_loss, loss)
+            else -> null
+        }
+        binding.vbDetailRouteElevation.text = label.orEmpty()
+        binding.vbDetailRouteElevation.isVisible = label != null
+    }
+
+    private fun loadOptionalBasemapAsync(summary: TrackSummary) {
+        if (!VitaBridgeRouteCanvasView.hasOfflineMaps(this)) return
+        val canvasView = binding.vbDetailRouteCanvas
+        canvasView.doOnLayout { view ->
+            val w = view.width
+            val h = view.height
+            if (w <= 0 || h <= 0) return@doOnLayout
+            lifecycleScope.launch {
+                val basemap = VitaBridgeRouteCanvasView.renderOptionalBasemap(
+                    context = this@VitaBridgeWorkoutDetailActivity,
+                    summary = summary,
+                    widthPx = w,
+                    heightPx = h,
+                )
+                if (basemap != null && !isFinishing && !isDestroyed && currentTrackSummary === summary) {
+                    canvasView.setTrackSummary(summary, basemap)
+                }
+            }
+        }
+    }
+
+    private fun bindInteractiveMapFooter(workout: UnifiedWorkout, summary: TrackSummary) {
+        binding.vbDetailRouteMapAction.removeAllViews()
+        binding.vbDetailRouteMapAction.isVisible = false
+        val summaryId = workout.localSummaryId
+        if (!workout.isLocalDb || summaryId == null) return
+
+        lifecycleScope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                if (!VitaBridgeRouteCanvasView.hasOfflineMaps(this@VitaBridgeWorkoutDetailActivity)) {
+                    return@withContext null
+                }
+                val devices = GBApplication.appOrNull()?.deviceManager?.devices.orEmpty()
+                val decision = VitaBridgeWorkoutDeviceResolver.resolve(
+                    isLocalDb = workout.isLocalDb,
+                    localSummaryId = summaryId,
+                    localDeviceAddress = workout.localDeviceAddress,
+                    devices = devices,
+                    addressOf = { it.address },
+                )
+                if (decision !is VitaBridgeWorkoutDeviceResolver.Decision.DEVICE_FOUND) {
+                    return@withContext null
+                }
+                val localSummary = runCatching {
+                    GBApplication.acquireDbReadOnly().use { db ->
+                        db.daoSession.baseActivitySummaryDao.load(summaryId)
+                    }
+                }.getOrNull() ?: return@withContext null
+                localSummary to decision.device
+            }
+            if (resolved != null && !isFinishing && !isDestroyed && currentTrackSummary === summary) {
+                val (localSummary, device) = resolved
+                binding.vbDetailRouteMapAction.removeAllViews()
+                binding.vbDetailRouteMapAction.addView(
+                    VitaBridgeButtons.rowCapsule(
+                        context = this@VitaBridgeWorkoutDetailActivity,
+                        text = getString(R.string.vb_workout_route_open_map),
+                        tone = VitaBridgeButtons.Tone.TONAL,
+                        onClick = {
+                            val intent = Intent(this@VitaBridgeWorkoutDetailActivity, MapsTrackActivity::class.java).apply {
+                                putExtra("summary", localSummary)
+                                putExtra(GBDevice.EXTRA_DEVICE, device)
+                            }
+                            startActivity(intent)
+                        },
+                    ),
+                )
+                binding.vbDetailRouteMapAction.isVisible = true
+            }
+        }
+    }
+
+    private fun loadNumFont(): Typeface? =
+        runCatching { ResourcesCompat.getFont(this, R.font.vb_num) }.getOrNull()
+
+    private fun renderSplitsCard(summary: TrackSummary) {
+        val splits = summary.splits
+        if (splits.isEmpty()) {
+            binding.vbDetailSplitsCard.isVisible = false
+            return
+        }
+        binding.vbDetailSplitsCard.isVisible = true
+        val bestPace = summary.bestKmPaceSecPerKm?.takeIf { it > 0 }
+        if (bestPace != null) {
+            binding.vbDetailSplitsBestBadge.text = getString(
+                R.string.vb_workout_splits_fastest,
+                VitaBridgeTrackAnalytics.formatPace(bestPace),
+            )
+            binding.vbDetailSplitsBestBadge.isVisible = true
+        } else {
+            binding.vbDetailSplitsBestBadge.isVisible = false
+        }
+
+        val hasHr = splits.any { it.avgHeartRateBpm != null }
+        val hasElev = splits.any { it.elevationDeltaMeters != null }
+        binding.vbDetailSplitsColHr.isVisible = hasHr
+        binding.vbDetailSplitsColElev.isVisible = hasElev
+
+        val rowsBox = binding.vbDetailSplitsRows
+        rowsBox.removeAllViews()
+
+        val validPaces = splits.mapNotNull { it.paceSecPerKm.takeIf { p -> p > 0 } }
+        val fastestPace = validPaces.minOrNull()
+        val slowestPace = validPaces.maxOrNull()
+        val numFont = loadNumFont()
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+
+        splits.forEachIndexed { idx, split ->
+            if (idx > 0) {
+                rowsBox.addView(VitaBridgeSurfaces.divider(this, horizontalInsetDp = 0))
+            }
+            rowsBox.addView(
+                buildSplitRow(
+                    split = split,
+                    bestFullPace = bestPace,
+                    fastestPace = fastestPace,
+                    slowestPace = slowestPace,
+                    hasHr = hasHr,
+                    hasElev = hasElev,
+                    numFont = numFont,
+                    dp = dp,
+                )
+            )
+        }
+    }
+
+    private fun buildSplitRow(
+        split: KmSplit,
+        bestFullPace: Int?,
+        fastestPace: Int?,
+        slowestPace: Int?,
+        hasHr: Boolean,
+        hasElev: Boolean,
+        numFont: Typeface?,
+        dp: (Int) -> Int,
+    ): LinearLayout {
+        val isFastest = !split.isPartial && bestFullPace != null && split.paceSecPerKm == bestFullPace
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(9), 0, dp(9))
+        }
+
+        val kmLabel = if (split.isPartial) {
+            getString(R.string.vb_workout_splits_partial_km, split.distanceMeters / 1000.0)
+        } else {
+            split.index.toString()
+        }
+        row.addView(
+            TextView(this).apply {
+                text = kmLabel
+                textSize = 12.5f
+                typeface = Typeface.create(numFont, if (isFastest) Typeface.BOLD else Typeface.NORMAL)
+                fontFeatureSettings = "tnum"
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@VitaBridgeWorkoutDetailActivity,
+                        if (isFastest) R.color.vb_teal_ink else R.color.vb_ink2,
+                    )
+                )
+                layoutParams = LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+        )
+
+        val paceContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(6)
+                marginEnd = dp(6)
+            }
+        }
+
+        val barFraction = computeSplitBarFraction(split.paceSecPerKm, fastestPace, slowestPace)
+        val barTrack = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0, dp(8), 1f)
+            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+        }
+        if (barFraction > 0f) {
+            barTrack.addView(
+                View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, barFraction)
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(4).toFloat()
+                        setColor(
+                            ContextCompat.getColor(
+                                this@VitaBridgeWorkoutDetailActivity,
+                                if (isFastest) R.color.vb_teal else R.color.vb_sky,
+                            )
+                        )
+                    }
+                }
+            )
+            if (barFraction < 1f) {
+                barTrack.addView(
+                    View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - barFraction)
+                    }
+                )
+            }
+        }
+        paceContainer.addView(barTrack)
+
+        paceContainer.addView(
+            TextView(this).apply {
+                text = VitaBridgeTrackAnalytics.formatPace(split.paceSecPerKm)
+                textSize = 13f
+                gravity = Gravity.END
+                typeface = Typeface.create(numFont, if (isFastest) Typeface.BOLD else Typeface.NORMAL)
+                fontFeatureSettings = "tnum"
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@VitaBridgeWorkoutDetailActivity,
+                        if (isFastest) R.color.vb_teal_ink else R.color.vb_ink,
+                    )
+                )
+                layoutParams = LinearLayout.LayoutParams(dp(50), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(8)
+                }
+            }
+        )
+        row.addView(paceContainer)
+
+        if (hasHr) {
+            row.addView(
+                TextView(this).apply {
+                    text = split.avgHeartRateBpm?.let { "$it bpm" } ?: "--"
+                    textSize = 12.5f
+                    gravity = Gravity.END
+                    maxLines = 1
+                    typeface = numFont
+                    fontFeatureSettings = "tnum"
+                    setTextColor(
+                        ContextCompat.getColor(
+                            this@VitaBridgeWorkoutDetailActivity,
+                            if (split.avgHeartRateBpm != null) R.color.vb_ink2 else R.color.vb_ink3,
+                        )
+                    )
+                    layoutParams = LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+            )
+        }
+
+        if (hasElev) {
+            val elevText = split.elevationDeltaMeters?.let { delta ->
+                val rounded = delta.roundToInt()
+                when {
+                    rounded > 0 -> "+$rounded m"
+                    rounded < 0 -> "$rounded m"
+                    else -> "0 m"
+                }
+            } ?: "--"
+            row.addView(
+                TextView(this).apply {
+                    text = elevText
+                    textSize = 12.5f
+                    gravity = Gravity.END
+                    maxLines = 1
+                    typeface = numFont
+                    fontFeatureSettings = "tnum"
+                    setTextColor(
+                        ContextCompat.getColor(
+                            this@VitaBridgeWorkoutDetailActivity,
+                            if (split.elevationDeltaMeters != null) R.color.vb_ink2 else R.color.vb_ink3,
+                        )
+                    )
+                    layoutParams = LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+            )
+        }
+
+        return row
+    }
+
+    private fun computeSplitBarFraction(paceSecPerKm: Int, fastestPace: Int?, slowestPace: Int?): Float {
+        if (paceSecPerKm <= 0 || fastestPace == null || slowestPace == null || fastestPace <= 0) return 0f
+        val maxSpeed = 1.0 / fastestPace
+        val minSpeed = 1.0 / slowestPace
+        if (maxSpeed <= minSpeed) return 0.82f
+        val speed = 1.0 / paceSecPerKm
+        return (0.35 + 0.65 * ((speed - minSpeed) / (maxSpeed - minSpeed))).toFloat().coerceIn(0.35f, 1f)
     }
 
     private fun renderSourceBadges(workout: UnifiedWorkout) {
@@ -187,12 +578,17 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderHeroMetrics(workout: UnifiedWorkout, strength: ParsedStrengthWorkout?) {
+    private fun renderHeroMetrics(
+        workout: UnifiedWorkout,
+        strength: ParsedStrengthWorkout?,
+        trackSummary: TrackSummary? = null,
+    ) {
         val container = binding.vbDetailHeroMetrics
         container.removeAllViews()
         val numFmt = NumberFormat.getIntegerInstance(Locale.US)
 
         val metrics = mutableListOf<Triple<String, String, String>>()
+        val secondaryMetrics = mutableListOf<Triple<String, String, String>>()
         if (strength != null && strength.totalSets > 0) {
             metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f03c0d58), workout.durationMinutes.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_5b0acd18)))
             workout.activeCaloriesKcal?.let { metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f5eec974), numFmt.format(it), " kcal")) }
@@ -208,27 +604,61 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 metrics.add(Triple(getString(repsLabel), strength.totalReps.toString(), getString(R.string.vb_ui_s_793578ec)))
             }
         } else {
-            workout.distanceMeters?.takeIf { it > 0.0 }?.let {
+            val effectiveDistanceMeters = workout.distanceMeters?.takeIf { it > 0.0 }
+                ?: trackSummary?.totalDistanceMeters?.takeIf { it > 0.0 }
+            effectiveDistanceMeters?.let {
                 metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_9f5c1f37), String.format(Locale.US, "%.2f", it / 1000.0), " km"))
             }
-            if (workout.category == WorkoutCategory.RUNNING && workout.avgSpeedMps != null && workout.avgSpeedMps > 0.3) {
-                val secPerKm = (1000.0 / workout.avgSpeedMps).roundToInt()
-                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_2a2ae04f), String.format(Locale.US, "%d'%02d\"", secPerKm / 60, secPerKm % 60), " /km"))
-            } else if (workout.avgSpeedMps != null && workout.avgSpeedMps > 0.3) {
-                metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f95a9ad4), String.format(Locale.US, "%.1f", workout.avgSpeedMps * 3.6), " km/h"))
+            if (workout.category == WorkoutCategory.RUNNING) {
+                val avgPaceSec = workout.avgSpeedMps?.takeIf { it > 0.3 }?.let { (1000.0 / it).roundToInt() }
+                    ?: trackSummary?.avgPaceSecPerKm?.takeIf { it > 0 }
+                avgPaceSec?.let { secPerKm ->
+                    metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_2a2ae04f), VitaBridgeTrackAnalytics.formatPace(secPerKm), " /km"))
+                }
+            } else {
+                val effectiveSpeedMps = workout.avgSpeedMps?.takeIf { it > 0.3 }
+                    ?: trackSummary?.avgPaceSecPerKm?.takeIf { it > 0 }?.let { 1000.0 / it }
+                effectiveSpeedMps?.let { speed ->
+                    metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f95a9ad4), String.format(Locale.US, "%.1f", speed * 3.6), " km/h"))
+                }
             }
             workout.activeCaloriesKcal?.let { metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f5eec974), numFmt.format(it), " kcal")) }
             workout.avgHeartRate?.let { metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_87c943d5), it.toString(), " bpm")) }
-            workout.elevationGainMeters?.takeIf { it >= 1.0 }?.let {
+            val effectiveElevGain = workout.elevationGainMeters?.takeIf { it >= 1.0 }
+                ?: trackSummary?.elevationGainMeters?.takeIf { it >= 1.0 }
+            effectiveElevGain?.let {
                 metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_9450765e), it.roundToInt().toString(), " m"))
             }
             if (metrics.size < 4) {
                 metrics.add(Triple(this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_f03c0d58), workout.durationMinutes.toString(), this@VitaBridgeWorkoutDetailActivity.getString(R.string.vb_ui_s_5b0acd18)))
             }
+
+            if (workout.category == WorkoutCategory.RUNNING || workout.category == WorkoutCategory.WALKING) {
+                trackSummary?.bestKmPaceSecPerKm?.takeIf { it > 0 }?.let { bestPace ->
+                    secondaryMetrics.add(
+                        Triple(
+                            getString(R.string.vb_workout_detail_best_pace),
+                            VitaBridgeTrackAnalytics.formatPace(bestPace),
+                            " /km",
+                        )
+                    )
+                }
+            }
+            val effectiveCadence = workout.avgCadenceSpm?.takeIf { it > 0 }
+                ?: trackSummary?.avgCadenceSpm?.takeIf { it > 0 }
+            effectiveCadence?.let { cadence ->
+                secondaryMetrics.add(
+                    Triple(
+                        getString(R.string.vb_workout_detail_avg_cadence),
+                        cadence.toString(),
+                        " " + getString(R.string.vb_workout_detail_cadence_unit),
+                    )
+                )
+            }
         }
 
         val display = metrics.take(4)
-        val numFont = ResourcesCompat.getFont(this, R.font.vb_num)
+        val numFont = loadNumFont()
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
 
         for (rowIdx in 0..1) {
@@ -270,6 +700,51 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 row.addView(cell)
             }
             container.addView(row)
+        }
+
+        if (secondaryMetrics.isNotEmpty()) {
+            container.addView(
+                View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)).apply {
+                        topMargin = dp(14)
+                        bottomMargin = dp(12)
+                    }
+                    setBackgroundColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_hair))
+                }
+            )
+            val secRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
+            }
+            for (item in secondaryMetrics.take(2)) {
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                cell.addView(
+                    TextView(this).apply {
+                        text = item.first
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
+                    }
+                )
+                cell.addView(
+                    TextView(this).apply {
+                        text = buildValueWithUnit(item.second, item.third)
+                        textSize = 18f
+                        typeface = Typeface.create(numFont, Typeface.BOLD)
+                        fontFeatureSettings = "tnum"
+                        includeFontPadding = false
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink))
+                        setPadding(0, dp(2), 0, 0)
+                    }
+                )
+                secRow.addView(cell)
+            }
+            container.addView(secRow)
         }
     }
 
@@ -593,7 +1068,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
 
     private fun bindProgressionChips(progressions: List<StrengthExerciseProgression>) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        val numFont = ResourcesCompat.getFont(this, R.font.vb_num)
+        val numFont = loadNumFont()
         for (progression in progressions) {
             val row = progressionChipRows[progression.normalizedName] ?: continue
             row.removeAllViews()
@@ -664,7 +1139,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             isLocalDb = workout.isLocalDb,
             localSummaryId = summaryId,
             localDeviceAddress = workout.localDeviceAddress,
-            devices = GBApplication.app().deviceManager.devices,
+            devices = GBApplication.appOrNull()?.deviceManager?.devices.orEmpty(),
             addressOf = { it.address },
         )
         if (decision !is VitaBridgeWorkoutDeviceResolver.Decision.DEVICE_FOUND) {

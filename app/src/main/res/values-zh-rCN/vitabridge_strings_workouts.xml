@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Workout detail: route poster & per-km splits -->
+    <string name="vb_workout_route_title">运动轨迹</string>
+    <string name="vb_workout_route_elevation_summary">↑ %1$d m · ↓ %2$d m</string>
+    <string name="vb_workout_route_elevation_gain">↑ %1$d m</string>
+    <string name="vb_workout_route_elevation_loss">↓ %1$d m</string>
+    <string name="vb_workout_route_consent_prompt">Health Connect 需要您单次确认授权，才能显示本次运动的 GPS 轨迹。</string>
+    <string name="vb_workout_route_consent_btn">点击授权加载路线</string>
+    <string name="vb_workout_route_open_map">查看离线交互地图</string>
+    <string name="vb_workout_route_cd">运动轨迹图，%1$.2f 公里</string>
+
+    <string name="vb_workout_splits_title">每公里分段配速</string>
+    <string name="vb_workout_splits_fastest">最快 %1$s</string>
+    <string name="vb_workout_splits_col_km">公里</string>
+    <string name="vb_workout_splits_col_pace">配速</string>
+    <string name="vb_workout_splits_col_hr">心率</string>
+    <string name="vb_workout_splits_col_elev">爬升</string>
+    <string name="vb_workout_splits_partial_km">%1$.1f km</string>
+
+    <string name="vb_workout_detail_best_pace">最佳配速</string>
+    <string name="vb_workout_detail_avg_cadence">平均步频</string>
+    <string name="vb_workout_detail_cadence_unit">步/分</string>
+</resources>
