@@ -124,7 +124,12 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                 }
                 GBDevice.ACTION_DEVICE_CHANGED -> {
                     val device = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
-                    if (device != null && device.state != GBDevice.State.CONNECTED && device.address == binder.device?.address) {
+                    if (
+                        device != null &&
+                        device.state != GBDevice.State.INITIALIZED &&
+                        device.state != GBDevice.State.CONNECTED &&
+                        device.address == binder.device?.address
+                    ) {
                         binder.hide()
                     }
                 }

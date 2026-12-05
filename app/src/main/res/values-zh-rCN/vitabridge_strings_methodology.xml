@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 极简「体型校准」入口与弹窗 -->
+    <string name="vb_body_cal_title">体型校准</string>
+    <string name="vb_body_cal_subtitle">填一下腰围和颈围，让体脂测得更准</string>
+    <string name="vb_body_cal_subtitle_female">填一下腰围、颈围和臀围，让体脂测得更准</string>
+    <string name="vb_body_cal_status_active">已校准</string>
+    <string name="vb_body_cal_waist_label">腰围（cm）</string>
+    <string name="vb_body_cal_waist_hint">肚脐平齐处水平绕一圈</string>
+    <string name="vb_body_cal_neck_label">颈围（cm）</string>
+    <string name="vb_body_cal_neck_hint">选填 · 喉结下方最细处</string>
+    <string name="vb_body_cal_hip_label">臀围（cm）</string>
+    <string name="vb_body_cal_hip_hint">选填 · 臀部最丰满处</string>
+    <string name="vb_body_cal_done">完成</string>
+    <string name="vb_body_cal_reset">重置校准</string>
+    <string name="vb_body_cal_err_waist">请输入 40–200 cm 之间的有效腰围</string>
+    <string name="vb_body_cal_err_neck">请输入 20–70 cm 之间的有效颈围，或留空</string>
+    <string name="vb_body_cal_err_hip">请输入 50–200 cm 之间的有效臀围，或留空</string>
+    <string name="vb_body_cal_saved_toast">已完成体型校准</string>
+    <string name="vb_body_cal_reset_toast">已重置体型校准</string>
+
+    <!-- 「数据计算与处理说明」帮助页 -->
+    <string name="vb_methodology_title">数据计算与处理说明</string>
+    <string name="vb_methodology_about_subtitle">基础代谢、活动热量、静息心率、体型校准与睡眠算法</string>
+    <string name="vb_methodology_intro">穿戴设备和体脂秤上报的多为原始传感器读数或厂商各自估算值。VitaBridge 在本机采用公开透明的生理学模型做二次加工，确保今日页、详情图表、Health Connect 与数据出口看到的数值一致且可解释。</string>
+
+    <string name="vb_methodology_sec_body_fat">体脂率、体型校准与阻抗平滑</string>
+    <string name="vb_methodology_body_fat_body" formatted="false">• 未校准默认模式：按设备协议自动匹配开源 BIA 回归曲线（小米体脂秤、1byone/乐福、轻牛 QN-Scale，其余回退 Sun et al. 2003），并叠加 14 天异常防抖——过滤脚干/接触不良引起的单次跳变（3.5 天内突跳 &gt; 1.8%），连续 2 次一致称重即自动解锁跟随真实变化。\n• 体型校准模式（仅对已验证标准 50kHz 欧姆协议开放）：仅针对已核验上报标准单频 50kHz 脚对脚欧姆阻抗的体脂秤开放（目前白名单：小米体脂秤、1byone/乐福）。录入围度后，先用 U.S. Navy 海军公式计算个人基准体脂率（男性用腰围与颈围，女性用腰围、臀围与颈围）；若未填颈围/臀围则自动退化为 RFM 公式（男 64 − 20×身高/腰围，女 76 − 20×身高/腰围）；未设性别时取男女中性均值兜底。\n• 锚点系数与 EWMA 阻抗平滑：取近期 1–7 次有效阻抗称重（150–1200 Ω）均值，对照 H²/R 去脂体重方程求出个人锚点系数 k（限幅 [0.85, 1.25]）。后续每次称重先对原始阻抗做时间轴确定性 EWMA 平滑（正常 α = 0.25；单次跳变 &gt; 40 Ω 降权为 α = 0.05；越界直接沿用上次平滑阻抗），再乘以 k 输出体脂率（限幅 3%–50%），并同步重算水分、肌肉、骨量与秤端基础代谢。\n• 纯体重秤、八电极多频秤以及尚未验证标准欧姆量纲的私有协议体脂秤均自动跳过，完整保留各自原有算法与数值。</string>
+
+    <string name="vb_methodology_sec_energy">每日基础代谢与活动热量</string>
+    <string name="vb_methodology_energy_body" formatted="false">• 每日基础代谢（BMR，随体重/体脂动态变化）：有体脂秤有效体脂率（4%–60%）时优先采用 Katch-McArdle 公式（370 + 21.6 × 去脂体重）；无体脂数据时回退 Mifflin-St Jeor 公式（基于个人资料里的体重、身高、出生日期年龄与性别）。当日已消耗静息热量按已过时间线性累计（日 BMR × 当日已过分钟 / 1440）。\n• 日常非运动活动（NEAT）：读取手环/手表全天步数与活动分时热量，并自动剔除与运动记录重叠的时段避免重复计算。\n• 运动净消耗（EAT）：跑步/骑行/游泳/步行等有氧运动优先采用设备上报消耗或 Keytel (2005) 心率能耗公式（扣除静息 BMR）；力量/抗阻训练采用保守的 3.5–5.5 METs（按储备心率 %HRR 调节），避免力量训练心率飙升导致的 20%–50% 热量虚高。</string>
+
+    <string name="vb_methodology_sec_hr">静息心率与曲线平滑</string>
+    <string name="vb_methodology_hr_body">• 静息心率：从当日全天心率序列的低分位静息/睡眠窗口中估算，而非简单取单点最低值，避免表带松动造成的异常低谷误报。\n• 心率曲线死区平滑：可在心率设置中切换平滑档位（关闭 / 标准 / 顺滑），仅用于抑制展示曲线的 1–2 bpm 细碎毛刺，不会修改数据库原始心率采样。</string>
+
+    <string name="vb_methodology_sec_sleep">睡眠分期与零星小睡</string>
+    <string name="vb_methodology_sleep_body">• 主睡眠与分期：读取设备原生睡眠会话（深睡、浅睡、REM、清醒）及 Health Connect 睡眠记录，并按自然醒来日统一归属跨午夜睡眠。\n• 日间小睡：独立识别并保留白天零星小睡片段，在睡眠详情与每日健康简报中与主睡眠分期并列展示。</string>
+
+    <string name="vb_methodology_footer">所有处理均 100% 在手机本地完成，绝不篡改数据库中的原始传感器记录。随时重置校准或更新个人资料后，所有页面会自动按最新参数重算。</string>
+</resources>

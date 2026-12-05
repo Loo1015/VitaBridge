@@ -72,6 +72,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
 import nodomain.freeyourgadget.gadgetbridge.util.ui.swatch
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerPolicy
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyCalibration
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Entry
@@ -549,6 +550,20 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 ) { idx ->
                     save(policy.copy(sleepDelaySeconds = delayChoices[idx]))
                 }
+            }
+        }
+
+        // Body calibration suggestion row (shown only when the scale opts into standard 50 kHz ohm calibration).
+        if (scale != null && scale.deviceCoordinator.supportsStandardImpedanceCalibration(scale)) {
+            val calCard = page.section(getString(R.string.vb_body_cal_title))
+            val calStored = VitaBridgeBodyCalibration.load(this)
+            page.choiceRow(
+                calCard,
+                getString(R.string.vb_body_cal_title),
+                if (calStored.enabled) getString(R.string.vb_body_cal_status_active) else "",
+                subtitle = VitaBridgeBodyCalibrationDialog.subtitleForProfile(this),
+            ) {
+                VitaBridgeBodyCalibrationDialog.show(this, lifecycleScope) { renderMode() }
             }
         }
 

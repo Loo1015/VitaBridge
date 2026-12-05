@@ -931,6 +931,15 @@ public interface DeviceCoordinator {
     }
 
     /**
+     * Indicates whether this scale reports normalized single-frequency (50 kHz) foot-to-foot
+     * bio-impedance in standard ohms on {@link nodomain.freeyourgadget.gadgetbridge.model.WeightSample#getImpedanceOhm()}
+     * suitable for VitaBridge's personal circumference-anchored impedance calibration.
+     */
+    default boolean supportsStandardImpedanceCalibration(@NonNull final GBDevice device) {
+        return false;
+    }
+
+    /**
      * Indicates whether the device supports REM sleep tracking.
      */
     boolean supportsRemSleep(@NonNull final GBDevice device);

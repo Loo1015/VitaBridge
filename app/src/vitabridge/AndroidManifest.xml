@@ -111,6 +111,10 @@
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity" />
         <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataMethodologyActivity"
+            android:exported="false"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity" />
+        <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity"
             android:exported="false"
             android:label="@string/vitabridge_webhook_nav_title"

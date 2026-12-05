@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Minimal Body Calibration entry & dialog -->
+    <string name="vb_body_cal_title">Body calibration</string>
+    <string name="vb_body_cal_subtitle">Enter waist and neck for more accurate body fat</string>
+    <string name="vb_body_cal_subtitle_female">Enter waist, neck and hip for more accurate body fat</string>
+    <string name="vb_body_cal_status_active">Calibrated</string>
+    <string name="vb_body_cal_waist_label">Waist (cm)</string>
+    <string name="vb_body_cal_waist_hint">Measure level with navel</string>
+    <string name="vb_body_cal_neck_label">Neck (cm)</string>
+    <string name="vb_body_cal_neck_hint">Optional · below Adam\'s apple</string>
+    <string name="vb_body_cal_hip_label">Hip (cm)</string>
+    <string name="vb_body_cal_hip_hint">Optional · widest point</string>
+    <string name="vb_body_cal_done">Done</string>
+    <string name="vb_body_cal_reset">Reset</string>
+    <string name="vb_body_cal_err_waist">Enter a waist between 40 and 200 cm</string>
+    <string name="vb_body_cal_err_neck">Enter a neck between 20 and 70 cm, or leave blank</string>
+    <string name="vb_body_cal_err_hip">Enter a hip between 50 and 200 cm, or leave blank</string>
+    <string name="vb_body_cal_saved_toast">Body calibration saved</string>
+    <string name="vb_body_cal_reset_toast">Body calibration reset</string>
+
+    <!-- Data Calculation & Methodology help page -->
+    <string name="vb_methodology_title">How Data Is Calculated</string>
+    <string name="vb_methodology_about_subtitle">BMR, active calories, resting HR, body fat calibration &amp; sleep</string>
+    <string name="vb_methodology_intro">Wearables and scales only transmit raw sensors or vendor-specific estimates. VitaBridge applies transparent, open physiological models on-device so numbers stay consistent across Today cards, detail charts, Health Connect, and exports.</string>
+
+    <string name="vb_methodology_sec_body_fat">Body fat &amp; impedance calibration</string>
+    <string name="vb_methodology_body_fat_body" formatted="false">• Uncalibrated default: brand-matched BIA regression curves (Mi Body Composition Scale, 1byone/LeFu, QN-Scale, or Sun et al. 2003) paired with a 14-day outlier stabilizer that dampens isolated dry-foot spikes (> 1.8% jump within 3.5 days) while unlocking automatically once 2 consecutive weigh-ins confirm a real change.\n• Body calibration (optional, 50 kHz ohm whitelist): enabled only for scale protocols verified to report normalized single-frequency 50 kHz foot-to-foot resistance in standard ohms (currently Mi Body Composition Scale and 1byone/LeFu). When you enter tape measurements, VitaBridge computes a baseline body fat via U.S. Navy equations (male: waist &amp; neck; female: waist, hip &amp; neck), falling back to RFM if neck/hip is omitted and to a sex-neutral midpoint if sex is unset.\n• Anchor &amp; EWMA smoothing: recent valid impedance weigh-ins (150–1200 Ω) solve a personal scaling factor k clamped to [0.85, 1.25] against an H²/R lean-mass model. Subsequent raw impedances are smoothed deterministically (α = 0.25 normally, α = 0.05 on > 40 Ω contact jumps, carrying forward the previous value when out of range). Water, muscle, bone mass and scale BMR recompute consistently from the calibrated lean mass.\n• Weight-only scales, multi-frequency 8-electrode scales, and unverified proprietary impedance protocols stay on their native paths untouched.</string>
+
+    <string name="vb_methodology_sec_energy">Daily BMR &amp; active calories</string>
+    <string name="vb_methodology_energy_body" formatted="false">• Resting BMR (dynamic per day): uses Katch-McArdle (370 + 21.6 × lean body mass) whenever valid body fat (4–60%) is available from your scale, or Mifflin-St Jeor (weight, height, age from date of birth, sex) otherwise. Elapsed resting calories accrue linearly through the day (BMR × elapsed minutes / 1440).\n• Non-exercise activity (NEAT): hourly active calories from wearable step/activity samples outside recorded workout windows.\n• Exercise calories (EAT): aerobic workouts prefer authoritative device calories or Keytel (2005) heart-rate expenditure net of BMR; strength training uses a conservative 3.5–5.5 METs model scaled by %HRR to avoid wrist-HR overestimation during lifting. Overlapping workout windows replace band hourly NEAT to prevent double counting.</string>
+
+    <string name="vb_methodology_sec_hr">Resting heart rate &amp; curve smoothing</string>
+    <string name="vb_methodology_hr_body">• Resting HR: derived from low-percentile resting/sleep windows in your daily heart-rate stream rather than a single noisy minimum, reducing false dips from loose straps.\n• Chart deadband smoothing: optional configurable deadband (Off / Standard / Smooth in Heart Rate settings) suppresses tiny 1–2 bpm sensor jitter for cleaner visual curves without altering stored raw samples.</string>
+
+    <string name="vb_methodology_sec_sleep">Sleep stages &amp; daytime naps</string>
+    <string name="vb_methodology_sleep_body">• Main sleep &amp; stages: reads native sleep sessions (deep, light, REM, awake) reported by your wearable or Health Connect and aligns sleep-day boundaries cleanly across midnight.\n• Daytime naps: short daytime sleep segments are preserved separately from main overnight sleep and displayed alongside sleep stages in Sleep Detail and the daily health brief.</string>
+
+    <string name="vb_methodology_footer">All calculations run 100% locally on your phone without altering raw sensor records in the database. Resetting calibration or updating profile fields immediately recalculates views cleanly.</string>
+</resources>

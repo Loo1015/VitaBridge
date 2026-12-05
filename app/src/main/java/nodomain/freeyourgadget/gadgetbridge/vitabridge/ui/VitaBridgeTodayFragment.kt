@@ -27,6 +27,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
@@ -64,13 +66,18 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbTodayBinding
+import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.DailyBriefInput
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDailyBriefFormatter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController.LiveHrState
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetActions
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
@@ -105,6 +112,45 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private var initialLoadTriggered = false
     private var receiverRegistered = false
 
+    private data class InlineLiveHrHolder(
+        val card: MaterialCardView,
+        val lampView: VitaBridgeStatusLampView?,
+        val valueView: TextView,
+        val subtitleView: TextView,
+        val barView: VitaBridgeSegmentedBarView,
+        val pillLabel: TextView,
+        val device: GBDevice,
+        val mode: RealtimeHeartRateMode,
+        val idleLampKind: VitaBridgeStatusLampView.Kind,
+        val idleLampText: String?,
+        val idleValue: CharSequence,
+        val idleSubtitle: String,
+        val snapshot: TodaySnapshot,
+    )
+
+    private var inlineLiveHr: InlineLiveHrHolder? = null
+    private val liveHrHandler = Handler(Looper.getMainLooper())
+    private val liveHrController = VitaBridgeLiveHeartRateController(
+        nowMs = { System.currentTimeMillis() },
+        transport = object : VitaBridgeLiveHeartRateController.Transport {
+            override fun setRealtimeEnabled(enabled: Boolean) {
+                val dev = inlineLiveHr?.device
+                val service = if (dev != null) GBApplication.deviceService(dev) else GBApplication.deviceService()
+                service.onEnableRealtimeHeartRateMeasurement(enabled)
+            }
+        },
+    )
+    private val liveHrTicker = object : Runnable {
+        override fun run() {
+            liveHrController.onTick()
+            renderInlineLiveHrState()
+            val st = liveHrController.state
+            if (st is LiveHrState.CONNECTING || st is LiveHrState.STREAMING) {
+                liveHrHandler.postDelayed(this, 1_000L)
+            }
+        }
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
@@ -122,7 +168,29 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
                     refreshSnapshot(forceRefresh = true)
                 }
-                GBDevice.ACTION_DEVICE_CHANGED -> renderBridgeStatus()
+                GBDevice.ACTION_DEVICE_CHANGED -> {
+                    renderBridgeStatus()
+                    val boundAddress = inlineLiveHr?.device?.address
+                    val changed = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
+                    if (boundAddress != null && changed?.address == boundAddress &&
+                        changed.state != GBDevice.State.INITIALIZED &&
+                        changed.state != GBDevice.State.CONNECTED
+                    ) {
+                        stopInlineLiveHr()
+                    }
+                    if (selectedDate == LocalDate.now()) {
+                        snapshot?.takeIf { it.day == selectedDate }?.let(::renderCards)
+                    }
+                }
+                DeviceService.ACTION_REALTIME_SAMPLES -> {
+                    if (inlineLiveHr != null) {
+                        val sample = intent.getSerializableExtra(DeviceService.EXTRA_REALTIME_SAMPLE)
+                        if (sample is ActivitySample && sample.heartRate > 0) {
+                            liveHrController.onHeartRateSample(sample.heartRate)
+                            renderInlineLiveHrState()
+                        }
+                    }
+                }
             }
         }
     }
@@ -188,6 +256,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             addAction(GBApplication.ACTION_NEW_DATA)
             addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED)
             addAction(GBDevice.ACTION_DEVICE_CHANGED)
+            addAction(DeviceService.ACTION_REALTIME_SAMPLES)
         }
         LocalBroadcastManager.getInstance(requireContext()).registerReceiver(receiver, filter)
         receiverRegistered = true
@@ -220,7 +289,14 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         refreshSnapshot(forceRefresh = (selectedDate == LocalDate.now()))
     }
 
+    override fun onPause() {
+        stopInlineLiveHr()
+        super.onPause()
+    }
+
     override fun onDestroyView() {
+        stopInlineLiveHr()
+        inlineLiveHr = null
         loadJob?.cancel()
         weekGoalJob?.cancel()
         bridgePermissionJob?.cancel()
@@ -342,10 +418,88 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun selectDate(day: LocalDate) {
         if (day == selectedDate) return
+        if (day != LocalDate.now()) stopInlineLiveHr()
         selectedDate = day
         renderDateHeader(day)
         renderWeekStrip(day)
         refreshSnapshot()
+    }
+
+    private fun selectTriggerableLiveHrDevice(): Pair<GBDevice, RealtimeHeartRateMode>? {
+        val devices = runCatching { GBApplication.app().deviceManager.devices }.getOrDefault(emptyList())
+        val dev = VitaBridgeLiveHrCardBinder.selectDevice(devices) ?: return null
+        val mode = dev.deviceCoordinator.getRealtimeHeartRateMode(dev)
+        return if (mode == RealtimeHeartRateMode.CONTINUOUS_STREAM || mode == RealtimeHeartRateMode.ONE_SHOT) {
+            dev to mode
+        } else {
+            null
+        }
+    }
+
+    private fun toggleInlineLiveHr() {
+        val holder = inlineLiveHr ?: return
+        val st = liveHrController.state
+        if (st is LiveHrState.CONNECTING || st is LiveHrState.STREAMING) {
+            stopInlineLiveHr()
+        } else {
+            liveHrController.bindDevice(holder.mode, isConnected = true)
+            liveHrController.start()
+            liveHrHandler.removeCallbacks(liveHrTicker)
+            liveHrHandler.postDelayed(liveHrTicker, 1_000L)
+            renderInlineLiveHrState()
+        }
+    }
+
+    private fun stopInlineLiveHr() {
+        liveHrHandler.removeCallbacks(liveHrTicker)
+        val st = liveHrController.state
+        if (st is LiveHrState.CONNECTING || st is LiveHrState.STREAMING) {
+            liveHrController.stop()
+        }
+        renderInlineLiveHrState()
+    }
+
+    private fun renderInlineLiveHrState() {
+        val holder = inlineLiveHr ?: return
+        val ctx = context ?: return
+        val st = liveHrController.state
+        val active = st is LiveHrState.CONNECTING || st is LiveHrState.STREAMING
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        if (active) {
+            holder.card.strokeWidth = dp(1)
+            holder.card.strokeColor = ContextCompat.getColor(ctx, R.color.vb_teal)
+            holder.lampView?.setLamp(
+                VitaBridgeStatusLampView.Kind.ACTIVE,
+                ctx.getString(R.string.vb_r2_tdy_hr_live_lamp),
+            )
+            holder.pillLabel.text = ctx.getString(R.string.vb_r2_tdy_hr_live_stop)
+            holder.pillLabel.setBackgroundResource(R.drawable.vb_bg_pill_coral_tint)
+            holder.pillLabel.setTextColor(ContextCompat.getColor(ctx, R.color.vb_coral))
+            val stats = (st as? LiveHrState.STREAMING)?.stats
+            if (stats != null && stats.currentBpm > 0) {
+                holder.valueView.text = styledValueUnit(ctx, "${stats.currentBpm}", "bpm")
+                holder.subtitleView.text = ctx.getString(
+                    R.string.vb_r2_tdy_hr_live_session,
+                    stats.minBpm,
+                    stats.maxBpm,
+                )
+                holder.barView.setProgress(((stats.currentBpm - 45) / 110f).coerceIn(0.15f, 1f), R.color.vb_teal)
+            } else {
+                holder.subtitleView.text = ctx.getString(R.string.vb_r2_tdy_hr_live_waiting)
+            }
+        } else {
+            val defaultStroke = if (VitaBridgeUiMode.isContrastingSurfaces(ctx)) dp(1) else 0
+            holder.card.strokeWidth = defaultStroke
+            holder.card.strokeColor = ContextCompat.getColor(ctx, R.color.vb_hair)
+            holder.idleLampText?.let { holder.lampView?.setLamp(holder.idleLampKind, it) }
+            holder.pillLabel.text = ctx.getString(R.string.vb_r2_tdy_hr_live_btn)
+            holder.pillLabel.setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
+            holder.pillLabel.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+            val doneBpm = (st as? LiveHrState.ONE_SHOT_DONE)?.stats?.currentBpm?.takeIf { it > 0 }
+            holder.valueView.text = if (doneBpm != null) styledValueUnit(ctx, "$doneBpm", "bpm") else holder.idleValue
+            holder.subtitleView.text = holder.idleSubtitle
+            configureBar(TodayCardId.HR, holder.snapshot, holder.barView)
+        }
     }
 
     // ---------------- Header / week strip ----------------
@@ -571,6 +725,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = _binding ?: return
         val ctx = requireContext()
         val container = binding.vbTodayCardsContainer
+        inlineLiveHr = null
         container.removeAllViews()
         container.clipChildren = false
         container.clipToPadding = false
@@ -885,6 +1040,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
 
         // Top row: [15dp icon + title (weight 1f)] on left, [StatusLampView] flush right
+        var lampView: VitaBridgeStatusLampView? = null
         inner.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -908,30 +1064,76 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 }
             })
             spec.lampText?.let { lamp ->
-                addView(VitaBridgeStatusLampView(ctx).apply {
+                lampView = VitaBridgeStatusLampView(ctx).apply {
                     setLamp(lampState.toViewKind(), lamp)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     )
-                })
+                }
+                addView(lampView)
             }
         })
 
-        // Big numeral + smaller muted unit
-        inner.addView(TextView(ctx).apply {
+        // Big numeral + smaller muted unit (Option A: inline live HR pill on the right when supported)
+        val liveHrTarget = if (id == TodayCardId.HR && s.day == LocalDate.now()) {
+            selectTriggerableLiveHrDevice()
+        } else {
+            null
+        }
+        val valueView = TextView(ctx).apply {
             text = spec.valueSpannable
             typeface = ResourcesCompat.getFont(ctx, R.font.vb_num_bold)
             fontFeatureSettings = "tnum"
             setTextColor(ContextCompat.getColor(ctx, if (spec.hasData) R.color.vb_ink else R.color.vb_ink3))
             includeFontPadding = false
             maxLines = 1
-            layoutParams = LinearLayout.LayoutParams(
+        }
+        var livePillLabel: TextView? = null
+        if (liveHrTarget != null) {
+            inner.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isBaselineAligned = false
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+                addView(valueView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(4)
+                })
+                val pillText = TextView(ctx).apply {
+                    text = ctx.getString(R.string.vb_r2_tdy_hr_live_btn)
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    maxLines = 1
+                    includeFontPadding = false
+                    gravity = Gravity.CENTER
+                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                    setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    minHeight = dp(28)
+                }
+                livePillLabel = pillText
+                // 48dp minimum touch height wrapper so tapping live HR never triggers card detail navigation.
+                addView(FrameLayout(ctx).apply {
+                    minimumHeight = dp(48)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { toggleInlineLiveHr() }
+                    addView(pillText, FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.CENTER_VERTICAL or Gravity.END,
+                    ))
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            })
+        } else {
+            inner.addView(valueView, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
-        })
+            ).apply { topMargin = dp(8) })
+        }
 
         // Secondary metric subtitle
-        inner.addView(TextView(ctx).apply {
+        val subtitleView = TextView(ctx).apply {
             text = spec.subtitle
             textSize = 12f
             setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
@@ -940,11 +1142,12 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             includeFontPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(6) }
-        })
+            ).apply { topMargin = if (liveHrTarget != null) dp(2) else dp(6) }
+        }
+        inner.addView(subtitleView)
 
         // Bottom 5dp semantic segmented/progress bar
-        inner.addView(VitaBridgeSegmentedBarView(ctx).apply {
+        val barView = VitaBridgeSegmentedBarView(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(5)
             ).apply { topMargin = dp(9) }
@@ -953,7 +1156,27 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             } else {
                 setProgress(0f, R.color.vb_sunk)
             }
-        })
+        }
+        inner.addView(barView)
+
+        if (liveHrTarget != null && livePillLabel != null) {
+            inlineLiveHr = InlineLiveHrHolder(
+                card = card,
+                lampView = lampView,
+                valueView = valueView,
+                subtitleView = subtitleView,
+                barView = barView,
+                pillLabel = livePillLabel!!,
+                device = liveHrTarget.first,
+                mode = liveHrTarget.second,
+                idleLampKind = lampState.toViewKind(),
+                idleLampText = spec.lampText,
+                idleValue = spec.valueSpannable,
+                idleSubtitle = spec.subtitle,
+                snapshot = s,
+            )
+            renderInlineLiveHrState()
+        }
 
         card.addView(inner)
         return card

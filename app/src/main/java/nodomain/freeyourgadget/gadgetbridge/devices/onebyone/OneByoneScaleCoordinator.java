@@ -87,4 +87,9 @@ public class OneByoneScaleCoordinator extends AbstractBLEDeviceCoordinator {
     public DeviceKind getDeviceKind(@NonNull final GBDevice device) {
         return DeviceKind.SCALE;
     }
+
+    @Override
+    public boolean supportsStandardImpedanceCalibration(@NonNull final GBDevice device) {
+        return true;
+    }
 }

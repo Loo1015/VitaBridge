@@ -89,6 +89,11 @@
     <string name="vb_r2_tdy_card_workout">今日活动记录</string>
     <string name="vb_r2_tdy_kcal_sub">休息 %1$s · 占比 %2$s</string>
     <string name="vb_r2_tdy_hr_sub">区间 %1$d–%2$d bpm</string>
+    <string name="vb_r2_tdy_hr_live_btn">测心率</string>
+    <string name="vb_r2_tdy_hr_live_stop">停止</string>
+    <string name="vb_r2_tdy_hr_live_lamp">实时监测</string>
+    <string name="vb_r2_tdy_hr_live_waiting">等待采样…</string>
+    <string name="vb_r2_tdy_hr_live_session">本次 %1$d–%2$d</string>
     <string name="vb_r2_tdy_hrv_sub">昨夜 %1$d ms</string>
     <string name="vb_r2_tdy_steps_sub_remaining">目标 %1$s · 还差 %2$s</string>
     <string name="vb_r2_tdy_steps_sub_exceeded">目标 %1$s · 超出 %2$s</string>

@@ -48,6 +48,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyCalibration
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
@@ -140,12 +141,14 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                     }
                 }
                 val stabilized = VitaBridgeBodyFatStabilizer.stabilize(
-                    rawItems.map { (_, s, comp) ->
+                    rawItems.map { (dev, s, comp) ->
                         VitaBridgeBodyFatStabilizer.Input(
                             timestampMs = s.timestamp,
                             weightKg = s.weightKg,
                             impedanceOhm = s.impedanceOhm,
-                            rawComposition = comp
+                            rawComposition = comp,
+                            supportsStandardImpedanceCalibration =
+                                dev.deviceCoordinator.supportsStandardImpedanceCalibration(dev),
                         )
                     }
                 )
@@ -348,6 +351,55 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         }
         listCard.addView(listBox)
         contentRoot.addView(listCard)
+
+        // 4. Minimal Body Calibration suggestion row (only for scales whitelisted for 50 kHz ohm calibration).
+        if (items.any { it.sample.impedanceOhm != null && it.device.deviceCoordinator.supportsStandardImpedanceCalibration(it.device) }) {
+            val calCard = makeCard(topMarginDp = 12)
+            val calStored = VitaBridgeBodyCalibration.load(this)
+            val calRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                VitaBridgeUiMode.applyRippleForeground(this)
+                setOnClickListener {
+                    VitaBridgeBodyCalibrationDialog.show(this@VitaBridgeWeightDetailActivity, lifecycleScope) {
+                        reloadData()
+                    }
+                }
+            }
+            calRow.addView(
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
+                        text = getString(R.string.vb_body_cal_title)
+                        textSize = 14.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
+                    })
+                    addView(TextView(this@VitaBridgeWeightDetailActivity).apply {
+                        text = VitaBridgeBodyCalibrationDialog.subtitleForProfile(this@VitaBridgeWeightDetailActivity)
+                        textSize = 12.5f
+                        setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
+                        setPadding(0, dp(2), 0, 0)
+                    })
+                },
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) },
+            )
+            if (calStored.enabled) {
+                calRow.addView(TextView(this).apply {
+                    text = getString(R.string.vb_body_cal_status_active)
+                    textSize = 12.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_teal_ink))
+                    setPadding(0, 0, dp(6), 0)
+                })
+            }
+            calRow.addView(VitaBridgeRows.chevron(this, tintRes = R.color.vb_ink4))
+            calCard.addView(calRow)
+            contentRoot.addView(calCard)
+        }
     }
 
     private fun buildTrendReadings(count: Int): List<VitaBridgeWeightTrendMath.Reading> {

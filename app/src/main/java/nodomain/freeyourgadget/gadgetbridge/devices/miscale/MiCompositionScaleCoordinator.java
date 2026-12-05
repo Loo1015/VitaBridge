@@ -84,6 +84,11 @@ public class MiCompositionScaleCoordinator extends AbstractBLEDeviceCoordinator 
     }
 
     @Override
+    public boolean supportsStandardImpedanceCalibration(@NonNull GBDevice device) {
+        return true;
+    }
+
+    @Override
     public boolean supportsCharts(@NonNull GBDevice device) {
         return true;
     }

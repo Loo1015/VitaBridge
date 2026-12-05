@@ -73,7 +73,9 @@ abstract class BodyCompositionWidget : MetricWidget<BodyCompositionWidget.Data>(
                             timestampMs = s.timestamp,
                             weightKg = s.weightKg,
                             impedanceOhm = s.impedanceOhm,
-                            rawComposition = BodyCompositionEstimates.composition(db.daoSession, s)
+                            rawComposition = BodyCompositionEstimates.composition(db.daoSession, s),
+                            supportsStandardImpedanceCalibration =
+                                dev.deviceCoordinator.supportsStandardImpedanceCalibration(dev),
                         )
                     }
             }

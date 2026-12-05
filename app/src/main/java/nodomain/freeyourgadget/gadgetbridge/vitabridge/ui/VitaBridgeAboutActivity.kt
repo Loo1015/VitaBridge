@@ -179,6 +179,9 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
                 Triple(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_45a0172d), this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_9e153042)) {
                     startActivity(Intent(this, VitaBridgeFaqActivity::class.java))
                 },
+                Triple(getString(R.string.vb_methodology_title), getString(R.string.vb_methodology_about_subtitle)) {
+                    startActivity(Intent(this, VitaBridgeDataMethodologyActivity::class.java))
+                },
                 Triple(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_d50afe85), "https://github.com/Loo1015/VitaBridge") {
                     openUrl("https://github.com/Loo1015/VitaBridge")
                 },

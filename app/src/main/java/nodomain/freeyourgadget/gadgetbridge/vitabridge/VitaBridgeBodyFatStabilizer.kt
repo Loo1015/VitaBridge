@@ -63,7 +63,8 @@ object VitaBridgeBodyFatStabilizer {
         val timestampMs: Long,
         val weightKg: Float,
         val impedanceOhm: Int?,
-        val rawComposition: BodyComposition?
+        val rawComposition: BodyComposition?,
+        val supportsStandardImpedanceCalibration: Boolean = true,
     )
 
     data class Output(
@@ -89,14 +90,30 @@ object VitaBridgeBodyFatStabilizer {
 
     /**
      * Stabilizes [inputs] chronologically and returns results aligned 1-to-1 with [inputs]'s order.
+     * When the user has configured personal body calibration ([VitaBridgeBodyCalibration]),
+     * applies deterministic impedance EWMA smoothing + anchor scaling across all impedance-bearing
+     * weigh-ins while leaving weight-only samples untouched.
      */
     @JvmStatic
-    fun stabilize(inputs: List<Input>): List<Output> {
+    fun stabilize(inputs: List<Input>): List<Output> =
+        stabilize(inputs, VitaBridgeBodyCalibration.loadRuntimeSafe())
+
+    @JvmStatic
+    fun stabilize(
+        inputs: List<Input>,
+        calibration: VitaBridgeBodyCalibration.RuntimeCalibration?,
+    ): List<Output> {
         if (inputs.isEmpty()) return emptyList()
 
         val indexedChronological = inputs.withIndex().sortedWith(
             compareBy<IndexedValue<Input>> { it.value.timestampMs }.thenBy { it.index }
         )
+
+        if (calibration != null && calibration.stored.enabled && calibration.stored.hasValidWaist) {
+            val calibrated = tryStabilizeWithCalibration(indexedChronological, inputs.size, calibration)
+            if (calibrated != null) return calibrated
+        }
+
         val outputs = arrayOfNulls<Output>(inputs.size)
 
         val trusted = mutableListOf<TrustedPoint>()
@@ -193,6 +210,110 @@ object VitaBridgeBodyFatStabilizer {
         return outputs.map { it!! }
     }
 
+    private fun tryStabilizeWithCalibration(
+        indexedChronological: List<IndexedValue<Input>>,
+        totalSize: Int,
+        calibration: VitaBridgeBodyCalibration.RuntimeCalibration,
+    ): List<Output>? {
+        val stored = calibration.stored
+        val user = calibration.user
+        val effectiveK: Double = if (stored.hasAnchorK) {
+            stored.calibrationK!!.toDouble()
+        } else {
+            val waist = stored.waistCm?.toDouble() ?: return null
+            val anchorBf = VitaBridgeBodyCalibration.estimateAnchorBodyFatPercent(
+                waistCm = waist,
+                neckCm = stored.neckCm?.toDouble(),
+                hipCm = stored.hipCm?.toDouble(),
+                heightCm = user.heightCm.toDouble(),
+                gender = user.gender,
+            ) ?: return null
+            val validPoints = indexedChronological.mapNotNull { (_, item) ->
+                if (!item.supportsStandardImpedanceCalibration) return@mapNotNull null
+                val imp = item.impedanceOhm ?: return@mapNotNull null
+                if (item.weightKg.isFinite() && item.weightKg in 30f..250f &&
+                    imp.toDouble() in VitaBridgeBodyCalibration.IMPEDANCE_MIN_OHM..VitaBridgeBodyCalibration.IMPEDANCE_MAX_OHM
+                ) {
+                    VitaBridgeBodyCalibration.WeighInPoint(item.weightKg, imp)
+                } else {
+                    null
+                }
+            }
+            val resolved = VitaBridgeBodyCalibration.computeCalibrationK(anchorBf, validPoints, user)
+                ?: return null
+            calibration.onAnchorResolved?.invoke(resolved)
+            resolved
+        }
+
+        val outputs = arrayOfNulls<Output>(totalSize)
+        var ewmaImpedance: Double? = null
+
+        for ((origIdx, item) in indexedChronological) {
+            val rawComp = item.rawComposition
+            val rawImp = item.impedanceOhm
+            if (!item.supportsStandardImpedanceCalibration || rawImp == null || !item.weightKg.isFinite() || item.weightKg <= 0f) {
+                outputs[origIdx] = Output(
+                    timestampMs = item.timestampMs,
+                    weightKg = item.weightKg,
+                    impedanceOhm = rawImp,
+                    rawComposition = rawComp,
+                    effectiveComposition = rawComp,
+                    wasStabilized = false,
+                    baselineBodyFatPercent = null,
+                )
+                continue
+            }
+
+            val prevEwma = ewmaImpedance
+            val outOfRange = rawImp.toDouble() !in VitaBridgeBodyCalibration.IMPEDANCE_MIN_OHM..VitaBridgeBodyCalibration.IMPEDANCE_MAX_OHM
+            val jumped = !outOfRange && prevEwma != null && abs(rawImp - prevEwma) > VitaBridgeBodyCalibration.JUMP_THRESHOLD_OHM
+            val nextEwma = VitaBridgeBodyCalibration.nextEwmaImpedance(rawImp, prevEwma)
+            ewmaImpedance = nextEwma
+
+            val calibratedBf = nextEwma?.let {
+                VitaBridgeBodyCalibration.computeCalibratedBodyFatPercent(
+                    weightKg = item.weightKg.toDouble(),
+                    smoothedImpedanceOhm = it,
+                    calibrationK = effectiveK,
+                    user = user,
+                )
+            }
+            if (calibratedBf == null) {
+                outputs[origIdx] = Output(
+                    timestampMs = item.timestampMs,
+                    weightKg = item.weightKg,
+                    impedanceOhm = rawImp,
+                    rawComposition = rawComp,
+                    effectiveComposition = rawComp,
+                    wasStabilized = false,
+                    baselineBodyFatPercent = null,
+                )
+                continue
+            }
+
+            val effectiveComp = if (rawComp != null) {
+                VitaBridgeScaleFormulaResolver.recomputeForClampedBodyFat(
+                    raw = rawComp,
+                    weightKg = item.weightKg,
+                    newBodyFatPercent = calibratedBf,
+                )
+            } else {
+                VitaBridgeBodyCalibration.buildCompositionFromBodyFat(item.weightKg, calibratedBf)
+            }
+            outputs[origIdx] = Output(
+                timestampMs = item.timestampMs,
+                weightKg = item.weightKg,
+                impedanceOhm = rawImp,
+                rawComposition = rawComp,
+                effectiveComposition = effectiveComp,
+                wasStabilized = outOfRange || jumped,
+                baselineBodyFatPercent = calibratedBf,
+            )
+        }
+
+        return outputs.map { it!! }
+    }
+
     /**
      * Convenience helper: computes brand-adapted raw composition for each [WeightSample] and
      * runs chronological outlier stabilization, returning results aligned with [samples].
@@ -201,11 +322,13 @@ object VitaBridgeBodyFatStabilizer {
     fun stabilizeSamples(session: DaoSession, samples: List<WeightSample>): List<Output> {
         if (samples.isEmpty()) return emptyList()
         val inputs = samples.map { s ->
+            val deviceType = VitaBridgeScaleFormulaResolver.resolveDeviceType(session, s)
             Input(
                 timestampMs = s.timestamp,
                 weightKg = s.weightKg,
                 impedanceOhm = s.impedanceOhm,
-                rawComposition = BodyCompositionEstimates.composition(session, s)
+                rawComposition = BodyCompositionEstimates.composition(session, s),
+                supportsStandardImpedanceCalibration = VitaBridgeBodyCalibration.supportsStandardImpedanceCalibration(deviceType),
             )
         }
         return stabilize(inputs)
