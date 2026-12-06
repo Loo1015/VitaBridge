@@ -22,6 +22,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -347,7 +348,6 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             onAction = { startActivity(Intent(this, VitaBridgeHealthConnectActivity::class.java)) },
         )
 
-        val contrasting = VitaBridgeUiMode.isContrastingSurfaces(this)
         val checks = mapOf(
             GBPermission.BLUETOOTH to bluetooth,
             GBPermission.NOTIFICATION_ACCESS to listener,
@@ -365,7 +365,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
                 PermissionGroup.NOTIFICATION_ALERTS, PermissionGroup.OPTIONAL_OTHER -> renderPermissionRows(group, dp)
                 PermissionGroup.BACKGROUND_KEEP_ALIVE -> {
                     renderCompanionAssociation(dp)
-                    renderManualKeepAliveCards(dp, contrasting)
+                    renderManualKeepAliveCards(dp)
                 }
             }
         }
@@ -463,156 +463,26 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         cardsBox.addView(card(content))
     }
 
-    private fun renderManualKeepAliveCards(dp: (Int) -> Int, contrasting: Boolean) {
-        val autostartConfirmed = isAutostartConfirmed()
+    private fun renderManualKeepAliveCards(dp: (Int) -> Int) {
         cardsBox.addView(
-            buildManualCard(
+            VitaBridgeKeepAliveManualCardSupport.buildAutostartManualCard(
+                context = this,
                 dp = dp,
-                contrasting = contrasting,
-                title = getString(R.string.vb_keepalive_autostart_card_title),
-                subtitle = getString(R.string.vb_keepalive_autostart_card_subtitle),
                 tip = autostartTipForDevice(),
-                confirmed = autostartConfirmed,
-                primaryActionLabel = getString(R.string.vb_keepalive_autostart_go_settings),
-                onPrimaryAction = { openAutostartSettings() },
-                confirmLabel = getString(
-                    if (autostartConfirmed) R.string.vb_keepalive_manual_undo else R.string.vb_keepalive_manual_mark_done
-                ),
-                onConfirm = { setAutostartConfirmed(!isAutostartConfirmed()) }
+                confirmed = isAutostartConfirmed(),
+                onOpenSettings = { openAutostartSettings() },
+                onConfirm = { setAutostartConfirmed(!isAutostartConfirmed()) },
             )
         )
 
-        val lockConfirmed = isRecentsLockConfirmed()
         cardsBox.addView(
-            buildManualCard(
+            VitaBridgeKeepAliveManualCardSupport.buildRecentsLockManualCard(
+                context = this,
                 dp = dp,
-                contrasting = contrasting,
-                title = getString(R.string.vb_ui_s_996a5d49),
-                subtitle = getString(R.string.vb_ui_s_186edf5c),
-                tip = getString(R.string.vb_ui_s_c92e95c4),
-                confirmed = lockConfirmed,
-                primaryActionLabel = getString(R.string.vb_ui_s_3705e939),
-                onPrimaryAction = { openAppDetails() },
-                confirmLabel = getString(
-                    if (lockConfirmed) R.string.vb_keepalive_lock_undo else R.string.vb_keepalive_lock_mark_done
-                ),
-                onConfirm = { setRecentsLockConfirmed(!isRecentsLockConfirmed()) }
+                confirmed = isRecentsLockConfirmed(),
+                onConfirm = { setRecentsLockConfirmed(!isRecentsLockConfirmed()) },
             )
         )
-    }
-
-    private fun buildManualCard(
-        dp: (Int) -> Int,
-        contrasting: Boolean,
-        title: String,
-        subtitle: String,
-        tip: String,
-        confirmed: Boolean,
-        primaryActionLabel: String?,
-        onPrimaryAction: (() -> Unit)?,
-        confirmLabel: String,
-        onConfirm: () -> Unit
-    ): MaterialCardView {
-        // Level.SURFACE surface; pending/unconfirmed items keep an amber hairline accent on top of
-        // the shared stroke contract, confirmed items fall back to the standard contrast hairline.
-        val card = VitaBridgeSurfaces.card(
-            this,
-            VitaBridgeSurfaces.Level.SURFACE,
-            bottomMarginDp = 12,
-        ).apply {
-            if (!confirmed) {
-                strokeWidth = dp(1)
-                strokeColor = ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_amber_border)
-            }
-        }
-        val inner = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        topRow.addView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(10)
-                }
-                addView(
-                    TextView(this@VitaBridgeKeepAliveActivity).apply {
-                        text = title
-                        textSize = 15f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink))
-                    }
-                )
-                addView(
-                    TextView(this@VitaBridgeKeepAliveActivity).apply {
-                        text = subtitle
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink3))
-                        setPadding(0, dp(3), 0, 0)
-                    }
-                )
-            }
-        )
-        // Confirmed state is a read-only success badge; pending state stays an actionable capsule.
-        topRow.addView(if (confirmed) {
-            grantedPill(getText(R.string.vb_keepalive_manual_confirmed))
-        } else {
-            actionPill(getText(R.string.vb_keepalive_manual_pending), VitaBridgeButtons.Tone.TONAL, action = onConfirm)
-        })
-        inner.addView(topRow)
-
-        inner.addView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(10) }
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
-                addView(
-                    TextView(this@VitaBridgeKeepAliveActivity).apply {
-                        text = tip
-                        textSize = 12f
-                        setTextColor(ContextCompat.getColor(this@VitaBridgeKeepAliveActivity, R.color.vb_ink2))
-                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    }
-                )
-            }
-        )
-
-        inner.addView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(4) }
-                if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
-                    addView(context.actionPill(primaryActionLabel, VitaBridgeButtons.Tone.SECONDARY, action = onPrimaryAction))
-                }
-                addView(
-                    context.actionPill(
-                        confirmLabel,
-                        if (confirmed) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
-                        action = onConfirm,
-                    ),
-                    LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { marginStart = dp(8) },
-                )
-            }
-        )
-
-        card.addView(inner)
-        return card
     }
 
     private fun autostartTipForDevice(): String {
@@ -770,4 +640,276 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     companion object {
         private const val REQ_COMPANION_ASSOCIATE = 0x5643
     }
+}
+
+internal enum class ManualCardBadgeState {
+    CONFIRMED_READ_ONLY,
+    PENDING_ACTIONABLE,
+    PENDING_READ_ONLY,
+}
+
+internal object VitaBridgeKeepAliveManualCardSupport {
+    fun resolveBadgeState(
+        confirmed: Boolean,
+        hasPrimaryAction: Boolean,
+    ): ManualCardBadgeState = when {
+        confirmed -> ManualCardBadgeState.CONFIRMED_READ_ONLY
+        hasPrimaryAction -> ManualCardBadgeState.PENDING_ACTIONABLE
+        else -> ManualCardBadgeState.PENDING_READ_ONLY
+    }
+
+    fun resolveBadgeAction(
+        confirmed: Boolean,
+        onPrimaryAction: (() -> Unit)?,
+    ): (() -> Unit)? = if (!confirmed) onPrimaryAction else null
+
+    fun resolvePendingBadgeContentDescription(
+        context: Context,
+        pendingLabel: CharSequence,
+        primaryActionLabel: CharSequence?,
+        title: CharSequence,
+        hasPrimaryAction: Boolean,
+    ): CharSequence = if (hasPrimaryAction) {
+        val target = primaryActionLabel?.takeIf { it.isNotBlank() } ?: title
+        context.getString(R.string.vb_permissions_action_named, pendingLabel, target)
+    } else {
+        pendingLabel
+    }
+
+    fun buildTopRightBadge(
+        context: Context,
+        title: CharSequence,
+        confirmed: Boolean,
+        primaryActionLabel: CharSequence?,
+        onPrimaryAction: (() -> Unit)?,
+        dp: (Int) -> Int = { VitaBridgeUiMode.dp(context, it) },
+    ): View = when (resolveBadgeState(confirmed, onPrimaryAction != null)) {
+        ManualCardBadgeState.CONFIRMED_READ_ONLY ->
+            context.grantedPill(context.getText(R.string.vb_keepalive_manual_confirmed))
+
+        ManualCardBadgeState.PENDING_ACTIONABLE -> {
+            val pendingLabel = context.getText(R.string.vb_keepalive_manual_pending)
+            val action = requireNotNull(resolveBadgeAction(confirmed = false, onPrimaryAction = onPrimaryAction))
+            // Route pending badge taps to the settings destination; only the bottom explicit
+            // confirmation button toggles the manual confirmation state.
+            VitaBridgeButtons.rowCapsule(
+                context = context,
+                text = pendingLabel,
+                tone = VitaBridgeButtons.Tone.SECONDARY,
+                onClick = action,
+            ).apply {
+                applyPendingAmberStyle(VitaBridgeButtons.pillOf(this), dp, outlined = true)
+                contentDescription = resolvePendingBadgeContentDescription(
+                    context = context,
+                    pendingLabel = pendingLabel,
+                    primaryActionLabel = primaryActionLabel,
+                    title = title,
+                    hasPrimaryAction = true,
+                )
+            }
+        }
+
+        ManualCardBadgeState.PENDING_READ_ONLY -> {
+            val pendingLabel = context.getText(R.string.vb_keepalive_manual_pending)
+            TextView(context).apply {
+                text = pendingLabel
+                textSize = 12.5f
+                setTypeface(null, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                minimumHeight = dp(VitaBridgeButtons.ROW_CAPSULE_VISUAL_HEIGHT_DP)
+                setPadding(dp(14), dp(5), dp(14), dp(5))
+                applyPendingAmberStyle(this, dp, outlined = false)
+                isClickable = false
+                isFocusable = false
+                contentDescription = resolvePendingBadgeContentDescription(
+                    context = context,
+                    pendingLabel = pendingLabel,
+                    primaryActionLabel = primaryActionLabel,
+                    title = title,
+                    hasPrimaryAction = false,
+                )
+            }
+        }
+    }
+
+    private fun applyPendingAmberStyle(
+        pill: TextView,
+        dp: (Int) -> Int,
+        outlined: Boolean,
+    ) {
+        val ctx = pill.context
+        pill.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
+        if (outlined) {
+            pill.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(VitaBridgeButtons.PILL_CORNER_DP).toFloat()
+                setColor(ContextCompat.getColor(ctx, R.color.vb_amber_tint))
+                setStroke(dp(1), ContextCompat.getColor(ctx, R.color.vb_amber_border))
+            }
+        } else {
+            pill.setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
+        }
+    }
+
+    fun buildManualCard(
+        context: Context,
+        dp: (Int) -> Int = { VitaBridgeUiMode.dp(context, it) },
+        title: String,
+        subtitle: String,
+        tip: String,
+        confirmed: Boolean,
+        primaryActionLabel: String?,
+        onPrimaryAction: (() -> Unit)?,
+        confirmLabel: String,
+        onConfirm: () -> Unit,
+    ): MaterialCardView {
+        // Level.SURFACE surface; pending/unconfirmed items keep an amber hairline accent on top of
+        // the shared stroke contract, confirmed items fall back to the standard contrast hairline.
+        val card = VitaBridgeSurfaces.card(
+            context,
+            VitaBridgeSurfaces.Level.SURFACE,
+            bottomMarginDp = 12,
+        ).apply {
+            if (!confirmed) {
+                strokeWidth = dp(1)
+                strokeColor = ContextCompat.getColor(context, R.color.vb_amber_border)
+            }
+        }
+        val inner = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        val topRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(10)
+                }
+                addView(
+                    TextView(context).apply {
+                        text = title
+                        textSize = 15f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
+                    }
+                )
+                addView(
+                    TextView(context).apply {
+                        text = subtitle
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
+                        setPadding(0, dp(3), 0, 0)
+                    }
+                )
+            }
+        )
+        topRow.addView(
+            buildTopRightBadge(
+                context = context,
+                title = title,
+                confirmed = confirmed,
+                primaryActionLabel = primaryActionLabel,
+                onPrimaryAction = onPrimaryAction,
+                dp = dp,
+            )
+        )
+        inner.addView(topRow)
+
+        inner.addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
+                setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                addView(
+                    TextView(context).apply {
+                        text = tip
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                )
+            }
+        )
+
+        inner.addView(
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4) }
+                val hasPrimaryButton = !primaryActionLabel.isNullOrBlank() && onPrimaryAction != null
+                if (hasPrimaryButton) {
+                    addView(context.actionPill(primaryActionLabel, VitaBridgeButtons.Tone.SECONDARY, action = onPrimaryAction))
+                }
+                addView(
+                    context.actionPill(
+                        confirmLabel,
+                        if (confirmed) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
+                        action = onConfirm,
+                    ),
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { if (hasPrimaryButton) marginStart = dp(8) },
+                )
+            }
+        )
+
+        card.addView(inner)
+        return card
+    }
+
+    fun buildAutostartManualCard(
+        context: Context,
+        dp: (Int) -> Int = { VitaBridgeUiMode.dp(context, it) },
+        tip: String,
+        confirmed: Boolean,
+        onOpenSettings: () -> Unit,
+        onConfirm: () -> Unit,
+    ): MaterialCardView = buildManualCard(
+        context = context,
+        dp = dp,
+        title = context.getString(R.string.vb_keepalive_autostart_card_title),
+        subtitle = context.getString(R.string.vb_keepalive_autostart_card_subtitle),
+        tip = tip,
+        confirmed = confirmed,
+        primaryActionLabel = context.getString(R.string.vb_keepalive_autostart_go_settings),
+        onPrimaryAction = onOpenSettings,
+        confirmLabel = context.getString(
+            if (confirmed) R.string.vb_keepalive_manual_undo else R.string.vb_keepalive_manual_mark_done,
+        ),
+        onConfirm = onConfirm,
+    )
+
+    fun buildRecentsLockManualCard(
+        context: Context,
+        dp: (Int) -> Int = { VitaBridgeUiMode.dp(context, it) },
+        confirmed: Boolean,
+        onConfirm: () -> Unit,
+    ): MaterialCardView = buildManualCard(
+        context = context,
+        dp = dp,
+        title = context.getString(R.string.vb_ui_s_996a5d49),
+        subtitle = context.getString(R.string.vb_ui_s_186edf5c),
+        tip = context.getString(R.string.vb_ui_s_c92e95c4),
+        confirmed = confirmed,
+        primaryActionLabel = null,
+        onPrimaryAction = null,
+        confirmLabel = context.getString(
+            if (confirmed) R.string.vb_keepalive_lock_undo else R.string.vb_keepalive_lock_mark_done,
+        ),
+        onConfirm = onConfirm,
+    )
 }

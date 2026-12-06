@@ -640,7 +640,7 @@
     <string name="vb_ui_s_c86158a8" formatted="false">Widget settings</string>
     <string name="vb_ui_s_c8d43d05" formatted="false">Refreshes device and Health Connect data before syncing to enabled outlets</string>
     <string name="vb_ui_s_c8fb1c7a" formatted="false">1 hour</string>
-    <string name="vb_ui_s_c92e95c4" formatted="false">In your phone’s app launch or battery settings, also allow autostart and background activity.</string>
+    <string name="vb_ui_s_c92e95c4" formatted="false">No system settings shortcut is available. Open Recents manually, lock the VitaBridge card, then confirm below.</string>
     <string name="vb_ui_s_c94b8625" formatted="false">Vibrate band or watch to locate it</string>
     <string name="vb_ui_s_c9eb9d48" formatted="false">Read authorized workout and health records while the app is in the background.</string>
     <string name="vb_ui_s_ca708436" formatted="false">Theme</string>

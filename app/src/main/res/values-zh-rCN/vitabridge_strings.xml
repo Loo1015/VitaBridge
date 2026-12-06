@@ -623,7 +623,7 @@
     <string name="vb_ui_s_c86158a8" formatted="false">小组件参数设置</string>
     <string name="vb_ui_s_c8d43d05" formatted="false">触发前会先刷新设备与 Health Connect 最新数据，再同步到已开启的通道</string>
     <string name="vb_ui_s_c8fb1c7a" formatted="false">1 小时</string>
-    <string name="vb_ui_s_c92e95c4" formatted="false">建议同时在应用详情的「应用启动管理 / 耗电管理」中设为允许自启动与后台运行</string>
+    <string name="vb_ui_s_c92e95c4" formatted="false">系统无直接跳转入口，请呼出手机最近任务界面，下拉或通过卡片菜单锁定 VitaBridge 后再点下方确认</string>
     <string name="vb_ui_s_c94b8625" formatted="false">让手环/手表震动提醒位置</string>
     <string name="vb_ui_s_c9eb9d48" formatted="false">锁屏或后台时自动读取外部运动与健康数据，并完成导出或推送</string>
     <string name="vb_ui_s_ca708436" formatted="false">主题外观</string>
