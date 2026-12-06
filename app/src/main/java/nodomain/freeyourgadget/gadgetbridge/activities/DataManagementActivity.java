@@ -99,8 +99,10 @@ public class DataManagementActivity extends AbstractGBActivity {
 
         final Button backupToZipButton = findViewById(R.id.backupToZipButton);
         backupToZipButton.setOnClickListener(v -> {
-            final SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmmss", Locale.getDefault());
-            final String defaultFilename = String.format(Locale.ROOT, "gadgetbridge_%s.zip", sdf.format(new Date()));
+            final String defaultFilename = buildDefaultBackupZipFilename(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled(),
+                    new Date()
+            );
             backupZipFileChooser.launch(defaultFilename);
         });
 
@@ -194,6 +196,12 @@ public class DataManagementActivity extends AbstractGBActivity {
         });
 
         sharedPrefs = PreferenceManager.getDefaultSharedPreferences(this);
+    }
+
+    public static String buildDefaultBackupZipFilename(final boolean isVitaBridge, final Date now) {
+        final SimpleDateFormat sdf = new SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT);
+        final String prefix = isVitaBridge ? "vitabridge" : "gadgetbridge";
+        return String.format(Locale.ROOT, "%s_%s.zip", prefix, sdf.format(now));
     }
 
     private String getExternalPath() {

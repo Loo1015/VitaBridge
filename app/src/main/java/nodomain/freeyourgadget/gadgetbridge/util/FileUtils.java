@@ -65,6 +65,9 @@ public class FileUtils {
     private static final Logger LOG = LoggerFactory.getLogger(FileUtils.class);
 
     public static final List<String> KNOWN_PACKAGES = Arrays.asList(
+            "nodomain.freeyourgadget.vitabridge.nightly_nopebble",
+            "nodomain.freeyourgadget.vitabridge.nightly",
+            "nodomain.freeyourgadget.vitabridge",
             "nodomain.freeyourgadget.gadgetbridge",
             "nodomain.freeyourgadget.gadgetbridge.nightly",
             "nodomain.freeyourgadget.gadgetbridge.nightly_nopebble",
