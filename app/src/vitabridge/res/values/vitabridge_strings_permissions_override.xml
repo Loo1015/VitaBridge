@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand-neutral overrides for upstream permission dialog copy -->
+    <string name="permission_notification_listener">%1$s needs notification access to forward alerts from your selected phone apps to your wearable when the screen is off.\n\nPlease tap \"%2$s\", select \"%1$s\", enable notification access, then go back to return to %1$s.</string>
+    <string name="permission_notification_policy_access">%1$s needs Do Not Disturb access to sync silent mode with your wearable when your phone\'s screen is off.\n\nPlease tap \"%2$s\", select \"%1$s\", allow Do Not Disturb access, then go back to return to %1$s.</string>
+    <string name="permission_display_over_other_apps">%1$s needs permission to display over other apps so supported wearables can show ringing alerts (such as Find My Phone) or trigger companion actions while %1$s is in the background.\n\nPlease tap \"%2$s\", select \"%1$s\", enable \"Allow display over other apps\", then go back to return to %1$s.</string>
+    <string name="permission_location">%1$s needs background location access to keep Bluetooth connections reliable, update weather, and share workout GPS with your wearable when your screen is off.\n\nPlease choose \"%2$s\" on the next screen, then go back to return to %1$s.</string>
+</resources>
