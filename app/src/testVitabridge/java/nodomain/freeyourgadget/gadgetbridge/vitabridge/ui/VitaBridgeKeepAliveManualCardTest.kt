@@ -272,4 +272,76 @@ class VitaBridgeKeepAliveManualCardTest {
             ratio >= 4.5,
         )
     }
+
+    @Test
+    fun recentsLockManualCardHasNoPrimaryActionAndRendersReadOnlyAmberBadge() {
+        val ctx = lightContext()
+        var confirmClicks = 0
+
+        val card = VitaBridgeKeepAliveManualCardSupport.buildRecentsLockManualCard(
+            context = ctx,
+            confirmed = false,
+            onConfirm = { confirmClicks++ },
+        )
+
+        val badge = topRightBadgeOf(card)
+        assertTrue(badge is TextView)
+        assertFalse(badge.isClickable)
+        assertFalse(badge.isFocusable)
+        val badgeText = badge as TextView
+        assertEquals(ctx.getString(R.string.vb_keepalive_manual_pending), badgeText.text)
+        assertEquals(ContextCompat.getColor(ctx, R.color.vb_amber_ink), badgeText.currentTextColor)
+        badge.performClick()
+        assertEquals(0, confirmClicks)
+
+        // Tip mentions manual recents lock without referencing removed App details settings.
+        val inner = card.getChildAt(0) as ViewGroup
+        val tipBox = inner.getChildAt(1) as ViewGroup
+        val tipView = tipBox.getChildAt(0) as TextView
+        assertEquals(ctx.getString(R.string.vb_ui_s_c92e95c4), tipView.text)
+
+        // Only the explicit confirmation button appears in the bottom action row.
+        val buttons = bottomButtonsOf(card)
+        assertEquals(1, buttons.childCount)
+        val confirmButton = buttons.getChildAt(0)
+        assertEquals(ctx.getString(R.string.vb_keepalive_lock_mark_done), VitaBridgeButtons.pillOf(confirmButton).text)
+        confirmButton.performClick()
+        assertEquals(1, confirmClicks)
+    }
+
+    @Test
+    fun autostartManualCardRetainsSettingsButtonAndRoutesTopBadgeToSettings() {
+        val ctx = lightContext()
+        var openSettingsClicks = 0
+        var confirmClicks = 0
+
+        val card = VitaBridgeKeepAliveManualCardSupport.buildAutostartManualCard(
+            context = ctx,
+            tip = ctx.getString(R.string.vb_keepalive_autostart_tip_generic),
+            confirmed = false,
+            onOpenSettings = { openSettingsClicks++ },
+            onConfirm = { confirmClicks++ },
+        )
+
+        val badge = topRightBadgeOf(card)
+        assertTrue(badge.isClickable)
+        assertTrue(badge.isFocusable)
+        badge.performClick()
+        assertEquals(1, openSettingsClicks)
+        assertEquals(0, confirmClicks)
+
+        val buttons = bottomButtonsOf(card)
+        assertEquals(2, buttons.childCount)
+        assertEquals(
+            ctx.getString(R.string.vb_keepalive_autostart_go_settings),
+            VitaBridgeButtons.pillOf(buttons.getChildAt(0)).text,
+        )
+        buttons.getChildAt(0).performClick()
+        assertEquals(2, openSettingsClicks)
+        assertEquals(0, confirmClicks)
+
+        buttons.getChildAt(1).performClick()
+        assertEquals(2, openSettingsClicks)
+        assertEquals(1, confirmClicks)
+    }
 }

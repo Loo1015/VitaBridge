@@ -464,39 +464,23 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     }
 
     private fun renderManualKeepAliveCards(dp: (Int) -> Int) {
-        val autostartConfirmed = isAutostartConfirmed()
         cardsBox.addView(
-            VitaBridgeKeepAliveManualCardSupport.buildManualCard(
+            VitaBridgeKeepAliveManualCardSupport.buildAutostartManualCard(
                 context = this,
                 dp = dp,
-                title = getString(R.string.vb_keepalive_autostart_card_title),
-                subtitle = getString(R.string.vb_keepalive_autostart_card_subtitle),
                 tip = autostartTipForDevice(),
-                confirmed = autostartConfirmed,
-                primaryActionLabel = getString(R.string.vb_keepalive_autostart_go_settings),
-                onPrimaryAction = { openAutostartSettings() },
-                confirmLabel = getString(
-                    if (autostartConfirmed) R.string.vb_keepalive_manual_undo else R.string.vb_keepalive_manual_mark_done
-                ),
-                onConfirm = { setAutostartConfirmed(!isAutostartConfirmed()) }
+                confirmed = isAutostartConfirmed(),
+                onOpenSettings = { openAutostartSettings() },
+                onConfirm = { setAutostartConfirmed(!isAutostartConfirmed()) },
             )
         )
 
-        val lockConfirmed = isRecentsLockConfirmed()
         cardsBox.addView(
-            VitaBridgeKeepAliveManualCardSupport.buildManualCard(
+            VitaBridgeKeepAliveManualCardSupport.buildRecentsLockManualCard(
                 context = this,
                 dp = dp,
-                title = getString(R.string.vb_ui_s_996a5d49),
-                subtitle = getString(R.string.vb_ui_s_186edf5c),
-                tip = getString(R.string.vb_ui_s_c92e95c4),
-                confirmed = lockConfirmed,
-                primaryActionLabel = getString(R.string.vb_ui_s_3705e939),
-                onPrimaryAction = { openAppDetails() },
-                confirmLabel = getString(
-                    if (lockConfirmed) R.string.vb_keepalive_lock_undo else R.string.vb_keepalive_lock_mark_done
-                ),
-                onConfirm = { setRecentsLockConfirmed(!isRecentsLockConfirmed()) }
+                confirmed = isRecentsLockConfirmed(),
+                onConfirm = { setRecentsLockConfirmed(!isRecentsLockConfirmed()) },
             )
         )
     }
@@ -865,7 +849,8 @@ internal object VitaBridgeKeepAliveManualCardSupport {
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(4) }
-                if (!primaryActionLabel.isNullOrBlank() && onPrimaryAction != null) {
+                val hasPrimaryButton = !primaryActionLabel.isNullOrBlank() && onPrimaryAction != null
+                if (hasPrimaryButton) {
                     addView(context.actionPill(primaryActionLabel, VitaBridgeButtons.Tone.SECONDARY, action = onPrimaryAction))
                 }
                 addView(
@@ -877,7 +862,7 @@ internal object VitaBridgeKeepAliveManualCardSupport {
                     LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ).apply { marginStart = dp(8) },
+                    ).apply { if (hasPrimaryButton) marginStart = dp(8) },
                 )
             }
         )
@@ -885,4 +870,46 @@ internal object VitaBridgeKeepAliveManualCardSupport {
         card.addView(inner)
         return card
     }
+
+    fun buildAutostartManualCard(
+        context: Context,
+        dp: (Int) -> Int = { VitaBridgeUiMode.dp(context, it) },
+        tip: String,
+        confirmed: Boolean,
+        onOpenSettings: () -> Unit,
+        onConfirm: () -> Unit,
+    ): MaterialCardView = buildManualCard(
+        context = context,
+        dp = dp,
+        title = context.getString(R.string.vb_keepalive_autostart_card_title),
+        subtitle = context.getString(R.string.vb_keepalive_autostart_card_subtitle),
+        tip = tip,
+        confirmed = confirmed,
+        primaryActionLabel = context.getString(R.string.vb_keepalive_autostart_go_settings),
+        onPrimaryAction = onOpenSettings,
+        confirmLabel = context.getString(
+            if (confirmed) R.string.vb_keepalive_manual_undo else R.string.vb_keepalive_manual_mark_done,
+        ),
+        onConfirm = onConfirm,
+    )
+
+    fun buildRecentsLockManualCard(
+        context: Context,
+        dp: (Int) -> Int = { VitaBridgeUiMode.dp(context, it) },
+        confirmed: Boolean,
+        onConfirm: () -> Unit,
+    ): MaterialCardView = buildManualCard(
+        context = context,
+        dp = dp,
+        title = context.getString(R.string.vb_ui_s_996a5d49),
+        subtitle = context.getString(R.string.vb_ui_s_186edf5c),
+        tip = context.getString(R.string.vb_ui_s_c92e95c4),
+        confirmed = confirmed,
+        primaryActionLabel = null,
+        onPrimaryAction = null,
+        confirmLabel = context.getString(
+            if (confirmed) R.string.vb_keepalive_lock_undo else R.string.vb_keepalive_lock_mark_done,
+        ),
+        onConfirm = onConfirm,
+    )
 }
