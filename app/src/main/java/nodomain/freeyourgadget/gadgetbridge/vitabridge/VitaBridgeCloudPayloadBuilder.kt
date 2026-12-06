@@ -1,0 +1,1086 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import androidx.health.connect.client.records.SleepSessionRecord
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthNotesParser
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
+import java.time.Instant
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Pure, R8-safe (`org.json`) whitelist serializer for `SINK_CLOUD` (`POST /v1/ingest`).
+ *
+ * Enforces:
+ * - Only the 4 core structured record types (`daily_summary`, `sleep_session`, `body_composition`,
+ *   `exercise_session`) plus lightweight compatible `vital_point` entries leave the phone.
+ * - Explicit local calendar date (`local_date: YYYY-MM-DD`) and offset ISO-8601 timestamps.
+ * - Hard client-side blacklist removal: NEVER uploads GPS `route` points, raw minute/second
+ *   sensor arrays (`heart_rate`, `steps`, `speed`, `skin_temperature.deltas`, `hrSeries`), raw
+ *   Bluetooth MAC addresses, names, avatars, phone numbers, notifications, alarms, or watchfaces.
+ * - Honors [includeWorkoutNotes]: when `false`, clears both `exercise_session.notes` and parsed
+ *   `strength_exercises`.
+ */
+object VitaBridgeCloudPayloadBuilder {
+
+    const val TYPE_DAILY_SUMMARY = "daily_summary"
+    const val TYPE_SLEEP_SESSION = "sleep_session"
+    const val TYPE_BODY_COMPOSITION = "body_composition"
+    const val TYPE_EXERCISE_SESSION = "exercise_session"
+    const val TYPE_VITAL_POINT = "vital_point"
+
+    const val MODE_LIVE = "live"
+    const val MODE_BACKFILL = "backfill"
+
+    private const val NAP_MAX_MINUTES = 180
+    private const val BODY_COMP_PAIR_WINDOW_MS = 120_000L
+
+    private val BLACKLISTED_KEYS = setOf(
+        "route",
+        "gps_points",
+        "gps_route",
+        "coordinates",
+        "latitude",
+        "longitude",
+        "lat",
+        "lng",
+        "lon",
+        "raw_samples",
+        "samples",
+        "hr_series",
+        "heart_rate_samples",
+        "speed_samples",
+        "deltas",
+        "mac_address",
+        "bluetooth_address",
+        "bt_address",
+        "real_name",
+        "full_name",
+        "phone",
+        "phone_number",
+        "email",
+        "avatar",
+        "avatar_base64",
+        "notification_body",
+        "notification_text",
+        "alarms",
+        "watchface_files",
+    )
+
+    data class UserContext(
+        val heightCm: Int = 0,
+        val ageYears: Int = 28,
+        val calibrationWaistCm: Float? = null,
+        val includeWorkoutNotes: Boolean = false,
+    )
+
+    data class CloudRecord(
+        val recordType: String,
+        val recordKey: String,
+        val localDate: String,
+        val recordedAt: String,
+        val payload: JSONObject,
+    ) {
+        fun toJsonObject(): JSONObject = JSONObject()
+            .put("record_type", recordType)
+            .put("record_key", recordKey)
+            .put("local_date", localDate)
+            .put("recorded_at", recordedAt)
+            .put("payload", sanitizeJsonObject(payload))
+    }
+
+    data class CloudDeletion(
+        val recordKey: String,
+        val recordType: String? = null,
+    ) {
+        fun toJsonObject(): JSONObject = JSONObject().apply {
+            put("record_key", recordKey)
+            if (!recordType.isNullOrBlank()) put("record_type", recordType)
+        }
+    }
+
+    data class CloudEvent(
+        val clientEventId: String,
+        val eventType: String,
+        val localDate: String,
+        val occurredAt: String,
+        val device: JSONObject? = null,
+        val payload: JSONObject = JSONObject(),
+    ) {
+        fun toJsonObject(): JSONObject = JSONObject().apply {
+            put("client_event_id", clientEventId)
+            put("event_type", eventType)
+            put("local_date", localDate)
+            put("occurred_at", occurredAt)
+            if (device != null) put("device", sanitizeJsonObject(device))
+            put("payload", sanitizeJsonObject(payload))
+        }
+    }
+
+    fun localDateFromIso(iso: String, zoneId: ZoneId): String =
+        runCatching { OffsetDateTime.parse(iso).atZoneSameInstant(zoneId).toLocalDate().toString() }
+            .getOrElse {
+                runCatching { Instant.parse(iso).atZone(zoneId).toLocalDate().toString() }
+                    .getOrElse { iso.take(10) }
+            }
+
+    fun epochMsFromIso(iso: String): Long =
+        runCatching { OffsetDateTime.parse(iso).toInstant().toEpochMilli() }
+            .getOrElse { runCatching { Instant.parse(iso).toEpochMilli() }.getOrDefault(0L) }
+
+    fun deterministicEventId(eventType: String, deviceHash: String?, occurredAtMs: Long): String {
+        val dev = deviceHash?.trim()?.takeIf { it.isNotEmpty() } ?: "app"
+        return "$eventType:$dev:$occurredAtMs"
+    }
+
+    fun computeBmi(weightKg: Double, heightCm: Int): Double? {
+        if (weightKg <= 0.0 || heightCm !in 50..260) return null
+        val hm = heightCm / 100.0
+        return round1(weightKg / (hm * hm))
+    }
+
+    /**
+     * Computes Z1..Z5 time allocation (minutes) matching [VitaBridgeWorkoutDetailActivity.renderHrZones]
+     * (`<60% / 60-70% / 70-80% / 80-90% / >=90%` of estimated max HR) and drops raw HR points.
+     */
+    fun computeHrZonesMinutes(
+        hrSamplesBpm: List<Float>,
+        totalDurationMinutes: Int,
+        ageYears: Int,
+    ): JSONObject? {
+        val valid = hrSamplesBpm.filter { it.isFinite() && it in 30f..240f }
+        if (valid.isEmpty() || totalDurationMinutes <= 0) return null
+        val maxHr = VitaBridgeCalorieEstimator.estimateMaxHr(ageYears).toFloat().coerceAtLeast(120f)
+        val counts = IntArray(5)
+        for (bpm in valid) {
+            val pct = bpm / maxHr
+            val idx = when {
+                pct < 0.60f -> 0
+                pct < 0.70f -> 1
+                pct < 0.80f -> 2
+                pct < 0.90f -> 3
+                else -> 4
+            }
+            counts[idx]++
+        }
+        val n = valid.size.toDouble()
+        return JSONObject()
+            .put("z1_warmup", round1(totalDurationMinutes * (counts[0] / n)))
+            .put("z2_fat_burn", round1(totalDurationMinutes * (counts[1] / n)))
+            .put("z3_aerobic", round1(totalDurationMinutes * (counts[2] / n)))
+            .put("z4_threshold", round1(totalDurationMinutes * (counts[3] / n)))
+            .put("z5_max", round1(totalDurationMinutes * (counts[4] / n)))
+    }
+
+    /**
+     * Builds whitelisted cloud records from Health Connect [SyncRecords] (live delta or window read).
+     * Never emits raw minute-level heart-rate, steps, speed, skin-temp delta, or GPS route arrays.
+     */
+    fun fromSyncRecords(
+        records: SyncRecords,
+        zoneId: ZoneId,
+        user: UserContext,
+        aggregateDailySummaries: Boolean = true,
+    ): List<CloudRecord> {
+        val out = mutableListOf<CloudRecord>()
+
+        // Flatten heart-rate points ONLY in memory to derive daily HR stats & sleep HR stats; never upload.
+        val hrPoints = ArrayList<Pair<Long, Long>>()
+        for (series in records.heartRate) {
+            for (s in series.samples) {
+                if (s.bpm in 30..240) {
+                    hrPoints.add(epochMsFromIso(s.time) to s.bpm)
+                }
+            }
+        }
+
+        if (aggregateDailySummaries) {
+            out.addAll(buildDailySummariesFromHc(records, hrPoints, zoneId))
+        }
+
+        // Sleep sessions (structured durations + nap classification + derived sleep HR stats).
+        val sleepByDate = records.sleepSessions.groupBy { localDateFromIso(it.endTime, zoneId) }
+        for ((localDate, daySessions) in sleepByDate) {
+            val durations = daySessions.associateWith { computeSleepStats(it) }
+            val longestKey = daySessions.maxByOrNull { durations.getValue(it).totalSleepMinutes }?.hcId
+            for (session in daySessions) {
+                val st = durations.getValue(session)
+                val startMs = epochMsFromIso(session.startTime)
+                val endMs = epochMsFromIso(session.endTime)
+                val isNap = st.totalSleepMinutes in 1 until NAP_MAX_MINUTES &&
+                    (daySessions.size > 1 && session.hcId != longestKey)
+                val sleepHrs = if (startMs > 0 && endMs > startMs) {
+                    hrPoints.filter { (t, _) -> t in startMs..endMs }.map { it.second }
+                } else emptyList()
+
+                val payload = JSONObject()
+                    .put("start_time", session.startTime)
+                    .put("end_time", session.endTime)
+                    .put("is_nap", isNap)
+                    .put("total_sleep_minutes", st.totalSleepMinutes)
+                    .put("deep_minutes", st.deepMinutes)
+                    .put("light_minutes", st.lightMinutes)
+                    .put("rem_minutes", st.remMinutes)
+                    .put("awake_minutes", st.awakeMinutes)
+                    .put("awake_count", st.awakeCount)
+                    .put("data_origin", session.dataOrigin)
+                if (sleepHrs.isNotEmpty()) {
+                    payload.put("sleep_hr_avg", round1(sleepHrs.average()))
+                    payload.put("sleep_hr_min", sleepHrs.min())
+                    payload.put("sleep_hr_max", sleepHrs.max())
+                }
+                out.add(
+                    CloudRecord(
+                        recordType = TYPE_SLEEP_SESSION,
+                        recordKey = "hc:${session.hcId}",
+                        localDate = localDate,
+                        recordedAt = session.endTime,
+                        payload = payload,
+                    ),
+                )
+            }
+        }
+
+        // Body composition: anchor on WeightEntry and pair nearest same-window fat/lean/water/bone/bmr.
+        val bodyFats = records.bodyFat.map { epochMsFromIso(it.time) to it }
+        val leanMasses = records.leanBodyMass.map { epochMsFromIso(it.time) to it }
+        val waterMasses = records.bodyWaterMass.map { epochMsFromIso(it.time) to it }
+        val boneMasses = records.boneMass.map { epochMsFromIso(it.time) to it }
+        val bmrs = records.basalMetabolicRate.map { epochMsFromIso(it.time) to it }
+        for (w in records.weight) {
+            val tsMs = epochMsFromIso(w.time)
+            val bf = nearestWithin(bodyFats, tsMs)?.percentage
+            val lean = nearestWithin(leanMasses, tsMs)?.massKg
+            val water = nearestWithin(waterMasses, tsMs)?.massKg
+            val bone = nearestWithin(boneMasses, tsMs)?.massKg
+            val bmr = nearestWithin(bmrs, tsMs)?.kcalPerDay
+            val payload = JSONObject()
+                .put("time", w.time)
+                .put("weight_kg", round2(w.weightKg))
+                .put("data_origin", w.dataOrigin)
+            computeBmi(w.weightKg, user.heightCm)?.let { payload.put("bmi", it) }
+            bf?.let { payload.put("body_fat_percent", round1(it)) }
+            lean?.let { payload.put("lean_body_mass_kg", round2(it)) }
+            water?.let { payload.put("body_water_mass_kg", round2(it)) }
+            bone?.let { payload.put("bone_mass_kg", round2(it)) }
+            bmr?.let { payload.put("bmr_kcal", it.roundToInt()) }
+            user.calibrationWaistCm?.takeIf { it.isFinite() && it > 0f }?.let {
+                payload.put("calibration_waist_cm", round1(it.toDouble()))
+            }
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_BODY_COMPOSITION,
+                    recordKey = "hc:${w.hcId}",
+                    localDate = localDateFromIso(w.time, zoneId),
+                    recordedAt = w.time,
+                    payload = payload,
+                ),
+            )
+        }
+
+        // Exercise sessions: NEVER include `route` (GPS lat/lng). Gate `notes` behind privacy switch.
+        for (ex in records.exerciseSessions) {
+            val startMs = epochMsFromIso(ex.startTime)
+            val endMs = epochMsFromIso(ex.endTime)
+            val durMin = if (endMs > startMs) ((endMs - startMs) / 60_000L).toInt().coerceAtLeast(1) else 0
+            val exHrs = if (startMs > 0 && endMs > startMs) {
+                hrPoints.filter { (t, _) -> t in startMs..endMs }.map { it.second.toFloat() }
+            } else emptyList()
+            val exDist = records.distance
+                .filter { overlaps(epochMsFromIso(it.startTime), epochMsFromIso(it.endTime), startMs, endMs) }
+                .sumOf { it.meters }
+                .takeIf { it > 0.0 }
+            val exActiveKcal = records.activeCaloriesBurned
+                .filter { overlaps(epochMsFromIso(it.startTime), epochMsFromIso(it.endTime), startMs, endMs) }
+                .sumOf { it.kcal }
+                .takeIf { it > 0.0 }
+
+            val payload = JSONObject()
+                .put("exercise_type", ex.exerciseType)
+                .put("start_time", ex.startTime)
+                .put("end_time", ex.endTime)
+                .put("duration_minutes", durMin)
+                .put("data_origin", ex.dataOrigin)
+                .put("has_gps_route_locally", ex.route.isNotEmpty())
+            ex.title?.takeIf { it.isNotBlank() }?.let { payload.put("title", it) }
+            exActiveKcal?.let { payload.put("active_calories_kcal", it.roundToInt()) }
+            exDist?.let { d ->
+                payload.put("distance_meters", round1(d))
+                if (durMin > 0 && d >= 100.0) {
+                    val paceSecPerKm = ((endMs - startMs) / 1000.0) / (d / 1000.0)
+                    payload.put("avg_pace_sec_per_km", paceSecPerKm.roundToInt())
+                }
+            }
+            if (exHrs.isNotEmpty()) {
+                payload.put("avg_heart_rate", exHrs.map { it.toDouble() }.average().roundToInt())
+                payload.put("max_heart_rate", exHrs.max().roundToInt())
+                computeHrZonesMinutes(exHrs, durMin, user.ageYears)?.let {
+                    payload.put("hr_zones_minutes", it)
+                }
+            }
+            if (ex.segments.isNotEmpty()) {
+                val segArr = JSONArray()
+                for (seg in ex.segments.take(100)) {
+                    segArr.put(
+                        JSONObject()
+                            .put("segment_type", seg.segmentType)
+                            .put("repetitions", seg.repetitions)
+                            .put("start_time", seg.startTime)
+                            .put("end_time", seg.endTime),
+                    )
+                }
+                payload.put("segments", segArr)
+            }
+            if (user.includeWorkoutNotes && !ex.notes.isNullOrBlank()) {
+                payload.put("notes", ex.notes.take(4000))
+                buildStrengthSummaryJson(ex.notes, ex.dataOrigin)?.let {
+                    payload.put("strength_exercises", it)
+                }
+            }
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_EXERCISE_SESSION,
+                    recordKey = "hc:${ex.hcId}",
+                    localDate = localDateFromIso(ex.startTime, zoneId),
+                    recordedAt = ex.startTime,
+                    payload = payload,
+                ),
+            )
+        }
+
+        // Compatible lightweight single-point vitals (no raw delta waveforms).
+        for (bp in records.bloodPressure) {
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_VITAL_POINT,
+                    recordKey = "hc:${bp.hcId}",
+                    localDate = localDateFromIso(bp.time, zoneId),
+                    recordedAt = bp.time,
+                    payload = JSONObject()
+                        .put("vital_type", "blood_pressure")
+                        .put("systolic_mmhg", round1(bp.systolicMmHg))
+                        .put("diastolic_mmhg", round1(bp.diastolicMmHg))
+                        .put("data_origin", bp.dataOrigin),
+                ),
+            )
+        }
+        for (bg in records.bloodGlucose) {
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_VITAL_POINT,
+                    recordKey = "hc:${bg.hcId}",
+                    localDate = localDateFromIso(bg.time, zoneId),
+                    recordedAt = bg.time,
+                    payload = JSONObject()
+                        .put("vital_type", "blood_glucose")
+                        .put("level_mmol_l", round2(bg.levelMmolL))
+                        .put("level_mg_dl", round1(bg.levelMgDl))
+                        .put("value", round2(bg.levelMmolL))
+                        .put("meal_type", bg.mealType)
+                        .put("data_origin", bg.dataOrigin),
+                ),
+            )
+        }
+        for (bt in records.bodyTemperature) {
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_VITAL_POINT,
+                    recordKey = "hc:${bt.hcId}",
+                    localDate = localDateFromIso(bt.time, zoneId),
+                    recordedAt = bt.time,
+                    payload = JSONObject()
+                        .put("vital_type", "body_temperature")
+                        .put("temperature_celsius", round2(bt.temperatureCelsius))
+                        .put("value", round2(bt.temperatureCelsius))
+                        .put("data_origin", bt.dataOrigin),
+                ),
+            )
+        }
+        for (st in records.skinTemperature) {
+            val deltaVals = st.deltas.map { it.deltaCelsius }
+            val p = JSONObject()
+                .put("vital_type", "skin_temperature")
+                .put("start_time", st.startTime)
+                .put("end_time", st.endTime)
+                .put("data_origin", st.dataOrigin)
+            st.baselineCelsius?.let {
+                p.put("baseline_celsius", round2(it))
+                p.put("value", round2(it))
+            }
+            if (deltaVals.isNotEmpty()) {
+                p.put("delta_avg_celsius", round2(deltaVals.average()))
+                p.put("delta_min_celsius", round2(deltaVals.min()))
+                p.put("delta_max_celsius", round2(deltaVals.max()))
+            }
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_VITAL_POINT,
+                    recordKey = "hc:${st.hcId}",
+                    localDate = localDateFromIso(st.startTime, zoneId),
+                    recordedAt = st.startTime,
+                    payload = p,
+                ),
+            )
+        }
+        for (rr in records.respiratoryRate) {
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_VITAL_POINT,
+                    recordKey = "hc:${rr.hcId}",
+                    localDate = localDateFromIso(rr.time, zoneId),
+                    recordedAt = rr.time,
+                    payload = JSONObject()
+                        .put("vital_type", "respiratory_rate")
+                        .put("value", round1(rr.breathsPerMinute))
+                        .put("data_origin", rr.dataOrigin),
+                ),
+            )
+        }
+        for (vm in records.vo2Max) {
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_VITAL_POINT,
+                    recordKey = "hc:${vm.hcId}",
+                    localDate = localDateFromIso(vm.time, zoneId),
+                    recordedAt = vm.time,
+                    payload = JSONObject()
+                        .put("vital_type", "vo2_max")
+                        .put("value", round1(vm.vo2MlPerMinKg))
+                        .put("data_origin", vm.dataOrigin),
+                ),
+            )
+        }
+
+        return out
+    }
+
+    /**
+     * Converts a local [TodaySnapshot] (which fuses Gadgetbridge DB + Health Connect, including
+     * local-only metrics such as stress, naps, and active minutes) into a single `daily_summary`.
+     */
+    fun dailySummaryFromSnapshot(
+        snapshot: TodaySnapshot,
+        zoneId: ZoneId,
+        hydrationLiters: Double? = null,
+        elevationGainedM: Double? = null,
+        respiratoryRateBpm: Double? = null,
+        vo2Max: Double? = null,
+    ): CloudRecord? {
+        val payload = JSONObject()
+        snapshot.steps?.let { payload.put("steps", it.total) }
+        snapshot.distance?.let { payload.put("distance_m", round1(it.meters.toDouble())) }
+        snapshot.kcal?.let {
+            payload.put("active_kcal", it.active)
+            payload.put("total_kcal", it.total)
+            payload.put("resting_kcal", it.resting)
+        }
+        snapshot.activeTime?.let { payload.put("active_minutes", it.minutes) }
+        snapshot.hr?.let {
+            if (it.resting > 0) payload.put("resting_hr", it.resting)
+            if (it.avg > 0) payload.put("avg_hr", it.avg)
+            if (it.min > 0) payload.put("min_hr", it.min)
+            if (it.max > 0) payload.put("max_hr", it.max)
+        }
+        snapshot.hrv?.takeIf { it.lastNight > 0 }?.let { payload.put("hrv_rmssd_ms", it.lastNight) }
+        snapshot.spo2?.let {
+            if (it.latest > 0) payload.put("spo2_avg", it.latest)
+            if (it.lowest > 0) payload.put("spo2_min", it.lowest)
+        }
+        snapshot.stress?.takeIf { it.value > 0 }?.let { payload.put("stress_avg", it.value) }
+        if (snapshot.napCount > 0) {
+            payload.put("nap_count", snapshot.napCount)
+            payload.put("nap_minutes", snapshot.napMinutes)
+        }
+        hydrationLiters?.takeIf { it > 0.0 }?.let { payload.put("hydration_liters", round2(it)) }
+        elevationGainedM?.takeIf { it > 0.0 }?.let { payload.put("elevation_gained_m", round1(it)) }
+        respiratoryRateBpm?.takeIf { it > 0.0 }?.let { payload.put("respiratory_rate_bpm", round1(it)) }
+        vo2Max?.takeIf { it > 0.0 }?.let { payload.put("vo2_max", round1(it)) }
+
+        if (payload.length() == 0) return null
+        val localDate = snapshot.day.toString()
+        val endOfDay = snapshot.day.atTime(23, 59, 0).atZone(zoneId).toInstant()
+        return CloudRecord(
+            recordType = TYPE_DAILY_SUMMARY,
+            recordKey = localDate,
+            localDate = localDate,
+            recordedAt = VitaBridgeJson.formatTimestamp(endOfDay, zoneId),
+            payload = payload,
+        )
+    }
+
+    /**
+     * Converts a local [UnifiedWorkout] into an `exercise_session` record (zero GPS points,
+     * zero raw `hrSeries` — only summary HR + Z1–Z5 zone minutes + optional `notes`).
+     */
+    fun exerciseFromUnifiedWorkout(
+        workout: UnifiedWorkout,
+        zoneId: ZoneId,
+        user: UserContext,
+    ): CloudRecord {
+        val startIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(workout.startTimeMs), zoneId)
+        val endIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(workout.endTimeMs), zoneId)
+        val localDate = Instant.ofEpochMilli(workout.startTimeMs).atZone(zoneId).toLocalDate().toString()
+        val recordKey = workout.hcRecordId?.takeIf { it.isNotBlank() }?.let { "hc:$it" }
+            ?: workout.localSummaryId?.let { "local:summary:$it" }
+            ?: "local:wo:${workout.startTimeMs}:${workout.category.name.lowercase()}"
+
+        val payload = JSONObject()
+            .put("category", workout.category.name.lowercase())
+            .put("title", workout.title)
+            .put("start_time", startIso)
+            .put("end_time", endIso)
+            .put("duration_minutes", workout.durationMinutes)
+            .put("source", workout.sourceLabel)
+            .put("has_gps_route_locally", !workout.importedTrackPath.isNullOrBlank())
+        workout.activeCaloriesKcal?.let { payload.put("active_calories_kcal", it) }
+        workout.distanceMeters?.takeIf { it > 0.0 }?.let { dist ->
+            payload.put("distance_meters", round1(dist))
+            val sec = (workout.endTimeMs - workout.startTimeMs) / 1000.0
+            if (sec > 0 && dist >= 100.0) {
+                payload.put("avg_pace_sec_per_km", (sec / (dist / 1000.0)).roundToInt())
+            }
+        }
+        workout.avgSpeedMps?.takeIf { it > 0.0 }?.let { payload.put("avg_speed_mps", round2(it)) }
+        workout.elevationGainMeters?.takeIf { it > 0.0 }?.let { payload.put("elevation_gain_meters", round1(it)) }
+        workout.avgHeartRate?.takeIf { it > 0 }?.let { payload.put("avg_heart_rate", it) }
+        workout.maxHeartRate?.takeIf { it > 0 }?.let { payload.put("max_heart_rate", it) }
+        workout.avgCadenceSpm?.takeIf { it > 0 }?.let { payload.put("avg_cadence_spm", it) }
+        if (workout.hrSeries.isNotEmpty()) {
+            computeHrZonesMinutes(workout.hrSeries, workout.durationMinutes, user.ageYears)?.let {
+                payload.put("hr_zones_minutes", it)
+            }
+        }
+        if (workout.segments.isNotEmpty()) {
+            val arr = JSONArray()
+            for (seg in workout.segments.take(100)) {
+                arr.put(
+                    JSONObject()
+                        .put("label", seg.label)
+                        .put("repetitions", seg.repetitions),
+                )
+            }
+            payload.put("segments", arr)
+        }
+        if (user.includeWorkoutNotes && !workout.notes.isNullOrBlank()) {
+            payload.put("notes", workout.notes.take(4000))
+            buildStrengthSummaryJson(workout.notes, workout.notesSourcePackage)?.let {
+                payload.put("strength_exercises", it)
+            }
+        }
+        return CloudRecord(
+            recordType = TYPE_EXERCISE_SESSION,
+            recordKey = recordKey,
+            localDate = localDate,
+            recordedAt = startIso,
+            payload = payload,
+        )
+    }
+
+    /**
+     * Converts a stabilized local scale weigh-in ([VitaBridgeBodyFatStabilizer.Output]) into a
+     * `body_composition` record prioritizing calibrated/stabilized body fat %.
+     */
+    fun bodyCompositionFromStabilized(
+        sample: VitaBridgeBodyFatStabilizer.Output,
+        zoneId: ZoneId,
+        user: UserContext,
+        source: String = "local_scale",
+    ): CloudRecord {
+        val tsIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(sample.timestampMs), zoneId)
+        val localDate = Instant.ofEpochMilli(sample.timestampMs).atZone(zoneId).toLocalDate().toString()
+        val weightKg = sample.weightKg.toDouble()
+        val comp = sample.effectiveComposition
+        val payload = JSONObject()
+            .put("time", tsIso)
+            .put("weight_kg", round2(weightKg))
+            .put("was_stabilized", sample.wasStabilized)
+            .put("source", source)
+        computeBmi(weightKg, user.heightCm)?.let { payload.put("bmi", it) }
+        sample.impedanceOhm?.takeIf { it > 0 }?.let { payload.put("impedance_ohm", it) }
+        sample.baselineBodyFatPercent?.takeIf { it.isFinite() && it > 0f }?.let {
+            payload.put("body_fat_trend_percent", round1(it.toDouble()))
+        }
+        if (comp != null) {
+            val bf = comp.bodyFatPercent.toDouble()
+            if (bf.isFinite() && bf in 1.0..80.0) {
+                payload.put("body_fat_percent", round1(bf))
+                payload.put("lean_body_mass_kg", round2(weightKg * (1.0 - bf / 100.0)))
+            }
+            if (comp.muscleMassKg.isFinite() && comp.muscleMassKg > 0f) {
+                payload.put("muscle_mass_kg", round2(comp.muscleMassKg.toDouble()))
+            }
+            if (comp.bodyWaterPercent.isFinite() && comp.bodyWaterPercent > 0f) {
+                payload.put("body_water_percent", round1(comp.bodyWaterPercent.toDouble()))
+                payload.put("body_water_mass_kg", round2(weightKg * comp.bodyWaterPercent / 100.0))
+            }
+            if (comp.boneMassKg.isFinite() && comp.boneMassKg > 0f) {
+                payload.put("bone_mass_kg", round2(comp.boneMassKg.toDouble()))
+            }
+            if (comp.basalMetabolicRate > 0) {
+                payload.put("bmr_kcal", comp.basalMetabolicRate)
+            }
+        }
+        user.calibrationWaistCm?.takeIf { it.isFinite() && it > 0f }?.let {
+            payload.put("calibration_waist_cm", round1(it.toDouble()))
+        }
+        return CloudRecord(
+            recordType = TYPE_BODY_COMPOSITION,
+            recordKey = "local:wt:${sample.timestampMs}",
+            localDate = localDate,
+            recordedAt = tsIso,
+            payload = payload,
+        )
+    }
+
+    /**
+     * Converts a local [TodaySnapshot.SleepData] into a `sleep_session` fallback record when
+     * Health Connect sleep records are absent (e.g. HarmonyOS or non-HC local DB backfill).
+     */
+    fun sleepFromSnapshot(
+        day: LocalDate,
+        sleep: TodaySnapshot.SleepData,
+        zoneId: ZoneId,
+    ): CloudRecord? {
+        if (sleep.totalMinutes <= 0) return null
+        val startMs = sleep.startEpochMs
+        val endMs = sleep.endEpochMs ?: day.atTime(7, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val endIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(endMs), zoneId)
+        val payload = JSONObject()
+            .put("is_nap", false)
+            .put("total_sleep_minutes", sleep.totalMinutes)
+            .put("deep_minutes", sleep.deepMinutes)
+            .put("light_minutes", sleep.lightMinutes)
+            .put("rem_minutes", sleep.remMinutes)
+            .put("awake_minutes", sleep.awakeMinutes)
+            .put("awake_count", sleep.awakeCount)
+            .put("end_time", endIso)
+            .put("source", "local_db")
+        if (startMs != null && startMs > 0L) {
+            payload.put("start_time", VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(startMs), zoneId))
+        }
+        if (sleep.score > 0) payload.put("score", sleep.score)
+        val key = if (startMs != null && startMs > 0L) "local:sleep:$startMs" else "local:sleep:$day"
+        return CloudRecord(
+            recordType = TYPE_SLEEP_SESSION,
+            recordKey = key,
+            localDate = day.toString(),
+            recordedAt = endIso,
+            payload = payload,
+        )
+    }
+
+    /**
+     * Builds a sanitized `POST /v1/ingest` JSON string, enforcing record chunking bounds
+     * (`maxItems <= 300`, `maxBytes <= 850_000` by default).
+     */
+    fun buildChunkedIngestBodies(
+        deliveryIdPrefix: String,
+        mode: String,
+        timezone: String,
+        sentAt: String,
+        records: List<CloudRecord>,
+        deletions: List<CloudDeletion> = emptyList(),
+        events: List<CloudEvent> = emptyList(),
+        devices: List<DeviceStatusSnapshot> = emptyList(),
+        maxItems: Int = VitaBridgeCloudClient.SAFE_CHUNK_MAX_ITEMS,
+        maxBytes: Int = VitaBridgeCloudClient.SAFE_CHUNK_MAX_BYTES,
+    ): List<Pair<String, Int>> {
+        val effectiveEvents = if (mode == MODE_BACKFILL) emptyList() else events
+        if (records.isEmpty() && deletions.isEmpty() && effectiveEvents.isEmpty() && devices.isEmpty()) {
+            return emptyList()
+        }
+
+        val results = mutableListOf<Pair<String, Int>>()
+        var chunkIndex = 0
+        var recCursor = 0
+        var delCursor = 0
+        var evtCursor = 0
+        var sentDevices = false
+
+        while (recCursor < records.size ||
+            delCursor < deletions.size ||
+            evtCursor < effectiveEvents.size ||
+            (!sentDevices && devices.isNotEmpty())
+        ) {
+            val deliveryId = if (chunkIndex == 0 &&
+                records.size + deletions.size + effectiveEvents.size <= maxItems
+            ) {
+                deliveryIdPrefix
+            } else {
+                "$deliveryIdPrefix:$chunkIndex"
+            }
+
+            val recArr = JSONArray()
+            val delArr = JSONArray()
+            val evtArr = JSONArray()
+            val devArr = JSONArray()
+            var countInChunk = 0
+            var approxBytes = 256
+
+            if (!sentDevices && devices.isNotEmpty()) {
+                for (d in devices) {
+                    val obj = JSONObject()
+                        .put("device_key", d.addressHash.ifBlank { "dev_${d.name.hashCode()}" })
+                        .put("name", d.name)
+                        .put("type", d.type)
+                        .put("state", d.state)
+                    d.batteryPercent?.let { obj.put("battery_percent", it) }
+                    val size = obj.toString().toByteArray(StandardCharsets.UTF_8).size + 2
+                    if (approxBytes + size < maxBytes) {
+                        devArr.put(obj)
+                        approxBytes += size
+                    }
+                }
+                sentDevices = true
+            }
+
+            while (delCursor < deletions.size && countInChunk < maxItems) {
+                val obj = deletions[delCursor].toJsonObject()
+                val size = obj.toString().toByteArray(StandardCharsets.UTF_8).size + 2
+                if (countInChunk > 0 && approxBytes + size > maxBytes) break
+                delArr.put(obj)
+                approxBytes += size
+                countInChunk++
+                delCursor++
+            }
+
+            var recordsAdded = 0
+            while (recCursor < records.size && countInChunk < maxItems) {
+                val obj = records[recCursor].toJsonObject()
+                val size = obj.toString().toByteArray(StandardCharsets.UTF_8).size + 2
+                if (countInChunk > 0 && approxBytes + size > maxBytes) break
+                recArr.put(obj)
+                approxBytes += size
+                countInChunk++
+                recordsAdded++
+                recCursor++
+            }
+
+            while (evtCursor < effectiveEvents.size && countInChunk < maxItems) {
+                val obj = effectiveEvents[evtCursor].toJsonObject()
+                val size = obj.toString().toByteArray(StandardCharsets.UTF_8).size + 2
+                if (countInChunk > 0 && approxBytes + size > maxBytes) break
+                evtArr.put(obj)
+                approxBytes += size
+                countInChunk++
+                evtCursor++
+            }
+
+            val root = JSONObject()
+                .put("schema_version", 1)
+                .put("delivery_id", deliveryId)
+                .put("mode", mode)
+                .put("timezone", timezone)
+                .put("sent_at", sentAt)
+                .put("records", recArr)
+                .put("deletions", delArr)
+                .put("events", evtArr)
+                .put("devices", devArr)
+            results.add(root.toString() to recordsAdded)
+            chunkIndex++
+        }
+        return results
+    }
+
+    fun cloudEventFromEnvelope(
+        envelope: VitaBridgeEnvelope,
+        zoneId: ZoneId,
+        deviceHash: String? = null,
+    ): CloudEvent? {
+        val ev = envelope.event ?: return null
+        val occurredMs = epochMsFromIso(ev.occurredAt)
+        val localDate = localDateFromIso(ev.occurredAt, zoneId)
+        val devObj = ev.device?.let {
+            JSONObject().put("name", it.name).put("type", it.type)
+        }
+        val payloadObj = mapToSanitizedJsonObject(ev.payload)
+        return CloudEvent(
+            clientEventId = deterministicEventId(ev.type, deviceHash ?: ev.device?.name, occurredMs),
+            eventType = ev.type,
+            localDate = localDate,
+            occurredAt = ev.occurredAt,
+            device = devObj,
+            payload = payloadObj,
+        )
+    }
+
+    fun sanitizeJsonObject(source: JSONObject): JSONObject {
+        val out = JSONObject()
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k.lowercase() in BLACKLISTED_KEYS) continue
+            val v = source.opt(k)
+            when (v) {
+                is JSONObject -> out.put(k, sanitizeJsonObject(v))
+                is JSONArray -> out.put(k, sanitizeJsonArray(v))
+                else -> out.put(k, v)
+            }
+        }
+        return out
+    }
+
+    private fun sanitizeJsonArray(source: JSONArray): JSONArray {
+        val out = JSONArray()
+        for (i in 0 until source.length()) {
+            when (val v = source.opt(i)) {
+                is JSONObject -> out.put(sanitizeJsonObject(v))
+                is JSONArray -> out.put(sanitizeJsonArray(v))
+                else -> out.put(v)
+            }
+        }
+        return out
+    }
+
+    private fun mapToSanitizedJsonObject(map: Map<String, Any?>): JSONObject {
+        val out = JSONObject()
+        for ((k, v) in map) {
+            if (k.lowercase() in BLACKLISTED_KEYS || v == null) continue
+            when (v) {
+                is Map<*, *> -> {
+                    val nested = JSONObject()
+                    for ((nk, nv) in v) {
+                        val keyStr = nk?.toString() ?: continue
+                        if (keyStr.lowercase() in BLACKLISTED_KEYS || nv == null) continue
+                        nested.put(keyStr, nv)
+                    }
+                    out.put(k, nested)
+                }
+                is Iterable<*> -> {
+                    val arr = JSONArray()
+                    v.forEach { if (it != null) arr.put(it) }
+                    out.put(k, arr)
+                }
+                else -> out.put(k, v)
+            }
+        }
+        return out
+    }
+
+    private fun buildDailySummariesFromHc(
+        records: SyncRecords,
+        hrPoints: List<Pair<Long, Long>>,
+        zoneId: ZoneId,
+    ): List<CloudRecord> {
+        val stepsByDay = linkedMapOf<String, Long>()
+        val distByDay = linkedMapOf<String, Double>()
+        val activeKcalByDay = linkedMapOf<String, Double>()
+        val totalKcalByDay = linkedMapOf<String, Double>()
+        val hrByDay = linkedMapOf<String, MutableList<Long>>()
+        val rhrByDay = linkedMapOf<String, MutableList<Long>>()
+        val hrvByDay = linkedMapOf<String, MutableList<Double>>()
+        val spo2ByDay = linkedMapOf<String, MutableList<Double>>()
+        val hydrationByDay = linkedMapOf<String, Double>()
+        val elevByDay = linkedMapOf<String, Double>()
+        val rrByDay = linkedMapOf<String, MutableList<Double>>()
+        val vo2ByDay = linkedMapOf<String, MutableList<Double>>()
+
+        for (s in records.steps) {
+            val d = localDateFromIso(s.startTime, zoneId)
+            stepsByDay[d] = (stepsByDay[d] ?: 0L) + s.count
+        }
+        for (dist in records.distance) {
+            val d = localDateFromIso(dist.startTime, zoneId)
+            distByDay[d] = (distByDay[d] ?: 0.0) + dist.meters
+        }
+        for (c in records.activeCaloriesBurned) {
+            val d = localDateFromIso(c.startTime, zoneId)
+            activeKcalByDay[d] = (activeKcalByDay[d] ?: 0.0) + c.kcal
+        }
+        for (c in records.totalCaloriesBurned) {
+            val d = localDateFromIso(c.startTime, zoneId)
+            totalKcalByDay[d] = (totalKcalByDay[d] ?: 0.0) + c.kcal
+        }
+        for ((tsMs, bpm) in hrPoints) {
+            if (tsMs <= 0L) continue
+            val d = Instant.ofEpochMilli(tsMs).atZone(zoneId).toLocalDate().toString()
+            hrByDay.getOrPut(d) { mutableListOf() }.add(bpm)
+        }
+        for (r in records.restingHeartRate) {
+            val d = localDateFromIso(r.time, zoneId)
+            rhrByDay.getOrPut(d) { mutableListOf() }.add(r.bpm)
+        }
+        for (h in records.hrvRmssd) {
+            val d = localDateFromIso(h.time, zoneId)
+            hrvByDay.getOrPut(d) { mutableListOf() }.add(h.rmssdMs)
+        }
+        for (sp in records.spo2) {
+            val d = localDateFromIso(sp.time, zoneId)
+            spo2ByDay.getOrPut(d) { mutableListOf() }.add(sp.percentage)
+        }
+        for (hy in records.hydration) {
+            val d = localDateFromIso(hy.startTime, zoneId)
+            hydrationByDay[d] = (hydrationByDay[d] ?: 0.0) + hy.volumeLiters
+        }
+        for (el in records.elevationGained) {
+            val d = localDateFromIso(el.startTime, zoneId)
+            elevByDay[d] = (elevByDay[d] ?: 0.0) + el.elevationMeters
+        }
+        for (rr in records.respiratoryRate) {
+            val d = localDateFromIso(rr.time, zoneId)
+            rrByDay.getOrPut(d) { mutableListOf() }.add(rr.breathsPerMinute)
+        }
+        for (vm in records.vo2Max) {
+            val d = localDateFromIso(vm.time, zoneId)
+            vo2ByDay.getOrPut(d) { mutableListOf() }.add(vm.vo2MlPerMinKg)
+        }
+
+        val allDays = sortedSetOf<String>()
+        allDays.addAll(stepsByDay.keys)
+        allDays.addAll(distByDay.keys)
+        allDays.addAll(activeKcalByDay.keys)
+        allDays.addAll(totalKcalByDay.keys)
+        allDays.addAll(hrByDay.keys)
+        allDays.addAll(rhrByDay.keys)
+        allDays.addAll(hrvByDay.keys)
+        allDays.addAll(spo2ByDay.keys)
+        allDays.addAll(hydrationByDay.keys)
+        allDays.addAll(elevByDay.keys)
+        allDays.addAll(rrByDay.keys)
+        allDays.addAll(vo2ByDay.keys)
+
+        return allDays.mapNotNull { day ->
+            val p = JSONObject()
+            stepsByDay[day]?.let { p.put("steps", it) }
+            distByDay[day]?.let { p.put("distance_m", round1(it)) }
+            activeKcalByDay[day]?.let { p.put("active_kcal", it.roundToInt()) }
+            totalKcalByDay[day]?.let { p.put("total_kcal", it.roundToInt()) }
+            hrByDay[day]?.takeIf { it.isNotEmpty() }?.let { hrs ->
+                p.put("avg_hr", round1(hrs.average()))
+                p.put("min_hr", hrs.min())
+                p.put("max_hr", hrs.max())
+            }
+            rhrByDay[day]?.takeIf { it.isNotEmpty() }?.let { p.put("resting_hr", round1(it.average())) }
+            hrvByDay[day]?.takeIf { it.isNotEmpty() }?.let { p.put("hrv_rmssd_ms", round1(it.average())) }
+            spo2ByDay[day]?.takeIf { it.isNotEmpty() }?.let {
+                p.put("spo2_avg", round1(it.average()))
+                p.put("spo2_min", round1(it.min()))
+            }
+            hydrationByDay[day]?.let { p.put("hydration_liters", round2(it)) }
+            elevByDay[day]?.let { p.put("elevation_gained_m", round1(it)) }
+            rrByDay[day]?.takeIf { it.isNotEmpty() }?.let { p.put("respiratory_rate_bpm", round1(it.average())) }
+            vo2ByDay[day]?.takeIf { it.isNotEmpty() }?.let { p.put("vo2_max", round1(it.average())) }
+            if (p.length() == 0) return@mapNotNull null
+
+            val ld = runCatching { LocalDate.parse(day) }.getOrNull() ?: return@mapNotNull null
+            val recordedIso = VitaBridgeJson.formatTimestamp(
+                ld.atTime(23, 59, 0).atZone(zoneId).toInstant(),
+                zoneId,
+            )
+            CloudRecord(
+                recordType = TYPE_DAILY_SUMMARY,
+                recordKey = day,
+                localDate = day,
+                recordedAt = recordedIso,
+                payload = p,
+            )
+        }
+    }
+
+    private data class SleepStats(
+        val totalSleepMinutes: Int,
+        val deepMinutes: Int,
+        val lightMinutes: Int,
+        val remMinutes: Int,
+        val awakeMinutes: Int,
+        val awakeCount: Int,
+    )
+
+    private fun computeSleepStats(session: SleepSessionEntry): SleepStats {
+        var deepSec = 0L
+        var lightSec = 0L
+        var remSec = 0L
+        var asleepGenericSec = 0L
+        var awakeSec = 0L
+        var awakeCount = 0
+        for (stage in session.stages) {
+            val durSec = ((epochMsFromIso(stage.endTime) - epochMsFromIso(stage.startTime)) / 1000L)
+                .coerceAtLeast(0L)
+            when (stage.stage) {
+                SleepSessionRecord.STAGE_TYPE_DEEP -> deepSec += durSec
+                SleepSessionRecord.STAGE_TYPE_LIGHT -> lightSec += durSec
+                SleepSessionRecord.STAGE_TYPE_REM -> remSec += durSec
+                SleepSessionRecord.STAGE_TYPE_AWAKE,
+                SleepSessionRecord.STAGE_TYPE_AWAKE_IN_BED,
+                SleepSessionRecord.STAGE_TYPE_OUT_OF_BED -> {
+                    awakeSec += durSec
+                    if (durSec > 0) awakeCount++
+                }
+                SleepSessionRecord.STAGE_TYPE_SLEEPING -> asleepGenericSec += durSec
+            }
+        }
+        val summedSleepMin = ((deepSec + lightSec + remSec + asleepGenericSec) / 60L).toInt()
+        val spanMin = ((epochMsFromIso(session.endTime) - epochMsFromIso(session.startTime)) / 60_000L)
+            .toInt()
+            .coerceAtLeast(0)
+        val totalSleepMin = if (summedSleepMin > 0) summedSleepMin else (spanMin - (awakeSec / 60L).toInt()).coerceAtLeast(0)
+        return SleepStats(
+            totalSleepMinutes = totalSleepMin,
+            deepMinutes = (deepSec / 60L).toInt(),
+            lightMinutes = (lightSec / 60L).toInt(),
+            remMinutes = (remSec / 60L).toInt(),
+            awakeMinutes = (awakeSec / 60L).toInt(),
+            awakeCount = awakeCount,
+        )
+    }
+
+    private fun buildStrengthSummaryJson(notes: String, sourcePackage: String?): JSONArray? {
+        val parsed = runCatching { VitaBridgeStrengthNotesParser.parse(notes, sourcePackage) }.getOrNull()
+            ?: return null
+        if (parsed.exercises.isEmpty()) return null
+        val arr = JSONArray()
+        for (ex in parsed.exercises.take(40)) {
+            val setsArr = JSONArray()
+            for (s in ex.sets.take(20)) {
+                val obj = JSONObject().put("reps", s.reps)
+                if (s.volume > 0.0) obj.put("volume", round1(s.volume))
+                s.parts.firstOrNull()?.weight?.let { obj.put("weight", round2(it)) }
+                s.tag?.let { obj.put("tag", it) }
+                setsArr.put(obj)
+            }
+            arr.put(
+                JSONObject()
+                    .put("name", ex.name)
+                    .put("set_count", ex.sets.size)
+                    .put("total_reps", ex.totalReps)
+                    .put("total_volume", round1(ex.totalVolume))
+                    .put("unit", parsed.weightUnit ?: "kg")
+                    .put("sets", setsArr),
+            )
+        }
+        return arr
+    }
+
+    private fun <T> nearestWithin(candidates: List<Pair<Long, T>>, targetMs: Long): T? =
+        candidates
+            .filter { (t, _) -> t > 0L && abs(t - targetMs) <= BODY_COMP_PAIR_WINDOW_MS }
+            .minByOrNull { (t, _) -> abs(t - targetMs) }
+            ?.second
+
+    private fun overlaps(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long): Boolean =
+        aStart < bEnd && aEnd > bStart
+
+    private fun round1(v: Double): Double = (v * 10.0).roundToInt() / 10.0
+    private fun round2(v: Double): Double = (v * 100.0).roundToInt() / 100.0
+}

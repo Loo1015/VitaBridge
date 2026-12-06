@@ -106,6 +106,81 @@ class VitaBridgeSecretStore(
         return if (snapshot[KEY_CLOUD_PUSH_URL] == url) snapshot[KEY_CLOUD_PUSH_TOKEN] as? String else null
     }
 
+    fun cloudV1Session(): CloudV1Session? {
+        val snapshot = cloudPreferences.all
+        val server = snapshot[KEY_V1_SERVER] as? String ?: return null
+        val accountId = snapshot[KEY_V1_ACCOUNT_ID] as? String ?: return null
+        val access = snapshot[KEY_V1_ACCESS_TOKEN] as? String ?: return null
+        val refresh = snapshot[KEY_V1_REFRESH_TOKEN] as? String ?: return null
+        return CloudV1Session(
+            server = server,
+            accountId = accountId,
+            accessToken = access,
+            refreshToken = refresh,
+            mcpToken = snapshot[KEY_V1_MCP_TOKEN] as? String,
+            mcpTokenPrefix = snapshot[KEY_V1_MCP_PREFIX] as? String,
+            recoveryCode = snapshot[KEY_V1_RECOVERY_CODE] as? String,
+            retentionDays = (snapshot[KEY_V1_RETENTION_DAYS] as? Int) ?: 30,
+            backfillRetentionDays = (snapshot[KEY_V1_BACKFILL_RETENTION_DAYS] as? Int) ?: 7,
+            encryptionEnabled = (snapshot[KEY_V1_ENCRYPTION_ENABLED] as? Boolean) ?: false,
+        )
+    }
+
+    fun saveCloudV1Session(session: CloudV1Session) {
+        val editor = cloudPreferences.edit()
+            .putString(KEY_V1_SERVER, session.server)
+            .putString(KEY_V1_ACCOUNT_ID, session.accountId)
+            .putString(KEY_V1_ACCESS_TOKEN, session.accessToken)
+            .putString(KEY_V1_REFRESH_TOKEN, session.refreshToken)
+            .putInt(KEY_V1_RETENTION_DAYS, session.retentionDays)
+            .putInt(KEY_V1_BACKFILL_RETENTION_DAYS, session.backfillRetentionDays)
+            .putBoolean(KEY_V1_ENCRYPTION_ENABLED, session.encryptionEnabled)
+        if (session.mcpToken != null) editor.putString(KEY_V1_MCP_TOKEN, session.mcpToken) else editor.remove(KEY_V1_MCP_TOKEN)
+        if (session.mcpTokenPrefix != null) editor.putString(KEY_V1_MCP_PREFIX, session.mcpTokenPrefix) else editor.remove(KEY_V1_MCP_PREFIX)
+        if (session.recoveryCode != null) editor.putString(KEY_V1_RECOVERY_CODE, session.recoveryCode) else editor.remove(KEY_V1_RECOVERY_CODE)
+        if (!editor.commit()) throw IOException("Could not save cloud v1 session")
+    }
+
+    fun updateCloudV1Tokens(accessToken: String, refreshToken: String) {
+        if (!cloudPreferences.edit()
+                .putString(KEY_V1_ACCESS_TOKEN, accessToken)
+                .putString(KEY_V1_REFRESH_TOKEN, refreshToken)
+                .commit()
+        ) throw IOException("Could not update cloud v1 tokens")
+    }
+
+    fun updateCloudV1McpToken(mcpToken: String, mcpTokenPrefix: String) {
+        if (!cloudPreferences.edit()
+                .putString(KEY_V1_MCP_TOKEN, mcpToken)
+                .putString(KEY_V1_MCP_PREFIX, mcpTokenPrefix)
+                .commit()
+        ) throw IOException("Could not update cloud v1 MCP token")
+    }
+
+    fun updateCloudV1ServerPolicy(retentionDays: Int, backfillRetentionDays: Int, encryptionEnabled: Boolean) {
+        cloudPreferences.edit()
+            .putInt(KEY_V1_RETENTION_DAYS, retentionDays)
+            .putInt(KEY_V1_BACKFILL_RETENTION_DAYS, backfillRetentionDays)
+            .putBoolean(KEY_V1_ENCRYPTION_ENABLED, encryptionEnabled)
+            .apply()
+    }
+
+    fun clearCloudV1Session() {
+        if (!cloudPreferences.edit()
+                .remove(KEY_V1_SERVER)
+                .remove(KEY_V1_ACCOUNT_ID)
+                .remove(KEY_V1_ACCESS_TOKEN)
+                .remove(KEY_V1_REFRESH_TOKEN)
+                .remove(KEY_V1_MCP_TOKEN)
+                .remove(KEY_V1_MCP_PREFIX)
+                .remove(KEY_V1_RECOVERY_CODE)
+                .remove(KEY_V1_RETENTION_DAYS)
+                .remove(KEY_V1_BACKFILL_RETENTION_DAYS)
+                .remove(KEY_V1_ENCRYPTION_ENABLED)
+                .commit()
+        ) throw IOException("Could not clear cloud v1 session")
+    }
+
     var bearerToken: String
         get() = preferences.getString(KEY_BEARER_TOKEN, "").orEmpty()
         set(value) {
@@ -146,6 +221,16 @@ class VitaBridgeSecretStore(
         private const val KEY_CLOUD_TOKEN = "cloud_token"
         private const val KEY_CLOUD_PUSH_URL = "cloud_push_url"
         private const val KEY_CLOUD_PUSH_TOKEN = "cloud_push_token"
+        private const val KEY_V1_SERVER = "v1_server"
+        private const val KEY_V1_ACCOUNT_ID = "v1_account_id"
+        private const val KEY_V1_ACCESS_TOKEN = "v1_access_token"
+        private const val KEY_V1_REFRESH_TOKEN = "v1_refresh_token"
+        private const val KEY_V1_MCP_TOKEN = "v1_mcp_token"
+        private const val KEY_V1_MCP_PREFIX = "v1_mcp_prefix"
+        private const val KEY_V1_RECOVERY_CODE = "v1_recovery_code"
+        private const val KEY_V1_RETENTION_DAYS = "v1_retention_days"
+        private const val KEY_V1_BACKFILL_RETENTION_DAYS = "v1_backfill_retention_days"
+        private const val KEY_V1_ENCRYPTION_ENABLED = "v1_encryption_enabled"
     }
 }
 
@@ -170,8 +255,65 @@ class VitaBridgePrefs @JvmOverloads constructor(
         set(value) = prefs.edit { putString(PREF_WEBHOOK_URL, value.trim()) }
 
     var cloudServer: String
-        get() = prefs.getString("vb_cloud_server", "").orEmpty()
-        set(value) = prefs.edit { putString("vb_cloud_server", value) }
+        get() = prefs.getString("vb_cloud_server", "").orEmpty().trim()
+        set(value) = prefs.edit { putString("vb_cloud_server", value.trim()) }
+
+    var cloudEnabled: Boolean
+        get() = prefs.getBoolean(PREF_CLOUD_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(PREF_CLOUD_ENABLED, value) }
+
+    var cloudIntervalMinutes: Int
+        get() = prefs.getString(PREF_CLOUD_INTERVAL_MINUTES, "30")?.toIntOrNull()?.coerceAtLeast(15) ?: 30
+        set(value) = prefs.edit { putString(PREF_CLOUD_INTERVAL_MINUTES, value.coerceAtLeast(15).toString()) }
+
+    /** Privacy-first opt-in: disabled by default; when false, strips exercise_sessions.notes & parsed strength notes before cloud upload. */
+    var cloudSyncWorkoutNotes: Boolean
+        get() = prefs.getBoolean(PREF_CLOUD_SYNC_WORKOUT_NOTES, false)
+        set(value) = prefs.edit { putBoolean(PREF_CLOUD_SYNC_WORKOUT_NOTES, value) }
+
+    var cloudBackfillResumeRange: String
+        get() = prefs.getString(KEY_CLOUD_BF_RANGE, "").orEmpty()
+        set(value) = prefs.edit {
+            if (value.isBlank()) remove(KEY_CLOUD_BF_RANGE) else putString(KEY_CLOUD_BF_RANGE, value)
+        }
+
+    var cloudBackfillResumeCursorDate: String
+        get() = prefs.getString(KEY_CLOUD_BF_CURSOR_DATE, "").orEmpty()
+        set(value) = prefs.edit {
+            if (value.isBlank()) remove(KEY_CLOUD_BF_CURSOR_DATE) else putString(KEY_CLOUD_BF_CURSOR_DATE, value)
+        }
+
+    var cloudBackfillResumeUploaded: Int
+        get() = prefs.getInt(KEY_CLOUD_BF_UPLOADED, 0).coerceAtLeast(0)
+        set(value) = prefs.edit { putInt(KEY_CLOUD_BF_UPLOADED, value.coerceAtLeast(0)) }
+
+    var cloudBackfillResumeTotal: Int
+        get() = prefs.getInt(KEY_CLOUD_BF_TOTAL, 0).coerceAtLeast(0)
+        set(value) = prefs.edit { putInt(KEY_CLOUD_BF_TOTAL, value.coerceAtLeast(0)) }
+
+    var cloudBackfillResumeEarliestDate: String
+        get() = prefs.getString(KEY_CLOUD_BF_EARLIEST_DATE, "").orEmpty()
+        set(value) = prefs.edit {
+            if (value.isBlank()) remove(KEY_CLOUD_BF_EARLIEST_DATE) else putString(KEY_CLOUD_BF_EARLIEST_DATE, value)
+        }
+
+    fun clearCloudBackfillCheckpoint() {
+        prefs.edit {
+            remove(KEY_CLOUD_BF_RANGE)
+            remove(KEY_CLOUD_BF_CURSOR_DATE)
+            remove(KEY_CLOUD_BF_UPLOADED)
+            remove(KEY_CLOUD_BF_TOTAL)
+            remove(KEY_CLOUD_BF_EARLIEST_DATE)
+        }
+    }
+
+    fun clearCloudSinkState() {
+        prefs.edit {
+            putBoolean(PREF_CLOUD_ENABLED, false)
+            remove("$KEY_CHANGES_TOKEN_PREFIX$SINK_CLOUD")
+        }
+        clearCloudBackfillCheckpoint()
+    }
 
     internal val isCloudWebhook: Boolean
         get() = prefs.getBoolean(KEY_CLOUD_WEBHOOK, false)
@@ -315,7 +457,9 @@ class VitaBridgePrefs @JvmOverloads constructor(
     }
 
     fun hasAnyActiveSink(): Boolean =
-        (webhookEnabled && webhookUrl.isNotBlank()) || (safEnabled && safTreeUri.isNotBlank())
+        (cloudEnabled && cloudServer.isNotBlank()) ||
+            (webhookEnabled && webhookUrl.isNotBlank()) ||
+            (safEnabled && safTreeUri.isNotBlank())
 
     /**
      * Device addresses hidden (collapsed) from the My Devices card on the devices tab.
@@ -456,8 +600,18 @@ class VitaBridgePrefs @JvmOverloads constructor(
     }
 
     companion object {
+        const val SINK_CLOUD = "cloud"
         const val SINK_WEBHOOK = "webhook"
         const val SINK_SAF = "saf"
+
+        const val PREF_CLOUD_ENABLED = "vitabridge_cloud_enabled"
+        const val PREF_CLOUD_INTERVAL_MINUTES = "vitabridge_cloud_interval_minutes"
+        const val PREF_CLOUD_SYNC_WORKOUT_NOTES = "vitabridge_cloud_sync_workout_notes"
+        private const val KEY_CLOUD_BF_RANGE = "vitabridge_cloud_bf_range"
+        private const val KEY_CLOUD_BF_CURSOR_DATE = "vitabridge_cloud_bf_cursor_date"
+        private const val KEY_CLOUD_BF_UPLOADED = "vitabridge_cloud_bf_uploaded"
+        private const val KEY_CLOUD_BF_TOTAL = "vitabridge_cloud_bf_total"
+        private const val KEY_CLOUD_BF_EARLIEST_DATE = "vitabridge_cloud_bf_earliest_date"
 
         const val PREF_WEBHOOK_ENABLED = "vitabridge_webhook_enabled"
         const val PREF_WEBHOOK_URL = "vitabridge_webhook_url"

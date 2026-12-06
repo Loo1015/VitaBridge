@@ -12,4 +12,9 @@ class VitaBridgeDataOutletTest {
         assertEquals(Outlet.SETUP, Outlet.fromSection(null))
         assertEquals(Outlet.SETUP, Outlet.fromSection("unknown"))
     }
+
+    @Test
+    fun outletsAreOrderedCloudFirstLocalSecondWebhookThird() {
+        assertEquals(listOf(Outlet.SETUP, Outlet.FILE, Outlet.WEBHOOK), Outlet.entries.toList())
+    }
 }

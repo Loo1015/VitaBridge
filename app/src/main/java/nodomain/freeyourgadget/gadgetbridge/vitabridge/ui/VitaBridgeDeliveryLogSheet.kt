@@ -51,15 +51,18 @@ object VitaBridgeDeliveryLogSheet {
     fun show(context: Context, initialSinkId: String? = null) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
         val allLogs = VitaBridgeHealthStore(context).getDeliveryLog()
-        val webhookLogs = allLogs.filter { it.sinkId == VitaBridgePrefs.SINK_WEBHOOK }
+        val cloudLogs = allLogs.filter { it.sinkId == VitaBridgePrefs.SINK_CLOUD }
         val jsonlLogs = allLogs.filter { it.sinkId == VitaBridgePrefs.SINK_SAF }
+        val webhookLogs = allLogs.filter { it.sinkId == VitaBridgePrefs.SINK_WEBHOOK }
 
         var activeSink = when {
-            initialSinkId == VitaBridgePrefs.SINK_WEBHOOK -> VitaBridgePrefs.SINK_WEBHOOK
+            initialSinkId == VitaBridgePrefs.SINK_CLOUD -> VitaBridgePrefs.SINK_CLOUD
             initialSinkId == VitaBridgePrefs.SINK_SAF -> VitaBridgePrefs.SINK_SAF
-            webhookLogs.isNotEmpty() -> VitaBridgePrefs.SINK_WEBHOOK
+            initialSinkId == VitaBridgePrefs.SINK_WEBHOOK -> VitaBridgePrefs.SINK_WEBHOOK
+            cloudLogs.isNotEmpty() -> VitaBridgePrefs.SINK_CLOUD
             jsonlLogs.isNotEmpty() -> VitaBridgePrefs.SINK_SAF
-            else -> VitaBridgePrefs.SINK_WEBHOOK
+            webhookLogs.isNotEmpty() -> VitaBridgePrefs.SINK_WEBHOOK
+            else -> VitaBridgePrefs.SINK_CLOUD
         }
 
         // Non-scrolling shell: the sheet owns a height-capped inner list viewport, so the shared
@@ -71,17 +74,25 @@ object VitaBridgeDeliveryLogSheet {
         )
         val root = sheet.body
 
-        // Segmented 2-tab pill switch (Webhook | JSONL). renderList() is declared below, so the
-        // click handler reaches it through this forward-declared hook.
+        // Segmented 3-tab pill switch matching outlet priority (Cloud | JSONL | Webhook).
+        val sinkOrder = listOf(
+            VitaBridgePrefs.SINK_CLOUD,
+            VitaBridgePrefs.SINK_SAF,
+            VitaBridgePrefs.SINK_WEBHOOK,
+        )
         var renderList: () -> Unit = {}
         val tabs = VitaBridgeSegmentedControl.build(
             context,
-            listOf("Webhook (${webhookLogs.size})", "JSONL (${jsonlLogs.size})"),
-            selectedIndex = if (activeSink == VitaBridgePrefs.SINK_WEBHOOK) 0 else 1,
+            listOf(
+                context.getString(R.string.vb_cloud_log_tab, cloudLogs.size),
+                "JSONL (${jsonlLogs.size})",
+                "Webhook (${webhookLogs.size})",
+            ),
+            selectedIndex = sinkOrder.indexOf(activeSink).coerceAtLeast(0),
             minSegmentHeightDp = 42,
             fillWidth = true,
         ) { index ->
-            val sink = if (index == 0) VitaBridgePrefs.SINK_WEBHOOK else VitaBridgePrefs.SINK_SAF
+            val sink = sinkOrder[index]
             if (activeSink != sink) {
                 activeSink = sink
                 renderList()
@@ -124,15 +135,22 @@ object VitaBridgeDeliveryLogSheet {
 
         fun renderNow() {
             listBox.removeAllViews()
-            val entries = if (activeSink == VitaBridgePrefs.SINK_WEBHOOK) webhookLogs else jsonlLogs
-            val isWh = activeSink == VitaBridgePrefs.SINK_WEBHOOK
+            val entries = when (activeSink) {
+                VitaBridgePrefs.SINK_CLOUD -> cloudLogs
+                VitaBridgePrefs.SINK_SAF -> jsonlLogs
+                else -> webhookLogs
+            }
+            val isNetworkSink = activeSink != VitaBridgePrefs.SINK_SAF
+            val emptyRes = when (activeSink) {
+                VitaBridgePrefs.SINK_CLOUD -> R.string.vb_cloud_log_empty
+                VitaBridgePrefs.SINK_SAF -> R.string.vb_r2_hc_log_empty_jsonl
+                else -> R.string.vb_r2_hc_log_empty_webhook
+            }
 
             if (entries.isEmpty()) {
                 listBox.addView(
                     TextView(context).apply {
-                        text = context.getString(
-                            if (isWh) R.string.vb_r2_hc_log_empty_webhook else R.string.vb_r2_hc_log_empty_jsonl
-                        )
+                        text = context.getString(emptyRes)
                         textSize = 13.5f
                         setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
                         gravity = Gravity.CENTER
@@ -141,7 +159,7 @@ object VitaBridgeDeliveryLogSheet {
                 )
             } else {
                 entries.take(30).forEachIndexed { idx, entry ->
-                    listBox.addView(buildLogRow(context, entry, isWebhook = isWh))
+                    listBox.addView(buildLogRow(context, entry, isWebhook = isNetworkSink))
                     if (idx < entries.take(30).lastIndex) {
                         listBox.addView(
                             View(context).apply {

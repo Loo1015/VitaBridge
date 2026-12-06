@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_cloud_sync_prefix">云端：%1$s</string>
+    <string name="vb_cloud_sync_err_auth">HTTP %1$d · 云端会话已失效，请用恢复码重新登录</string>
+    <string name="vb_cloud_sync_err_too_large">HTTP 413 · 单批数据超过服务端 1 MB / 500 条上限</string>
+    <string name="vb_cloud_sync_err_quota">HTTP 429 · 云端热缓存已达 50,000 条上限，请清空云端数据或等待过期</string>
+
+    <string name="vb_cloud_log_tab">云端 (%1$d)</string>
+    <string name="vb_cloud_log_empty">暂无云端同步记录。</string>
+    <string name="vb_cloud_settings_summary_ready">匿名账号 · 在线 MCP 与只读 REST API</string>
+    <string name="vb_cloud_settings_summary_signed_in">已登录 · %1$s</string>
+
+    <string name="vb_cloud_section_title">方式一：在线 MCP 与只读 API（推荐）</string>
+    <string name="vb_cloud_section_subtitle">匿名 30 天滚动热缓存，免内网穿透接入个人 AI 助理</string>
+
+    <string name="vb_cloud_anon_create_title">匿名一键创建账号</string>
+    <string name="vb_cloud_anon_create_subtitle">无需邮箱、手机号或真实姓名；随机签发账号 ID、恢复码与只读 MCP 密钥</string>
+    <string name="vb_cloud_anon_create_action">创建</string>
+    <string name="vb_cloud_invite_dialog_title">匿名创建账号</string>
+    <string name="vb_cloud_invite_dialog_subtitle">若服务器开启了内测邀请码请填写，否则留空直接创建。</string>
+    <string name="vb_cloud_invite_hint">邀请码（可选）</string>
+    <string name="vb_cloud_invite_rejected">邀请码缺失或无效，请核对后重试。</string>
+
+    <string name="vb_cloud_recovery_login_title">使用恢复码登录</string>
+    <string name="vb_cloud_recovery_login_subtitle">重装或换机后，用已保存的匿名账号 ID 与恢复码找回会话</string>
+    <string name="vb_cloud_recovery_login_action">登录</string>
+    <string name="vb_cloud_account_id_label">账号 ID</string>
+    <string name="vb_cloud_account_id_hint">vb_…</string>
+    <string name="vb_cloud_recovery_code_label">恢复码</string>
+    <string name="vb_cloud_recovery_code_hint">vbr_…</string>
+    <string name="vb_cloud_account_id_required">请输入账号 ID（vb_…）</string>
+    <string name="vb_cloud_recovery_code_required">请输入恢复码（vbr_…）</string>
+    <string name="vb_cloud_recovery_saved_title">请妥善保管恢复码</string>
+    <string name="vb_cloud_recovery_saved_message">匿名账号已创建完成。系统不收集邮箱或手机号，如需在重装后恢复同一账号，请离线保存以下凭证：\n\n账号 ID：%1$s\n恢复码：%2$s</string>
+    <string name="vb_cloud_recovery_copy">复制凭证</string>
+    <string name="vb_cloud_recovery_copied">已复制账号 ID 与恢复码</string>
+    <string name="vb_cloud_recovery_row_title">账号恢复码</string>
+    <string name="vb_cloud_recovery_row_available">已加密保存在本机 · 点击复制</string>
+    <string name="vb_cloud_recovery_row_unavailable">仅在首次创建账号时展示</string>
+    <string name="vb_cloud_server_https_hint">请输入可访问的 https:// 服务器地址（不支持 localhost 或明文 HTTP）</string>
+    <string name="vb_cloud_server_required_toast">请先设置 HTTPS 服务器地址</string>
+
+    <string name="vb_cloud_privacy_notice">安全说明：HTTPS 传输加密 + 可选服务端 AES-256-GCM 数据库静态加密（非端到端加密）+ %1$d 天滚动热缓存。手机本地为唯一真源，服务端不备份健康库。绝不上传 GPS 轨迹、真实蓝牙 MAC 或逐分钟/逐秒原始传感器底表。</string>
+
+    <string name="vb_cloud_account_row_title">匿名云端账号</string>
+    <string name="vb_cloud_account_row_manage">管理</string>
+    <string name="vb_cloud_enable_title">开启云端同步</string>
+    <string name="vb_cloud_enable_subtitle">与本地导出、Webhook 互不冲突（%1$d 天滚动热缓存）</string>
+    <string name="vb_cloud_interval_title">定时同步周期</string>
+    <string name="vb_cloud_interval_subtitle">每 %1$s 同步结构化摘要与记录</string>
+    <string name="vb_cloud_notes_title">同步训练备注（notes）</string>
+    <string name="vb_cloud_notes_subtitle">默认关闭；关闭时端侧发前会清空训练备注与解析出的力量明细</string>
+    <string name="vb_cloud_sync_now">立即同步</string>
+    <string name="vb_cloud_sync_done">云端同步已完成</string>
+    <string name="vb_cloud_policy_badge_enc">静态密文落盘 · 日常 %1$d 天 / 补推 %2$d 天</string>
+    <string name="vb_cloud_policy_badge_plain">明文开发存储 · 日常 %1$d 天 / 补推 %2$d 天</string>
+
+    <string name="vb_cloud_assistant_section_title">接入个人 AI 助理</string>
+    <string name="vb_cloud_assistant_section_subtitle">严格只读 vb_mcp 密钥，无法写入或删除数据</string>
+    <string name="vb_cloud_token_row_title">只读访问密钥</string>
+    <string name="vb_cloud_token_row_ready">生效中（%1$s…）· 可直接复制</string>
+    <string name="vb_cloud_token_row_rotate_needed">生效中（%1$s…）· 恢复登录后请先重置一次以获取可复制明文</string>
+    <string name="vb_cloud_token_row_none">暂无密钥 · 请点击「重置密钥」生成</string>
+    <string name="vb_cloud_tpl_universal">一句话通用</string>
+    <string name="vb_cloud_tpl_mcp">MCP JSON</string>
+    <string name="vb_cloud_tpl_rest">仅 REST</string>
+    <string name="vb_cloud_copy_connect">复制接入指令</string>
+    <string name="vb_cloud_copy_connect_ok">已复制 AI 助理接入指令</string>
+    <string name="vb_cloud_copy_connect_need_rotate">恢复登录不会回显旧密钥明文，请先点击「重置密钥」生成新的只读密钥。</string>
+    <string name="vb_cloud_rotate_token">重置密钥</string>
+    <string name="vb_cloud_rotate_confirm_title">重置只读 MCP 密钥？</string>
+    <string name="vb_cloud_rotate_confirm_message">旧的 vb_mcp 密钥会立即失效，已接入的 AI 助理需要更新为新密钥。</string>
+    <string name="vb_cloud_rotate_done">已生成并保存新的只读 MCP 密钥</string>
+
+    <string name="vb_cloud_backfill_section_title">按需历史补推</string>
+    <string name="vb_cloud_backfill_section_subtitle">临时上传更早的结构化记录（保留 %1$d 天，静默入库不触发事件刷屏）</string>
+    <string name="vb_cloud_backfill_90d">近 90 天</string>
+    <string name="vb_cloud_backfill_1y">近 1 年</string>
+    <string name="vb_cloud_backfill_all">全部历史</string>
+    <string name="vb_cloud_backfill_confirm_title">开始历史补推？</string>
+    <string name="vb_cloud_backfill_confirm_message">将按「从近到远」倒序 Gzip 分批上传 %1$s 的结构化白名单记录。补推记录在云端临时保留 %2$d 天，不会写入实时事件流，也不会缩短近 30 天热缓存寿命。</string>
+    <string name="vb_cloud_backfill_start">开始补推</string>
+    <string name="vb_cloud_backfill_cancel">取消</string>
+    <string name="vb_cloud_backfill_resume_title">上次补推未完成（%1$s）</string>
+    <string name="vb_cloud_backfill_resume_sub">已同步 %1$d / %2$d 条 · 支持幂等续传不重复</string>
+    <string name="vb_cloud_backfill_resume_action">继续</string>
+    <string name="vb_cloud_backfill_counting">正在统计本地白名单记录（%1$s）…</string>
+    <string name="vb_cloud_backfill_uploading">已同步 %1$d / %2$d 条 · 正在覆盖 %3$s</string>
+    <string name="vb_cloud_backfill_earliest">最早日期：%1$s</string>
+    <string name="vb_cloud_backfill_done">补推完成 · 已上传 %1$d / %2$d 条（最早 %3$s）</string>
+    <string name="vb_cloud_backfill_failed">补推已中断 · 已同步 %1$d / %2$d 条 · %3$s</string>
+    <string name="vb_cloud_backfill_cancelled">已取消补推 · 已同步 %1$d / %2$d 条（可点击「继续」幂等续传）</string>
+    <string name="vb_cloud_backfill_notice">仅加密上传每日汇总、睡眠结构、体脂称重与运动统计（不含 GPS 轨迹），补推历史在云端临时保留 %1$d 天供 AI 深度复盘；如需逐分钟原始采样、完整 GPS 轨迹或永久离线归档，请使用「本地导出」保存至电脑。</string>
+
+    <string name="vb_cloud_danger_section_title">云端数据与账号管理</string>
+    <string name="vb_cloud_clear_data_title">一键清空云端数据</string>
+    <string name="vb_cloud_clear_data_subtitle">删除服务器上全部缓存的健康记录与事件，保留账号及手机本地数据</string>
+    <string name="vb_cloud_clear_data_action">清空</string>
+    <string name="vb_cloud_clear_data_confirm">确认永久删除服务器上已缓存的全部健康记录、事件与设备快照？手机本地数据不受影响。</string>
+    <string name="vb_cloud_clear_data_done">已清空云端缓存（删除 %1$d 条记录）</string>
+
+    <string name="vb_cloud_delete_account_title">一键注销账号</string>
+    <string name="vb_cloud_delete_account_subtitle">物理删除当前匿名账号、全部密钥与云端缓存数据</string>
+    <string name="vb_cloud_delete_account_action">注销</string>
+    <string name="vb_cloud_delete_account_confirm">确认物理注销当前匿名账号并级联删除服务器上全部数据与密钥？此操作不可撤销；手机本地数据不受影响。</string>
+    <string name="vb_cloud_delete_account_done">已注销云端账号并删除数据</string>
+    <string name="vb_cloud_rate_limited">请求过于频繁，请稍后再试。</string>
+    <string name="vb_cloud_sign_out_v1">退出后会清除本机云端令牌并停止云同步；若你已保存恢复码，服务端账号仍可随时恢复登录。</string>
+
+    <string name="vb_cloud_prompt_universal">请帮我接入我的 VitaBridge 个人健康只读数据源：\n- 远程 MCP（Streamable HTTP）：%1$s\n- REST API 说明文档（免鉴权）：%2$s\n- REST 基础地址：%3$s\n- 只读鉴权请求头：`Authorization: Bearer %4$s`\n\n接入要求：\n1. 若你支持自定义远程 MCP，请直接携带该 Bearer 请求头连接 MCP 地址；若不支持 MCP，请先读取 REST 说明文档，再用同一 Bearer 请求头调用 GET 接口。\n2. 请立刻调用一次 `get_health_overview(days=7)`（或 `GET %3$s/overview?days=7`）验证连通性，并告诉我当前云端最早可用日期。\n3. 查询时务必留意返回的 `meta.truncated`、`meta.available_from`、`meta.cursor_expired` 和 `meta.hint`（日常热缓存保留 %5$d 天，更早数据需我在 App 内按需补推）。\n4. 如需晨起/上秤定时播报，请用 `GET %3$s/events?cursor=&lt;next_cursor&gt;` 轻量轮询，`events` 为空时保持静默。\n5. 请把 Bearer 密钥妥善保存在本地 `.env` 或凭据库中，**不要把原始健康数据或密钥写入对话长期记忆**。</string>
+    <string name="vb_cloud_prompt_rest_only">VitaBridge 只读 REST API\n基础地址：%1$s\n接口文档：%2$s\n请求头：Authorization: Bearer %3$s\n\n快速测试：\ncurl -sS -H \"Authorization: Bearer %3$s\" \"%1$s/overview?days=7\"</string>
+</resources>

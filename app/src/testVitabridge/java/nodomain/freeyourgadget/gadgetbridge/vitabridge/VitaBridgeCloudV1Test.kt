@@ -1,0 +1,354 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge
+
+import android.app.Application
+import android.content.Context
+import android.content.res.Configuration
+import androidx.health.connect.client.records.SleepSessionRecord
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.nio.charset.StandardCharsets
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+import java.util.zip.GZIPInputStream
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [24], application = Application::class)
+class VitaBridgeCloudV1Test {
+
+    private val shanghai: ZoneId = ZoneId.of("Asia/Shanghai")
+
+    private fun localizedContext(locale: Locale): Context {
+        val base = RuntimeEnvironment.getApplication()
+        val cfg = Configuration(base.resources.configuration).apply { setLocale(locale) }
+        return base.createConfigurationContext(cfg)
+    }
+
+    @Test
+    fun payloadBuilder_stripsGpsRouteAndRawArrays_alignsLocalDate_andGatesWorkoutNotes() {
+        val records = SyncRecords(
+            steps = listOf(
+                StepsEntry("s1", null, "pkg.band", "2026-12-06T00:30:00+08:00", "2026-12-06T01:00:00+08:00", 500),
+                StepsEntry("s2", null, "pkg.band", "2026-12-06T09:00:00+08:00", "2026-12-06T09:30:00+08:00", 2500),
+            ),
+            heartRate = listOf(
+                HeartRateSeriesEntry(
+                    hcId = "hr1",
+                    dataOrigin = "pkg.band",
+                    startTime = "2026-12-06T01:00:00+08:00",
+                    endTime = "2026-12-06T08:00:00+08:00",
+                    samples = listOf(
+                        HeartRateSampleEntry("2026-12-06T02:00:00+08:00", 52),
+                        HeartRateSampleEntry("2026-12-06T04:00:00+08:00", 56),
+                        HeartRateSampleEntry("2026-12-06T07:30:00+08:00", 148),
+                    ),
+                ),
+            ),
+            sleepSessions = listOf(
+                SleepSessionEntry(
+                    hcId = "slp1",
+                    dataOrigin = "pkg.band",
+                    startTime = "2026-12-06T00:10:00+08:00",
+                    endTime = "2026-12-06T06:50:00+08:00",
+                    stages = listOf(
+                        SleepStageEntry("2026-12-06T00:10:00+08:00", "2026-12-06T01:50:00+08:00", SleepSessionRecord.STAGE_TYPE_DEEP),
+                        SleepStageEntry("2026-12-06T01:50:00+08:00", "2026-12-06T02:00:00+08:00", SleepSessionRecord.STAGE_TYPE_AWAKE),
+                        SleepStageEntry("2026-12-06T02:00:00+08:00", "2026-12-06T05:00:00+08:00", SleepSessionRecord.STAGE_TYPE_LIGHT),
+                        SleepStageEntry("2026-12-06T05:00:00+08:00", "2026-12-06T06:50:00+08:00", SleepSessionRecord.STAGE_TYPE_REM),
+                    ),
+                ),
+            ),
+            weight = listOf(
+                WeightEntry("w1", null, "pkg.scale", "2026-12-06T07:05:00+08:00", 72.0),
+            ),
+            bodyFat = listOf(
+                PercentageEntry("bf1", null, "pkg.scale", "2026-12-06T07:05:10+08:00", 18.2),
+            ),
+            exerciseSessions = listOf(
+                ExerciseSessionEntry(
+                    hcId = "ex1",
+                    dataOrigin = "pkg.run",
+                    startTime = "2026-12-06T07:15:00+08:00",
+                    endTime = "2026-12-06T07:45:00+08:00",
+                    exerciseType = 56,
+                    title = "Morning Run",
+                    notes = "Pull-Up\n8, 8, 8",
+                    route = listOf(
+                        ExerciseRoutePointEntry("2026-12-06T07:15:00+08:00", 31.2304, 121.4737),
+                    ),
+                ),
+            ),
+            distance = listOf(
+                DistanceEntry("d1", null, "pkg.run", "2026-12-06T07:15:00+08:00", "2026-12-06T07:45:00+08:00", 5000.0),
+            ),
+            skinTemperature = listOf(
+                SkinTemperatureEntry(
+                    hcId = "sk1",
+                    dataOrigin = "pkg.band",
+                    startTime = "2026-12-06T00:00:00+08:00",
+                    endTime = "2026-12-06T06:00:00+08:00",
+                    baselineCelsius = 33.4,
+                    measurementLocation = 0,
+                    deltas = listOf(SkinTemperatureDeltaEntry("2026-12-06T01:00:00+08:00", 0.2)),
+                ),
+            ),
+        )
+
+        // Notes disabled (privacy-first default).
+        val builtNoNotes = VitaBridgeCloudPayloadBuilder.fromSyncRecords(
+            records = records,
+            zoneId = shanghai,
+            user = VitaBridgeCloudPayloadBuilder.UserContext(
+                heightCm = 180,
+                ageYears = 30,
+                calibrationWaistCm = 80.5f,
+                includeWorkoutNotes = false,
+            ),
+        )
+        val daily = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_DAILY_SUMMARY }
+        // 2026-12-06T00:30+08:00 is still 2026-12-05 in UTC, MUST stay 2026-12-06 locally!
+        assertEquals("2026-12-06", daily.localDate)
+        assertEquals(3000L, daily.payload.getLong("steps"))
+
+        val sleep = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION }
+        assertEquals(390, sleep.payload.getInt("total_sleep_minutes"))
+        assertEquals(100, sleep.payload.getInt("deep_minutes"))
+        assertEquals(1, sleep.payload.getInt("awake_count"))
+        assertEquals(54.0, sleep.payload.getDouble("sleep_hr_avg"), 0.01)
+        assertFalse(sleep.payload.getBoolean("is_nap"))
+
+        val body = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION }
+        assertEquals(22.2, body.payload.getDouble("bmi"), 0.05)
+        assertEquals(18.2, body.payload.getDouble("body_fat_percent"), 0.01)
+        assertEquals(80.5, body.payload.getDouble("calibration_waist_cm"), 0.05)
+
+        val exOff = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION }
+        val exOffStr = exOff.toJsonObject().toString()
+        assertFalse("GPS latitude must never leave phone", exOffStr.contains("31.2304"))
+        assertFalse("GPS route key must never leave phone", exOff.payload.has("route"))
+        assertFalse("notes must be stripped when toggle is off", exOff.payload.has("notes"))
+        assertFalse("strength_exercises must be stripped when toggle is off", exOff.payload.has("strength_exercises"))
+        assertTrue(exOff.payload.has("hr_zones_minutes"))
+        assertEquals(360, exOff.payload.getInt("avg_pace_sec_per_km"))
+
+        val skin = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT }
+        assertFalse("raw skin temp deltas must not be uploaded", skin.payload.has("deltas"))
+        assertEquals(0.2, skin.payload.getDouble("delta_avg_celsius"), 0.01)
+
+        // Notes enabled -> preserves notes + parsed strength exercises.
+        val builtWithNotes = VitaBridgeCloudPayloadBuilder.fromSyncRecords(
+            records = records,
+            zoneId = shanghai,
+            user = VitaBridgeCloudPayloadBuilder.UserContext(includeWorkoutNotes = true),
+        )
+        val exOn = builtWithNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION }
+        assertEquals("Pull-Up\n8, 8, 8", exOn.payload.getString("notes"))
+        assertTrue(exOn.payload.has("strength_exercises"))
+    }
+
+    @Test
+    fun chunkedIngestBodies_respectLimitsAndDropEventsInBackfillMode() {
+        val recs = (1..7).map { i ->
+            VitaBridgeCloudPayloadBuilder.CloudRecord(
+                recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+                recordKey = "k:$i",
+                localDate = "2026-12-06",
+                recordedAt = "2026-12-06T08:00:00+08:00",
+                payload = JSONObject().put("vital_type", "spo2").put("value", 98),
+            )
+        }
+        val evts = listOf(
+            VitaBridgeCloudPayloadBuilder.CloudEvent(
+                clientEventId = "ev-1",
+                eventType = "scale_weighed",
+                localDate = "2026-12-06",
+                occurredAt = "2026-12-06T07:00:00+08:00",
+            ),
+        )
+        val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
+            deliveryIdPrefix = "bf:test",
+            mode = VitaBridgeCloudPayloadBuilder.MODE_BACKFILL,
+            timezone = "Asia/Shanghai",
+            sentAt = "2026-12-06T09:00:00+08:00",
+            records = recs,
+            events = evts,
+            maxItems = 3,
+        )
+        assertEquals(3, chunks.size)
+        assertEquals(listOf(3, 3, 1), chunks.map { it.second })
+        for ((jsonStr, _) in chunks) {
+            val obj = JSONObject(jsonStr)
+            assertEquals("backfill", obj.getString("mode"))
+            assertEquals(0, obj.getJSONArray("events").length())
+        }
+    }
+
+    @Test
+    fun reverseDateSlices_areNewestFirstContiguousAndComplete() {
+        val start = LocalDate.of(2026, 9, 1)
+        val end = LocalDate.of(2026, 11, 15)
+        val slices = VitaBridgeCloudCollector.reverseDateSlices(start, end, sliceDays = 30)
+        assertEquals(3, slices.size)
+        assertEquals(end, slices.first().second)
+        assertEquals(start, slices.last().first)
+        for (i in 0 until slices.lastIndex) {
+            assertEquals(slices[i].first.minusDays(1), slices[i + 1].second)
+        }
+    }
+
+    @Test
+    fun cloudClient_validatesHttps_gzipsIngest_andAutoRefreshesOn401() {
+        listOf(
+            "http://api.example.com",
+            "https://localhost:8000",
+            "https://127.0.0.1/api",
+            "https://user@api.example.com",
+            "https://api.example.com?token=abc",
+        ).forEach { bad ->
+            assertThrows(IllegalArgumentException::class.java) {
+                VitaBridgeCloudClient.normalizeServer(bad)
+            }
+        }
+        assertEquals("https://api.example.com", VitaBridgeCloudClient.normalizeServer(" https://api.example.com/ "))
+
+        val ctx = RuntimeEnvironment.getApplication()
+        val store = VitaBridgeSecretStore(ctx, ctx.getSharedPreferences("cloud-v1-test", Context.MODE_PRIVATE))
+        store.saveCloudV1Session(
+            CloudV1Session(
+                server = "https://api.example.com",
+                accountId = "vb_1234567890ab",
+                accessToken = "expired-access",
+                refreshToken = "old-refresh",
+                mcpToken = "vb_mcp_initial",
+                mcpTokenPrefix = "vb_mcp_initia",
+            ),
+        )
+
+        var sawGzipEncoding = false
+        var decompressedBody = ""
+        var ingestAttempts = 0
+        val mockHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val buf = Buffer()
+                req.body?.writeTo(buf)
+                val rawBytes = buf.readByteArray()
+                val path = req.url.encodedPath
+                when {
+                    path == "/v1/ingest" && req.header("Authorization") == "Bearer expired-access" -> {
+                        ingestAttempts++
+                        Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(401).message("Unauthorized")
+                            .body("""{"code":"invalid_token","detail":"expired"}""".toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
+                    path == "/v1/auth/refresh" -> {
+                        Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                            .body("""{"account_id":"vb_1234567890ab","access_token":"fresh-access","access_expires_in":3600,"refresh_token":"rotated-refresh"}""".toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
+                    path == "/v1/ingest" && req.header("Authorization") == "Bearer fresh-access" -> {
+                        ingestAttempts++
+                        sawGzipEncoding = req.header("Content-Encoding") == "gzip"
+                        decompressedBody = GZIPInputStream(ByteArrayInputStream(rawBytes)).readBytes().toString(StandardCharsets.UTF_8)
+                        Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                            .body("""{"status":"ok","delivery_id":"d1","mode":"live","deduplicated":false,"accepted_records":1,"deleted_records":0,"accepted_events":0,"ignored_events":0,"updated_devices":0,"retention_days":30,"active_record_count":1,"max_records_per_account":50000}""".toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
+                    else -> error("Unexpected request: $path")
+                }
+            }
+            .build()
+
+        val client = VitaBridgeCloudClient("https://api.example.com", httpClient = mockHttp, internetAccessEnabled = true)
+        val res = client.executeWithAutoRefresh(store) { access ->
+            client.ingest(access, """{"delivery_id":"d1","mode":"live","records":[]}""", gzip = true)
+        }
+        assertEquals(2, ingestAttempts)
+        assertTrue(sawGzipEncoding)
+        assertTrue(decompressedBody.contains("\"d1\""))
+        assertEquals(1, res.acceptedRecords)
+        val updated = store.cloudV1Session()!!
+        assertEquals("fresh-access", updated.accessToken)
+        assertEquals("rotated-refresh", updated.refreshToken)
+
+        store.clearCloudV1Session()
+        assertNull(store.cloudV1Session())
+    }
+
+    @Test
+    fun assistantPromptTemplates_formatCleanlyInEnAndZh_andBackfillPercentBounds() {
+        for (locale in listOf(Locale.US, Locale.SIMPLIFIED_CHINESE)) {
+            val ctx = localizedContext(locale)
+            val uni = VitaBridgeCloudClient.buildAssistantPrompt(
+                ctx, AssistantPromptTemplate.UNIVERSAL, "https://api.example.com/", "vb_mcp_demo123", 30,
+            )
+            assertTrue(uni.contains("https://api.example.com/mcp"))
+            assertTrue(uni.contains("https://api.example.com/v1/health/guide"))
+            assertTrue(uni.contains("Authorization: Bearer vb_mcp_demo123"))
+
+            val mcpJson = VitaBridgeCloudClient.buildAssistantPrompt(
+                ctx, AssistantPromptTemplate.MCP_JSON, "https://api.example.com", "vb_mcp_demo123",
+            )
+            val parsed = JSONObject(mcpJson)
+            val serverObj = parsed.getJSONObject("mcpServers").getJSONObject("vitabridge")
+            assertEquals("https://api.example.com/mcp", serverObj.getString("url"))
+            assertEquals("Bearer vb_mcp_demo123", serverObj.getJSONObject("headers").getString("Authorization"))
+
+            val rest = VitaBridgeCloudClient.buildAssistantPrompt(
+                ctx, AssistantPromptTemplate.REST_ONLY, "https://api.example.com", "vb_mcp_demo123",
+            )
+            assertTrue(rest.contains("https://api.example.com/v1/health/overview?days=7"))
+        }
+
+        val mid = VitaBridgeCloudBackfillWorker.progressData(
+            state = VitaBridgeCloudBackfillWorker.STATE_UPLOADING,
+            range = VitaBridgeCloudBackfillWorker.RANGE_90D,
+            uploaded = 50,
+            total = 200,
+            currentMonth = "2026-10",
+            earliestDate = "2026-09-08",
+        )
+        assertEquals(25, mid.getInt(VitaBridgeCloudBackfillWorker.KEY_PERCENT, -1))
+        val done = VitaBridgeCloudBackfillWorker.progressData(
+            state = VitaBridgeCloudBackfillWorker.STATE_COMPLETED,
+            range = VitaBridgeCloudBackfillWorker.RANGE_90D,
+            uploaded = 200,
+            total = 200,
+            currentMonth = "2026-09",
+            earliestDate = "2026-09-08",
+        )
+        assertEquals(100, done.getInt(VitaBridgeCloudBackfillWorker.KEY_PERCENT, -1))
+    }
+}

@@ -189,6 +189,29 @@ class VitaBridgeHealthReader(
         )
     }
 
+    /**
+     * Reads authorized Health Connect records inside [windowStart]..[windowEnd] without touching
+     * any incremental ChangesToken cursor (used by reverse-chronological cloud backfill slices).
+     */
+    suspend fun readWindow(
+        windowStart: Instant,
+        windowEnd: Instant,
+    ): SyncRecords? {
+        if (!windowStart.isBefore(windowEnd)) return SyncRecords()
+        val grantedPermissions = client.permissionController.getGrantedPermissions()
+        val authorizedTypes = SUPPORTED_RECORD_TYPES.filter {
+            HealthPermission.getReadPermission(it) in grantedPermissions
+        }.toSet()
+        if (authorizedTypes.isEmpty()) return null
+        val builder = VitaBridgeRecordMapper.Builder(zoneId)
+        val filter = TimeRangeFilter.between(windowStart, windowEnd)
+        for (recordClass in authorizedTypes) {
+            runCatching { readAllPages(recordClass, filter) { builder.add(it) } }
+                .onFailure { LOG.debug("Failed reading HC window for {}", recordClass.simpleName, it) }
+        }
+        return builder.build()
+    }
+
     private suspend fun <T : Record> readAllPages(
         recordClass: KClass<T>,
         filter: TimeRangeFilter,

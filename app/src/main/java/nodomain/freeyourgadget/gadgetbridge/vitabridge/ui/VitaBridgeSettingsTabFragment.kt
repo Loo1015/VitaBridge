@@ -228,8 +228,11 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         outletsLamp = outletState
         outletsSummary = navRow(page, card, Entry.OUTLETS, "", outletState)
         page.divider(card)
-        page.row(card, getString(R.string.vb_cloud_account), getString(R.string.vb_cloud_settings_summary)) {
-            VitaBridgeAccountActivity.showComingSoon(ctx)
+        val cloudSession = runCatching { nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore(ctx.applicationContext).cloudV1Session() }.getOrNull()
+        val cloudSummary = cloudSession?.let { getString(R.string.vb_cloud_settings_summary_signed_in, it.accountId) }
+            ?: getString(R.string.vb_cloud_settings_summary_ready)
+        page.row(card, getString(R.string.vb_cloud_account), cloudSummary) {
+            startActivity(Intent(ctx, VitaBridgeAccountActivity::class.java))
         }
         page.divider(card)
         navRow(page, card, Entry.BACKUP, getString(R.string.vb_settings_backup_hint))

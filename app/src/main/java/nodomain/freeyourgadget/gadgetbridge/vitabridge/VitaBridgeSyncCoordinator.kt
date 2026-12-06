@@ -51,12 +51,18 @@ class VitaBridgeSyncCoordinator(
         val externalRecordCount: Int? = null
     )
 
+    private fun isCloudSinkConfigured(): Boolean =
+        prefs.cloudEnabled &&
+            prefs.cloudServer.isNotBlank() &&
+            runCatching { secretStore.cloudV1Session() }.getOrNull() != null
+
     suspend fun runSync(
         runWebhook: Boolean = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank(),
         runSaf: Boolean = prefs.safEnabled && prefs.safTreeUri.isNotBlank(),
-        pullWithoutSinks: Boolean = false
+        pullWithoutSinks: Boolean = false,
+        runCloud: Boolean = isCloudSinkConfigured(),
     ): SyncRunSummary {
-        if (!runWebhook && !runSaf && !pullWithoutSinks) {
+        if (!runCloud && !runWebhook && !runSaf && !pullWithoutSinks) {
             return SyncRunSummary(
                 anyEnabled = false,
                 shouldRetry = false,
@@ -67,7 +73,7 @@ class VitaBridgeSyncCoordinator(
         return deliveryMutex.withLock {
             VitaBridgeHealthConnectSyncGuard.setVitaBridgeSyncActive(true)
             try {
-                runSyncInternal(runWebhook, runSaf)
+                runSyncInternal(runCloud = runCloud, runWebhook = runWebhook, runSaf = runSaf)
             } finally {
                 VitaBridgeHealthConnectSyncGuard.setVitaBridgeSyncActive(false)
             }
@@ -75,25 +81,35 @@ class VitaBridgeSyncCoordinator(
     }
 
     private suspend fun runSyncInternal(
+        runCloud: Boolean,
         runWebhook: Boolean,
-        runSaf: Boolean
+        runSaf: Boolean,
     ): SyncRunSummary {
-
         val hcClient = HealthConnectClientProvider.healthConnectInit(context)
-        if (hcClient == null) {
-            val msg = context.getString(R.string.vb_r2_hc_unavailable)
-            LOG.warn(msg)
-            return SyncRunSummary(anyEnabled = true, shouldRetry = false, messages = listOf(msg))
-        }
-
-        val reader = VitaBridgeHealthReader(hcClient, zoneId, nowProvider)
-        if (!runWebhook && !runSaf) {
-            val count = reader.countRecentExternalRecords(context.packageName, prefs.initialLookbackDays)
-            return SyncRunSummary(false, false, emptyList(), externalRecordCount = count)
-        }
         val devices = collectDeviceSnapshots()
         val messages = mutableListOf<String>()
         var shouldRetry = false
+
+        if (runCloud) {
+            val outcome = syncCloudSink(hcClient, devices)
+            if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
+            messages.add(context.getString(R.string.vb_cloud_sync_prefix, describeOutcome(outcome)))
+        }
+
+        if (hcClient == null) {
+            if (runWebhook || runSaf || !runCloud) {
+                val msg = context.getString(R.string.vb_r2_hc_unavailable)
+                LOG.warn(msg)
+                messages.add(msg)
+            }
+            return SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
+        }
+
+        val reader = VitaBridgeHealthReader(hcClient, zoneId, nowProvider)
+        if (!runCloud && !runWebhook && !runSaf) {
+            val count = reader.countRecentExternalRecords(context.packageName, prefs.initialLookbackDays)
+            return SyncRunSummary(false, false, emptyList(), externalRecordCount = count)
+        }
 
         if (runWebhook) {
             val outcome = syncSingleSink(
@@ -134,25 +150,49 @@ class VitaBridgeSyncCoordinator(
         device: GBDevice?,
         payload: Map<String, Any?>,
         deliverWebhook: Boolean = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank(),
-        deliverSaf: Boolean = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+        deliverSaf: Boolean = prefs.safEnabled && prefs.safTreeUri.isNotBlank(),
+        deliverCloud: Boolean = isCloudSinkConfigured(),
     ): SyncRunSummary {
         val envelope = buildEventEnvelope(eventType, occurredAt, device, payload, zoneId, nowProvider())
-        return deliverEvent(envelope, VitaBridgeJson.toJson(envelope), deliverWebhook, deliverSaf)
+        return deliverEvent(
+            envelope = envelope,
+            rawJson = VitaBridgeJson.toJson(envelope),
+            deliverWebhook = deliverWebhook,
+            deliverSaf = deliverSaf,
+            deliverCloud = deliverCloud,
+            deviceHash = device?.address?.let(::hashAddress),
+        )
     }
 
     internal suspend fun deliverEvent(
         envelope: VitaBridgeEnvelope,
         rawJson: String,
         deliverWebhook: Boolean,
-        deliverSaf: Boolean
+        deliverSaf: Boolean,
+        deliverCloud: Boolean = false,
+        deviceHash: String? = null,
     ): SyncRunSummary = deliveryMutex.withLock {
-        if (!deliverWebhook && !deliverSaf) {
+        if (!deliverCloud && !deliverWebhook && !deliverSaf) {
             return@withLock SyncRunSummary(anyEnabled = false, shouldRetry = false, messages = emptyList())
         }
 
         val eventType = requireNotNull(envelope.event).type
         val messages = mutableListOf<String>()
         var shouldRetry = false
+
+        if (deliverCloud) {
+            val outcome = sendCloudEvent(envelope, deviceHash)
+            healthStore.recordDelivery(
+                sinkId = VitaBridgePrefs.SINK_CLOUD,
+                timestampMs = nowProvider().toEpochMilli(),
+                kind = "event",
+                eventType = eventType,
+                recordCount = 1,
+                outcome = outcome,
+            )
+            if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
+            messages.add(context.getString(R.string.vb_cloud_sync_prefix, describeOutcome(outcome)))
+        }
 
         if (deliverWebhook) {
             val outcome = sendWebhook(envelope, rawJson)
@@ -194,6 +234,162 @@ class VitaBridgeSyncCoordinator(
         }
 
         SyncRunSummary(anyEnabled = true, shouldRetry = shouldRetry, messages = messages)
+    }
+
+    private suspend fun syncCloudSink(
+        hcClient: androidx.health.connect.client.HealthConnectClient?,
+        devices: List<DeviceStatusSnapshot>,
+    ): DeliveryOutcome {
+        val now = nowProvider()
+        val nowMs = now.toEpochMilli()
+        if (!BuildConfig.INTERNET_ACCESS) {
+            return DeliveryOutcome.Skipped(context.getString(R.string.vb_cloud_network_disabled))
+        }
+        val session = runCatching { secretStore.cloudV1Session() }.getOrNull()
+            ?: return DeliveryOutcome.PermanentFailure(
+                context.getString(R.string.vb_r2_hc_sync_cloud_token_unavailable),
+                errorKind = SinkErrorKind.AUTH,
+            )
+
+        val user = VitaBridgeCloudCollector.loadUserContext(context, prefs)
+        val storedToken = prefs.getChangesToken(VitaBridgePrefs.SINK_CLOUD)
+        var nextToken: String? = storedToken
+        val recordMap = LinkedHashMap<Pair<String, String>, VitaBridgeCloudPayloadBuilder.CloudRecord>()
+        val deletions = mutableListOf<VitaBridgeCloudPayloadBuilder.CloudDeletion>()
+
+        if (hcClient != null) {
+            val readResult = runCatching {
+                val lookback = prefs.initialLookbackDays.coerceIn(7, 30)
+                VitaBridgeHealthReader(hcClient, zoneId, nowProvider).readDelta(storedToken, lookback)
+            }.onFailure { LOG.warn("Cloud HC delta read skipped", it) }.getOrNull()
+            val payload = readResult?.syncPayload
+            if (payload != null) {
+                nextToken = payload.hcTokenAfter
+                VitaBridgeCloudPayloadBuilder.fromSyncRecords(
+                    records = payload.records,
+                    zoneId = zoneId,
+                    user = user,
+                    aggregateDailySummaries = true,
+                ).forEach { recordMap[it.recordType to it.recordKey] = it }
+                payload.deletions.forEach { d ->
+                    deletions.add(VitaBridgeCloudPayloadBuilder.CloudDeletion(recordKey = "hc:${d.hcId}"))
+                }
+            }
+        }
+
+        // Enrich local calendar days (today + yesterday for live deltas, or initial lookback on first run)
+        // so stress, naps, active minutes, calibrated scale body fat, and non-HC devices sync cleanly.
+        val today = now.atZone(zoneId).toLocalDate()
+        val enrichDays = if (storedToken.isNullOrBlank()) prefs.initialLookbackDays.coerceIn(7, 30).toLong() else 2L
+        val localSlice = runCatching {
+            VitaBridgeCloudCollector.collectSlice(
+                context = context,
+                startDate = today.minusDays(enrichDays - 1L),
+                endDate = today,
+                zoneId = zoneId,
+                user = user,
+                includeHealthConnect = false,
+            )
+        }.onFailure { LOG.debug("Cloud local enrichment skipped", it) }.getOrDefault(emptyList())
+        localSlice.forEach { recordMap[it.recordType to it.recordKey] = it }
+
+        val finalRecords = recordMap.values.toList()
+        if (finalRecords.isEmpty() && deletions.isEmpty() && devices.isEmpty()) {
+            if (!nextToken.isNullOrBlank()) prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, nextToken)
+            val msg = context.getString(R.string.vb_r2_hc_sync_up_to_date)
+            prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, msg)
+            val skipped = DeliveryOutcome.Skipped(msg)
+            healthStore.recordDelivery(VitaBridgePrefs.SINK_CLOUD, nowMs, "sync", null, 0, skipped)
+            return skipped
+        }
+
+        val sentAt = VitaBridgeJson.formatTimestamp(now, zoneId)
+        val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
+            deliveryIdPrefix = "live:${UUID.randomUUID()}",
+            mode = VitaBridgeCloudPayloadBuilder.MODE_LIVE,
+            timezone = zoneId.id,
+            sentAt = sentAt,
+            records = finalRecords,
+            deletions = deletions,
+            devices = devices,
+        )
+
+        val outcome = try {
+            val client = VitaBridgeCloudClient(session.server)
+            var totalAccepted = 0
+            for ((bodyJson, _) in chunks) {
+                val res = client.executeWithAutoRefresh(secretStore) { accessToken ->
+                    client.ingest(accessToken, bodyJson, gzip = true)
+                }
+                totalAccepted += res.acceptedRecords
+            }
+            DeliveryOutcome.Success(
+                context.getString(R.string.vb_r2_hc_webhook_success_http, 200),
+                httpCode = 200,
+            )
+        } catch (err: Exception) {
+            VitaBridgeCloudClient.outcomeFromThrowable(context, err)
+        }
+
+        val count = finalRecords.size + deletions.size
+        when (outcome) {
+            is DeliveryOutcome.Success -> {
+                if (!nextToken.isNullOrBlank()) prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, nextToken)
+                prefs.recordSyncStatus(
+                    VitaBridgePrefs.SINK_CLOUD,
+                    nowMs,
+                    context.resources.getQuantityString(
+                        R.plurals.vb_r2_hc_sync_synced_records,
+                        count,
+                        count,
+                        outcome.details,
+                    ),
+                )
+            }
+            is DeliveryOutcome.RetryableFailure ->
+                prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, context.getString(R.string.vb_r2_hc_sync_status_retry, outcome.reason))
+            is DeliveryOutcome.PermanentFailure ->
+                prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, context.getString(R.string.vb_r2_hc_sync_status_failed, outcome.reason))
+            is DeliveryOutcome.Skipped ->
+                prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, outcome.reason)
+        }
+        healthStore.recordDelivery(VitaBridgePrefs.SINK_CLOUD, nowMs, "sync", null, count, outcome)
+        return outcome
+    }
+
+    private fun sendCloudEvent(envelope: VitaBridgeEnvelope, deviceHash: String?): DeliveryOutcome {
+        if (!BuildConfig.INTERNET_ACCESS) {
+            return DeliveryOutcome.Skipped(context.getString(R.string.vb_cloud_network_disabled))
+        }
+        val session = runCatching { secretStore.cloudV1Session() }.getOrNull()
+            ?: return DeliveryOutcome.PermanentFailure(
+                context.getString(R.string.vb_r2_hc_sync_cloud_token_unavailable),
+                errorKind = SinkErrorKind.AUTH,
+            )
+        val cloudEvent = VitaBridgeCloudPayloadBuilder.cloudEventFromEnvelope(envelope, zoneId, deviceHash)
+            ?: return DeliveryOutcome.Skipped("Empty event payload")
+        val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
+            deliveryIdPrefix = "evt:${envelope.deliveryId}",
+            mode = VitaBridgeCloudPayloadBuilder.MODE_LIVE,
+            timezone = envelope.timezone,
+            sentAt = envelope.sentAt,
+            records = emptyList(),
+            events = listOf(cloudEvent),
+        )
+        return try {
+            val client = VitaBridgeCloudClient(session.server)
+            for ((bodyJson, _) in chunks) {
+                client.executeWithAutoRefresh(secretStore) { accessToken ->
+                    client.ingest(accessToken, bodyJson, gzip = true)
+                }
+            }
+            DeliveryOutcome.Success(
+                context.getString(R.string.vb_r2_hc_webhook_success_http, 200),
+                httpCode = 200,
+            )
+        } catch (err: Exception) {
+            VitaBridgeCloudClient.outcomeFromThrowable(context, err)
+        }
     }
 
     private fun sendWebhook(envelope: VitaBridgeEnvelope, rawJson: String): DeliveryOutcome {

@@ -32,6 +32,7 @@ object VitaBridgeScheduler {
     private val LOG = LoggerFactory.getLogger(VitaBridgeScheduler::class.java)
 
     private const val LEGACY_PERIODIC_WORK = "VitaBridgePeriodicSync"
+    private const val CLOUD_PERIODIC_WORK = "VitaBridgePeriodicSync_Cloud"
     private const val WEBHOOK_PERIODIC_WORK = "VitaBridgePeriodicSync_Webhook"
     private const val SAF_PERIODIC_WORK = "VitaBridgePeriodicSync_Saf"
     const val ONE_TIME_WORK_NAME = "VitaBridgeOneTimeSync"
@@ -43,6 +44,12 @@ object VitaBridgeScheduler {
 
         // Cancel the combined periodic job left by older versions after an in-place update.
         workManager.cancelUniqueWork(LEGACY_PERIODIC_WORK)
+        val hasCloudSession = runCatching { VitaBridgeSecretStore(context).cloudV1Session() }.getOrNull() != null
+        scheduleSink(
+            workManager, CLOUD_PERIODIC_WORK, VitaBridgeSyncWorker.MODE_CLOUD,
+            prefs.cloudIntervalMinutes, NetworkType.CONNECTED,
+            prefs.cloudEnabled && prefs.cloudServer.isNotBlank() && hasCloudSession,
+        )
         scheduleSink(
             workManager, WEBHOOK_PERIODIC_WORK, VitaBridgeSyncWorker.MODE_WEBHOOK,
             prefs.webhookIntervalMinutes, NetworkType.CONNECTED,

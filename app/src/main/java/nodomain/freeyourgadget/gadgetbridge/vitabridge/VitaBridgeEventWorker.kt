@@ -215,7 +215,9 @@ class VitaBridgeEventWorker(
         val envelope = VitaBridgeSyncCoordinator.buildEventEnvelope(
             EVENT_MORNING_WAKEUP, occurredAt, device, payload, zoneId, now
         )
+        val hasCloudSession = runCatching { VitaBridgeSecretStore(applicationContext).cloudV1Session() }.getOrNull() != null
         val sinks = buildSet {
+            if (prefs.cloudEnabled && prefs.cloudServer.isNotBlank() && hasCloudSession) add(VitaBridgePrefs.SINK_CLOUD)
             if (prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()) add(VitaBridgePrefs.SINK_WEBHOOK)
             if (prefs.safEnabled && prefs.safTreeUri.isNotBlank()) add(VitaBridgePrefs.SINK_SAF)
         }
@@ -237,12 +239,14 @@ class VitaBridgeEventWorker(
     ): Result {
         val envelope = VitaBridgeJson.gson.fromJson(pending.envelopeJson, VitaBridgeEnvelope::class.java)
         var remaining = pending.sinks
+        val hasCloudSession = runCatching { VitaBridgeSecretStore(applicationContext).cloudV1Session() }.getOrNull() != null
         for (sink in pending.sinks) {
             val summary = syncCoordinator.deliverEvent(
                 envelope = envelope,
                 rawJson = pending.envelopeJson,
                 deliverWebhook = sink == VitaBridgePrefs.SINK_WEBHOOK && prefs.webhookEnabled && prefs.webhookUrl.isNotBlank(),
-                deliverSaf = sink == VitaBridgePrefs.SINK_SAF && prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+                deliverSaf = sink == VitaBridgePrefs.SINK_SAF && prefs.safEnabled && prefs.safTreeUri.isNotBlank(),
+                deliverCloud = sink == VitaBridgePrefs.SINK_CLOUD && prefs.cloudEnabled && prefs.cloudServer.isNotBlank() && hasCloudSession,
             )
             LOG.info("morning_wakeup {} via {}: {}", pending.date, sink, summary.messages.joinToString("; "))
             if (!summary.shouldRetry) {

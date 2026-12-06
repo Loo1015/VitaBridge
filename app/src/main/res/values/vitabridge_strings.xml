@@ -513,7 +513,7 @@
     <string name="vb_ui_s_7e9f7787" formatted="false">Latitude</string>
     <string name="vb_ui_s_7ec57a52" formatted="false">Rename device and view MAC address or firmware version</string>
     <string name="vb_ui_s_7f3d667a" formatted="false">Theme &amp; dark mode</string>
-    <string name="vb_ui_s_7f6a75bc" formatted="false">Option 1: Export to local folder</string>
+    <string name="vb_ui_s_7f6a75bc" formatted="false">Option 2: Export to local folder</string>
     <string name="vb_ui_s_80ec9e2b" formatted="false">Light</string>
     <string name="vb_ui_s_81ff498d" formatted="false">Android 13+ restricts sensitive permissions for sideloaded apps. Open System Settings → Apps → VitaBridge, tap the top-right menu (⋮) → Allow restricted settings, authenticate, then return to enable Notification Access.</string>
     <string name="vb_ui_s_83529b5d" formatted="false">Scale power &amp; reconnect</string>
@@ -566,7 +566,7 @@
     <string name="vb_ui_s_a1b9adca" formatted="false">Background · Scale power</string>
     <string name="vb_ui_s_a1d84edf" formatted="false">Appearance, Language &amp; Units</string>
     <string name="vb_ui_s_a23ad6c9" formatted="false">1. Grant Health Connect permissions</string>
-    <string name="vb_ui_s_a2e8d1cf" formatted="false">Option 2: Webhook push</string>
+    <string name="vb_ui_s_a2e8d1cf" formatted="false">Option 3: Webhook push (advanced)</string>
     <string name="vb_ui_s_a2ff7793" formatted="false">Checking background requirements…</string>
     <string name="vb_ui_s_a3d5088a" formatted="false">Bluetooth permission missing</string>
     <string name="vb_ui_s_a43b0a5b" formatted="false">12 hours</string>

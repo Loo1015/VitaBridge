@@ -40,19 +40,25 @@ class VitaBridgeSyncWorker(
             LOG.warn("Best-effort SAF workout inbox scan failed in sync worker", e)
         }
 
+        val secrets = VitaBridgeSecretStore(applicationContext)
+        val runCloud = (mode == MODE_ALL || mode == MODE_CLOUD) &&
+            prefs.cloudEnabled &&
+            prefs.cloudServer.isNotBlank() &&
+            runCatching { secrets.cloudV1Session() }.getOrNull() != null
         val runWebhook = (mode == MODE_ALL || mode == MODE_WEBHOOK) &&
             prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
         val runSaf = (mode == MODE_ALL || mode == MODE_SAF) &&
             prefs.safEnabled && prefs.safTreeUri.isNotBlank()
 
-        if (!runWebhook && !runSaf) {
+        if (!runCloud && !runWebhook && !runSaf) {
             LOG.debug("Skipping VitaBridgeSyncWorker (mode={}): no active configured sinks", mode)
             return Result.success()
         }
 
         val summary = VitaBridgeSyncCoordinator(applicationContext).runSync(
             runWebhook = runWebhook,
-            runSaf = runSaf
+            runSaf = runSaf,
+            runCloud = runCloud,
         )
         LOG.info("VitaBridgeSyncWorker finished: {}", summary.messages.joinToString("; "))
         return if (summary.shouldRetry) Result.retry() else Result.success()
@@ -62,6 +68,7 @@ class VitaBridgeSyncWorker(
         private val LOG = LoggerFactory.getLogger(VitaBridgeSyncWorker::class.java)
         const val INPUT_MODE = "mode"
         const val MODE_ALL = "all"
+        const val MODE_CLOUD = "cloud"
         const val MODE_WEBHOOK = "webhook"
         const val MODE_SAF = "saf"
     }

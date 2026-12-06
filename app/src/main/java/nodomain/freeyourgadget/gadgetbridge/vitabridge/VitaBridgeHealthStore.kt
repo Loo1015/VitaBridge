@@ -293,6 +293,11 @@ class VitaBridgeHealthStore(
 
     fun countActionNeededSinks(vbPrefs: VitaBridgePrefs): Int {
         var count = 0
+        if (vbPrefs.cloudEnabled && vbPrefs.cloudServer.isNotBlank() &&
+            getSinkHealth(VitaBridgePrefs.SINK_CLOUD).needsAttention
+        ) {
+            count++
+        }
         if (vbPrefs.webhookEnabled && vbPrefs.webhookUrl.isNotBlank() &&
             getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK).needsAttention
         ) {
