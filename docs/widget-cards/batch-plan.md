@@ -36,10 +36,10 @@
 
 ```bash
 # 编译
-wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh 'C:\Users\Administrator\orca\workspaces\VitaBridge\feat-ui-ux-upgrade-v2' :app:compileVitabridgeDebugKotlin --offline --console=plain"
+wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh '<worktree-path>' :app:compileVitabridgeDebugKotlin --offline --console=plain"
 
 # 心率降采样定向单测（7 个）
-wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh 'C:\Users\Administrator\orca\workspaces\VitaBridge\feat-ui-ux-upgrade-v2' :app:testVitabridgeDebugUnitTest --tests '*VitaBridgeHrDownsampleTest*' --offline --console=plain"
+wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh '<worktree-path>' :app:testVitabridgeDebugUnitTest --tests '*VitaBridgeHrDownsampleTest*' --offline --console=plain"
 ```
 
 ## 已知环境约束

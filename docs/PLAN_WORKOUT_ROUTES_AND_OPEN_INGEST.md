@@ -27,8 +27,8 @@
    - `app/src/main/res/values/vitabridge_strings_workouts.xml`（零 CJK 字符）
    - `app/src/main/res/values-zh-rCN/vitabridge_strings_workouts.xml`（键名与占位符 100% 对齐；含 `%` 的说明长文必须带 `formatted="false"`）
 4. **构建与单测铁律**：严禁在 Windows 本机或 `/mnt/d/` 裸跑 Gradle！全部经 WSL 共享排他锁脚本执行：
-   - 开发期定向单测：`wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh 'D:\Studio\projects\VitaBridge' :app:testVitabridgeDebugUnitTest --tests '*YourTest*' --offline --console=plain"`
-   - 全部批次收尾全量回归：`wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh 'D:\Studio\projects\VitaBridge' :app:testVitabridgeDebugUnitTest :app:assembleVitabridgeDebug --offline --console=plain"`
+   - 开发期定向单测：`wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh '<repo-path>' :app:testVitabridgeDebugUnitTest --tests '*YourTest*' --offline --console=plain"`
+   - 全部批次收尾全量回归：`wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh '<repo-path>' :app:testVitabridgeDebugUnitTest :app:assembleVitabridgeDebug --offline --console=plain"`
 5. **分支与提交策略**：建议按以下 **5 个独立批次（P1 → P5）** 顺序开发，每批单独跑通定向单测 + 守卫测试并做 1 次清晰 commit，避免超大单次提交。
 
 ---

@@ -82,5 +82,5 @@
 ## 三、开发与测试铁律提醒（来自 `AGENTS.md`）
 - **严禁直接在 Windows 或 `/mnt/d/` 下裸跑 Gradle**；所有单测与编译统一经 WSL 排他锁镜像脚本执行：
   - 开发期定向单测：`wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh '<工作区路径>' :app:testVitabridgeDebugUnitTest --tests '*YourTest*' --offline --console=plain"`
-  - 收尾合入 `master` 全量回归：`wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh 'D:\Studio\projects\VitaBridge' :app:testVitabridgeDebugUnitTest :app:assembleVitabridgeDebug --offline --console=plain"`
+  - 收尾合入 `master` 全量回归：`wsl -d Ubuntu-24.04 -e bash -lc "~/bin/gb-test.sh '<repo-path>' :app:testVitabridgeDebugUnitTest :app:assembleVitabridgeDebug --offline --console=plain"`
 - **UI 红线**：严禁对任何滚动或视口容器关闭 `clipChildren`；全部新增文案必须中英双语同步并跑通 `VitaBridgeLocalizationParityTest` 与 `VitaBridgeDesignSystemGuardTest`。

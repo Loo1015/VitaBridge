@@ -114,6 +114,16 @@ android {
     val nightlyKeyAlias = providers.systemProperty("nightly_key_alias")
     val nightlyKeyPassword = providers.systemProperty("nightly_key_password")
 
+    val releaseStoreFile = providers.gradleProperty("VITABRIDGE_STORE_FILE")
+        .orElse(providers.environmentVariable("VITABRIDGE_STORE_FILE"))
+    val releaseStorePassword = providers.gradleProperty("VITABRIDGE_STORE_PASSWORD")
+        .orElse(providers.environmentVariable("VITABRIDGE_STORE_PASSWORD"))
+    val releaseKeyAlias = providers.gradleProperty("VITABRIDGE_KEY_ALIAS")
+        .orElse(providers.environmentVariable("VITABRIDGE_KEY_ALIAS"))
+    val releaseKeyPassword = providers.gradleProperty("VITABRIDGE_KEY_PASSWORD")
+        .orElse(providers.environmentVariable("VITABRIDGE_KEY_PASSWORD"))
+    val hasReleaseSigning = releaseStoreFile.isPresent && releaseStoreFile.get().isNotBlank()
+
     signingConfigs {
         create("nightly") {
             if (nightlyStoreFile.isPresent) {
@@ -121,6 +131,14 @@ android {
                 storePassword = nightlyStorePassword.orNull
                 keyAlias = nightlyKeyAlias.orNull
                 keyPassword = nightlyKeyPassword.orNull
+            }
+        }
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(releaseStoreFile.get())
+                storePassword = releaseStorePassword.orNull
+                keyAlias = releaseKeyAlias.orNull
+                keyPassword = releaseKeyPassword.orNull
             }
         }
     }
@@ -143,8 +161,8 @@ android {
         create("vitabridge") {
             dimension = "device_type"
             applicationId = "nodomain.freeyourgadget.vitabridge"
-            versionCode = 258
-            versionNameSuffix = "-vitabridge"
+            versionCode = 259
+            versionName = "0.1.0-beta.1"
             buildConfigField("boolean", "INTERNET_ACCESS", "true")
         }
     }
@@ -159,6 +177,9 @@ android {
         getByName("release") {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
 
         val nightlySigning = if (nightlyStoreFile.isPresent)
