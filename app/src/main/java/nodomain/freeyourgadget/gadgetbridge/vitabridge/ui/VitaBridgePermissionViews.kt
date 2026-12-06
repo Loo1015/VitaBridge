@@ -90,7 +90,11 @@ internal object VitaBridgePermissionViews {
         LinearLayout(context) {
         private val title = context.getText(VitaBridgePermissionCatalog.titleFor(permission))
         private val grantedPill = context.grantedPill(context.getText(R.string.vb_permissions_granted))
-        private val requestButton = context.actionPill(context.getText(R.string.vb_permissions_grant), action = request)
+        private val requestButton = context.actionPill(
+            context.getText(R.string.vb_permissions_grant),
+            tone = VitaBridgeButtons.Tone.PRIMARY,
+            action = request,
+        )
 
         init {
             orientation = HORIZONTAL

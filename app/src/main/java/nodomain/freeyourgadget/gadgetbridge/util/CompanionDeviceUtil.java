@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 
@@ -84,17 +85,21 @@ public final class CompanionDeviceUtil {
                                           @Nullable final Consumer<CharSequence> onFailure) {
         final CompanionDeviceManager manager = getCompanionDeviceManager(activity);
         if (manager == null) {
+            if (onFailure != null) {
+                onFailure.accept("CompanionDeviceManager unavailable");
+            }
             return;
         }
 
+        final String normalizedMac = mac.toUpperCase(Locale.ROOT);
         final DeviceFilter<?> deviceFilter;
         if (useLe) {
             deviceFilter = new BluetoothLeDeviceFilter.Builder()
-                .setScanFilter(new ScanFilter.Builder().setDeviceAddress(mac).build())
+                .setScanFilter(new ScanFilter.Builder().setDeviceAddress(normalizedMac).build())
                 .build();
         } else {
             deviceFilter = new BluetoothDeviceFilter.Builder()
-                .setAddress(mac)
+                .setAddress(normalizedMac)
                 .build();
         }
 
@@ -103,21 +108,12 @@ public final class CompanionDeviceUtil {
             .setSingleDevice(true)
             .build();
 
-        LOG.debug("Starting association request for {}", mac);
-        manager.associate(pairingRequest, new CompanionDeviceManager.Callback() {
-            @Override
-            public void onFailure(final CharSequence error) {
-                LOG.warn("Association with {} failed: {}", mac, error);
-                if (onFailure != null) {
-                    onFailure.accept(error);
-                } else {
-                    toast(activity, activity.getString(R.string.discovery_bonding_error, error), Toast.LENGTH_SHORT, GB.ERROR);
+        final AtomicBoolean chooserLaunched = new AtomicBoolean(false);
+        final CompanionDeviceManager.Callback callback = new CompanionDeviceManager.Callback() {
+            private void launchChooser(@NonNull final IntentSender chooserLauncher) {
+                if (!chooserLaunched.compareAndSet(false, true)) {
+                    return;
                 }
-            }
-
-            @SuppressWarnings("deprecation")
-            @Override
-            public void onDeviceFound(@NonNull final IntentSender chooserLauncher) {
                 try {
                     startIntentSenderForResult(activity, chooserLauncher, requestCode, null, 0, 0, 0, null);
                 } catch (final IntentSender.SendIntentException e) {
@@ -129,13 +125,42 @@ public final class CompanionDeviceUtil {
             }
 
             @Override
+            public void onFailure(final CharSequence error) {
+                LOG.warn("Association with {} failed: {}", normalizedMac, error);
+                if (onFailure != null) {
+                    onFailure.accept(error);
+                } else {
+                    toast(activity, activity.getString(R.string.discovery_bonding_error, error), Toast.LENGTH_SHORT, GB.ERROR);
+                }
+            }
+
+            @Override
+            public void onAssociationPending(@NonNull final IntentSender intentSender) {
+                launchChooser(intentSender);
+            }
+
+            @SuppressWarnings("deprecation")
+            @Override
+            public void onDeviceFound(@NonNull final IntentSender chooserLauncher) {
+                launchChooser(chooserLauncher);
+            }
+
+            @Override
             public void onAssociationCreated(@NonNull final AssociationInfo associationInfo) {
-                LOG.debug("Association created for {}", mac);
+                LOG.debug("Association created for {}", normalizedMac);
                 if (onAssociated != null) {
                     onAssociated.run();
                 }
             }
-        }, null);
+        };
+
+        LOG.debug("Starting association request for {} (useLe={})", normalizedMac, useLe);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            manager.associate(pairingRequest, activity.getMainExecutor(), callback);
+        } else {
+            //noinspection deprecation
+            manager.associate(pairingRequest, callback, null);
+        }
     }
 
     public static boolean StartObservingAll(Context context) {

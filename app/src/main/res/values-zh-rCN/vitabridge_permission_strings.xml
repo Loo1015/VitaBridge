@@ -37,6 +37,8 @@
     <string name="vb_permissions_association_success">已完成 %1$s 的伴侣设备关联。</string>
     <string name="vb_permissions_association_failed">伴侣设备关联未完成。%1$s</string>
     <string name="vb_permissions_association_tip">请确认穿戴设备已开启并靠近手机。</string>
+    <string name="vb_permissions_associating">关联中…</string>
+    <string name="vb_permissions_association_starting">正在请求系统伴侣设备关联…</string>
     <string name="vb_permissions_privacy_title">权限用途与隐私说明</string>
     <string name="vb_permissions_privacy_summary">• 权限仅用于这里说明的功能。VitaBridge 默认在本机处理个人数据，不向开发者采集或上传个人数据。\n• VitaBridge 完整源代码托管于 GitHub。\n• 这里介绍的 VitaBridge 功能有三项联网用途：可选的 Open-Meteo 天气自动推送、仅发往你填写地址的可选 Webhook 推送，以及你手动打开的源码和文档链接。</string>
     <string name="vb_permissions_privacy_github">GitHub 开源仓库</string>

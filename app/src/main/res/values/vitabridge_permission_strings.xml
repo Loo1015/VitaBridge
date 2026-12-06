@@ -37,6 +37,8 @@
     <string name="vb_permissions_association_success">Associated %1$s with Android.</string>
     <string name="vb_permissions_association_failed">Companion association was not completed. %1$s</string>
     <string name="vb_permissions_association_tip">Make sure the wearable is on and near the phone.</string>
+    <string name="vb_permissions_associating">Associating…</string>
+    <string name="vb_permissions_association_starting">Requesting system companion association…</string>
     <string name="vb_permissions_privacy_title">Permission &amp; privacy transparency</string>
     <string name="vb_permissions_privacy_summary">• Permissions support the features listed here. VitaBridge processes personal data locally by default and does not collect it for the developer.\n• The full VitaBridge source code is on GitHub.\n• These VitaBridge features use the internet in three ways: optional Open-Meteo weather, optional Webhook pushes to an address you supply, and source or documentation links you choose to open.</string>
     <string name="vb_permissions_privacy_github">GitHub source</string>

@@ -344,4 +344,51 @@ class VitaBridgeKeepAliveManualCardTest {
         assertEquals(2, openSettingsClicks)
         assertEquals(1, confirmClicks)
     }
+
+    @Test
+    fun companionFilterSkipsLeScanForBondedOrConnectedDevices() {
+        // Bonded and/or connected BLE wearables generally do not emit advertisements (#7279).
+        assertFalse(VitaBridgeKeepAliveHelper.shouldUseLeCompanionFilter(usesBluetoothLe = true, isBonded = true, isConnected = true))
+        assertFalse(VitaBridgeKeepAliveHelper.shouldUseLeCompanionFilter(usesBluetoothLe = true, isBonded = true, isConnected = false))
+        assertFalse(VitaBridgeKeepAliveHelper.shouldUseLeCompanionFilter(usesBluetoothLe = true, isBonded = false, isConnected = true))
+        // Only unbonded, disconnected BLE devices need a BLE advertisement scan.
+        assertTrue(VitaBridgeKeepAliveHelper.shouldUseLeCompanionFilter(usesBluetoothLe = true, isBonded = false, isConnected = false))
+        // Classic Bluetooth devices never use BluetoothLeDeviceFilter.
+        assertFalse(VitaBridgeKeepAliveHelper.shouldUseLeCompanionFilter(usesBluetoothLe = false, isBonded = false, isConnected = false))
+    }
+
+    @Test
+    fun unconfirmedManualConfirmAndPermissionRowUseHighContrastPrimaryTone() {
+        val ctx = lightContext()
+        val onAccent = ContextCompat.getColor(ctx, R.color.vb_on_accent)
+        val secondaryInk = ContextCompat.getColor(ctx, R.color.vb_ink2)
+        val leafInk = ContextCompat.getColor(ctx, R.color.vb_leaf_ink)
+
+        val unconfirmedCard = VitaBridgeKeepAliveManualCardSupport.buildRecentsLockManualCard(
+            context = ctx,
+            confirmed = false,
+            onConfirm = {},
+        )
+        val confirmPill = VitaBridgeButtons.pillOf(bottomButtonsOf(unconfirmedCard).getChildAt(0))
+        assertEquals(onAccent, confirmPill.currentTextColor)
+        assertNotEquals(leafInk, confirmPill.currentTextColor)
+
+        val confirmedCard = VitaBridgeKeepAliveManualCardSupport.buildRecentsLockManualCard(
+            context = ctx,
+            confirmed = true,
+            onConfirm = {},
+        )
+        val undoPill = VitaBridgeButtons.pillOf(bottomButtonsOf(confirmedCard).getChildAt(0))
+        assertEquals(secondaryInk, undoPill.currentTextColor)
+
+        val row = VitaBridgePermissionViews.PermissionRow(
+            ctx,
+            nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission.LOCATION,
+        ) {}
+        val grantedView = row.getChildAt(1) as TextView
+        val requestView = row.getChildAt(2)
+        assertFalse("Granted pill must stay read-only", grantedView.isClickable)
+        assertEquals(leafInk, grantedView.currentTextColor)
+        assertEquals(onAccent, VitaBridgeButtons.pillOf(requestView).currentTextColor)
+    }
 }

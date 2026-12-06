@@ -1039,14 +1039,11 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             setPadding(dp(if (isFullWidth) 15 else 13), dp(13), dp(if (isFullWidth) 15 else 13), dp(12))
         }
 
-        // Top row: [15dp icon + title (weight 1f)] on left, [StatusLampView] flush right
-        var lampView: VitaBridgeStatusLampView? = null
-        inner.addView(LinearLayout(ctx).apply {
+        // Top row: [15dp icon + title] on left, [StatusLampView] flush right when both fit;
+        // automatically wraps the lamp below the title so long labels/numbers never swallow the title.
+        val titleGroup = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
             addView(ImageView(ctx).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginEnd = dp(5) }
                 setImageResource(cardIconRes(id))
@@ -1059,20 +1056,25 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 includeFontPadding = false
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(4)
-                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
             })
-            spec.lampText?.let { lamp ->
-                lampView = VitaBridgeStatusLampView(ctx).apply {
-                    setLamp(lampState.toViewKind(), lamp)
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                }
-                addView(lampView)
+        }
+        val lampView: VitaBridgeStatusLampView? = spec.lampText?.let { lamp ->
+            VitaBridgeStatusLampView(ctx).apply {
+                setLamp(lampState.toViewKind(), lamp)
             }
-        })
+        }
+        inner.addView(
+            CompactCardHeaderLayout(ctx, horizontalGapPx = dp(6), verticalGapPx = dp(4)).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                addView(titleGroup)
+                if (lampView != null) addView(lampView)
+            }
+        )
 
         // Big numeral + smaller muted unit (Option A: inline live HR pill on the right when supported)
         val liveHrTarget = if (id == TodayCardId.HR && s.day == LocalDate.now()) {
@@ -1146,6 +1148,13 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
         inner.addView(subtitleView)
 
+        if (!isFullWidth) {
+            // Keep bottom semantic bars aligned across 2-column sibling cards when one header wraps.
+            inner.addView(View(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            })
+        }
+
         // Bottom 5dp semantic segmented/progress bar
         val barView = VitaBridgeSegmentedBarView(ctx).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -1178,7 +1187,13 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             renderInlineLiveHrState()
         }
 
-        card.addView(inner)
+        card.addView(
+            inner,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (isFullWidth) ViewGroup.LayoutParams.WRAP_CONTENT else ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
         return card
     }
 
@@ -2319,5 +2334,139 @@ class VitaBridgeSwipeableHeaderLayout @JvmOverloads constructor(
         }
         if (dy > touchSlop) endTracking()
         return false
+    }
+}
+
+/**
+ * Two-slot adaptive header for Today compact metric cards: places the title group flush start and
+ * the optional status lamp flush end on one line when both fit without truncation, and wraps the
+ * status lamp onto a second line below the title whenever horizontal space is too tight (e.g.
+ * "综合热量" paired with 3-/4-digit "活动 350", English labels, or enlarged system fonts).
+ */
+internal class CompactCardHeaderLayout(
+    context: Context,
+    private val horizontalGapPx: Int,
+    private val verticalGapPx: Int,
+) : ViewGroup(context) {
+
+    var isWrapped: Boolean = false
+        private set
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val widthMode = MeasureSpec.getMode(widthMeasureSpec)
+        val availableWidth = if (widthMode == MeasureSpec.UNSPECIFIED) {
+            Int.MAX_VALUE
+        } else {
+            (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
+        }
+        val titleView = getChildAt(0)
+        val lampView = getChildAt(1)?.takeIf { it.visibility != View.GONE }
+        val unspec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+
+        if (titleView == null) {
+            isWrapped = false
+            setMeasuredDimension(
+                resolveSize(paddingLeft + paddingRight, widthMeasureSpec),
+                resolveSize(paddingTop + paddingBottom, heightMeasureSpec),
+            )
+            return
+        }
+
+        titleView.measure(unspec, unspec)
+        val titleNaturalW = titleView.measuredWidth
+
+        if (lampView == null) {
+            isWrapped = false
+            if (availableWidth != Int.MAX_VALUE && titleNaturalW > availableWidth) {
+                titleView.measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST), unspec)
+            }
+            val desiredW = titleView.measuredWidth + paddingLeft + paddingRight
+            val desiredH = titleView.measuredHeight + paddingTop + paddingBottom
+            setMeasuredDimension(
+                resolveSize(desiredW, widthMeasureSpec),
+                resolveSize(desiredH, heightMeasureSpec),
+            )
+            return
+        }
+
+        lampView.measure(unspec, unspec)
+        val lampNaturalW = lampView.measuredWidth
+        val fitsSingleLine = availableWidth == Int.MAX_VALUE ||
+            titleNaturalW.toLong() + horizontalGapPx + lampNaturalW <= availableWidth.toLong()
+
+        isWrapped = !fitsSingleLine
+        val contentH = if (fitsSingleLine) {
+            maxOf(titleView.measuredHeight, lampView.measuredHeight)
+        } else {
+            val rowSpec = MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST)
+            if (titleNaturalW > availableWidth) {
+                titleView.measure(rowSpec, unspec)
+            }
+            if (lampNaturalW > availableWidth) {
+                lampView.measure(rowSpec, unspec)
+            }
+            titleView.measuredHeight + verticalGapPx + lampView.measuredHeight
+        }
+        val desiredW = if (fitsSingleLine) {
+            titleView.measuredWidth + horizontalGapPx + lampView.measuredWidth + paddingLeft + paddingRight
+        } else {
+            maxOf(titleView.measuredWidth, lampView.measuredWidth) + paddingLeft + paddingRight
+        }
+        setMeasuredDimension(
+            resolveSize(desiredW, widthMeasureSpec),
+            resolveSize(contentH + paddingTop + paddingBottom, heightMeasureSpec),
+        )
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val titleView = getChildAt(0) ?: return
+        val lampView = getChildAt(1)?.takeIf { it.visibility != View.GONE }
+        val contentLeft = paddingLeft
+        val contentRight = (r - l) - paddingRight
+        val isRtl = layoutDirection == View.LAYOUT_DIRECTION_RTL
+
+        if (lampView == null) {
+            val titleLeft = if (isRtl) contentRight - titleView.measuredWidth else contentLeft
+            titleView.layout(
+                titleLeft,
+                paddingTop,
+                titleLeft + titleView.measuredWidth,
+                paddingTop + titleView.measuredHeight,
+            )
+            return
+        }
+
+        if (!isWrapped) {
+            val rowH = maxOf(titleView.measuredHeight, lampView.measuredHeight)
+            val titleTop = paddingTop + (rowH - titleView.measuredHeight) / 2
+            val lampTop = paddingTop + (rowH - lampView.measuredHeight) / 2
+            val titleLeft = if (isRtl) contentRight - titleView.measuredWidth else contentLeft
+            val lampLeft = if (isRtl) contentLeft else contentRight - lampView.measuredWidth
+            titleView.layout(
+                titleLeft,
+                titleTop,
+                titleLeft + titleView.measuredWidth,
+                titleTop + titleView.measuredHeight,
+            )
+            lampView.layout(
+                lampLeft,
+                lampTop,
+                lampLeft + lampView.measuredWidth,
+                lampTop + lampView.measuredHeight,
+            )
+        } else {
+            val titleLeft = if (isRtl) contentRight - titleView.measuredWidth else contentLeft
+            val titleBottom = paddingTop + titleView.measuredHeight
+            titleView.layout(titleLeft, paddingTop, titleLeft + titleView.measuredWidth, titleBottom)
+
+            val lampTop = titleBottom + verticalGapPx
+            val lampLeft = if (isRtl) contentRight - lampView.measuredWidth else contentLeft
+            lampView.layout(
+                lampLeft,
+                lampTop,
+                lampLeft + lampView.measuredWidth,
+                lampTop + lampView.measuredHeight,
+            )
+        }
     }
 }

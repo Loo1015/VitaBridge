@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.Manifest
+import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -43,6 +44,7 @@ import androidx.preference.PreferenceManager
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -50,6 +52,7 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import android.widget.Toast
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
+import nodomain.freeyourgadget.gadgetbridge.util.BondingUtil
 import nodomain.freeyourgadget.gadgetbridge.util.CompanionDeviceUtil
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
@@ -71,6 +74,17 @@ object VitaBridgeKeepAliveHelper {
     /** Shared preference keys for the two keep-alive items the system cannot detect automatically. */
     const val PREF_AUTOSTART_CONFIRMED = "vitabridge_keepalive_autostart_confirmed"
     const val PREF_RECENTS_LOCK_CONFIRMED = "vitabridge_keepalive_recents_lock_confirmed"
+
+    /**
+     * Bonded or actively connected BLE devices typically do not emit connectable advertisements;
+     * align with upstream #7279 and use [android.companion.BluetoothDeviceFilter] (`useLe = false`)
+     * so CompanionDeviceManager matches them from bonded/known devices instead of timing out in scan.
+     */
+    internal fun shouldUseLeCompanionFilter(
+        usesBluetoothLe: Boolean,
+        isBonded: Boolean,
+        isConnected: Boolean,
+    ): Boolean = usesBluetoothLe && !isBonded && !isConnected
 
     data class KeepAliveSummary(
         val autoPendingCount: Int,
@@ -169,6 +183,8 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     private lateinit var cardsBox: LinearLayout
     private var lastCheckStatus: VitaBridgeKeepAliveHelper.CheckStatus? = null
     private var checkJob: Job? = null
+    private var companionAssociationInFlight: Boolean = false
+    private var companionTimeoutJob: Job? = null
 
     private val requestQueue = PermissionRequestQueue(ordered = true)
     private val corePermissions by lazy {
@@ -226,6 +242,13 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         }
         refreshChecks()
         requestQueue.resume(this)
+    }
+
+    override fun onDestroy() {
+        companionTimeoutJob?.cancel()
+        companionTimeoutJob = null
+        companionAssociationInFlight = false
+        super.onDestroy()
     }
 
     private fun updateCoreButton() {
@@ -396,7 +419,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             addView(if (item.ok) {
                 grantedPill(getText(R.string.vb_ui_s_d78cde07))
             } else {
-                actionPill(item.actionLabel, VitaBridgeButtons.Tone.TONAL, action = item.onAction).apply {
+                actionPill(item.actionLabel, VitaBridgeButtons.Tone.PRIMARY, action = item.onAction).apply {
                     contentDescription = getString(R.string.vb_permissions_action_named, item.actionLabel, item.title)
                 }
             })
@@ -457,7 +480,16 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             addView(if (allAssociated) {
                 grantedPill(getText(R.string.vb_ui_s_1efeec44))
             } else {
-                actionPill(getText(R.string.vb_ui_s_a1988454), VitaBridgeButtons.Tone.TONAL) { promptCompanionAssociation(wearables) }
+                VitaBridgeButtons.rowCapsule(
+                    context = this@VitaBridgeKeepAliveActivity,
+                    text = getText(
+                        if (companionAssociationInFlight) R.string.vb_permissions_associating
+                        else R.string.vb_ui_s_a1988454
+                    ),
+                    tone = VitaBridgeButtons.Tone.PRIMARY,
+                    enabled = !companionAssociationInFlight,
+                    onClick = { promptCompanionAssociation(wearables) },
+                )
             })
         }
         cardsBox.addView(card(content))
@@ -588,10 +620,48 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
         ) { startCompanionAssociation(candidates[it]) }
     }
 
+    private fun clearCompanionAssociationInFlight(refresh: Boolean = true) {
+        companionTimeoutJob?.cancel()
+        companionTimeoutJob = null
+        val wasInFlight = companionAssociationInFlight
+        companionAssociationInFlight = false
+        if (refresh && wasInFlight) {
+            refreshChecks(renderCached = true)
+        }
+    }
+
     private fun startCompanionAssociation(device: nodomain.freeyourgadget.gadgetbridge.impl.GBDevice) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val mac = device.address ?: return
-        val useLe = runCatching { device.deviceCoordinator.connectionType.usesBluetoothLE() }.getOrDefault(true)
+        if (companionAssociationInFlight) return
+        val mac = device.address?.takeIf { it.isNotBlank() } ?: return
+        val usesBluetoothLe = runCatching { device.deviceCoordinator.connectionType.usesBluetoothLE() }.getOrDefault(true)
+        @Suppress("MissingPermission")
+        val isBonded = runCatching {
+            BondingUtil.getBluetoothAdapter(this)
+                ?.getRemoteDevice(mac.uppercase(java.util.Locale.ROOT))
+                ?.bondState == BluetoothDevice.BOND_BONDED
+        }.getOrDefault(false)
+        val useLe = VitaBridgeKeepAliveHelper.shouldUseLeCompanionFilter(
+            usesBluetoothLe = usesBluetoothLe,
+            isBonded = isBonded,
+            isConnected = device.isConnected,
+        )
+        companionAssociationInFlight = true
+        refreshChecks(renderCached = true)
+        GB.toast(this, getString(R.string.vb_permissions_association_starting), Toast.LENGTH_SHORT, GB.INFO)
+        companionTimeoutJob?.cancel()
+        companionTimeoutJob = lifecycleScope.launch {
+            delay(COMPANION_ASSOCIATION_TIMEOUT_MS)
+            if (companionAssociationInFlight) {
+                clearCompanionAssociationInFlight(refresh = true)
+                GB.toast(
+                    this@VitaBridgeKeepAliveActivity,
+                    getString(R.string.vb_permissions_association_failed, getString(R.string.vb_permissions_association_tip)),
+                    Toast.LENGTH_LONG,
+                    GB.WARN,
+                )
+            }
+        }
         CompanionDeviceUtil.associateCompanion(
             this,
             mac,
@@ -599,6 +669,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             REQ_COMPANION_ASSOCIATE,
             {
                 runOnUiThread {
+                    clearCompanionAssociationInFlight(refresh = false)
                     CompanionDeviceUtil.StartObserving(this, mac)
                     GB.toast(this, getString(R.string.vb_permissions_association_success, device.aliasOrName), Toast.LENGTH_SHORT, GB.INFO)
                     refreshChecks()
@@ -606,6 +677,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
             },
             { err ->
                 runOnUiThread {
+                    clearCompanionAssociationInFlight(refresh = true)
                     GB.toast(this, getString(R.string.vb_permissions_association_failed, err ?: getString(R.string.vb_permissions_association_tip)), Toast.LENGTH_LONG, GB.WARN)
                 }
             }
@@ -615,6 +687,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_COMPANION_ASSOCIATE) {
+            clearCompanionAssociationInFlight(refresh = false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 runCatching { CompanionDeviceUtil.StartObservingAll(this) }
             }
@@ -639,6 +712,7 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
 
     companion object {
         private const val REQ_COMPANION_ASSOCIATE = 0x5643
+        private const val COMPANION_ASSOCIATION_TIMEOUT_MS = 25_000L
     }
 }
 
@@ -856,7 +930,7 @@ internal object VitaBridgeKeepAliveManualCardSupport {
                 addView(
                     context.actionPill(
                         confirmLabel,
-                        if (confirmed) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
+                        if (confirmed) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.PRIMARY,
                         action = onConfirm,
                     ),
                     LinearLayout.LayoutParams(
