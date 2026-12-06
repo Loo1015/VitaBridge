@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_outlet_ai_webhook_title">自托管 Webhook（进阶）</string>
+    <string name="vb_outlet_ai_webhook_subtitle">需自备公网 VPS / 局域网主机或 Tailscale；云端 AI 助手暂不支持直连</string>
+    <string name="vb_outlet_ai_webhook_action">前往</string>
+
+    <string name="vb_webhook_ai_section_title">进阶：自托管部署助手</string>
+    <string name="vb_webhook_ai_section_subtitle">仅适合自备 VPS / 服务器（有公网入站）或同 Wi-Fi 局域网主机 / Tailscale 的进阶用户。Muse、小豆、Grok、Dots 等无公网入站的云端 AI 助手暂不支持直连 Webhook，请等待后续云端一键配置 / MCP，或先用「导出到本地文件夹」。</string>
+    <string name="vb_webhook_ai_toggle_title">自托管部署提示词与导入</string>
+    <string name="vb_webhook_ai_toggle_subtitle_collapsed">重新复制 VPS / 局域网部署提示词，或一键粘贴导入配置</string>
+    <string name="vb_webhook_ai_toggle_subtitle_expanded">点击收起 3 步自托管部署助手</string>
+    <string name="vb_webhook_ai_expand">展开</string>
+    <string name="vb_webhook_ai_collapse">收起</string>
+
+    <string name="vb_webhook_ai_step1_title">1. 复制部署提示词</string>
+    <string name="vb_webhook_ai_step1_subtitle">发给跑在你自己 VPS 或局域网主机上的 CLI / Agent（如 Claude Code、Codex、OpenClaw、Hermes）</string>
+    <string name="vb_webhook_ai_step1_action">复制</string>
+    <string name="vb_webhook_ai_prompt_clip_label">VitaBridge 自托管 Webhook 部署提示词</string>
+    <string name="vb_webhook_ai_prompt_copied">已复制部署提示词，请在你的 VPS / 局域网主机或 Tailscale 节点上使用</string>
+    <string name="vb_webhook_ai_preview_title">预览完整部署提示词</string>
+    <string name="vb_webhook_ai_preview_subtitle">先核对前置入站检查、数据结构与本地长期保管规则</string>
+    <string name="vb_webhook_ai_preview_dialog_title">自托管部署提示词</string>
+    <string name="vb_webhook_ai_preview_copy">复制提示词</string>
+
+    <string name="vb_webhook_ai_step2_title">2. 粘贴返回的配置</string>
+    <string name="vb_webhook_ai_step2_subtitle">自动识别 JSON、代码块或分行文本（自动拦截 localhost / 127.0.0.1）</string>
+    <string name="vb_webhook_ai_step2_action">粘贴导入</string>
+
+    <string name="vb_webhook_ai_step3_title">3. 发送测试通知</string>
+    <string name="vb_webhook_ai_step3_subtitle_ready">发送 test_ping 验证连通性与鉴权，通过后即可正常同步</string>
+    <string name="vb_webhook_ai_step3_subtitle_locked">请先完成第 2 步导入可访问的接收地址</string>
+    <string name="vb_webhook_ai_step3_action">发送测试</string>
+    <string name="vb_webhook_testing">测试中…</string>
+
+    <string name="vb_webhook_paste_dialog_title">粘贴 Webhook 配置</string>
+    <string name="vb_webhook_paste_dialog_subtitle">直接粘贴 JSON 片段，或复制服务端 Agent 的整条部署回复即可自动识别。</string>
+    <string name="vb_webhook_paste_dialog_subtitle_prefilled">已从剪贴板自动识别到 Webhook 配置，确认无误后继续。</string>
+    <string name="vb_webhook_paste_dialog_info">支持单行 JSON {\"url\":\"https://…\",\"token\":\"…\",\"hmac\":\"\",\"interval\":60}、代码块、分行参数文本或纯 URL。</string>
+    <string name="vb_webhook_paste_dialog_hint">{\"url\":\"https://…\",\"token\":\"…\",\"hmac\":\"\",\"interval\":60}</string>
+    <string name="vb_webhook_paste_dialog_next">解析并继续</string>
+
+    <string name="vb_webhook_paste_err_empty">请先粘贴返回的 Webhook 配置内容</string>
+    <string name="vb_webhook_paste_err_unrecognized">未识别到 Webhook 配置，请粘贴包含 url 的 JSON、部署回复或 https:// 地址</string>
+    <string name="vb_webhook_paste_err_missing_url">配置中缺少接收地址（url）</string>
+    <string name="vb_webhook_err_invalid_url">请输入以 https:// 或 http:// 开头的有效地址</string>
+    <string name="vb_webhook_err_loopback_url">该地址指向手机本机（localhost / 127.0.0.1），手机无法借此访问电脑或云沙箱。请改用自建 VPS 公网 HTTPS、Tailscale/WireGuard 或同 Wi-Fi 局域网 IP（如 192.168.x.x）。</string>
+    <string name="vb_webhook_err_placeholder_url">这是示例占位地址。请先在你自己的 VPS 或局域网主机上部署完成，再粘贴真实配置。</string>
+
+    <string name="vb_webhook_confirm_title">确认导入 Webhook 配置</string>
+    <string name="vb_webhook_confirm_action">保存并测试</string>
+    <string name="vb_webhook_confirm_host">目标主机：%1$s</string>
+    <string name="vb_webhook_confirm_url">完整地址：%1$s</string>
+    <string name="vb_webhook_confirm_token_set">Bearer Token：已设置（%1$s）</string>
+    <string name="vb_webhook_confirm_token_empty">Bearer Token：未设置</string>
+    <string name="vb_webhook_confirm_hmac_set">HMAC 签名密钥：已设置（%1$s）</string>
+    <string name="vb_webhook_confirm_hmac_empty">HMAC 签名密钥：未设置</string>
+    <string name="vb_webhook_confirm_interval">推送周期：每 %1$s</string>
+    <string name="vb_webhook_confirm_interval_snapped">推送周期：每 %1$s（已由 %2$d 分钟对齐）</string>
+    <string name="vb_webhook_confirm_http_warn">提示：当前为明文 HTTP。如跨公网传输，建议改用 HTTPS 或 Tailscale/WireGuard 隧道。</string>
+    <string name="vb_webhook_confirm_replace_warn">注意：将替换当前 Webhook 配置（包含原有令牌与签名密钥）。</string>
+    <string name="vb_webhook_confirm_auto_enable">确认后将保存并自动开启 Webhook 推送，同时发送一次 test_ping 验证。</string>
+
+    <string name="vb_webhook_test_ok_title">测试通过</string>
+    <string name="vb_webhook_test_ok_message">%1$s\n\n已自动开启定时推送（每 %2$s）。请在接收端确认已收到 test_ping。</string>
+    <string name="vb_webhook_test_fail_title">已保存，但测试未通过</string>
+    <string name="vb_webhook_test_fail_message">%1$s\n\n配置已保存；修复服务端或网络后，可再次点击「发送测试」。</string>
+
+    <string name="vb_webhook_advanced_title">安全鉴权与推送周期</string>
+    <string name="vb_webhook_advanced_summary_cloud">由一键配置管理 · 每 %1$s</string>
+    <string name="vb_webhook_advanced_summary_none">未设鉴权 · 每 %1$s</string>
+    <string name="vb_webhook_advanced_summary_token">Token 已设 · 每 %1$s</string>
+    <string name="vb_webhook_advanced_summary_hmac">HMAC 已设 · 每 %1$s</string>
+    <string name="vb_webhook_advanced_summary_both">Token 与 HMAC 已设 · 每 %1$s</string>
+    <string name="vb_webhook_advanced_edit">调整</string>
+
+    <string name="vb_webhook_err_auth">HTTP %1$d · 鉴权失败，请检查 Bearer Token / HMAC 密钥是否一致，以及服务端时间偏差是否在 ±300 秒内。</string>
+    <string name="vb_webhook_err_not_found">HTTP 404 · 已连上服务器，但接口路径不存在，请检查完整 URL 路径。</string>
+    <string name="vb_webhook_err_method_not_allowed">HTTP 405 · 接口拒绝了 POST 请求，请检查服务端路由方法。</string>
+    <string name="vb_webhook_err_server_retry">HTTP %1$d · 服务端临时异常，稍后会自动重试，请查看接收端日志。</string>
+    <string name="vb_webhook_err_network">无法连接到接收地址，请检查手机网络、HTTPS 证书、防火墙，并确认地址不是 localhost。</string>
+
+    <string name="vb_webhook_ai_prompt" formatted="false">我想部署一个自托管的 Webhook 接收端，用来接收手机端 VitaBridge 持续增量推送的健康与运动数据（来自手环、手表、体脂秤及 Health Connect）。\n\n### 0. 动手前先检查入站可达性（不满足直接停下）\n此方案必须同时满足：（1）拥有持久化本地目录与常驻 HTTP 服务权限；（2）存在能让手机实际访问到的入站地址（公网 VPS 的 HTTPS、Tailscale/WireGuard 内网 IP，或与手机同 Wi-Fi 的局域网 IP）。如果你是纯对话型助理，或运行在**没有公网入站端口的云沙箱/云电脑**（如 Muse、小豆等，且我没有提供现成 VPS / 域名 / 隧道令牌），请**立刻停下并直接告诉我无法提供手机可访问的入站地址**——**不要编造假 URL，也不要在没确认网络方案前先白建一套只能 `127.0.0.1` 访问的服务**，并建议我等待 VitaBridge 云端中转/MCP 或先用「导出到本地文件夹」。\n\n确认网络可达后，再按以下步骤完成「接收 → 本地固定目录长期保管与去重 → 提供查询脚本 → 留下本地索引说明」：\n\n### 1. 搭建 Webhook 接收端点\n- 方法与格式：`POST`，`Content-Type: application/json; charset=utf-8`，处理成功返回 `HTTP 200`（`2xx` 表示成功；`401/403` 表示鉴权失败；`408/429/5xx` 会触发手机端重试）。\n- 安全鉴权：自动生成随机高强度的 `Bearer Token`（以及可选的 `HMAC-SHA256` 签名密钥），保存在本地 `.env` 或环境变量中（权限收紧，勿写死在代码里，也勿提交到任何 Git 仓库）。\n  - 若启用 Bearer Token：校验请求头 `Authorization: Bearer &lt;token&gt;`（常量时间比较）。\n  - 若启用 HMAC 签名：校验请求头 `X-VitaBridge-Signature`，格式为 `sha256=&lt;小写hex&gt;`，签名原文为 `&lt;X-VitaBridge-Timestamp&gt;.&lt;原始UTF-8请求体字节&gt;`（注意用未重新序列化的原始 body），并建议校验时间戳防重放（例如允许 ±300 秒偏差）。\n- 手机可达地址优先级：有公网 VPS 优先反代 HTTPS；如果是家里电脑且无公网 IP，优先给**同 Wi-Fi 局域网 IP**（出门失败会保留增量游标，回家连 Wi-Fi 自动补齐）或 **Tailscale/WireGuard**，仅当我明确要求免 VPN 外网直推时再讨论隧道（如 Cloudflare Tunnel）。**不要把 `localhost` 或 `127.0.0.1` 当作最终地址返回。**\n\n### 2. 请求头与数据结构（VitaBridgeEnvelope v1）\n- 请求头：\n  - `X-VitaBridge-Schema`: `\"1\"`\n  - `X-VitaBridge-Kind`: `\"sync\"` 或 `\"event\"`\n  - `X-VitaBridge-Event`: 仅当 `kind=\"event\"` 时携带，等于 `event.type`\n  - `X-VitaBridge-Delivery`: 全局唯一投递 ID（`delivery_id`，用于幂等去重）\n  - `X-VitaBridge-Timestamp`: UTC 秒级 Unix 时间戳\n- JSON 顶层字段：\n  - `schema_version` (1)、`delivery_id`、`sent_at` (ISO-8601)、`timezone`、`kind` (`\"sync\"` | `\"event\"`)、`app`、`devices`（可选设备快照）\n  - 当 `kind == \"sync\"`：`sync` 包含 `mode`、`window_start`、`window_end`、`records`、`deletions`。\n    - `records` 含最多 25 类记录数组（单条以 `hc_id` 为记录唯一键，含 `data_origin`、`client_record_id` 及时间/数值）：`weight`、`body_fat`、`body_water_mass`、`lean_body_mass`、`bone_mass`、`basal_metabolic_rate`、`sleep_sessions`、`heart_rate`、`resting_heart_rate`、`hrv_rmssd`、`spo2`、`steps`、`exercise_sessions`、`active_calories_burned`、`total_calories_burned`、`distance`、`blood_pressure`、`blood_glucose`、`body_temperature`、`skin_temperature`、`respiratory_rate`、`vo2_max`、`hydration`、`elevation_gained`、`speed`。\n  - 当 `kind == \"event\"`：`event` 包含 `type`、`occurred_at`、`device`（`name` / `type`）、`payload`。\n    - 常见 `event.type`：`test_ping`（手动测试通知）、`scale_weighed`（体脂秤上秤）、`morning_wakeup`（晨起）、`device_synced`（设备同步完成）。\n\n### 3. 本地固定目录长期保管与查询\n- 先选定（或向我确认）一个**固定、持久化的本地目录**长期保管所有文件（例如 `~/vitabridge/`，**不要放在 `/tmp` 或会随会话清理的临时目录**），建议集中存放：\n  - `raw/YYYY-MM-DD.jsonl`：按本地日期（参考 `timezone`）追加保存原始请求\n  - `health.db`（轻量 SQLite）或结构化汇总文件：按 `hc_id` 更新并处理 `deletions`\n  - 接收服务脚本、查询脚本、`.env`（如目录含 Git，把 `.env`、`raw/`、`health.db` 加入 `.gitignore`）\n  - `README.md`：目录结构、服务启停/日志查看方式、查询命令说明\n- 按 `delivery_id` 幂等去重（重复投递也返回 `200 OK` 但不重复入库）。\n- 提供一个简洁的本地查询脚本/命令，支持按需输出摘要（最近体重/体脂趋势、某天睡眠/静息心率/HRV/步数/热量、最近训练记录），避免每次把原始高频心率 JSON 直接灌进对话。\n\n### 4. 本地索引与防打扰规则\n- **数据与密钥留在本地目录**：以该目录下的 `README.md` 作为长期说明文档，确保以后新开对话或换工具也能直接接手。\n- **可选轻量入口指针**：如果你支持本地工作区索引、规则文件或 Skill，**只记 2～3 行入口信息**（数据目录路径 + 查询脚本命令 + 问健康问题时先查此目录）；**不要把原始健康数据、具体身体指标或 Token/HMAC 密钥写入对话记忆、全局提示词或上传到远端仓库**。\n- 以后当我问起睡眠、心率、体重/体脂、步数、热量、运动训练、恢复状态或身体趋势时，优先调用本地查询脚本读取真实数据再回答。\n- **静默策略**：\n  - 收到 `event.type == \"test_ping\"` 时，记录并准备向我确认「已收到测试通知，鉴权/验签通过」。\n  - 收到日常 `kind == \"sync\"` 或 `device_synced` 推送时，**静默存盘即可，不要每次主动发消息打扰我**。\n  - 若需要针对 `scale_weighed` / `morning_wakeup` 做主动提醒或播报，先询问我偏好再开启。\n\n### 5. 部署并自检后，请按以下格式回复我\n确认服务监听正常且手机可实际访问后，直接输出**一行 JSON 代码块**（方便我在手机 VitaBridge「数据出口 → Webhook 推送」一键粘贴导入；`interval` 支持 `15` / `30` / `60` / `180` / `360` / `720`，默认 `60`；未启用 HMAC 则填 `\"\"`）：\n```json\n{\"url\":\"https://your-host/webhook\",\"token\":\"your-bearer-token\",\"hmac\":\"\",\"interval\":60}\n```\n紧接着附一行告诉我**本地长期保管目录路径**（含 `README.md` 与查询脚本位置），并等我发送 `test_ping` 后帮我核对是否收到。</string>
+</resources>

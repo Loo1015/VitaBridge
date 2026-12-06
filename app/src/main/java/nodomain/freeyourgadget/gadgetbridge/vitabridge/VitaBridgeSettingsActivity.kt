@@ -87,11 +87,12 @@ class VitaBridgeSettingsActivity : AbstractSettingsActivityV2() {
             }
             urlPref?.setOnPreferenceChangeListener { _, newValue ->
                 val raw = (newValue as? String).orEmpty().trim()
-                if (raw.isNotEmpty() && !VitaBridgeWebhookClient.isValidWebhookUrl(raw)) {
+                val urlError = if (raw.isNotEmpty()) VitaBridgeWebhookQuickSetup.validateEndpointUrl(raw) else null
+                if (urlError != null) {
                     Toast.makeText(
                         requireContext(),
-                        getString(R.string.vitabridge_webhook_url_invalid),
-                        Toast.LENGTH_SHORT
+                        VitaBridgeWebhookQuickSetup.urlValidationMessage(requireContext(), urlError),
+                        Toast.LENGTH_LONG
                     ).show()
                     return@setOnPreferenceChangeListener false
                 }

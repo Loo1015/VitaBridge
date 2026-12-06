@@ -13,7 +13,7 @@
 - **三通道开放数据出口**：
   - **Health Connect**：25 类标准健康数据互通；
   - **SAF 目录按天 JSONL 导出**（`<yyyy-MM-dd>.jsonl` 追加写入）；
-  - **HTTP Webhook**：单 URL `POST JSON`，支持 Bearer Token 与 `HMAC-SHA256` 签名校验。
+  - **HTTP Webhook（进阶自托管）**：单 URL `POST JSON`，支持 Bearer Token 与 `HMAC-SHA256` 签名校验，内置自托管部署提示词（含入站可达性前置自检）、一键粘贴导入（JSON / 代码块 / 分行文本）、主机与脱敏凭证确认、`localhost` / 占位域名拦截与折叠式高级参数。*需自备有公网入站的 VPS / 服务器、Tailscale 或同 Wi-Fi 局域网主机；无公网入站的云端 AI 助理暂不支持直连，待后续云端中转 / MCP 服务上线。*
 - **本地 ZIP 备份与迁移**：默认导出 `vitabridge_<timestamp>.zip`（导入兼容上游 `gadgetbridge_*.zip` 与自备份无缝识别），完整覆盖数据库、偏好设置、外部文件、已导入 GPX/FIT 运动轨迹、本地表盘库/封面与个人头像，严格排除 Webhook 密钥并在恢复重启后提示按需重新授权 Health Connect / SAF 目录。
 - **本地表盘中心与保活引导**：品牌中立表盘管理（含通用设备降级路由至上游安装器）、通知过滤规则、Direction A 权限引导弹窗与后台保活状态检查页。
 

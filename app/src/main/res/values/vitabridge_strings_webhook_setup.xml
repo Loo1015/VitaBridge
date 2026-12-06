@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_outlet_ai_webhook_title">Self-hosted Webhook (advanced)</string>
+    <string name="vb_outlet_ai_webhook_subtitle">Requires your own VPS, LAN host, or Tailscale. Cloud chat assistants cannot connect directly yet.</string>
+    <string name="vb_outlet_ai_webhook_action">Open</string>
+
+    <string name="vb_webhook_ai_section_title">Advanced: self-hosted setup helper</string>
+    <string name="vb_webhook_ai_section_subtitle">For advanced users with a VPS / server (public HTTPS) or a LAN / Tailscale host. Sandboxed cloud AI assistants (Muse, Doubao Xiaodou, Grok, Dots, etc.) have no public inbound port and cannot receive Webhooks directly—wait for cloud one-click setup / MCP, or use Local folder export.</string>
+    <string name="vb_webhook_ai_toggle_title">Self-hosted setup prompt &amp; import</string>
+    <string name="vb_webhook_ai_toggle_subtitle_collapsed">Copy the VPS/LAN deployment prompt again or paste a returned config</string>
+    <string name="vb_webhook_ai_toggle_subtitle_expanded">Tap to collapse the 3-step self-hosted helper</string>
+    <string name="vb_webhook_ai_expand">Expand</string>
+    <string name="vb_webhook_ai_collapse">Hide</string>
+
+    <string name="vb_webhook_ai_step1_title">1. Copy deployment prompt</string>
+    <string name="vb_webhook_ai_step1_subtitle">Send to a coding/CLI agent on your own VPS or LAN host (e.g. Claude Code, Codex, OpenClaw, Hermes)</string>
+    <string name="vb_webhook_ai_step1_action">Copy</string>
+    <string name="vb_webhook_ai_prompt_clip_label">VitaBridge Self-Hosted Webhook Prompt</string>
+    <string name="vb_webhook_ai_prompt_copied">Deployment prompt copied. Use on your own VPS, LAN host, or Tailscale machine.</string>
+    <string name="vb_webhook_ai_preview_title">Preview deployment prompt</string>
+    <string name="vb_webhook_ai_preview_subtitle">Inspect the reachability pre-check, payload schema, and local storage rules</string>
+    <string name="vb_webhook_ai_preview_dialog_title">Self-hosted deployment prompt</string>
+    <string name="vb_webhook_ai_preview_copy">Copy prompt</string>
+
+    <string name="vb_webhook_ai_step2_title">2. Paste returned config</string>
+    <string name="vb_webhook_ai_step2_subtitle">Auto-reads URL, token, HMAC secret, and interval from JSON or text (blocks localhost)</string>
+    <string name="vb_webhook_ai_step2_action">Paste</string>
+
+    <string name="vb_webhook_ai_step3_title">3. Send test ping</string>
+    <string name="vb_webhook_ai_step3_subtitle_ready">Send a test_ping event to verify connectivity and authentication</string>
+    <string name="vb_webhook_ai_step3_subtitle_locked">Complete step 2 to import a reachable endpoint first</string>
+    <string name="vb_webhook_ai_step3_action">Test</string>
+    <string name="vb_webhook_testing">Testing…</string>
+
+    <string name="vb_webhook_paste_dialog_title">Paste Webhook config</string>
+    <string name="vb_webhook_paste_dialog_subtitle">Paste the JSON snippet or deployment reply from your server agent.</string>
+    <string name="vb_webhook_paste_dialog_subtitle_prefilled">Detected a Webhook config from your clipboard. Review and continue.</string>
+    <string name="vb_webhook_paste_dialog_info">Accepted formats: JSON {\"url\":\"https://…\",\"token\":\"…\",\"hmac\":\"\",\"interval\":60}, a fenced code block, labeled lines, or a bare URL.</string>
+    <string name="vb_webhook_paste_dialog_hint">{\"url\":\"https://…\",\"token\":\"…\",\"hmac\":\"\",\"interval\":60}</string>
+    <string name="vb_webhook_paste_dialog_next">Continue</string>
+
+    <string name="vb_webhook_paste_err_empty">Please paste the returned Webhook config</string>
+    <string name="vb_webhook_paste_err_unrecognized">No Webhook config found. Paste the JSON line, the deployment reply containing it, or an https:// URL</string>
+    <string name="vb_webhook_paste_err_missing_url">Config is missing the endpoint URL (url)</string>
+    <string name="vb_webhook_err_invalid_url">Please enter a valid URL starting with https:// or http://</string>
+    <string name="vb_webhook_err_loopback_url">This address points to the phone itself (localhost / 127.0.0.1), so your phone cannot reach a PC or cloud sandbox with it. Use a VPS public HTTPS URL, Tailscale/WireGuard IP, or same-Wi-Fi LAN IP (e.g. 192.168.x.x).</string>
+    <string name="vb_webhook_err_placeholder_url">This is a placeholder example address. Deploy on your own VPS or LAN host first, then paste the real config.</string>
+
+    <string name="vb_webhook_confirm_title">Confirm Webhook config</string>
+    <string name="vb_webhook_confirm_action">Save &amp; test</string>
+    <string name="vb_webhook_confirm_host">Destination: %1$s</string>
+    <string name="vb_webhook_confirm_url">URL: %1$s</string>
+    <string name="vb_webhook_confirm_token_set">Bearer Token: Set (%1$s)</string>
+    <string name="vb_webhook_confirm_token_empty">Bearer Token: Not set</string>
+    <string name="vb_webhook_confirm_hmac_set">HMAC secret: Set (%1$s)</string>
+    <string name="vb_webhook_confirm_hmac_empty">HMAC secret: Not set</string>
+    <string name="vb_webhook_confirm_interval">Push interval: Every %1$s</string>
+    <string name="vb_webhook_confirm_interval_snapped">Push interval: Every %1$s (adjusted from %2$d min)</string>
+    <string name="vb_webhook_confirm_http_warn">Note: Plaintext HTTP is used. Over the public internet, prefer HTTPS or a Tailscale/WireGuard tunnel.</string>
+    <string name="vb_webhook_confirm_replace_warn">Warning: This will replace your current Webhook configuration, including any saved token and HMAC secret.</string>
+    <string name="vb_webhook_confirm_auto_enable">Saving will automatically enable Webhook push and send a test_ping.</string>
+
+    <string name="vb_webhook_test_ok_title">Connection verified</string>
+    <string name="vb_webhook_test_ok_message">%1$s\n\nPeriodic push is enabled (every %2$s). Confirm on your server that test_ping was received.</string>
+    <string name="vb_webhook_test_fail_title">Saved, but test failed</string>
+    <string name="vb_webhook_test_fail_message">%1$s\n\nYour config has been saved. Fix the receiver or network, then tap “Send test” again.</string>
+
+    <string name="vb_webhook_advanced_title">Auth &amp; push interval</string>
+    <string name="vb_webhook_advanced_summary_cloud">Managed by one-click setup · Every %1$s</string>
+    <string name="vb_webhook_advanced_summary_none">No auth · Every %1$s</string>
+    <string name="vb_webhook_advanced_summary_token">Token set · Every %1$s</string>
+    <string name="vb_webhook_advanced_summary_hmac">HMAC set · Every %1$s</string>
+    <string name="vb_webhook_advanced_summary_both">Token &amp; HMAC set · Every %1$s</string>
+    <string name="vb_webhook_advanced_edit">Edit</string>
+
+    <string name="vb_webhook_err_auth">HTTP %1$d · Authentication failed. Check that Bearer Token / HMAC secret match and server clock is within ±300s.</string>
+    <string name="vb_webhook_err_not_found">HTTP 404 · Server reached, but endpoint path was not found. Check the full URL path.</string>
+    <string name="vb_webhook_err_method_not_allowed">HTTP 405 · Endpoint rejected POST requests. Check the server route method.</string>
+    <string name="vb_webhook_err_server_retry">HTTP %1$d · Temporary server error. VitaBridge will retry later; check receiver logs.</string>
+    <string name="vb_webhook_err_network">Could not reach the endpoint. Check phone network, HTTPS certificate, firewall, and ensure the host is not localhost.</string>
+
+    <string name="vb_webhook_ai_prompt" formatted="false">I want to deploy a self-hosted Webhook receiver for VitaBridge on my phone. Future incremental health and workout updates from my band, watch, smart scale, and Health Connect will be pushed here via HTTP POST.\n\n### 0. Stop &amp; check inbound reachability BEFORE writing any code\nThis setup requires BOTH: (1) a persistent local folder and long-running HTTP service, AND (2) an inbound URL my phone can actually reach—public HTTPS on a VPS, a Tailscale/WireGuard IP, or a LAN IP on the same Wi-Fi (for home auto-catch-up sync). **Do NOT proceed blindly** if you are a pure chat assistant or running inside a **sandboxed cloud VM with no public inbound port** (where I have not given you a VPS/domain/tunnel token): stop immediately, tell me you cannot provide a phone-reachable inbound URL (do NOT fabricate a URL and do NOT build a localhost-only service first), and suggest waiting for VitaBridge’s cloud relay/MCP or using Local folder JSONL export.\n\nOnce reachability is confirmed, complete: receive → store &amp; deduplicate in a fixed local folder → provide a query script → leave local index notes.\n\n### 1. Set up a Webhook receiver endpoint\n- Method &amp; format: `POST`, `Content-Type: application/json; charset=utf-8`. Return `HTTP 200` on success (`2xx` = ok; `401/403` = auth failure; `408/429/5xx` triggers retry on the phone).\n- Authentication: Generate a strong random `Bearer Token` (and optionally an `HMAC-SHA256` signing secret). Keep secrets in a local `.env` file or environment variables with restricted permissions—never hardcode them in source code or commit them to Git.\n  - Bearer Token (if enabled): verify header `Authorization: Bearer &lt;token&gt;` with constant-time comparison.\n  - HMAC signature (if enabled): verify header `X-VitaBridge-Signature` formatted as `sha256=&lt;lowercase_hex&gt;`. Sign `&lt;X-VitaBridge-Timestamp&gt;.&lt;raw_utf8_request_body_bytes&gt;` (use the exact raw body before JSON re-serialization), and check the timestamp against replay (e.g. ±300 seconds).\n- Phone reachability priority: public HTTPS (VPS/reverse proxy) if available; on a home PC without a public IP, prefer **same-Wi-Fi LAN IP** (the phone keeps its incremental cursor and catches up at home) or **Tailscale/WireGuard**—only use a tunnel (e.g. Cloudflare Tunnel) if I explicitly want anywhere access without VPN. **Never return `localhost` or `127.0.0.1` as the final URL.**\n\n### 2. Request headers &amp; payload schema (VitaBridgeEnvelope v1)\n- Headers:\n  - `X-VitaBridge-Schema`: `\"1\"`\n  - `X-VitaBridge-Kind`: `\"sync\"` or `\"event\"`\n  - `X-VitaBridge-Event`: present only when `kind=\"event\"`, equal to `event.type`\n  - `X-VitaBridge-Delivery`: globally unique `delivery_id` (use for idempotent deduplication)\n  - `X-VitaBridge-Timestamp`: UTC Unix timestamp in seconds\n- Top-level JSON fields:\n  - `schema_version` (1), `delivery_id`, `sent_at` (ISO-8601), `timezone`, `kind` (`\"sync\"` | `\"event\"`), `app`, `devices` (optional device snapshot)\n  - When `kind == \"sync\"`: `sync` contains `mode`, `window_start`, `window_end`, `records`, and `deletions`.\n    - `records` holds up to 25 record arrays (each entry uses `hc_id` as its unique record key, alongside `data_origin`, `client_record_id`, timestamps, and values): `weight`, `body_fat`, `body_water_mass`, `lean_body_mass`, `bone_mass`, `basal_metabolic_rate`, `sleep_sessions`, `heart_rate`, `resting_heart_rate`, `hrv_rmssd`, `spo2`, `steps`, `exercise_sessions`, `active_calories_burned`, `total_calories_burned`, `distance`, `blood_pressure`, `blood_glucose`, `body_temperature`, `skin_temperature`, `respiratory_rate`, `vo2_max`, `hydration`, `elevation_gained`, `speed`.\n  - When `kind == \"event\"`: `event` contains `type`, `occurred_at`, `device` (`name` / `type`), and `payload`.\n    - Event types: `test_ping` (manual test), `scale_weighed` (scale weigh-in), `morning_wakeup`, `device_synced`.\n\n### 3. Keep data long-term in a fixed local folder &amp; add a query script\n- Choose (or confirm with me) a **fixed, persistent local directory** (e.g. `~/vitabridge/`; **do NOT use `/tmp` or ephemeral session cache**) containing:\n  - `raw/YYYY-MM-DD.jsonl`: append raw payloads grouped by local date (using `timezone`)\n  - `health.db` (lightweight SQLite) or summary index: upsert by `hc_id` and apply `deletions`\n  - receiver script, query script, and `.env` (if inside a Git repo, add `.env`, `raw/`, and `health.db` to `.gitignore`)\n  - `README.md`: folder layout, start/stop &amp; log commands, and query script usage\n- Deduplicate by `delivery_id` (return `200 OK` on duplicate deliveries without double-inserting).\n- Provide a concise local query script/command for summaries (recent weight/body-fat trend, daily sleep/resting HR/HRV/steps/calories, recent workouts) instead of dumping raw high-frequency heart-rate JSON into chat.\n\n### 4. Local index &amp; quiet rules\n- **Keep data and secrets on disk**: Treat the folder’s `README.md` as the long-term source of truth so future sessions or other tools can pick it up.\n- **Optional lightweight pointer**: If your environment supports local workspace rules, notes, or Skills, record **only 2–3 lines** (folder path + query command + check here for health questions). **Never store raw health records, personal metrics, or Token/HMAC secrets in conversational memory, global prompts, or remote Git repositories.**\n- Whenever I ask about sleep, heart rate, weight/body fat, steps, calories, workouts, recovery, or trends, run the local query script first before answering.\n- **Quiet policy**:\n  - On `event.type == \"test_ping\"`, record it and be ready to confirm receipt and valid auth/signature.\n  - On routine `kind == \"sync\"` or `device_synced` pushes, **store silently without messaging me every time**.\n  - Ask my preference before enabling proactive notifications for `scale_weighed` or `morning_wakeup`.\n\n### 5. Reply format after deployment &amp; self-check\nVerify the endpoint is listening and phone-reachable, then send me **one single-line JSON block** using the exact keys below (so I can tap “Paste” once in VitaBridge → Data Outlets → Webhook push; `interval` supports `15`, `30`, `60`, `180`, `360`, `720`, default `60`; use `\"\"` if HMAC is disabled):\n```json\n{\"url\":\"https://your-host/webhook\",\"token\":\"your-bearer-token\",\"hmac\":\"\",\"interval\":60}\n```\nRight below it, tell me the **local persistent folder path** (plus `README.md` and query script paths), and wait for me to send `test_ping` so you can confirm receipt.</string>
+</resources>

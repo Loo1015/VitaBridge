@@ -17,6 +17,8 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -59,7 +61,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManag
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSyncCoordinator
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWebhookClient
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWebhookQuickSetup
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import java.time.Instant
 
@@ -73,6 +75,10 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     private lateinit var outletPanel: LinearLayout
     private var selectedOutlet = Outlet.SETUP
     private var configuringCloud = false
+    private var aiGuideExpanded: Boolean? = null
+    private var advancedWebhookExpanded = false
+    private var promptCopiedThisSession = false
+    private var testingWebhook = false
     private val cloudSecrets by lazy { VitaBridgeSecretStore(applicationContext) }
 
     internal enum class Outlet(val section: String, val label: Int) {
@@ -104,6 +110,13 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         selectedOutlet = Outlet.fromSection(
             savedInstanceState?.getString(STATE_OUTLET) ?: intent.getStringExtra(EXTRA_FOCUS_SECTION),
         )
+        if (savedInstanceState != null) {
+            if (savedInstanceState.containsKey(STATE_AI_GUIDE_EXPANDED)) {
+                aiGuideExpanded = savedInstanceState.getBoolean(STATE_AI_GUIDE_EXPANDED)
+            }
+            advancedWebhookExpanded = savedInstanceState.getBoolean(STATE_ADVANCED_WEBHOOK_EXPANDED, false)
+            promptCopiedThisSession = savedInstanceState.getBoolean(STATE_PROMPT_COPIED, false)
+        }
     }
 
     override fun onResume() {
@@ -113,6 +126,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_OUTLET, selectedOutlet.section)
+        aiGuideExpanded?.let { outState.putBoolean(STATE_AI_GUIDE_EXPANDED, it) }
+        outState.putBoolean(STATE_ADVANCED_WEBHOOK_EXPANDED, advancedWebhookExpanded)
+        outState.putBoolean(STATE_PROMPT_COPIED, promptCopiedThisSession)
         super.onSaveInstanceState(outState)
     }
 
@@ -171,6 +187,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 renderFileCard()
             }
             Outlet.WEBHOOK -> {
+                renderWebhookAiQuickSetupSection()
                 addSectionTitle(getString(R.string.vb_ui_s_a2e8d1cf), getString(R.string.vb_ui_s_eca9e255), outletPanel)
                 renderWebhookCard()
             }
@@ -196,6 +213,17 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 getString(if (session == null) R.string.vb_cloud_coming_soon_title else R.string.vb_outlet_apply),
                 getString(status)) {
                 if (session == null) openCloudAccount() else confirmCloudSetup(session)
+            }
+            page.divider(rows)
+            page.actionRow(
+                rows,
+                getString(R.string.vb_outlet_ai_webhook_title),
+                getString(R.string.vb_outlet_ai_webhook_action),
+                getString(R.string.vb_outlet_ai_webhook_subtitle),
+            ) {
+                selectedOutlet = Outlet.WEBHOOK
+                aiGuideExpanded = true
+                renderAll()
             }
         }
     }
@@ -466,6 +494,343 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
     // ---------- Group 2: Webhook ----------
 
+    private fun renderWebhookAiQuickSetupSection() {
+        val prefs = VitaBridgePrefs(this)
+        val health = VitaBridgeHealthStore(this).getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
+        val hasUrl = prefs.webhookUrl.isNotBlank()
+        val expanded = aiGuideExpanded ?: !hasUrl
+        val netEnabled = BuildConfig.INTERNET_ACCESS
+
+        addSectionTitle(
+            getString(R.string.vb_webhook_ai_section_title),
+            if (hasUrl) null else getString(R.string.vb_webhook_ai_section_subtitle),
+            outletPanel,
+        )
+
+        val card = newCard()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tealBadge = { iconRes: Int ->
+            VitaBridgeRows.IconBadge(iconRes, R.color.vb_teal_ink, R.color.vb_teal_tint)
+        }
+
+        if (hasUrl) {
+            box.addView(VitaBridgeRows.row(
+                this,
+                title = getString(R.string.vb_webhook_ai_toggle_title),
+                subtitle = getString(
+                    if (expanded) R.string.vb_webhook_ai_toggle_subtitle_expanded
+                    else R.string.vb_webhook_ai_toggle_subtitle_collapsed,
+                ),
+                badge = tealBadge(R.drawable.ic_vb_code),
+                value = getString(if (expanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
+                showChevron = true,
+            ) {
+                aiGuideExpanded = !expanded
+                renderOutletPanel()
+            }.root)
+        }
+
+        if (expanded) {
+            if (hasUrl) VitaBridgeSurfaces.addDivider(box)
+
+            val step1Tone = if (!hasUrl && !promptCopiedThisSession) {
+                VitaBridgeButtons.Tone.PRIMARY
+            } else {
+                VitaBridgeButtons.Tone.TONAL
+            }
+            box.addView(VitaBridgeRows.actionRow(
+                this,
+                title = getString(R.string.vb_webhook_ai_step1_title),
+                actionLabel = getString(R.string.vb_webhook_ai_step1_action),
+                subtitle = getString(R.string.vb_webhook_ai_step1_subtitle),
+                badge = tealBadge(R.drawable.ic_vb_code),
+                tone = step1Tone,
+            ) {
+                copyOnboardingPrompt()
+            }.root)
+            VitaBridgeSurfaces.addDivider(box)
+
+            val step2Tone = if (!hasUrl && promptCopiedThisSession) {
+                VitaBridgeButtons.Tone.PRIMARY
+            } else {
+                VitaBridgeButtons.Tone.TONAL
+            }
+            box.addView(VitaBridgeRows.actionRow(
+                this,
+                title = getString(R.string.vb_webhook_ai_step2_title),
+                actionLabel = getString(R.string.vb_webhook_ai_step2_action),
+                subtitle = getString(R.string.vb_webhook_ai_step2_subtitle),
+                badge = tealBadge(R.drawable.ic_vb_link),
+                tone = step2Tone,
+                enabled = netEnabled,
+            ) {
+                showPasteWebhookConfigDialog()
+            }.root)
+            VitaBridgeSurfaces.addDivider(box)
+
+            val canTest = hasUrl && netEnabled && !testingWebhook
+            val step3Tone = if (canTest && health.lastSuccessMs == 0L) {
+                VitaBridgeButtons.Tone.PRIMARY
+            } else {
+                VitaBridgeButtons.Tone.SECONDARY
+            }
+            box.addView(VitaBridgeRows.actionRow(
+                this,
+                title = getString(R.string.vb_webhook_ai_step3_title),
+                actionLabel = getString(if (testingWebhook) R.string.vb_webhook_testing else R.string.vb_webhook_ai_step3_action),
+                subtitle = getString(
+                    if (hasUrl) R.string.vb_webhook_ai_step3_subtitle_ready
+                    else R.string.vb_webhook_ai_step3_subtitle_locked,
+                ),
+                badge = tealBadge(R.drawable.ic_vb_send),
+                tone = step3Tone,
+                enabled = canTest,
+            ) {
+                runWebhookTestPing(showDialog = true)
+            }.root)
+            VitaBridgeSurfaces.addDivider(box)
+
+            box.addView(VitaBridgeRows.row(
+                this,
+                title = getString(R.string.vb_webhook_ai_preview_title),
+                subtitle = getString(R.string.vb_webhook_ai_preview_subtitle),
+                showChevron = true,
+            ) {
+                showPreviewOnboardingPromptDialog()
+            }.root)
+        }
+
+        card.addView(box)
+        outletPanel.addView(card)
+    }
+
+    private fun copyOnboardingPrompt() {
+        val prompt = VitaBridgeWebhookQuickSetup.buildOnboardingPrompt(this)
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(getString(R.string.vb_webhook_ai_prompt_clip_label), prompt))
+        promptCopiedThisSession = true
+        Toast.makeText(this, getString(R.string.vb_webhook_ai_prompt_copied), Toast.LENGTH_LONG).show()
+        renderOutletPanel()
+    }
+
+    private fun showPreviewOnboardingPromptDialog() {
+        val prompt = VitaBridgeWebhookQuickSetup.buildOnboardingPrompt(this)
+        VitaBridgeDialogs.showConfirm(
+            this,
+            title = getString(R.string.vb_webhook_ai_preview_dialog_title),
+            message = prompt,
+            positiveLabel = getString(R.string.vb_webhook_ai_preview_copy),
+            negativeLabel = getText(android.R.string.cancel),
+        ) {
+            copyOnboardingPrompt()
+        }
+    }
+
+    private fun readPrefillableWebhookClipboard(): String {
+        val text = runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clip = cm?.primaryClip ?: return@runCatching ""
+            if (clip.itemCount <= 0) return@runCatching ""
+            clip.getItemAt(0).coerceToText(this)?.toString().orEmpty().trim()
+        }.getOrDefault("")
+        if (text.isEmpty() || text.length > MAX_CLIPBOARD_PREFILL_CHARS) return ""
+        if (text == VitaBridgeWebhookQuickSetup.buildOnboardingPrompt(this).trim()) return ""
+        return if (VitaBridgeWebhookQuickSetup.parseConfig(text) is VitaBridgeWebhookQuickSetup.ParseResult.Success) {
+            text
+        } else {
+            ""
+        }
+    }
+
+    private fun showPasteWebhookConfigDialog() {
+        val prefilled = readPrefillableWebhookClipboard()
+        val subtitle = getString(
+            if (prefilled.isNotEmpty()) R.string.vb_webhook_paste_dialog_subtitle_prefilled
+            else R.string.vb_webhook_paste_dialog_subtitle,
+        )
+        val field = VitaBridgeDialogs.InputFieldSpec(
+            hint = getString(R.string.vb_webhook_paste_dialog_hint),
+            initialText = prefilled,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+            monospace = true,
+        ) { value ->
+            when (val result = VitaBridgeWebhookQuickSetup.parseConfig(value)) {
+                is VitaBridgeWebhookQuickSetup.ParseResult.Success -> null
+                is VitaBridgeWebhookQuickSetup.ParseResult.Failure ->
+                    VitaBridgeWebhookQuickSetup.parseFailureMessage(this, result.reason)
+            }
+        }
+        VitaBridgeDialogs.showTextInput(
+            this,
+            title = getString(R.string.vb_webhook_paste_dialog_title),
+            field = field,
+            subtitle = subtitle,
+            infoText = getString(R.string.vb_webhook_paste_dialog_info),
+            positiveLabel = getString(R.string.vb_webhook_paste_dialog_next),
+        ) { value ->
+            val result = VitaBridgeWebhookQuickSetup.parseConfig(value)
+            if (result is VitaBridgeWebhookQuickSetup.ParseResult.Success) {
+                showConfirmImportedWebhookDialog(result.config)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun showConfirmImportedWebhookDialog(config: VitaBridgeWebhookQuickSetup.ParsedWebhookConfig) {
+        val prefs = VitaBridgePrefs(this)
+        val hasExisting = prefs.webhookUrl.isNotBlank() || prefs.isCloudWebhook
+        val intervalText = VitaBridgeUiMode.formatIntervalMinutes(this, config.intervalMinutes)
+        val lines = mutableListOf(
+            getString(R.string.vb_webhook_confirm_host, config.hostDisplay),
+            getString(R.string.vb_webhook_confirm_url, config.url),
+            if (config.bearerToken.isNotEmpty()) {
+                getString(R.string.vb_webhook_confirm_token_set, VitaBridgeWebhookQuickSetup.maskSecret(config.bearerToken))
+            } else {
+                getString(R.string.vb_webhook_confirm_token_empty)
+            },
+            if (config.hmacSecret.isNotEmpty()) {
+                getString(R.string.vb_webhook_confirm_hmac_set, VitaBridgeWebhookQuickSetup.maskSecret(config.hmacSecret))
+            } else {
+                getString(R.string.vb_webhook_confirm_hmac_empty)
+            },
+            if (config.isIntervalSnapped && config.rawIntervalMinutes != null) {
+                getString(R.string.vb_webhook_confirm_interval_snapped, intervalText, config.rawIntervalMinutes)
+            } else {
+                getString(R.string.vb_webhook_confirm_interval, intervalText)
+            },
+        )
+        if (config.isCleartextHttp) {
+            lines += ""
+            lines += getString(R.string.vb_webhook_confirm_http_warn)
+        }
+        if (hasExisting) {
+            lines += ""
+            lines += getString(R.string.vb_webhook_confirm_replace_warn)
+        }
+        lines += ""
+        lines += getString(R.string.vb_webhook_confirm_auto_enable)
+
+        VitaBridgeDialogs.showConfirm(
+            this,
+            title = getString(R.string.vb_webhook_confirm_title),
+            message = lines.joinToString("\n"),
+            positiveLabel = getString(R.string.vb_webhook_confirm_action),
+            negativeLabel = getText(android.R.string.cancel),
+        ) {
+            applyImportedWebhookAndTest(config)
+        }
+    }
+
+    private fun applyImportedWebhookAndTest(config: VitaBridgeWebhookQuickSetup.ParsedWebhookConfig) {
+        lifecycleScope.launch {
+            val appCtx = applicationContext
+            withContext(Dispatchers.IO) {
+                val prefs = VitaBridgePrefs(appCtx)
+                val secrets = VitaBridgeSecretStore(appCtx)
+                VitaBridgeSyncCoordinator.updateWebhookConfiguration {
+                    val destinationChanged = prefs.webhookUrl != config.url || prefs.isCloudWebhook
+                    prefs.clearCloudWebhook()
+                    prefs.webhookUrl = config.url
+                    prefs.webhookIntervalMinutes = config.intervalMinutes
+                    prefs.webhookEnabled = true
+                    if (destinationChanged) {
+                        prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
+                    }
+                    secrets.bearerToken = config.bearerToken
+                    secrets.hmacSecret = config.hmacSecret
+                }
+                VitaBridgeScheduler.reschedulePeriodicSync(appCtx)
+                VitaBridgeHealthStore.notifyOutletsChanged(appCtx)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            renderAll()
+            runWebhookTestPing(showDialog = true)
+        }
+    }
+
+    private fun runWebhookTestPing(showDialog: Boolean) {
+        val prefs = VitaBridgePrefs(this)
+        if (prefs.webhookUrl.isBlank()) {
+            Toast.makeText(this, getString(R.string.vb_ui_s_d2d8c37b), Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (testingWebhook) return
+        testingWebhook = true
+        renderOutletPanel()
+
+        lifecycleScope.launch {
+            val appCtx = applicationContext
+            val (summary, health) = withContext(Dispatchers.IO) {
+                val res = VitaBridgeSyncCoordinator(appCtx).emitEvent(
+                    eventType = "test_ping",
+                    occurredAt = Instant.now(),
+                    device = null,
+                    payload = mapOf("message" to "VitaBridge webhook test"),
+                    deliverWebhook = true,
+                    deliverSaf = false,
+                )
+                val updatedHealth = VitaBridgeHealthStore(appCtx).getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
+                res to updatedHealth
+            }
+            testingWebhook = false
+            if (isFinishing || isDestroyed) return@launch
+
+            val rawMessage = summary.messages.joinToString("; ")
+                .ifBlank { getString(R.string.vb_ui_s_6f0ccaf5) }
+            val succeeded = !health.needsAttention &&
+                health.lastSuccessMs > 0L &&
+                health.lastSuccessMs == health.lastAttemptMs
+            val displayMessage = if (succeeded) {
+                rawMessage
+            } else {
+                VitaBridgeWebhookQuickSetup.formatFriendlyFailure(this@VitaBridgeDataOutletsActivity, health, rawMessage)
+            }
+
+            if (succeeded && showDialog) {
+                aiGuideExpanded = false
+            }
+            renderAll()
+
+            if (showDialog) {
+                val intervalText = VitaBridgeUiMode.formatIntervalMinutes(
+                    this@VitaBridgeDataOutletsActivity,
+                    VitaBridgePrefs(this@VitaBridgeDataOutletsActivity).webhookIntervalMinutes,
+                )
+                VitaBridgeDialogs.showConfirm(
+                    this@VitaBridgeDataOutletsActivity,
+                    title = getString(if (succeeded) R.string.vb_webhook_test_ok_title else R.string.vb_webhook_test_fail_title),
+                    message = if (succeeded) {
+                        getString(R.string.vb_webhook_test_ok_message, displayMessage, intervalText)
+                    } else {
+                        getString(R.string.vb_webhook_test_fail_message, displayMessage)
+                    },
+                    positiveLabel = getText(android.R.string.ok),
+                    negativeLabel = null,
+                ) {}
+            } else {
+                GB.toast(this@VitaBridgeDataOutletsActivity, displayMessage, Toast.LENGTH_LONG, GB.INFO)
+            }
+        }
+    }
+
+    private fun buildWebhookAdvancedSummary(prefs: VitaBridgePrefs, secrets: VitaBridgeSecretStore): String {
+        val interval = VitaBridgeUiMode.formatIntervalMinutes(this, prefs.webhookIntervalMinutes)
+        if (prefs.isCloudWebhook) {
+            return getString(R.string.vb_webhook_advanced_summary_cloud, interval)
+        }
+        val hasToken = secrets.bearerToken.isNotBlank()
+        val hasHmac = secrets.hmacSecret.isNotBlank()
+        val resId = when {
+            hasToken && hasHmac -> R.string.vb_webhook_advanced_summary_both
+            hasToken -> R.string.vb_webhook_advanced_summary_token
+            hasHmac -> R.string.vb_webhook_advanced_summary_hmac
+            else -> R.string.vb_webhook_advanced_summary_none
+        }
+        return getString(resId, interval)
+    }
+
     private fun renderWebhookCard() {
         val prefs = VitaBridgePrefs(this)
         val secrets = VitaBridgeSecretStore(this)
@@ -508,8 +873,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
             ) { value ->
                 val url = value.trim()
-                if (url.isNotEmpty() && !VitaBridgeWebhookClient.isValidWebhookUrl(url)) {
-                    getText(R.string.vb_ui_s_12907f1d)
+                if (url.isNotEmpty()) {
+                    VitaBridgeWebhookQuickSetup.validateEndpointUrl(url)
+                        ?.let { VitaBridgeWebhookQuickSetup.urlValidationMessage(this, it) }
                 } else null
             }
             VitaBridgeDialogs.showTextInput(
@@ -523,87 +889,84 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                         VitaBridgeSyncCoordinator.updateWebhookConfiguration {
                             prefs.clearCloudWebhook()
                             prefs.webhookUrl = url
+                            prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
                         }
                         VitaBridgeScheduler.reschedulePeriodicSync(applicationContext)
                         VitaBridgeHealthStore.notifyOutletsChanged(applicationContext)
                     }
-                    renderAll()
+                    if (!isFinishing && !isDestroyed) renderAll()
                 }
                 true
             }
         }.root)
         VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(VitaBridgeRows.row(this,
-            title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_32831e23),
-            subtitle = if (prefs.isCloudWebhook) getString(R.string.vb_outlet_cloud_managed)
-            else if (secrets.bearerToken.isNotBlank()) getString(R.string.vb_ui_s_232447bf) else getString(R.string.vb_ui_s_328dc32c),
-            enabled = !prefs.isCloudWebhook,
+        box.addView(VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_webhook_advanced_title),
+            subtitle = buildWebhookAdvancedSummary(prefs, secrets),
+            value = getString(if (advancedWebhookExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_advanced_edit),
+            showChevron = true,
         ) {
-            showSecretDialog("Bearer Token", secrets.bearerToken) { value ->
-                secrets.bearerToken = value
-                renderAll()
-            }
+            advancedWebhookExpanded = !advancedWebhookExpanded
+            renderOutletPanel()
         }.root)
-        VitaBridgeSurfaces.addDivider(box)
-        box.addView(VitaBridgeRows.row(this,
-            title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c12d0c10),
-            subtitle = if (prefs.isCloudWebhook) getString(R.string.vb_outlet_cloud_managed)
-            else if (secrets.hmacSecret.isNotBlank()) getString(R.string.vb_ui_s_232447bf) else getString(R.string.vb_ui_s_928d5201),
-            enabled = !prefs.isCloudWebhook,
-        ) {
-            showSecretDialog(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_a10a811c), secrets.hmacSecret) { value ->
-                secrets.hmacSecret = value
-                renderAll()
-            }
-        }.root)
-        VitaBridgeSurfaces.addDivider(box)
 
-        box.addView(VitaBridgeRows.row(this,
-            title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_16351e58),
-            subtitle = getString(
-                R.string.vb_r2_hc_outlet_webhook_interval_sub,
-                VitaBridgeUiMode.formatIntervalMinutes(this, prefs.webhookIntervalMinutes),
-            )
-        ) {
-            val options = listOf(
-                this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_cfc1d0a5) to 15, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_f83df1e0) to 30, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c8fb1c7a) to 60,
-                this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_bfdad727) to 180, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_43499b16) to 360, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_a43b0a5b) to 720
-            )
-            showSingleChoice(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_16351e58), options.map { it.first },
-                options.indexOfFirst { it.second == prefs.webhookIntervalMinutes }.coerceAtLeast(0)) { idx ->
-                prefs.webhookIntervalMinutes = options[idx].second
-                VitaBridgeScheduler.reschedulePeriodicSync(this)
-                renderAll()
-            }
-        }.root)
+        if (advancedWebhookExpanded) {
+            VitaBridgeSurfaces.addDivider(box)
+            box.addView(VitaBridgeRows.row(this,
+                title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_32831e23),
+                subtitle = if (prefs.isCloudWebhook) getString(R.string.vb_outlet_cloud_managed)
+                else if (secrets.bearerToken.isNotBlank()) getString(R.string.vb_ui_s_232447bf) else getString(R.string.vb_ui_s_328dc32c),
+                enabled = !prefs.isCloudWebhook,
+            ) {
+                showSecretDialog("Bearer Token", secrets.bearerToken) { value ->
+                    secrets.bearerToken = value
+                    renderAll()
+                }
+            }.root)
+            VitaBridgeSurfaces.addDivider(box)
+            box.addView(VitaBridgeRows.row(this,
+                title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c12d0c10),
+                subtitle = if (prefs.isCloudWebhook) getString(R.string.vb_outlet_cloud_managed)
+                else if (secrets.hmacSecret.isNotBlank()) getString(R.string.vb_ui_s_232447bf) else getString(R.string.vb_ui_s_928d5201),
+                enabled = !prefs.isCloudWebhook,
+            ) {
+                showSecretDialog(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_a10a811c), secrets.hmacSecret) { value ->
+                    secrets.hmacSecret = value
+                    renderAll()
+                }
+            }.root)
+            VitaBridgeSurfaces.addDivider(box)
+
+            box.addView(VitaBridgeRows.row(this,
+                title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_16351e58),
+                subtitle = getString(
+                    R.string.vb_r2_hc_outlet_webhook_interval_sub,
+                    VitaBridgeUiMode.formatIntervalMinutes(this, prefs.webhookIntervalMinutes),
+                )
+            ) {
+                val options = listOf(
+                    this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_cfc1d0a5) to 15, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_f83df1e0) to 30, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c8fb1c7a) to 60,
+                    this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_bfdad727) to 180, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_43499b16) to 360, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_a43b0a5b) to 720
+                )
+                showSingleChoice(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_16351e58), options.map { it.first },
+                    options.indexOfFirst { it.second == prefs.webhookIntervalMinutes }.coerceAtLeast(0)) { idx ->
+                    prefs.webhookIntervalMinutes = options[idx].second
+                    VitaBridgeScheduler.reschedulePeriodicSync(this)
+                    renderAll()
+                }
+            }.root)
+        }
 
         box.addView(statusContainer)
 
         box.addView(buttonBar(
-            Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_26c11506), VitaBridgeButtons.Tone.SECONDARY) {
-                if (prefs.webhookUrl.isBlank()) {
-                    Toast.makeText(this, this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d2d8c37b), Toast.LENGTH_SHORT).show()
-                } else {
-                    lifecycleScope.launch {
-                        val summary = withContext(Dispatchers.IO) {
-                            VitaBridgeSyncCoordinator(applicationContext).emitEvent(
-                                eventType = "test_ping",
-                                occurredAt = Instant.now(),
-                                device = null,
-                                payload = mapOf("message" to "VitaBridge webhook test"),
-                                deliverWebhook = true,
-                                deliverSaf = false
-                            )
-                        }
-                        if (!isFinishing && !isDestroyed) {
-                            GB.toast(this@VitaBridgeDataOutletsActivity,
-                                summary.messages.joinToString("; ").ifBlank { this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_6f0ccaf5) },
-                                Toast.LENGTH_LONG, GB.INFO)
-                            renderAll()
-                        }
-                    }
-                }
+            Triple(
+                getString(if (testingWebhook) R.string.vb_webhook_testing else R.string.vb_ui_s_26c11506),
+                VitaBridgeButtons.Tone.SECONDARY,
+            ) {
+                runWebhookTestPing(showDialog = false)
             },
             Triple(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_4d904865), VitaBridgeButtons.Tone.PRIMARY) {
                 if (prefs.webhookUrl.isBlank()) {
@@ -770,7 +1133,12 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             health.needsAttention -> {
                 val msg = health.lastMessage.ifBlank { if (isWebhook) this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_eb6e8f87) else this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_67533812) }
                 val prefix = health.httpCode?.takeIf { !msg.contains("HTTP $it") }?.let { "HTTP $it · " }.orEmpty()
-                "$prefix$msg"
+                val rawStatus = "$prefix$msg"
+                if (isWebhook) {
+                    VitaBridgeWebhookQuickSetup.formatFriendlyFailure(this, health, rawStatus)
+                } else {
+                    rawStatus
+                }
             }
             health.lastSuccessMs > 0L -> {
                 val t = timeFmt.format(Instant.ofEpochMilli(health.lastSuccessMs).atZone(java.time.ZoneId.systemDefault()))
@@ -848,6 +1216,10 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         const val SECTION_WEBHOOK = "webhook"
         private const val EXTRA_FOCUS_SECTION = "vb_outlets_focus_section"
         private const val STATE_OUTLET = "outlet"
+        private const val STATE_AI_GUIDE_EXPANDED = "ai_guide_expanded"
+        private const val STATE_ADVANCED_WEBHOOK_EXPANDED = "advanced_webhook_expanded"
+        private const val STATE_PROMPT_COPIED = "prompt_copied"
+        private const val MAX_CLIPBOARD_PREFILL_CHARS = 16_384
 
         internal fun resolveOutletStatusKind(
             enabled: Boolean,
