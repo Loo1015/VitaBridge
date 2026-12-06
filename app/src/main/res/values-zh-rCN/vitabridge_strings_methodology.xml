@@ -4,6 +4,8 @@
     <string name="vb_body_cal_title">体型校准</string>
     <string name="vb_body_cal_subtitle">填一下腰围和颈围，让体脂测得更准</string>
     <string name="vb_body_cal_subtitle_female">填一下腰围、颈围和臀围，让体脂测得更准</string>
+    <string name="vb_body_cal_dialog_subtitle">建议早起空腹放松站立，软尺贴皮不勒肉，连测 2–3 次取均值。海军公式对「腰围 − 颈围」较敏感（颈围偏 2 cm 体脂约差 2 个百分点）；若测不准或脖子偏细，建议颈围留空以自动改用 RFM 公式。</string>
+    <string name="vb_body_cal_dialog_subtitle_female">建议早起空腹放松站立，软尺贴皮不勒肉，连测 2–3 次取均值。填齐颈围与臀围时按「腰围 + 臀围 − 颈围」走海军公式（颈围偏 2 cm 也会影响结果）；颈围或臀围任一留空（颈围测不准或偏细时建议留空），将自动改用仅看腰围与身高的 RFM 公式。</string>
     <string name="vb_body_cal_status_active">已校准</string>
     <string name="vb_body_cal_waist_label">腰围（cm）</string>
     <string name="vb_body_cal_waist_hint">肚脐平齐处水平绕一圈</string>

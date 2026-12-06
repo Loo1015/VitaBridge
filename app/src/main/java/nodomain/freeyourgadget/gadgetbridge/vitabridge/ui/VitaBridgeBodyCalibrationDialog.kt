@@ -40,10 +40,23 @@ object VitaBridgeBodyCalibrationDialog {
 
     fun subtitleForProfile(context: Context): String {
         val isFemale = runCatching { ActivityUser().gender == ActivityUser.GENDER_FEMALE }.getOrDefault(false)
-        return context.getString(
+        return subtitleForProfile(context, isFemale)
+    }
+
+    internal fun subtitleForProfile(context: Context, isFemale: Boolean): String =
+        context.getString(
             if (isFemale) R.string.vb_body_cal_subtitle_female else R.string.vb_body_cal_subtitle
         )
+
+    fun dialogSubtitleForProfile(context: Context): String {
+        val isFemale = runCatching { ActivityUser().gender == ActivityUser.GENDER_FEMALE }.getOrDefault(false)
+        return dialogSubtitleForProfile(context, isFemale)
     }
+
+    internal fun dialogSubtitleForProfile(context: Context, isFemale: Boolean): String =
+        context.getString(
+            if (isFemale) R.string.vb_body_cal_dialog_subtitle_female else R.string.vb_body_cal_dialog_subtitle
+        )
 
     fun show(
         context: Context,
@@ -125,7 +138,7 @@ object VitaBridgeBodyCalibrationDialog {
         VitaBridgeDialogs.showMultiTextInput(
             context = context,
             title = context.getString(R.string.vb_body_cal_title),
-            subtitle = subtitleForProfile(context),
+            subtitle = dialogSubtitleForProfile(context, isFemale),
             fields = fields,
             positiveLabel = context.getString(R.string.vb_body_cal_done),
             alternateAction = resetAction,
