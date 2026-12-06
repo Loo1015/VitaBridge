@@ -47,6 +47,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState;
 import nodomain.freeyourgadget.gadgetbridge.entities.Device;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.FileUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetInstance;
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetLayoutStore;
 
@@ -97,6 +98,10 @@ public class ZipBackupExportJob extends AbstractZipBackupJob {
 
                 final int progress = (int) Math.min(99, 50 + 49 * (i / (float) allExternalFiles.size()));
                 updateProgress(progress, R.string.backup_restore_exporting_files_i_of_n, i + 1, allExternalFiles.size());
+            }
+
+            if (VitaBridgeUiMode.isEnabled() && !isAborted()) {
+                VitaBridgeZipBackupHelper.exportPrivateData(getContext(), zipOut, this::isAborted);
             }
 
             // Metadata

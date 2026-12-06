@@ -47,6 +47,7 @@ import nodomain.freeyourgadget.gadgetbridge.database.DBHelper;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState;
 import nodomain.freeyourgadget.gadgetbridge.entities.Device;
 import nodomain.freeyourgadget.gadgetbridge.util.FileUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetInstance;
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetLayoutStore;
 import nodomain.freeyourgadget.gadgetbridge.widgets.launcher.LauncherWidgetStore;
@@ -275,6 +276,12 @@ public class ZipBackupImportJob extends AbstractZipBackupJob {
                         LOG.warn("Widget preferences for {} were not commited", widgetInstance.getInstanceId());
                     }
                 }
+            }
+
+            if (isAborted()) return;
+
+            if (VitaBridgeUiMode.isEnabled()) {
+                VitaBridgeZipBackupHelper.importPrivateData(getContext(), zipFile, failedFiles, this::isAborted);
             }
 
             if (isAborted()) return;
