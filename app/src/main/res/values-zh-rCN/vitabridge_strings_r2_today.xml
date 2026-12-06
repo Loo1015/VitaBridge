@@ -75,7 +75,7 @@
     <string name="vb_r2_tdy_brief_clip_label">VitaBridge 健康简报</string>
     <string name="vb_r2_tdy_share_brief_chooser">分享健康简报</string>
     <string name="vb_r2_tdy_no_record_day">当日暂无记录</string>
-    <string name="vb_r2_tdy_card_kcal">综合热量</string>
+    <string name="vb_r2_tdy_card_kcal">热量</string>
     <string name="vb_r2_tdy_card_hr">心率</string>
     <string name="vb_r2_tdy_card_sleep">睡眠</string>
     <string name="vb_r2_tdy_card_hrv">HRV</string>

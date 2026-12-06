@@ -75,7 +75,7 @@
     <string name="vb_r2_tdy_brief_clip_label">VitaBridge Health Brief</string>
     <string name="vb_r2_tdy_share_brief_chooser">Share health brief</string>
     <string name="vb_r2_tdy_no_record_day">No data for this day</string>
-    <string name="vb_r2_tdy_card_kcal">Total Calories</string>
+    <string name="vb_r2_tdy_card_kcal">Calories</string>
     <string name="vb_r2_tdy_card_hr">Heart Rate</string>
     <string name="vb_r2_tdy_card_sleep">Sleep</string>
     <string name="vb_r2_tdy_card_hrv">HRV</string>
