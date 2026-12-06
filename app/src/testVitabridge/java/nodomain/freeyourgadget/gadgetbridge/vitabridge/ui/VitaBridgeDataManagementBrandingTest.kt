@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.res.Configuration
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.DataManagementActivity
+import nodomain.freeyourgadget.gadgetbridge.util.FileUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -174,6 +175,23 @@ class VitaBridgeDataManagementBrandingTest {
                 unexpected.isEmpty(),
             )
         }
+    }
+
+    @Test
+    fun knownPackagesIncludeVitaBridgeAndUpstreamVariants() {
+        val packages = FileUtils.KNOWN_PACKAGES
+        val vbNoPebble = "nodomain.freeyourgadget.vitabridge.nightly_nopebble"
+        val vbNightly = "nodomain.freeyourgadget.vitabridge.nightly"
+        val vbBase = "nodomain.freeyourgadget.vitabridge"
+
+        assertTrue(packages.contains(vbNoPebble))
+        assertTrue(packages.contains(vbNightly))
+        assertTrue(packages.contains(vbBase))
+        assertTrue(packages.contains("nodomain.freeyourgadget.gadgetbridge"))
+
+        // Longer VitaBridge suffixes must precede the base package so tryFixPath() does not truncate them.
+        assertTrue(packages.indexOf(vbNoPebble) < packages.indexOf(vbBase))
+        assertTrue(packages.indexOf(vbNightly) < packages.indexOf(vbBase))
     }
 
     private fun extractStrings(file: File): Map<String, String> {
