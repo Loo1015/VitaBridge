@@ -43,4 +43,15 @@
     <string name="vb_permissions_privacy_policy">Read privacy policy</string>
     <string name="vb_permissions_privacy_policy_title">VitaBridge privacy policy</string>
     <string name="vb_permissions_privacy_policy_body">Local use\nVitaBridge uses permissions to connect and sync with wearables, forward selected alerts, support calls and workouts, and read health records you authorize through Health Connect. Data is processed on your device by default. VitaBridge does not collect personal data for the developer or send it to a VitaBridge server.\n\nWhen you enable a network feature\n1. Automatic weather sends the forecast location to Open-Meteo. Android may also resolve that location into a place name.\n2. Webhook sends the records or events you enable to the address you supply. The recipient can read the data it receives.\n3. Source and documentation links open in your browser when you tap them. Your browser and the destination handle that traffic.\n\nDevice and export choices\nWearable app stores inherited from Gadgetbridge may connect to their third-party services when you use them. File exports go to the folder you choose. If it belongs to a cloud provider, that provider manages the files and any synchronization.\n\nYour controls\nYou can switch off weather, Webhook or file export in VitaBridge and revoke permissions in Android and Health Connect settings. Files and records already sent can be managed at their destination.</string>
+    <string name="vb_perm_action_open_settings">Open settings</string>
+    <string name="vb_perm_action_continue">Continue</string>
+    <string name="vb_perm_action_cancel">Cancel</string>
+    <string name="vb_perm_title_notify_listener">Allow notification access</string>
+    <string name="vb_perm_body_notify_listener">VitaBridge needs notification access to forward alerts from your selected phone apps to your wearable when the screen is off.\n\nTap “%1$s”, find VitaBridge, turn on notification access, then return here.</string>
+    <string name="vb_perm_title_notify_policy">Allow Do Not Disturb access</string>
+    <string name="vb_perm_body_notify_policy">VitaBridge needs Do Not Disturb access to sync silent status between your phone and supported wearables.\n\nTap “%1$s”, find VitaBridge, allow access, then return here.</string>
+    <string name="vb_perm_title_display_over">Display over other apps</string>
+    <string name="vb_perm_body_display_over">VitaBridge needs permission to display over other apps so supported wearables can show Find My Phone ringing alerts or companion actions while VitaBridge is in the background.\n\nTap “%1$s”, allow display over other apps for VitaBridge, then return here.</string>
+    <string name="vb_perm_title_background_location">Allow background location</string>
+    <string name="vb_perm_body_background_location">VitaBridge uses background location to keep Bluetooth scanning reliable, update weather, and share workout GPS with your wearable when the screen is off.\n\nOn the next screen, choose “%1$s”, then return here.</string>
 </resources>

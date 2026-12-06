@@ -43,4 +43,15 @@
     <string name="vb_permissions_privacy_policy">详见隐私政策</string>
     <string name="vb_permissions_privacy_policy_title">VitaBridge 隐私政策</string>
     <string name="vb_permissions_privacy_policy_body">本机使用\nVitaBridge 使用权限连接与同步穿戴设备、转发你选定的通知、提供来电和运动功能，并读取你通过 Health Connect 授权的健康记录。数据默认在本机处理。VitaBridge 不向开发者采集个人数据，也不上传至 VitaBridge 服务器。\n\n你主动开启的联网功能\n1. 天气自动推送将预报位置发送给 Open-Meteo。Android 也可能将该位置解析成地名。\n2. Webhook 将你启用的记录或事件发送至你填写的地址。该接收端可以读取收到的数据。\n3. 你点击源码或文档链接时，链接在浏览器打开。相关网络请求由浏览器和目标网站处理。\n\n设备兼容与导出\n使用继承自 Gadgetbridge 的穿戴设备应用商店时，商店可以连接对应的第三方服务。文件导出保存到你选定的目录。如果选择云盘目录，文件及同步由该云盘服务管理。\n\n你的控制权\n你可以在 VitaBridge 设置中关闭天气、Webhook 或文件导出，也可以在 Android 与 Health Connect 设置中撤销权限。已发送的记录或文件请在对应接收端管理。</string>
+    <string name="vb_perm_action_open_settings">去设置</string>
+    <string name="vb_perm_action_continue">继续</string>
+    <string name="vb_perm_action_cancel">取消</string>
+    <string name="vb_perm_title_notify_listener">开启通知读取权限</string>
+    <string name="vb_perm_body_notify_listener">VitaBridge 需要通知使用权，才能在手机息屏时将你选定的应用通知转发到穿戴设备。\n\n请点击“%1$s”，在列表中找到 VitaBridge 并开启通知使用权，然后返回即可。</string>
+    <string name="vb_perm_title_notify_policy">开启勿扰模式权限</string>
+    <string name="vb_perm_body_notify_policy">VitaBridge 需要“勿扰模式”访问权限，才能在手机与支持此功能的穿戴设备之间同步静音勿扰状态。\n\n请点击“%1$s”，在列表中找到 VitaBridge 并开启权限，然后返回即可。</string>
+    <string name="vb_perm_title_display_over">开启悬浮窗权限</string>
+    <string name="vb_perm_body_display_over">VitaBridge 需要“显示在其他应用上层”权限，以便在应用处于后台时，支持穿戴设备触发「查找手机」响铃或相关联动界面。\n\n请点击“%1$s”，允许 VitaBridge 显示在其他应用上层，然后返回即可。</string>
+    <string name="vb_perm_title_background_location">开启后台定位权限</string>
+    <string name="vb_perm_body_background_location">VitaBridge 需要后台定位权限，以便在锁屏时稳定维持蓝牙连接、自动更新天气，并持续向穿戴设备共享运动 GPS。\n\n请在接下来的系统页面中选择“%1$s”，然后返回即可。</string>
 </resources>

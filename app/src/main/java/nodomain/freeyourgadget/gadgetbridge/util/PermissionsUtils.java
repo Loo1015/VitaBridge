@@ -23,7 +23,6 @@ import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -51,6 +50,8 @@ import java.util.Set;
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class PermissionsUtils {
     private static final Logger LOG = LoggerFactory.getLogger(PermissionsUtils.class);
@@ -144,74 +145,86 @@ public class PermissionsUtils {
     }
 
     private static void showNotifyListenerPermissionsDialog(Activity activity, @Nullable Runnable onAbandon) {
+        Runnable openSettings = () -> {
+            try {
+                Intent intent;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+                    intent.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(BuildConfig.APPLICATION_ID, NotificationListener.class.getName()).flattenToString());
+                } else {
+                    intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                }
+                String showArgs = BuildConfig.APPLICATION_ID + "/" + NotificationListener.class.getName();
+                intent.putExtra(":settings:fragment_args_key", showArgs);
+                Bundle bundle = new Bundle();
+                bundle.putString(":settings:fragment_args_key", showArgs);
+                intent.putExtra(":settings:show_fragment_args", bundle);
+                activity.startActivity(intent);
+            } catch (ActivityNotFoundException | SecurityException e) {
+                abandon(onAbandon);
+                GB.toast(activity, "'Notification Listener Settings' activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
+                LOG.error("'Notification Listener Settings' activity not found");
+            }
+        };
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgePermissionDialogs.showNotifyListenerPermissionsDialog(activity, openSettings, onAbandon);
+            return;
+        }
         new MaterialAlertDialogBuilder(activity)
                 .setMessage(activity.getString(R.string.permission_notification_listener,
                         activity.getString(R.string.app_name),
                         activity.getString(R.string.ok)))
-                .setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int id) {
-                        try {
-                            Intent intent;
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
-                                intent.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(BuildConfig.APPLICATION_ID, NotificationListener.class.getName()).flattenToString());
-                            } else {
-                                intent = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
-                            }
-                            String showArgs = BuildConfig.APPLICATION_ID + "/" + NotificationListener.class.getName();
-                            intent.putExtra(":settings:fragment_args_key", showArgs);
-                            Bundle bundle = new Bundle();
-                            bundle.putString(":settings:fragment_args_key", showArgs);
-                            intent.putExtra(":settings:show_fragment_args", bundle);
-                            activity.startActivity(intent);
-                        } catch (ActivityNotFoundException | SecurityException e) {
-                            abandon(onAbandon);
-                            GB.toast(activity, "'Notification Listener Settings' activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
-                            LOG.error("'Notification Listener Settings' activity not found");
-                        }
-                    }
-                })
+                .setPositiveButton(R.string.ok, (dialog, id) -> openSettings.run())
                 .setOnCancelListener(dialog -> abandon(onAbandon))
                 .show();
     }
 
     private static void showNotifyPolicyPermissionsDialog(Activity activity, @Nullable Runnable onAbandon) {
+        Runnable openSettings = () -> {
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+            } catch (ActivityNotFoundException | SecurityException e) {
+                abandon(onAbandon);
+                GB.toast(activity, "'Notification Policy' activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
+                LOG.error("'Notification Policy' activity not found");
+            }
+        };
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgePermissionDialogs.showNotifyPolicyPermissionsDialog(activity, openSettings, onAbandon);
+            return;
+        }
         new MaterialAlertDialogBuilder(activity)
                 .setMessage(activity.getString(R.string.permission_notification_policy_access,
                         activity.getString(R.string.app_name),
                         activity.getString(R.string.ok)))
-                .setPositiveButton(R.string.ok, (dialog, id) -> {
-                    try {
-                        activity.startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
-                    } catch (ActivityNotFoundException | SecurityException e) {
-                        abandon(onAbandon);
-                        GB.toast(activity, "'Notification Policy' activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
-                        LOG.error("'Notification Policy' activity not found");
-                    }
-                })
+                .setPositiveButton(R.string.ok, (dialog, id) -> openSettings.run())
                 .setOnCancelListener(dialog -> abandon(onAbandon))
                 .show();
     }
 
     private static void showDisplayOverOthersPermissionsDialog(Activity activity, @Nullable Runnable onAbandon) {
+        Runnable openSettings = () -> {
+            Intent enableIntent = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + BuildConfig.APPLICATION_ID)
+            );
+            try {
+                activity.startActivity(enableIntent);
+            } catch (final ActivityNotFoundException | SecurityException e) {
+                abandon(onAbandon);
+                GB.toast(activity, "Display Over Other Apps activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
+                LOG.error("Display Over Other Apps activity not found");
+            }
+        };
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgePermissionDialogs.showDisplayOverOthersPermissionsDialog(activity, openSettings, onAbandon);
+            return;
+        }
         new MaterialAlertDialogBuilder(activity)
                 .setMessage(activity.getString(R.string.permission_display_over_other_apps,
                         activity.getString(R.string.app_name),
                         activity.getString(R.string.ok)))
-                .setPositiveButton(R.string.ok, (dialog, id) -> {
-                    Intent enableIntent = new Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:" + BuildConfig.APPLICATION_ID)
-                    );
-                    try {
-                        activity.startActivity(enableIntent);
-                    } catch (final ActivityNotFoundException | SecurityException e) {
-                        abandon(onAbandon);
-                        GB.toast(activity, "Display Over Other Apps activity not found", Toast.LENGTH_LONG, GB.ERROR, e);
-                        LOG.error("Display Over Other Apps activity not found");
-                    }
-                })
+                .setPositiveButton(R.string.ok, (dialog, id) -> openSettings.run())
                 .setNegativeButton(R.string.dismiss, (dialog, id) -> abandon(onAbandon))
                 .setOnCancelListener(dialog -> abandon(onAbandon))
                 .show();
@@ -219,10 +232,15 @@ public class PermissionsUtils {
 
     @RequiresApi(api = Build.VERSION_CODES.R)
     public static void showBackgroundLocationPermissionsDialog(Activity activity, Runnable onContinue, @Nullable Runnable onAbandon) {
+        CharSequence backgroundOptionLabel = activity.getPackageManager().getBackgroundPermissionOptionLabel();
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgePermissionDialogs.showBackgroundLocationPermissionsDialog(activity, backgroundOptionLabel, onContinue, onAbandon);
+            return;
+        }
         new MaterialAlertDialogBuilder(activity)
                 .setMessage(activity.getString(R.string.permission_location,
                         activity.getString(R.string.app_name),
-                        activity.getPackageManager().getBackgroundPermissionOptionLabel()))
+                        backgroundOptionLabel))
                 .setPositiveButton(R.string.ok, (dialog, id) -> onContinue.run())
                 .setOnCancelListener(dialog -> abandon(onAbandon))
                 .show();
