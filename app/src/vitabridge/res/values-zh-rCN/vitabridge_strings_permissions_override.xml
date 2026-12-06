@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 品牌中立覆写：清除上游权限引导文案中的单品牌写死与晦涩表述 -->
-    <string name="permission_notification_listener">%1$s 需要通知使用权，才能在手机息屏时将选定应用的通知转发到您的穿戴设备。\n\n请点击“%2$s”，找到 %1$s 并开启“允许通知访问”，然后返回回到 %1$s。</string>
-    <string name="permission_notification_policy_access">%1$s 需要“请勿打扰”访问权限，才能在手机息屏时与您的穿戴设备同步勿扰状态。\n\n请点击“%2$s”，找到 %1$s 并允许“请勿打扰”权限，然后返回回到 %1$s。</string>
-    <string name="permission_display_over_other_apps">当 %1$s 在后台运行时，需要“显示在其他应用上层”权限，以便支持在穿戴设备触发「查找手机」响铃或相关联动界面时正常显示。\n\n请点击“%2$s”，找到 %1$s 并开启“允许显示在其他应用上层”，然后返回回到 %1$s。</string>
-    <string name="permission_location">%1$s 需要后台定位权限，以便在手机息屏时维持蓝牙连接、自动更新天气，并持续向穿戴设备共享运动 GPS。\n\n请在接下来的屏幕中选择“%2$s”，然后返回回到 %1$s。</string>
+    <string name="permission_notification_listener">%1$s 需要通知使用权，才能在手机息屏时将选定应用的通知转发到您的穿戴设备。\n\n请点击“%2$s”，找到 %1$s 并开启“允许通知访问”，然后返回 %1$s。</string>
+    <string name="permission_notification_policy_access">%1$s 需要“请勿打扰”访问权限，才能在手机息屏时与您的穿戴设备同步勿扰状态。\n\n请点击“%2$s”，找到 %1$s 并允许“请勿打扰”权限，然后返回 %1$s。</string>
+    <string name="permission_display_over_other_apps">当 %1$s 在后台运行时，需要“显示在其他应用上层”权限，以便支持在穿戴设备触发「查找手机」响铃或相关联动界面时正常显示。\n\n请点击“%2$s”，找到 %1$s 并开启“允许显示在其他应用上层”，然后返回 %1$s。</string>
+    <string name="permission_location">%1$s 需要后台定位权限，以便在手机息屏时维持蓝牙连接、自动更新天气，并持续向穿戴设备共享运动 GPS。\n\n请在接下来的屏幕中选择“%2$s”，然后返回 %1$s。</string>
 </resources>
