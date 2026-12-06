@@ -4,6 +4,8 @@
     <string name="vb_body_cal_title">Body calibration</string>
     <string name="vb_body_cal_subtitle">Enter waist and neck for more accurate body fat</string>
     <string name="vb_body_cal_subtitle_female">Enter waist, neck and hip for more accurate body fat</string>
+    <string name="vb_body_cal_dialog_subtitle">Measure relaxed on an empty stomach in the morning; keep the tape snug without compressing skin and average 2–3 readings. The Navy formula is sensitive to waist − neck (a 2 cm neck error shifts body fat by ~2 percentage points); leave neck blank if unsure or slender to switch to RFM automatically.</string>
+    <string name="vb_body_cal_dialog_subtitle_female">Measure relaxed on an empty stomach in the morning; keep the tape snug without compressing skin and average 2–3 readings. Filling both neck and hip uses the Navy formula (waist + hip − neck, sensitive to neck accuracy); leaving either blank (recommended if neck is unsure or slender) switches to RFM automatically.</string>
     <string name="vb_body_cal_status_active">Calibrated</string>
     <string name="vb_body_cal_waist_label">Waist (cm)</string>
     <string name="vb_body_cal_waist_hint">Measure level with navel</string>
