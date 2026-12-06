@@ -351,4 +351,98 @@ class VitaBridgeCloudV1Test {
         )
         assertEquals(100, done.getInt(VitaBridgeCloudBackfillWorker.KEY_PERCENT, -1))
     }
+
+    @Test
+    fun ingestEnvelopeAndRecordTypes_matchServerOpenApiV1Contract() {
+        val sampleRecords = listOf(
+            VitaBridgeCloudPayloadBuilder.TYPE_DAILY_SUMMARY,
+            VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION,
+            VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+        ).mapIndexed { idx, type ->
+            VitaBridgeCloudPayloadBuilder.CloudRecord(
+                recordType = type,
+                recordKey = "$type:$idx",
+                localDate = "2026-12-06",
+                recordedAt = "2026-12-06T08:00:00+08:00",
+                payload = JSONObject().put("sample_index", idx),
+            )
+        }
+        val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
+            deliveryIdPrefix = "contract:v1",
+            mode = VitaBridgeCloudPayloadBuilder.MODE_LIVE,
+            timezone = "Asia/Shanghai",
+            sentAt = "2026-12-06T09:00:00+08:00",
+            records = sampleRecords,
+            events = listOf(
+                VitaBridgeCloudPayloadBuilder.CloudEvent(
+                    clientEventId = "evt:1",
+                    eventType = "scale_weighed",
+                    localDate = "2026-12-06",
+                    occurredAt = "2026-12-06T07:05:00+08:00",
+                    device = JSONObject().put("name", "Mi Scale").put("type", "scale"),
+                    payload = JSONObject().put("weight_kg", 72.0),
+                ),
+            ),
+            deletions = listOf(
+                VitaBridgeCloudPayloadBuilder.CloudDeletion(
+                    recordKey = "vital:old:0",
+                    recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+                ),
+            ),
+            devices = listOf(
+                DeviceStatusSnapshot(
+                    name = "Honor Band 10",
+                    type = "band",
+                    addressHash = "hash_a1b2c3d4",
+                    batteryPercent = 82,
+                    state = "connected",
+                ),
+            ),
+        )
+        assertEquals(1, chunks.size)
+        val env = JSONObject(chunks.single().first)
+        assertEquals(
+            setOf(
+                "schema_version",
+                "delivery_id",
+                "mode",
+                "timezone",
+                "sent_at",
+                "records",
+                "deletions",
+                "events",
+                "devices",
+            ),
+            env.keys().asSequence().toSet(),
+        )
+        assertEquals(1, env.getInt("schema_version"))
+        assertEquals("live", env.getString("mode"))
+
+        val recs = env.getJSONArray("records")
+        assertEquals(5, recs.length())
+        val recTypes = (0 until recs.length()).map { recs.getJSONObject(it).getString("record_type") }.toSet()
+        assertEquals(
+            setOf("daily_summary", "sleep_session", "body_composition", "exercise_session", "vital_point"),
+            recTypes,
+        )
+        val firstRec = recs.getJSONObject(0)
+        assertEquals(
+            setOf("record_type", "record_key", "local_date", "recorded_at", "payload"),
+            firstRec.keys().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("record_type", "record_key"),
+            env.getJSONArray("deletions").getJSONObject(0).keys().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("client_event_id", "event_type", "local_date", "occurred_at", "device", "payload"),
+            env.getJSONArray("events").getJSONObject(0).keys().asSequence().toSet(),
+        )
+        assertEquals(
+            setOf("device_key", "name", "type", "state", "battery_percent"),
+            env.getJSONArray("devices").getJSONObject(0).keys().asSequence().toSet(),
+        )
+    }
 }
