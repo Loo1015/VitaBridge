@@ -940,4 +940,5 @@
     <string name="vb_sink_error_network">Network connection failed. Please try again later.</string>
     <string name="vb_sink_error_server">Server returned an error. Will retry later.</string>
     <string name="vb_sink_error_generic">Sync encountered an issue. Tap to view.</string>
+    <string name="vb_backup_restore_post_import_notice">After restarting:\n• Re-grant Health Connect permissions if needed.\n• Re-select your SAF export folder and workout inbox folder (Android does not keep folder grants across reinstall).\n• If you use a Webhook, re-enter your Bearer token and HMAC secret (excluded from ZIP backups for security).</string>
 </resources>

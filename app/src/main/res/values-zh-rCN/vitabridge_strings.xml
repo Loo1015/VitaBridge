@@ -922,4 +922,5 @@
     <string name="vb_sink_error_network">网络连接失败，请稍后重试</string>
     <string name="vb_sink_error_server">服务端返回异常，稍后将重试</string>
     <string name="vb_sink_error_generic">同步遇到问题，请点击查看</string>
+    <string name="vb_backup_restore_post_import_notice">重启后请留意：\n• 按需重新授权 Health Connect 读写权限。\n• 重新选择 SAF 导出目录与运动收口目录（Android 不会跨重装保留目录授权）。\n• 若使用 Webhook，请重新填写令牌 / 签名密钥（出于安全考虑未写入 ZIP 备份）。</string>
 </resources>

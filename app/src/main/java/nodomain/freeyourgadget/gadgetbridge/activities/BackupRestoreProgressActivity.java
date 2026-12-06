@@ -39,9 +39,11 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityBackupRestoreProgressBinding;
 import nodomain.freeyourgadget.gadgetbridge.util.backup.AbstractZipBackupJob;
+import nodomain.freeyourgadget.gadgetbridge.util.backup.VitaBridgeZipBackupHelper;
 import nodomain.freeyourgadget.gadgetbridge.util.backup.ZipBackupCallback;
 import nodomain.freeyourgadget.gadgetbridge.util.backup.ZipBackupExportJob;
 import nodomain.freeyourgadget.gadgetbridge.util.backup.ZipBackupImportJob;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class BackupRestoreProgressActivity extends AbstractGBActivity {
     private static final Logger LOG = LoggerFactory.getLogger(BackupRestoreProgressActivity.class);
@@ -122,19 +124,26 @@ public class BackupRestoreProgressActivity extends AbstractGBActivity {
                         case "import":
                             backupRestoreProgressText.setText(R.string.backup_restore_import_complete);
 
-                            final StringBuilder message = new StringBuilder();
-
-                            message.append(getString(R.string.backup_restore_restart_summary, getString(R.string.app_name)));
-
-                            if (warnings != null) {
-                                message.append("\n\n").append(warnings);
+                            final String dialogMessage;
+                            if (VitaBridgeUiMode.isEnabled()) {
+                                dialogMessage = VitaBridgeZipBackupHelper.buildPostImportDialogMessage(
+                                        BackupRestoreProgressActivity.this,
+                                        warnings
+                                );
+                            } else {
+                                final StringBuilder message = new StringBuilder();
+                                message.append(getString(R.string.backup_restore_restart_summary, getString(R.string.app_name)));
+                                if (warnings != null) {
+                                    message.append("\n\n").append(warnings);
+                                }
+                                dialogMessage = message.toString();
                             }
 
                             new MaterialAlertDialogBuilder(BackupRestoreProgressActivity.this)
                                     .setCancelable(false)
                                     .setIcon(R.drawable.ic_sync)
                                     .setTitle(R.string.backup_restore_restart_title)
-                                    .setMessage(message.toString())
+                                    .setMessage(dialogMessage)
                                     .setOnCancelListener((dialog -> {
                                         finishAffinity();
                                         GBApplication.restart();

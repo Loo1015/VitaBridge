@@ -20,7 +20,7 @@
     <string name="gadgetbridge_running">VitaBridge 正在后台运行</string>
     <string name="this_is_a_test_notification_from_gadgetbridge">这是来自 VitaBridge 的测试通知</string>
     <string name="activity_db_management_import_export_explanation">导入/导出操作将使用您设备上的以下目录（见下）。该目录可被其他应用和您的计算机访问。请注意：若您卸载 VitaBridge，该目录中的所有文件也会被一并删除。其中包括的数据有：\n Export_preference - 全局设置\n Export_preference_MAC - 设备专属设置\n Gadgetbridge - 设备与活动数据库（沿用上游兼容文件名）\n Gadgetbridge_date - 按日期备份的数据库（沿用上游兼容文件名）\n *.gpx - GPS 轨迹记录\n *.log - 日志文件\n导出的文件将保存在以下目录（若需导入，也请将文件放入此处）：</string>
-    <string name="activity_db_management_backup_restore_explanation">导出/导入操作可将全部 VitaBridge 设置、已配对设备与健康数据备份为 zip 文件，或从 zip 备份恢复。\n\n导入备份会清空并替换当前所有的本地数据、设备与偏好设置。</string>
+    <string name="activity_db_management_backup_restore_explanation">导出/导入操作可将全部 VitaBridge 设置、已配对设备、健康数据库、导入运动轨迹、本地表盘库/封面与个人头像备份为 zip 文件，或从 zip 备份恢复（出于安全考虑已排除 Webhook 密钥）。\n\n导入备份会清空并替换当前所有的本地数据、设备与偏好设置。</string>
     <string name="backup_restore_exporting_files_i_of_n">正在导出文件… %1$d / %2$d</string>
     <string name="backup_restore_importing_files_i_of_n">正在导入文件… %1$d / %2$d</string>
     <string name="backup_restore_unknown_app_id">该备份由其他应用或构建版本（%1$s）创建，其数据格式可能与当前版本不兼容。\n\n是否仍要导入该备份？</string>
