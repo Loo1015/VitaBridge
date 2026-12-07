@@ -222,6 +222,26 @@ object VitaBridgeDialogs {
         return card.show()
     }
 
+    internal fun showCustomForm(
+        context: Context,
+        title: CharSequence,
+        subtitle: CharSequence? = null,
+        bodyView: View,
+        positiveLabel: CharSequence,
+        negativeLabel: CharSequence? = context.getText(android.R.string.cancel),
+        onCancel: (() -> Unit)? = null,
+        onPositive: (dialog: AlertDialog, positiveButton: Button) -> Unit,
+    ): AlertDialog {
+        val card = Card(context, title, subtitle, hasInput = true)
+        card.addCustomView(bodyView, topDp = 12)
+        var positiveBtn: Button? = null
+        positiveBtn = card.addActions(negativeLabel, positiveLabel, onCancel = onCancel) {
+            positiveBtn?.let { onPositive(card.dialog, it) }
+            false
+        }
+        return card.show()
+    }
+
     @JvmStatic
     fun createTextInputDialog(
         context: Context,
@@ -655,6 +675,10 @@ object VitaBridgeDialogs {
 
         fun addField(spec: InputFieldSpec, id: Int = View.NO_ID, allowAutofill: Boolean = false): Field =
             Field(context, spec, id, allowAutofill).also { addContent(it.root, 14) }
+
+        fun addCustomView(view: View, topDp: Int = 12) {
+            addContent(view, topDp)
+        }
 
         fun addInputs(
             specs: List<InputFieldSpec>,

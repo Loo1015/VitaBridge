@@ -445,4 +445,100 @@ class VitaBridgeCloudV1Test {
             env.getJSONArray("devices").getJSONObject(0).keys().asSequence().toSet(),
         )
     }
+
+    @Test
+    fun emailAuthClient_roundtripsCapabilitiesSendCodeRegisterLoginReset_andPersistsSession() {
+        assertTrue(VitaBridgeCloudClient.isValidEmail("Alice.Test@Example.COM"))
+        assertFalse(VitaBridgeCloudClient.isValidEmail("not-an-email"))
+        assertFalse(VitaBridgeCloudClient.isValidEmail("a..b@example.com"))
+        assertFalse(VitaBridgeCloudClient.isValidEmail("a@example.com\r\nBcc:x@y.com"))
+
+        var sendCount = 0
+        val capturedBodies = mutableMapOf<String, JSONObject>()
+        val mockHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val buf = Buffer()
+                req.body?.writeTo(buf)
+                val bodyStr = buf.readUtf8()
+                val path = req.url.encodedPath
+                if (bodyStr.isNotBlank()) capturedBodies["${req.method} $path"] = JSONObject(bodyStr)
+                val (code, json) = when (path) {
+                    "/v1/auth/capabilities" -> 200 to """{"email_enabled":true,"anonymous_enabled":false,"invite_code_required":true,"password_min_length":8,"code_length":6,"code_ttl_seconds":600,"resend_cooldown_seconds":60}"""
+                    "/v1/auth/email/send-code" -> {
+                        sendCount++
+                        if (sendCount == 1) {
+                            200 to """{"status":"ok","expires_in":600,"cooldown_seconds":60}"""
+                        } else {
+                            429 to """{"code":"code_cooldown","detail":"wait","retry_after":42}"""
+                        }
+                    }
+                    "/v1/auth/email/register" -> 201 to """{"account_id":"vb_email001","email_masked":"a***e@example.com","access_token":"acc-1","access_expires_in":3600,"refresh_token":"ref-1","mcp_token":"vb_mcp_raw123","mcp_token_prefix":"vb_mcp_raw123","mcp_url":"https://api.example.com/mcp","rest_base_url":"https://api.example.com/v1/health","rest_guide_url":"https://api.example.com/v1/health/guide","retention_days":30,"backfill_retention_days":7,"encryption_enabled":true}"""
+                    "/v1/auth/email/login" -> 200 to """{"account_id":"vb_email001","email_masked":"a***e@example.com","access_token":"acc-2","access_expires_in":3600,"refresh_token":"ref-2","mcp_token_prefix":"vb_mcp_raw123","mcp_url":"https://api.example.com/mcp","rest_base_url":"https://api.example.com/v1/health","rest_guide_url":"https://api.example.com/v1/health/guide","retention_days":30,"backfill_retention_days":7,"encryption_enabled":true}"""
+                    "/v1/auth/email/reset-password" -> 200 to """{"status":"ok"}"""
+                    "/v1/mcp/credentials" -> 200 to """{"account_id":"vb_email001","email_masked":"a***e@example.com","auth_mode":"email","mcp_url":"https://api.example.com/mcp","rest_base_url":"https://api.example.com/v1/health","rest_guide_url":"https://api.example.com/v1/health/guide","mcp_token_prefix":"vb_mcp_raw123","last_used_at":null,"retention_days":30,"backfill_retention_days":7,"encryption_enabled":true,"active_record_count":0,"max_records_per_account":50000,"available_from":null,"available_to":null}"""
+                    else -> error("Unexpected path: $path")
+                }
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message(if (code < 300) "OK" else "ERR")
+                    .body(json.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val client = VitaBridgeCloudClient("https://api.example.com", httpClient = mockHttp, internetAccessEnabled = true)
+        val caps = client.getAuthCapabilities()
+        assertTrue(caps.emailEnabled)
+        assertFalse(caps.anonymousEnabled)
+        assertTrue(caps.inviteCodeRequired)
+
+        val sent = client.sendEmailCode("Alice@Example.com", VitaBridgeCloudClient.PURPOSE_REGISTER, inviteCode = "BETA", locale = "zh-CN")
+        assertEquals(600, sent.expiresInSeconds)
+        assertEquals("alice@example.com", capturedBodies["POST /v1/auth/email/send-code"]!!.getString("email"))
+        assertEquals("BETA", capturedBodies["POST /v1/auth/email/send-code"]!!.getString("invite_code"))
+
+        val cooldownErr = assertThrows(VitaBridgeCloudClient.ApiException::class.java) {
+            client.sendEmailCode("alice@example.com", VitaBridgeCloudClient.PURPOSE_REGISTER)
+        }
+        assertEquals(429, cooldownErr.httpCode)
+        assertEquals("code_cooldown", cooldownErr.errorCode)
+        assertEquals(42, cooldownErr.retryAfterSeconds)
+
+        val reg = client.registerWithEmail("Alice@Example.com", "123456", "StrongPass!1", "Asia/Shanghai", "Pixel", "BETA")
+        assertEquals("vb_email001", reg.accountId)
+        assertEquals("a***e@example.com", reg.emailMasked)
+        assertEquals("a***e@example.com", reg.displayLabel)
+        assertTrue(reg.isEmailAccount)
+        assertNull(reg.recoveryCode)
+
+        val ctx = RuntimeEnvironment.getApplication()
+        val store = VitaBridgeSecretStore(ctx, ctx.getSharedPreferences("cloud-v1-email-test", Context.MODE_PRIVATE))
+        store.saveCloudV1Session(reg)
+        val restored = store.cloudV1Session()!!
+        assertEquals("a***e@example.com", restored.emailMasked)
+        assertEquals(CloudV1Session.AUTH_MODE_EMAIL, restored.authMode)
+        assertTrue(restored.isEmailAccount)
+
+        val login = client.loginWithEmail("alice@example.com", "StrongPass!1", "Pixel")
+        assertEquals("acc-2", login.accessToken)
+        assertNull(login.mcpToken)
+        assertEquals("a***e@example.com", login.emailMasked)
+
+        val creds = client.getMcpCredentials("acc-2")
+        assertEquals("email", creds.authMode)
+        assertEquals("a***e@example.com", creds.emailMasked)
+
+        client.resetPasswordWithEmail("alice@example.com", "654321", "NewPass!999")
+        assertEquals("NewPass!999", capturedBodies["POST /v1/auth/email/reset-password"]!!.getString("new_password"))
+
+        for (locale in listOf(Locale.US, Locale.SIMPLIFIED_CHINESE)) {
+            val lctx = localizedContext(locale)
+            val msg = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccountActivity
+                .formatCloudError(lctx, cooldownErr)
+            assertTrue(msg.contains("42"))
+        }
+    }
 }

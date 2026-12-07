@@ -1,17 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vb_cloud_sync_prefix">Cloud: %1$s</string>
-    <string name="vb_cloud_sync_err_auth">HTTP %1$d · Cloud session expired. Sign in again with your recovery code.</string>
+    <string name="vb_cloud_sync_err_auth">HTTP %1$d · Cloud session expired. Please sign in again.</string>
     <string name="vb_cloud_sync_err_too_large">HTTP 413 · Batch exceeded server 1 MiB / 500-item limit.</string>
     <string name="vb_cloud_sync_err_quota">HTTP 429 · Cloud hot-cache limit (50,000 records) reached. Clear cloud data or wait for expiry.</string>
 
     <string name="vb_cloud_log_tab">Cloud (%1$d)</string>
     <string name="vb_cloud_log_empty">No cloud sync deliveries recorded yet.</string>
-    <string name="vb_cloud_settings_summary_ready">Anonymous account · Online MCP &amp; read-only REST</string>
+    <string name="vb_cloud_settings_summary_ready">Email account · Online MCP &amp; read-only REST</string>
     <string name="vb_cloud_settings_summary_signed_in">Signed in · %1$s</string>
 
     <string name="vb_cloud_section_title">Option 1: Online MCP &amp; API (recommended)</string>
-    <string name="vb_cloud_section_subtitle">Anonymous 30-day rolling hot cache for personal AI assistants—zero port forwarding required</string>
+    <string name="vb_cloud_section_subtitle">30-day rolling hot cache for personal AI assistants—zero port forwarding required</string>
+
+    <string name="vb_cloud_email_register_title">Sign up with email</string>
+    <string name="vb_cloud_email_register_subtitle">Create an account with email verification code and password; issues a read-only MCP token</string>
+    <string name="vb_cloud_email_register_action">Sign up</string>
+    <string name="vb_cloud_email_register_submit">Create account</string>
+    <string name="vb_cloud_email_register_dialog_subtitle">Enter your email address to receive a 6-digit verification code (valid for 10 minutes).</string>
+    <string name="vb_cloud_email_register_done">Account created and cloud sync enabled</string>
+
+    <string name="vb_cloud_email_login_title">Sign in with email</string>
+    <string name="vb_cloud_email_login_subtitle">Sign in using your registered email and password</string>
+    <string name="vb_cloud_email_login_action">Sign in</string>
+    <string name="vb_cloud_email_login_done">Signed in to cloud account</string>
+
+    <string name="vb_cloud_email_reset_title">Reset password</string>
+    <string name="vb_cloud_email_reset_subtitle">Verify via email code to set a new password and sign out old devices</string>
+    <string name="vb_cloud_email_reset_action">Forgot password?</string>
+    <string name="vb_cloud_email_reset_submit">Reset password</string>
+    <string name="vb_cloud_email_reset_done">Password updated. Please sign in with your new password.</string>
+
+    <string name="vb_cloud_email_label">Email address</string>
+    <string name="vb_cloud_email_hint">name@example.com</string>
+    <string name="vb_cloud_email_invalid">Enter a valid email address</string>
+    <string name="vb_cloud_code_label">6-digit verification code</string>
+    <string name="vb_cloud_code_hint">6 digits</string>
+    <string name="vb_cloud_code_invalid">Enter the %1$d-digit verification code</string>
+    <string name="vb_cloud_code_send">Send code</string>
+    <string name="vb_cloud_code_sending">Sending…</string>
+    <string name="vb_cloud_code_resend_countdown">Resend in %1$ds</string>
+    <string name="vb_cloud_code_sent_hint">Verification code sent (valid for %1$d min). Check spam if not received.</string>
+    <string name="vb_cloud_code_sent_reset_hint">If this email is registered, a code has been sent (valid for %1$d min).</string>
+    <string name="vb_cloud_password_label">Password</string>
+    <string name="vb_cloud_password_new_label">New password</string>
+    <string name="vb_cloud_password_hint">At least %1$d characters</string>
+    <string name="vb_cloud_password_login_hint">Enter your password</string>
+    <string name="vb_cloud_password_confirm_label">Confirm password</string>
+    <string name="vb_cloud_password_confirm_hint">Re-enter password</string>
+    <string name="vb_cloud_password_too_short">Password must be at least %1$d characters</string>
+    <string name="vb_cloud_password_mismatch">Passwords do not match</string>
+    <string name="vb_cloud_invite_label_required">Invite code (required)</string>
+    <string name="vb_cloud_invite_label_optional">Invite code (optional)</string>
+    <string name="vb_cloud_invite_required">This server requires an invite code</string>
+    <string name="vb_cloud_submitting">Submitting…</string>
+    <string name="vb_cloud_account_id_copied">Account ID copied</string>
+    <string name="vb_cloud_email_row_title">Email</string>
+    <string name="vb_cloud_anon_section_title">Self-hosted anonymous mode</string>
+
+    <string name="vb_cloud_err_email_exists">This email is already registered. Sign in or reset your password instead.</string>
+    <string name="vb_cloud_err_invalid_code">Verification code is invalid or expired.</string>
+    <string name="vb_cloud_err_code_locked">Too many incorrect code attempts. Request a new code.</string>
+    <string name="vb_cloud_err_code_cooldown">Please wait %1$d seconds before requesting another code.</string>
+    <string name="vb_cloud_err_mail_delivery">Could not send verification email. Retry later or check server mail config.</string>
+    <string name="vb_cloud_err_weak_password">Password does not meet minimum length (8 characters).</string>
+    <string name="vb_cloud_err_email_disabled">Email registration is disabled on this server.</string>
+    <string name="vb_cloud_err_anon_disabled">Anonymous accounts are disabled on this server. Please use email sign-up.</string>
+    <string name="vb_cloud_err_bad_credentials">Incorrect email or password (or invalid recovery code).</string>
 
     <string name="vb_cloud_anon_create_title">Create anonymous account</string>
     <string name="vb_cloud_anon_create_subtitle">No email, phone, or real name required. Generates a random Account ID, recovery code, and read-only MCP token.</string>
@@ -40,9 +95,9 @@
     <string name="vb_cloud_server_https_hint">Enter a reachable https:// server URL (no localhost or plaintext HTTP)</string>
     <string name="vb_cloud_server_required_toast">Please set your HTTPS server address first</string>
 
-    <string name="vb_cloud_privacy_notice">Security model: HTTPS transport encryption + optional server-side AES-256-GCM database encryption at rest (NOT end-to-end encrypted) + %1$d-day rolling hot cache. Your phone is the sole source of truth and the server does not back up health databases. GPS routes, real Bluetooth MAC addresses, and raw minute/second sensor tables are never uploaded.</string>
+    <string name="vb_cloud_privacy_notice">Security model: HTTPS transport encryption + optional server-side AES-256-GCM database encryption at rest (NOT end-to-end encrypted) + %1$d-day rolling hot cache. Email addresses are stored only as keyed hash index and encrypted display copy, and physically deleted upon account deletion. Your phone is the sole source of truth—GPS routes, real Bluetooth MAC addresses, and raw minute/second sensor tables are never uploaded.</string>
 
-    <string name="vb_cloud_account_row_title">Anonymous account</string>
+    <string name="vb_cloud_account_row_title">Cloud account</string>
     <string name="vb_cloud_account_row_manage">Manage</string>
     <string name="vb_cloud_enable_title">Enable cloud sync</string>
     <string name="vb_cloud_enable_subtitle">Independent from local export and Webhook push (%1$d-day hot cache)</string>
@@ -100,12 +155,12 @@
     <string name="vb_cloud_clear_data_done">Cloud cache cleared (%1$d records removed)</string>
 
     <string name="vb_cloud_delete_account_title">Delete cloud account</string>
-    <string name="vb_cloud_delete_account_subtitle">Physically delete this anonymous account, all tokens, and all cached server data</string>
+    <string name="vb_cloud_delete_account_subtitle">Physically delete this cloud account, email record, all tokens, and cached server data</string>
     <string name="vb_cloud_delete_account_action">Delete</string>
-    <string name="vb_cloud_delete_account_confirm">Permanently delete this anonymous account and cascade-delete every record and token on the server? This cannot be undone. Local phone data is unaffected.</string>
+    <string name="vb_cloud_delete_account_confirm">Permanently delete this cloud account and cascade-delete every record, email entry, and token on the server? This cannot be undone. Local phone data is unaffected.</string>
     <string name="vb_cloud_delete_account_done">Cloud account deleted</string>
     <string name="vb_cloud_rate_limited">Too many requests; please wait a moment and try again.</string>
-    <string name="vb_cloud_sign_out_v1">Signing out clears local cloud tokens and stops cloud sync. Your server account stays active if you saved the recovery code.</string>
+    <string name="vb_cloud_sign_out_v1">Signing out clears local cloud tokens and stops cloud sync. Your server account remains active and you can sign back in anytime.</string>
 
     <string name="vb_cloud_prompt_universal">Please connect my VitaBridge read-only personal health data source:\n- Remote MCP (Streamable HTTP): %1$s\n- REST API Guide (public, no auth): %2$s\n- REST Base URL: %3$s\n- Read-only Authorization Header: `Authorization: Bearer %4$s`\n\nInstructions:\n1. If you support custom remote MCP, connect to the MCP URL using the Bearer header. Otherwise, read the REST API guide and call the GET endpoints with the exact Bearer header.\n2. Run a connectivity check right now by querying `get_health_overview(days=7)` (or `GET %3$s/overview?days=7`) and summarize what date range is available.\n3. Always check `meta.truncated`, `meta.available_from`, `meta.cursor_expired`, and `meta.hint` (default live hot cache is %5$d days; older dates require backfill in the app).\n4. For periodic morning / weigh-in check-ins, poll `GET %3$s/events?cursor=&lt;next_cursor&gt;` and stay silent when `events` is empty.\n5. Keep the Bearer token in a secure local store / `.env` file. Do NOT save raw health records or tokens in conversational memory.</string>
     <string name="vb_cloud_prompt_rest_only">VitaBridge Read-Only REST API\nBase URL: %1$s\nGuide URL: %2$s\nHeader: Authorization: Bearer %3$s\n\nQuick check:\ncurl -sS -H \"Authorization: Bearer %3$s\" \"%1$s/overview?days=7\"</string>

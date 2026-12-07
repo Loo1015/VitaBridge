@@ -57,6 +57,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.AssistantPromptTemplate
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.CloudAuthCapabilities
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.CloudV1Session
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudBackfillWorker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudClient
@@ -84,6 +85,8 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     private lateinit var outletPanel: LinearLayout
     private var selectedOutlet = Outlet.SETUP
     private var configuringCloud = false
+    private var cloudCapabilities = CloudAuthCapabilities()
+    private var probedCloudServer: String? = null
     private var syncingCloud = false
     private var selectedPromptTemplate = AssistantPromptTemplate.UNIVERSAL
     private var latestBackfillWorkInfo: WorkInfo? = null
@@ -186,7 +189,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             session.isFailure -> getText(R.string.vb_cloud_storage_error)
             session.getOrNull() != null -> getString(
                 R.string.vb_cloud_settings_summary_signed_in,
-                session.getOrNull()!!.accountId,
+                session.getOrNull()!!.displayLabel,
             )
             else -> getText(R.string.vb_cloud_settings_summary_ready)
         }
@@ -260,6 +263,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         }
 
         if (session == null) {
+            probeCloudCapabilitiesIfNeeded(prefs)
             val card = newCard()
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             box.addView(VitaBridgeRows.row(
@@ -269,24 +273,46 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
                 enabled = !configuringCloud,
             ) { editCloudServerUrl(prefs) }.root)
-            VitaBridgeSurfaces.addDivider(box)
-            box.addView(VitaBridgeRows.actionRow(
-                this,
-                title = getString(R.string.vb_cloud_anon_create_title),
-                actionLabel = getString(if (configuringCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_anon_create_action),
-                subtitle = getString(R.string.vb_cloud_anon_create_subtitle),
-                tone = VitaBridgeButtons.Tone.PRIMARY,
-                enabled = !configuringCloud,
-            ) { promptQuickAnonymousRegister(prefs) }.root)
-            VitaBridgeSurfaces.addDivider(box)
-            box.addView(VitaBridgeRows.actionRow(
-                this,
-                title = getString(R.string.vb_cloud_recovery_login_title),
-                actionLabel = getString(R.string.vb_cloud_recovery_login_action),
-                subtitle = getString(R.string.vb_cloud_recovery_login_subtitle),
-                tone = VitaBridgeButtons.Tone.SECONDARY,
-                enabled = !configuringCloud,
-            ) { promptQuickRecoveryLogin(prefs) }.root)
+            if (cloudCapabilities.emailEnabled || !cloudCapabilities.anonymousEnabled) {
+                VitaBridgeSurfaces.addDivider(box)
+                box.addView(VitaBridgeRows.actionRow(
+                    this,
+                    title = getString(R.string.vb_cloud_email_register_title),
+                    actionLabel = getString(if (configuringCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_email_register_action),
+                    subtitle = getString(R.string.vb_cloud_email_register_subtitle),
+                    tone = VitaBridgeButtons.Tone.PRIMARY,
+                    enabled = !configuringCloud,
+                ) { promptQuickEmailRegister(prefs) }.root)
+                VitaBridgeSurfaces.addDivider(box)
+                box.addView(VitaBridgeRows.actionRow(
+                    this,
+                    title = getString(R.string.vb_cloud_email_login_title),
+                    actionLabel = getString(R.string.vb_cloud_email_login_action),
+                    subtitle = getString(R.string.vb_cloud_email_login_subtitle),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                    enabled = !configuringCloud,
+                ) { promptQuickEmailLogin(prefs) }.root)
+            }
+            if (cloudCapabilities.anonymousEnabled) {
+                VitaBridgeSurfaces.addDivider(box)
+                box.addView(VitaBridgeRows.actionRow(
+                    this,
+                    title = getString(R.string.vb_cloud_anon_create_title),
+                    actionLabel = getString(if (configuringCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_anon_create_action),
+                    subtitle = getString(R.string.vb_cloud_anon_create_subtitle),
+                    tone = if (cloudCapabilities.emailEnabled) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.PRIMARY,
+                    enabled = !configuringCloud,
+                ) { promptQuickAnonymousRegister(prefs) }.root)
+                VitaBridgeSurfaces.addDivider(box)
+                box.addView(VitaBridgeRows.actionRow(
+                    this,
+                    title = getString(R.string.vb_cloud_recovery_login_title),
+                    actionLabel = getString(R.string.vb_cloud_recovery_login_action),
+                    subtitle = getString(R.string.vb_cloud_recovery_login_subtitle),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                    enabled = !configuringCloud,
+                ) { promptQuickRecoveryLogin(prefs) }.root)
+            }
             box.addView(TextView(this).apply {
                 text = getString(R.string.vb_cloud_privacy_notice, 30)
                 textSize = 12f
@@ -328,7 +354,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         )
         syncBox.addView(VitaBridgeRows.row(
             this,
-            title = session.accountId,
+            title = session.displayLabel,
             subtitle = "${session.server}\n$policySub",
             badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
             value = getString(R.string.vb_cloud_account_row_manage),
@@ -756,9 +782,64 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             positiveLabel = getText(R.string.vb_ui_s_fadf24db),
         ) {
             prefs.cloudServer = VitaBridgeCloudClient.normalizeServer(it)
+            probedCloudServer = null
+            cloudCapabilities = CloudAuthCapabilities()
             renderOutletPanel()
+            probeCloudCapabilitiesIfNeeded(prefs, force = true)
             true
         }
+    }
+
+    private fun probeCloudCapabilitiesIfNeeded(prefs: VitaBridgePrefs, force: Boolean = false) {
+        if (!BuildConfig.INTERNET_ACCESS) return
+        val server = prefs.cloudServer.trim()
+        if (!VitaBridgeCloudClient.isValidServerUrl(server)) {
+            probedCloudServer = null
+            cloudCapabilities = CloudAuthCapabilities()
+            return
+        }
+        if (!force && server == probedCloudServer) return
+        probedCloudServer = server
+        lifecycleScope.launch {
+            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server)
+            if (isFinishing || isDestroyed || prefs.cloudServer.trim() != server) return@launch
+            if (fetched != cloudCapabilities) {
+                cloudCapabilities = fetched
+                renderOutletPanel()
+            }
+        }
+    }
+
+    private fun promptQuickEmailRegister(prefs: VitaBridgePrefs) {
+        val server = prefs.cloudServer
+        if (!VitaBridgeCloudClient.isValidServerUrl(server)) {
+            Toast.makeText(this, getString(R.string.vb_cloud_server_required_toast), Toast.LENGTH_SHORT).show()
+            editCloudServerUrl(prefs)
+            return
+        }
+        VitaBridgeCloudAuthDialogs.showEmailRegister(
+            activity = this,
+            server = server,
+            capabilities = cloudCapabilities,
+            prefs = prefs,
+            secrets = cloudSecrets,
+        ) { renderAll() }
+    }
+
+    private fun promptQuickEmailLogin(prefs: VitaBridgePrefs) {
+        val server = prefs.cloudServer
+        if (!VitaBridgeCloudClient.isValidServerUrl(server)) {
+            Toast.makeText(this, getString(R.string.vb_cloud_server_required_toast), Toast.LENGTH_SHORT).show()
+            editCloudServerUrl(prefs)
+            return
+        }
+        VitaBridgeCloudAuthDialogs.showEmailLogin(
+            activity = this,
+            server = server,
+            capabilities = cloudCapabilities,
+            prefs = prefs,
+            secrets = cloudSecrets,
+        ) { renderAll() }
     }
 
     private fun promptQuickAnonymousRegister(prefs: VitaBridgePrefs) {

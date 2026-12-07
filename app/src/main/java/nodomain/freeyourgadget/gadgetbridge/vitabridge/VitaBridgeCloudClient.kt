@@ -40,9 +40,37 @@ data class CloudV1Session(
     val mcpToken: String? = null,
     val mcpTokenPrefix: String? = null,
     val recoveryCode: String? = null,
+    val emailMasked: String? = null,
+    val authMode: String = if (!emailMasked.isNullOrBlank()) AUTH_MODE_EMAIL else AUTH_MODE_ANONYMOUS,
     val retentionDays: Int = 30,
     val backfillRetentionDays: Int = 7,
     val encryptionEnabled: Boolean = false,
+) {
+    val isEmailAccount: Boolean
+        get() = authMode == AUTH_MODE_EMAIL || !emailMasked.isNullOrBlank()
+
+    val displayLabel: String
+        get() = emailMasked?.takeIf { it.isNotBlank() } ?: accountId
+
+    companion object {
+        const val AUTH_MODE_EMAIL = "email"
+        const val AUTH_MODE_ANONYMOUS = "anonymous"
+    }
+}
+
+data class CloudAuthCapabilities(
+    val emailEnabled: Boolean = true,
+    val anonymousEnabled: Boolean = false,
+    val inviteCodeRequired: Boolean = false,
+    val passwordMinLength: Int = 8,
+    val codeLength: Int = 6,
+    val codeTtlSeconds: Int = 600,
+    val resendCooldownSeconds: Int = 60,
+)
+
+data class CloudSendCodeResult(
+    val expiresInSeconds: Int,
+    val cooldownSeconds: Int,
 )
 
 data class CloudMcpCredentials(
@@ -59,6 +87,8 @@ data class CloudMcpCredentials(
     val maxRecordsPerAccount: Int,
     val availableFrom: String?,
     val availableTo: String?,
+    val emailMasked: String? = null,
+    val authMode: String = CloudV1Session.AUTH_MODE_ANONYMOUS,
 )
 
 data class CloudRotateMcpResult(
@@ -114,7 +144,120 @@ class VitaBridgeCloudClient(
         val httpCode: Int,
         val errorCode: String,
         val detail: String,
+        val retryAfterSeconds: Int? = null,
     ) : IOException("Cloud API HTTP $httpCode ($errorCode)")
+
+    fun getAuthCapabilities(): CloudAuthCapabilities {
+        ensureInternetEnabled()
+        val json = executeJson("GET", "/v1/auth/capabilities")
+        return CloudAuthCapabilities(
+            emailEnabled = json.optBoolean("email_enabled", true),
+            anonymousEnabled = json.optBoolean("anonymous_enabled", false),
+            inviteCodeRequired = json.optBoolean("invite_code_required", false),
+            passwordMinLength = json.optInt("password_min_length", 8).coerceAtLeast(8),
+            codeLength = json.optInt("code_length", 6).coerceIn(4, 12),
+            codeTtlSeconds = json.optInt("code_ttl_seconds", 600).coerceAtLeast(60),
+            resendCooldownSeconds = json.optInt("resend_cooldown_seconds", 60).coerceAtLeast(1),
+        )
+    }
+
+    fun sendEmailCode(
+        email: String,
+        purpose: String,
+        inviteCode: String? = null,
+        locale: String = "zh",
+    ): CloudSendCodeResult {
+        ensureInternetEnabled()
+        val body = JSONObject()
+            .put("email", email.trim().lowercase())
+            .put("purpose", purpose)
+            .put("locale", locale.trim().ifBlank { "zh" }.take(16))
+        val cleanedInvite = inviteCode?.trim().orEmpty()
+        if (cleanedInvite.isNotEmpty()) {
+            body.put("invite_code", cleanedInvite)
+        }
+        val json = executeJson("POST", "/v1/auth/email/send-code", body = body.toString())
+        return CloudSendCodeResult(
+            expiresInSeconds = json.optInt("expires_in", 600).coerceAtLeast(60),
+            cooldownSeconds = json.optInt("cooldown_seconds", 60).coerceAtLeast(1),
+        )
+    }
+
+    fun registerWithEmail(
+        email: String,
+        code: String,
+        password: String,
+        timezone: String,
+        deviceLabel: String = "Android",
+        inviteCode: String? = null,
+    ): CloudV1Session {
+        ensureInternetEnabled()
+        val body = JSONObject()
+            .put("email", email.trim().lowercase())
+            .put("code", code.trim())
+            .put("password", password)
+            .put("timezone", timezone.ifBlank { "UTC" })
+            .put("device_label", deviceLabel.ifBlank { "Android" }.take(120))
+        val cleanedInvite = inviteCode?.trim().orEmpty()
+        if (cleanedInvite.isNotEmpty()) {
+            body.put("invite_code", cleanedInvite)
+        }
+        val json = executeJson("POST", "/v1/auth/email/register", body = body.toString())
+        return CloudV1Session(
+            server = server,
+            accountId = json.requireNonBlank("account_id"),
+            accessToken = json.requireNonBlank("access_token"),
+            refreshToken = json.requireNonBlank("refresh_token"),
+            mcpToken = json.optNullableString("mcp_token"),
+            mcpTokenPrefix = json.optNullableString("mcp_token_prefix"),
+            recoveryCode = null,
+            emailMasked = json.optNullableString("email_masked"),
+            authMode = CloudV1Session.AUTH_MODE_EMAIL,
+            retentionDays = json.optInt("retention_days", 30).coerceAtLeast(1),
+            backfillRetentionDays = json.optInt("backfill_retention_days", 7).coerceAtLeast(1),
+            encryptionEnabled = json.optBoolean("encryption_enabled", false),
+        )
+    }
+
+    fun loginWithEmail(
+        email: String,
+        password: String,
+        deviceLabel: String = "Android",
+    ): CloudV1Session {
+        ensureInternetEnabled()
+        val body = JSONObject()
+            .put("email", email.trim().lowercase())
+            .put("password", password)
+            .put("device_label", deviceLabel.ifBlank { "Android" }.take(120))
+        val json = executeJson("POST", "/v1/auth/email/login", body = body.toString())
+        return CloudV1Session(
+            server = server,
+            accountId = json.requireNonBlank("account_id"),
+            accessToken = json.requireNonBlank("access_token"),
+            refreshToken = json.requireNonBlank("refresh_token"),
+            mcpToken = null,
+            mcpTokenPrefix = json.optNullableString("mcp_token_prefix"),
+            recoveryCode = null,
+            emailMasked = json.optNullableString("email_masked"),
+            authMode = CloudV1Session.AUTH_MODE_EMAIL,
+            retentionDays = json.optInt("retention_days", 30).coerceAtLeast(1),
+            backfillRetentionDays = json.optInt("backfill_retention_days", 7).coerceAtLeast(1),
+            encryptionEnabled = json.optBoolean("encryption_enabled", false),
+        )
+    }
+
+    fun resetPasswordWithEmail(
+        email: String,
+        code: String,
+        newPassword: String,
+    ) {
+        ensureInternetEnabled()
+        val body = JSONObject()
+            .put("email", email.trim().lowercase())
+            .put("code", code.trim())
+            .put("new_password", newPassword)
+        executeJson("POST", "/v1/auth/email/reset-password", body = body.toString())
+    }
 
     fun register(
         timezone: String,
@@ -200,6 +343,8 @@ class VitaBridgeCloudClient(
             maxRecordsPerAccount = json.optInt("max_records_per_account", 50_000),
             availableFrom = json.optNullableString("available_from"),
             availableTo = json.optNullableString("available_to"),
+            emailMasked = json.optNullableString("email_masked"),
+            authMode = json.optNullableString("auth_mode") ?: CloudV1Session.AUTH_MODE_ANONYMOUS,
         )
     }
 
@@ -322,10 +467,10 @@ class VitaBridgeCloudClient(
             val code = response.code
             val respText = response.body?.string().orEmpty()
             if (code !in 200..299) {
-                val (errCode, detail) = parseErrorBody(respText, response.message)
+                val (errCode, detail, retryAfter) = parseErrorBody(respText, response.message)
                 // Never log request bodies or tokens.
                 LOG.warn("Cloud API {} {} failed: HTTP {} ({})", method, path, code, errCode)
-                throw ApiException(code, errCode, detail)
+                throw ApiException(code, errCode, detail, retryAfter)
             }
             if (respText.isBlank()) return JSONObject()
             return try {
@@ -339,6 +484,11 @@ class VitaBridgeCloudClient(
     companion object {
         private val LOG = LoggerFactory.getLogger(VitaBridgeCloudClient::class.java)
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        private val EMAIL_REGEX = Regex(
+            "^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$",
+        )
+        const val PURPOSE_REGISTER = "register"
+        const val PURPOSE_RESET_PASSWORD = "reset_password"
         const val MAX_INGEST_BYTES = 1_048_576
         const val MAX_INGEST_ITEMS = 500
         const val SAFE_CHUNK_MAX_ITEMS = 300
@@ -367,6 +517,17 @@ class VitaBridgeCloudClient(
 
         fun isValidServerUrl(value: String): Boolean =
             runCatching { normalizeServer(value) }.isSuccess
+
+        fun isValidEmail(value: String): Boolean {
+            if (value.contains('\r') || value.contains('\n') || value.contains('\u0000')) return false
+            val cleaned = value.trim().lowercase()
+            if (cleaned.length > 254 || cleaned.contains("..") || !EMAIL_REGEX.matches(cleaned)) return false
+            val at = cleaned.indexOf('@')
+            if (at <= 0) return false
+            val local = cleaned.substring(0, at)
+            val domain = cleaned.substring(at + 1)
+            return !local.startsWith('.') && !local.endsWith('.') && domain.length <= 253
+        }
 
         fun gzipBytes(raw: ByteArray): ByteArray {
             val bos = ByteArrayOutputStream(raw.size.coerceAtMost(65_536))
@@ -462,11 +623,16 @@ class VitaBridgeCloudClient(
             }
         }
 
-        private fun parseErrorBody(respText: String, fallbackMsg: String): Pair<String, String> {
-            val obj = runCatching { JSONObject(respText) }.getOrNull() ?: return "http_error" to fallbackMsg
+        private fun parseErrorBody(respText: String, fallbackMsg: String): Triple<String, String, Int?> {
+            val obj = runCatching { JSONObject(respText) }.getOrNull() ?: return Triple("http_error", fallbackMsg, null)
             val code = obj.optString("code", "").ifBlank { "http_error" }
             val detail = obj.optString("detail", "").ifBlank { fallbackMsg }
-            return code to detail
+            val retryAfter = if (obj.has("retry_after") && !obj.isNull("retry_after")) {
+                obj.optInt("retry_after", -1).takeIf { it > 0 }
+            } else {
+                null
+            }
+            return Triple(code, detail, retryAfter)
         }
 
         private fun JSONObject.requireNonBlank(key: String): String =
