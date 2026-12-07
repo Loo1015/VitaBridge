@@ -303,4 +303,68 @@ class VitaBridgeWorkoutAssemblerTest {
         assertEquals(now.minus(Duration.ofDays(30)), since)
         assertEquals(now, end)
     }
+
+    @Test
+    fun `midnight-crossing OpenGym workout splits energy cleanly across both days and preserves HR`() {
+        val dec5 = LocalDate.of(2026, 12, 5)
+        val dec6 = LocalDate.of(2026, 12, 6)
+        val startMs = ms(dec5, 23, 30)
+        val endMs = ms(dec6, 0, 30)
+
+        val sessionStart = Instant.ofEpochMilli(startMs)
+        val sessionEnd = Instant.ofEpochMilli(endMs)
+        val dec6Start = dec6.atStartOfDay(zone).toInstant()
+        val dec6End = dec6.plusDays(1).atStartOfDay(zone).toInstant()
+
+        assertFalse(
+            VitaBridgeWorkoutAssembler.sessionMatchesWindow(sessionStart, sessionEnd, dec6Start, dec6End, includeOverlappingStart = false),
+        )
+        assertTrue(
+            VitaBridgeWorkoutAssembler.sessionMatchesWindow(sessionStart, sessionEnd, dec6Start, dec6End, includeOverlappingStart = true),
+        )
+
+        val openGym = WorkoutRawItem(
+            id = "hc:opengym-cross",
+            title = "Late Strength",
+            category = WorkoutCategory.STRENGTH,
+            startTimeMs = startMs,
+            endTimeMs = endMs,
+            sourcePackage = "com.opengym.app",
+            sourceLabel = "OpenGym",
+            isLocalDb = false,
+        )
+        val hrPoints = listOf(
+            WorkoutHrPoint(ms(dec5, 23, 40), 124, "Band", isBandOrigin = true),
+            WorkoutHrPoint(ms(dec5, 23, 55), 132, "Band", isBandOrigin = true),
+            WorkoutHrPoint(ms(dec6, 0, 10), 128, "Band", isBandOrigin = true),
+            WorkoutHrPoint(ms(dec6, 0, 25), 120, "Band", isBandOrigin = true),
+        )
+        val assembled = VitaBridgeWorkoutAssembler.assemble(
+            localItems = emptyList(),
+            hcItems = listOf(openGym),
+            hrPoints = hrPoints,
+            zoneId = zone,
+            weekReferenceDate = dec6,
+        )
+        val workout = assembled.workouts.single()
+        assertEquals(60, workout.durationMinutes)
+        assertEquals(126, workout.avgHeartRate)
+        assertEquals(1, VitaBridgeWorkoutAssembler.workoutsOverlappingDay(assembled.workouts, dec5, zone).size)
+        assertEquals(1, VitaBridgeWorkoutAssembler.workoutsOverlappingDay(assembled.workouts, dec6, zone).size)
+
+        val profile = CalorieUserProfile(weightKg = 72.0, heightCm = 176.0, ageYears = 28, isMale = true, restingHrBpm = 58)
+        val fullNet = VitaBridgeCalorieEstimator.estimateWorkoutNetKcal(workout.category, workout.durationMinutes, workout.avgHeartRate, profile)
+        val bandDec5 = FloatArray(24).apply { this[23] = 80f }
+        val bandDec6 = FloatArray(24).apply { this[0] = 80f }
+        val estDec5 = VitaBridgeCalorieEstimator.estimateDailyEnergy(
+            dec5, profile, 1440, bandDec5, VitaBridgeWorkoutAssembler.workoutsOverlappingDay(assembled.workouts, dec5, zone), zone,
+        )
+        val estDec6 = VitaBridgeCalorieEstimator.estimateDailyEnergy(
+            dec6, profile, 1440, bandDec6, VitaBridgeWorkoutAssembler.workoutsOverlappingDay(assembled.workouts, dec6, zone), zone,
+        )
+        // Half before midnight, half after midnight; overlapping NEAT in both hours deducted by 50% (80 -> 40).
+        assertEquals(40, estDec5.neatKcal)
+        assertEquals(40, estDec6.neatKcal)
+        assertTrue(kotlin.math.abs((estDec5.workoutKcal + estDec6.workoutKcal) - fullNet) <= 1)
+    }
 }

@@ -334,6 +334,7 @@ object VitaBridgeTodaySnapshotLoader {
                         zoneId = zone,
                         weekReferenceDate = day,
                         targetDay = day,
+                        includeOverlappingStart = true,
                     ).workouts
                 }.getOrDefault(emptyList())
             }
@@ -396,7 +397,10 @@ object VitaBridgeTodaySnapshotLoader {
                 null
             }
 
-            val workout = workouts.maxByOrNull { it.startTimeMs }?.let { mapWorkout(context, it) }
+            val workout = workouts
+                .filter { Instant.ofEpochMilli(it.startTimeMs).atZone(zone).toLocalDate() == day }
+                .maxByOrNull { it.startTimeMs }
+                ?.let { mapWorkout(context, it) }
 
             val dayActivity = hasDayActivity(
                 isToday = isToday,

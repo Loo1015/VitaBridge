@@ -77,7 +77,8 @@ object VitaBridgeDailyEnergyWidget : MetricWidget<VitaBridgeDailyEnergyWidget.Da
                 context = ctx,
                 zoneId = scope.zone,
                 weekReferenceDate = scope.day,
-                targetDay = scope.day
+                targetDay = scope.day,
+                includeOverlappingStart = true,
             ).workouts
         }.getOrDefault(emptyList())
 

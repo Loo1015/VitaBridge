@@ -522,6 +522,33 @@ object VitaBridgeWorkoutAssembler {
         return since to end
     }
 
+    /**
+     * Returns all workouts intersecting `[date 00:00, date+1 00:00)` in [zoneId], including
+     * midnight-crossing sessions that started the previous evening so per-hour energy allocation
+     * and NEAT overlap deduction never drop post-midnight minutes.
+     */
+    internal fun workoutsOverlappingDay(
+        workouts: List<UnifiedWorkout>,
+        date: LocalDate,
+        zoneId: ZoneId,
+    ): List<UnifiedWorkout> {
+        val dayStartMs = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val dayEndMs = date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        return workouts.filter { it.endTimeMs > dayStartMs && it.startTimeMs < dayEndMs }
+    }
+
+    internal fun sessionMatchesWindow(
+        sessionStart: Instant,
+        sessionEnd: Instant,
+        windowStart: Instant,
+        windowEnd: Instant,
+        includeOverlappingStart: Boolean,
+    ): Boolean = if (includeOverlappingStart) {
+        sessionEnd > windowStart && sessionStart < windowEnd
+    } else {
+        sessionStart >= windowStart && sessionStart < windowEnd
+    }
+
     suspend fun loadUnifiedWorkouts(
         context: Context,
         lookbackDays: Int = 30,
@@ -529,6 +556,7 @@ object VitaBridgeWorkoutAssembler {
         weekReferenceDate: LocalDate? = null,
         targetDay: LocalDate? = null,
         dateRange: ClosedRange<LocalDate>? = null,
+        includeOverlappingStart: Boolean = false,
     ): AssembledWorkoutsResult = withContext(Dispatchers.IO) {
         val now = Instant.now()
         val statsReferenceDate = weekReferenceDate ?: now.atZone(zoneId).toLocalDate()
@@ -542,12 +570,23 @@ object VitaBridgeWorkoutAssembler {
             lookbackDays = lookbackDays,
             targetDay = targetDay
         )
-        val localItems = if (since < end) loadLocalWorkouts(context, since, end) else emptyList()
+        val localItems = if (since < end) {
+            loadLocalWorkouts(context, since, end, includeOverlappingStart)
+        } else emptyList()
         ensureActive()
-        val importedItems = if (since < end) loadImportedWorkouts(context, since, end) else emptyList()
+        val importedItems = if (since < end) {
+            loadImportedWorkouts(context, since, end).let { items ->
+                if (includeOverlappingStart) items
+                else {
+                    val sinceMs = since.toEpochMilli()
+                    val endMs = end.toEpochMilli()
+                    items.filter { it.startTimeMs >= sinceMs && it.startTimeMs < endMs }
+                }
+            }
+        } else emptyList()
         ensureActive()
         val healthConnect = if (since < end) {
-            loadHealthConnectWorkouts(context, since, end, localItems, now, zoneId)
+            loadHealthConnectWorkouts(context, since, end, localItems, now, zoneId, includeOverlappingStart)
         } else {
             HealthConnectWorkouts()
         }
@@ -641,14 +680,24 @@ object VitaBridgeWorkoutAssembler {
         }
     }
 
-    private fun loadLocalWorkouts(context: Context, start: Instant, end: Instant): List<WorkoutRawItem> {
+    private fun loadLocalWorkouts(
+        context: Context,
+        start: Instant,
+        end: Instant,
+        includeOverlappingStart: Boolean = false,
+    ): List<WorkoutRawItem> {
         return try {
             val pairedDevices = GBApplication.app().deviceManager.devices
             val byIdentifier = pairedDevices.associateBy { it.address.lowercase() }
             GBApplication.acquireDbReadOnly().use { db ->
+                val lowerBound = if (includeOverlappingStart) {
+                    BaseActivitySummaryDao.Properties.EndTime.gt(Date.from(start))
+                } else {
+                    BaseActivitySummaryDao.Properties.StartTime.ge(Date.from(start))
+                }
                 val list = db.daoSession.baseActivitySummaryDao.queryBuilder()
                     .where(
-                        BaseActivitySummaryDao.Properties.StartTime.ge(Date.from(start)),
+                        lowerBound,
                         BaseActivitySummaryDao.Properties.StartTime.lt(Date.from(end))
                     )
                     .orderDesc(BaseActivitySummaryDao.Properties.StartTime)
@@ -792,7 +841,8 @@ object VitaBridgeWorkoutAssembler {
         end: Instant,
         localItems: List<WorkoutRawItem>,
         now: Instant,
-        zoneId: ZoneId
+        zoneId: ZoneId,
+        includeOverlappingStart: Boolean = false,
     ): HealthConnectWorkouts {
         val (client, granted) = try {
             val client = HealthConnectClientProvider.healthConnectInit(context) ?: return HealthConnectWorkouts()
@@ -807,15 +857,19 @@ object VitaBridgeWorkoutAssembler {
         val (items, heartRates) = try {
             val sessions = if (canReadExerciseSessions) {
                 readAll(client, ExerciseSessionRecord::class, TimeRangeFilter.between(start, end))
-                    .filter { it.startTime >= start && it.startTime < end }
+                    .filter {
+                        sessionMatchesWindow(it.startTime, it.endTime, start, end, includeOverlappingStart)
+                    }
             } else emptyList()
             if (sessions.isEmpty() && localItems.isEmpty()) {
                 return HealthConnectWorkouts(canReadExerciseSessions = canReadExerciseSessions)
             }
 
-            // Keep metrics for a workout that started on the target day and ended after midnight.
+            // Expand metric bounds in BOTH directions so midnight-crossing sessions keep full
+            // calories, distance, speed, and elevation whether viewed from the start or end day.
+            val metricStart = minOf(start, sessions.minOfOrNull { it.startTime } ?: start)
             val metricEnd = minOf(now, maxOf(end, sessions.maxOfOrNull { it.endTime } ?: end))
-            val filter = TimeRangeFilter.between(start, metricEnd)
+            val filter = TimeRangeFilter.between(metricStart, metricEnd)
             val canHr = HealthPermission.getReadPermission(HeartRateRecord::class) in granted
             val canActCal = sessions.isNotEmpty() && HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class) in granted
             val canTotCal = sessions.isNotEmpty() && HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class) in granted
