@@ -425,6 +425,82 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <!-- Row 0: One-tap Online MCP / AI Assistant -->
+                <LinearLayout
+                    android:id="@+id/vb_outlet_cloud_section"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="14dp">
+
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/vb_bg_tile_12"
+                        android:backgroundTint="@color/vb_teal_tint">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_vb_cloud"
+                            app:tint="@color/vb_teal_ink" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/vb_outlet_cloud_card_title"
+                                android:textColor="@color/vb_ink"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+                                android:id="@+id/vb_outlet_cloud_lamp"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/vb_outlet_cloud_status"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:maxLines="2"
+                            android:text="@string/vb_outlet_cloud_card_sub_off"
+                            android:textColor="@color/vb_ink2"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/vb_outlet_cloud_divider"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginHorizontal="16dp"
+                    android:background="@color/vb_hair" />
+
                 <!-- Row 1: HTTPS Webhook -->
                 <LinearLayout
                     android:id="@+id/vb_outlet_webhook_section"

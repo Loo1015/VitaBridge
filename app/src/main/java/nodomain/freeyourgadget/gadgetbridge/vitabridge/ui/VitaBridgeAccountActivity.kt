@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -60,6 +61,7 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
     private var busy = false
     private var capabilities = CloudAuthCapabilities()
     private var probedServer: String? = null
+    private var advancedServerExpanded = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -124,15 +126,7 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
     }
 
     private fun renderSignedOut() {
-        val serverCard = page.section()
-        page.row(
-            serverCard,
-            getString(R.string.vb_cloud_server),
-            prefs.cloudServer.ifBlank { getString(R.string.vb_cloud_server_required) },
-            enabled = !busy,
-        ) { editServer() }
-
-        val authCard = page.section(topMarginDp = 12)
+        val authCard = page.section()
         if (capabilities.emailEnabled || !capabilities.anonymousEnabled) {
             authCard.addView(VitaBridgeRows.actionRow(
                 this,
@@ -187,6 +181,51 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
             ) { promptRecoveryLogin() }.root)
         }
 
+        val serverCard = page.section(topMarginDp = 12)
+        val isCustom = prefs.isCloudServerCustomized
+        val toggleSub = if (isCustom) {
+            getString(R.string.vb_cloud_advanced_server_sub_custom, prefs.cloudServer)
+        } else {
+            getString(R.string.vb_cloud_advanced_server_sub_default)
+        }
+        serverCard.addView(VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_cloud_advanced_server_title),
+            subtitle = toggleSub,
+            value = getString(if (advancedServerExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
+            showChevron = false,
+            enabled = !busy,
+        ) {
+            advancedServerExpanded = !advancedServerExpanded
+            render()
+        }.root)
+        if (advancedServerExpanded) {
+            page.divider(serverCard)
+            page.row(
+                serverCard,
+                getString(R.string.vb_cloud_server),
+                prefs.cloudServer,
+                enabled = !busy,
+            ) { editServer() }
+            if (isCustom) {
+                page.divider(serverCard)
+                page.row(
+                    serverCard,
+                    getString(R.string.vb_cloud_server_reset_default),
+                    getString(R.string.vb_cloud_server_reset_default_sub, VitaBridgePrefs.DEFAULT_CLOUD_SERVER),
+                    showChevron = false,
+                    enabled = !busy,
+                ) {
+                    prefs.cloudServer = VitaBridgePrefs.DEFAULT_CLOUD_SERVER
+                    probedServer = null
+                    capabilities = CloudAuthCapabilities()
+                    Toast.makeText(this, getString(R.string.vb_cloud_server_reset_done), Toast.LENGTH_SHORT).show()
+                    render()
+                    probeServerCapabilitiesIfNeeded(force = true)
+                }
+            }
+        }
+
         val notice = TextView(this).apply {
             text = getString(R.string.vb_cloud_privacy_notice, 30)
             textSize = 12f
@@ -198,12 +237,24 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
     }
 
     private fun renderSignedIn(session: CloudV1Session) {
-        val infoCard = page.section()
-        page.row(infoCard, getString(R.string.vb_cloud_server), session.server, showChevron = false)
-        if (!session.emailMasked.isNullOrBlank()) {
-            page.divider(infoCard)
-            page.row(infoCard, getString(R.string.vb_cloud_email_row_title), session.emailMasked, showChevron = false)
+        val connectCard = page.section()
+        page.row(
+            connectCard,
+            getString(R.string.vb_cloud_goto_connect_title),
+            getString(R.string.vb_cloud_goto_connect_sub),
+            badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
+            showChevron = true,
+            enabled = !busy,
+        ) {
+            startActivity(VitaBridgeDataOutletsActivity.createIntent(this))
         }
+
+        val infoCard = page.section(topMarginDp = 12)
+        if (!session.emailMasked.isNullOrBlank()) {
+            page.row(infoCard, getString(R.string.vb_cloud_email_row_title), session.emailMasked, showChevron = false)
+            page.divider(infoCard)
+        }
+        page.row(infoCard, getString(R.string.vb_cloud_server), session.server, showChevron = false)
         page.divider(infoCard)
         page.row(
             infoCard,
@@ -228,7 +279,8 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
                 showChevron = false,
             ) {
                 val code = session.recoveryCode ?: return@row
-                copyText(
+                VitaBridgeCloudAuthDialogs.copySensitiveToClipboard(
+                    this,
                     getString(R.string.vb_cloud_recovery_row_title),
                     "${session.accountId}\n$code",
                 )
@@ -237,23 +289,34 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
         }
         page.divider(infoCard)
         val prefix = session.mcpTokenPrefix
-        val mcpSub = when {
-            prefix != null && !session.mcpToken.isNullOrBlank() ->
-                getString(R.string.vb_cloud_token_row_ready, prefix)
-            prefix != null ->
-                getString(R.string.vb_cloud_token_row_rotate_needed, prefix)
-            else -> getString(R.string.vb_cloud_token_row_none)
+        val keysSub = if (prefix != null) {
+            getString(R.string.vb_cloud_keys_manage_sub_ready, prefix)
+        } else {
+            getString(R.string.vb_cloud_keys_manage_sub_generic)
         }
         infoCard.addView(VitaBridgeRows.actionRow(
             this,
-            title = getString(R.string.vb_cloud_token_row_title),
-            actionLabel = getString(R.string.vb_cloud_rotate_token),
-            subtitle = mcpSub,
-            tone = VitaBridgeButtons.Tone.TONAL,
+            title = getString(R.string.vb_cloud_keys_manage_title),
+            actionLabel = getString(R.string.vb_cloud_keys_manage_action),
+            subtitle = keysSub,
+            tone = VitaBridgeButtons.Tone.SECONDARY,
             enabled = !busy,
-        ) { confirmRotateMcp(session) }.root)
+        ) {
+            VitaBridgeCloudAuthDialogs.showApiKeyManager(this, session, secrets) {
+                render()
+            }
+        }.root)
 
         val dangerCard = page.section(getString(R.string.vb_cloud_danger_section_title))
+        dangerCard.addView(VitaBridgeRows.actionRow(
+            this,
+            title = getString(R.string.vb_cloud_rotate_token),
+            actionLabel = getString(R.string.vb_cloud_keys_revoke_action),
+            subtitle = getString(R.string.vb_cloud_rotate_confirm_message),
+            tone = VitaBridgeButtons.Tone.SECONDARY,
+            enabled = !busy,
+        ) { confirmRotateMcp(session) }.root)
+        page.divider(dangerCard)
         dangerCard.addView(VitaBridgeRows.actionRow(
             this,
             title = getString(R.string.vb_cloud_clear_data_title),
@@ -303,7 +366,7 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
             this,
             getText(R.string.vb_cloud_server),
             VitaBridgeDialogs.InputFieldSpec(
-                hint = "https://api.example.com",
+                hint = VitaBridgePrefs.DEFAULT_CLOUD_SERVER,
                 initialText = prefs.cloudServer,
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
                 validator = {
@@ -485,6 +548,7 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
                     client.deleteAccountData(access)
                 }
                 prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, null)
+                prefs.clearSyncStatus(VitaBridgePrefs.SINK_CLOUD)
                 prefs.clearCloudBackfillCheckpoint()
                 withContext(Dispatchers.Main) {
                     if (!isFinishing && !isDestroyed) {

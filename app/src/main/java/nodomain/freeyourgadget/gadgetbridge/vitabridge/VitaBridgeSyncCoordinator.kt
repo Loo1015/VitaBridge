@@ -257,9 +257,16 @@ class VitaBridgeSyncCoordinator(
         val recordMap = LinkedHashMap<Pair<String, String>, VitaBridgeCloudPayloadBuilder.CloudRecord>()
         val deletions = mutableListOf<VitaBridgeCloudPayloadBuilder.CloudDeletion>()
 
+        val isInitialCloudSync = storedToken.isNullOrBlank() &&
+            prefs.getLastSyncTimeMillis(VitaBridgePrefs.SINK_CLOUD) <= 0L
+
         if (hcClient != null) {
             val readResult = runCatching {
-                val lookback = prefs.initialLookbackDays.coerceIn(7, 30)
+                val lookback = if (storedToken.isNullOrBlank()) {
+                    VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS
+                } else {
+                    prefs.initialLookbackDays.coerceIn(7, 30)
+                }
                 VitaBridgeHealthReader(hcClient, zoneId, nowProvider).readDelta(storedToken, lookback)
             }.onFailure { LOG.warn("Cloud HC delta read skipped", it) }.getOrNull()
             val payload = readResult?.syncPayload
@@ -277,10 +284,14 @@ class VitaBridgeSyncCoordinator(
             }
         }
 
-        // Enrich local calendar days (today + yesterday for live deltas, or initial lookback on first run)
-        // so stress, naps, active minutes, calibrated scale body fat, and non-HC devices sync cleanly.
+        // Enrich local calendar days: full 30-day rolling hot cache on initial cloud sync,
+        // then today + yesterday on subsequent live deltas (even on phones without Health Connect).
         val today = now.atZone(zoneId).toLocalDate()
-        val enrichDays = if (storedToken.isNullOrBlank()) prefs.initialLookbackDays.coerceIn(7, 30).toLong() else 2L
+        val enrichDays = if (isInitialCloudSync) {
+            VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS.toLong()
+        } else {
+            2L
+        }
         val localSlice = runCatching {
             VitaBridgeCloudCollector.collectSlice(
                 context = context,

@@ -317,6 +317,8 @@ class VitaBridgeCloudV1Test {
             assertTrue(uni.contains("https://api.example.com/mcp"))
             assertTrue(uni.contains("https://api.example.com/v1/health/guide"))
             assertTrue(uni.contains("Authorization: Bearer vb_mcp_demo123"))
+            assertTrue(uni.contains("~/vitabridge/.env"))
+            assertTrue(uni.contains("available_from"))
 
             val mcpJson = VitaBridgeCloudClient.buildAssistantPrompt(
                 ctx, AssistantPromptTemplate.MCP_JSON, "https://api.example.com", "vb_mcp_demo123",
@@ -539,6 +541,119 @@ class VitaBridgeCloudV1Test {
             val msg = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccountActivity
                 .formatCloudError(lctx, cooldownErr)
             assertTrue(msg.contains("42"))
+        }
+    }
+
+    @Test
+    fun defaultCloudServer_multiMcpTokens_andNewErrorMappings() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val rawPrefs = ctx.getSharedPreferences("cloud-v1-default-srv-test", Context.MODE_PRIVATE)
+        rawPrefs.edit().clear().commit()
+        val prefs = VitaBridgePrefs(rawPrefs, ctx)
+        assertEquals("https://api.vitabridge.org", prefs.cloudServer)
+        assertFalse(prefs.isCloudServerCustomized)
+        assertFalse(prefs.hasAnyActiveSink())
+
+        prefs.cloudServer = "https://self.host.example"
+        assertEquals("https://self.host.example", prefs.cloudServer)
+        assertTrue(prefs.isCloudServerCustomized)
+
+        prefs.cloudServer = VitaBridgePrefs.DEFAULT_CLOUD_SERVER
+        assertEquals("https://api.vitabridge.org", prefs.cloudServer)
+        assertFalse(prefs.isCloudServerCustomized)
+
+        prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, 123456L, "ok")
+        assertEquals(123456L, prefs.getLastSyncTimeMillis(VitaBridgePrefs.SINK_CLOUD))
+        prefs.clearSyncStatus(VitaBridgePrefs.SINK_CLOUD)
+        assertEquals(0L, prefs.getLastSyncTimeMillis(VitaBridgePrefs.SINK_CLOUD))
+
+        val store = VitaBridgeSecretStore(ctx, ctx.getSharedPreferences("cloud-v1-multikey-sec", Context.MODE_PRIVATE))
+        store.saveCloudV1Session(
+            CloudV1Session(
+                server = "https://api.vitabridge.org",
+                accountId = "vb_mk1",
+                accessToken = "acc",
+                refreshToken = "ref",
+                mcpToken = "vb_mcp_secret_a",
+                mcpTokenPrefix = "vb_mcp_aaaaaa",
+            )
+        )
+        // Revoking a different prefix keeps cached plaintext untouched.
+        store.clearCloudV1McpTokenIfPrefixMatches("vb_mcp_bbbbbb", "vb_mcp_aaaaaa")
+        assertEquals("vb_mcp_secret_a", store.cloudV1Session()!!.mcpToken)
+        // Revoking the matching prefix clears stale plaintext and records fallback prefix.
+        store.clearCloudV1McpTokenIfPrefixMatches("vb_mcp_aaaaaa", "vb_mcp_cccccc")
+        val afterRevoke = store.cloudV1Session()!!
+        assertNull(afterRevoke.mcpToken)
+        assertEquals("vb_mcp_cccccc", afterRevoke.mcpTokenPrefix)
+
+        var createCount = 0
+        val capturedLabels = mutableListOf<String>()
+        val mockHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val buf = Buffer()
+                req.body?.writeTo(buf)
+                val bodyStr = buf.readUtf8()
+                val key = "${req.method} ${req.url.encodedPath}"
+                val (code, json) = when (key) {
+                    "GET /v1/mcp/tokens" -> 200 to """{"tokens":[{"id":2,"label":"Mac OpenClaw","token_prefix":"vb_mcp_222222","created_at":"2026-12-07T06:00:00+00:00","last_used_at":"2026-12-07T07:00:00+00:00"},{"id":1,"label":"Default","token_prefix":"vb_mcp_111111","created_at":"2026-12-07T05:00:00+00:00","last_used_at":null}],"active_count":2,"max_tokens":10,"mcp_url":"https://api.vitabridge.org/mcp","rest_base_url":"https://api.vitabridge.org/v1/health","rest_guide_url":"https://api.vitabridge.org/v1/health/guide"}"""
+                    "POST /v1/mcp/tokens" -> {
+                        createCount++
+                        capturedLabels.add(JSONObject(bodyStr).getString("label"))
+                        if (createCount == 1) {
+                            201 to """{"id":3,"label":"Cloud Muse","mcp_token":"vb_mcp_333333_full","mcp_token_prefix":"vb_mcp_333333","created_at":"2026-12-07T07:10:00+00:00","mcp_url":"https://api.vitabridge.org/mcp","rest_base_url":"https://api.vitabridge.org/v1/health","rest_guide_url":"https://api.vitabridge.org/v1/health/guide"}"""
+                        } else {
+                            409 to """{"code":"mcp_token_limit_reached","detail":"limit reached"}"""
+                        }
+                    }
+                    "DELETE /v1/mcp/tokens/2" -> 200 to """{"status":"ok","revoked_id":2}"""
+                    else -> error("Unexpected request: $key")
+                }
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message(if (code < 300) "OK" else "ERR")
+                    .body(json.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val client = VitaBridgeCloudClient("https://api.vitabridge.org", httpClient = mockHttp, internetAccessEnabled = true)
+        val listed = client.listMcpTokens("acc")
+        assertEquals(2, listed.activeCount)
+        assertEquals(10, listed.maxTokens)
+        assertEquals("Mac OpenClaw", listed.tokens[0].label)
+        assertNull(listed.tokens[1].lastUsedAt)
+
+        val created = client.createMcpToken("acc", "  Cloud Muse  ")
+        assertEquals(3, created.id)
+        assertEquals("vb_mcp_333333_full", created.mcpToken)
+        assertEquals("Cloud Muse", capturedLabels.single())
+
+        val limitErr = assertThrows(VitaBridgeCloudClient.ApiException::class.java) {
+            client.createMcpToken("acc", "Overflow")
+        }
+        assertEquals(409, limitErr.httpCode)
+        assertEquals("mcp_token_limit_reached", limitErr.errorCode)
+
+        client.revokeMcpToken("acc", 2)
+
+        for (locale in listOf(Locale.US, Locale.SIMPLIFIED_CHINESE)) {
+            val lctx = localizedContext(locale)
+            for (err in listOf(
+                VitaBridgeCloudClient.ApiException(429, "mail_daily_quota_reached", "quota"),
+                VitaBridgeCloudClient.ApiException(503, "registration_capacity_reached", "full"),
+                VitaBridgeCloudClient.ApiException(403, "email_domain_blocked", "blocked"),
+                limitErr,
+                VitaBridgeCloudClient.ApiException(404, "mcp_token_not_found", "missing"),
+            )) {
+                val formatted = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccountActivity
+                    .formatCloudError(lctx, err)
+                assertFalse("Expected friendly message for ${err.errorCode} ($locale)", formatted.contains("HTTP "))
+                assertTrue(formatted.isNotBlank())
+            }
         }
     }
 }

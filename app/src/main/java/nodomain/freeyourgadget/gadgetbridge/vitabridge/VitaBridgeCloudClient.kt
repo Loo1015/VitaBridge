@@ -89,11 +89,40 @@ data class CloudMcpCredentials(
     val availableTo: String?,
     val emailMasked: String? = null,
     val authMode: String = CloudV1Session.AUTH_MODE_ANONYMOUS,
+    val activeTokenCount: Int = 0,
 )
 
 data class CloudRotateMcpResult(
     val mcpToken: String,
     val mcpTokenPrefix: String,
+    val mcpUrl: String,
+    val restBaseUrl: String,
+    val restGuideUrl: String,
+)
+
+data class CloudMcpTokenItem(
+    val id: Int,
+    val label: String,
+    val tokenPrefix: String,
+    val createdAt: String,
+    val lastUsedAt: String?,
+)
+
+data class CloudMcpTokenList(
+    val tokens: List<CloudMcpTokenItem>,
+    val activeCount: Int,
+    val maxTokens: Int,
+    val mcpUrl: String,
+    val restBaseUrl: String,
+    val restGuideUrl: String,
+)
+
+data class CloudCreateMcpTokenResult(
+    val id: Int,
+    val label: String,
+    val mcpToken: String,
+    val mcpTokenPrefix: String,
+    val createdAt: String,
     val mcpUrl: String,
     val restBaseUrl: String,
     val restGuideUrl: String,
@@ -345,7 +374,60 @@ class VitaBridgeCloudClient(
             availableTo = json.optNullableString("available_to"),
             emailMasked = json.optNullableString("email_masked"),
             authMode = json.optNullableString("auth_mode") ?: CloudV1Session.AUTH_MODE_ANONYMOUS,
+            activeTokenCount = json.optInt("active_token_count", 0).coerceAtLeast(0),
         )
+    }
+
+    fun listMcpTokens(accessToken: String): CloudMcpTokenList {
+        ensureInternetEnabled()
+        val json = executeJson("GET", "/v1/mcp/tokens", bearerToken = accessToken)
+        val arr = json.optJSONArray("tokens")
+        val items = buildList {
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val row = arr.optJSONObject(i) ?: continue
+                    add(
+                        CloudMcpTokenItem(
+                            id = row.getInt("id"),
+                            label = row.optString("label", "Default").ifBlank { "Default" },
+                            tokenPrefix = row.requireNonBlank("token_prefix"),
+                            createdAt = row.optString("created_at", ""),
+                            lastUsedAt = row.optNullableString("last_used_at"),
+                        )
+                    )
+                }
+            }
+        }
+        return CloudMcpTokenList(
+            tokens = items,
+            activeCount = json.optInt("active_count", items.size).coerceAtLeast(0),
+            maxTokens = json.optInt("max_tokens", 10).coerceAtLeast(1),
+            mcpUrl = json.optString("mcp_url", "$server/mcp"),
+            restBaseUrl = json.optString("rest_base_url", "$server/v1/health"),
+            restGuideUrl = json.optString("rest_guide_url", "$server/v1/health/guide"),
+        )
+    }
+
+    fun createMcpToken(accessToken: String, label: String): CloudCreateMcpTokenResult {
+        ensureInternetEnabled()
+        val cleaned = label.trim().ifEmpty { "Agent" }.take(80)
+        val body = JSONObject().put("label", cleaned).toString()
+        val json = executeJson("POST", "/v1/mcp/tokens", bearerToken = accessToken, body = body)
+        return CloudCreateMcpTokenResult(
+            id = json.getInt("id"),
+            label = json.optString("label", cleaned).ifBlank { cleaned },
+            mcpToken = json.requireNonBlank("mcp_token"),
+            mcpTokenPrefix = json.requireNonBlank("mcp_token_prefix"),
+            createdAt = json.optString("created_at", ""),
+            mcpUrl = json.optString("mcp_url", "$server/mcp"),
+            restBaseUrl = json.optString("rest_base_url", "$server/v1/health"),
+            restGuideUrl = json.optString("rest_guide_url", "$server/v1/health/guide"),
+        )
+    }
+
+    fun revokeMcpToken(accessToken: String, tokenId: Int) {
+        ensureInternetEnabled()
+        executeJson("DELETE", "/v1/mcp/tokens/$tokenId", bearerToken = accessToken)
     }
 
     fun rotateMcpToken(accessToken: String): CloudRotateMcpResult {

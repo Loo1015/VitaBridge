@@ -164,6 +164,18 @@ class VitaBridgeSecretStore(
         ) throw IOException("Could not update cloud v1 MCP token")
     }
 
+    fun clearCloudV1McpTokenIfPrefixMatches(revokedPrefix: String, nextActivePrefix: String?) {
+        val currentPrefix = cloudPreferences.getString(KEY_V1_MCP_PREFIX, null)
+        if (currentPrefix != revokedPrefix) return
+        val editor = cloudPreferences.edit().remove(KEY_V1_MCP_TOKEN)
+        if (!nextActivePrefix.isNullOrBlank()) {
+            editor.putString(KEY_V1_MCP_PREFIX, nextActivePrefix)
+        } else {
+            editor.remove(KEY_V1_MCP_PREFIX)
+        }
+        editor.commit()
+    }
+
     fun updateCloudV1ServerPolicy(retentionDays: Int, backfillRetentionDays: Int, encryptionEnabled: Boolean) {
         cloudPreferences.edit()
             .putInt(KEY_V1_RETENTION_DAYS, retentionDays)
@@ -266,8 +278,21 @@ class VitaBridgePrefs @JvmOverloads constructor(
         set(value) = prefs.edit { putString(PREF_WEBHOOK_URL, value.trim()) }
 
     var cloudServer: String
-        get() = prefs.getString("vb_cloud_server", "").orEmpty().trim()
-        set(value) = prefs.edit { putString("vb_cloud_server", value.trim()) }
+        get() = prefs.getString(KEY_CLOUD_SERVER_PREF, "").orEmpty().trim().ifEmpty { DEFAULT_CLOUD_SERVER }
+        set(value) {
+            val cleaned = value.trim()
+            prefs.edit {
+                if (cleaned.isEmpty() || cleaned == DEFAULT_CLOUD_SERVER) {
+                    remove(KEY_CLOUD_SERVER_PREF)
+                } else {
+                    putString(KEY_CLOUD_SERVER_PREF, cleaned)
+                }
+            }
+        }
+
+    val isCloudServerCustomized: Boolean
+        get() = prefs.getString(KEY_CLOUD_SERVER_PREF, "").orEmpty().trim()
+            .let { it.isNotEmpty() && it != DEFAULT_CLOUD_SERVER }
 
     var cloudEnabled: Boolean
         get() = prefs.getBoolean(PREF_CLOUD_ENABLED, false)
@@ -467,6 +492,13 @@ class VitaBridgePrefs @JvmOverloads constructor(
         }
     }
 
+    fun clearSyncStatus(sinkId: String) {
+        prefs.edit {
+            remove("$KEY_LAST_SYNC_MS_PREFIX$sinkId")
+            remove("$KEY_LAST_SYNC_STATUS_PREFIX$sinkId")
+        }
+    }
+
     fun hasAnyActiveSink(): Boolean =
         (cloudEnabled && cloudServer.isNotBlank()) ||
             (webhookEnabled && webhookUrl.isNotBlank()) ||
@@ -617,6 +649,9 @@ class VitaBridgePrefs @JvmOverloads constructor(
 
         const val PREF_CLOUD_ENABLED = "vitabridge_cloud_enabled"
         const val PREF_CLOUD_INTERVAL_MINUTES = "vitabridge_cloud_interval_minutes"
+        const val DEFAULT_CLOUD_SERVER = "https://api.vitabridge.org"
+        const val CLOUD_INITIAL_LOOKBACK_DAYS = 30
+        private const val KEY_CLOUD_SERVER_PREF = "vb_cloud_server"
         const val PREF_CLOUD_SYNC_WORKOUT_NOTES = "vitabridge_cloud_sync_workout_notes"
         private const val KEY_CLOUD_BF_RANGE = "vitabridge_cloud_bf_range"
         private const val KEY_CLOUD_BF_CURSOR_DATE = "vitabridge_cloud_bf_cursor_date"

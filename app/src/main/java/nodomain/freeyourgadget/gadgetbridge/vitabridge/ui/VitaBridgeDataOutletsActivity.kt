@@ -70,10 +70,13 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManag
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSyncCoordinator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSyncWorker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWebhookQuickSetup
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Unified single-scroll page for the three data-outlet concerns: Health Connect read status,
@@ -88,6 +91,11 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     private var cloudCapabilities = CloudAuthCapabilities()
     private var probedCloudServer: String? = null
     private var syncingCloud = false
+    private var initialCloudSyncing = false
+    private var advancedServerExpanded = false
+    private var moreFormatsExpanded = false
+    private var syncAdvancedExpanded = false
+    private var backfillExpanded = false
     private var selectedPromptTemplate = AssistantPromptTemplate.UNIVERSAL
     private var latestBackfillWorkInfo: WorkInfo? = null
     private var lastObservedBackfillRunning = false
@@ -266,20 +274,13 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             probeCloudCapabilitiesIfNeeded(prefs)
             val card = newCard()
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            box.addView(VitaBridgeRows.row(
-                this,
-                title = getString(R.string.vb_cloud_server),
-                subtitle = prefs.cloudServer.ifBlank { getString(R.string.vb_cloud_server_required) },
-                badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
-                enabled = !configuringCloud,
-            ) { editCloudServerUrl(prefs) }.root)
             if (cloudCapabilities.emailEnabled || !cloudCapabilities.anonymousEnabled) {
-                VitaBridgeSurfaces.addDivider(box)
                 box.addView(VitaBridgeRows.actionRow(
                     this,
                     title = getString(R.string.vb_cloud_email_register_title),
                     actionLabel = getString(if (configuringCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_email_register_action),
                     subtitle = getString(R.string.vb_cloud_email_register_subtitle),
+                    badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
                     tone = VitaBridgeButtons.Tone.PRIMARY,
                     enabled = !configuringCloud,
                 ) { promptQuickEmailRegister(prefs) }.root)
@@ -294,7 +295,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 ) { promptQuickEmailLogin(prefs) }.root)
             }
             if (cloudCapabilities.anonymousEnabled) {
-                VitaBridgeSurfaces.addDivider(box)
+                if (cloudCapabilities.emailEnabled) VitaBridgeSurfaces.addDivider(box)
                 box.addView(VitaBridgeRows.actionRow(
                     this,
                     title = getString(R.string.vb_cloud_anon_create_title),
@@ -312,6 +313,49 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     tone = VitaBridgeButtons.Tone.SECONDARY,
                     enabled = !configuringCloud,
                 ) { promptQuickRecoveryLogin(prefs) }.root)
+            }
+            VitaBridgeSurfaces.addDivider(box)
+            val isCustomServer = prefs.isCloudServerCustomized
+            box.addView(VitaBridgeRows.row(
+                this,
+                title = getString(R.string.vb_cloud_advanced_server_title),
+                subtitle = if (isCustomServer) {
+                    getString(R.string.vb_cloud_advanced_server_sub_custom, prefs.cloudServer)
+                } else {
+                    getString(R.string.vb_cloud_advanced_server_sub_default)
+                },
+                value = getString(if (advancedServerExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
+                showChevron = false,
+                enabled = !configuringCloud,
+            ) {
+                advancedServerExpanded = !advancedServerExpanded
+                renderOutletPanel()
+            }.root)
+            if (advancedServerExpanded) {
+                VitaBridgeSurfaces.addDivider(box)
+                box.addView(VitaBridgeRows.row(
+                    this,
+                    title = getString(R.string.vb_cloud_server),
+                    subtitle = prefs.cloudServer,
+                    enabled = !configuringCloud,
+                ) { editCloudServerUrl(prefs) }.root)
+                if (isCustomServer) {
+                    VitaBridgeSurfaces.addDivider(box)
+                    box.addView(VitaBridgeRows.row(
+                        this,
+                        title = getString(R.string.vb_cloud_server_reset_default),
+                        subtitle = getString(R.string.vb_cloud_server_reset_default_sub, VitaBridgePrefs.DEFAULT_CLOUD_SERVER),
+                        showChevron = false,
+                        enabled = !configuringCloud,
+                    ) {
+                        prefs.cloudServer = VitaBridgePrefs.DEFAULT_CLOUD_SERVER
+                        probedCloudServer = null
+                        cloudCapabilities = CloudAuthCapabilities()
+                        Toast.makeText(this, getString(R.string.vb_cloud_server_reset_done), Toast.LENGTH_SHORT).show()
+                        renderOutletPanel()
+                        probeCloudCapabilitiesIfNeeded(prefs, force = true)
+                    }.root)
+                }
             }
             box.addView(TextView(this).apply {
                 text = getString(R.string.vb_cloud_privacy_notice, 30)
@@ -335,8 +379,152 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             return
         }
 
-        // ---- Card 1: Independent SINK_CLOUD live sync ----
         val health = VitaBridgeHealthStore(this).getSinkHealth(VitaBridgePrefs.SINK_CLOUD)
+
+        // ---- Card 1 (TOP): One-line AI assistant connect + multi-key API manager ----
+        val aiCard = newCard()
+        val aiBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        // Concise live readiness strip (shows foreground 30-day upload progress immediately after sign-up).
+        val readyStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(if (initialCloudSyncing || syncingCloud) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_sunk)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = dp(14)
+                marginEnd = dp(14)
+                topMargin = dp(14)
+                bottomMargin = dp(6)
+            }
+        }
+        if (initialCloudSyncing || syncingCloud) {
+            readyStrip.addView(ProgressBar(this, null, android.R.attr.progressBarStyleSmall).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                    marginEnd = dp(8)
+                }
+            })
+        }
+        val readyText = when {
+            initialCloudSyncing || syncingCloud -> getString(R.string.vb_cloud_initial_sync_banner)
+            health.lastSuccessMs > 0L -> {
+                val t = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+                    .format(Instant.ofEpochMilli(health.lastSuccessMs).atZone(ZoneId.systemDefault()))
+                getString(R.string.vb_cloud_ready_banner_synced, t)
+            }
+            else -> getString(R.string.vb_cloud_ready_banner_pending)
+        }
+        readyStrip.addView(TextView(this).apply {
+            text = readyText
+            textSize = 12.5f
+            setTextColor(
+                ContextCompat.getColor(
+                    this@VitaBridgeDataOutletsActivity,
+                    if (initialCloudSyncing || syncingCloud) R.color.vb_teal_ink else R.color.vb_ink2,
+                ),
+            )
+            setLineSpacing(dp(2).toFloat(), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        aiBox.addView(readyStrip)
+
+        // Single prominent primary action: copy the universal one-line setup prompt.
+        // On re-login / new device without cached plaintext, seamlessly creates a new labeled key (keeps old agents online!).
+        aiBox.addView(buttonBar(
+            Triple(getString(R.string.vb_cloud_copy_connect), VitaBridgeButtons.Tone.PRIMARY) {
+                copyOrCreatePromptForTemplate(session, AssistantPromptTemplate.UNIVERSAL)
+            },
+        ))
+
+        VitaBridgeSurfaces.addDivider(aiBox)
+        val prefix = session.mcpTokenPrefix
+        val keysSub = if (prefix != null) {
+            getString(R.string.vb_cloud_keys_manage_sub_ready, prefix)
+        } else {
+            getString(R.string.vb_cloud_keys_manage_sub_generic)
+        }
+        aiBox.addView(VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_cloud_keys_manage_title),
+            subtitle = keysSub,
+            badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_key, R.color.vb_teal_ink, R.color.vb_teal_tint),
+            showChevron = true,
+            enabled = !configuringCloud,
+        ) {
+            VitaBridgeCloudAuthDialogs.showApiKeyManager(this, session, cloudSecrets) {
+                renderOutletPanel()
+            }
+        }.root)
+
+        VitaBridgeSurfaces.addDivider(aiBox)
+        aiBox.addView(VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_cloud_more_formats_title),
+            subtitle = getString(R.string.vb_cloud_more_formats_sub),
+            value = getString(if (moreFormatsExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
+            showChevron = false,
+        ) {
+            moreFormatsExpanded = !moreFormatsExpanded
+            renderOutletPanel()
+        }.root)
+
+        if (moreFormatsExpanded) {
+            val tplControl = VitaBridgeSegmentedControl.build(
+                this,
+                listOf(
+                    getText(R.string.vb_cloud_tpl_universal),
+                    getText(R.string.vb_cloud_tpl_mcp),
+                    getText(R.string.vb_cloud_tpl_rest),
+                ),
+                selectedPromptTemplate.ordinal,
+                minSegmentHeightDp = 40,
+                fillWidth = true,
+            ) { idx ->
+                selectedPromptTemplate = AssistantPromptTemplate.entries[idx]
+            }
+            tplControl.root.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = dp(12)
+                marginEnd = dp(12)
+                topMargin = dp(4)
+                bottomMargin = dp(2)
+            }
+            aiBox.addView(tplControl.root)
+            aiBox.addView(buttonBar(
+                Triple(getString(R.string.vb_cloud_copy_selected_format), VitaBridgeButtons.Tone.SECONDARY) {
+                    copyOrCreatePromptForTemplate(session, selectedPromptTemplate)
+                },
+                Triple(getString(R.string.vb_cloud_preview_connect), VitaBridgeButtons.Tone.SECONDARY) {
+                    val rawTok = session.mcpToken
+                    if (rawTok.isNullOrBlank()) {
+                        VitaBridgeCloudAuthDialogs.showCreateApiKeyDialog(
+                            activity = this,
+                            session = session,
+                            secrets = cloudSecrets,
+                            forImmediateCopy = false,
+                        ) { renderOutletPanel() }
+                    } else {
+                        VitaBridgeCloudAuthDialogs.showPromptPreviewDialog(
+                            activity = this,
+                            template = selectedPromptTemplate,
+                            serverBaseUrl = session.server,
+                            mcpToken = rawTok,
+                            retentionDays = session.retentionDays,
+                        )
+                    }
+                },
+            ))
+        }
+        aiCard.addView(aiBox)
+        outletPanel.addView(aiCard)
+
+        // ---- Card 2: Minimal live sync status (advanced frequency/notes/logs collapsed) ----
+        addSectionTitle(getString(R.string.vb_cloud_sync_section_title), null, outletPanel)
         val syncCard = newCard()
         val syncBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
@@ -352,10 +540,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             session.retentionDays,
             session.backfillRetentionDays,
         )
+        val accountSub = if (session.server != VitaBridgePrefs.DEFAULT_CLOUD_SERVER) {
+            "${session.server}\n$policySub"
+        } else {
+            policySub
+        }
         syncBox.addView(VitaBridgeRows.row(
             this,
             title = session.displayLabel,
-            subtitle = "${session.server}\n$policySub",
+            subtitle = accountSub,
             badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
             value = getString(R.string.vb_cloud_account_row_manage),
             showChevron = true,
@@ -373,258 +566,208 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             VitaBridgeHealthStore.notifyOutletsChanged(this)
             refreshCloudStatus(checked)
         }.root)
-        VitaBridgeSurfaces.addDivider(syncBox)
-
-        syncBox.addView(VitaBridgeRows.row(
-            this,
-            title = getString(R.string.vb_cloud_interval_title),
-            subtitle = getString(
-                R.string.vb_cloud_interval_subtitle,
-                VitaBridgeUiMode.formatIntervalMinutes(this, prefs.cloudIntervalMinutes),
-            ),
-        ) {
-            val options = listOf(
-                getString(R.string.vb_ui_s_cfc1d0a5) to 15,
-                getString(R.string.vb_ui_s_f83df1e0) to 30,
-                getString(R.string.vb_ui_s_c8fb1c7a) to 60,
-                getString(R.string.vb_ui_s_bfdad727) to 180,
-                getString(R.string.vb_ui_s_43499b16) to 360,
-                getString(R.string.vb_ui_s_a43b0a5b) to 720,
-            )
-            showSingleChoice(
-                getString(R.string.vb_cloud_interval_title),
-                options.map { it.first },
-                options.indexOfFirst { it.second == prefs.cloudIntervalMinutes }.coerceAtLeast(0),
-            ) { idx ->
-                prefs.cloudIntervalMinutes = options[idx].second
-                VitaBridgeScheduler.reschedulePeriodicSync(this)
-                renderOutletPanel()
-            }
-        }.root)
-        VitaBridgeSurfaces.addDivider(syncBox)
-
-        // Independent opt-in privacy switch: strips exercise_sessions.notes + strength details when OFF.
-        syncBox.addView(VitaBridgeRows.switchRow(
-            this,
-            title = getString(R.string.vb_cloud_notes_title),
-            subtitle = getString(R.string.vb_cloud_notes_subtitle),
-            checked = prefs.cloudSyncWorkoutNotes,
-        ) { checked ->
-            prefs.cloudSyncWorkoutNotes = checked
-        }.root)
 
         syncBox.addView(statusContainer)
         syncBox.addView(buttonBar(
             Triple(
                 getString(if (syncingCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_sync_now),
-                VitaBridgeButtons.Tone.PRIMARY,
+                VitaBridgeButtons.Tone.SECONDARY,
             ) {
-                if (syncingCloud) return@Triple
-                syncingCloud = true
-                renderOutletPanel()
-                lifecycleScope.launch {
-                    val summary = withContext(Dispatchers.IO) {
-                        VitaBridgeEventWorker.refreshSourcesBestEffort(applicationContext)
-                        VitaBridgeSyncCoordinator(applicationContext).runSync(
-                            runWebhook = false,
-                            runSaf = false,
-                            runCloud = true,
-                        )
-                    }
-                    syncingCloud = false
-                    if (!isFinishing && !isDestroyed) {
-                        GB.toast(
-                            this@VitaBridgeDataOutletsActivity,
-                            summary.messages.joinToString("; ").ifBlank { getString(R.string.vb_cloud_sync_done) },
-                            Toast.LENGTH_LONG,
-                            GB.INFO,
-                        )
-                        renderAll()
-                    }
-                }
-            },
-            Triple(getString(R.string.vb_ui_s_b923b26d), VitaBridgeButtons.Tone.SECONDARY) {
-                VitaBridgeDeliveryLogSheet.show(this, VitaBridgePrefs.SINK_CLOUD)
+                startCloudSyncNow(silentInitial = false)
             },
         ))
+
+        VitaBridgeSurfaces.addDivider(syncBox)
+        val intervalLabel = VitaBridgeUiMode.formatIntervalMinutes(this, prefs.cloudIntervalMinutes)
+        val notesLabel = getString(if (prefs.cloudSyncWorkoutNotes) R.string.vb_cloud_sync_notes_on else R.string.vb_cloud_sync_notes_off)
+        syncBox.addView(VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_cloud_sync_advanced_title),
+            subtitle = getString(R.string.vb_cloud_sync_advanced_sub, intervalLabel, notesLabel),
+            value = getString(if (syncAdvancedExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
+            showChevron = false,
+        ) {
+            syncAdvancedExpanded = !syncAdvancedExpanded
+            renderOutletPanel()
+        }.root)
+
+        if (syncAdvancedExpanded) {
+            VitaBridgeSurfaces.addDivider(syncBox)
+            syncBox.addView(VitaBridgeRows.row(
+                this,
+                title = getString(R.string.vb_cloud_interval_title),
+                subtitle = getString(R.string.vb_cloud_interval_subtitle, intervalLabel),
+            ) {
+                val options = listOf(
+                    getString(R.string.vb_ui_s_cfc1d0a5) to 15,
+                    getString(R.string.vb_ui_s_f83df1e0) to 30,
+                    getString(R.string.vb_ui_s_c8fb1c7a) to 60,
+                    getString(R.string.vb_ui_s_bfdad727) to 180,
+                    getString(R.string.vb_ui_s_43499b16) to 360,
+                    getString(R.string.vb_ui_s_a43b0a5b) to 720,
+                )
+                showSingleChoice(
+                    getString(R.string.vb_cloud_interval_title),
+                    options.map { it.first },
+                    options.indexOfFirst { it.second == prefs.cloudIntervalMinutes }.coerceAtLeast(0),
+                ) { idx ->
+                    prefs.cloudIntervalMinutes = options[idx].second
+                    VitaBridgeScheduler.reschedulePeriodicSync(this)
+                    renderOutletPanel()
+                }
+            }.root)
+            VitaBridgeSurfaces.addDivider(syncBox)
+            syncBox.addView(VitaBridgeRows.switchRow(
+                this,
+                title = getString(R.string.vb_cloud_notes_title),
+                subtitle = getString(R.string.vb_cloud_notes_subtitle),
+                checked = prefs.cloudSyncWorkoutNotes,
+            ) { checked ->
+                prefs.cloudSyncWorkoutNotes = checked
+            }.root)
+            VitaBridgeSurfaces.addDivider(syncBox)
+            syncBox.addView(VitaBridgeRows.row(
+                this,
+                title = getString(R.string.vb_ui_s_b923b26d),
+                showChevron = true,
+            ) {
+                VitaBridgeDeliveryLogSheet.show(this, VitaBridgePrefs.SINK_CLOUD)
+            }.root)
+        }
         syncCard.addView(syncBox)
         outletPanel.addView(syncCard)
 
-        // ---- Card 2: One-tap AI assistant connect (MCP + REST + read-only vb_mcp_xxx) ----
-        addSectionTitle(
-            getString(R.string.vb_cloud_assistant_section_title),
-            getString(R.string.vb_cloud_assistant_section_subtitle),
-            outletPanel,
-        )
-        val aiCard = newCard()
-        val aiBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val prefix = session.mcpTokenPrefix
-        val tokenSub = when {
-            prefix != null && !session.mcpToken.isNullOrBlank() ->
-                getString(R.string.vb_cloud_token_row_ready, prefix)
-            prefix != null ->
-                getString(R.string.vb_cloud_token_row_rotate_needed, prefix)
-            else -> getString(R.string.vb_cloud_token_row_none)
+        // ---- Card 3 (collapsed unless running/resumable): On-demand historical backfill ----
+        val bfCard = newCard().apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(12) }
         }
-        aiBox.addView(VitaBridgeRows.row(
-            this,
-            title = getString(R.string.vb_cloud_token_row_title),
-            subtitle = tokenSub,
-            badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_key, R.color.vb_teal_ink, R.color.vb_teal_tint),
-            showChevron = false,
-        ).root)
-
-        val tplControl = VitaBridgeSegmentedControl.build(
-            this,
-            listOf(
-                getText(R.string.vb_cloud_tpl_universal),
-                getText(R.string.vb_cloud_tpl_mcp),
-                getText(R.string.vb_cloud_tpl_rest),
-            ),
-            selectedPromptTemplate.ordinal,
-            minSegmentHeightDp = 40,
-            fillWidth = true,
-        ) { idx ->
-            selectedPromptTemplate = AssistantPromptTemplate.entries[idx]
-        }
-        tplControl.root.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            marginStart = dp(12)
-            marginEnd = dp(12)
-            topMargin = dp(2)
-            bottomMargin = dp(2)
-        }
-        aiBox.addView(tplControl.root)
-
-        aiBox.addView(buttonBar(
-            Triple(getString(R.string.vb_cloud_copy_connect), VitaBridgeButtons.Tone.PRIMARY) {
-                val rawTok = session.mcpToken
-                if (rawTok.isNullOrBlank()) {
-                    Toast.makeText(this, getString(R.string.vb_cloud_copy_connect_need_rotate), Toast.LENGTH_LONG).show()
-                } else {
-                    val text = VitaBridgeCloudClient.buildAssistantPrompt(
-                        context = this,
-                        template = selectedPromptTemplate,
-                        serverBaseUrl = session.server,
-                        mcpToken = rawTok,
-                        retentionDays = session.retentionDays,
-                    )
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("VitaBridge AI Connect", text))
-                    Toast.makeText(this, getString(R.string.vb_cloud_copy_connect_ok), Toast.LENGTH_LONG).show()
-                }
-            },
-            Triple(getString(R.string.vb_cloud_rotate_token), VitaBridgeButtons.Tone.SECONDARY) {
-                VitaBridgeDialogs.showConfirm(
-                    this,
-                    title = getText(R.string.vb_cloud_rotate_confirm_title),
-                    message = getText(R.string.vb_cloud_rotate_confirm_message),
-                    positiveLabel = getText(R.string.vb_cloud_rotate_token),
-                ) { rotateCloudMcpToken(session) }
-            },
-        ))
-        aiCard.addView(aiBox)
-        outletPanel.addView(aiCard)
-
-        // ---- Card 3: On-demand historical backfill with visual WorkManager progress bar ----
-        addSectionTitle(
-            getString(R.string.vb_cloud_backfill_section_title),
-            getString(R.string.vb_cloud_backfill_section_subtitle, session.backfillRetentionDays),
-            outletPanel,
-        )
-        val bfCard = newCard()
         val bfBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val isBackfillRunning = latestBackfillWorkInfo?.state == WorkInfo.State.RUNNING ||
             latestBackfillWorkInfo?.state == WorkInfo.State.ENQUEUED
+        val hasResumable = !isBackfillRunning &&
+            prefs.cloudBackfillResumeCursorDate.isNotBlank() &&
+            prefs.cloudBackfillResumeRange.isNotBlank()
+        val showBackfillBody = backfillExpanded || isBackfillRunning || hasResumable
 
-        bfBox.addView(buttonBar(
-            Triple(getString(R.string.vb_cloud_backfill_90d), VitaBridgeButtons.Tone.TONAL) {
-                if (!isBackfillRunning) confirmStartBackfill(VitaBridgeCloudBackfillWorker.RANGE_90D, session.backfillRetentionDays)
-            },
-            Triple(getString(R.string.vb_cloud_backfill_1y), VitaBridgeButtons.Tone.TONAL) {
-                if (!isBackfillRunning) confirmStartBackfill(VitaBridgeCloudBackfillWorker.RANGE_1Y, session.backfillRetentionDays)
-            },
-            Triple(getString(R.string.vb_cloud_backfill_all), VitaBridgeButtons.Tone.TONAL) {
-                if (!isBackfillRunning) confirmStartBackfill(VitaBridgeCloudBackfillWorker.RANGE_ALL, session.backfillRetentionDays)
-            },
-        ))
+        bfBox.addView(VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_cloud_backfill_section_title),
+            subtitle = getString(R.string.vb_cloud_backfill_toggle_sub, session.backfillRetentionDays),
+            value = getString(if (showBackfillBody) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
+            showChevron = false,
+        ) {
+            backfillExpanded = !showBackfillBody
+            renderOutletPanel()
+        }.root)
 
-        if (!isBackfillRunning && prefs.cloudBackfillResumeCursorDate.isNotBlank() && prefs.cloudBackfillResumeRange.isNotBlank()) {
+        if (showBackfillBody) {
             VitaBridgeSurfaces.addDivider(bfBox)
-            val rangeLabel = formatBackfillRangeLabel(prefs.cloudBackfillResumeRange)
-            bfBox.addView(VitaBridgeRows.actionRow(
-                this,
-                title = getString(R.string.vb_cloud_backfill_resume_title, rangeLabel),
-                actionLabel = getString(R.string.vb_cloud_backfill_resume_action),
-                subtitle = getString(
-                    R.string.vb_cloud_backfill_resume_sub,
-                    prefs.cloudBackfillResumeUploaded,
-                    prefs.cloudBackfillResumeTotal,
-                ),
-                tone = VitaBridgeButtons.Tone.PRIMARY,
-            ) {
-                VitaBridgeCloudBackfillWorker.enqueue(this, prefs.cloudBackfillResumeRange, resume = true)
-            }.root)
+            bfBox.addView(buttonBar(
+                Triple(getString(R.string.vb_cloud_backfill_90d), VitaBridgeButtons.Tone.SECONDARY) {
+                    if (!isBackfillRunning) confirmStartBackfill(VitaBridgeCloudBackfillWorker.RANGE_90D, session.backfillRetentionDays)
+                },
+                Triple(getString(R.string.vb_cloud_backfill_1y), VitaBridgeButtons.Tone.SECONDARY) {
+                    if (!isBackfillRunning) confirmStartBackfill(VitaBridgeCloudBackfillWorker.RANGE_1Y, session.backfillRetentionDays)
+                },
+                Triple(getString(R.string.vb_cloud_backfill_all), VitaBridgeButtons.Tone.SECONDARY) {
+                    if (!isBackfillRunning) confirmStartBackfill(VitaBridgeCloudBackfillWorker.RANGE_ALL, session.backfillRetentionDays)
+                },
+            ))
+
+            if (hasResumable) {
+                VitaBridgeSurfaces.addDivider(bfBox)
+                val rangeLabel = formatBackfillRangeLabel(prefs.cloudBackfillResumeRange)
+                bfBox.addView(VitaBridgeRows.actionRow(
+                    this,
+                    title = getString(R.string.vb_cloud_backfill_resume_title, rangeLabel),
+                    actionLabel = getString(R.string.vb_cloud_backfill_resume_action),
+                    subtitle = getString(
+                        R.string.vb_cloud_backfill_resume_sub,
+                        prefs.cloudBackfillResumeUploaded,
+                        prefs.cloudBackfillResumeTotal,
+                    ),
+                    tone = VitaBridgeButtons.Tone.PRIMARY,
+                ) {
+                    VitaBridgeCloudBackfillWorker.enqueue(this, prefs.cloudBackfillResumeRange, resume = true)
+                }.root)
+            }
+
+            val progressSlot = FrameLayout(this)
+            backfillProgressContainer = progressSlot
+            bfBox.addView(progressSlot)
+            bindBackfillProgressBox()
+
+            bfBox.addView(TextView(this).apply {
+                text = getString(R.string.vb_cloud_backfill_notice, session.backfillRetentionDays)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
+                setPadding(dp(16), dp(4), dp(16), dp(14))
+                setLineSpacing(dp(2).toFloat(), 1f)
+            })
         }
-
-        val progressSlot = FrameLayout(this)
-        backfillProgressContainer = progressSlot
-        bfBox.addView(progressSlot)
-        bindBackfillProgressBox()
-
-        bfBox.addView(TextView(this).apply {
-            text = getString(R.string.vb_cloud_backfill_notice, session.backfillRetentionDays)
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
-            setPadding(dp(16), dp(4), dp(16), dp(14))
-            setLineSpacing(dp(2).toFloat(), 1f)
-        })
         bfCard.addView(bfBox)
         outletPanel.addView(bfCard)
+    }
 
-        // ---- Card 4: Clear cloud data & delete account ----
-        addSectionTitle(getString(R.string.vb_cloud_danger_section_title), null, outletPanel)
-        val dangerCard = newCard()
-        val dangerBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        dangerBox.addView(VitaBridgeRows.actionRow(
-            this,
-            title = getString(R.string.vb_cloud_clear_data_title),
-            actionLabel = getString(R.string.vb_cloud_clear_data_action),
-            subtitle = getString(R.string.vb_cloud_clear_data_subtitle),
-            badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_trash, R.color.vb_coral, R.color.vb_coral_tint),
-            tone = VitaBridgeButtons.Tone.DANGER_TONAL,
-            enabled = !configuringCloud,
-        ) {
-            VitaBridgeDialogs.showConfirm(
-                this,
-                title = getText(R.string.vb_cloud_clear_data_title),
-                message = getText(R.string.vb_cloud_clear_data_confirm),
-                positiveLabel = getText(R.string.vb_cloud_clear_data_action),
-                destructive = true,
-            ) { performClearCloudData(session) }
-        }.root)
-        VitaBridgeSurfaces.addDivider(dangerBox)
-        dangerBox.addView(VitaBridgeRows.actionRow(
-            this,
-            title = getString(R.string.vb_cloud_delete_account_title),
-            actionLabel = getString(R.string.vb_cloud_delete_account_action),
-            subtitle = getString(R.string.vb_cloud_delete_account_subtitle),
-            badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_trash, R.color.vb_coral, R.color.vb_coral_tint),
-            tone = VitaBridgeButtons.Tone.DANGER_TONAL,
-            enabled = !configuringCloud,
-        ) {
-            VitaBridgeDialogs.showConfirm(
-                this,
-                title = getText(R.string.vb_cloud_delete_account_title),
-                message = getText(R.string.vb_cloud_delete_account_confirm),
-                positiveLabel = getText(R.string.vb_cloud_delete_account_action),
-                destructive = true,
-            ) { performDeleteCloudAccount(session) }
-        }.root)
-        dangerCard.addView(dangerBox)
-        outletPanel.addView(dangerCard)
+    private fun copyOrCreatePromptForTemplate(session: CloudV1Session, template: AssistantPromptTemplate) {
+        val rawTok = session.mcpToken
+        if (rawTok.isNullOrBlank()) {
+            VitaBridgeCloudAuthDialogs.showCreateApiKeyDialog(
+                activity = this,
+                session = session,
+                secrets = cloudSecrets,
+                forImmediateCopy = true,
+                copyTemplate = template,
+            ) { renderOutletPanel() }
+            return
+        }
+        val text = VitaBridgeCloudClient.buildAssistantPrompt(
+            context = this,
+            template = template,
+            serverBaseUrl = session.server,
+            mcpToken = rawTok,
+            retentionDays = session.retentionDays,
+        )
+        VitaBridgeCloudAuthDialogs.copySensitiveToClipboard(this, "VitaBridge AI Connect", text)
+        Toast.makeText(this, getString(R.string.vb_cloud_copy_connect_ok), Toast.LENGTH_LONG).show()
+    }
+
+    private fun startCloudSyncNow(silentInitial: Boolean) {
+        if (syncingCloud) return
+        syncingCloud = true
+        if (silentInitial) initialCloudSyncing = true
+        renderOutletPanel()
+        lifecycleScope.launch {
+            val summary = withContext(Dispatchers.IO) {
+                runCatching {
+                    VitaBridgeEventWorker.refreshSourcesBestEffort(applicationContext)
+                    VitaBridgeSyncCoordinator(applicationContext).runSync(
+                        runWebhook = false,
+                        runSaf = false,
+                        runCloud = true,
+                    )
+                }.getOrNull()
+            }
+            syncingCloud = false
+            initialCloudSyncing = false
+            if (summary == null || summary.shouldRetry) {
+                VitaBridgeScheduler.triggerOneTimeSync(applicationContext, mode = VitaBridgeSyncWorker.MODE_CLOUD)
+            }
+            if (!isFinishing && !isDestroyed) {
+                if (!silentInitial && summary != null) {
+                    GB.toast(
+                        this@VitaBridgeDataOutletsActivity,
+                        summary.messages.joinToString("; ").ifBlank { getString(R.string.vb_cloud_sync_done) },
+                        Toast.LENGTH_LONG,
+                        GB.INFO,
+                    )
+                }
+                renderAll()
+            }
+        }
     }
 
     private fun bindBackfillProgressBox() {
@@ -770,7 +913,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             this,
             getText(R.string.vb_cloud_server),
             VitaBridgeDialogs.InputFieldSpec(
-                hint = "https://api.example.com",
+                hint = VitaBridgePrefs.DEFAULT_CLOUD_SERVER,
                 initialText = prefs.cloudServer,
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
                 validator = {
@@ -823,7 +966,11 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             capabilities = cloudCapabilities,
             prefs = prefs,
             secrets = cloudSecrets,
-        ) { renderAll() }
+            enqueueOneTimeSync = false,
+        ) {
+            renderAll()
+            startCloudSyncNow(silentInitial = true)
+        }
     }
 
     private fun promptQuickEmailLogin(prefs: VitaBridgePrefs) {
@@ -839,7 +986,11 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             capabilities = cloudCapabilities,
             prefs = prefs,
             secrets = cloudSecrets,
-        ) { renderAll() }
+            enqueueOneTimeSync = false,
+        ) {
+            renderAll()
+            startCloudSyncNow(silentInitial = true)
+        }
     }
 
     private fun promptQuickAnonymousRegister(prefs: VitaBridgePrefs) {
@@ -1018,6 +1169,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     }
                     val prefs = VitaBridgePrefs(applicationContext)
                     prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, null)
+                    prefs.clearSyncStatus(VitaBridgePrefs.SINK_CLOUD)
                     prefs.clearCloudBackfillCheckpoint()
                     res
                 }

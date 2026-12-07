@@ -10,8 +10,8 @@
     <string name="vb_cloud_settings_summary_ready">Email account · Online MCP &amp; read-only REST</string>
     <string name="vb_cloud_settings_summary_signed_in">Signed in · %1$s</string>
 
-    <string name="vb_cloud_section_title">Option 1: Online MCP &amp; API (recommended)</string>
-    <string name="vb_cloud_section_subtitle">30-day rolling hot cache for personal AI assistants—zero port forwarding required</string>
+    <string name="vb_cloud_section_title">One-tap AI assistant setup</string>
+    <string name="vb_cloud_section_subtitle">Sign up, copy one prompt to your personal agent (PC, cloud VM, or mobile), and read your 30-day health summary</string>
 
     <string name="vb_cloud_email_register_title">Sign up with email</string>
     <string name="vb_cloud_email_register_subtitle">Create an account with email verification code and password; issues a read-only MCP token</string>
@@ -42,6 +42,8 @@
     <string name="vb_cloud_code_resend_countdown">Resend in %1$ds</string>
     <string name="vb_cloud_code_sent_hint">Verification code sent (valid for %1$d min). Check spam if not received.</string>
     <string name="vb_cloud_code_sent_reset_hint">If this email is registered, a code has been sent (valid for %1$d min).</string>
+    <string name="vb_cloud_code_spam_hint_official">No code yet? Check your spam/junk folder (sender: noreply@mail.vitabridge.org)</string>
+    <string name="vb_cloud_code_spam_hint_generic">No code yet? Check your spam/junk folder or resend shortly</string>
     <string name="vb_cloud_password_label">Password</string>
     <string name="vb_cloud_password_new_label">New password</string>
     <string name="vb_cloud_password_hint">At least %1$d characters</string>
@@ -67,6 +69,11 @@
     <string name="vb_cloud_err_email_disabled">Email registration is disabled on this server.</string>
     <string name="vb_cloud_err_anon_disabled">Anonymous accounts are disabled on this server. Please use email sign-up.</string>
     <string name="vb_cloud_err_bad_credentials">Incorrect email or password (or invalid recovery code).</string>
+    <string name="vb_cloud_err_mail_daily_quota">Server daily verification email limit reached. Please try again tomorrow (UTC).</string>
+    <string name="vb_cloud_err_capacity_reached">This beta server has reached its temporary account cap. Please try later or self-host.</string>
+    <string name="vb_cloud_err_domain_blocked">Registration with this email domain is not allowed on this server.</string>
+    <string name="vb_cloud_err_token_limit">Active read-only API key limit reached. Revoke an unused key first.</string>
+    <string name="vb_cloud_err_token_not_found">API key not found or already revoked.</string>
 
     <string name="vb_cloud_anon_create_title">Create anonymous account</string>
     <string name="vb_cloud_anon_create_subtitle">No email, phone, or real name required. Generates a random Account ID, recovery code, and read-only MCP token.</string>
@@ -112,20 +119,78 @@
 
     <string name="vb_cloud_assistant_section_title">Connect personal AI assistant</string>
     <string name="vb_cloud_assistant_section_subtitle">Read-only vb_mcp token—cannot modify or delete data</string>
-    <string name="vb_cloud_token_row_title">Read-only access token</string>
-    <string name="vb_cloud_token_row_ready">Active (%1$s…) · Ready to copy</string>
-    <string name="vb_cloud_token_row_rotate_needed">Active (%1$s…) · Rotate once to generate a copyable token</string>
-    <string name="vb_cloud_token_row_none">No active token · Tap Rotate to create one</string>
+    <string name="vb_cloud_token_row_title">Read-only API keys</string>
+    <string name="vb_cloud_token_row_ready">Active (%1$s…) · Ready to copy or add more keys</string>
+    <string name="vb_cloud_token_row_rotate_needed">Active key (%1$s…) · Create a new key on this device (keeps old agents online)</string>
+    <string name="vb_cloud_token_row_none">No active key · Tap copy to create one automatically</string>
     <string name="vb_cloud_tpl_universal">One-line prompt</string>
     <string name="vb_cloud_tpl_mcp">MCP JSON</string>
     <string name="vb_cloud_tpl_rest">REST / Token</string>
-    <string name="vb_cloud_copy_connect">Copy setup</string>
-    <string name="vb_cloud_copy_connect_ok">Assistant setup copied to clipboard</string>
-    <string name="vb_cloud_copy_connect_need_rotate">Plaintext token is unavailable after recovery login. Rotate the read-only token first.</string>
-    <string name="vb_cloud_rotate_token">Rotate key</string>
-    <string name="vb_cloud_rotate_confirm_title">Rotate read-only MCP token?</string>
-    <string name="vb_cloud_rotate_confirm_message">The previous vb_mcp token will stop working immediately. Any connected AI assistant will need the new token.</string>
-    <string name="vb_cloud_rotate_done">New read-only MCP token generated and saved</string>
+    <string name="vb_cloud_copy_connect">Copy one-line setup prompt</string>
+    <string name="vb_cloud_copy_selected_format">Copy selected format</string>
+    <string name="vb_cloud_preview_connect">Preview full prompt</string>
+    <string name="vb_cloud_preview_dialog_title">AI assistant setup preview</string>
+    <string name="vb_cloud_copy_connect_ok">Setup prompt copied—paste it directly to your AI agent</string>
+    <string name="vb_cloud_copy_token_only">Copy key only</string>
+    <string name="vb_cloud_copy_token_ok">Read-only API key copied</string>
+    <string name="vb_cloud_copy_connect_need_rotate">For security, signing in on a new device does not reveal existing key plaintext. Create a new read-only API key (other agents stay connected).</string>
+    <string name="vb_cloud_rotate_token">Reset all keys</string>
+    <string name="vb_cloud_rotate_confirm_title">Reset ALL read-only API keys?</string>
+    <string name="vb_cloud_rotate_confirm_message">Every existing vb_mcp key on this account will stop working immediately, leaving only 1 fresh key. Prefer revoking a single key in API Keys instead.</string>
+    <string name="vb_cloud_rotate_done">All keys reset; 1 new read-only API key saved</string>
+
+    <string name="vb_cloud_advanced_server_title">Advanced: connect self-hosted server</string>
+    <string name="vb_cloud_advanced_server_sub_default">Using official hosted node by default (tap to switch)</string>
+    <string name="vb_cloud_advanced_server_sub_custom">Custom server: %1$s</string>
+    <string name="vb_cloud_server_reset_default">Restore official default</string>
+    <string name="vb_cloud_server_reset_default_sub">Switch back to %1$s</string>
+    <string name="vb_cloud_server_reset_done">Restored official default server</string>
+
+    <string name="vb_cloud_initial_sync_banner">Uploading your last 30 days of health summaries…</string>
+    <string name="vb_cloud_ready_banner_synced">Last synced %1$s · Copy below and send to your agent</string>
+    <string name="vb_cloud_ready_banner_pending">Signed in · Preparing data; copy below to connect your agent</string>
+    <string name="vb_cloud_more_formats_title">More formats &amp; prompt preview</string>
+    <string name="vb_cloud_more_formats_sub">MCP JSON, REST-only snippet, or inspect full prompt</string>
+    <string name="vb_cloud_sync_section_title">Cloud sync</string>
+    <string name="vb_cloud_sync_advanced_title">Advanced sync options</string>
+    <string name="vb_cloud_sync_advanced_sub">Every %1$s · Notes %2$s · Delivery logs</string>
+    <string name="vb_cloud_sync_notes_on">on</string>
+    <string name="vb_cloud_sync_notes_off">off</string>
+    <string name="vb_cloud_backfill_toggle_sub">Temporarily upload 90d / 1y / all history (%1$dd TTL)</string>
+
+    <string name="vb_cloud_goto_connect_title">Connect personal AI assistant</string>
+    <string name="vb_cloud_goto_connect_sub">Copy setup prompt, check sync status, or backfill history</string>
+    <string name="vb_cloud_keys_manage_title">Manage API keys (multi-agent)</string>
+    <string name="vb_cloud_keys_manage_sub_ready">Create separate read-only keys per agent · active %1$s…</string>
+    <string name="vb_cloud_keys_manage_sub_generic">Issue separate read-only keys per agent and revoke individually</string>
+    <string name="vb_cloud_keys_manage_action">Manage</string>
+    <string name="vb_cloud_keys_dialog_title">Read-only API keys</string>
+    <string name="vb_cloud_keys_dialog_subtitle">Each agent can use its own read-only key (plaintext shown once at creation). Revoking one key never disconnects others.</string>
+    <string name="vb_cloud_keys_loading">Loading API keys…</string>
+    <string name="vb_cloud_keys_count">%1$d / %2$d active keys</string>
+    <string name="vb_cloud_keys_empty">No active API keys yet. Tap below to create one.</string>
+    <string name="vb_cloud_keys_meta_never">%1$s… · created %2$s · never used</string>
+    <string name="vb_cloud_keys_meta_used">%1$s… · created %2$s · last used %3$s</string>
+    <string name="vb_cloud_keys_create_btn">New key</string>
+    <string name="vb_cloud_keys_create_title">Create read-only API key</string>
+    <string name="vb_cloud_keys_create_subtitle">Label this key so you know which agent uses it. Existing agents stay connected.</string>
+    <string name="vb_cloud_keys_create_for_copy_subtitle">For security, existing key plaintext is hidden after signing in on a new device. Creating a new key keeps all existing agents online and copies your setup prompt automatically.</string>
+    <string name="vb_cloud_keys_label_hint">e.g. Mac OpenClaw, Cloud Muse, Claude Code</string>
+    <string name="vb_cloud_keys_create_action">Create</string>
+    <string name="vb_cloud_keys_create_and_copy_action">Create &amp; copy</string>
+    <string name="vb_cloud_keys_created_title">New API key created (%1$s)</string>
+    <string name="vb_cloud_keys_created_subtitle">For security, the full key is shown only once. If you lose it, simply create another key anytime.</string>
+    <string name="vb_cloud_keys_revoke_action">Revoke</string>
+    <string name="vb_cloud_keys_revoke_confirm_title">Revoke key “%1$s”?</string>
+    <string name="vb_cloud_keys_revoke_confirm_message">Prefix %1$s… will stop working immediately (HTTP 401). All other keys stay active.</string>
+    <string name="vb_cloud_keys_revoked_ok">Revoked key “%1$s”</string>
+    <string name="vb_cloud_keys_close">Done</string>
+    <string name="vb_cloud_keys_default_label">Agent</string>
+
+    <string name="vb_outlet_cloud_card_title">One-tap AI setup</string>
+    <string name="vb_outlet_cloud_card_sub_off">Sign up and send one prompt to your personal agent</string>
+    <string name="vb_outlet_cloud_card_sub_ready">Connected · %1$s</string>
+    <string name="vb_outlet_cloud_card_sub_paused">Signed in (%1$s) · sync paused</string>
 
     <string name="vb_cloud_backfill_section_title">On-demand historical backfill</string>
     <string name="vb_cloud_backfill_section_subtitle">Temporarily upload older structured records (%1$d-day TTL, silent—no event spam)</string>
@@ -162,6 +227,6 @@
     <string name="vb_cloud_rate_limited">Too many requests; please wait a moment and try again.</string>
     <string name="vb_cloud_sign_out_v1">Signing out clears local cloud tokens and stops cloud sync. Your server account remains active and you can sign back in anytime.</string>
 
-    <string name="vb_cloud_prompt_universal">Please connect my VitaBridge read-only personal health data source:\n- Remote MCP (Streamable HTTP): %1$s\n- REST API Guide (public, no auth): %2$s\n- REST Base URL: %3$s\n- Read-only Authorization Header: `Authorization: Bearer %4$s`\n\nInstructions:\n1. If you support custom remote MCP, connect to the MCP URL using the Bearer header. Otherwise, read the REST API guide and call the GET endpoints with the exact Bearer header.\n2. Run a connectivity check right now by querying `get_health_overview(days=7)` (or `GET %3$s/overview?days=7`) and summarize what date range is available.\n3. Always check `meta.truncated`, `meta.available_from`, `meta.cursor_expired`, and `meta.hint` (default live hot cache is %5$d days; older dates require backfill in the app).\n4. For periodic morning / weigh-in check-ins, poll `GET %3$s/events?cursor=&lt;next_cursor&gt;` and stay silent when `events` is empty.\n5. Keep the Bearer token in a secure local store / `.env` file. Do NOT save raw health records or tokens in conversational memory.</string>
+    <string name="vb_cloud_prompt_universal">Please connect my VitaBridge read-only personal health data source (intended for user-controlled agent clients with persistent local storage and outbound network access):\n- Remote MCP (Streamable HTTP): %1$s\n- REST API Guide (public, no auth): %2$s\n- REST Base URL: %3$s\n- Read-only API Key Header: `Authorization: Bearer %4$s`\n\nFollow these steps:\n1. **Check environment first**: If you can neither configure a remote MCP server nor send outbound HTTP requests with a custom `Authorization` header (e.g. a plain web chat box), **stop immediately and tell me honestly**—never fabricate health data.\n2. **Connect &amp; persist locally**:\n   - If you support custom remote MCP, add the MCP URL with the Bearer header above;\n   - Otherwise, read the public REST API guide, save the API key in a fixed local folder you control (e.g. `~/vitabridge/.env`, restricted permissions, never commit to Git), and add a small query script plus `README.md`.\n3. **Index in your long-term memory (so new chats remember)**: Save a concise 2–3 line **index pointer** into your long-term memory / workspace rules (e.g. whenever I ask about health, sleep, heart rate, HRV, steps, calories, weight/body fat, or workouts, query VitaBridge via MCP or the script in `~/vitabridge/`). **Store only the pointer—keep the raw API key in `.env` / MCP config and do NOT dump raw health records into chat memory.**\n4. **Verify connectivity right now**: Call `get_health_overview(days=7)` (or `GET %3$s/overview?days=7`) and report back:\n   - If data is present: summarize available date range and recent overview;\n   - If HTTP `200` returns `available_from: null`: explicitly confirm that **connection and auth succeeded**, and that the phone’s first sync is still uploading (ask me to wait a few seconds or tap Sync now).\n5. **Query &amp; quiet polling rules**: Always inspect `meta.truncated`, `meta.available_from`, `meta.cursor_expired`, and `meta.hint` (default live hot cache keeps %5$d days; older dates require on-demand backfill in the app). For periodic morning / weigh-in check-ins, poll `GET %3$s/events?cursor=&lt;next_cursor&gt;` and stay silent when `events` is empty.</string>
     <string name="vb_cloud_prompt_rest_only">VitaBridge Read-Only REST API\nBase URL: %1$s\nGuide URL: %2$s\nHeader: Authorization: Bearer %3$s\n\nQuick check:\ncurl -sS -H \"Authorization: Bearer %3$s\" \"%1$s/overview?days=7\"</string>
 </resources>

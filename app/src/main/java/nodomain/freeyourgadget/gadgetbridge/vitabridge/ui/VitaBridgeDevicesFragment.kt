@@ -73,6 +73,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExporter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces
 import java.time.Instant
@@ -139,6 +140,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
         binding.vbDevicesConfigureLink.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeDataOutletsActivity::class.java))
+        }
+        binding.vbOutletCloudSection.setOnClickListener {
+            startActivity(VitaBridgeDataOutletsActivity.createIntent(requireContext()))
         }
         binding.vbOutletWebhookSection.setOnClickListener {
             openDataOutlet(VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
@@ -288,6 +292,19 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val ctx = context ?: return
         val prefs = VitaBridgePrefs(ctx)
         val store = VitaBridgeHealthStore(ctx)
+        val cloudSession = runCatching { VitaBridgeSecretStore(ctx.applicationContext).cloudV1Session() }.getOrNull()
+        val cloudHealth = store.getSinkHealth(VitaBridgePrefs.SINK_CLOUD)
+        val cloudLamp = VitaBridgeStatusLampRules.resolveSingleOutlet(
+            enabled = prefs.cloudEnabled && cloudSession != null,
+            targetConfigured = cloudSession != null,
+            needsAttention = cloudHealth.needsAttention,
+        )
+        binding.vbOutletCloudLamp.bind(cloudLamp)
+        binding.vbOutletCloudStatus.text = when {
+            cloudSession == null -> getString(R.string.vb_outlet_cloud_card_sub_off)
+            prefs.cloudEnabled -> getString(R.string.vb_outlet_cloud_card_sub_ready, cloudSession.displayLabel)
+            else -> getString(R.string.vb_outlet_cloud_card_sub_paused, cloudSession.displayLabel)
+        }
         val wh = store.getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
         val saf = store.getSinkHealth(VitaBridgePrefs.SINK_SAF)
 
