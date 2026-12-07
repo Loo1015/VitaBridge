@@ -571,6 +571,44 @@ class VitaBridgeDesignSystemGuardTest {
         )
     }
 
+    @Test
+    fun vitaBridgeCodeUsesVitaBridgeDialogsInsteadOfRawAlertDialogBuilder() {
+        val rawDialogRegex = Regex("""\b(MaterialAlertDialogBuilder|AlertDialog\.Builder)\s*\(""")
+        val vitaRoot = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/vitabridge")
+        val offenders = mutableListOf<String>()
+        vitaRoot.walkTopDown()
+            .filter { it.isFile && (it.extension == "kt" || it.extension == "java") && it.name != "VitaBridgeDialogs.kt" }
+            .forEach { file ->
+                offenders += sourceMatches(file, rawDialogRegex)
+            }
+        assertTrue(
+            "VitaBridge package must route dialogs through VitaBridgeDialogs instead of raw builders:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+
+        // Upstream Java screens migrated to VitaBridgeDialogs must keep every raw builder guarded by VitaBridgeUiMode.
+        val migratedJavaScreens = listOf(
+            "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/DataManagementActivity.java",
+            "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/BackupRestoreProgressActivity.java",
+            "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/PermissionsUtils.java",
+        )
+        for (relPath in migratedJavaScreens) {
+            val file = File(repoRoot, relPath)
+            val text = file.readText()
+            assertTrue("$relPath must guard dialogs with VitaBridgeUiMode.isEnabled()", text.contains("VitaBridgeUiMode.isEnabled()"))
+            assertTrue(
+                "$relPath must delegate VitaBridge dialogs to VitaBridgeDialogs or VitaBridgePermissionDialogs",
+                text.contains("VitaBridgeDialogs.") || text.contains("VitaBridgePermissionDialogs."),
+            )
+            val rawCount = rawDialogRegex.findAll(text).count()
+            val guardCount = Regex("""VitaBridgeUiMode\.isEnabled\(\)""").findAll(text).count()
+            assertTrue(
+                "$relPath has $rawCount raw dialog builders but only $guardCount VitaBridgeUiMode guards",
+                guardCount >= rawCount,
+            )
+        }
+    }
+
     private fun mainActivityVbLayouts(): List<File> =
         mainLayouts.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" && it.name.startsWith("activity_vb_") }
 

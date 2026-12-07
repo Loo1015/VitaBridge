@@ -139,19 +139,40 @@ public class BackupRestoreProgressActivity extends AbstractGBActivity {
                                 dialogMessage = message.toString();
                             }
 
-                            new MaterialAlertDialogBuilder(BackupRestoreProgressActivity.this)
-                                    .setCancelable(false)
-                                    .setIcon(R.drawable.ic_sync)
-                                    .setTitle(R.string.backup_restore_restart_title)
-                                    .setMessage(dialogMessage)
-                                    .setOnCancelListener((dialog -> {
-                                        finishAffinity();
-                                        GBApplication.restart();
-                                    }))
-                                    .setPositiveButton(R.string.ok, (dialog, which) -> {
-                                        finishAffinity();
-                                        GBApplication.restart();
-                                    }).show();
+                            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                                final androidx.appcompat.app.AlertDialog restartDialog =
+                                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                                                BackupRestoreProgressActivity.this,
+                                                getText(R.string.backup_restore_restart_title),
+                                                dialogMessage,
+                                                getText(R.string.ok),
+                                                null,
+                                                false,
+                                                R.drawable.ic_vb_sync,
+                                                null,
+                                                () -> {
+                                                    finishAffinity();
+                                                    GBApplication.restart();
+                                                    return kotlin.Unit.INSTANCE;
+                                                }
+                                        );
+                                restartDialog.setCancelable(false);
+                                restartDialog.setCanceledOnTouchOutside(false);
+                            } else {
+                                new MaterialAlertDialogBuilder(BackupRestoreProgressActivity.this)
+                                        .setCancelable(false)
+                                        .setIcon(R.drawable.ic_sync)
+                                        .setTitle(R.string.backup_restore_restart_title)
+                                        .setMessage(dialogMessage)
+                                        .setOnCancelListener((dialog -> {
+                                            finishAffinity();
+                                            GBApplication.restart();
+                                        }))
+                                        .setPositiveButton(R.string.ok, (dialog, which) -> {
+                                            finishAffinity();
+                                            GBApplication.restart();
+                                        }).show();
+                            }
                             break;
                         case "export":
                             backupRestoreProgressText.setText(R.string.backup_restore_export_complete);
@@ -191,23 +212,50 @@ public class BackupRestoreProgressActivity extends AbstractGBActivity {
 
             @Override
             public void onConfirmationRequired(@NonNull final String message) {
-                mHandler.post(() -> new MaterialAlertDialogBuilder(BackupRestoreProgressActivity.this)
-                    .setCancelable(false)
-                    .setIcon(R.drawable.ic_warning)
-                    .setTitle(R.string.open_fw_installer_warning_title)
-                    .setMessage(message)
-                    .setPositiveButton(R.string.zip_backup_restore_continue, (dialog, which) -> {
+                mHandler.post(() -> {
+                    final Runnable onConfirm = () -> {
                         LOG.info("Import confirmed by the user");
                         ((ZipBackupImportJob) mZipBackupJob).confirm();
-                    })
-                    .setNegativeButton(R.string.cancel, (dialog, which) -> {
+                    };
+                    final Runnable onCancel = () -> {
                         // Nothing was imported yet, it is safe to exit
                         LOG.info("Import cancelled by the user");
                         jobFinished = true;
                         mZipBackupJob.abort();
                         finish();
-                    })
-                    .show());
+                    };
+                    if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                        final androidx.appcompat.app.AlertDialog confirmDialog =
+                                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                                        BackupRestoreProgressActivity.this,
+                                        getText(R.string.open_fw_installer_warning_title),
+                                        message,
+                                        getText(R.string.zip_backup_restore_continue),
+                                        getText(R.string.cancel),
+                                        true,
+                                        R.drawable.ic_vb_db,
+                                        () -> {
+                                            onCancel.run();
+                                            return kotlin.Unit.INSTANCE;
+                                        },
+                                        () -> {
+                                            onConfirm.run();
+                                            return kotlin.Unit.INSTANCE;
+                                        }
+                                );
+                        confirmDialog.setCancelable(false);
+                        confirmDialog.setCanceledOnTouchOutside(false);
+                    } else {
+                        new MaterialAlertDialogBuilder(BackupRestoreProgressActivity.this)
+                            .setCancelable(false)
+                            .setIcon(R.drawable.ic_warning)
+                            .setTitle(R.string.open_fw_installer_warning_title)
+                            .setMessage(message)
+                            .setPositiveButton(R.string.zip_backup_restore_continue, (dialog, which) -> onConfirm.run())
+                            .setNegativeButton(R.string.cancel, (dialog, which) -> onCancel.run())
+                            .show();
+                    }
+                });
             }
         };
 
@@ -249,43 +297,60 @@ public class BackupRestoreProgressActivity extends AbstractGBActivity {
             return;
         }
 
-        final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
+        final Runnable doAbort = () -> {
+            if (mZipBackupJob != null) {
+                LOG.info("Aborting {}", action);
+                final Handler handler = new Handler(getMainLooper());
+                mZipBackupJob.abort();
+                new Thread(() -> {
+                    try {
+                        mThread.join(60_000);
+                    } catch (final InterruptedException ignored) {
+                    }
+                    handler.post(() -> {
+                        LOG.info("Aborted {}", action);
+                        if ("export".equals(action)) {
+                            // Delete the incomplete export file
+                            final DocumentFile documentFile = DocumentFile.fromSingleUri(BackupRestoreProgressActivity.this, uri);
+                            if (documentFile != null) {
+                                documentFile.delete();
+                            }
+                        }
+                        finish();
+                    });
+                }).start();
+            }
+        };
+        final int abortMsgRes = "import".equals(action)
+                ? R.string.backup_restore_abort_import_confirmation
+                : R.string.backup_restore_abort_export_confirmation;
+
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                    this,
+                    getText(R.string.backup_restore_abort_title),
+                    getText(abortMsgRes),
+                    getText(R.string.backup_restore_abort_title),
+                    getText(R.string.cancel),
+                    true,
+                    R.drawable.ic_vb_db,
+                    null,
+                    () -> {
+                        doAbort.run();
+                        return kotlin.Unit.INSTANCE;
+                    }
+            );
+            return;
+        }
+
+        new MaterialAlertDialogBuilder(this)
                 .setCancelable(true)
                 .setIcon(R.drawable.ic_warning)
                 .setTitle(R.string.backup_restore_abort_title)
-                .setPositiveButton(R.string.backup_restore_abort_title, (dialog, which) -> {
-                    if (mZipBackupJob != null) {
-                        LOG.info("Aborting {}", action);
-                        final Handler handler = new Handler(getMainLooper());
-                        mZipBackupJob.abort();
-                        new Thread(() -> {
-                            try {
-                                mThread.join(60_000);
-                            } catch (final InterruptedException ignored) {
-                            }
-                            handler.post(() -> {
-                                LOG.info("Aborted {}", action);
-                                if ("export".equals(action)) {
-                                    // Delete the incomplete export file
-                                    final DocumentFile documentFile = DocumentFile.fromSingleUri(BackupRestoreProgressActivity.this, uri);
-                                    if (documentFile != null) {
-                                        documentFile.delete();
-                                    }
-                                }
-                                finish();
-                            });
-                        }).start();
-                    }
-                })
+                .setMessage(abortMsgRes)
+                .setPositiveButton(R.string.backup_restore_abort_title, (dialog, which) -> doAbort.run())
                 .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                });
-
-        if ("import".equals(action)) {
-            builder.setMessage(R.string.backup_restore_abort_import_confirmation);
-        } else {
-            builder.setMessage(R.string.backup_restore_abort_export_confirmation);
-        }
-
-        builder.show();
+                })
+                .show();
     }
 }
