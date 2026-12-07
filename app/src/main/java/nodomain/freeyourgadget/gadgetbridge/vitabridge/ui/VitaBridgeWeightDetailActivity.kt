@@ -79,7 +79,11 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     )
 
     internal lateinit var contentRoot: LinearLayout
+    internal lateinit var latestContainer: LinearLayout
+    internal lateinit var periodControlView: View
+    internal lateinit var periodContainer: LinearLayout
     private var items: List<WeightItem> = emptyList()
+    private var cachedEntries: List<VitaBridgeBodyFatFallback.Entry> = emptyList()
     private val zone = ZoneId.systemDefault()
     private var hasLoaded = false
     private var endDate = LocalDate.now(zone)
@@ -96,17 +100,33 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             savedInstanceState?.getInt(STATE_RANGE) ?: MetricDetailRange.MONTH.ordinal
         ) ?: MetricDetailRange.MONTH
         val page = VitaBridgePageScaffold.attach(this, getString(R.string.vb_r2_dtl_weight_title)).content
-        page.addView(VitaBridgeSegmentedControl.build(
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+        contentRoot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        latestContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        periodControlView = VitaBridgeSegmentedControl.build(
             this, vitaBridgePeriodLabels(this), range.ordinal,
             allowVerticalOnLargeFont = true, fillWidth = true,
         ) { index ->
-            range = MetricDetailRange.entries[index]
-            renderContent()
-        }.root)
-        contentRoot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val next = MetricDetailRange.entries[index]
+            if (range != next) {
+                range = next
+                renderPeriodContent()
+            }
+        }.root
+        periodContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        contentRoot.addView(latestContainer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ))
+        contentRoot.addView(periodControlView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(14) })
+        contentRoot.addView(periodContainer, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ))
         page.addView(contentRoot, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = VitaBridgeUiMode.dp(this@VitaBridgeWeightDetailActivity, 12) })
+        ))
 
         reloadData()
     }
@@ -173,14 +193,13 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     }
 
     private fun renderContent() {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        contentRoot.removeAllViews()
+        latestContainer.removeAllViews()
+        periodContainer.removeAllViews()
 
         if (!hasLoaded) return
 
-        val window = VitaBridgeWeightPeriodMath.window(endDate, zone, range)
-        val periodItems = items.takeWhile { it.sample.timestamp in window }
         val entries = items.map { VitaBridgeBodyFatFallback.Entry(it.sample.timestamp, it.sample.weightKg, it.composition) }
+        cachedEntries = entries
         val summary = VitaBridgeBodyFatFallback.resolve(entries, zone, this)
         val latest = items.firstOrNull()
         if (latest != null) {
@@ -232,11 +251,26 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 setOnClickListener { showSingleMeasurementSheet(latest, summary) }
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             }
-            contentRoot.addView(todayCard)
+            latestContainer.addView(todayCard)
         }
+        (periodControlView.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin =
+            VitaBridgeUiMode.dp(this, if (latest == null) 0 else 14)
+
+        renderPeriodContent()
+    }
+
+    /** Rebuilds only the period summary/calibration/history container so [latestContainer] stays untouched. */
+    internal fun renderPeriodContent() {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+        periodContainer.removeAllViews()
+        if (!hasLoaded) return
+
+        val entries = cachedEntries
+        val window = VitaBridgeWeightPeriodMath.window(endDate, zone, range)
+        val periodItems = items.takeWhile { it.sample.timestamp in window }
 
         if (periodItems.isEmpty()) {
-            val emptyCard = makeCard(topMarginDp = if (latest == null) 0 else 12)
+            val emptyCard = makeCard(topMarginDp = 12)
             emptyCard.addView(
                 TextView(this).apply {
                     text = getString(R.string.vb_r2_dtl_weight_period_empty)
@@ -245,7 +279,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                     setPadding(dp(18), dp(22), dp(18), dp(22))
                 }
             )
-            contentRoot.addView(emptyCard)
+            periodContainer.addView(emptyCard)
             addBodyCalibrationCardIfSupported()
             return
         }
@@ -287,7 +321,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 ).apply { topMargin = dp(8) }
             })
             trendCard.addView(trendBox)
-            contentRoot.addView(trendCard)
+            periodContainer.addView(trendCard)
         }
 
         // 2. Body Calibration entry (surfaced above history list for scales whitelisted for 50 kHz ohm calibration).
@@ -356,7 +390,14 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             }
         }
         listCard.addView(listBox)
-        contentRoot.addView(listCard)
+        periodContainer.addView(listCard)
+    }
+
+    internal fun selectRangeForTest(newRange: MetricDetailRange) {
+        if (range != newRange) {
+            range = newRange
+            renderPeriodContent()
+        }
     }
 
     internal fun hasCalibrationEligibleSample(): Boolean =
@@ -421,7 +462,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         }
         calRow.addView(VitaBridgeRows.chevron(this, tintRes = R.color.vb_ink4))
         calCard.addView(calRow)
-        contentRoot.addView(calCard)
+        periodContainer.addView(calCard)
     }
 
     private fun buildTrendReadings(count: Int): List<VitaBridgeWeightTrendMath.Reading> {

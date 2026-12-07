@@ -178,12 +178,27 @@ class VitaBridgeBodyCalibrationUiTest : TestBase() {
 
             assertTrue(activity.hasCalibrationEligibleSample())
             val root = activity.contentRoot
-            assertEquals(4, root.childCount)
-            assertTrue(root.getChildAt(0) is VitaBridgeDetailCardView)
-            assertTrue(cardContainsText(root.getChildAt(1), activity.getString(R.string.vb_r2_dtl_weight_row_avg)))
-            assertTrue(cardContainsText(root.getChildAt(2), activity.getString(R.string.vb_body_cal_title)))
-            assertFalse(cardContainsText(root.getChildAt(2), activity.getString(R.string.vb_body_cal_status_active)))
-            assertTrue(cardContainsText(root.getChildAt(3), activity.getString(R.string.vb_r2_dtl_weight_history_header)))
+            assertEquals(3, root.childCount)
+            assertEquals(activity.latestContainer, root.getChildAt(0))
+            assertEquals(activity.periodControlView, root.getChildAt(1))
+            assertEquals(activity.periodContainer, root.getChildAt(2))
+
+            assertEquals(1, activity.latestContainer.childCount)
+            val heroCard = activity.latestContainer.getChildAt(0)
+            assertTrue(heroCard is VitaBridgeDetailCardView)
+
+            val period = activity.periodContainer
+            assertEquals(3, period.childCount)
+            assertTrue(cardContainsText(period.getChildAt(0), activity.getString(R.string.vb_r2_dtl_weight_row_avg)))
+            assertTrue(cardContainsText(period.getChildAt(1), activity.getString(R.string.vb_body_cal_title)))
+            assertFalse(cardContainsText(period.getChildAt(1), activity.getString(R.string.vb_body_cal_status_active)))
+            assertTrue(cardContainsText(period.getChildAt(2), activity.getString(R.string.vb_r2_dtl_weight_history_header)))
+
+            // Switching period range MUST NOT rebuild the pinned top latest-measurement card.
+            activity.selectRangeForTest(MetricDetailRange.YEAR)
+            org.junit.Assert.assertSame(heroCard, activity.latestContainer.getChildAt(0))
+            activity.selectRangeForTest(MetricDetailRange.WEEK)
+            org.junit.Assert.assertSame(heroCard, activity.latestContainer.getChildAt(0))
 
             // Direction A red line: NestedScrollView keeps clipChildren = true.
             val coord = activity.findViewById<FrameLayout>(android.R.id.content).getChildAt(0) as CoordinatorLayout
@@ -221,12 +236,13 @@ class VitaBridgeBodyCalibrationUiTest : TestBase() {
             activity.setItemsForTest(historicalItems, testEndDate = today, testRange = MetricDetailRange.WEEK)
 
             assertTrue(activity.hasCalibrationEligibleSample())
-            val root = activity.contentRoot
-            assertEquals(3, root.childCount)
-            assertTrue(root.getChildAt(0) is VitaBridgeDetailCardView)
-            assertTrue(cardContainsText(root.getChildAt(1), activity.getString(R.string.vb_r2_dtl_weight_period_empty)))
-            assertTrue(cardContainsText(root.getChildAt(2), activity.getString(R.string.vb_body_cal_title)))
-            assertTrue(cardContainsText(root.getChildAt(2), activity.getString(R.string.vb_body_cal_status_active)))
+            assertEquals(1, activity.latestContainer.childCount)
+            assertTrue(activity.latestContainer.getChildAt(0) is VitaBridgeDetailCardView)
+            val period = activity.periodContainer
+            assertEquals(2, period.childCount)
+            assertTrue(cardContainsText(period.getChildAt(0), activity.getString(R.string.vb_r2_dtl_weight_period_empty)))
+            assertTrue(cardContainsText(period.getChildAt(1), activity.getString(R.string.vb_body_cal_title)))
+            assertTrue(cardContainsText(period.getChildAt(1), activity.getString(R.string.vb_body_cal_status_active)))
         }
     }
 
@@ -254,11 +270,13 @@ class VitaBridgeBodyCalibrationUiTest : TestBase() {
         withWeightActivity { activity ->
             activity.setItemsForTest(items, testEndDate = today, testRange = MetricDetailRange.WEEK)
             assertFalse(activity.hasCalibrationEligibleSample())
-            assertEquals(2, activity.contentRoot.childCount)
+            assertEquals(1, activity.latestContainer.childCount)
+            assertEquals(1, activity.periodContainer.childCount)
             assertFalse(containsTextAnywhere(activity.contentRoot, activity.getString(R.string.vb_body_cal_title)))
 
             activity.setItemsForTest(items, testEndDate = today, testRange = MetricDetailRange.MONTH)
-            assertEquals(3, activity.contentRoot.childCount)
+            assertEquals(1, activity.latestContainer.childCount)
+            assertEquals(2, activity.periodContainer.childCount)
             assertFalse(containsTextAnywhere(activity.contentRoot, activity.getString(R.string.vb_body_cal_title)))
         }
     }

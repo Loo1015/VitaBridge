@@ -157,6 +157,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 GBApplication.ACTION_NEW_DATA -> {
                     VitaBridgeCalendarSheet.invalidateCache()
                     VitaBridgeTodaySnapshotLoader.invalidateCache()
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository.invalidateCache()
                     weekGoalMetCache.clear()
                     loadWeekGoalMetDays(selectedDate, force = true)
                     refreshSnapshot(forceRefresh = true)
@@ -164,6 +165,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 VitaBridgeHealthStore.ACTION_HEALTH_UPDATED -> {
                     VitaBridgeCalendarSheet.invalidateCache()
                     VitaBridgeTodaySnapshotLoader.invalidateCache()
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository.invalidateCache()
                     renderBridgeStatus()
                     (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
                     refreshSnapshot(forceRefresh = true)

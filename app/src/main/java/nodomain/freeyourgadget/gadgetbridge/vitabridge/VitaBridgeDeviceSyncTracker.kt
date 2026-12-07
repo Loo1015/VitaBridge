@@ -39,6 +39,11 @@ internal class VitaBridgeDeviceSyncTracker(context: Context) : BroadcastReceiver
     fun unregister() = broadcasts.unregisterReceiver(this)
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == GBApplication.ACTION_NEW_DATA) {
+            // Invalidate detail cache even when VitaBridgeMetricDetailActivity is not open
+            // (or when a driver broadcasts ACTION_NEW_DATA without a device extra).
+            VitaBridgeMetricDetailRepository.invalidateCache()
+        }
         val device = IntentCompat.getParcelableExtra(intent, GBDevice.EXTRA_DEVICE, GBDevice::class.java) ?: return
         val address = device.address?.takeIf { it.isNotBlank() } ?: return
         if (VitaBridgeScalePowerManager.isScaleDevice(device)) return
@@ -54,6 +59,7 @@ internal class VitaBridgeDeviceSyncTracker(context: Context) : BroadcastReceiver
                     busyAddresses.add(address)
                 } else if (busyAddresses.remove(address) && device.isInitialized) {
                     prefs.recordDeviceSync(address, System.currentTimeMillis())
+                    VitaBridgeMetricDetailRepository.invalidateCache()
                 }
             }
         }

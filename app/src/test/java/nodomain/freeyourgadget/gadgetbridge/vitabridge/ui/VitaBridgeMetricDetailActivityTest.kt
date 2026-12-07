@@ -219,6 +219,77 @@ class VitaBridgeMetricDetailActivityTest : TestBase() {
         )
     }
 
+    @Test
+    fun periodControlSitsBelowDayCardAndPeriodSwitchDoesNotRebuildDayCard() {
+        val today = LocalDate.now()
+        withActivity(TodayCardId.HR, today) { activity ->
+            assertEquals(activity.liveHrContainer, activity.cards.getChildAt(0))
+            assertEquals(activity.dayContainer, activity.cards.getChildAt(1))
+            assertEquals(activity.periodControlView, activity.cards.getChildAt(2))
+            assertEquals(activity.periodContainer, activity.cards.getChildAt(3))
+
+            val dayDetail = MetricDayDetail(
+                day = today,
+                metricLabel = "Heart rate",
+                heroValue = "72",
+                heroUnit = "bpm",
+                deltaText = null,
+                deltaPositive = true,
+                lampKind = VitaBridgeStatusLampView.Kind.OK,
+                lampText = "Resting 58 bpm",
+                miniChart = MetricMiniChart.Empty("No records"),
+                stats = listOf(MetricStatCell("58", "Rest")),
+                hasData = true,
+            )
+            val weekPayload = MetricDetailPayload(
+                cardId = TodayCardId.HR,
+                pageTitle = "HR details",
+                selectedDate = today,
+                range = MetricDetailRange.WEEK,
+                dayDetail = dayDetail,
+                periodSummary = MetricPeriodSummary("Weekly", "7d", listOf(MetricKpiCell("Avg", "70", "bpm")), "", "", ""),
+                rowsSectionTitle = "Daily",
+                rows = listOf(row(today, hasData = true)),
+                upstreamChartTab = null,
+                upstreamTitleRes = 0,
+            )
+            val monthPayload = weekPayload.copy(
+                range = MetricDetailRange.MONTH,
+                periodSummary = MetricPeriodSummary("Monthly", "30d", listOf(MetricKpiCell("Avg", "69", "bpm")), "", "", ""),
+            )
+
+            activity.render(weekPayload)
+            val initialDayCard = activity.dayContainer.getChildAt(0)
+            val initialPeriodSummaryHeader = activity.periodContainer.getChildAt(0)
+
+            activity.render(monthPayload)
+            org.junit.Assert.assertSame(
+                "Switching WEEK -> MONTH must keep the exact top day card instance",
+                initialDayCard,
+                activity.dayContainer.getChildAt(0),
+            )
+            org.junit.Assert.assertNotSame(
+                "Switching WEEK -> MONTH must re-render the lower period container",
+                initialPeriodSummaryHeader,
+                activity.periodContainer.getChildAt(0),
+            )
+        }
+    }
+
+    @Test
+    fun deviceSyncTrackerInvalidatesMetricDetailCacheOnNewDataBroadcast() {
+        val tracker = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceSyncTracker(app)
+        tracker.onReceive(app, android.content.Intent(nodomain.freeyourgadget.gadgetbridge.GBApplication.ACTION_NEW_DATA))
+        assertNull(
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository.peekCached(
+                TodayCardId.HR,
+                LocalDate.now(),
+                MetricDetailRange.WEEK,
+                app,
+            ),
+        )
+    }
+
     private fun row(date: LocalDate, hasData: Boolean) = MetricDailyRow(
         date = date,
         datePrimary = "${date.monthValue}/${date.dayOfMonth}",
