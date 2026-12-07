@@ -257,7 +257,7 @@ class VitaBridgeSyncCoordinator(
         val deletions = mutableListOf<VitaBridgeCloudPayloadBuilder.CloudDeletion>()
 
         val isInitialCloudSync = storedToken.isNullOrBlank() &&
-            prefs.getLastSyncTimeMillis(VitaBridgePrefs.SINK_CLOUD) <= 0L
+            prefs.getLastSuccessTimeMillis(VitaBridgePrefs.SINK_CLOUD) <= 0L
         val today = now.atZone(zoneId).toLocalDate()
         val hotFloor = today.minusDays(VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS.toLong() - 1L)
         val enrichDates = LinkedHashSet<java.time.LocalDate>()
@@ -370,6 +370,7 @@ class VitaBridgeSyncCoordinator(
             if (!nextToken.isNullOrBlank()) prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, nextToken)
             val msg = context.getString(R.string.vb_r2_hc_sync_up_to_date)
             prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, msg)
+            prefs.recordSyncSuccess(VitaBridgePrefs.SINK_CLOUD, nowMs)
             val skipped = DeliveryOutcome.Skipped(msg)
             healthStore.recordDelivery(VitaBridgePrefs.SINK_CLOUD, nowMs, "sync", null, 0, skipped)
             return skipped
@@ -417,13 +418,16 @@ class VitaBridgeSyncCoordinator(
                         outcome.details,
                     ),
                 )
+                prefs.recordSyncSuccess(VitaBridgePrefs.SINK_CLOUD, nowMs)
             }
             is DeliveryOutcome.RetryableFailure ->
                 prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, context.getString(R.string.vb_r2_hc_sync_status_retry, outcome.reason))
             is DeliveryOutcome.PermanentFailure ->
                 prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, context.getString(R.string.vb_r2_hc_sync_status_failed, outcome.reason))
-            is DeliveryOutcome.Skipped ->
+            is DeliveryOutcome.Skipped -> {
                 prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, outcome.reason)
+                prefs.recordSyncSuccess(VitaBridgePrefs.SINK_CLOUD, nowMs)
+            }
         }
         healthStore.recordDelivery(VitaBridgePrefs.SINK_CLOUD, nowMs, "sync", null, count, outcome)
         return outcome

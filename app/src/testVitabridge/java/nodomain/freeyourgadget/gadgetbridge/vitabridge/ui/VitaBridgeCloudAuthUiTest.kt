@@ -20,6 +20,7 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Bundle
 import android.text.InputType
 import android.text.method.HideReturnsTransformationMethod
 import android.text.method.PasswordTransformationMethod
@@ -375,6 +376,49 @@ class VitaBridgeCloudAuthUiTest : TestBase() {
         for (jargon in listOf("静态密文落盘", "与本地导出、Webhook 互不冲突", "AES-256-GCM", "物理删除", "物理注销", "级联删除", "Gzip", "幂等续传", "白名单")) {
             assertFalse("ZH cloud strings should not contain jargon: $jargon", zhRaw.contains(jargon))
         }
+    }
+
+    @Test
+    fun cloudAuthActivity_handlesInvalidServerUrlWithoutCrashAndRestoresOtpCooldown() {
+        val badIntent = VitaBridgeCloudAuthActivity.createIntent(
+            context = app,
+            mode = VitaBridgeCloudAuthActivity.Mode.REGISTER,
+            server = "http://invalid host with spaces",
+        ).apply {
+            putExtra(VitaBridgeCloudAuthActivity.EXTRA_PROBE_CAPABILITIES, false)
+        }
+        val badCtrl = Robolectric.buildActivity(VitaBridgeCloudAuthActivity::class.java, badIntent).setup()
+        val badAct = badCtrl.get()
+        assertNotNull(badAct.otpField)
+        assertEquals(
+            badAct.getString(R.string.vb_cloud_code_spam_hint_generic),
+            badAct.otpField!!.spamHintView.text.toString(),
+        )
+        badCtrl.pause().stop().destroy()
+
+        // Start OTP cooldown, save instance state, and recreate activity (simulating screen rotation).
+        val intent = VitaBridgeCloudAuthActivity.createIntent(
+            context = app,
+            mode = VitaBridgeCloudAuthActivity.Mode.REGISTER,
+        ).apply {
+            putExtra(VitaBridgeCloudAuthActivity.EXTRA_PROBE_CAPABILITIES, false)
+        }
+        val ctrl1 = Robolectric.buildActivity(VitaBridgeCloudAuthActivity::class.java, intent).setup()
+        val act1 = ctrl1.get()
+        act1.startCooldown(45)
+        assertTrue(act1.countdownRemaining in 1..45)
+        val saved = Bundle()
+        ctrl1.saveInstanceState(saved).pause().stop().destroy()
+
+        val ctrl2 = Robolectric.buildActivity(VitaBridgeCloudAuthActivity::class.java, intent)
+            .create(saved).start().resume().visible()
+        val act2 = ctrl2.get()
+        assertTrue(
+            "OTP cooldown must survive configuration change, got ${act2.countdownRemaining}",
+            act2.countdownRemaining in 1..45,
+        )
+        assertFalse("Send OTP button must stay disabled during restored cooldown", act2.otpField!!.sendButton.isEnabled)
+        ctrl2.pause().stop().destroy()
     }
 
     private companion object {

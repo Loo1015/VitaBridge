@@ -492,6 +492,9 @@ class VitaBridgePrefs @JvmOverloads constructor(
     fun getLastSyncTimeMillis(sinkId: String): Long =
         prefs.getLong("$KEY_LAST_SYNC_MS_PREFIX$sinkId", 0L)
 
+    fun getLastSuccessTimeMillis(sinkId: String): Long =
+        prefs.getLong("$KEY_LAST_SUCCESS_MS_PREFIX$sinkId", 0L)
+
     fun getLastSyncStatus(sinkId: String): String =
         prefs.getString("$KEY_LAST_SYNC_STATUS_PREFIX$sinkId", "").orEmpty()
 
@@ -502,9 +505,16 @@ class VitaBridgePrefs @JvmOverloads constructor(
         }
     }
 
+    fun recordSyncSuccess(sinkId: String, timestampMillis: Long) {
+        prefs.edit {
+            putLong("$KEY_LAST_SUCCESS_MS_PREFIX$sinkId", timestampMillis)
+        }
+    }
+
     fun clearSyncStatus(sinkId: String) {
         prefs.edit {
             remove("$KEY_LAST_SYNC_MS_PREFIX$sinkId")
+            remove("$KEY_LAST_SUCCESS_MS_PREFIX$sinkId")
             remove("$KEY_LAST_SYNC_STATUS_PREFIX$sinkId")
         }
     }
@@ -715,6 +725,7 @@ class VitaBridgePrefs @JvmOverloads constructor(
         private const val KEY_PENDING_MORNING_WAKEUP = "vitabridge_pending_morning_wakeup"
         private const val KEY_CHANGES_TOKEN_PREFIX = "vitabridge_hc_token_"
         private const val KEY_LAST_SYNC_MS_PREFIX = "vitabridge_last_sync_ms_"
+        private const val KEY_LAST_SUCCESS_MS_PREFIX = "vitabridge_last_success_ms_"
         private const val KEY_LAST_SYNC_STATUS_PREFIX = "vitabridge_last_sync_status_"
     }
 }

@@ -66,9 +66,12 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
     private val cloudAuthLauncher: ActivityResultLauncher<Intent> =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
-            val data = result.data
-            val recAccountId = data?.getStringExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_RECOVERY_ACCOUNT_ID)
-            val recCode = data?.getStringExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_RECOVERY_CODE)
+            val data = result.data ?: return@registerForActivityResult
+            if (!data.getBooleanExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_AUTHENTICATED, false)) {
+                return@registerForActivityResult
+            }
+            val recAccountId = data.getStringExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_RECOVERY_ACCOUNT_ID)
+            val recCode = data.getStringExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_RECOVERY_CODE)
             render()
             if (!recAccountId.isNullOrBlank() && !recCode.isNullOrBlank()) {
                 showRecoverySavedDialog(this, recAccountId, recCode)
@@ -106,7 +109,7 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
         if (!force && server == probedServer) return
         probedServer = server
         lifecycleScope.launch {
-            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server)
+            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server) ?: return@launch
             if (isFinishing || isDestroyed || prefs.cloudServer.trim() != server) return@launch
             if (fetched != capabilities) {
                 capabilities = fetched

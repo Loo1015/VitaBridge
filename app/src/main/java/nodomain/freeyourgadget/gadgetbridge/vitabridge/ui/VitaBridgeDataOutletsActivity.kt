@@ -527,14 +527,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     bottomMargin = dp(2)
                 }
                 setOnTouchListener { v, event ->
-                    val scrollable = v.canScrollVertically(1) || v.canScrollVertically(-1)
-                    if (scrollable) {
-                        when (event.actionMasked) {
-                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                            val scrollable = v.canScrollVertically(1) || v.canScrollVertically(-1)
+                            if (scrollable) {
                                 v.parent?.requestDisallowInterceptTouchEvent(true)
-                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                                v.parent?.requestDisallowInterceptTouchEvent(false)
+                            }
                         }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            v.parent?.requestDisallowInterceptTouchEvent(false)
                     }
                     false
                 }
@@ -1053,7 +1054,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         if (!force && server == probedCloudServer) return
         probedCloudServer = server
         lifecycleScope.launch {
-            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server)
+            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server) ?: return@launch
             if (isFinishing || isDestroyed || prefs.cloudServer.trim() != server) return@launch
             if (fetched != cloudCapabilities) {
                 cloudCapabilities = fetched

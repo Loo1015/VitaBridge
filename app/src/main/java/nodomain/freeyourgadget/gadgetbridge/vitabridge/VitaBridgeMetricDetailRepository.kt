@@ -729,7 +729,7 @@ object VitaBridgeMetricDetailRepository {
             TodayCardId.ACTIVE_TIME -> movement?.active?.toFloat()?.takeIf { it > 0 }
             TodayCardId.SLEEP -> records.sleep[date]?.total?.toFloat()
             TodayCardId.HR, TodayCardId.STRESS, TodayCardId.SPO2 -> records.vitals[date]?.mean
-            TodayCardId.HRV -> records.hrv[date]?.lastNightAverage?.takeIf { it > 0 }?.toFloat()
+            TodayCardId.HRV -> records.hrv[date]?.lastNightAverage?.takeIf { it in 1..200 }?.toFloat()
             TodayCardId.GOALS -> goalProgress(date, targets, records).percent
             else -> null
         }
@@ -902,10 +902,12 @@ object VitaBridgeMetricDetailRepository {
             }
             TodayCardId.HRV -> {
                 checkNotNull(hrv)
-                val nights = (6L downTo 0L).map { records.hrv[day.minusDays(it)]?.lastNightAverage?.coerceAtLeast(0) ?: 0 }
+                val nights = (6L downTo 0L).map {
+                    records.hrv[day.minusDays(it)]?.lastNightAverage?.takeIf { v -> v in 1..200 } ?: 0
+                }
                 val valid = nights.filter { it > 0 }
-                val lastNight = hrv.lastNightAverage?.takeIf { it > 0 }
-                val weekMean = hrv.weeklyAverage?.takeIf { it > 0 } ?: valid.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                val lastNight = hrv.lastNightAverage?.takeIf { it in 1..200 }
+                val weekMean = hrv.weeklyAverage?.takeIf { it in 1..200 } ?: valid.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
                 val lastNightLabel = str(R.string.vb_r2_dtl_last_night, "昨夜")
                 val status = lastNight?.let {
                     context?.getString(R.string.vb_r2_dtl_hrv_last_night_lamp, it) ?: "$it ms · 昨夜"

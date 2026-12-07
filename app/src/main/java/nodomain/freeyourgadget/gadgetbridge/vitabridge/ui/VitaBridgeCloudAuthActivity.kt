@@ -22,8 +22,11 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
@@ -87,9 +90,12 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
     private var typedEmail: String = ""
     private var sendingCode: Boolean = false
     private var submitting: Boolean = false
-    private var countdownRemaining: Int = 0
+    internal var countdownRemaining: Int = 0
+        private set
+    private var countdownEndElapsedMs: Long = 0L
     private var countdownJob: Job? = null
     private var activeRequestJob: Job? = null
+    private val submittingDisabledViews = mutableListOf<View>()
 
     // Exposed internally for deterministic Robolectric UI tests.
     internal var emailField: VitaBridgeCloudAuthDialogs.SimpleField? = null
@@ -126,13 +132,26 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
         typedEmail = savedInstanceState?.getString(STATE_EMAIL)
             ?: intent.getStringExtra(EXTRA_INITIAL_EMAIL).orEmpty()
         capabilities = CloudAuthCapabilities(
-            emailEnabled = intent.getBooleanExtra(EXTRA_CAP_EMAIL_ENABLED, true),
+            emailEnabled = savedInstanceState?.getBoolean(
+                STATE_CAP_EMAIL,
+                intent.getBooleanExtra(EXTRA_CAP_EMAIL_ENABLED, true),
+            ) ?: intent.getBooleanExtra(EXTRA_CAP_EMAIL_ENABLED, true),
             anonymousEnabled = savedInstanceState?.getBoolean(STATE_CAP_ANON)
                 ?: intent.getBooleanExtra(EXTRA_CAP_ANON_ENABLED, false),
             inviteCodeRequired = savedInstanceState?.getBoolean(STATE_CAP_INVITE)
                 ?: intent.getBooleanExtra(EXTRA_CAP_INVITE_REQUIRED, false),
-            passwordMinLength = intent.getIntExtra(EXTRA_CAP_PWD_MIN_LEN, 8).coerceAtLeast(8),
-            codeLength = intent.getIntExtra(EXTRA_CAP_CODE_LEN, 6).coerceIn(4, 12),
+            passwordMinLength = (
+                savedInstanceState?.getInt(
+                    STATE_CAP_PWD_MIN,
+                    intent.getIntExtra(EXTRA_CAP_PWD_MIN_LEN, 8),
+                ) ?: intent.getIntExtra(EXTRA_CAP_PWD_MIN_LEN, 8)
+                ).coerceAtLeast(8),
+            codeLength = (
+                savedInstanceState?.getInt(
+                    STATE_CAP_CODE_LEN,
+                    intent.getIntExtra(EXTRA_CAP_CODE_LEN, 6),
+                ) ?: intent.getIntExtra(EXTRA_CAP_CODE_LEN, 6)
+                ).coerceIn(4, 12),
         )
         inviteRequired = savedInstanceState?.getBoolean(STATE_INVITE_REQUIRED)
             ?: capabilities.inviteCodeRequired
@@ -144,6 +163,11 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
             avoidKeyboard = true,
         )
         render()
+        val savedCountdownEndMs = savedInstanceState?.getLong(STATE_COUNTDOWN_END_MS, 0L) ?: 0L
+        if (savedCountdownEndMs > 0L) {
+            val left = ((savedCountdownEndMs - SystemClock.elapsedRealtime() + 999L) / 1000L).toInt()
+            if (left > 0) startCooldown(left)
+        }
         probeCapabilitiesIfNeeded()
     }
 
@@ -154,8 +178,12 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
         outState.putString(STATE_EMAIL, typedEmail)
         outState.putBoolean(STATE_INVITE_REQUIRED, inviteRequired)
         outState.putBoolean(STATE_SERVER_EXPANDED, advancedServerExpanded)
+        outState.putBoolean(STATE_CAP_EMAIL, capabilities.emailEnabled)
         outState.putBoolean(STATE_CAP_ANON, capabilities.anonymousEnabled)
         outState.putBoolean(STATE_CAP_INVITE, capabilities.inviteCodeRequired)
+        outState.putInt(STATE_CAP_PWD_MIN, capabilities.passwordMinLength)
+        outState.putInt(STATE_CAP_CODE_LEN, capabilities.codeLength)
+        outState.putLong(STATE_COUNTDOWN_END_MS, if (countdownRemaining > 0) countdownEndElapsedMs else 0L)
         super.onSaveInstanceState(outState)
     }
 
@@ -198,7 +226,7 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
         if (!force && server == probedServer) return
         probedServer = server
         lifecycleScope.launch {
-            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server)
+            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server) ?: return@launch
             if (isFinishing || isDestroyed || activeServer.trim() != server) return@launch
             val changed = fetched != capabilities
             capabilities = fetched
@@ -226,6 +254,7 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
         submitButton = null
         bannerView = null
         anonymousSectionVisible = false
+        submittingDisabledViews.clear()
 
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
 
@@ -256,6 +285,7 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
                 topMargin = dp(4)
                 bottomMargin = dp(4)
             }
+            submittingDisabledViews.add(switcher.root)
             content.addView(switcher.root)
         }
 
@@ -453,7 +483,7 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
             Mode.LOGIN -> getString(R.string.vb_cloud_auth_switch_to_register) to Mode.REGISTER
             Mode.RESET_PASSWORD -> getString(R.string.vb_cloud_auth_back_to_login) to Mode.LOGIN
         }
-        form.addView(TextView(this).apply {
+        val switchLink = TextView(this).apply {
             text = linkText
             textSize = 13f
             setTypeface(null, Typeface.BOLD)
@@ -466,7 +496,9 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
             }
             VitaBridgeUiMode.applyRippleForeground(this, 12)
             setOnClickListener { switchMode(targetMode) }
-        })
+        }
+        submittingDisabledViews.add(switchLink)
+        form.addView(switchLink)
 
         // Optional anonymous mode link ONLY when login mode and server explicitly enables it.
         if (currentMode == Mode.LOGIN && capabilities.anonymousEnabled) {
@@ -508,6 +540,7 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
                     }
                 },
             )
+            submittingDisabledViews.add(anonRow)
             form.addView(anonRow)
         }
 
@@ -527,68 +560,78 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
                 bottomMarginDp = 8,
             ),
         )
+        if (submitting) {
+            submittingDisabledViews.forEach { setTreeEnabled(it, false) }
+        }
     }
 
     private fun renderServerCard(content: LinearLayout) {
-        val normalized = VitaBridgeCloudClient.normalizeServer(activeServer)
-        val isCustom = normalized.isNotEmpty() && normalized != VitaBridgePrefs.DEFAULT_CLOUD_SERVER
+        val normalized = runCatching { VitaBridgeCloudClient.normalizeServer(activeServer) }.getOrNull()
+        val isCustom = normalized == null || normalized != VitaBridgePrefs.DEFAULT_CLOUD_SERVER
         val (card, rows) = VitaBridgeSurfaces.cardContainer(
             this,
             VitaBridgeSurfaces.Level.SURFACE,
             topMarginDp = 10,
             bottomMarginDp = 4,
         )
-        rows.addView(
+        val detailsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isVisible = advancedServerExpanded
+        }
+        VitaBridgeSurfaces.addDivider(detailsContainer)
+        detailsContainer.addView(
             VitaBridgeRows.row(
                 this,
-                title = getString(R.string.vb_cloud_advanced_server_title),
-                subtitle = if (isCustom) {
-                    getString(R.string.vb_cloud_advanced_server_sub_custom, activeServer)
-                } else {
-                    getString(R.string.vb_cloud_advanced_server_sub_default)
-                },
-                value = getString(if (advancedServerExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
-                showChevron = false,
+                title = getString(R.string.vb_cloud_server),
+                subtitle = activeServer,
                 enabled = !submitting,
-            ) {
-                captureTypedEmail()
-                advancedServerExpanded = !advancedServerExpanded
-                render()
-            }.root,
+            ) { editServerUrl() }.root,
         )
-        if (advancedServerExpanded) {
-            VitaBridgeSurfaces.addDivider(rows)
-            rows.addView(
+        if (isCustom) {
+            VitaBridgeSurfaces.addDivider(detailsContainer)
+            detailsContainer.addView(
                 VitaBridgeRows.row(
                     this,
-                    title = getString(R.string.vb_cloud_server),
-                    subtitle = activeServer,
+                    title = getString(R.string.vb_cloud_server_reset_default),
+                    subtitle = getString(R.string.vb_cloud_server_reset_default_sub, VitaBridgePrefs.DEFAULT_CLOUD_SERVER),
+                    showChevron = false,
                     enabled = !submitting,
-                ) { editServerUrl() }.root,
+                ) {
+                    captureTypedEmail()
+                    activeServer = VitaBridgePrefs.DEFAULT_CLOUD_SERVER
+                    prefs.cloudServer = activeServer
+                    probedServer = null
+                    capabilities = CloudAuthCapabilities()
+                    inviteRequired = false
+                    Toast.makeText(this, getString(R.string.vb_cloud_server_reset_done), Toast.LENGTH_SHORT).show()
+                    render()
+                    probeCapabilitiesIfNeeded(force = true)
+                }.root,
             )
-            if (isCustom) {
-                VitaBridgeSurfaces.addDivider(rows)
-                rows.addView(
-                    VitaBridgeRows.row(
-                        this,
-                        title = getString(R.string.vb_cloud_server_reset_default),
-                        subtitle = getString(R.string.vb_cloud_server_reset_default_sub, VitaBridgePrefs.DEFAULT_CLOUD_SERVER),
-                        showChevron = false,
-                        enabled = !submitting,
-                    ) {
-                        captureTypedEmail()
-                        activeServer = VitaBridgePrefs.DEFAULT_CLOUD_SERVER
-                        prefs.cloudServer = activeServer
-                        probedServer = null
-                        capabilities = CloudAuthCapabilities()
-                        inviteRequired = false
-                        Toast.makeText(this, getString(R.string.vb_cloud_server_reset_done), Toast.LENGTH_SHORT).show()
-                        render()
-                        probeCapabilitiesIfNeeded(force = true)
-                    }.root,
-                )
-            }
         }
+        lateinit var headerHandle: VitaBridgeRows.RowHandle
+        headerHandle = VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_cloud_advanced_server_title),
+            subtitle = if (isCustom) {
+                getString(R.string.vb_cloud_advanced_server_sub_custom, activeServer)
+            } else {
+                getString(R.string.vb_cloud_advanced_server_sub_default)
+            },
+            value = getString(if (advancedServerExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
+            showChevron = false,
+            enabled = !submitting,
+        ) {
+            if (submitting) return@row
+            advancedServerExpanded = !advancedServerExpanded
+            detailsContainer.isVisible = advancedServerExpanded
+            headerHandle.valueView?.text = getString(
+                if (advancedServerExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand,
+            )
+        }
+        rows.addView(headerHandle.root)
+        rows.addView(detailsContainer, MATCH_PARENT, WRAP_CONTENT)
+        submittingDisabledViews.add(card)
         content.addView(card)
     }
 
@@ -652,15 +695,18 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
         }
     }
 
-    private fun startCooldown(seconds: Int) {
+    internal fun startCooldown(seconds: Int) {
         countdownJob?.cancel()
-        countdownRemaining = seconds.coerceAtLeast(1)
+        val clamped = seconds.coerceAtLeast(1)
+        countdownRemaining = clamped
+        countdownEndElapsedMs = SystemClock.elapsedRealtime() + clamped * 1000L
         countdownJob = lifecycleScope.launch {
             while (countdownRemaining > 0) {
                 otpField?.sendButton?.let { syncSendButtonState(it) }
                 delay(1000L)
                 countdownRemaining--
             }
+            countdownEndElapsedMs = 0L
             otpField?.sendButton?.let { syncSendButtonState(it) }
         }
     }
@@ -745,13 +791,37 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
         }
     }
 
+    private fun setTreeEnabled(view: View, enabled: Boolean) {
+        view.isEnabled = enabled
+        view.alpha = if (enabled) 1f else VitaBridgeButtons.DISABLED_ALPHA
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                setChildEnabled(view.getChildAt(i), enabled)
+            }
+        }
+    }
+
+    private fun setChildEnabled(view: View, enabled: Boolean) {
+        view.isEnabled = enabled
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                setChildEnabled(view.getChildAt(i), enabled)
+            }
+        }
+    }
+
     private fun setSubmittingState(active: Boolean, defaultLabel: String) {
+        if (active) {
+            activeRequestJob?.cancel()
+            sendingCode = false
+        }
         submitting = active
         submitButton?.apply {
             isEnabled = !active
             alpha = if (active) VitaBridgeButtons.DISABLED_ALPHA else 1f
             text = if (active) getString(R.string.vb_cloud_submitting) else defaultLabel
         }
+        submittingDisabledViews.forEach { setTreeEnabled(it, !active) }
         otpField?.sendButton?.let { syncSendButtonState(it) }
     }
 
@@ -828,6 +898,8 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
             if (isFinishing || isDestroyed) return@launch
             res.onSuccess { session ->
                 countdownJob?.cancel()
+                countdownRemaining = 0
+                countdownEndElapsedMs = 0L
                 Toast.makeText(
                     this@VitaBridgeCloudAuthActivity,
                     getString(R.string.vb_cloud_email_register_done),
@@ -975,6 +1047,7 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
             res.onSuccess {
                 countdownJob?.cancel()
                 countdownRemaining = 0
+                countdownEndElapsedMs = 0L
                 submitting = false
                 typedEmail = emailValue
                 Toast.makeText(
@@ -1149,8 +1222,12 @@ class VitaBridgeCloudAuthActivity : AppCompatActivity() {
         private const val STATE_EMAIL = "state_email"
         private const val STATE_INVITE_REQUIRED = "state_invite_required"
         private const val STATE_SERVER_EXPANDED = "state_server_expanded"
+        private const val STATE_CAP_EMAIL = "state_cap_email"
         private const val STATE_CAP_ANON = "state_cap_anon"
         private const val STATE_CAP_INVITE = "state_cap_invite"
+        private const val STATE_CAP_PWD_MIN = "state_cap_pwd_min"
+        private const val STATE_CAP_CODE_LEN = "state_cap_code_len"
+        private const val STATE_COUNTDOWN_END_MS = "state_countdown_end_ms"
 
         fun createIntent(
             context: Context,

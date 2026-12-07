@@ -696,15 +696,15 @@ internal object VitaBridgeCloudAuthDialogs {
         if (initialEmail.isBlank()) emailField.edit.requestFocus() else otpRow.edit.requestFocus()
     }
 
-    suspend fun fetchCapabilitiesQuietly(server: String): CloudAuthCapabilities {
-        if (!VitaBridgeCloudClient.isValidServerUrl(server)) return CloudAuthCapabilities()
+    suspend fun fetchCapabilitiesQuietly(server: String): CloudAuthCapabilities? {
+        if (!VitaBridgeCloudClient.isValidServerUrl(server)) return null
         return withContext(Dispatchers.IO) {
             try {
                 VitaBridgeCloudClient(server).getAuthCapabilities()
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
-                CloudAuthCapabilities()
+                null
             }
         }
     }
@@ -1354,7 +1354,8 @@ internal object VitaBridgeCloudAuthDialogs {
         }
 
         val spamHint = TextView(context).apply {
-            val isOfficial = VitaBridgeCloudClient.normalizeServer(server) == VitaBridgePrefs.DEFAULT_CLOUD_SERVER
+            val isOfficial = runCatching { VitaBridgeCloudClient.normalizeServer(server) }.getOrNull() ==
+                VitaBridgePrefs.DEFAULT_CLOUD_SERVER
             text = context.getString(
                 if (isOfficial) R.string.vb_cloud_code_spam_hint_official
                 else R.string.vb_cloud_code_spam_hint_generic,

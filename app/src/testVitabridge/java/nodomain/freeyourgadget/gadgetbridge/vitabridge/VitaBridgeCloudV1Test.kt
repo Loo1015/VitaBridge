@@ -586,10 +586,14 @@ class VitaBridgeCloudV1Test {
         assertEquals("https://api.vitabridge.org", prefs.cloudServer)
         assertFalse(prefs.isCloudServerCustomized)
 
-        prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, 123456L, "ok")
+        prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, 123456L, "retry: timeout")
         assertEquals(123456L, prefs.getLastSyncTimeMillis(VitaBridgePrefs.SINK_CLOUD))
+        assertEquals(0L, prefs.getLastSuccessTimeMillis(VitaBridgePrefs.SINK_CLOUD))
+        prefs.recordSyncSuccess(VitaBridgePrefs.SINK_CLOUD, 234567L)
+        assertEquals(234567L, prefs.getLastSuccessTimeMillis(VitaBridgePrefs.SINK_CLOUD))
         prefs.clearSyncStatus(VitaBridgePrefs.SINK_CLOUD)
         assertEquals(0L, prefs.getLastSyncTimeMillis(VitaBridgePrefs.SINK_CLOUD))
+        assertEquals(0L, prefs.getLastSuccessTimeMillis(VitaBridgePrefs.SINK_CLOUD))
 
         val store = VitaBridgeSecretStore(ctx, ctx.getSharedPreferences("cloud-v1-multikey-sec", Context.MODE_PRIVATE))
         store.saveCloudV1Session(
