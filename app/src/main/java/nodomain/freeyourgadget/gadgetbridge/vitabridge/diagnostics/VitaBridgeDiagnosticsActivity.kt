@@ -8,15 +8,13 @@ import android.text.InputFilter
 import android.text.InputType
 import android.util.Patterns
 import android.view.View
-import android.widget.ArrayAdapter
+import android.content.res.ColorStateList
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Spinner
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +23,8 @@ import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsPage
 import org.json.JSONObject
 import java.util.UUID
 
@@ -32,14 +32,14 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
     private lateinit var upload: VitaBridgeDiagnosticsUpload
     private val address get() = intent.getStringExtra("address")
     private val pairing get() = intent.getBooleanExtra("pairing", false)
-    private lateinit var content: LinearLayout
+    private lateinit var page: VitaBridgeSettingsPage
     private var busy = false
     private var saveDraft: (() -> JSONObject)? = null
     private var previewedDraft: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = getString(R.string.vb_diagnostics_title)
+        page = VitaBridgeSettingsPage(this, getString(R.string.vb_diagnostics_title), avoidKeyboard = true)
         upload = VitaBridgeDiagnosticsUpload(applicationContext)
         renderInitial(savedInstanceState?.getString("draft"), savedInstanceState?.getBoolean("preview") == true)
     }
@@ -74,70 +74,89 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
     private fun reset() {
         previewedDraft = null
         saveDraft = null
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val padding = (24 * resources.displayMetrics.density).toInt()
-            setPadding(padding, padding, padding, padding)
+        page.content.removeAllViews()
+        (page.content.parent as? View)?.scrollTo(0, 0)
+    }
+
+    private fun text(value: CharSequence, parent: LinearLayout = page.content, subtle: Boolean = false) {
+        parent.addView(page.label(value.toString(), 14f, if (subtle) R.color.vb_ink2 else R.color.vb_ink).apply {
+            val inset = page.dp(16)
+            setPadding(inset, page.dp(12), inset, page.dp(12))
+            setLineSpacing(page.dp(3).toFloat(), 1f)
+        })
+    }
+
+    private fun button(label: Int, primary: Boolean = true, action: () -> Unit): View {
+        return page.pill(getString(label), primary) { if (!busy) action() }.also {
+            page.content.addView(it, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = page.dp(if (primary) 16 else 8)
+            })
         }
-        setContentView(ScrollView(this).apply { addView(content) })
-    }
-
-    private fun text(value: CharSequence) {
-        content.addView(TextView(this).apply {
-            text = value
-            setTextIsSelectable(true)
-        })
-    }
-
-    private fun button(label: Int, action: () -> Unit) {
-        content.addView(MaterialButton(this).apply {
-            setText(label)
-            setOnClickListener { if (!busy) action() }
-        })
     }
 
     private fun startPage() {
         reset()
-        text(getString(R.string.vb_diagnostics_scope))
+        text(getString(R.string.vb_diagnostics_scope), page.section(getString(R.string.vb_diagnostics_recording)))
         button(R.string.vb_diagnostics_start) {
             VitaBridgeDiagnostics.begin(pairing, address)
             Toast.makeText(this, R.string.vb_diagnostics_started, Toast.LENGTH_LONG).show()
             finish()
         }
-        button(R.string.vb_diagnostics_describe) { edit(VitaBridgeDiagnostics.finish(pairing, address)) }
+        button(R.string.vb_diagnostics_describe, primary = false) { edit(VitaBridgeDiagnostics.finish(pairing, address)) }
     }
 
-    private fun input(label: Int, value: String, type: Int, limit: Int): EditText {
-        val labelView = TextView(this).apply { setText(label) }
+    private fun input(parent: LinearLayout, label: Int, value: String, type: Int, limit: Int): EditText {
+        val labelView = page.label(getString(label), 13f, R.color.vb_ink2, bold = true).apply {
+            setPadding(page.dp(16), page.dp(12), page.dp(16), 0)
+        }
         val field = EditText(this).apply {
             id = View.generateViewId()
             inputType = type
+            textSize = 16f
+            setTextColor(page.color(R.color.vb_ink))
+            backgroundTintList = ColorStateList.valueOf(page.color(R.color.vb_teal))
+            minHeight = page.dp(48)
             filters = arrayOf(InputFilter.LengthFilter(limit))
+            if (type and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0) {
+                minLines = 3
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            }
             setText(value)
         }
         labelView.labelFor = field.id
-        content.addView(labelView)
-        content.addView(field)
+        parent.addView(labelView)
+        parent.addView(field, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(page.dp(16), 0, page.dp(16), page.dp(12))
+        })
         return field
     }
 
     private fun edit(capture: VitaBridgeDiagnostics.Capture, draft: JSONObject? = null) {
         reset()
-        val category = Spinner(this)
-        content.addView(TextView(this).apply {
-            setText(R.string.vb_diagnostics_category)
-            category.id = View.generateViewId()
-            labelFor = category.id
-        })
-        category.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
-            categoryLabels.map { getString(it) })
+        val device = page.section(getString(R.string.vb_diagnostics_device))
         val draftCategory = draft?.optString("category")?.let(categories::indexOf)
-        category.setSelection(draftCategory?.takeIf { it >= 0 } ?: if (pairing) 0 else 1)
-        val model = input(R.string.vb_diagnostics_model, draft?.optString("model")
+        var selected = draftCategory?.takeIf { it >= 0 } ?: if (pairing) 0 else 1
+        val choices = categoryLabels.map { VitaBridgeDialogs.ChoiceItem(getString(it)) }
+        lateinit var categoryValue: TextView
+        categoryValue = page.choiceRow(
+            device, getString(R.string.vb_diagnostics_category), getString(categoryLabels[selected]),
+        ) {
+            VitaBridgeDialogs.showSingleChoice(
+                this, getText(R.string.vb_diagnostics_category), choices, selectedIndex = selected,
+            ) { index ->
+                selected = index
+                categoryValue.setText(categoryLabels[index])
+            }
+        }
+        page.divider(device)
+        val model = input(device, R.string.vb_diagnostics_model, draft?.optString("model")
             ?: capture.model ?: intent.getStringExtra("model").orEmpty(), InputType.TYPE_CLASS_TEXT, 120)
-        val description = input(R.string.vb_diagnostics_description, draft?.optString("description").orEmpty(),
+        val problem = page.section(getString(R.string.vb_diagnostics_problem))
+        val description = input(problem, R.string.vb_diagnostics_description, draft?.optString("description").orEmpty(),
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE, 2000)
-        val email = input(R.string.vb_diagnostics_email, draft?.optString("contact_email").orEmpty(),
+        text(getString(R.string.vb_diagnostics_privacy_hint), problem, subtle = true)
+        val contactCard = page.section(topMarginDp = 12)
+        val email = input(contactCard, R.string.vb_diagnostics_email, draft?.optString("contact_email").orEmpty(),
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 254)
         val id = draft?.getString("report_id") ?: UUID.randomUUID().toString()
         saveDraft = {
@@ -147,7 +166,7 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
                 .put("firmware", intent.getStringExtra("firmware")?.takeIf { it.isNotBlank() } ?: "unknown")
                 .put("app_version", BuildConfig.VERSION_NAME)
                 .put("android_version", Build.VERSION.RELEASE)
-                .put("category", categories.getOrElse(category.selectedItemPosition) { "other" })
+                .put("category", categories[selected])
                 .put("description", description.text.toString().trim())
                 .put("contact_email", email.text.toString().trim())
                 .put("events", capture.events)
@@ -174,22 +193,50 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         reset()
         if (!pending) previewedDraft = report
         val body = JSONObject(report)
-        text(getString(R.string.vb_diagnostics_preview_details,
-            body.getString("model"), body.getString("firmware"), body.getString("app_version"),
-            body.getString("android_version"), getString(categoryLabels[categories.indexOf(body.getString("category"))]),
-            body.getString("description"), body.optString("contact_email").ifEmpty { "—" }, body.getString("report_id")))
+        val summary = page.section(getString(R.string.vb_diagnostics_problem))
+        val category = categoryLabels[categories.indexOf(body.getString("category"))]
+        page.row(summary, getString(category), subtitle = body.getString("model"))
+        page.divider(summary)
+        text(body.getString("description"), summary)
+
         val events = body.getJSONArray("events")
-        text(getString(R.string.vb_diagnostics_events))
-        if (events.length() == 0) text(getString(R.string.vb_diagnostics_no_events))
+        val diagnostics = page.section(getString(R.string.vb_diagnostics_recording))
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        val metadata = getString(R.string.vb_diagnostics_preview_metadata,
+            body.getString("firmware"), body.getString("app_version"), body.getString("android_version"),
+            body.optString("contact_email").ifEmpty { "—" }, body.getString("report_id"))
+        text(metadata, details)
         for (index in 0 until events.length()) {
             val event = events.getJSONObject(index)
-            text(getString(R.string.vb_diagnostics_event,
+            page.divider(details)
+            page.row(details,
                 getString(stageLabels.getValue(event.getString("stage"))),
-                getString(outcomeLabels.getValue(event.getString("outcome"))),
-                event.getLong("elapsed_ms")))
+                subtitle = getString(R.string.vb_diagnostics_event_detail,
+                    getString(outcomeLabels.getValue(event.getString("outcome"))), event.getLong("elapsed_ms")))
         }
-        text(getString(R.string.vb_diagnostics_consent))
-        button(if (pending) R.string.vb_diagnostics_retry else R.string.vb_diagnostics_send) {
+        lateinit var detailToggle: TextView
+        detailToggle = page.choiceRow(
+            diagnostics, getString(R.string.vb_diagnostics_report_details), getString(R.string.vb_diagnostics_expand),
+            subtitle = resources.getQuantityString(R.plurals.vb_diagnostics_event_count, events.length(), events.length()),
+        ) {
+            val expanded = details.visibility != View.VISIBLE
+            details.visibility = if (expanded) View.VISIBLE else View.GONE
+            detailToggle.setText(if (expanded) R.string.vb_diagnostics_collapse else R.string.vb_diagnostics_expand)
+        }
+        diagnostics.addView(details)
+        text(getString(R.string.vb_diagnostics_consent), subtle = true)
+        lateinit var send: View
+        send = button(if (pending) R.string.vb_diagnostics_retry else R.string.vb_diagnostics_send) {
+            send.isEnabled = false
+            val progress = ProgressBar(this).apply {
+                contentDescription = getString(R.string.vb_diagnostics_sending)
+            }
+            page.content.addView(progress, page.content.indexOfChild(send), LinearLayout.LayoutParams(page.dp(24), page.dp(24)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+            })
             busy = true
             lifecycleScope.launch {
                 try {
@@ -200,12 +247,14 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
                         button(R.string.ok) { finish() }
                     }
                 } finally {
+                    progress.parent?.let { (it as LinearLayout).removeView(progress) }
+                    send.isEnabled = true
                     busy = false
                 }
             }
         }
-        if (edit != null) button(R.string.vb_diagnostics_edit, edit)
-        if (pending) button(R.string.delete) {
+        if (edit != null) button(R.string.vb_diagnostics_edit, primary = false, action = edit)
+        if (pending) button(R.string.delete, primary = false) {
             MaterialAlertDialogBuilder(this)
                 .setMessage(R.string.vb_diagnostics_discard)
                 .setNegativeButton(R.string.cancel, null)

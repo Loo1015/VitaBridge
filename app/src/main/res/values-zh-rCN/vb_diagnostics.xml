@@ -8,15 +8,11 @@
     <string name="vb_diagnostics_describe">直接描述问题</string>
     <string name="vb_diagnostics_category">问题类别</string>
     <string name="vb_diagnostics_model">设备型号</string>
-    <string name="vb_diagnostics_description">发生了什么？请勿填写设备地址、密钥、健康数据等隐私信息。</string>
+    <string name="vb_diagnostics_description">发生了什么？</string>
     <string name="vb_diagnostics_description_required">请描述问题。</string>
     <string name="vb_diagnostics_email">联系邮箱（选填）</string>
     <string name="vb_diagnostics_email_invalid">请输入有效的邮箱地址。</string>
     <string name="vb_diagnostics_preview">预览报告</string>
-    <string name="vb_diagnostics_preview_details">型号 %1$s\n固件 %2$s\nVitaBridge %3$s\nAndroid %4$s\n类别 %5$s\n描述 %6$s\n联系邮箱 %7$s\n反馈编号 %8$s</string>
-    <string name="vb_diagnostics_events">本次记录的事件</string>
-    <string name="vb_diagnostics_no_events">本次没有记录到事件。</string>
-    <string name="vb_diagnostics_event">%1$s · %2$s · %3$d 毫秒</string>
     <string name="vb_diagnostics_consent">点击发送即同意将上方报告提交给 VitaBridge。报告将在 30 天后过期。记录的事件仅包含阶段、结果和经过时间。</string>
     <string name="vb_diagnostics_send">发送给 VitaBridge</string>
     <string name="vb_diagnostics_retry">重试发送给 VitaBridge</string>
@@ -35,4 +31,17 @@
     <string name="vb_diagnostics_event_success">成功</string>
     <string name="vb_diagnostics_event_failed">失败</string>
     <string name="vb_diagnostics_event_observed">已观察到</string>
+    <string name="vb_diagnostics_recording">诊断记录</string>
+    <string name="vb_diagnostics_device">设备信息</string>
+    <string name="vb_diagnostics_problem">问题描述</string>
+    <string name="vb_diagnostics_privacy_hint">请勿填写设备地址、密钥或健康数据。</string>
+    <string name="vb_diagnostics_preview_metadata">固件 %1$s\nVitaBridge %2$s\nAndroid %3$s\n联系邮箱 %4$s\n反馈编号 %5$s</string>
+    <string name="vb_diagnostics_event_detail">%1$s · %2$d 毫秒</string>
+    <string name="vb_diagnostics_report_details">报告详情</string>
+    <string name="vb_diagnostics_sending">正在发送报告…</string>
+    <string name="vb_diagnostics_expand">展开</string>
+    <string name="vb_diagnostics_collapse">收起</string>
+    <plurals name="vb_diagnostics_event_count">
+        <item quantity="other">%d 条事件</item>
+    </plurals>
 </resources>
