@@ -1,0 +1,274 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="646" viewBox="0 0 1200 646"
+     role="img" aria-labelledby="vb-arch-en-dark-title vb-arch-en-dark-desc">
+  <title id="vb-arch-en-dark-title">VitaBridge Data Flow and Privacy Architecture (Dark)</title>
+  <desc id="vb-arch-en-dark-desc">Three-zone left-to-right data flow: Left column covers multi-source inputs (wearables and smart scales, external fitness apps, GPX and FIT route files). Center dashed boundary shows local on-device Android processing (Gadgetbridge core with SQLite, Health Connect hub across 25 record types, GPX/FIT file importer, VitaBridge fusion hub, and local dashboard UI). Right column shows three opt-in open outlets disabled by default: 1. Remote MCP Server and REST API (api.vitabridge.org or self-hosted), 2. Local export (daily JSONL files), and 3. HTTPS Webhook push.</desc>
+
+  <defs>
+    <pattern id="vb-arch-en-dark-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="0.9" fill="#64748B" opacity="0.22"/>
+    </pattern>
+
+    <marker id="vb-en-d-arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4ADE80"/>
+    </marker>
+    <marker id="vb-en-d-arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38BDF8"/>
+    </marker>
+    <marker id="vb-en-d-arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#FB923C"/>
+    </marker>
+    <marker id="vb-en-d-arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#88A0B5"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="646" rx="28" fill="#0C1820"/>
+  <rect x="1" y="1" width="1198" height="644" rx="27" fill="url(#vb-arch-en-dark-dots)" stroke="#1E3444" stroke-width="1.8"/>
+
+  <g transform="translate(30 27)">
+    <rect x="0" y="2" width="150" height="31" rx="15.5" fill="#103247"/>
+    <circle cx="17" cy="17.5" r="4.2" fill="#38BDF8"/>
+    <text x="29" y="22.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.5" font-weight="800" fill="#38BDF8">02 · Architecture</text>
+
+    <text x="166" y="26.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="800" fill="#F1F5F9">Local-First, Open Health Data Bridge</text>
+
+    <text x="1140" y="23" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#88A0B5">MCP / REST v1 · Envelope v1 · AGPLv3</text>
+  </g>
+
+  <rect x="30" y="102" width="248" height="454" rx="20"
+        fill="#10202B" fill-opacity="0.72" stroke="#233B4D" stroke-width="1.4"/>
+  <rect x="44" y="89" width="186" height="25" rx="12.5" fill="#0C1820" stroke="#233B4D" stroke-width="1.1"/>
+  <text x="137" y="106" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="800" letter-spacing="0.015em" fill="#88A0B5">01 · MULTI-SOURCE INPUTS</text>
+
+  <rect x="342" y="102" width="512" height="454" rx="20"
+        fill="#0EA5E9" fill-opacity="0.06"
+        stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="7 5"/>
+  <rect x="360" y="89" width="380" height="25" rx="12.5" fill="#0C1820" stroke="#38BDF8" stroke-width="1.2"/>
+  <circle cx="376" cy="101.5" r="3.8" fill="#4ADE80"/>
+  <text x="387" y="106" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" font-weight="800" letter-spacing="0.015em" fill="#7DD3FC">02 · LOCAL ANDROID PRIVACY BOUNDARY (ON-DEVICE)</text>
+
+  <rect x="918" y="102" width="252" height="454" rx="20"
+        fill="#10202B" fill-opacity="0.72" stroke="#233B4D" stroke-width="1.4"/>
+  <rect x="926" y="89" width="236" height="25" rx="12.5" fill="#0C1820" stroke="#233B4D" stroke-width="1.1"/>
+  <text x="1044" y="105.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.5" font-weight="800" letter-spacing="0.01em" fill="#88A0B5">03 · OPEN OUTLETS (OFF BY DEFAULT)</text>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="264" y1="194" x2="354" y2="194" stroke="#4ADE80" stroke-width="2.3" marker-end="url(#vb-en-d-arr-green)"/>
+    <line x1="264" y1="342" x2="354" y2="342" stroke="#38BDF8" stroke-width="2.3" marker-end="url(#vb-en-d-arr-sky)"/>
+    <line x1="264" y1="482" x2="354" y2="482" stroke="#FB923C" stroke-width="2.3" marker-end="url(#vb-en-d-arr-orange)"/>
+
+    <line x1="459" y1="249" x2="459" y2="283" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#vb-en-d-arr-sky)"/>
+    <line x1="560" y1="194" x2="640" y2="194" stroke="#4ADE80" stroke-width="2.2" marker-end="url(#vb-en-d-arr-green)"/>
+    <line x1="560" y1="322" x2="640" y2="322" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#vb-en-d-arr-sky)"/>
+    <path d="M 560,482 H 592 Q 600,482 600,474 V 376 Q 600,368 608,368 H 640"
+          stroke="#FB923C" stroke-width="2.2" marker-end="url(#vb-en-d-arr-orange)"/>
+    <line x1="741" y1="398" x2="741" y2="430" stroke="#88A0B5" stroke-width="2.1" marker-end="url(#vb-en-d-arr-slate)"/>
+
+    <line x1="838" y1="194" x2="928" y2="194" stroke="#38BDF8" stroke-width="2.3" marker-end="url(#vb-en-d-arr-sky)"/>
+    <line x1="838" y1="342" x2="928" y2="342" stroke="#4ADE80" stroke-width="2.3" marker-end="url(#vb-en-d-arr-green)"/>
+    <path d="M 838,372 H 878 Q 886,372 886,380 V 474 Q 886,482 894,482 H 928"
+          stroke="#FB923C" stroke-width="2.3" marker-end="url(#vb-en-d-arr-orange)"/>
+  </g>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="700" text-anchor="middle">
+    <rect x="275" y="167" width="68" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="309" y="180.5" fill="#86EFAC">Direct BLE</text>
+
+    <rect x="277" y="315" width="64" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="309" y="328.5" fill="#7DD3FC">HC Write</text>
+
+    <rect x="276" y="455" width="66" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="309" y="468.5" fill="#FDBA74" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.2">.gpx / .fit</text>
+
+    <text x="469" y="270" text-anchor="start" fill="#7DD3FC" font-size="10.8">Write metrics</text>
+
+    <text x="601" y="181" fill="#86EFAC">Live events</text>
+    <text x="601" y="210" fill="#88A0B5" font-size="9.6" font-weight="600">Instant emit</text>
+
+    <text x="601" y="309" fill="#7DD3FC">25 types</text>
+    <text x="601" y="338" fill="#88A0B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.4" font-weight="600">Changes API</text>
+
+    <rect x="568" y="415" width="64" height="20" rx="10" fill="#0E202C"/>
+    <text x="600" y="429" fill="#FDBA74">Route merge</text>
+
+    <text x="752" y="418" text-anchor="start" fill="#88A0B5" font-size="10.8">Local UI</text>
+
+    <rect x="849" y="167" width="72" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="885" y="180.5" fill="#7DD3FC">Allowlist</text>
+    <text x="885" y="210" fill="#88A0B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.4" font-weight="600">HTTPS · Gzip</text>
+
+    <rect x="850" y="315" width="70" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="885" y="328.5" fill="#86EFAC">Daily files</text>
+    <text x="885" y="357" fill="#88A0B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.6" font-weight="600">JSONL</text>
+
+    <rect x="852" y="416" width="68" height="20" rx="10" fill="#0C1820"/>
+    <text x="886" y="430" fill="#FDBA74">Live push</text>
+  </g>
+
+  <g transform="translate(44 138)">
+    <rect x="0" y="0" width="220" height="112" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="13" y="14" width="32" height="32" rx="9" fill="#0F3322"/>
+    <rect x="23" y="22" width="12" height="16" rx="3" fill="none" stroke="#4ADE80" stroke-width="2"/>
+    <path d="M 26 22 V 19.5 M 32 22 V 19.5 M 26 38 V 40.5 M 32 38 V 40.5" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="53" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14.5" font-weight="800" fill="#F1F5F9">Wearables &amp; Scales</text>
+    <text x="53" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="600" fill="#88A0B5">600+ bands · watches · scales</text>
+    <text x="13" y="69" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#B6C5D3">HR · Sleep · Steps · SpO2 · Stress</text>
+    <rect x="13" y="80" width="96" height="21" rx="10.5" fill="#1A2F3D"/>
+    <text x="61" y="94.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.2" font-weight="700" fill="#CBD5E1">Weight / Body fat</text>
+    <rect x="115" y="80" width="76" height="21" rx="10.5" fill="#0F3322"/>
+    <text x="153" y="94.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.2" font-weight="700" fill="#86EFAC">Vendor-free</text>
+  </g>
+
+  <g transform="translate(44 286)">
+    <rect x="0" y="0" width="220" height="112" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="13" y="14" width="32" height="32" rx="9" fill="#103247"/>
+    <path d="M 21 30 H 37 M 23 25 V 35 M 35 25 V 35 M 19.5 27 V 33 M 38.5 27 V 33" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+    <text x="53" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14.5" font-weight="800" fill="#F1F5F9">External Fitness Apps</text>
+    <text x="53" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="600" fill="#88A0B5">Strength · Running · Cycling</text>
+    <text x="13" y="69" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#B6C5D3">e.g., Open Gym &amp; workout trackers</text>
+    <rect x="13" y="80" width="144" height="21" rx="10.5" fill="#103247"/>
+    <text x="85" y="94.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.2" font-weight="700" fill="#7DD3FC">Bring your own tracker</text>
+  </g>
+
+  <g transform="translate(44 434)">
+    <rect x="0" y="0" width="220" height="98" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="13" y="14" width="32" height="32" rx="9" fill="#3B2110"/>
+    <circle cx="22" cy="36" r="2.6" fill="#FB923C"/>
+    <circle cx="36" cy="24" r="2.6" fill="#FB923C"/>
+    <path d="M 24 34 C 26 27, 32 33, 34 26" fill="none" stroke="#FB923C" stroke-width="2" stroke-linecap="round"/>
+    <text x="53" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14.5" font-weight="800" fill="#F1F5F9">GPX / FIT Files</text>
+    <text x="53" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11" font-weight="600" fill="#88A0B5">Bike computers · GPS exports</text>
+    <text x="13" y="72" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.5" fill="#B6C5D3">Share sheet or watched inbox folder</text>
+  </g>
+
+  <g transform="translate(358 138)">
+    <rect x="0" y="0" width="202" height="111" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="13" y="14" width="28" height="28" rx="8" fill="#1A2F3D"/>
+    <path d="M 24 23 L 31 32 L 27 36 V 20 L 31 24 L 24 33" fill="none" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="48" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800" fill="#F1F5F9">Gadgetbridge Core</text>
+    <text x="48" y="43" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.6" font-weight="600" fill="#88A0B5">Open protocol stack · SQLite</text>
+    <text x="13" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" fill="#B6C5D3">Upstream multi-brand BLE drivers</text>
+    <rect x="13" y="79" width="174" height="21" rx="10.5" fill="#0F3322"/>
+    <text x="100" y="93" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.6" font-weight="700" fill="#86EFAC">scale_weighed · wakeup</text>
+  </g>
+
+  <g transform="translate(358 286)">
+    <rect x="0" y="0" width="202" height="111" rx="16" fill="#13222D" stroke="#1E5B7B" stroke-width="1.6"/>
+    <rect x="13" y="14" width="28" height="28" rx="8" fill="#103247"/>
+    <path d="M 27 35 L 21 29.5 A 3.6 3.6 0 0 1 26.2 24.4 L 27 25.2 L 27.8 24.4 A 3.6 3.6 0 0 1 33 29.5 Z" fill="none" stroke="#38BDF8" stroke-width="1.9" stroke-linejoin="round"/>
+    <circle cx="27" cy="29.5" r="1.6" fill="#4ADE80"/>
+    <text x="48" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14.5" font-weight="800" fill="#F1F5F9">Health Connect</text>
+    <text x="48" y="43" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.6" font-weight="600" fill="#7DD3FC">Android system health hub</text>
+    <text x="13" y="67" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" fill="#B6C5D3">Cross-app sync &amp; deduplication</text>
+    <rect x="13" y="79" width="98" height="21" rx="10.5" fill="#103247"/>
+    <text x="62" y="93" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="700" fill="#7DD3FC">25 record types</text>
+    <rect x="116" y="79" width="72" height="21" rx="10.5" fill="#1A2F3D"/>
+    <text x="152" y="93" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1">Delta sync</text>
+  </g>
+
+  <g transform="translate(358 434)">
+    <rect x="0" y="0" width="202" height="98" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="13" y="14" width="28" height="28" rx="8" fill="#3B2110"/>
+    <path d="M 20 24 H 25 L 27 26 H 34 V 34 H 20 Z" fill="none" stroke="#FB923C" stroke-width="1.8" stroke-linejoin="round"/>
+    <text x="48" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="800" fill="#F1F5F9">Route File Importer</text>
+    <text x="48" y="43" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.6" font-weight="600" fill="#88A0B5">Auto-folder scan &amp; share</text>
+    <text x="13" y="72" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" fill="#B6C5D3">Deduplicates tracks &amp; splits locally</text>
+  </g>
+
+  <g transform="translate(644 138)">
+    <rect x="0" y="0" width="194" height="260" rx="20" fill="#0B2738" stroke="#38BDF8" stroke-width="2.2"/>
+
+    <g transform="translate(15 18)">
+      <circle cx="10" cy="11" r="7.5" fill="none" stroke="#38BDF8" stroke-width="2.2"/>
+      <circle cx="19" cy="11" r="7.5" fill="none" stroke="#4ADE80" stroke-width="2.2"/>
+      <path d="M 9 11 H 12.5 L 14.2 7.5 L 16.4 14.5 L 18 11 H 21" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="51" y="30" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="800" fill="#F8FAFC">VitaBridge</text>
+    <text x="51" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.8" font-weight="600" fill="#7DD3FC">Fusion &amp; Dispatch Hub</text>
+
+    <line x1="15" y1="58" x2="179" y2="58" stroke="#1F5675" stroke-width="1"/>
+
+    <rect x="13" y="70" width="168" height="47" rx="11" fill="#12374D" stroke="#1F5675" stroke-width="1"/>
+    <circle cx="25" cy="87" r="3.5" fill="#4ADE80"/>
+    <text x="35" y="91" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" fill="#F1F5F9">Workout × HR Merge</text>
+    <text x="25" y="107" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.2" fill="#94B3C8">Links band HR to external logs</text>
+
+    <rect x="13" y="127" width="168" height="47" rx="11" fill="#12374D" stroke="#1F5675" stroke-width="1"/>
+    <circle cx="25" cy="144" r="3.5" fill="#38BDF8"/>
+    <text x="35" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" fill="#F1F5F9">On-Device Metrics</text>
+    <text x="25" y="164" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.2" fill="#94B3C8">Calories · RHR · Sleep · Body fat</text>
+
+    <rect x="13" y="184" width="168" height="47" rx="11" fill="#12374D" stroke="#1F5675" stroke-width="1"/>
+    <circle cx="25" cy="201" r="3.5" fill="#FB923C"/>
+    <text x="35" y="205" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="700" fill="#F1F5F9">Privacy Allowlist</text>
+    <text x="25" y="221" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.2" fill="#7DD3FC">Strips GPS, raw series &amp; MACs</text>
+
+    <text x="97" y="248" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="700" fill="#94B3C8">Phone is the source of truth</text>
+  </g>
+
+  <g transform="translate(644 434)">
+    <rect x="0" y="0" width="194" height="98" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="13" y="14" width="28" height="28" rx="8" fill="#103247"/>
+    <rect x="20" y="21" width="6" height="7" rx="1.5" fill="#38BDF8"/>
+    <rect x="28" y="21" width="6" height="4" rx="1.5" fill="#4ADE80"/>
+    <rect x="28" y="27" width="6" height="8" rx="1.5" fill="#38BDF8"/>
+    <rect x="20" y="30" width="6" height="5" rx="1.5" fill="#FB923C"/>
+    <text x="48" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.8" font-weight="800" fill="#F1F5F9">Local UI &amp; Widgets</text>
+    <text x="48" y="43" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.4" font-weight="600" fill="#88A0B5">Light · Dark · AMOLED Black</text>
+    <text x="13" y="72" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.8" fill="#B6C5D3">Today · Workouts · Devices · Settings</text>
+  </g>
+
+  <g transform="translate(932 138)">
+    <rect x="0" y="0" width="224" height="112" rx="16" fill="#13222D" stroke="#1E5B7B" stroke-width="1.6"/>
+    <rect x="13" y="14" width="32" height="32" rx="9" fill="#103247"/>
+    <path d="M 29 21 L 31.1 27.9 L 38 30 L 31.1 32.1 L 29 39 L 26.9 32.1 L 20 30 L 26.9 27.9 Z" fill="#38BDF8"/>
+    <text x="52" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.8" font-weight="800" fill="#F1F5F9">1. MCP Server / REST</text>
+    <text x="52" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.4" font-weight="600" fill="#7DD3FC">api.vitabridge.org or self-host</text>
+    <text x="13" y="69" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" fill="#B6C5D3">30-day cache · AI agents &amp; IDEs</text>
+    <rect x="13" y="80" width="48" height="21" rx="10.5" fill="#0F3322"/>
+    <text x="37" y="94.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="800" fill="#86EFAC">Live</text>
+    <rect x="67" y="80" width="118" height="21" rx="10.5" fill="#103247"/>
+    <text x="126" y="94.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="700" fill="#7DD3FC">Primary · No tunnel</text>
+  </g>
+
+  <g transform="translate(932 286)">
+    <rect x="0" y="0" width="224" height="112" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="13" y="14" width="32" height="32" rx="9" fill="#0F3322"/>
+    <rect x="22" y="21" width="14" height="18" rx="2.5" fill="none" stroke="#4ADE80" stroke-width="1.9"/>
+    <path d="M 25 27 H 33 M 25 31 H 33 M 25 35 H 30" stroke="#4ADE80" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="52" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.8" font-weight="800" fill="#F1F5F9">2. Local Export</text>
+    <text x="52" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10.6" font-weight="600" fill="#88A0B5">Daily JSONL files · No root</text>
+    <text x="13" y="69" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.2" fill="#B6C5D3">Local · Syncthing · Obsidian</text>
+    <rect x="13" y="80" width="48" height="21" rx="10.5" fill="#0F3322"/>
+    <text x="37" y="94.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="800" fill="#86EFAC">Live</text>
+    <rect x="67" y="80" width="98" height="21" rx="10.5" fill="#1A2F3D"/>
+    <text x="116" y="94.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="700" fill="#CBD5E1">Zero network</text>
+  </g>
+
+  <g transform="translate(932 434)">
+    <rect x="0" y="0" width="224" height="98" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="13" y="14" width="32" height="32" rx="9" fill="#3B2110"/>
+    <path d="M 21 30 H 36 M 31 25 L 36 30 L 31 35" fill="none" stroke="#FB923C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13.8" font-weight="800" fill="#F1F5F9">3. HTTPS Webhook</text>
+    <text x="52" y="45" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#88A0B5">Bearer · HMAC-SHA256</text>
+    <rect x="13" y="65" width="48" height="21" rx="10.5" fill="#0F3322"/>
+    <text x="37" y="79.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="800" fill="#86EFAC">Live</text>
+    <rect x="67" y="65" width="124" height="21" rx="10.5" fill="#3B2110"/>
+    <text x="129" y="79.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="10" font-weight="700" fill="#FDBA74">Advanced · Own VPS</text>
+  </g>
+
+  <line x1="30" y1="580" x2="1170" y2="580" stroke="#1E3444" stroke-width="1.2"/>
+  <g transform="translate(30 606)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11.8" font-weight="600" fill="#88A0B5">
+    <line x1="0" y1="-4" x2="25" y2="-4" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#vb-en-d-arr-sky)"/>
+    <text x="33" y="0">Standard sync</text>
+
+    <line x1="136" y1="-4" x2="161" y2="-4" stroke="#4ADE80" stroke-width="2.2" marker-end="url(#vb-en-d-arr-green)"/>
+    <text x="169" y="0">BLE / Live event</text>
+
+    <rect x="284" y="-11" width="18" height="13" rx="3" fill="#0EA5E9" fill-opacity="0.06" stroke="#38BDF8" stroke-width="1.4" stroke-dasharray="3 2"/>
+    <text x="310" y="0">On-device boundary</text>
+
+    <text x="1140" y="0" text-anchor="end" fill="#B6C5D3">Offline by default · Encrypted on-device keys · Optional AES-256-GCM at rest (not E2EE)</text>
+  </g>
+</svg>

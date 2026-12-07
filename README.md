@@ -1,104 +1,104 @@
 <p align="center">
-  <img src="assets/readme/app-icon.png" alt="VitaBridge 应用图标" width="88" />
+  <img src="assets/readme/app-icon.png" alt="VitaBridge app icon" width="88" />
 </p>
 
 <h1 align="center">VitaBridge</h1>
 
 <p align="center">
-  <strong>VitaBridge 是你的开源硬件伴侣与健康数据桥梁，不是大而全的运动记录 App。</strong><br/>
-  免厂商 App 蓝牙直连穿戴与体脂秤 · <strong>自带远程 MCP Server</strong> + 只读 REST API · 把健康数据直接喂给你的 AI 助理<br/>
-  <sub>不内置健身课程、力量记账或实时 GPS 轨迹记录</sub>
+  <strong>Your open-source hardware companion &amp; health data bridge — not another all-in-one fitness tracking app.</strong><br/>
+  Direct Bluetooth sync for wearables &amp; smart scales without vendor apps · <strong>Built-in remote MCP Server</strong> + read-only REST API · Feed your health data directly to your AI assistant<br/>
+  <sub>No workout courses, strength logger, social feed, or live GPS tracker</sub>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPLv3-0EA5E9.svg?style=flat-square" alt="License: AGPLv3" /></a>
   <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-16A34A.svg?style=flat-square" alt="Android 7.0+ (API 24)" /></a>
-  <a href="#mcp-server-与-ai-接入"><img src="https://img.shields.io/badge/MCP_Server-Ready-0284C7.svg?style=flat-square" alt="MCP Server: Ready" /></a>
+  <a href="#mcp-server--ai-assistants"><img src="https://img.shields.io/badge/MCP_Server-Ready-0284C7.svg?style=flat-square" alt="MCP Server: Ready" /></a>
   <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Release-v0.1.0--beta.1-EA580C.svg?style=flat-square" alt="Release: v0.1.0-beta.1" /></a>
   <a href="https://codeberg.org/Freeyourgadget/Gadgetbridge/"><img src="https://img.shields.io/badge/Based%20on-Gadgetbridge-475569.svg?style=flat-square" alt="Based on Gadgetbridge" /></a>
 </p>
 
 <p align="center">
-  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="README_EN.md">English</a>
+  <strong>English</strong> &nbsp;|&nbsp; <a href="README_ZH.md">简体中文</a>
 </p>
 
 <p align="center">
-  <a href="#快速上手">快速上手</a> &nbsp;·&nbsp;
-  <a href="#演示视频">演示视频</a> &nbsp;·&nbsp;
-  <a href="#界面一览">界面一览</a> &nbsp;·&nbsp;
-  <a href="#核心能力一览">核心能力</a> &nbsp;·&nbsp;
-  <a href="#mcp-server-与-ai-接入">MCP Server</a> &nbsp;·&nbsp;
-  <a href="#数据流与隐私架构">数据架构</a> &nbsp;·&nbsp;
-  <a href="#系统与设备支持">设备支持</a> &nbsp;·&nbsp;
-  <a href="#参与贡献">参与贡献</a>
+  <a href="#quick-start">Quick Start</a> &nbsp;·&nbsp;
+  <a href="#demo-video">Demo Video</a> &nbsp;·&nbsp;
+  <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp;
+  <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="#mcp-server--ai-assistants">MCP Server</a> &nbsp;·&nbsp;
+  <a href="#architecture--privacy">Architecture</a> &nbsp;·&nbsp;
+  <a href="#compatibility">Compatibility</a> &nbsp;·&nbsp;
+  <a href="#contributing">Contributing</a>
 </p>
 
 <p align="center">
-  <img src="assets/readme/hero.gif" alt="VitaBridge 实机演示：手环与体脂秤蓝牙直连、实时上秤称重捕获、Health Connect 与 Open Gym 数据汇聚，并转发给个人 AI 助理与 Coding Agents" width="100%" />
+  <img src="assets/readme/en/hero.gif" alt="VitaBridge overview animation: Today dashboard, direct Bluetooth sync with bands and smart scales, real-time weigh-in capture (65.7 kg), Health Connect and Open Gym integration, and forwarding to personal AI assistants and coding agents" width="100%" />
 </p>
 
-## 演示视频
-
-https://github.com/user-attachments/assets/df9dd0a8-3a61-42a8-9121-c90f08bdeba3
-
-<details>
-<summary><strong>Watch English Demo Video</strong></summary>
+## Demo Video
 
 https://github.com/user-attachments/assets/b462e6b0-b8c2-4343-a287-2970302ff730
 
+<details>
+<summary><strong>观看中文演示视频（Chinese Demo Video）</strong></summary>
+
+https://github.com/user-attachments/assets/df9dd0a8-3a61-42a8-9121-c90f08bdeba3
+
 </details>
 
-> **English TL;DR:** VitaBridge is your open-source, brand-neutral Android wearable companion and health data bridge — **not** another all-in-one fitness tracking app (no workout courses, strength logger, social feed, or live GPS tracker). Forked from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/) (AGPLv3), it connects directly to bands, watches, and smart scales over Bluetooth without vendor apps, pulls external workouts (e.g. Open Gym) via **Health Connect** with automatic band heart-rate merging, and ships a **companion remote MCP Server + read-only REST API** ([`vitabridge-server`](https://github.com/Loo1015/vitabridge-server), default public node `https://api.vitabridge.org`). **[Read the full English README →](README_EN.md)**
+> **中文简介：**VitaBridge 是开源、支持多品牌的 Android 穿戴硬件伴侣与健康数据桥梁（基于 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/)，AGPLv3），免厂商 App 蓝牙直连手环、手表与体脂秤，通过 **Health Connect** 汇总外部训练 App（如 Open Gym）并自动补全手环心率，配套开源远程 **MCP Server + 只读 REST API**（[`vitabridge-server`](https://github.com/Loo1015/vitabridge-server)，默认公共节点 `https://api.vitabridge.org`）。**[阅读完整中文文档 →](README_ZH.md)**
 
 > [!NOTE]
-> **当前为公开 Beta 版（`v0.1.0-beta.1`）**：核心功能与公共节点 `https://api.vitabridge.org` 已开放公测，部分品牌机型与系统组合仍在持续实测中，欢迎反馈（[提交 Issue](https://github.com/Loo1015/VitaBridge/issues)）。
+> **Public Beta (`v0.1.0-beta.1`)**: Core Bluetooth sync and the public remote MCP Server node (`https://api.vitabridge.org`) are live for open testing. Some phone ROM and wearable combinations are still being tested — feedback is welcome via [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues).
 
 ---
 
-## 界面一览
+## Screenshots
 
-基于 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/) 开源蓝牙驱动生态，可与原版共存；采用清爽纸张卡片风格与统一状态灯，支持**浅色 / 深色 / AMOLED 纯黑**三套主题。
+Built on the open-source [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/) Bluetooth driver ecosystem and installable alongside upstream Gadgetbridge. Features a clean paper-card UI with unified status indicators across **Light / Dark / AMOLED Black** themes.
 
 <p align="center">
-  <img src="assets/readme/showcase/card-01-today.png" alt="VitaBridge 今日看板：热量、心率、四环目标与睡眠分期一屏总览" width="268" />
-  <img src="assets/readme/showcase/card-02-dark.png" alt="VitaBridge 深色主题：浅色、深海蓝与 AMOLED 纯黑三套主题" width="268" />
-  <img src="assets/readme/showcase/card-03-devices.png" alt="VitaBridge 设备与数据链路：来源、Health Connect 25 类与开放出口总览" width="268" />
+  <img src="assets/readme/en/showcase/card-01-today.png" alt="VitaBridge Today dashboard: calories, heart rate, sleep stages, weight &amp; body composition, recent workout, steps, and walking distance" width="268" />
+  <img src="assets/readme/en/showcase/card-02-dark.png" alt="VitaBridge Dark themes: Light, Midnight Dark, and AMOLED Pure Black themes" width="268" />
+  <img src="assets/readme/en/showcase/card-03-devices.png" alt="VitaBridge Devices &amp; Data Flow: sources, Health Connect (25 record types), and open outlets" width="268" />
 </p>
 
 <p align="center">
-  <img src="assets/readme/showcase/card-04-workouts.png" alt="VitaBridge 多源运动汇总：周同比、7 日柱条与心率融合" width="268" />
-  <img src="assets/readme/showcase/card-05-body.png" alt="VitaBridge 体成分与跨 App 融合：睡眠分期、体脂趋势与外部训练关联心率" width="268" />
-  <img src="assets/readme/showcase/card-06-settings.png" alt="VitaBridge 设置与全局搜索：独立设置 Tab、权限与后台保活体检" width="268" />
+  <img src="assets/readme/en/showcase/card-04-workouts.png" alt="VitaBridge Multi-Source Workouts: weekly trends, 7-day bars, and Open Gym sessions with linked band heart rate" width="268" />
+  <img src="assets/readme/en/showcase/card-05-body.png" alt="VitaBridge Weight &amp; Body Trends: latest weigh-in, 7-day average body fat, muscle mass, 30-day statistics, and trend chart" width="268" />
+  <img src="assets/readme/en/showcase/card-06-settings.png" alt="VitaBridge Settings &amp; Search: global search, permissions, and background operation check" width="268" />
 </p>
 
 <details>
-<summary><strong>查看与原版 Gadgetbridge 2026.11 的同数据界面对照（4 组）</strong></summary>
+<summary><strong>Side-by-side comparison with upstream Gadgetbridge 2026.11.1 (4 pairs)</strong></summary>
 
-<p>追求<strong>零网络权限、F-Droid 官方通道或最快新设备支持</strong>，推荐使用原版 <a href="https://codeberg.org/Freeyourgadget/Gadgetbridge/">Gadgetbridge</a>。以下为同一份数据下的界面对照：</p>
+<p>If you want <strong>zero network permissions, official F-Droid distribution, or the fastest upstream driver updates</strong>, we recommend using upstream <a href="https://codeberg.org/Freeyourgadget/Gadgetbridge/">Gadgetbridge</a>. Both apps below display the exact same dataset:</p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/screens/pair-01-today-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/screens/pair-01-today-light.png" />
-    <img src="assets/readme/screens/pair-01-today-light.png" alt="01 仪表板与今日看板对照：左 Gadgetbridge 2026.11，右 VitaBridge（同源 6,842 步、7:26 睡眠）" width="390" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/en/screens/pair-01-today-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/en/screens/pair-01-today-light.png" />
+    <img src="assets/readme/en/screens/pair-01-today-light.png" alt="01 Dashboard comparison: Gadgetbridge 2026.11.1 (left) vs VitaBridge (right) with 6,842 steps and 7:26 sleep" width="390" />
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/screens/pair-02-devices-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/screens/pair-02-devices-light.png" />
-    <img src="assets/readme/screens/pair-02-devices-light.png" alt="02 设备管理与链路对照：左 Gadgetbridge 2026.11，右 VitaBridge（同源手环与体脂秤）" width="390" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/en/screens/pair-02-devices-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/en/screens/pair-02-devices-light.png" />
+    <img src="assets/readme/en/screens/pair-02-devices-light.png" alt="02 Devices comparison: Gadgetbridge 2026.11.1 (left) vs VitaBridge (right) with band and smart scale" width="390" />
   </picture>
 </p>
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/screens/pair-03-workouts-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/screens/pair-03-workouts-light.png" />
-    <img src="assets/readme/screens/pair-03-workouts-light.png" alt="03 锻炼与运动记录对照：左 Gadgetbridge 2026.11，右 VitaBridge（同源 6 次训练）" width="390" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/en/screens/pair-03-workouts-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/en/screens/pair-03-workouts-light.png" />
+    <img src="assets/readme/en/screens/pair-03-workouts-light.png" alt="03 Workouts comparison: Gadgetbridge 2026.11.1 (left) vs VitaBridge (right) with 6 band sessions and linked Open Gym heart rate" width="390" />
   </picture>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/screens/pair-04-settings-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/screens/pair-04-settings-light.png" />
-    <img src="assets/readme/screens/pair-04-settings-light.png" alt="04 设置与偏好对照：左 Gadgetbridge 2026.11，右 VitaBridge" width="390" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/en/screens/pair-04-settings-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/en/screens/pair-04-settings-light.png" />
+    <img src="assets/readme/en/screens/pair-04-settings-light.png" alt="04 Settings comparison: Gadgetbridge 2026.11.1 (left) vs VitaBridge (right)" width="390" />
   </picture>
 </p>
 
@@ -106,88 +106,88 @@ https://github.com/user-attachments/assets/b462e6b0-b8c2-4343-a287-2970302ff730
 
 ---
 
-## 核心能力一览
+## Features
 
-专注硬件连接与健康数据流转——默认全存本机、不强制注册，专业训练记录继续交给码表或你顺手的运动 App。
+Focused on reliable hardware sync and open health data flow — local-first by default, no forced account. Keep using your favorite bike computer or workout tracker for dedicated training logs.
 
-- ⌚ **免厂商 App 蓝牙直连** — 基于 Gadgetbridge（600+ 设备）· 手环 / 手表 / 体脂秤 · 通知与天气
-- 🤖 **自带远程 MCP Server** — 注册后**复制一句话**即可接入 AI 助理 · 支持多把只读 API 密钥与 REST API
-- 🔗 **外部训练 App 自动导入** — 通过 **Health Connect** 自动接入 **Open Gym** 等外部 App，并补全手环连续心率
-- 🎨 **清爽纸张看板** — 中英双语 · 浅色 / 深色 / 纯黑主题 · 卡片排序 · 一键复制简报
-- 🔌 **多通道开放导出** — Health Connect 双向互通 · 按天离线 JSONL（接 Obsidian）· Webhook 推送
-- 🧰 **实用辅助** — 本地表盘 · ZIP 备份迁移 · 后台保活体检 *（另支持 `.gpx`/`.fit` 导入与离线轨迹查看）*
-
----
-
-## 数据流与隐私架构
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/architecture-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/architecture-light.svg" />
-    <img src="assets/readme/architecture-light.svg" alt="VitaBridge 完整生态与数据流架构图：左侧多源输入（穿戴与体脂秤、外部专业 App、GPX/FIT），中间 Android 本机隐私边界（Gadgetbridge 底座、Health Connect 25 类标准枢纽、VitaBridge 核心融合与本地看板），右侧默认关闭的三类已上线开放出口（方式一在线 MCP/REST 热缓存、方式二本地 JSONL 导出、方式三 HTTPS Webhook）" width="100%" />
-  </picture>
-</p>
-
-- 📴 **默认纯本地离线** — 所有外部出口默认关闭，手机本地保存完整历史数据，零第三方遥测
-- 🛡️ **云端加密与隐私（非 E2EE）** — 云端走 HTTPS + 可选 AES-256-GCM 静态加密（非端到端加密）；上传前剔除 GPS 轨迹、原始采样与蓝牙 MAC
-- 🔑 **密钥只留本机** — 凭证加密保存在手机本地，ZIP 备份自动排除密钥；云端字段见 [在线 REST 文档](https://api.vitabridge.org/v1/health/guide)，本地/Webhook 格式见 [`docs/vitabridge-spec.md`](docs/vitabridge-spec.md)
+- ⌚ **Vendor-Free Bluetooth Sync** — Powered by Gadgetbridge (600+ devices) · Bands, watches & smart scales · Notifications & weather
+- 🤖 **Built-in Remote MCP Server** — Sign up and **copy one prompt** to connect your AI assistant · Multiple labeled read-only API keys & REST API
+- 🔗 **Auto-Import External Workouts** — Pull sessions from **Open Gym** and other apps via **Health Connect**, automatically backfilling continuous heart rate
+- 🎨 **Clean Paper-Card Dashboard** — English & Chinese · Light / Dark / AMOLED Black themes · Reorderable cards · One-tap daily brief
+- 🔌 **Open Data Outlets** — Two-way Health Connect · Daily offline JSONL (`Local export`, great for Obsidian) · HTTPS Webhook push
+- 🧰 **Helpful Utilities** — Local watchface installer · Full ZIP backup & migration · Background operation check *(plus `.gpx`/`.fit` import & offline route viewer)*
 
 ---
 
-## MCP Server 与 AI 接入
-
-VitaBridge 配套开源 **远程 MCP Server**（[`vitabridge-server`](https://github.com/Loo1015/vitabridge-server)，同时提供只读 REST API）。App 已默认连好官方节点 **`https://api.vitabridge.org`**（免填地址，自托管折叠在高级选项里），**注册后复制一句话发给你的个人 Agent 就配好了**——支持 Claude Code、Cursor、OpenClaw、Hermes、Muse、小豆等具备远程 MCP 或本地 HTTP 脚本能力的客户端（*纯网页端临时对话暂不支持自定义请求头直连*）：
+## Architecture & Privacy
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/ai-assistant-flow-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/ai-assistant-flow-light.png" />
-    <img src="assets/readme/ai-assistant-flow-light.png" alt="远程 MCP Server 一句话极简接入流程：01 邮箱验证码注册登录（默认官方节点，自动上传近 30 天摘要）→ 02 点一下复制一句话接入指令（更多格式如 MCP JSON / 仅 REST 折叠可选）→ 03 粘贴给小豆、Hermes、Muse、Grok、GPT Dot、Claude、ChatGPT 等任意个人助理或 Coding Agents" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/en/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/en/architecture-light.svg" />
+    <img src="assets/readme/en/architecture-light.svg" alt="VitaBridge end-to-end architecture: multi-source inputs on the left (wearables, scales, external apps, GPX/FIT), local Android privacy boundary in the center (Gadgetbridge core, Health Connect 25 record types, VitaBridge fusion hub &amp; local UI), and three opt-in open outlets on the right (1. MCP Server / REST, 2. Local export JSONL, 3. HTTPS Webhook)" width="100%" />
   </picture>
 </p>
 
-### 接上之后能干嘛？
+- 📴 **Offline by Default** — All external outlets are off until you enable them. Your phone stores your complete history locally with zero third-party telemetry.
+- 🛡️ **Cloud Encryption & Privacy (Not E2EE)** — Cloud sync uses HTTPS plus optional server-side AES-256-GCM encryption at rest (**not** end-to-end encrypted; the server decrypts in memory to query). GPS routes, raw per-minute/second sensor arrays, and Bluetooth MAC addresses are stripped before upload.
+- 🔑 **Keys Stay Local** — Credentials are stored encrypted on-device and automatically excluded from ZIP backups. See the [live REST API guide](https://api.vitabridge.org/v1/health/guide) for cloud fields and [`docs/vitabridge-spec.md`](docs/vitabridge-spec.md) for local JSONL / Webhook envelopes.
+
+---
+
+## MCP Server & AI Assistants
+
+VitaBridge includes a companion open-source **remote MCP Server** ([`vitabridge-server`](https://github.com/Loo1015/vitabridge-server)) alongside a read-only REST API. The app connects to the public node **`https://api.vitabridge.org`** by default (no server URL typing required; self-hosting lives under Advanced). **Sign up, copy one setup prompt, and paste it to your personal agent** — built for desktop, cloud-PC, or mobile agents with remote MCP or local HTTP script support such as Claude Code, Cursor, OpenClaw, Hermes, Muse, and Dot (*plain web chat tabs generally do not support custom `Authorization` headers directly*):
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/ai-chat-demo-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="assets/readme/ai-chat-demo-light.png" />
-    <img src="assets/readme/ai-chat-demo-light.png" alt="VitaBridge 接入个人 AI 助理后的对话效果示例：左侧为主力按需拉取（远程 MCP Server / 只读 REST 追问睡眠与 Push Day 恢复趋势），右侧为进阶主动推送（Webhook / 事件轮询晨间称重简报）" width="100%" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/en/ai-assistant-flow-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/en/ai-assistant-flow-light.png" />
+    <img src="assets/readme/en/ai-assistant-flow-light.png" alt="Three-step remote MCP Server onboarding: 01 Sign up with email OTP and automatic 30-day summary sync → 02 Copy one-line setup prompt (/mcp, /v1/health/guide, vb_mcp key) → 03 Paste into Claude, ChatGPT, Grok, Hermes, Muse, Dot, or any AI agent" width="100%" />
   </picture>
 </p>
 
-### 「拉」+「推」怎么配合？
+### What does it look like?
 
-| 方向 | 通道 | 干什么用 | 怎么选 |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/en/ai-chat-demo-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/readme/en/ai-chat-demo-light.png" />
+    <img src="assets/readme/en/ai-chat-demo-light.png" alt="AI assistant interactions: Pull on-demand history queries via remote MCP Server / REST (left) and Push proactive morning weigh-in briefing via Webhook or /events polling (right)" width="100%" />
+  </picture>
+</p>
+
+### How do "Pull" and "Push" work together?
+
+| Mode | Channel | What it's for | When to use |
 | --- | --- | --- | --- |
-| **按需「拉」（Pull · 主力）** | **远程 MCP Server / REST** | 聊天时随时追问睡眠、体脂、训练与多周趋势 | **绝大多数用户首选**，免内网穿透；发一句话自动配置，多把只读 API 密钥隔离 |
-| **主动「推」（Push · 进阶）** | **Webhook**<br/>*或事件轮询* | 上秤、醒来时**主动提醒与早安简报** | 需**自备 VPS** / Tailscale / 局域网主机才能秒级直推（App 内自带部署提示词）；无公网入站的云端 Agent 可用事件接口定时轮询，无新事件保持静默 |
+| **On-Demand "Pull" *(Primary)*** | **Remote MCP Server / REST** | Ask about sleep, body composition, workouts, and multi-week trends anytime | **Best for almost everyone** — no port forwarding or tunnels; one-line setup with read-only API keys |
+| **Proactive "Push" *(Advanced)*** | **Webhook**<br/>*or event polling* | Automatic briefings when you step on the scale or wake up | Instant push requires **your own VPS**, Tailscale, or LAN host (setup prompt built into the app); cloud agents without inbound ports can poll the events endpoint silently |
 
-- 🔑 **邮箱注册 & 多把只读密钥** — 邮箱验证码注册与找回密码，服务端加密存储邮箱；未收到验证码请看垃圾箱（`noreply@mail.vitabridge.org`）。支持像常规 API Key 一样为每个 AI 工具单独签发、撤销只读密钥，互不影响
-- ⏳ **本地为主，云端暂存 30 天** — 首次登录自动同步近 **30 天**摘要（非云备份）；复盘可一键补推 **近 90 天 / 1 年 / 全部历史**（临时保留 7 天），训练备注默认不上传
-- ☁️ **公共节点 & 开源自托管** — 默认使用 **`https://api.vitabridge.org`**（MCP 端点 `/mcp`，文档 `/v1/health/guide`），也可在「高级」切换自部署 [`vitabridge-server`](https://github.com/Loo1015/vitabridge-server)（自托管可选匿名模式）；随时可一键清空云端数据或注销账号，不影响手机本地记录
+- 🔑 **Email Signup & Multiple Read-Only API Keys** — Register and reset passwords via 6-digit email OTP (emails are stored encrypted, never plaintext; check spam for `noreply@mail.vitabridge.org`). Create and revoke separate labeled read-only `vb_mcp` keys per agent without disconnecting the others.
+- ⏳ **Local-First, 30-Day Cloud Window** — Initial login automatically syncs the last **30 days** of summaries (not a backup). For deeper reviews, backfill **90 days / 1 year / all history** on demand (kept for 7 days). Workout notes are excluded by default.
+- ☁️ **Public Node or Self-Hosted** — Uses **`https://api.vitabridge.org`** by default (MCP endpoint `/mcp`, guide `/v1/health/guide`), or switch to your own Docker [`vitabridge-server`](https://github.com/Loo1015/vitabridge-server) instance (optional anonymous mode supported for self-hosting). Wipe cloud data or delete your account anytime without touching local phone records.
 
 ---
 
-## 快速上手
+## Quick Start
 
-1. **下载安装**：前往 [Releases](https://github.com/Loo1015/VitaBridge/releases) 下载 `VitaBridge-v0.1.0-beta.1-release.apk`（独立包名 `nodomain.freeyourgadget.vitabridge`，**可与原版 Gadgetbridge 共存**）。
-2. **授权并配对**：按引导授予蓝牙与通知权限 → 在 **「设备」** 页点 `+` 配对手环 / 手表 / 体脂秤 → 有外部训练 App（如 Open Gym）就顺手开启 **Health Connect**。
-3. **一句话接入 AI（可选，2 步搞定）**：打开 **「设置 → 导出与推送」**（或「设备 → 数据出口 → 一键接入 AI 助理」）→ 在 **「一键配置」** 页完成邮箱注册登录（已默认官方节点，自动上传近 30 天摘要）→ 点 **「复制一句话接入指令」**，粘贴发给你的个人 Agent 就完了。
-   - *需要进阶选项？* 折叠区支持切换自托管服务器、查看 `MCP JSON` / `仅 REST` 与管理多把只读 API 密钥；同页也可按需开启 **本地按天 JSONL 导出** 或 **HTTP Webhook（需自备 VPS）**。
+1. **Install**: Download `VitaBridge-v0.1.0-beta.1-release.apk` from [Releases](https://github.com/Loo1015/VitaBridge/releases) (independent package ID `nodomain.freeyourgadget.vitabridge` — **installs alongside upstream Gadgetbridge**).
+2. **Grant Permissions & Pair**: Allow Bluetooth and Notification access → open **Devices** and tap `+` to pair your band, watch, or scale → enable **Health Connect** if you use external workout apps like Open Gym.
+3. **One-Line AI Setup *(Optional, 2 Steps)***: Open **Settings → Export & push** (or **Devices → Data Outlets → One-tap AI setup**) → sign up with email on **One-click setup** (official node pre-filled; last 30 days upload automatically) → tap **Copy one-line setup prompt** and paste it to your agent.
+   - *Need advanced options?* Expand the collapsed sections to switch to a self-hosted server, copy `MCP JSON` / `REST / Token` formats, or manage multiple read-only API keys. **Local export** (daily JSONL) and **Webhook push** (bring your own VPS) live in the same screen.
 
 > [!TIP]
-> **首次上手避坑**（更多详见 [设备兼容性 FAQ](docs/VITABRIDGE_COMPATIBILITY_FAQ.md)）：
-> - **Android 13+ 通知权限开关灰掉**：侧载 APK 需先在系统「应用信息 → 右上角三点 → **允许受限设置**」解锁。
-> - **配对前先断开 / 关闭官方厂商 App**：避免后台抢连蓝牙导致配对失败或漏同步。
-> - **国产手机防杀后台**：请在多任务界面给 VitaBridge 卡片**加锁**，并在「设置 → 后台保活」放行自启动与电池优化。
-> - **体脂秤免开 App 读数**：隔夜自动唤醒需等待蓝牙低功耗扫描窗口，上秤后请**站稳 5–10 秒**直至测量完成。
-> - **JSONL 自动导出**：请选择**手机本地目录**（勿直选 Google 云盘，需要上云推荐配合 Syncthing / FolderSync）。
-> - **原版 Gadgetbridge 老用户**：可在 **「设置 → 备份与迁移」** 直接导入原版 `gadgetbridge_*.zip` 备份，一键迁移历史数据。
+> **First-Time Tips** *(more details in the [Compatibility FAQ](docs/VITABRIDGE_COMPATIBILITY_FAQ.md), Chinese)*:
+> - **Android 13+ greyed-out Notification Access**: For sideloaded APKs, open system App Info → top-right menu (`⋮`) → **Allow restricted settings** first.
+> - **Disconnect / close official vendor apps before pairing** so they don't fight over the Bluetooth connection.
+> - **Background keep-alive**: On aggressive OEM ROMs, lock VitaBridge in the Recents screen and enable autostart / unrestricted battery under **Settings → Background operation check**.
+> - **Overnight smart-scale wake**: Stand still for **5–10 seconds** when stepping on the scale so Android's low-power BLE scan window catches the reading.
+> - **Local export (JSONL)**: Pick a **local internal storage folder** — avoid selecting Google Drive directly (pair with Syncthing / FolderSync for cloud sync).
+> - **Migrating from Gadgetbridge**: Import an existing `gadgetbridge_*.zip` archive directly in **Settings → Backup & migration**.
 
 <details>
-<summary><strong>校验官方 Release APK 签名指纹（SHA-256）</strong></summary>
+<summary><strong>Verify official Release APK signing fingerprint (SHA-256)</strong></summary>
 
 ```text
 F8:57:9E:EB:B8:69:68:EB:89:78:67:83:E5:35:67:04:90:9B:FF:AB:DC:E8:5C:56:E3:9D:AC:7D:59:3A:5C:9D
@@ -196,65 +196,65 @@ F8:57:9E:EB:B8:69:68:EB:89:78:67:83:E5:35:67:04:90:9B:FF:AB:DC:E8:5C:56:E3:9D:AC
 </details>
 
 <details>
-<summary><strong>Webhook HMAC-SHA256 签名校验要点</strong></summary>
+<summary><strong>Webhook HMAC-SHA256 verification headers</strong></summary>
 
-开启 HMAC Secret 后，每次 `POST` 请求（`Content-Type: application/json; charset=utf-8`）会附带以下 Header：
+When an HMAC Secret is configured, every `POST` request (`Content-Type: application/json; charset=utf-8`) includes:
 
-- `Authorization: Bearer <user_token>`（配置 Token 时附带）
+- `Authorization: Bearer <user_token>` *(when a token is configured)*
 - `X-VitaBridge-Schema: 1`
 - `X-VitaBridge-Kind: sync | event`
-- `X-VitaBridge-Event: <event_type>`（仅 `kind == "event"` 时附带，如 `scale_weighed`、`morning_wakeup`、`test_ping`）
-- `X-VitaBridge-Delivery: <uuid>`（等于 JSON 中 `delivery_id`，用于消费端幂等去重）
+- `X-VitaBridge-Event: <event_type>` *(only for `kind == "event"`, e.g. `scale_weighed`, `morning_wakeup`, `test_ping`)*
+- `X-VitaBridge-Delivery: <uuid>` *(matches `delivery_id` in the payload for idempotency)*
 - `X-VitaBridge-Timestamp: <unix_epoch_seconds>`
-- `X-VitaBridge-Signature: sha256=<hex>`，使用 `HMAC-SHA256(secret, "<timestamp>.<rawBody>")` 计算。
+- `X-VitaBridge-Signature: sha256=<hex>`, computed as `HMAC-SHA256(secret, "<timestamp>.<rawBody>")`.
 
 </details>
 
 ---
 
-## 系统与设备支持
+## Compatibility
 
-### 手机系统
+### Operating Systems
 
-| 系统 | 支持情况 | 说明 |
+| OS | Status | Notes |
 | --- | --- | --- |
-| **Android 7.0+（API 24+）** | 支持 | 推荐 Android 14+（原生内置 Health Connect）；Android 9–13 需单独安装 Health Connect 应用。 |
-| **HarmonyOS 2 / 3 / 4.x** | 部分支持 | 蓝牙直连、本地查看与 **远程 MCP Server / REST** 可用；**定时增量** JSONL 与 Webhook 同步依赖 Health Connect，国行无原生支持（不保证侧载可用；即时称重/晨起事件 Webhook 不受影响）。 |
-| **HarmonyOS 5 / NEXT+** | **不支持** | 已移除 AOSP 兼容层，容器环境无法稳定维持蓝牙长连、通知监听与后台保活。 |
-| **iOS / iPadOS** | **不支持** | 仅提供 Android 版本。 |
+| **Android 7.0+ (API 24+)** | Supported | Android 14+ recommended (Health Connect built in); Android 9–13 require installing Health Connect separately. |
+| **HarmonyOS 2 / 3 / 4.x** | Partial | Direct Bluetooth sync, local dashboard, and **remote MCP Server / REST** work. **Scheduled incremental** JSONL and Webhook sync require Health Connect (not built into China ROMs; sideloading is unsupported). Instant weigh-in / wake-up Webhook events still work. |
+| **HarmonyOS 5 / NEXT+** | **Unsupported** | AOSP compatibility layer removed; cannot reliably maintain persistent Bluetooth, notification access, or background keep-alive. |
+| **iOS / iPadOS** | **Unsupported** | Android only. |
 
-### 穿戴与体脂秤
+### Wearables & Smart Scales
 
-- **手环 / 手表**：覆盖 **荣耀、华为（含 Band 11 / 11 Pro）、小米 / Redmi、华米 Amazfit / ZeppOS、Garmin、Pebble、Fossil、CASIO** 等上游生态主流品牌（部分加密机型如小米 / 华米需先按 [Gadgetbridge 配对密钥说明](https://gadgetbridge.org/basics/pairing/#authentication-key) 提取 AuthKey）。
-  - 已知暂不支持：荣耀手表 5 / 6 等采用新版 PAKE 认证的机型。
-- **智能体脂秤**：支持 **小米体脂秤 1 / 2 代（`MIBCS` / `MIBFS`）**、OneByone、Yunmai、Beurer 等上游已适配秤具（小米体脂秤 `MIBCS` 与 OneByone 支持本地 50 kHz 阻抗校准）。
-  - 已知暂不支持：**小米体脂秤 S400（`MJTZC01YM`）**（MiBeacon 加密 + BindKey，已列入后续适配计划）。
-- 更多型号请查 [Gadgetbridge Supported Devices](https://gadgetbridge.org/gadgets/)、App 内 **「支持设备」** 页，或阅读：
-  - [设备兼容性 FAQ](docs/VITABRIDGE_COMPATIBILITY_FAQ.md)
-  - [各品牌零星小睡支持覆盖说明](docs/SLEEP_NAPS_BRAND_COVERAGE.md)
-  - [设备兼容性排查手册](docs/DEVICE_COMPATIBILITY_RUNBOOK.md)
+- **Bands & Watches**: Covers mainstream upstream brands including **Honor, Huawei (incl. Band 11 / 11 Pro), Xiaomi / Redmi, Amazfit / ZeppOS, Garmin, Pebble, Fossil, and CASIO** (encrypted models such as Xiaomi / Amazfit require extracting an AuthKey first — see the [Gadgetbridge pairing key guide](https://gadgetbridge.org/basics/pairing/#authentication-key)).
+  - Known unsupported: Honor Watch 5 / 6 and other models requiring newer PAKE authentication.
+- **Smart Scales**: Supports **Xiaomi Mi Body Composition Scale 1 / 2 (`MIBCS` / `MIBFS`)**, OneByone, Yunmai, Beurer, and other upstream scales (`MIBCS` and OneByone support local 50 kHz impedance calibration).
+  - Known unsupported: **Xiaomi Body Composition Scale S400 (`MJTZC01YM`)** (encrypted MiBeacon + BindKey).
+- For full lists, check [Gadgetbridge Supported Devices](https://gadgetbridge.org/gadgets/), the in-app **Supported devices** screen, or the Chinese docs:
+  - [Compatibility FAQ](docs/VITABRIDGE_COMPATIBILITY_FAQ.md)
+  - [Nap & Sleep Brand Coverage](docs/SLEEP_NAPS_BRAND_COVERAGE.md)
+  - [Device Compatibility Runbook](docs/DEVICE_COMPATIBILITY_RUNBOOK.md)
 
 ---
 
-## 从源码构建
+## Building from Source
 
-需要 **JDK 21** 与 Android SDK：
+Requires **JDK 21** and the Android SDK:
 
 ```bash
-# 运行 VitaBridge 单元测试
+# Run VitaBridge unit tests
 ./gradlew :app:testVitabridgeDebugUnitTest --console=plain
 
-# 构建 Debug APK
+# Build Debug APK
 ./gradlew :app:assembleVitabridgeDebug --console=plain
 
-# 构建未签名 Release APK
+# Build unsigned Release APK
 ./gradlew :app:assembleVitabridgeRelease --console=plain
 ```
 
 <details>
-<summary><strong>本地签名 Release APK 环境变量</strong></summary>
+<summary><strong>Release signing environment variables</strong></summary>
 
-通过环境变量或 `-P` 参数传入签名信息：
+Pass keystore settings via environment variables or `-P` Gradle properties:
 
 ```bash
 export VITABRIDGE_STORE_FILE="/path/to/release.p12"
@@ -268,47 +268,47 @@ export VITABRIDGE_KEY_PASSWORD="***"
 
 ---
 
-## 参与贡献
+## Contributing
 
-欢迎通过 **Issue、PR、设备实测反馈或 AI 助理接入示例** 一起完善 VitaBridge：
+Contributions via **Issues, PRs, device compatibility reports, or AI assistant integration examples** are warmly welcome:
 
-- **欢迎的方向**：Bug 修复、多品牌设备兼容验证与 FAQ 补充、界面与交互打磨、多语言翻译、MCP / Webhook 接入示例。
-- **保持轻量与通用**：新功能尽量兼容多品牌设备；较大的改动建议先开 Issue 讨论确认方向。
-- **提交 PR**：改动尽量放在 `vitabridge/` 目录下以便同步上游更新，提交前跑一下单元测试即可；纯新设备的蓝牙驱动也欢迎同步贡献给上游 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/)。
+- **Helpful areas**: Bug fixes, multi-brand device testing & FAQ updates, UI/UX polish, translations, and MCP / Webhook consumer examples.
+- **Stay lightweight & multi-brand**: Keep features working across multiple brands where possible; for larger changes, open an Issue to align first.
+- **Submitting PRs**: Keep VitaBridge-specific code under `vitabridge/` to make upstream merges easier, and run the unit tests before opening a PR. *Pure low-level device drivers are also great contributions to upstream [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/).*
 
 ---
 
-## 问题反馈
+## Feedback & Issues
 
-如遇配对、同步异常或界面问题，欢迎提交 [GitHub Issue](https://github.com/Loo1015/VitaBridge/issues) 并附带：
+If you hit pairing, sync, or UI issues, please open a [GitHub Issue](https://github.com/Loo1015/VitaBridge/issues) with:
 
-1. 手机型号与系统版本（含是否具备 Health Connect）；
-2. 穿戴 / 体脂秤型号与固件版本；
-3. VitaBridge 版本号（见「设置 → 关于 VitaBridge」）与复现步骤；
-4. 如有条件，可附带相关日志片段（提交前请去掉个人信息或密钥）。
+1. Phone model and OS version (including whether Health Connect is available);
+2. Wearable / smart scale model and firmware version;
+3. VitaBridge version (**Settings → About VitaBridge**) and steps to reproduce;
+4. Optional log excerpts if possible (please remove personal info or tokens before posting).
 
-> **免责声明**：VitaBridge 输出的心率、睡眠、体脂与运动分析仅供个人健康参考，不构成医疗诊断或治疗建议。
+> **Health Disclaimer**: Heart rate, sleep, body composition, and workout metrics shown by VitaBridge are for personal reference only and do not constitute medical advice or diagnosis.
 >
-> **商标声明**：文中及界面示例中提及的所有品牌、设备型号与产品名称均归其各自商标持有人所有，仅用于说明设备互操作性；本项目与任何硬件厂商无官方关联或背书。
+> **Trademarks**: All brand names, device models, and product names mentioned in this repository or screenshots belong to their respective owners and are used solely to indicate interoperability. This project is not affiliated with or endorsed by any hardware manufacturer.
 
 ---
 
-## 致谢与开源协议
+## Credits & License
 
-VitaBridge 基于 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/) 构建，衷心感谢上游所有核心维护者与设备协议贡献者。
+VitaBridge is forked from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/). Huge thanks to all upstream maintainers and protocol contributors.
 
-- VitaBridge 与上游 Gadgetbridge 均采用 **[GNU Affero General Public License v3.0 (AGPLv3)](LICENSE)** 协议开源。
+- Both VitaBridge and upstream Gadgetbridge are licensed under the **[GNU Affero General Public License v3.0 (AGPLv3)](LICENSE)**.
 
 <details>
-<summary><strong>沿用上游的第三方开源代码许可声明（8 项）</strong></summary>
+<summary><strong>Upstream third-party open-source notices (8 items)</strong></summary>
 
-- `app/src/main/java/net/osmand/` 与 `app/src/main/aidl/net/osmand/` 来自 [OsmAnd](https://osmand.net/)（GPLv3）
-- `app/src/main/java/net/e175/klaus/solarpositioning` 来自 [klausbrunner/solarpositioning](https://github.com/klausbrunner/solarpositioning)（MIT）
-- `app/src/main/java/org/bouncycastle` 来自 [Bouncy Castle](https://www.bouncycastle.org/java.html)（MIT）
-- `app/src/main/java/com/android/nQuant` 来自 [nQuant.android](https://github.com/mcychan/nQuant.android/)（Apache）
-- `app/src/main/java/lineageos/` 来自 [LineageOS](https://lineageos.org/)（Apache）
-- `app/src/main/java/org/concentus` 来自 [Concentus](https://github.com/lostromb/concentus)（BSD-3）
-- `GBDaoGenerator/src/de/greenrobot` 来自 [greenDAO](https://codeberg.org/Freeyourgadget/greenDAO)（GPLv3）
-- `app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/SearchPreferenceHighlighter.java` 来自 [SearchPreference](https://github.com/ByteHamster/SearchPreference)（MIT）
+- `app/src/main/java/net/osmand/` and `app/src/main/aidl/net/osmand/` from [OsmAnd](https://osmand.net/) (GPLv3)
+- `app/src/main/java/net/e175/klaus/solarpositioning` from [klausbrunner/solarpositioning](https://github.com/klausbrunner/solarpositioning) (MIT)
+- `app/src/main/java/org/bouncycastle` from [Bouncy Castle](https://www.bouncycastle.org/java.html) (MIT)
+- `app/src/main/java/com/android/nQuant` from [nQuant.android](https://github.com/mcychan/nQuant.android/) (Apache)
+- `app/src/main/java/lineageos/` from [LineageOS](https://lineageos.org/) (Apache)
+- `app/src/main/java/org/concentus` from [Concentus](https://github.com/lostromb/concentus) (BSD-3)
+- `GBDaoGenerator/src/de/greenrobot` from [greenDAO](https://codeberg.org/Freeyourgadget/greenDAO) (GPLv3)
+- `app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/SearchPreferenceHighlighter.java` from [SearchPreference](https://github.com/ByteHamster/SearchPreference) (MIT)
 
 </details>
