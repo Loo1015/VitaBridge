@@ -41,7 +41,9 @@
     <style name="Widget.VitaBridge.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
         <item name="materialThemeOverlay">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
-        <item name="backgroundTint">@color/vb_teal_tint</item>
+        <item name="backgroundTint">@color/vb_button_tonal_bg</item>
+        <item name="strokeColor">@color/vb_button_tonal_stroke</item>
+        <item name="strokeWidth">1dp</item>
         <item name="android:textColor">@color/vb_teal_ink</item>
         <item name="iconTint">@color/vb_teal_ink</item>
         <item name="cornerRadius">999dp</item>
@@ -155,6 +157,8 @@
     </style>
 
     <style name="Widget.VitaBridge.Button.RowCapsule" parent="Widget.VitaBridge.Button.Tonal">
+        <item name="backgroundTint">@color/vb_teal_tint</item>
+        <item name="strokeWidth">0dp</item>
         <item name="android:minHeight">32dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>

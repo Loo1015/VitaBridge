@@ -81,7 +81,7 @@
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/hydration_add_increment"
-                        style="@style/Widget.VitaBridge.Button.Tonal"
+                        style="@style/Widget.VitaBridge.Button.Secondary"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"

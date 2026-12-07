@@ -20,6 +20,8 @@
     <color name="vb_welcome_on_teal">@color/vb_on_accent</color>
     <color name="vb_teal_ink">#07706A</color>
     <color name="vb_teal_tint">#DDF5F1</color>
+    <color name="vb_button_tonal_bg">#EBF6F4</color>
+    <color name="vb_button_tonal_stroke">#C7E5E0</color>
     <color name="vb_teal_glow">#221FC8C0</color>
     <color name="vb_amber_glow">#17F6B91C</color>
 
