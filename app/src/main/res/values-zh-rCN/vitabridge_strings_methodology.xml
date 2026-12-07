@@ -24,22 +24,66 @@
     <!-- 「数据计算与处理说明」帮助页 -->
     <string name="vb_methodology_title">数据计算与处理说明</string>
     <string name="vb_methodology_about_subtitle">基础代谢、活动热量、静息心率、体型校准与睡眠算法</string>
-    <string name="vb_methodology_intro">穿戴设备和体脂秤上报的多为原始传感器读数或厂商各自估算值。VitaBridge 在本机采用公开透明的生理学模型做二次加工，确保今日页、详情图表、Health Connect 与数据出口看到的数值一致且可解释。</string>
+    <string name="vb_methodology_intro">穿戴设备和体脂秤上报的多为原始读数或厂商各自估算值。VitaBridge 在手机本地采用公开透明的生理学模型做二次加工，让今日页、详情图、Health Connect 与数据出口保持一致且可解释。</string>
+    <string name="vb_methodology_pill_local">100% 本地计算</string>
+    <string name="vb_methodology_pill_raw">不改原始底表</string>
+    <string name="vb_methodology_pill_open">公开生理公式</string>
 
     <string name="vb_methodology_sec_body_fat">体脂率、体型校准与阻抗平滑</string>
-    <string name="vb_methodology_body_fat_body" formatted="false">• 未校准默认模式：按设备协议自动匹配开源 BIA 回归曲线（小米体脂秤、1byone/乐福、轻牛 QN-Scale，其余回退 Sun et al. 2003），并叠加 14 天异常防抖——过滤脚干/接触不良引起的单次跳变（3.5 天内突跳 &gt; 1.8%），连续 2 次一致称重即自动解锁跟随真实变化。\n• 体型校准模式（仅对已验证标准 50kHz 欧姆协议开放）：仅针对已核验上报标准单频 50kHz 脚对脚欧姆阻抗的体脂秤开放（目前白名单：小米体脂秤、1byone/乐福）。录入围度后，先用 U.S. Navy 海军公式计算个人基准体脂率（男性用腰围与颈围，女性用腰围、臀围与颈围）；若未填颈围/臀围则自动退化为 RFM 公式（男 64 − 20×身高/腰围，女 76 − 20×身高/腰围）；未设性别时取男女中性均值兜底。\n• 锚点系数与 EWMA 阻抗平滑：取近期 1–7 次有效阻抗称重（150–1200 Ω）均值，对照 H²/R 去脂体重方程求出个人锚点系数 k（限幅 [0.85, 1.25]）。后续每次称重先对原始阻抗做时间轴确定性 EWMA 平滑（正常 α = 0.25；单次跳变 &gt; 40 Ω 降权为 α = 0.05；越界直接沿用上次平滑阻抗），再乘以 k 输出体脂率（限幅 3%–50%），并同步重算水分、肌肉、骨量与秤端基础代谢。\n• 纯体重秤、八电极多频秤以及尚未验证标准欧姆量纲的私有协议体脂秤均自动跳过，完整保留各自原有算法与数值。</string>
+    <string name="vb_methodology_bf_default_title">未校准默认模式</string>
+    <string name="vb_methodology_bf_default_tag">14 天防抖</string>
+    <string name="vb_methodology_bf_default_desc" formatted="false">按设备协议匹配开源 BIA 回归曲线（小米体脂秤、1byone/乐福、轻牛 QN-Scale，其余回退 Sun et al. 2003）。过滤脚干或接触不良导致的单次突跳（3.5 天内 &gt; 1.8%），连续 2 次一致称重自动解锁。</string>
+    <string name="vb_methodology_bf_cal_title">体型校准基准</string>
+    <string name="vb_methodology_bf_cal_tag">50 kHz 白名单</string>
+    <string name="vb_methodology_bf_cal_desc">仅对已验证上报标准单频 50 kHz 欧姆阻抗的体脂秤开放（当前：小米体脂秤、1byone/乐福）。填齐围度走 U.S. Navy 海军公式；未填颈围或臀围时自动退化为 RFM 公式；未设性别时取中性均值。</string>
+    <string name="vb_methodology_bf_cal_formula" formatted="false">RFM：男 64 − 20×身高/腰围 · 女 76 − 20×身高/腰围</string>
+    <string name="vb_methodology_bf_ewma_title">锚点系数与阻抗平滑</string>
+    <string name="vb_methodology_bf_ewma_tag">EWMA</string>
+    <string name="vb_methodology_bf_ewma_desc" formatted="false">取近期 1–7 次有效阻抗（150–1200 Ω）均值，对照 H²/R 方程求解个人锚点系数 k，再对后续原始阻抗做确定性平滑，并同步重算水分、肌肉、骨量与秤端基础代谢。</string>
+    <string name="vb_methodology_bf_ewma_formula" formatted="false">k ∈ [0.85, 1.25] · 常规 α = 0.25 · 跳变 &gt;40 Ω 降权 α = 0.05 · 体脂限幅 3%–50%</string>
+    <string name="vb_methodology_bf_skip_title">非白名单设备保护</string>
+    <string name="vb_methodology_bf_skip_tag">原样保留</string>
+    <string name="vb_methodology_bf_skip_desc">纯体重秤、八电极多频秤及未验证欧姆量纲的私有协议体脂秤自动跳过，完整保留各自原有算法与数值。</string>
 
     <string name="vb_methodology_sec_energy">每日基础代谢与活动热量</string>
-    <string name="vb_methodology_energy_body" formatted="false">• 每日基础代谢（BMR，随体重/体脂动态变化）：有体脂秤有效体脂率（4%–60%）时优先采用 Katch-McArdle 公式（370 + 21.6 × 去脂体重）；无体脂数据时回退 Mifflin-St Jeor 公式（基于个人资料里的体重、身高、出生日期年龄与性别）。当日已消耗静息热量按已过时间线性累计（日 BMR × 当日已过分钟 / 1440）。\n• 日常非运动活动（NEAT）：读取手环/手表全天步数与活动分时热量，并自动剔除与运动记录重叠的时段避免重复计算。\n• 运动净消耗（EAT）：跑步/骑行/游泳/步行等有氧运动优先采用设备上报消耗或 Keytel (2005) 心率能耗公式（扣除静息 BMR）；力量/抗阻训练采用保守的 3.5–5.5 METs（按储备心率 %HRR 调节），避免力量训练心率飙升导致的 20%–50% 热量虚高。</string>
+    <string name="vb_methodology_en_bmr_title">每日基础代谢（BMR）</string>
+    <string name="vb_methodology_en_bmr_tag">动态重算</string>
+    <string name="vb_methodology_en_bmr_desc" formatted="false">有有效体脂率（4%–60%）时优先用 Katch-McArdle；无体脂时回退 Mifflin-St Jeor（体重、身高、出生日期年龄与性别）。当日静息消耗随已过时间线性累计。</string>
+    <string name="vb_methodology_en_bmr_formula" formatted="false">Katch-McArdle = 370 + 21.6 × 去脂体重 · 当日累计 = BMR × 已过分钟 / 1440</string>
+    <string name="vb_methodology_en_neat_title">日常非运动活动（NEAT）</string>
+    <string name="vb_methodology_en_neat_tag">重叠去重</string>
+    <string name="vb_methodology_en_neat_desc">读取手环/手表全天步数与分时活动热量，并按小时交集比例剔除与运动记录重叠的时段，避免重复计算。</string>
+    <string name="vb_methodology_en_eat_title">运动净消耗（EAT）</string>
+    <string name="vb_methodology_en_eat_tag">分枝模型</string>
+    <string name="vb_methodology_en_eat_desc" formatted="false">有氧运动（跑/骑/游/步行）优先用设备上报消耗或 Keytel (2005) 净心率公式；力量训练改用保守 METs 区间（按储备心率 %HRR 调节），避免心率飙升导致的 20%–50% 虚高。跨午夜运动按小时交集精确分摊到两天。</string>
+    <string name="vb_methodology_en_eat_formula" formatted="false">力量训练：3.5–5.5 METs（扣除 1.0 MET 静息） · 有氧：Keytel 净消耗</string>
 
     <string name="vb_methodology_sec_hr">静息心率与曲线平滑</string>
-    <string name="vb_methodology_hr_body">• 静息心率：从当日全天心率序列的低分位静息/睡眠窗口中估算，而非简单取单点最低值，避免表带松动造成的异常低谷误报。\n• 心率曲线死区平滑：可在心率设置中切换平滑档位（关闭 / 标准 / 顺滑），仅用于抑制展示曲线的 1–2 bpm 细碎毛刺，不会修改数据库原始心率采样。</string>
+    <string name="vb_methodology_hr_rest_title">静息心率估算</string>
+    <string name="vb_methodology_hr_rest_tag">抗误报</string>
+    <string name="vb_methodology_hr_rest_desc">从当日全天心率序列的低分位静息/睡眠窗口估算，而非简单取单点最低值，避免表带松动造成的异常低谷。</string>
+    <string name="vb_methodology_hr_smooth_title">曲线死区平滑</string>
+    <string name="vb_methodology_hr_smooth_tag">仅展示层</string>
+    <string name="vb_methodology_hr_smooth_desc">可在心率设置中切换「关闭 / 标准 / 顺滑」，仅抑制 1–2 bpm 视觉毛刺，绝不修改数据库原始采样。</string>
 
     <string name="vb_methodology_sec_sleep">睡眠分期与零星小睡</string>
-    <string name="vb_methodology_sleep_body">• 主睡眠与分期：读取设备原生睡眠会话（深睡、浅睡、REM、清醒）及 Health Connect 睡眠记录，并按自然醒来日统一归属跨午夜睡眠。\n• 日间小睡：独立识别并保留白天零星小睡片段，在睡眠详情与每日健康简报中与主睡眠分期并列展示。</string>
+    <string name="vb_methodology_slp_main_title">主睡眠与四期结构</string>
+    <string name="vb_methodology_slp_main_tag">醒来日归属</string>
+    <string name="vb_methodology_slp_main_desc">读取设备原生睡眠会话（深睡、浅睡、REM、清醒）及 Health Connect 记录，跨午夜睡眠按自然醒来日统一归属。</string>
+    <string name="vb_methodology_slp_nap_title">日间零星小睡</string>
+    <string name="vb_methodology_slp_nap_tag">独立保留</string>
+    <string name="vb_methodology_slp_nap_desc">单独识别白天短时小睡片段，在睡眠详情页与每日简报中与主睡眠分期并列展示。</string>
 
-    <string name="vb_methodology_sec_open_ingest">开放 GPX/FIT 运动收口与手环心率关联</string>
-    <string name="vb_methodology_open_ingest_body" formatted="false">• 品牌中立收口：通过系统分享、文件选择或 SAF 自动收口文件夹（例如 OpenTracks 自动导出目录）导入的 .gpx / .fit 轨迹，均按 SHA-256 幂等归档在本地私有存储，不侵入上游数据库结构。\n• 高频运动心率优先合并：当外部 GPS 轨迹与同类穿戴设备运动的时间窗重叠度 ≥ 60% 时，保留精准的 GPS 路线、距离、配速与爬升，同时比较有效心率采样密度，绝不用空心率或低频采样覆盖手表/手环的高频运动心率曲线。\n• 全天连续心率兜底：若该时段没有重叠的穿戴设备运动记录，缺少心率的外部轨迹会自动按时间窗关联手环全天连续心率曲线并标注来源。</string>
+    <string name="vb_methodology_sec_open_ingest">开放 GPX/FIT 收口与心率融合</string>
+    <string name="vb_methodology_ing_import_title">品牌中立轨迹收口</string>
+    <string name="vb_methodology_ing_import_tag">SHA-256 幂等</string>
+    <string name="vb_methodology_ing_import_desc">通过系统分享、文件选择或 SAF 自动扫描目录（如 OpenTracks 导出）导入 .gpx / .fit 轨迹，归档于私有存储，不侵入上游数据库。</string>
+    <string name="vb_methodology_ing_merge_title">高频心率优先合并</string>
+    <string name="vb_methodology_ing_merge_tag">重叠 ≥ 60%</string>
+    <string name="vb_methodology_ing_merge_desc">外部 GPS 轨迹与同类穿戴运动时间窗重叠 ≥ 60% 时，保留精准 GPS 路线、距离、配速与爬升，并按有效采样密度保留更密的手表/手环心率曲线。</string>
+    <string name="vb_methodology_ing_fallback_title">全天连续心率兜底</string>
+    <string name="vb_methodology_ing_fallback_tag">时间窗关联</string>
+    <string name="vb_methodology_ing_fallback_desc">无重叠运动记录时，缺心率的外部轨迹会自动按起止时间关联手环全天连续心率并标注来源。</string>
 
-    <string name="vb_methodology_footer">所有处理均 100% 在手机本地完成，绝不篡改数据库中的原始传感器记录。随时重置校准或更新个人资料后，所有页面会自动按最新参数重算。</string>
+    <string name="vb_methodology_footer">所有处理均 100% 在手机本地完成，绝不篡改原始传感器记录。随时重置校准或更新个人资料后，各页面会自动按最新参数重算。</string>
 </resources>

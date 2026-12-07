@@ -24,22 +24,66 @@
     <!-- Data Calculation & Methodology help page -->
     <string name="vb_methodology_title">How Data Is Calculated</string>
     <string name="vb_methodology_about_subtitle">BMR, active calories, resting HR, body fat calibration &amp; sleep</string>
-    <string name="vb_methodology_intro">Wearables and scales only transmit raw sensors or vendor-specific estimates. VitaBridge applies transparent, open physiological models on-device so numbers stay consistent across Today cards, detail charts, Health Connect, and exports.</string>
+    <string name="vb_methodology_intro">Wearables and scales transmit raw sensors or vendor-specific estimates. VitaBridge applies open physiological models locally on your phone so Today cards, detail charts, Health Connect, and exports stay consistent and explainable.</string>
+    <string name="vb_methodology_pill_local">100% On-Device</string>
+    <string name="vb_methodology_pill_raw">Raw DB Untouched</string>
+    <string name="vb_methodology_pill_open">Open Formulas</string>
 
     <string name="vb_methodology_sec_body_fat">Body fat &amp; impedance calibration</string>
-    <string name="vb_methodology_body_fat_body" formatted="false">• Uncalibrated default: brand-matched BIA regression curves (Mi Body Composition Scale, 1byone/LeFu, QN-Scale, or Sun et al. 2003) paired with a 14-day outlier stabilizer that dampens isolated dry-foot spikes (> 1.8% jump within 3.5 days) while unlocking automatically once 2 consecutive weigh-ins confirm a real change.\n• Body calibration (optional, 50 kHz ohm whitelist): enabled only for scale protocols verified to report normalized single-frequency 50 kHz foot-to-foot resistance in standard ohms (currently Mi Body Composition Scale and 1byone/LeFu). When you enter tape measurements, VitaBridge computes a baseline body fat via U.S. Navy equations (male: waist &amp; neck; female: waist, hip &amp; neck), falling back to RFM if neck/hip is omitted and to a sex-neutral midpoint if sex is unset.\n• Anchor &amp; EWMA smoothing: recent valid impedance weigh-ins (150–1200 Ω) solve a personal scaling factor k clamped to [0.85, 1.25] against an H²/R lean-mass model. Subsequent raw impedances are smoothed deterministically (α = 0.25 normally, α = 0.05 on > 40 Ω contact jumps, carrying forward the previous value when out of range). Water, muscle, bone mass and scale BMR recompute consistently from the calibrated lean mass.\n• Weight-only scales, multi-frequency 8-electrode scales, and unverified proprietary impedance protocols stay on their native paths untouched.</string>
+    <string name="vb_methodology_bf_default_title">Uncalibrated default</string>
+    <string name="vb_methodology_bf_default_tag">14d stabilizer</string>
+    <string name="vb_methodology_bf_default_desc" formatted="false">Matches open BIA regression curves by protocol (Mi Body Composition Scale, 1byone/LeFu, QN-Scale, fallback Sun et al. 2003). Dampens dry-foot spikes (&gt; 1.8% within 3.5 days) and unlocks after 2 consecutive matching weigh-ins.</string>
+    <string name="vb_methodology_bf_cal_title">Body calibration baseline</string>
+    <string name="vb_methodology_bf_cal_tag">50 kHz whitelist</string>
+    <string name="vb_methodology_bf_cal_desc">Enabled only for scales verified to report normalized single-frequency 50 kHz ohm resistance (Mi Scale, 1byone/LeFu). Uses U.S. Navy equations with full tape inputs, falling back to RFM when neck/hip is omitted, or a sex-neutral midpoint.</string>
+    <string name="vb_methodology_bf_cal_formula" formatted="false">RFM: M 64 − 20×H/W · F 76 − 20×H/W</string>
+    <string name="vb_methodology_bf_ewma_title">Anchor factor &amp; impedance smoothing</string>
+    <string name="vb_methodology_bf_ewma_tag">EWMA</string>
+    <string name="vb_methodology_bf_ewma_desc" formatted="false">Averages 1–7 recent valid impedance weigh-ins (150–1200 Ω) to solve personal scaling factor k against an H²/R lean-mass model, then deterministically smooths subsequent readings and recomputes water, muscle, bone mass, and scale BMR.</string>
+    <string name="vb_methodology_bf_ewma_formula" formatted="false">k ∈ [0.85, 1.25] · α = 0.25 (α = 0.05 on &gt;40 Ω jump) · clamped 3%–50%</string>
+    <string name="vb_methodology_bf_skip_title">Non-whitelisted scales</string>
+    <string name="vb_methodology_bf_skip_tag">Native path</string>
+    <string name="vb_methodology_bf_skip_desc">Weight-only scales, multi-frequency 8-electrode scales, and unverified proprietary impedance protocols are skipped and retain their original output.</string>
 
     <string name="vb_methodology_sec_energy">Daily BMR &amp; active calories</string>
-    <string name="vb_methodology_energy_body" formatted="false">• Resting BMR (dynamic per day): uses Katch-McArdle (370 + 21.6 × lean body mass) whenever valid body fat (4–60%) is available from your scale, or Mifflin-St Jeor (weight, height, age from date of birth, sex) otherwise. Elapsed resting calories accrue linearly through the day (BMR × elapsed minutes / 1440).\n• Non-exercise activity (NEAT): hourly active calories from wearable step/activity samples outside recorded workout windows.\n• Exercise calories (EAT): aerobic workouts prefer authoritative device calories or Keytel (2005) heart-rate expenditure net of BMR; strength training uses a conservative 3.5–5.5 METs model scaled by %HRR to avoid wrist-HR overestimation during lifting. Overlapping workout windows replace band hourly NEAT to prevent double counting.</string>
+    <string name="vb_methodology_en_bmr_title">Basal metabolic rate (BMR)</string>
+    <string name="vb_methodology_en_bmr_tag">Dynamic</string>
+    <string name="vb_methodology_en_bmr_desc" formatted="false">Prefers Katch-McArdle whenever valid body fat (4%–60%) is present, otherwise falls back to Mifflin-St Jeor (weight, height, age from DOB, sex). Daily resting calories accrue linearly over elapsed minutes.</string>
+    <string name="vb_methodology_en_bmr_formula" formatted="false">Katch-McArdle = 370 + 21.6 × LBM · Elapsed = BMR × mins / 1440</string>
+    <string name="vb_methodology_en_neat_title">Non-exercise activity (NEAT)</string>
+    <string name="vb_methodology_en_neat_tag">Deduped</string>
+    <string name="vb_methodology_en_neat_desc">Reads hourly wearable active calories outside recorded workouts, subtracting overlapping workout fractions per hour to prevent double counting.</string>
+    <string name="vb_methodology_en_eat_title">Exercise net expenditure (EAT)</string>
+    <string name="vb_methodology_en_eat_tag">Branched</string>
+    <string name="vb_methodology_en_eat_desc" formatted="false">Aerobic workouts prefer device calories or Keytel (2005) net HR equations. Strength training uses a conservative METs range scaled by %HRR to avoid 20%–50% wrist-HR inflation. Midnight-crossing sessions split proportionally across both days.</string>
+    <string name="vb_methodology_en_eat_formula" formatted="false">Strength: 3.5–5.5 METs (net of 1.0 MET) · Aerobic: Keytel net kcal</string>
 
     <string name="vb_methodology_sec_hr">Resting heart rate &amp; curve smoothing</string>
-    <string name="vb_methodology_hr_body">• Resting HR: derived from low-percentile resting/sleep windows in your daily heart-rate stream rather than a single noisy minimum, reducing false dips from loose straps.\n• Chart deadband smoothing: optional configurable deadband (Off / Standard / Smooth in Heart Rate settings) suppresses tiny 1–2 bpm sensor jitter for cleaner visual curves without altering stored raw samples.</string>
+    <string name="vb_methodology_hr_rest_title">Resting heart rate</string>
+    <string name="vb_methodology_hr_rest_tag">Noise-resistant</string>
+    <string name="vb_methodology_hr_rest_desc">Derived from low-percentile resting/sleep windows in your daily heart-rate stream rather than a single minimum, reducing false dips from loose straps.</string>
+    <string name="vb_methodology_hr_smooth_title">Chart deadband smoothing</string>
+    <string name="vb_methodology_hr_smooth_tag">Display only</string>
+    <string name="vb_methodology_hr_smooth_desc">Switch between Off / Standard / Smooth in Heart Rate settings to suppress 1–2 bpm visual jitter without modifying stored raw samples.</string>
 
     <string name="vb_methodology_sec_sleep">Sleep stages &amp; daytime naps</string>
-    <string name="vb_methodology_sleep_body">• Main sleep &amp; stages: reads native sleep sessions (deep, light, REM, awake) reported by your wearable or Health Connect and aligns sleep-day boundaries cleanly across midnight.\n• Daytime naps: short daytime sleep segments are preserved separately from main overnight sleep and displayed alongside sleep stages in Sleep Detail and the daily health brief.</string>
+    <string name="vb_methodology_slp_main_title">Main sleep &amp; stages</string>
+    <string name="vb_methodology_slp_main_tag">Wake-day aligned</string>
+    <string name="vb_methodology_slp_main_desc">Reads native wearable sleep sessions (deep, light, REM, awake) and Health Connect records, assigning overnight sleep cleanly to its wake-up date.</string>
+    <string name="vb_methodology_slp_nap_title">Daytime naps</string>
+    <string name="vb_methodology_slp_nap_tag">Preserved</string>
+    <string name="vb_methodology_slp_nap_desc">Keeps short daytime sleep segments separate from overnight sleep and displays them alongside stages in Sleep Detail and the daily brief.</string>
 
-    <string name="vb_methodology_sec_open_ingest">Open GPX/FIT workout ingest &amp; wearable HR linking</string>
-    <string name="vb_methodology_open_ingest_body" formatted="false">• Brand-neutral GPX &amp; FIT import: tracks shared from external apps, picked manually, or placed in a watched SAF auto-import folder (such as OpenTracks exports) are archived locally by SHA-256 without altering upstream database tables.\n• High-density HR-preserving merge: when an external GPS track overlaps at least 60% with a compatible wearable workout, VitaBridge keeps the GPS route, distance, pace, and elevation while comparing effective HR sampling density and preserving the denser wearable workout heart-rate curve.\n• Continuous HR fallback: if no overlapping workout session exists, imported tracks without HR automatically link your wearable\'s continuous all-day heart-rate stream over that time window.</string>
+    <string name="vb_methodology_sec_open_ingest">Open GPX/FIT ingest &amp; HR linking</string>
+    <string name="vb_methodology_ing_import_title">Brand-neutral track import</string>
+    <string name="vb_methodology_ing_import_tag">SHA-256 idempotent</string>
+    <string name="vb_methodology_ing_import_desc">Imports .gpx / .fit tracks via Share, file picker, or watched SAF folders (e.g. OpenTracks exports) into private storage without modifying upstream tables.</string>
+    <string name="vb_methodology_ing_merge_title">High-density HR-preserving merge</string>
+    <string name="vb_methodology_ing_merge_tag">≥ 60% overlap</string>
+    <string name="vb_methodology_ing_merge_desc">When an external GPS track overlaps ≥ 60% with a compatible wearable workout, keeps precise GPS route/distance/pace/elevation while preserving whichever HR stream has higher sampling density.</string>
+    <string name="vb_methodology_ing_fallback_title">Continuous HR fallback</string>
+    <string name="vb_methodology_ing_fallback_tag">Time-window link</string>
+    <string name="vb_methodology_ing_fallback_desc">Without an overlapping workout session, tracks missing HR automatically link your wearable\'s continuous all-day heart-rate stream with source attribution.</string>
 
-    <string name="vb_methodology_footer">All calculations run 100% locally on your phone without altering raw sensor records in the database. Resetting calibration or updating profile fields immediately recalculates views cleanly.</string>
+    <string name="vb_methodology_footer">All calculations run 100% locally on your phone without altering raw sensor records. Resetting calibration or updating profile fields immediately recalculates all views.</string>
 </resources>
