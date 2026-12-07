@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthNotesParser
@@ -669,8 +670,8 @@ object VitaBridgeCloudPayloadBuilder {
     }
 
     fun workoutRecordKey(workout: UnifiedWorkout): String =
-        workout.hcRecordId?.takeIf { it.isNotBlank() }?.let { "hc:$it" }
-            ?: workout.localSummaryId?.let { "local:summary:$it" }
+        workout.localSummaryId?.let { "local:summary:$it" }
+            ?: workout.hcRecordId?.takeIf { it.isNotBlank() }?.let { "hc:$it" }
             ?: "local:wo:${workout.startTimeMs}:${workout.category.name.lowercase()}"
 
     /**
@@ -825,18 +826,19 @@ object VitaBridgeCloudPayloadBuilder {
         sleep: TodaySnapshot.SleepData,
         zoneId: ZoneId,
     ): CloudRecord? {
-        if (sleep.totalMinutes <= 0) return null
+        val totalMin = sleep.mainTotalMinutes ?: sleep.totalMinutes
+        if (totalMin <= 0) return null
         val startMs = sleep.startEpochMs
         val endMs = sleep.endEpochMs ?: day.atTime(7, 0).atZone(zoneId).toInstant().toEpochMilli()
         val endIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(endMs), zoneId)
         val payload = JSONObject()
             .put("is_nap", false)
-            .put("total_sleep_minutes", sleep.totalMinutes)
-            .put("deep_minutes", sleep.deepMinutes)
-            .put("light_minutes", sleep.lightMinutes)
-            .put("rem_minutes", sleep.remMinutes)
-            .put("awake_minutes", sleep.awakeMinutes)
-            .put("awake_count", sleep.awakeCount)
+            .put("total_sleep_minutes", totalMin)
+            .put("deep_minutes", sleep.mainDeepMinutes ?: sleep.deepMinutes)
+            .put("light_minutes", sleep.mainLightMinutes ?: sleep.lightMinutes)
+            .put("rem_minutes", sleep.mainRemMinutes ?: sleep.remMinutes)
+            .put("awake_minutes", sleep.mainAwakeMinutes ?: sleep.awakeMinutes)
+            .put("awake_count", sleep.mainAwakeCount ?: sleep.awakeCount)
             .put("end_time", endIso)
             .put("source", "local_db")
         if (startMs != null && startMs > 0L) {
@@ -868,6 +870,7 @@ object VitaBridgeCloudPayloadBuilder {
         if (naps.isEmpty()) return emptyList()
         val out = mutableListOf<CloudRecord>()
         for (nap in naps) {
+            if (!nap.isLocal) continue
             if (nap.durationMinutes <= 0 || nap.endEpochMs <= nap.startEpochMs) continue
             val startIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(nap.startEpochMs), zoneId)
             val endIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(nap.endEpochMs), zoneId)
@@ -1536,14 +1539,14 @@ object VitaBridgeCloudPayloadBuilder {
 
         // Harvest sleep HR metrics and stage timeline from self-origin HC sleep before dropping loopback.
         for (s in selfHc) {
-            val match = keptLocal.firstOrNull { sleepMatches(it, s) } ?: continue
+            val match = bestSleepMatch(keptLocal, s) ?: continue
             copySleepHrStats(target = match.payload, source = s.payload)
             copySleepStageTimeline(target = match.payload, source = s.payload)
         }
 
         val keptExt = mutableListOf<CloudRecord>()
         for (raw in extHc) {
-            val localMatch = keptLocal.firstOrNull { sleepMatches(it, raw) }
+            val localMatch = bestSleepMatch(keptLocal, raw)
             if (localMatch != null) {
                 copySleepHrStats(target = localMatch.payload, source = raw.payload)
                 copySleepStageTimeline(target = localMatch.payload, source = raw.payload)
@@ -1560,7 +1563,8 @@ object VitaBridgeCloudPayloadBuilder {
                 continue
             }
 
-            val extIdx = keptExt.indexOfFirst { sleepMatches(it, raw) }
+            val extMatch = bestSleepMatch(keptExt, raw)
+            val extIdx = if (extMatch != null) keptExt.indexOf(extMatch) else -1
             if (extIdx >= 0) {
                 val existing = keptExt[extIdx]
                 if (isRicherSleep(raw.payload, existing.payload)) {
@@ -1613,10 +1617,31 @@ object VitaBridgeCloudPayloadBuilder {
         local: List<CloudRecord>,
         selfPackageName: String?,
     ): Pair<List<CloudRecord>, Map<String, String>> {
-        val dedupLocal = LinkedHashMap<String, CloudRecord>()
-        for (r in local) dedupLocal[r.recordKey] = r.copy(payload = copyJson(r.payload))
-        val keptLocal = dedupLocal.values.toMutableList()
         val remappedKeys = HashMap<String, String>()
+        val keptLocal = mutableListOf<CloudRecord>()
+        val localNative = LinkedHashMap<String, CloudRecord>()
+        val localFromHc = LinkedHashMap<String, CloudRecord>()
+        for (r in local) {
+            if (r.recordKey.startsWith("hc:")) {
+                localFromHc[r.recordKey] = r
+            } else {
+                localNative[r.recordKey] = r
+            }
+        }
+        for (r in localNative.values) {
+            keptLocal.add(r.copy(payload = copyJson(r.payload)))
+        }
+        // Deduplicate HC-backed UnifiedWorkouts against native local workouts (e.g. 50%-59% overlap
+        // or yoga/rowing/elliptical that WorkoutAssembler did not merge).
+        for (r in localFromHc.values) {
+            val dup = keptLocal.firstOrNull { it.recordKey == r.recordKey || exerciseMatches(it, r) }
+            if (dup != null) {
+                fillMissingExerciseFields(target = dup.payload, source = r.payload)
+                if (dup.recordKey != r.recordKey) remappedKeys[r.recordKey] = dup.recordKey
+            } else {
+                keptLocal.add(r.copy(payload = copyJson(r.payload)))
+            }
+        }
 
         val keptExt = mutableListOf<CloudRecord>()
         for (raw in hc) {
@@ -1665,12 +1690,8 @@ object VitaBridgeCloudPayloadBuilder {
         remappedKeys: Map<String, String>,
     ): List<CloudRecord> {
         val out = LinkedHashMap<String, CloudRecord>()
-        for (r in local) {
-            out[r.recordKey] = r.copy(payload = copyJson(r.payload))
-        }
-        for (raw in hc) {
-            if (isSelfOrigin(raw, selfPackageName)) continue
-            var targetKey = raw.recordKey
+        fun resolveTarget(key: String): String {
+            var targetKey = key
             var hops = 0
             while (remappedKeys.containsKey(targetKey) && hops < 4) {
                 val next = remappedKeys[targetKey] ?: break
@@ -1678,6 +1699,19 @@ object VitaBridgeCloudPayloadBuilder {
                 targetKey = next
                 hops++
             }
+            return targetKey
+        }
+        for (r in local) {
+            val targetKey = resolveTarget(r.recordKey)
+            if (targetKey == r.recordKey || !out.containsKey(targetKey)) {
+                val payloadCopy = copyJson(r.payload)
+                payloadCopy.put("workout_record_key", targetKey)
+                out[targetKey] = r.copy(recordKey = targetKey, payload = payloadCopy)
+            }
+        }
+        for (raw in hc) {
+            if (isSelfOrigin(raw, selfPackageName)) continue
+            val targetKey = resolveTarget(raw.recordKey)
             if (out.containsKey(targetKey)) continue
             val payloadCopy = copyJson(raw.payload)
             payloadCopy.put("workout_record_key", targetKey)
@@ -1696,12 +1730,26 @@ object VitaBridgeCloudPayloadBuilder {
         fun tryAdd(raw: CloudRecord) {
             if (!seenKeys.add(raw.recordKey)) return
             val vType = raw.payload.optString("vital_type", "")
-            val tsMin = epochMsFromIso(raw.recordedAt) / 60_000L
-            if (vType.isNotEmpty() && tsMin > 0L) {
+            val rawTs = epochMsFromIso(raw.recordedAt)
+            val rawOrigin = raw.payload.optString("data_origin", "").ifBlank {
+                raw.payload.optString("source", "")
+            }
+            if (vType.isNotEmpty() && rawTs > 0L) {
                 val dup = out.any { existing ->
-                    existing.payload.optString("vital_type", "") == vType &&
-                        epochMsFromIso(existing.recordedAt) / 60_000L == tsMin &&
-                        vitalValuesMatch(existing.payload, raw.payload)
+                    if (existing.payload.optString("vital_type", "") != vType) return@any false
+                    val existingTs = epochMsFromIso(existing.recordedAt)
+                    if (existingTs <= 0L) return@any false
+                    val deltaMs = abs(existingTs - rawTs)
+                    if (deltaMs > 60_000L) return@any false
+                    val existingOrigin = existing.payload.optString("data_origin", "").ifBlank {
+                        existing.payload.optString("source", "")
+                    }
+                    val sameOrigin = rawOrigin.isNotBlank() &&
+                        existingOrigin.equals(rawOrigin, ignoreCase = true)
+                    // Preserve legitimate repeat measurements from the same app >5 s apart (e.g. two BP readings),
+                    // while deduplicating identical replay timestamps (<=5 s) and cross-source copies (<=60 s).
+                    if (sameOrigin && deltaMs > 5_000L) return@any false
+                    vitalValuesMatch(existing.payload, raw.payload)
                 }
                 if (dup) return
             }
@@ -1747,6 +1795,12 @@ object VitaBridgeCloudPayloadBuilder {
         return origin.isNotBlank() && origin.equals(selfPackageName, ignoreCase = true)
     }
 
+    private fun cloneJsonValue(value: Any): Any = when (value) {
+        is JSONObject -> JSONObject(value.toString())
+        is JSONArray -> JSONArray(value.toString())
+        else -> value
+    }
+
     private fun fillMissingOrNonPositiveFields(target: JSONObject, source: JSONObject) {
         val keys = source.keys()
         while (keys.hasNext()) {
@@ -1754,7 +1808,7 @@ object VitaBridgeCloudPayloadBuilder {
             val srcVal = source.opt(k)
             if (srcVal == null || srcVal == JSONObject.NULL) continue
             if (!target.has(k) || target.isNull(k)) {
-                target.put(k, srcVal)
+                target.put(k, cloneJsonValue(srcVal))
             } else {
                 val cur = target.opt(k)
                 if (cur is Number && srcVal is Number && cur.toDouble() <= 0.0 && srcVal.toDouble() > 0.0) {
@@ -1797,16 +1851,29 @@ object VitaBridgeCloudPayloadBuilder {
         return start to end
     }
 
+    private fun sleepOverlapMs(a: CloudRecord, b: CloudRecord): Long {
+        val (aStart, aEnd) = sleepSpanMs(a)
+        val (bStart, bEnd) = sleepSpanMs(b)
+        if (aStart <= 0L || bStart <= 0L || aEnd <= aStart || bEnd <= bStart) return 0L
+        return (minOf(aEnd, bEnd) - maxOf(aStart, bStart)).coerceAtLeast(0L)
+    }
+
+    private fun bestSleepMatch(candidates: List<CloudRecord>, target: CloudRecord): CloudRecord? =
+        candidates
+            .filter { sleepMatches(it, target) }
+            .maxByOrNull { sleepOverlapMs(it, target) }
+
     private fun sleepMatches(a: CloudRecord, b: CloudRecord): Boolean {
         val aNap = a.payload.optBoolean("is_nap", false)
         val bNap = b.payload.optBoolean("is_nap", false)
         val (aStart, aEnd) = sleepSpanMs(a)
         val (bStart, bEnd) = sleepSpanMs(b)
-        if (!aNap && !bNap) {
-            if (a.localDate.isNotBlank() && a.localDate == b.localDate) return true
+        val aValid = aStart > 0L && aEnd > aStart
+        val bValid = bStart > 0L && bEnd > bStart
+        if (aValid && bValid) {
             return intervalsMatch(aStart, aEnd, bStart, bEnd, SLEEP_DEDUP_BOUNDARY_MS, SLEEP_DEDUP_OVERLAP_RATIO)
         }
-        return intervalsMatch(aStart, aEnd, bStart, bEnd, SLEEP_DEDUP_BOUNDARY_MS, SLEEP_DEDUP_OVERLAP_RATIO)
+        return !aNap && !bNap && a.localDate.isNotBlank() && a.localDate == b.localDate
     }
 
     private fun bodyCompMatches(a: CloudRecord, b: CloudRecord): Boolean {
@@ -1863,15 +1930,24 @@ object VitaBridgeCloudPayloadBuilder {
         }
         val hcType = p.optInt("exercise_type", -1)
         return when (hcType) {
-            56, 57 -> "running" // RUNNING, RUNNING_TREADMILL
-            79 -> "walking" // WALKING
-            8, 9 -> "cycling" // BIKING, BIKING_STATIONARY
-            13, 35, 80, 81 -> "strength" // CALISTHENICS, HIGH_INTENSITY/GUIDED, WEIGHTLIFTING, STRENGTH
-            73, 74 -> "swimming" // SWIMMING_OPEN_WATER, SWIMMING_POOL
-            37 -> "hiking" // HIKING
-            48, 83 -> "yoga" // PILATES, YOGA
-            53, 54 -> "rowing" // ROWING, ROWING_MACHINE
-            25 -> "elliptical" // ELLIPTICAL
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+            ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "running"
+            ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "walking"
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
+            ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "cycling"
+            ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+            ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
+            ExerciseSessionRecord.EXERCISE_TYPE_CALISTHENICS,
+            ExerciseSessionRecord.EXERCISE_TYPE_BOOT_CAMP,
+            ExerciseSessionRecord.EXERCISE_TYPE_HIGH_INTENSITY_INTERVAL_TRAINING -> "strength"
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER,
+            ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL -> "swimming"
+            ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "hiking"
+            ExerciseSessionRecord.EXERCISE_TYPE_PILATES,
+            ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "yoga"
+            ExerciseSessionRecord.EXERCISE_TYPE_ROWING,
+            ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "rowing"
+            ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL -> "elliptical"
             else -> null
         }
     }
@@ -1890,7 +1966,7 @@ object VitaBridgeCloudPayloadBuilder {
             val v = source.opt(k) ?: continue
             if (v == JSONObject.NULL) continue
             if (!target.has(k) || target.isNull(k)) {
-                target.put(k, v)
+                target.put(k, cloneJsonValue(v))
             }
         }
     }

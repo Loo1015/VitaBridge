@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot
@@ -843,7 +844,7 @@ class VitaBridgeCloudV1Test {
             localDate = "2026-12-06",
             recordedAt = "2026-12-06T18:01:00+08:00",
             payload = JSONObject()
-                .put("exercise_type", 80) // WEIGHTLIFTING
+                .put("exercise_type", ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING)
                 .put("start_time", "2026-12-06T18:01:00+08:00")
                 .put("end_time", "2026-12-06T18:58:00+08:00")
                 .put("active_calories_kcal", 340)
@@ -1543,5 +1544,238 @@ class VitaBridgeCloudV1Test {
         val zh = localizedContext(Locale.SIMPLIFIED_CHINESE)
         assertTrue(zh.getString(R.string.vb_cloud_notes_subtitle).contains("仅控制"))
         assertTrue(zh.getString(R.string.vb_cloud_routes_title).contains("GPS"))
+    }
+
+    @Test
+    fun batch1ReviewRegressions_exerciseTypes_sleepNapSeparation_keyStability_andVitalWindow() {
+        // P1-1: 55% overlap STRENGTH_TRAINING (70) merges; HANDBALL (35) & WATER_POLO (80) do NOT.
+        val localStr = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "local:summary:10",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T18:00:00+08:00",
+            payload = JSONObject()
+                .put("category", "strength")
+                .put("start_time", "2026-12-06T18:00:00+08:00")
+                .put("end_time", "2026-12-06T19:00:00+08:00"),
+        )
+        val hcStr55 = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "hc:str-55",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T18:27:00+08:00",
+            payload = JSONObject()
+                .put("exercise_type", ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING)
+                .put("start_time", "2026-12-06T18:27:00+08:00")
+                .put("end_time", "2026-12-06T19:27:00+08:00")
+                .put("active_calories_kcal", 310)
+                .put("data_origin", "com.opengym"),
+        )
+        val hcHandball55 = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "hc:handball-55",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T18:27:00+08:00",
+            payload = JSONObject()
+                .put("exercise_type", ExerciseSessionRecord.EXERCISE_TYPE_HANDBALL)
+                .put("start_time", "2026-12-06T18:27:00+08:00")
+                .put("end_time", "2026-12-06T19:27:00+08:00")
+                .put("data_origin", "com.sport"),
+        )
+        val hcWaterPolo55 = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "hc:wp-55",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T17:33:00+08:00",
+            payload = JSONObject()
+                .put("exercise_type", ExerciseSessionRecord.EXERCISE_TYPE_WATER_POLO)
+                .put("start_time", "2026-12-06T17:33:00+08:00")
+                .put("end_time", "2026-12-06T18:33:00+08:00")
+                .put("data_origin", "com.swim"),
+        )
+        val exMerged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = listOf(hcStr55, hcHandball55, hcWaterPolo55),
+            localRecords = listOf(localStr),
+        ).filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION }
+        assertEquals(3, exMerged.size)
+        assertEquals(310, exMerged.first { it.recordKey == "local:summary:10" }.payload.getInt("active_calories_kcal"))
+        assertTrue(exMerged.any { it.recordKey == "hc:handball-55" })
+        assertTrue(exMerged.any { it.recordKey == "hc:wp-55" })
+
+        // P1-3: sleepFromSnapshot prefers mainTotalMinutes over summed total+nap minutes.
+        val slpData = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot.SleepData(
+            totalMinutes = 480,
+            score = 84,
+            deepMinutes = 100,
+            lightMinutes = 280,
+            remMinutes = 100,
+            awakeMinutes = 20,
+            startEpochMs = 1_764_946_800_000L,
+            endEpochMs = 1_764_975_600_000L,
+            awakeCount = 3,
+            mainTotalMinutes = 450,
+            mainDeepMinutes = 95,
+            mainLightMinutes = 255,
+            mainRemMinutes = 100,
+            mainAwakeMinutes = 15,
+            mainAwakeCount = 2,
+        )
+        val mainRec = VitaBridgeCloudPayloadBuilder.sleepFromSnapshot(LocalDate.of(2026, 12, 6), slpData, shanghai)!!
+        assertEquals(450, mainRec.payload.getInt("total_sleep_minutes"))
+        assertEquals(95, mainRec.payload.getInt("deep_minutes"))
+        assertEquals(2, mainRec.payload.getInt("awake_count"))
+
+        // P1-4: single external afternoon nap mislabeled is_nap=false must NOT match overnight sleep.
+        val overnight = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "local:sleep:night",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:00:00+08:00",
+            payload = JSONObject()
+                .put("is_nap", false)
+                .put("start_time", "2026-12-05T23:00:00+08:00")
+                .put("end_time", "2026-12-06T07:00:00+08:00")
+                .put("total_sleep_minutes", 450),
+        )
+        val mislabeledHcNap = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "hc:nap-solo",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T14:00:00+08:00",
+            payload = JSONObject()
+                .put("is_nap", false)
+                .put("start_time", "2026-12-06T13:20:00+08:00")
+                .put("end_time", "2026-12-06T14:00:00+08:00")
+                .put("total_sleep_minutes", 40)
+                .put("sleep_hr_avg", 64.0)
+                .put("data_origin", "com.external.sleep"),
+        )
+        val slpMerged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = listOf(mislabeledHcNap),
+            localRecords = listOf(overnight),
+        ).filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION }
+        assertEquals(2, slpMerged.size)
+        assertFalse(slpMerged.first { it.recordKey == "local:sleep:night" }.payload.has("sleep_hr_avg"))
+
+        // P1-5: napsFromSnapshot emits ONLY pure local naps (external HC naps stay under hc:<id>).
+        val emittedNaps = VitaBridgeCloudPayloadBuilder.napsFromSnapshot(
+            LocalDate.of(2026, 12, 6),
+            listOf(
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot.NapData(
+                    startEpochMs = 1_764_998_400_000L,
+                    endEpochMs = 1_765_000_200_000L,
+                    durationMinutes = 30,
+                    source = "band",
+                    isLocal = true,
+                ),
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot.NapData(
+                    startEpochMs = 1_765_005_600_000L,
+                    endEpochMs = 1_765_007_400_000L,
+                    durationMinutes = 30,
+                    source = "com.external.sleep",
+                    isLocal = false,
+                ),
+            ),
+            shanghai,
+        )
+        assertEquals(1, emittedNaps.size)
+        assertEquals("local:nap:1764998400000", emittedNaps.single().recordKey)
+
+        // P1-6: workoutRecordKey prefers localSummaryId over hcRecordId; internal local dedup remaps workout_series.
+        val fusedLocalWo = UnifiedWorkout(
+            id = "u1",
+            title = "Strength",
+            category = WorkoutCategory.STRENGTH,
+            startTimeMs = 1_765_015_200_000L,
+            endTimeMs = 1_765_018_800_000L,
+            durationMinutes = 60,
+            sourcePackage = "nodomain.freeyourgadget.vitabridge",
+            sourceLabel = "Band",
+            isLocalDb = true,
+            localSummaryId = 77L,
+            localDeviceAddress = null,
+            mergedSourceCount = 2,
+            avgHeartRate = 126,
+            maxHeartRate = 160,
+            hrSeries = emptyList(),
+            hrSourceLabel = null,
+            hrLinkedByTimeWindow = false,
+            activeCaloriesKcal = 300,
+            distanceMeters = null,
+            avgSpeedMps = null,
+            elevationGainMeters = null,
+            notes = null,
+            notesSourcePackage = null,
+            hcRecordId = "self-hc-uuid",
+        )
+        assertEquals("local:summary:77", VitaBridgeCloudPayloadBuilder.workoutRecordKey(fusedLocalWo))
+
+        val localHcDup = hcStr55.copy(recordKey = "hc:unmerged-55")
+        val localHcSeries = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_WORKOUT_SERIES,
+            recordKey = "hc:unmerged-55",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T18:27:00+08:00",
+            payload = JSONObject()
+                .put("workout_record_key", "hc:unmerged-55")
+                .put("point_count", 2),
+        )
+        val internalMerged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = emptyList(),
+            localRecords = listOf(localStr, localHcDup, localHcSeries),
+        )
+        val internalEx = internalMerged.filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION }
+        assertEquals(1, internalEx.size)
+        assertEquals("local:summary:10", internalEx.single().recordKey)
+        val internalWs = internalMerged.filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_WORKOUT_SERIES }
+        assertEquals(1, internalWs.size)
+        assertEquals("local:summary:10", internalWs.single().recordKey)
+
+        // P2-5: vital_point dedups cross-source across minute boundary, keeps repeat same-origin BP >5s apart.
+        val bp1 = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+            recordKey = "hc:bp-1",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:10:10+08:00",
+            payload = JSONObject()
+                .put("vital_type", "blood_pressure")
+                .put("systolic_mmhg", 120.0)
+                .put("diastolic_mmhg", 80.0)
+                .put("data_origin", "com.bp.app"),
+        )
+        val bp2Repeat = bp1.copy(
+            recordKey = "hc:bp-2",
+            recordedAt = "2026-12-06T07:10:45+08:00",
+        )
+        val bpCrossMinLocal = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+            recordKey = "local:vital:bp:1",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T08:10:59+08:00",
+            payload = JSONObject()
+                .put("vital_type", "blood_pressure")
+                .put("systolic_mmhg", 118.0)
+                .put("diastolic_mmhg", 76.0)
+                .put("source", "local_cuff"),
+        )
+        val bpCrossMinExt = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+            recordKey = "hc:bp-cross",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T08:11:01+08:00",
+            payload = JSONObject()
+                .put("vital_type", "blood_pressure")
+                .put("systolic_mmhg", 118.0)
+                .put("diastolic_mmhg", 76.0)
+                .put("data_origin", "com.other.bp"),
+        )
+        val vitalsMerged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = listOf(bp1, bp2Repeat, bpCrossMinExt),
+            localRecords = listOf(bpCrossMinLocal),
+        ).filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT }
+        assertEquals(3, vitalsMerged.size)
+        assertTrue(vitalsMerged.any { it.recordKey == "hc:bp-1" })
+        assertTrue(vitalsMerged.any { it.recordKey == "hc:bp-2" })
+        assertTrue(vitalsMerged.any { it.recordKey == "local:vital:bp:1" })
     }
 }

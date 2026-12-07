@@ -451,14 +451,15 @@ object VitaBridgeMetricDetailRepository {
     private fun loadHrv(db: DBHandler, devices: List<GBDevice>, bounds: Bounds, records: Records) {
         for (device in devices) {
             val coordinator = device.deviceCoordinator
-            if (!coordinator.supportsHrvMeasurement(device)) continue
             val readings = readProvider("HRV readings") {
                 coordinator.getHrvValueSampleProvider(device, db.daoSession)
                     ?.getAllSamples(bounds.start * 1000, (bounds.end + 1) * 1000 - 1)
             }.orEmpty()
             for (sample in readings) {
-                if (sample.value > 0) records.recordExtrema(bounds.date(sample.timestamp / 1000), sample.value, sample.value)
+                val v = sample.value
+                if (v in 1..200) records.recordExtrema(bounds.date(sample.timestamp / 1000), v, v)
             }
+            if (!coordinator.supportsHrvMeasurement(device)) continue
             val samples = readProvider("HRV") {
                 coordinator.getHrvSummarySampleProvider(device, db.daoSession)
                     ?.getAllSamples(bounds.start * 1000, (bounds.end + 1) * 1000 - 1)
@@ -605,6 +606,9 @@ object VitaBridgeMetricDetailRepository {
                 if (session === mainSession) main.add(entry) else naps.add(entry)
             }
         }
+
+        fun localOnlyNaps(): List<MetricSleepNap> =
+            naps.distinctBy { it.startMillis to it.endMillis }.sortedBy { it.startMillis }
 
         fun mergedNaps(healthConnect: List<MetricSleepNap>): List<MetricSleepNap> =
             (naps + healthConnectNaps(main, naps, healthConnect))

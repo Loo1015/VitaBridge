@@ -107,11 +107,13 @@ internal object TemperatureSyncer : HealthConnectSyncer {
                             zoneOffset = offset.rules.getOffset(timestamp),
                             temperature = Temperature.celsius(sampleTemp),
                             measurementLocation = sample.temperatureLocation,
-                            metadata = Metadata.activelyRecorded(
-                                device = metadata.device!!,
-                                clientRecordId = clientRecordId(metadata.device!!, "body_temp", sample.timestamp),
-                                clientRecordVersion = version,
-                            )
+                            metadata = metadata.device?.let { dev ->
+                                Metadata.activelyRecorded(
+                                    device = dev,
+                                    clientRecordId = clientRecordId(dev, "body_temp", sample.timestamp),
+                                    clientRecordVersion = version,
+                                )
+                            } ?: metadata
                         )
                     )
                 } else {
@@ -162,6 +164,9 @@ internal object TemperatureSyncer : HealthConnectSyncer {
                             endTime = recordEndTime,
                             endZoneOffset = offset.rules.getOffset(recordEndTime),
                             deltas = deltas,
+                            // Keyed on slice segment startEpochSecond: lossless and idempotent across
+                            // identical slice boundaries or full rebuild; if a mid-segment backfill
+                            // overlaps prior incremental runs, run RebuildScope.ALL to reset cleanly.
                             baseline = Temperature.celsius(baselineForCurrentRecord),
                             metadata = clientRecordMetadata(metadata, "skin_temp", recordStartTime.epochSecond, version)
                         )

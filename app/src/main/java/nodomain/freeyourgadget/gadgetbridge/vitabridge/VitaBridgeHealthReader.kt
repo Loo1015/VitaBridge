@@ -190,6 +190,19 @@ class VitaBridgeHealthReader(
     }
 
     /**
+     * Acquires a fresh incremental ChangesToken covering all currently granted read record types
+     * without scanning historical records (returns `null` when no read permissions are granted).
+     */
+    suspend fun acquireChangesToken(): String? {
+        val grantedPermissions = client.permissionController.getGrantedPermissions()
+        val authorizedTypes = SUPPORTED_RECORD_TYPES.filter {
+            HealthPermission.getReadPermission(it) in grantedPermissions
+        }.toSet()
+        if (authorizedTypes.isEmpty()) return null
+        return client.getChangesToken(ChangesTokenRequest(recordTypes = authorizedTypes))
+    }
+
+    /**
      * Reads authorized Health Connect records inside [windowStart]..[windowEnd] without touching
      * any incremental ChangesToken cursor (used by reverse-chronological cloud backfill slices).
      */

@@ -254,83 +254,96 @@ class VitaBridgeSyncCoordinator(
         val user = VitaBridgeCloudCollector.loadUserContext(context, prefs)
         val storedToken = prefs.getChangesToken(VitaBridgePrefs.SINK_CLOUD)
         var nextToken: String? = storedToken
-        val hcMapped = mutableListOf<VitaBridgeCloudPayloadBuilder.CloudRecord>()
         val deletions = mutableListOf<VitaBridgeCloudPayloadBuilder.CloudDeletion>()
 
         val isInitialCloudSync = storedToken.isNullOrBlank() &&
             prefs.getLastSyncTimeMillis(VitaBridgePrefs.SINK_CLOUD) <= 0L
         val today = now.atZone(zoneId).toLocalDate()
         val hotFloor = today.minusDays(VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS.toLong() - 1L)
-
-        if (hcClient != null) {
-            val readResult = runCatching {
-                val lookback = if (storedToken.isNullOrBlank()) {
-                    VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS
-                } else {
-                    prefs.initialLookbackDays.coerceIn(7, 30)
-                }
-                VitaBridgeHealthReader(hcClient, zoneId, nowProvider).readDelta(storedToken, lookback)
-            }.onFailure { LOG.warn("Cloud HC delta read skipped", it) }.getOrNull()
-            val payload = readResult?.syncPayload
-            if (payload != null) {
-                nextToken = payload.hcTokenAfter
-                val mapped = VitaBridgeCloudPayloadBuilder.fromSyncRecords(
-                    records = payload.records,
-                    zoneId = zoneId,
-                    user = user,
-                    aggregateDailySummaries = true,
-                    includeHighResSeries = true,
-                )
-                // Keep live HC ingestion bounded to the rolling hot-cache window so a historical
-                // Health Connect rebuild does not flood live sync with expired daily rows.
-                val bounded = if (payload.mode == VitaBridgeHealthReader.MODE_INCREMENTAL) {
-                    mapped.filter { rec ->
-                        val d = runCatching { java.time.LocalDate.parse(rec.localDate) }.getOrNull()
-                        d == null || !d.isBefore(hotFloor)
-                    }
-                } else {
-                    mapped
-                }
-                hcMapped.addAll(bounded)
-                payload.deletions.forEach { d ->
-                    deletions.add(VitaBridgeCloudPayloadBuilder.CloudDeletion(recordKey = "hc:${d.hcId}"))
-                }
-            }
-        }
-
-        // Enrich local calendar days: full 30-day rolling hot cache on initial cloud sync,
-        // then today + yesterday PLUS any earlier date touched by the HC delta within the 30-day
-        // hot-cache window so partial HC deltas never overwrite local summaries or emit duplicates.
-        val enrichDays = if (isInitialCloudSync) {
+        val enrichDates = LinkedHashSet<java.time.LocalDate>()
+        val baseDays = if (isInitialCloudSync) {
             VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS.toLong()
         } else {
             2L
         }
-        val enrichDates = LinkedHashSet<java.time.LocalDate>()
-        for (offset in 0L until enrichDays) {
+        for (offset in 0L until baseDays) {
             enrichDates.add(today.minusDays(offset))
         }
-        for (rec in hcMapped) {
-            val d = runCatching { java.time.LocalDate.parse(rec.localDate) }.getOrNull() ?: continue
-            if (!d.isBefore(hotFloor) && !d.isAfter(today)) {
-                enrichDates.add(d)
+
+        // Use Health Connect Changes API ONLY to discover affected calendar dates & deletions;
+        // then read full calendar-day HC windows per affected date so partial deltas never
+        // overwrite full-day totals and idle syncs never erase previously enriched HC fields.
+        if (hcClient != null) {
+            val reader = VitaBridgeHealthReader(hcClient, zoneId, nowProvider)
+            if (storedToken.isNullOrBlank()) {
+                val freshToken = runCatching { reader.acquireChangesToken() }
+                    .onFailure { LOG.warn("Cloud HC ChangesToken acquisition skipped", it) }
+                    .getOrNull()
+                if (!freshToken.isNullOrBlank()) nextToken = freshToken
+                val lookbackDays = VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS.toLong()
+                for (offset in 0L until lookbackDays) {
+                    enrichDates.add(today.minusDays(offset))
+                }
+            } else {
+                val lookback = prefs.initialLookbackDays.coerceIn(7, 30)
+                val readResult = runCatching { reader.readDelta(storedToken, lookback) }
+                    .onFailure { LOG.warn("Cloud HC delta read skipped", it) }
+                    .getOrNull()
+                val payload = readResult?.syncPayload
+                if (payload != null) {
+                    nextToken = payload.hcTokenAfter
+                    if (payload.mode == VitaBridgeHealthReader.MODE_BACKFILL) {
+                        // ChangesToken expired: rebuild full calendar days across lookback window.
+                        for (offset in 0L until lookback.toLong()) {
+                            enrichDates.add(today.minusDays(offset))
+                        }
+                    } else {
+                        val deltaMapped = VitaBridgeCloudPayloadBuilder.fromSyncRecords(
+                            records = payload.records,
+                            zoneId = zoneId,
+                            user = user,
+                            aggregateDailySummaries = true,
+                            includeHighResSeries = false,
+                        )
+                        for (rec in deltaMapped) {
+                            val d = runCatching { java.time.LocalDate.parse(rec.localDate) }.getOrNull() ?: continue
+                            if (!d.isBefore(hotFloor) && !d.isAfter(today)) {
+                                enrichDates.add(d)
+                            }
+                        }
+                        // Under SleepRangeMode.EVENING (default 18:00), a sleep ending 18:00-23:59 on
+                        // day `d` belongs to `d + 1`'s local TodaySnapshot; include `d + 1` too.
+                        for (slp in payload.records.sleepSessions) {
+                            val endMs = VitaBridgeCloudPayloadBuilder.epochMsFromIso(slp.endTime)
+                            if (endMs <= 0L) continue
+                            val endZdt = Instant.ofEpochMilli(endMs).atZone(zoneId)
+                            val d = endZdt.toLocalDate()
+                            if (!d.isBefore(hotFloor) && !d.isAfter(today)) enrichDates.add(d)
+                            if (endZdt.hour >= 18) {
+                                val nextDay = d.plusDays(1)
+                                if (!nextDay.isBefore(hotFloor) && !nextDay.isAfter(today)) {
+                                    enrichDates.add(nextDay)
+                                }
+                            }
+                        }
+                    }
+                    payload.deletions.forEach { d ->
+                        deletions.add(VitaBridgeCloudPayloadBuilder.CloudDeletion(recordKey = "hc:${d.hcId}"))
+                    }
+                }
             }
         }
-        val localSlice = runCatching {
-            VitaBridgeCloudCollector.collectLocalForDates(
+
+        val finalRecords = runCatching {
+            VitaBridgeCloudCollector.collectForDates(
                 context = context,
                 dates = enrichDates,
                 zoneId = zoneId,
                 user = user,
+                includeHealthConnect = hcClient != null,
                 includeHighResSeries = true,
             )
-        }.onFailure { LOG.debug("Cloud local enrichment skipped", it) }.getOrDefault(emptyList())
-
-        val finalRecords = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
-            hcRecords = hcMapped,
-            localRecords = localSlice,
-            selfPackageName = context.packageName,
-        )
+        }.onFailure { LOG.warn("Cloud slice collection failed", it) }.getOrDefault(emptyList())
         if (finalRecords.isEmpty() && deletions.isEmpty() && devices.isEmpty()) {
             if (!nextToken.isNullOrBlank()) prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, nextToken)
             val msg = context.getString(R.string.vb_r2_hc_sync_up_to_date)

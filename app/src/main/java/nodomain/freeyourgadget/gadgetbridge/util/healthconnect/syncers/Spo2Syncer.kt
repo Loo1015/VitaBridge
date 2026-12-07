@@ -56,29 +56,33 @@ internal object Spo2Syncer : AbstractTimeSampleSyncer<Spo2Sample, OxygenSaturati
 
         // Create appropriate metadata based on measurement type while keeping deterministic
         // clientRecordId so backfill / replay upserts instead of inserting duplicates.
-        val device = metadata.device!!
-        val recordId = metadata.clientRecordId ?: clientRecordId(device, clientRecordTypeKey, sample.timestamp)
-        val recordVersion = if (metadata.clientRecordVersion > 0L) {
-            metadata.clientRecordVersion
+        val device = metadata.device
+        val sampleMetadata = if (device == null) {
+            metadata
         } else {
-            System.currentTimeMillis()
-        }
-        val sampleMetadata = when (sample.type) {
-            Spo2Sample.Type.MANUAL -> Metadata.activelyRecorded(
-                device = device,
-                clientRecordId = recordId,
-                clientRecordVersion = recordVersion,
-            )
-            Spo2Sample.Type.AUTOMATIC -> Metadata.autoRecorded(
-                device = device,
-                clientRecordId = recordId,
-                clientRecordVersion = recordVersion,
-            )
-            Spo2Sample.Type.UNKNOWN -> Metadata.unknownRecordingMethod(
-                device = device,
-                clientRecordId = recordId,
-                clientRecordVersion = recordVersion,
-            )
+            val recordId = metadata.clientRecordId ?: clientRecordId(device, clientRecordTypeKey, sample.timestamp)
+            val recordVersion = if (metadata.clientRecordVersion > 0L) {
+                metadata.clientRecordVersion
+            } else {
+                System.currentTimeMillis()
+            }
+            when (sample.type) {
+                Spo2Sample.Type.MANUAL -> Metadata.activelyRecorded(
+                    device = device,
+                    clientRecordId = recordId,
+                    clientRecordVersion = recordVersion,
+                )
+                Spo2Sample.Type.AUTOMATIC -> Metadata.autoRecorded(
+                    device = device,
+                    clientRecordId = recordId,
+                    clientRecordVersion = recordVersion,
+                )
+                Spo2Sample.Type.UNKNOWN -> Metadata.unknownRecordingMethod(
+                    device = device,
+                    clientRecordId = recordId,
+                    clientRecordVersion = recordVersion,
+                )
+            }
         }
 
         return OxygenSaturationRecord(

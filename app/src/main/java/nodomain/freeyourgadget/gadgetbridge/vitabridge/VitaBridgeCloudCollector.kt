@@ -260,20 +260,25 @@ object VitaBridgeCloudCollector {
     }
 
     /**
-     * Collects local-only [CloudRecord]s for an explicit set of dates (grouping contiguous dates
-     * into minimal windows so incremental HC delta sync only touches impacted calendar days).
+     * Collects deduplicated [CloudRecord]s for an explicit set of calendar dates (grouping
+     * contiguous dates into minimal full-day windows so incremental HC delta sync merges complete
+     * calendar-day Health Connect windows rather than overwriting full days with partial deltas).
      */
-    suspend fun collectLocalForDates(
+    suspend fun collectForDates(
         context: Context,
         dates: Set<LocalDate>,
         zoneId: ZoneId,
         user: UserContext,
+        includeHealthConnect: Boolean = true,
         includeHighResSeries: Boolean = false,
         isCancelled: () -> Boolean = { false },
     ): List<CloudRecord> {
         if (dates.isEmpty() || isCancelled()) return emptyList()
         val sorted = dates.sorted()
-        val out = mutableListOf<CloudRecord>()
+        val byKey = LinkedHashMap<Pair<String, String>, CloudRecord>()
+        fun addAll(items: List<CloudRecord>) {
+            for (r in items) byKey[r.recordType to r.recordKey] = r
+        }
         var rangeStart = sorted.first()
         var rangeEnd = rangeStart
         for (i in 1 until sorted.size) {
@@ -281,14 +286,14 @@ object VitaBridgeCloudCollector {
             if (d == rangeEnd.plusDays(1)) {
                 rangeEnd = d
             } else {
-                out.addAll(
+                addAll(
                     collectSlice(
                         context = context,
                         startDate = rangeStart,
                         endDate = rangeEnd,
                         zoneId = zoneId,
                         user = user,
-                        includeHealthConnect = false,
+                        includeHealthConnect = includeHealthConnect,
                         includeHighResSeries = includeHighResSeries,
                         isCancelled = isCancelled,
                     ),
@@ -297,20 +302,38 @@ object VitaBridgeCloudCollector {
                 rangeEnd = d
             }
         }
-        out.addAll(
+        addAll(
             collectSlice(
                 context = context,
                 startDate = rangeStart,
                 endDate = rangeEnd,
                 zoneId = zoneId,
                 user = user,
-                includeHealthConnect = false,
+                includeHealthConnect = includeHealthConnect,
                 includeHighResSeries = includeHighResSeries,
                 isCancelled = isCancelled,
             ),
         )
-        return out
+        return byKey.values.toList()
     }
+
+    /** Convenience wrapper retaining local-only collection for callers without Health Connect. */
+    suspend fun collectLocalForDates(
+        context: Context,
+        dates: Set<LocalDate>,
+        zoneId: ZoneId,
+        user: UserContext,
+        includeHighResSeries: Boolean = false,
+        isCancelled: () -> Boolean = { false },
+    ): List<CloudRecord> = collectForDates(
+        context = context,
+        dates = dates,
+        zoneId = zoneId,
+        user = user,
+        includeHealthConnect = false,
+        includeHighResSeries = includeHighResSeries,
+        isCancelled = isCancelled,
+    )
 
     private fun collectLocalBodyComposition(
         startMs: Long,

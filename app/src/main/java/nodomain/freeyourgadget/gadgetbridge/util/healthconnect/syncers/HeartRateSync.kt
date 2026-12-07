@@ -79,6 +79,9 @@ internal object HeartRateSyncer : ActivitySampleSyncer {
 
         LOG.info("Processing ${validHRSamples.size} valid heart rate samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
 
+        // Each burst is keyed on recordStartTime.epochSecond so replaying identical slice boundaries
+        // or a full rebuild upserts cleanly without truncating prior incremental samples; mid-burst
+        // cross-boundary overlaps from partial manual backfills are cleared via RebuildScope.ALL.
         val heartRateRecordList = mutableListOf<Record>()
         val version = System.currentTimeMillis()
         val currentHcSamples = mutableListOf<HeartRateRecord.Sample>()

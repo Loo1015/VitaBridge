@@ -97,6 +97,7 @@ data class TodaySnapshot(
         val endEpochMs: Long,
         val durationMinutes: Int,
         val source: String? = null,
+        val isLocal: Boolean = true,
     )
     data class SleepStageSegment(
         val stage: String,
@@ -116,6 +117,12 @@ data class TodaySnapshot(
         val endEpochMs: Long? = null,
         val awakeCount: Int = 0,
         val stages: List<SleepStageSegment> = emptyList(),
+        val mainTotalMinutes: Int? = null,
+        val mainDeepMinutes: Int? = null,
+        val mainLightMinutes: Int? = null,
+        val mainRemMinutes: Int? = null,
+        val mainAwakeMinutes: Int? = null,
+        val mainAwakeCount: Int? = null,
     )
     data class HrvData(val weeklyAverage: Int, val lastNight: Int)
     data class StepsData(val total: Int, val goal: Int)
@@ -472,13 +479,19 @@ object VitaBridgeTodaySnapshotLoader {
                 goals = core.goals,
                 napCount = naps.size,
                 napMinutes = naps.sumOf { it.durationMinutes },
-                naps = naps.map {
-                    TodaySnapshot.NapData(
-                        startEpochMs = it.startMillis,
-                        endEpochMs = it.endMillis,
-                        durationMinutes = it.durationMinutes,
-                        source = it.source,
-                    )
+                naps = run {
+                    val localKeys = localSleep.localOnlyNaps()
+                        .map { it.startMillis to it.endMillis }
+                        .toHashSet()
+                    naps.map {
+                        TodaySnapshot.NapData(
+                            startEpochMs = it.startMillis,
+                            endEpochMs = it.endMillis,
+                            durationMinutes = it.durationMinutes,
+                            source = it.source,
+                            isLocal = (it.startMillis to it.endMillis) in localKeys,
+                        )
+                    }
                 },
                 stressMin = core.stressMin,
                 stressMax = core.stressMax,
@@ -606,9 +619,9 @@ object VitaBridgeTodaySnapshotLoader {
                     computeSleep(devices, db, sleepRange, localSleep, dayStartMs, dayEndMs)
                 }.getOrNull()
 
-                // --- 5. HRV (today's summary only — skip unused 7-night history!) ---
+                // --- 5. HRV (today's summary + raw value fallback; inclusive end-of-day ms) ---
                 val hrv = runCatching {
-                    computeHrv(devices, db, dayStartMs, dayEndMs)
+                    computeHrv(devices, db, dayStartMs, dayEndSec * 1000L + 999L)
                 }.getOrNull()
 
                 // --- 6. Stress (single pass inside the same DB session) ---
@@ -784,14 +797,37 @@ object VitaBridgeTodaySnapshotLoader {
         var startMs: Long? = null
         var endMs: Long? = null
         var awakeCount = 0
+        var mainTotalMin: Int? = null
+        var mainDeepMin: Int? = null
+        var mainLightMin: Int? = null
+        var mainRemMin: Int? = null
+        var mainAwakeMin: Int? = null
+        var mainAwakeCount: Int? = null
         var stageSegments: List<TodaySnapshot.SleepStageSegment> = emptyList()
 
-        val mainSession = bestSessions.maxByOrNull { it.totalSleepDuration }
+        val mainSession = bestSessions.filterNot { it.isNap }.maxByOrNull { it.totalSleepDuration }
+            ?: bestSessions.maxByOrNull { it.totalSleepDuration }
         if (mainSession != null) {
             startMs = mainSession.startTime
             endMs = mainSession.endTime
             awakeCount = bestSessions.sumOf { session ->
                 session.stages.count { st -> st.kind == ActivityKind.AWAKE_SLEEP && st.duration > 0L }
+            }
+            val mDeep = (mainSession.deepSleepDuration / 60L).toInt()
+            val mLight = (mainSession.lightSleepDuration / 60L).toInt()
+            val mRem = (mainSession.remSleepDuration / 60L).toInt()
+            val mAwake = (mainSession.awakeSleepDuration / 60L).toInt()
+            val stageSum = mDeep + mLight + mRem
+            val mTotal = if (stageSum > 0) stageSum else (mainSession.totalSleepDuration / 60L).toInt()
+            if (mTotal > 0) {
+                mainTotalMin = mTotal
+                mainDeepMin = mDeep
+                mainLightMin = mLight
+                mainRemMin = mRem
+                mainAwakeMin = mAwake
+                mainAwakeCount = mainSession.stages.count { st ->
+                    st.kind == ActivityKind.AWAKE_SLEEP && st.duration > 0L
+                }
             }
             stageSegments = mainSession.stages.mapNotNull { st ->
                 val canonical = canonicalSleepStage(st.kind) ?: return@mapNotNull null
@@ -862,6 +898,12 @@ object VitaBridgeTodaySnapshotLoader {
             endEpochMs = endMs,
             awakeCount = awakeCount,
             stages = stageSegments,
+            mainTotalMinutes = mainTotalMin,
+            mainDeepMinutes = mainDeepMin,
+            mainLightMinutes = mainLightMin,
+            mainRemMinutes = mainRemMin,
+            mainAwakeMinutes = mainAwakeMin,
+            mainAwakeCount = mainAwakeCount,
         )
     }
 
@@ -889,7 +931,8 @@ object VitaBridgeTodaySnapshotLoader {
         dayEndMs: Long,
     ): TodaySnapshot.HrvData? {
         var latest: HrvSummarySample? = null
-        val valueReadings = mutableListOf<Double>()
+        var latestDevice: GBDevice? = null
+        val readingsByDevice = LinkedHashMap<GBDevice, Pair<Long, MutableList<Double>>>()
         for (dev in devices) {
             val coordinator = dev.deviceCoordinator
             if (coordinator.supportsHrvMeasurement(dev)) {
@@ -903,6 +946,7 @@ object VitaBridgeTodaySnapshotLoader {
                     if ((candidate.weeklyAverage ?: 0) <= 0 && (candidate.lastNightAverage ?: 0) <= 0) continue
                     if (latest == null || candidate.timestamp >= latest.timestamp) {
                         latest = candidate
+                        latestDevice = dev
                     }
                 }
             }
@@ -912,16 +956,28 @@ object VitaBridgeTodaySnapshotLoader {
             val readings = runCatching {
                 valueProvider?.getAllSamples(dayStartMs, dayEndMs)
             }.getOrNull().orEmpty()
+            var maxTs = Long.MIN_VALUE
+            val valid = mutableListOf<Double>()
             for (sample in readings) {
                 val v = sample.value.toDouble()
-                if (v.isFinite() && v > 0.0) valueReadings.add(v)
+                // Match HrvSyncer (1..200 ms) so firmware sentinel values cannot skew the mean.
+                if (v.isFinite() && v in 1.0..200.0) {
+                    valid.add(v)
+                    if (sample.timestamp > maxTs) maxTs = sample.timestamp
+                }
+            }
+            if (valid.isNotEmpty()) {
+                readingsByDevice[dev] = maxTs to valid
             }
         }
-        val weekly = latest?.weeklyAverage?.takeIf { it > 0 } ?: 0
-        val summaryLastNight = latest?.lastNightAverage?.takeIf { it > 0 } ?: 0
+        val weekly = latest?.weeklyAverage?.takeIf { it in 1..200 } ?: 0
+        val summaryLastNight = latest?.lastNightAverage?.takeIf { it in 1..200 } ?: 0
+        val preferredReadings = latestDevice?.let { readingsByDevice[it]?.second }
+            ?: readingsByDevice.values.maxByOrNull { it.first }?.second
+            ?: emptyList()
         val lastNight = when {
             summaryLastNight > 0 -> summaryLastNight
-            valueReadings.isNotEmpty() -> valueReadings.average().roundToInt()
+            preferredReadings.isNotEmpty() -> preferredReadings.average().roundToInt()
             else -> 0
         }
         if (weekly <= 0 && lastNight <= 0) return null

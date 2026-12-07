@@ -138,19 +138,67 @@ object VitaBridgeHealthConnectMaintenance {
         }
     }
 
+    private const val BODY_COMP_RESYNC_WORK_NAME = "HealthConnectBodyCompResync"
+
     data class CleanupReport(
         val clearedRecordTypes: Int,
         val skippedUnpermittedTypes: Int,
         val failedRecordTypes: Int,
+        val resetDataTypes: Set<HealthConnectDataType> = emptySet(),
+        val failedDataTypes: Set<HealthConnectDataType> = emptySet(),
     )
+
+    internal fun recordClassesForDataType(dataType: HealthConnectDataType): Set<KClass<out Record>> = when (dataType) {
+        HealthConnectDataType.ACTIVITY -> setOf(
+            StepsRecord::class,
+            HeartRateRecord::class,
+            ExerciseSessionRecord::class,
+            TotalCaloriesBurnedRecord::class,
+            DistanceRecord::class,
+        )
+        HealthConnectDataType.SLEEP -> setOf(SleepSessionRecord::class)
+        HealthConnectDataType.VO2MAX -> setOf(Vo2MaxRecord::class)
+        HealthConnectDataType.HRV -> setOf(HeartRateVariabilityRmssdRecord::class)
+        HealthConnectDataType.WEIGHT -> setOf(WeightRecord::class)
+        HealthConnectDataType.BODY_COMPOSITION -> setOf(
+            BodyFatRecord::class,
+            BodyWaterMassRecord::class,
+            LeanBodyMassRecord::class,
+            BoneMassRecord::class,
+            BasalMetabolicRateRecord::class,
+        )
+        HealthConnectDataType.SPO2 -> setOf(OxygenSaturationRecord::class)
+        HealthConnectDataType.RESPIRATORY_RATE -> setOf(RespiratoryRateRecord::class)
+        HealthConnectDataType.RESTING_HEART_RATE -> setOf(RestingHeartRateRecord::class)
+        HealthConnectDataType.BASAL_METABOLIC_RATE -> setOf(BasalMetabolicRateRecord::class)
+        HealthConnectDataType.BLOOD_GLUCOSE -> setOf(BloodGlucoseRecord::class)
+        HealthConnectDataType.BLOOD_PRESSURE -> setOf(BloodPressureRecord::class)
+        HealthConnectDataType.HYDRATION -> setOf(HydrationRecord::class)
+        HealthConnectDataType.TEMPERATURE -> setOf(BodyTemperatureRecord::class, SkinTemperatureRecord::class)
+        HealthConnectDataType.WORKOUTS -> setOf(
+            ExerciseSessionRecord::class,
+            DistanceRecord::class,
+            HeartRateRecord::class,
+            TotalCaloriesBurnedRecord::class,
+            ActiveCaloriesBurnedRecord::class,
+            ElevationGainedRecord::class,
+            SpeedRecord::class,
+            PowerRecord::class,
+            StepsRecord::class,
+            StepsCadenceRecord::class,
+            CyclingPedalingCadenceRecord::class,
+        )
+    }
 
     /**
      * Enqueues a background `BODY_COMPOSITION` full-history upsert so previously synced
      * `BodyFatRecord` / `LeanBodyMassRecord` / `BodyWaterMassRecord` / `BoneMassRecord` /
      * `BasalMetabolicRateRecord` entries reflect updated (or reset) waist/neck/hip calibration.
      *
-     * No-ops cleanly if Health Connect is disabled, no device is selected, or no body composition
-     * write permission has been granted.
+     * Uses a dedicated unique work name with [ExistingWorkPolicy.REPLACE] so rapid consecutive
+     * calibration edits coalesce into a single run; actual execution is serialized with all other
+     * Health Connect workers via [HealthConnectSyncWorker.syncMutex]. Does not rely on stale
+     * cached permission prefs (the worker verifies live grants before writing).
      */
     fun enqueueBodyCompositionResync(context: Context): Boolean {
         val appCtx = context.applicationContext
@@ -159,15 +207,6 @@ object VitaBridgeHealthConnectMaintenance {
 
         val selected = prefs.getStringSet(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION, emptySet())
         if (selected.isNullOrEmpty()) return false
-
-        val cachedPerms = prefs.preferences.getStringSet(
-            HealthConnectPermissionManager.PREF_KEY_LAST_GRANTED_HC_PERMISSIONS,
-            emptySet(),
-        ).orEmpty()
-        val bodyPerms = HealthConnectPermissionManager.getRequiredPermissionsForDataType(
-            HealthConnectDataType.BODY_COMPOSITION,
-        )
-        if (bodyPerms.none { it in cachedPerms }) return false
 
         val data = Data.Builder()
             .putBoolean("initial_sync", true)
@@ -187,8 +226,8 @@ object VitaBridgeHealthConnectMaintenance {
             .build()
 
         WorkManager.getInstance(appCtx).enqueueUniqueWork(
-            HEALTH_CONNECT_ONETIME_WORK_NAME,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            BODY_COMP_RESYNC_WORK_NAME,
+            ExistingWorkPolicy.REPLACE,
             request,
         )
         LOG.info("Enqueued Health Connect BODY_COMPOSITION resync after body calibration update.")
@@ -248,6 +287,7 @@ object VitaBridgeHealthConnectMaintenance {
         var cleared = 0
         var skipped = 0
         var failed = 0
+        val failedClasses = LinkedHashSet<KClass<out Record>>()
 
         for (recordClass in scope.recordClasses) {
             val writePerm = HealthPermission.getWritePermission(recordClass)
@@ -263,16 +303,29 @@ object VitaBridgeHealthConnectMaintenance {
             } catch (e: Exception) {
                 LOG.warn("Failed deleting VitaBridge-owned HC records for {}", recordClass.simpleName, e)
                 failed++
+                failedClasses.add(recordClass)
             }
         }
 
-        runCatching { resetLocalCursors(scope.dataTypes) }
-            .onFailure { LOG.warn("Failed resetting local HC sync cursors for {}", scope.name, it) }
+        // Only reset incremental cursors & SleepSessionRow mappings for data types whose associated
+        // record deletions ALL succeeded; resetting after a failed SleepSessionRecord delete would
+        // drop frozen clientRecordIds and cause duplicates on the next sync.
+        val failedDataTypes = scope.dataTypes
+            .filterTo(LinkedHashSet()) { dt -> recordClassesForDataType(dt).any { it in failedClasses } }
+        val resettableDataTypes = scope.dataTypes
+            .filterTo(LinkedHashSet()) { it !in failedDataTypes }
+
+        if (resettableDataTypes.isNotEmpty()) {
+            runCatching { resetLocalCursors(resettableDataTypes) }
+                .onFailure { LOG.warn("Failed resetting local HC sync cursors for {}", scope.name, it) }
+        }
 
         return CleanupReport(
             clearedRecordTypes = cleared,
             skippedUnpermittedTypes = skipped,
             failedRecordTypes = failed,
+            resetDataTypes = resettableDataTypes,
+            failedDataTypes = failedDataTypes,
         )
     }
 

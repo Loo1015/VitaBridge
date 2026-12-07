@@ -94,13 +94,40 @@ class VitaBridgeHealthConnectMaintenanceTest {
         assertEquals(
             setOf(
                 HealthConnectDataType.WEIGHT,
-                HealthConnectDataType.BODY_COMPOSITION,
                 HealthConnectDataType.BASAL_METABOLIC_RATE,
             ),
             resetTypes,
         )
+        assertEquals(setOf(HealthConnectDataType.BODY_COMPOSITION), report.failedDataTypes)
+        assertEquals(
+            setOf(HealthConnectDataType.WEIGHT, HealthConnectDataType.BASAL_METABOLIC_RATE),
+            report.resetDataTypes,
+        )
         assertTrue(SleepSessionRecord::class !in client.deletedTypes)
         assertTrue(BasalMetabolicRateRecord::class !in client.deletedTypes)
+    }
+
+    @Test
+    fun deleteOwnedRecords_sleepFailure_doesNotResetSleepCursorOrSessionRows() = runBlocking {
+        val granted = setOf(HealthPermission.getWritePermission(SleepSessionRecord::class))
+        val client = FakeClient(
+            granted = granted,
+            failingTypes = setOf(SleepSessionRecord::class),
+        )
+        var resetCalled = false
+
+        val report = VitaBridgeHealthConnectMaintenance.deleteOwnedRecordsAndResetCursors(
+            context = RuntimeEnvironment.getApplication(),
+            healthConnectClient = client,
+            scope = VitaBridgeHealthConnectMaintenance.RebuildScope.SLEEP,
+            resetLocalCursors = { resetCalled = true },
+        )
+
+        assertEquals(0, report.clearedRecordTypes)
+        assertEquals(1, report.failedRecordTypes)
+        assertEquals(setOf(HealthConnectDataType.SLEEP), report.failedDataTypes)
+        assertTrue(report.resetDataTypes.isEmpty())
+        assertTrue(!resetCalled)
     }
 
     @Test

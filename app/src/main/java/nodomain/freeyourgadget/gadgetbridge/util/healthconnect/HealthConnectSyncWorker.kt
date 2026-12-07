@@ -26,6 +26,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.GB
@@ -45,6 +47,10 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
         const val INPUT_DATA_TYPES = "data_types"
         const val INPUT_REBUILD_SCOPE = "rebuild_scope"
         const val BACKFILL_ALL_HISTORY = -1L
+
+        // Serializes all Health Connect sync/resync/rebuild workers even when enqueued under
+        // distinct unique work names (NewDataReceiver, VitaBridgeEventWorker, calibration resync).
+        private val syncMutex = Mutex()
     }
 
     override suspend fun doWork(): Result {
@@ -77,10 +83,12 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             return Result.success()
         }
 
-        try {
-            performHealthConnectSync(healthConnectClient)
-        } finally {
-            HealthConnectWorkoutSync.notifyStateChanged(applicationContext)
+        syncMutex.withLock {
+            try {
+                performHealthConnectSync(healthConnectClient)
+            } finally {
+                HealthConnectWorkoutSync.notifyStateChanged(applicationContext)
+            }
         }
         LOG.info("Health Connect sync worker finished successfully.")
         return Result.success()
@@ -97,16 +105,22 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             LOG.info("SyncWorker: Syncing all selected devices")
         }
 
+        var failedCleanupLabel: String? = null
         val summaryCallback = BiConsumer<String, Boolean> { summary, inProgress ->
+            val decorated = if (!inProgress && !failedCleanupLabel.isNullOrBlank()) {
+                "$summary ($failedCleanupLabel)"
+            } else {
+                summary
+            }
             if (!inProgress) {
                 val saved = GBApplication.getPrefs().preferences.edit()
-                    .putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, summary)
+                    .putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, decorated)
                     .commit()
                 if (!saved) {
                     LOG.warn("Failed to save final sync status to SharedPreferences")
                 }
             }
-            setProgressAsync(Data.Builder().putString("progress", summary).build())
+            setProgressAsync(Data.Builder().putString("progress", decorated).build())
         }
 
         val rebuildScope = VitaBridgeHealthConnectMaintenance.RebuildScope.fromName(
@@ -132,18 +146,29 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
                 scope = rebuildScope,
             )
             LOG.info(
-                "SyncWorker: HC rebuild cleanup finished for scope={} (deletedTypes={}, failedTypes={})",
+                "SyncWorker: HC rebuild cleanup finished for scope={} (deletedTypes={}, failedTypes={}, resetDataTypes={})",
                 rebuildScope.name,
                 report.clearedRecordTypes,
                 report.failedRecordTypes,
+                report.resetDataTypes.size,
             )
+            if (report.failedDataTypes.isNotEmpty()) {
+                failedCleanupLabel = "cleanup failed: ${report.failedDataTypes.joinToString(", ") { it.name }}"
+            }
+            if (report.resetDataTypes.isEmpty()) {
+                val baseErr = applicationContext.getString(R.string.health_connect_finished_with_errors)
+                summaryCallback.accept(baseErr, false)
+                return
+            }
             val reexportMsg = applicationContext.getString(R.string.vb_r2_hc_rebuild_reexport_progress)
             setProgressAsync(Data.Builder().putString("progress", reexportMsg).build())
             effectiveBackfillStart = BACKFILL_ALL_HISTORY
-            effectiveDataTypes = if (rebuildScope == VitaBridgeHealthConnectMaintenance.RebuildScope.ALL) {
+            effectiveDataTypes = if (rebuildScope == VitaBridgeHealthConnectMaintenance.RebuildScope.ALL &&
+                report.failedDataTypes.isEmpty()
+            ) {
                 null
             } else {
-                rebuildScope.dataTypes
+                report.resetDataTypes
             }
             persistCursor = true
         } else {
@@ -152,6 +177,9 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             effectiveDataTypes = explicitTypes
             persistCursor = false
         }
+
+        // Refresh cached permission set if user updated Health Connect grants in system settings.
+        runCatching { HealthConnectPermissionManager.checkPermissionChange(applicationContext) }
 
         HealthConnectUtils().healthConnectDataSync(
             applicationContext,
