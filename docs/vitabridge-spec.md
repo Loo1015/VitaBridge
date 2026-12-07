@@ -1,12 +1,19 @@
 # VitaBridge Architecture & Sync Contract (`schema_version = 1`)
 
+> [!NOTE]
+> **Scope & Current Status (v0.1.0-beta.1)**
+> This document is the **historical Phase 1–3 design reference** for the local JSONL & Webhook `VitaBridgeEnvelope v1` contract. Three key behaviors evolved in shipping `v0.1.0-beta.1`:
+> 1. **Online Remote MCP Server & Read-Only REST API (`/v1/*`)**: Not covered here — see the live self-describing guide at [`https://api.vitabridge.org/v1/health/guide`](https://api.vitabridge.org/v1/health/guide) (and `vitabridge-server/contracts/openapi.v1.json`). **GPS `route` coordinates, raw minute/second sensor arrays, and Bluetooth MAC addresses are strictly stripped before cloud upload** (any `route` field in examples below applies only to optional local envelope drafts).
+> 2. **Daily Append-Only JSONL Export**: SAF file export now writes daily `<yyyy-MM-dd>.jsonl` files (instead of `sync/<date>/<timestamp>.json`).
+> 3. **Local Folder Only**: Choose a local internal storage directory (do **not** pick Google Drive directly via SAF, which fails while backgrounded; use Syncthing / FolderSync instead — see [`VITABRIDGE_COMPATIBILITY_FAQ.md`](VITABRIDGE_COMPATIBILITY_FAQ.md)).
+
 VitaBridge is an opinionated open-source fork of [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) (AGPL-3.0) built to act as a **personal health data hub** on Android:
 
 1. **Upstream-friendly BLE & device fixes**: keep Gadgetbridge's local device drivers intact for clean `upstream` merges while fixing practical wearable/scale gaps (such as Xiaomi MIBCS 8-hour time drift and full Health Connect body composition writes).
 2. **Health Connect as Standard Metrics Hub**: aggregate metrics from Gadgetbridge-managed devices (scales, bands, watches) AND third-party Health Connect apps (e.g., strength-training apps such as Open Gym) into a single canonical Health Connect record stream.
 3. **Real-time Device Event Passthrough + Dual Egress Sinks**: emit instant device events (`scale_weighed`, `morning_wakeup`, `device_synced`) directly from Gadgetbridge without waiting for Health Connect debounce/worker latency, and deliver one shared JSON envelope over **either or both**:
    - **Sink A — Single HTTPS Webhook URL** (real-time self-hosted FastAPI / Cloudflare Tunnel / n8n / Home Assistant / Agent orchestrators).
-   - **Sink B — Android SAF File Export** (periodic incremental/snapshot JSON files written via `ACTION_OPEN_DOCUMENT_TREE` to a local folder, Syncthing folder, or cloud document provider such as Google Drive / Nextcloud).
+   - **Sink B — Android SAF File Export** (daily append-only `<yyyy-MM-dd>.jsonl` files written via `ACTION_OPEN_DOCUMENT_TREE` to a local folder; pair with Syncthing / FolderSync for cloud sync).
 
 ---
 

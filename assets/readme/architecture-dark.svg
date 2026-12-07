@@ -1,0 +1,339 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="646" viewBox="0 0 1200 646"
+     role="img" aria-labelledby="vb-arch-dark-title vb-arch-dark-desc">
+  <title id="vb-arch-dark-title">VitaBridge 完整生态与数据流架构图（深色）</title>
+  <desc id="vb-arch-dark-desc">三层左到右架构：左侧多源输入（蓝牙穿戴与体脂秤、外部健身 App、GPX/FIT 轨迹文件）；中间 Android 本机隐私边界（Gadgetbridge 驱动与本地库写入 Health Connect 25 类标准记录并直传即时设备事件，VitaBridge 核心枢纽增量读取并融合轨迹与心率，输出本地看板与白名单/Envelope v1 封包）；右侧默认关闭的三类已上线开放出口（方式一在线 MCP/REST 热缓存、方式二本地 JSONL 导出、方式三 HTTPS Webhook 秒级直推）。</desc>
+
+  <defs>
+    <pattern id="vb-arch-dark-dots" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="0.9" fill="#64748B" opacity="0.22"/>
+    </pattern>
+
+    <!-- Directional Arrow Markers -->
+    <marker id="vb-arch-dark-arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4ADE80"/>
+    </marker>
+    <marker id="vb-arch-dark-arr-sky" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38BDF8"/>
+    </marker>
+    <marker id="vb-arch-dark-arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#FB923C"/>
+    </marker>
+    <marker id="vb-arch-dark-arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#88A0B5"/>
+    </marker>
+  </defs>
+
+  <!-- Layer 0: Paper Canvas + Subtle Engineering Dot Grid -->
+  <rect width="1200" height="646" rx="28" fill="#0C1820"/>
+  <rect x="1" y="1" width="1198" height="644" rx="27" fill="url(#vb-arch-dark-dots)" stroke="#1E3444" stroke-width="1.8"/>
+
+  <!-- Header -->
+  <g transform="translate(36 28)">
+    <rect x="0" y="2" width="138" height="30" rx="15" fill="#103247"/>
+    <circle cx="17" cy="17" r="4.2" fill="#38BDF8"/>
+    <text x="29" y="22" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="700" fill="#38BDF8">02 · 数据架构</text>
+
+    <text x="154" y="26" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="25" font-weight="800" fill="#F1F5F9">端内聚合 · 双向同步 · 默认离线的开放健康桥梁</text>
+
+    <text x="1128" y="23" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12.5" font-weight="600" fill="#88A0B5">MCP / REST v1 · Envelope v1 · AGPLv3</text>
+  </g>
+
+  <!-- Layer 1: Three Flat Trust / Tier Zones (drawn BEFORE connectors and nodes) -->
+  <!-- Zone 1: External Inputs -->
+  <rect x="36" y="104" width="242" height="450" rx="20"
+        fill="#10202B" fill-opacity="0.70" stroke="#233B4D" stroke-width="1.4"/>
+  <rect x="56" y="92" width="134" height="24" rx="12" fill="#0C1820" stroke="#233B4D" stroke-width="1.1"/>
+  <text x="123" y="108.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.04em" fill="#88A0B5">01 · 多源数据输入</text>
+
+  <!-- Zone 2: Local Android Privacy Trust Boundary (Dashed!) -->
+  <rect x="346" y="104" width="508" height="450" rx="20"
+        fill="#0EA5E9" fill-opacity="0.06"
+        stroke="#38BDF8" stroke-width="1.8" stroke-dasharray="7 5"/>
+  <rect x="368" y="92" width="320" height="24" rx="12" fill="#0C1820" stroke="#38BDF8" stroke-width="1.2"/>
+  <circle cx="384" cy="104" r="3.6" fill="#4ADE80"/>
+  <text x="394" y="108.5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.03em" fill="#7DD3FC">02 · Android 本机隐私边界（端内处理 · 零强制云端）</text>
+
+  <!-- Zone 3: User-Authorized Egress Sinks -->
+  <rect x="922" y="104" width="242" height="450" rx="20"
+        fill="#10202B" fill-opacity="0.70" stroke="#233B4D" stroke-width="1.4"/>
+  <rect x="942" y="92" width="180" height="24" rx="12" fill="#0C1820" stroke="#233B4D" stroke-width="1.1"/>
+  <text x="1032" y="108.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="700" letter-spacing="0.04em" fill="#88A0B5">03 · 开放出口（默认关闭）</text>
+
+  <!-- Layer 2: Strictly Orthogonal Connectors (r=8 rounded elbows, ZERO diagonal lines, ZERO crossings!) -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Zone 1 -> Zone 2 -->
+    <!-- IN-1 (260,194) -> L-1 (366,194) -->
+    <line x1="260" y1="194" x2="362" y2="194" stroke="#4ADE80" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-green)"/>
+    <!-- IN-2 (260,342) -> L-2 (366,342) -->
+    <line x1="260" y1="342" x2="362" y2="342" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-sky)"/>
+    <!-- IN-3 (260,480) -> L-3 (366,480) -->
+    <line x1="260" y1="480" x2="362" y2="480" stroke="#FB923C" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-orange)"/>
+
+    <!-- Inside Zone 2 -->
+    <!-- L-1 (464,248) -> L-2 (464,288): write hardware records to Health Connect -->
+    <line x1="464" y1="248" x2="464" y2="284" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-sky)"/>
+
+    <!-- L-1 (562,194) -> CORE (648,194): instant device events (bypass HC debounce) -->
+    <line x1="562" y1="194" x2="644" y2="194" stroke="#4ADE80" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-green)"/>
+
+    <!-- L-2 (562,322) -> CORE (648,322): incremental 25 record types read via Changes API -->
+    <line x1="562" y1="322" x2="644" y2="322" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-sky)"/>
+
+    <!-- L-3 (562,480) -> CORE (648,368): rounded two-bend orthogonal elbow -->
+    <path d="M 562,480 H 597 Q 605,480 605,472 V 376 Q 605,368 613,368 H 644"
+          stroke="#FB923C" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-orange)"/>
+
+    <!-- CORE (741,396) -> UI (741,432): render local dashboard & widget -->
+    <line x1="741" y1="396" x2="741" y2="428" stroke="#88A0B5" stroke-width="2.0" marker-end="url(#vb-arch-dark-arr-slate)"/>
+
+    <!-- Zone 2 -> Zone 3 (fanned exit ports on CORE right edge x=834, >=24px from corners) -->
+    <!-- CORE (834,194) -> OUT-1 Online MCP / REST (940,194) -->
+    <line x1="834" y1="194" x2="936" y2="194" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-sky)"/>
+    <!-- CORE (834,342) -> OUT-2 Local JSONL (940,342) -->
+    <line x1="834" y1="342" x2="936" y2="342" stroke="#4ADE80" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-green)"/>
+    <!-- CORE (834,372) -> OUT-3 HTTPS Webhook (940,480): solid orthogonal elbow -->
+    <path d="M 834,372 H 880 Q 888,372 888,380 V 472 Q 888,480 896,480 H 936"
+          stroke="#FB923C" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-orange)"/>
+  </g>
+
+  <!-- Connector Labels (crisp contrast, masked over vertical runs where appropriate) -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="700" text-anchor="middle">
+    <!-- Zone 1 -> Zone 2 labels -->
+    <rect x="282" y="168" width="60" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="312" y="181.5" fill="#86EFAC">BLE 直连</text>
+
+    <rect x="282" y="316" width="60" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="312" y="329.5" fill="#7DD3FC">标准写入</text>
+
+    <rect x="280" y="454" width="64" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="312" y="467.5" fill="#FDBA74" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10.5">.gpx / .fit</text>
+
+    <!-- Inside Zone 2 labels -->
+    <text x="475" y="271" text-anchor="start" fill="#7DD3FC" font-size="11">写入硬件记录</text>
+
+    <text x="605" y="182" fill="#86EFAC">即时事件</text>
+    <text x="605" y="211" fill="#88A0B5" font-size="10" font-weight="600">免等待直达</text>
+
+    <text x="605" y="310" fill="#7DD3FC">25 类增量</text>
+    <text x="605" y="339" fill="#88A0B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">Changes API</text>
+
+    <rect x="573" y="415" width="64" height="20" rx="10" fill="#0E202C"/>
+    <text x="605" y="429" fill="#FDBA74">轨迹合并</text>
+
+    <text x="752" y="417" text-anchor="start" fill="#88A0B5" font-size="11">本地展示</text>
+
+    <!-- Zone 2 -> Zone 3 labels -->
+    <rect x="852" y="168" width="72" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="888" y="181.5" fill="#7DD3FC">白名单同步</text>
+    <text x="888" y="211" fill="#88A0B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">HTTPS · Gzip</text>
+
+    <rect x="856" y="316" width="64" height="19" rx="9.5" fill="#0C1820"/>
+    <text x="888" y="329.5" fill="#86EFAC">按天 / 增量</text>
+    <text x="888" y="358" fill="#88A0B5" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="600">JSONL</text>
+
+    <rect x="854" y="416" width="68" height="20" rx="10" fill="#0C1820"/>
+    <text x="888" y="430" fill="#FDBA74">秒级直推</text>
+  </g>
+
+  <!-- Layer 3: Node Cards -->
+
+  <!-- === ZONE 1 NODES === -->
+  <!-- IN-1: Wearables & Scales -->
+  <g transform="translate(54 140)">
+    <rect x="0" y="0" width="206" height="108" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="14" y="14" width="32" height="32" rx="9" fill="#0F3322"/>
+    <!-- Watch icon -->
+    <rect x="24" y="22" width="12" height="16" rx="3" fill="none" stroke="#4ADE80" stroke-width="2"/>
+    <path d="M 27 22 V 19.5 M 33 22 V 19.5 M 27 38 V 40.5 M 33 38 V 40.5" stroke="#4ADE80" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="56" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15.5" font-weight="800" fill="#F1F5F9">穿戴与体脂秤</text>
+    <text x="56" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="600" fill="#88A0B5">多品牌手环 · 手表 · 秤</text>
+    <text x="14" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#B6C5D3">心率 · 睡眠 · 步数 · 血氧 · 压力</text>
+    <rect x="14" y="78" width="84" height="20" rx="10" fill="#1A2F3D"/>
+    <text x="56" y="92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.5" font-weight="700" fill="#CBD5E1">体重 / 体成分</text>
+    <rect x="104" y="78" width="70" height="20" rx="10" fill="#0F3322"/>
+    <text x="139" y="92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.5" font-weight="700" fill="#86EFAC">离线直连</text>
+  </g>
+
+  <!-- IN-2: External Fitness Apps -->
+  <g transform="translate(54 288)">
+    <rect x="0" y="0" width="206" height="108" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="14" y="14" width="32" height="32" rx="9" fill="#103247"/>
+    <!-- Dumbbell icon -->
+    <path d="M 22 30 H 38 M 24 25 V 35 M 36 25 V 35 M 20.5 27 V 33 M 39.5 27 V 33" stroke="#38BDF8" stroke-width="2" stroke-linecap="round"/>
+    <text x="56" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15.5" font-weight="800" fill="#F1F5F9">外部专业 App</text>
+    <text x="56" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="600" fill="#88A0B5">力量 · 跑步 · 骑行记录</text>
+    <text x="14" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#B6C5D3">如 Open Gym 等专业训练工具</text>
+    <rect x="14" y="78" width="126" height="20" rx="10" fill="#103247"/>
+    <text x="77" y="92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.5" font-weight="700" fill="#7DD3FC">各司其职 · 不内置课程</text>
+  </g>
+
+  <!-- IN-3: GPX / FIT Files -->
+  <g transform="translate(54 432)">
+    <rect x="0" y="0" width="206" height="96" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="14" y="14" width="32" height="32" rx="9" fill="#3B2110"/>
+    <!-- Route curve icon -->
+    <circle cx="23" cy="36" r="2.6" fill="#FB923C"/>
+    <circle cx="37" cy="24" r="2.6" fill="#FB923C"/>
+    <path d="M 25 34 C 27 27, 33 33, 35 26" fill="none" stroke="#FB923C" stroke-width="2" stroke-linecap="round"/>
+    <text x="56" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15.5" font-weight="800" fill="#F1F5F9">GPX / FIT 轨迹</text>
+    <text x="56" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" font-weight="600" fill="#88A0B5">码表 · 跑步 App 导出文件</text>
+    <text x="14" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" fill="#B6C5D3">系统分享导入 · 文件夹自动收口</text>
+  </g>
+
+  <!-- === ZONE 2 NODES (LOCAL ANDROID TRUST BOUNDARY) === -->
+  <!-- L-1: Gadgetbridge Driver Base -->
+  <g transform="translate(366 140)">
+    <rect x="0" y="0" width="196" height="108" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="14" y="14" width="28" height="28" rx="8" fill="#1A2F3D"/>
+    <!-- Bluetooth glyph -->
+    <path d="M 25 23 L 32 32 L 28 36 V 20 L 32 24 L 25 33" fill="none" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="50" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="800" fill="#F1F5F9">Gadgetbridge 底座</text>
+    <text x="50" y="43" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="600" fill="#88A0B5">上游开源协议栈 · SQLite</text>
+    <text x="14" y="66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.8" fill="#B6C5D3">保留全品牌蓝牙协议驱动</text>
+    <rect x="14" y="77" width="168" height="20" rx="10" fill="#0F3322"/>
+    <text x="98" y="91" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="9.5" font-weight="700" fill="#86EFAC">scale_weighed · wakeup</text>
+  </g>
+
+  <!-- L-2: Android Health Connect -->
+  <g transform="translate(366 288)">
+    <rect x="0" y="0" width="196" height="108" rx="16" fill="#13222D" stroke="#1E5B7B" stroke-width="1.6"/>
+    <rect x="14" y="14" width="28" height="28" rx="8" fill="#103247"/>
+    <!-- Interlocking Health Connect heart motif -->
+    <path d="M 28 35 L 22 29.5 A 3.6 3.6 0 0 1 27.2 24.4 L 28 25.2 L 28.8 24.4 A 3.6 3.6 0 0 1 34 29.5 Z" fill="none" stroke="#38BDF8" stroke-width="1.9" stroke-linejoin="round"/>
+    <circle cx="28" cy="29.5" r="1.6" fill="#4ADE80"/>
+    <text x="50" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#F1F5F9">Health Connect</text>
+    <text x="50" y="43" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="600" fill="#7DD3FC">Android 系统级标准枢纽</text>
+    <text x="14" y="66" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.8" fill="#B6C5D3">跨源去重 · 单一事实来源</text>
+    <rect x="14" y="77" width="90" height="20" rx="10" fill="#103247"/>
+    <text x="59" y="91" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.5" font-weight="700" fill="#7DD3FC">25 类标准记录</text>
+    <rect x="110" y="77" width="72" height="20" rx="10" fill="#1A2F3D"/>
+    <text x="146" y="91" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.5" font-weight="700" fill="#CBD5E1">增量游标</text>
+  </g>
+
+  <!-- L-3: Workout File Inbox Scanner -->
+  <g transform="translate(366 432)">
+    <rect x="0" y="0" width="196" height="96" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="14" y="14" width="28" height="28" rx="8" fill="#3B2110"/>
+    <!-- Folder inbox glyph -->
+    <path d="M 21 24 H 26 L 28 26 H 35 V 34 H 21 Z" fill="none" stroke="#FB923C" stroke-width="1.8" stroke-linejoin="round"/>
+    <text x="50" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="800" fill="#F1F5F9">轨迹收口解析</text>
+    <text x="50" y="43" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#88A0B5">InboxScanner</text>
+    <text x="14" y="69" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.8" fill="#B6C5D3">自动去重解析轨迹与分段</text>
+  </g>
+
+  <!-- CORE: VitaBridge Hub (SINGLE FOCAL NODE!) -->
+  <g transform="translate(648 140)">
+    <rect x="0" y="0" width="186" height="256" rx="20" fill="#0B2738" stroke="#38BDF8" stroke-width="2.2"/>
+
+    <!-- Brand Dual-Ring Motif -->
+    <g transform="translate(16 18)">
+      <circle cx="10" cy="11" r="7.5" fill="none" stroke="#38BDF8" stroke-width="2.2"/>
+      <circle cx="19" cy="11" r="7.5" fill="none" stroke="#4ADE80" stroke-width="2.2"/>
+      <path d="M 9 11 H 12.5 L 14.2 7.5 L 16.4 14.5 L 18 11 H 21" fill="none" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="52" y="30" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="16" font-weight="800" fill="#F8FAFC">VitaBridge</text>
+    <text x="52" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="600" fill="#7DD3FC">核心融合与分发枢纽</text>
+
+    <line x1="16" y1="58" x2="170" y2="58" stroke="#1F5675" stroke-width="1"/>
+
+    <!-- Inner Capability Pill 1 -->
+    <rect x="14" y="70" width="158" height="46" rx="11" fill="#12374D" stroke="#1F5675" stroke-width="1"/>
+    <circle cx="27" cy="87" r="3.5" fill="#4ADE80"/>
+    <text x="37" y="91" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">训练 × 心率融合</text>
+    <text x="27" y="107" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.5" fill="#94B3C8">外部训练自动关联手环心率</text>
+
+    <!-- Inner Capability Pill 2 -->
+    <rect x="14" y="126" width="158" height="46" rx="11" fill="#12374D" stroke="#1F5675" stroke-width="1"/>
+    <circle cx="27" cy="143" r="3.5" fill="#38BDF8"/>
+    <text x="37" y="147" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12.5" font-weight="700" fill="#F1F5F9">本地透明算法</text>
+    <text x="27" y="163" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.5" fill="#94B3C8">热量 · 静息心率 · 趋势稳定</text>
+
+    <!-- Inner Capability Pill 3 -->
+    <rect x="14" y="182" width="158" height="46" rx="11" fill="#12374D" stroke="#1F5675" stroke-width="1"/>
+    <circle cx="27" cy="199" r="3.5" fill="#FB923C"/>
+    <text x="37" y="203" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="700" fill="#F1F5F9">白名单过滤 / 封包</text>
+    <text x="27" y="219" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" fill="#7DD3FC">剔除 GPS 与原始采样</text>
+
+    <text x="93" y="245" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10" font-weight="600" fill="#94B3C8">手机本地为唯一真源</text>
+  </g>
+
+  <!-- UI: Local Dashboard & Widget -->
+  <g transform="translate(648 432)">
+    <rect x="0" y="0" width="186" height="96" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="14" y="14" width="28" height="28" rx="8" fill="#103247"/>
+    <!-- Dashboard cards glyph -->
+    <rect x="21" y="21" width="6" height="7" rx="1.5" fill="#38BDF8"/>
+    <rect x="29" y="21" width="6" height="4" rx="1.5" fill="#4ADE80"/>
+    <rect x="29" y="27" width="6" height="8" rx="1.5" fill="#38BDF8"/>
+    <rect x="21" y="30" width="6" height="5" rx="1.5" fill="#FB923C"/>
+    <text x="50" y="28" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="800" fill="#F1F5F9">本地看板 &amp; 组件</text>
+    <text x="50" y="43" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.8" font-weight="600" fill="#88A0B5">纸张卡片 · 统一状态灯</text>
+    <text x="14" y="69" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.5" fill="#B6C5D3">今日 · 运动 · 设备 · 设置 · 小组件</text>
+  </g>
+
+  <!-- === ZONE 3 NODES (OPEN EGRESS SINKS — ORDERED ① MCP/REST → ② JSONL → ③ WEBHOOK) === -->
+  <!-- OUT-1: Online MCP & Read-Only REST API (Recommended) -->
+  <g transform="translate(940 140)">
+    <rect x="0" y="0" width="206" height="108" rx="16" fill="#13222D" stroke="#1E5B7B" stroke-width="1.6"/>
+    <rect x="14" y="14" width="32" height="32" rx="9" fill="#103247"/>
+    <!-- Spark / Agent glyph -->
+    <path d="M 30 21 L 32.1 27.9 L 39 30 L 32.1 32.1 L 30 39 L 27.9 32.1 L 21 30 L 27.9 27.9 Z" fill="#38BDF8"/>
+    <text x="54" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14" font-weight="800" fill="#F1F5F9">MCP Server / REST</text>
+    <text x="54" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.8" font-weight="600" fill="#7DD3FC">邮箱账号 · 30 天热缓存</text>
+    <text x="14" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.3" fill="#B6C5D3">个人助理 · Coding Agents 皆可接入</text>
+    <rect x="14" y="78" width="54" height="20" rx="10" fill="#0F3322"/>
+    <text x="41" y="92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="700" fill="#86EFAC">已上线</text>
+    <rect x="74" y="78" width="96" height="20" rx="10" fill="#103247"/>
+    <text x="122" y="92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="700" fill="#7DD3FC">方式一 · 免穿透</text>
+  </g>
+
+  <!-- OUT-2: Local JSONL File Export -->
+  <g transform="translate(940 288)">
+    <rect x="0" y="0" width="206" height="108" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="14" y="14" width="32" height="32" rx="9" fill="#0F3322"/>
+    <!-- Document lines glyph -->
+    <rect x="23" y="21" width="14" height="18" rx="2.5" fill="none" stroke="#4ADE80" stroke-width="1.9"/>
+    <path d="M 26 27 H 34 M 26 31 H 34 M 26 35 H 31" stroke="#4ADE80" stroke-width="1.6" stroke-linecap="round"/>
+    <text x="54" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="15" font-weight="800" fill="#F1F5F9">本地 JSONL 导出</text>
+    <text x="54" y="45" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11" font-weight="600" fill="#88A0B5">免 Root · 按天离线归档</text>
+    <text x="14" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="11.6" fill="#B6C5D3">本地 · Syncthing · Obsidian · 网盘</text>
+    <rect x="14" y="78" width="54" height="20" rx="10" fill="#0F3322"/>
+    <text x="41" y="92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="700" fill="#86EFAC">已上线</text>
+    <rect x="74" y="78" width="90" height="20" rx="10" fill="#1A2F3D"/>
+    <text x="119" y="92" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="700" fill="#CBD5E1">方式二 · 零网络</text>
+  </g>
+
+  <!-- OUT-3: HTTPS Webhook (Advanced Self-Hosted) -->
+  <g transform="translate(940 432)">
+    <rect x="0" y="0" width="206" height="96" rx="16" fill="#13222D" stroke="#243C4E" stroke-width="1.5"/>
+    <rect x="14" y="14" width="32" height="32" rx="9" fill="#3B2110"/>
+    <!-- Send / Webhook glyph -->
+    <path d="M 22 30 H 37 M 32 25 L 37 30 L 32 35" fill="none" stroke="#FB923C" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="54" y="29" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="14.5" font-weight="800" fill="#F1F5F9">HTTPS Webhook</text>
+    <text x="54" y="45" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="10" font-weight="600" fill="#88A0B5">Bearer · HMAC-SHA256</text>
+    <rect x="14" y="64" width="54" height="20" rx="10" fill="#0F3322"/>
+    <text x="41" y="78" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.2" font-weight="700" fill="#86EFAC">已上线</text>
+    <rect x="74" y="64" width="114" height="20" rx="10" fill="#3B2110"/>
+    <text x="131" y="78" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="10.1" font-weight="700" fill="#FDBA74">方式三 · 自备 VPS</text>
+  </g>
+
+  <!-- Layer 4: Legend & Privacy Footer Strip (Outside Diagram Zones) -->
+  <line x1="36" y1="578" x2="1164" y2="578" stroke="#1E3444" stroke-width="1.2"/>
+  <g transform="translate(36 604)" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="12" font-weight="600" fill="#88A0B5">
+    <!-- Legend 1: standard sync -->
+    <line x1="0" y1="-4" x2="26" y2="-4" stroke="#38BDF8" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-sky)"/>
+    <text x="34" y="0">标准同步链路</text>
+
+    <!-- Legend 2: instant BLE event -->
+    <line x1="128" y1="-4" x2="154" y2="-4" stroke="#4ADE80" stroke-width="2.2" marker-end="url(#vb-arch-dark-arr-green)"/>
+    <text x="162" y="0">BLE / 即时事件</text>
+
+    <!-- Legend 3: trust zone -->
+    <rect x="268" y="-11" width="18" height="13" rx="3" fill="#0EA5E9" fill-opacity="0.06" stroke="#38BDF8" stroke-width="1.4" stroke-dasharray="3 2"/>
+    <text x="294" y="0">本机隐私边界</text>
+
+    <!-- Right Privacy Assurance -->
+    <text x="1128" y="0" text-anchor="end" fill="#B6C5D3">默认纯本地离线 · 密钥存本机 EncryptedSharedPreferences · 云端非 E2EE，可选 AES-256-GCM 静态加密</text>
+  </g>
+</svg>
