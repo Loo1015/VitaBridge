@@ -220,7 +220,7 @@
     <string name="vb_devices_empty">尚未配对设备，点击右上角 ＋ 添加手环或体脂秤</string>
 
     <string name="vb_outlet_webhook_title">Webhook 推送</string>
-    <string name="vb_outlet_jsonl_title">JSONL 自动导出</string>
+    <string name="vb_outlet_jsonl_title">本地导出</string>
     <string name="vb_outlet_needs_action">需处理</string>
     <string name="vb_outlet_update_token">更新令牌</string>
     <string name="vb_outlet_update_config">更新配置</string>
@@ -496,7 +496,7 @@
     <string name="vb_ui_s_7e9f7787" formatted="false">纬度</string>
     <string name="vb_ui_s_7ec57a52" formatted="false">修改设备别名，查看 MAC 地址与固件版本</string>
     <string name="vb_ui_s_7f3d667a" formatted="false">主题外观与深色模式</string>
-    <string name="vb_ui_s_7f6a75bc" formatted="false">方式二：导出到本地文件夹</string>
+    <string name="vb_ui_s_7f6a75bc" formatted="false">方式二：本地导出</string>
     <string name="vb_ui_s_80ec9e2b" formatted="false">浅色</string>
     <string name="vb_ui_s_81ff498d" formatted="false">Android 13 及以上系统会限制侧载应用的敏感权限。请打开「系统设置 → 应用 → VitaBridge」应用详情页，点击右上角三个点 → 选择「允许受限设置」，验证锁屏密码后再回来开启通知使用权即可。</string>
     <string name="vb_ui_s_83529b5d" formatted="false">体脂秤省电与重连策略</string>

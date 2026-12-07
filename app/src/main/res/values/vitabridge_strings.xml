@@ -237,7 +237,7 @@
     <string name="vb_devices_empty">No devices paired yet. Tap + to pair a band or scale.</string>
 
     <string name="vb_outlet_webhook_title">Webhook push</string>
-    <string name="vb_outlet_jsonl_title">JSONL Auto-Export</string>
+    <string name="vb_outlet_jsonl_title">Local export</string>
     <string name="vb_outlet_needs_action">Action</string>
     <string name="vb_outlet_update_token">Update token</string>
     <string name="vb_outlet_update_config">Fix setup</string>
@@ -513,7 +513,7 @@
     <string name="vb_ui_s_7e9f7787" formatted="false">Latitude</string>
     <string name="vb_ui_s_7ec57a52" formatted="false">Rename device and view MAC address or firmware version</string>
     <string name="vb_ui_s_7f3d667a" formatted="false">Theme &amp; dark mode</string>
-    <string name="vb_ui_s_7f6a75bc" formatted="false">Option 2: Export to local folder</string>
+    <string name="vb_ui_s_7f6a75bc" formatted="false">Option 2: Local export</string>
     <string name="vb_ui_s_80ec9e2b" formatted="false">Light</string>
     <string name="vb_ui_s_81ff498d" formatted="false">Android 13+ restricts sensitive permissions for sideloaded apps. Open System Settings → Apps → VitaBridge, tap the top-right menu (⋮) → Allow restricted settings, authenticate, then return to enable Notification Access.</string>
     <string name="vb_ui_s_83529b5d" formatted="false">Scale power &amp; reconnect</string>

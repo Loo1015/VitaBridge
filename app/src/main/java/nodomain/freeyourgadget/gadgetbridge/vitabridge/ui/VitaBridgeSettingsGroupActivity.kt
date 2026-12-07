@@ -751,13 +751,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         ) { startActivity(Intent(this, ElevationSettingsActivity::class.java)) }
 
         val integrationsCard = page.section(getString(R.string.vb_ui_s_0ed5b14d))
-        val cloudSession = runCatching { nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore(applicationContext).cloudV1Session() }.getOrNull()
-        val cloudSummary = cloudSession?.let { getString(R.string.vb_cloud_settings_summary_signed_in, it.displayLabel) }
-            ?: getString(R.string.vb_cloud_settings_summary_ready)
-        page.row(integrationsCard, getString(R.string.vb_cloud_account), cloudSummary) {
-            startActivity(Intent(this, VitaBridgeAccountActivity::class.java))
-        }
-        page.divider(integrationsCard)
         if (legacy) {
             page.row(integrationsCard, getString(R.string.vb_ui_s_76aaed91), getString(R.string.vb_ui_s_2e6ebb58)) {
                 openSettingsScreen("pref_screen_external_integrations")

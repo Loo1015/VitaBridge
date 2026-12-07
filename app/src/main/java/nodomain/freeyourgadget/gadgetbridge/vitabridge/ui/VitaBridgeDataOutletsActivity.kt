@@ -27,8 +27,10 @@ import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -39,6 +41,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.widget.NestedScrollView
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.lifecycle.lifecycleScope
@@ -123,6 +126,22 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             handlePickedSafUri(uri)
         }
 
+    private val cloudAuthLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+            val data = result.data ?: return@registerForActivityResult
+            if (!data.getBooleanExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_AUTHENTICATED, false)) {
+                return@registerForActivityResult
+            }
+            val recAccountId = data.getStringExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_RECOVERY_ACCOUNT_ID)
+            val recCode = data.getStringExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_RECOVERY_CODE)
+            renderAll()
+            if (!recAccountId.isNullOrBlank() && !recCode.isNullOrBlank()) {
+                VitaBridgeAccountActivity.showRecoverySavedDialog(this, recAccountId, recCode)
+            }
+            startCloudSyncNow(silentInitial = true)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
@@ -140,6 +159,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 aiGuideExpanded = savedInstanceState.getBoolean(STATE_AI_GUIDE_EXPANDED)
             }
             advancedWebhookExpanded = savedInstanceState.getBoolean(STATE_ADVANCED_WEBHOOK_EXPANDED, false)
+            moreFormatsExpanded = savedInstanceState.getBoolean(STATE_MORE_FORMATS_EXPANDED, false)
             promptCopiedThisSession = savedInstanceState.getBoolean(STATE_PROMPT_COPIED, false)
             val tplOrd = savedInstanceState.getInt(STATE_PROMPT_TEMPLATE, 0)
             selectedPromptTemplate = AssistantPromptTemplate.entries.getOrElse(tplOrd) { AssistantPromptTemplate.UNIVERSAL }
@@ -171,6 +191,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         outState.putString(STATE_OUTLET, selectedOutlet.section)
         aiGuideExpanded?.let { outState.putBoolean(STATE_AI_GUIDE_EXPANDED, it) }
         outState.putBoolean(STATE_ADVANCED_WEBHOOK_EXPANDED, advancedWebhookExpanded)
+        outState.putBoolean(STATE_MORE_FORMATS_EXPANDED, moreFormatsExpanded)
         outState.putBoolean(STATE_PROMPT_COPIED, promptCopiedThisSession)
         outState.putInt(STATE_PROMPT_TEMPLATE, selectedPromptTemplate.ordinal)
         super.onSaveInstanceState(outState)
@@ -357,23 +378,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     }.root)
                 }
             }
-            box.addView(TextView(this).apply {
-                text = getString(R.string.vb_cloud_privacy_notice, 30)
-                textSize = 12f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
-                setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                setLineSpacing(dp(2).toFloat(), 1f)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    marginStart = dp(14)
-                    marginEnd = dp(14)
-                    topMargin = dp(4)
-                    bottomMargin = dp(12)
-                }
-            })
+            box.addView(
+                VitaBridgeCloudAuthDialogs.buildSecurityNoticeSection(
+                    this,
+                    retentionDays = 30,
+                    horizontalMarginDp = 16,
+                    topMarginDp = 6,
+                    bottomMarginDp = 14,
+                ),
+            )
             card.addView(box)
             outletPanel.addView(card)
             return
@@ -389,7 +402,10 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         val readyStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(if (initialCloudSyncing || syncingCloud) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_sunk)
+            setBackgroundResource(
+                if (initialCloudSyncing || syncingCloud) R.drawable.vb_bg_box_teal_tint_r12
+                else R.drawable.vb_bg_box_sunk_r12,
+            )
             setPadding(dp(14), dp(10), dp(14), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -472,6 +488,65 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         }.root)
 
         if (moreFormatsExpanded) {
+            val previewTextView = TextView(this).apply {
+                text = buildInlinePromptPreview(this@VitaBridgeDataOutletsActivity, session, selectedPromptTemplate)
+                textSize = 12f
+                typeface = Typeface.MONOSPACE
+                setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink))
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setLineSpacing(dp(2).toFloat(), 1f)
+                setTextIsSelectable(true)
+            }
+            val maxPreviewHeightPx = dp(188)
+            val previewScroll = object : NestedScrollView(this) {
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    val mode = MeasureSpec.getMode(heightMeasureSpec)
+                    val capped = if (mode == MeasureSpec.UNSPECIFIED) {
+                        maxPreviewHeightPx
+                    } else {
+                        minOf(maxPreviewHeightPx, MeasureSpec.getSize(heightMeasureSpec))
+                    }
+                    super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(capped, MeasureSpec.AT_MOST))
+                }
+            }.apply {
+                setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
+                outlineProvider = ViewOutlineProvider.BACKGROUND
+                clipToOutline = true
+                clipChildren = true
+                clipToPadding = true
+                isVerticalScrollBarEnabled = true
+                isScrollbarFadingEnabled = true
+                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    marginStart = dp(14)
+                    marginEnd = dp(14)
+                    topMargin = dp(8)
+                    bottomMargin = dp(2)
+                }
+                setOnTouchListener { v, event ->
+                    val scrollable = v.canScrollVertically(1) || v.canScrollVertically(-1)
+                    if (scrollable) {
+                        when (event.actionMasked) {
+                            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                                v.parent?.requestDisallowInterceptTouchEvent(false)
+                        }
+                    }
+                    false
+                }
+                addView(
+                    previewTextView,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
+
             val tplControl = VitaBridgeSegmentedControl.build(
                 this,
                 listOf(
@@ -484,6 +559,12 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 fillWidth = true,
             ) { idx ->
                 selectedPromptTemplate = AssistantPromptTemplate.entries[idx]
+                previewTextView.text = buildInlinePromptPreview(
+                    this@VitaBridgeDataOutletsActivity,
+                    session,
+                    selectedPromptTemplate,
+                )
+                previewScroll.scrollTo(0, 0)
             }
             tplControl.root.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -495,6 +576,23 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 bottomMargin = dp(2)
             }
             aiBox.addView(tplControl.root)
+            aiBox.addView(previewScroll)
+            if (session.mcpToken.isNullOrBlank()) {
+                aiBox.addView(TextView(this).apply {
+                    text = getString(R.string.vb_cloud_preview_token_hint)
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
+                    setLineSpacing(dp(2).toFloat(), 1f)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        marginStart = dp(16)
+                        marginEnd = dp(16)
+                        topMargin = dp(6)
+                    }
+                })
+            }
             aiBox.addView(buttonBar(
                 Triple(getString(R.string.vb_cloud_copy_selected_format), VitaBridgeButtons.Tone.SECONDARY) {
                     copyOrCreatePromptForTemplate(session, selectedPromptTemplate)
@@ -535,26 +633,6 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         }
         refreshCloudStatus(prefs.cloudEnabled)
 
-        val policySub = getString(
-            if (session.encryptionEnabled) R.string.vb_cloud_policy_badge_enc else R.string.vb_cloud_policy_badge_plain,
-            session.retentionDays,
-            session.backfillRetentionDays,
-        )
-        val accountSub = if (session.server != VitaBridgePrefs.DEFAULT_CLOUD_SERVER) {
-            "${session.server}\n$policySub"
-        } else {
-            policySub
-        }
-        syncBox.addView(VitaBridgeRows.row(
-            this,
-            title = session.displayLabel,
-            subtitle = accountSub,
-            badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
-            value = getString(R.string.vb_cloud_account_row_manage),
-            showChevron = true,
-        ) { openCloudAccount() }.root)
-        VitaBridgeSurfaces.addDivider(syncBox)
-
         syncBox.addView(VitaBridgeRows.switchRow(
             this,
             title = getString(R.string.vb_cloud_enable_title),
@@ -579,17 +657,26 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
         VitaBridgeSurfaces.addDivider(syncBox)
         val intervalLabel = VitaBridgeUiMode.formatIntervalMinutes(this, prefs.cloudIntervalMinutes)
-        val notesLabel = getString(if (prefs.cloudSyncWorkoutNotes) R.string.vb_cloud_sync_notes_on else R.string.vb_cloud_sync_notes_off)
-        syncBox.addView(VitaBridgeRows.row(
+        fun formatAdvancedSummary(): String {
+            val notesLabel = getString(
+                if (prefs.cloudSyncWorkoutNotes) R.string.vb_cloud_sync_notes_on else R.string.vb_cloud_sync_notes_off,
+            )
+            val routesLabel = getString(
+                if (prefs.cloudSyncWorkoutRoutes) R.string.vb_cloud_sync_notes_on else R.string.vb_cloud_sync_notes_off,
+            )
+            return getString(R.string.vb_cloud_sync_advanced_sub, intervalLabel, notesLabel, routesLabel)
+        }
+        val syncAdvancedRow = VitaBridgeRows.row(
             this,
             title = getString(R.string.vb_cloud_sync_advanced_title),
-            subtitle = getString(R.string.vb_cloud_sync_advanced_sub, intervalLabel, notesLabel),
+            subtitle = formatAdvancedSummary(),
             value = getString(if (syncAdvancedExpanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
             showChevron = false,
         ) {
             syncAdvancedExpanded = !syncAdvancedExpanded
             renderOutletPanel()
-        }.root)
+        }
+        syncBox.addView(syncAdvancedRow.root)
 
         if (syncAdvancedExpanded) {
             VitaBridgeSurfaces.addDivider(syncBox)
@@ -624,6 +711,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 checked = prefs.cloudSyncWorkoutNotes,
             ) { checked ->
                 prefs.cloudSyncWorkoutNotes = checked
+                syncAdvancedRow.subtitleView?.text = formatAdvancedSummary()
             }.root)
             VitaBridgeSurfaces.addDivider(syncBox)
             syncBox.addView(VitaBridgeRows.switchRow(
@@ -819,7 +907,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+            setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -981,17 +1069,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             editCloudServerUrl(prefs)
             return
         }
-        VitaBridgeCloudAuthDialogs.showEmailRegister(
-            activity = this,
-            server = server,
-            capabilities = cloudCapabilities,
-            prefs = prefs,
-            secrets = cloudSecrets,
-            enqueueOneTimeSync = false,
-        ) {
-            renderAll()
-            startCloudSyncNow(silentInitial = true)
-        }
+        cloudAuthLauncher.launch(
+            VitaBridgeCloudAuthActivity.createIntent(
+                context = this,
+                mode = VitaBridgeCloudAuthActivity.Mode.REGISTER,
+                server = server,
+                capabilities = cloudCapabilities,
+                enqueueOneTimeSync = false,
+            ),
+        )
     }
 
     private fun promptQuickEmailLogin(prefs: VitaBridgePrefs) {
@@ -1001,17 +1087,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             editCloudServerUrl(prefs)
             return
         }
-        VitaBridgeCloudAuthDialogs.showEmailLogin(
-            activity = this,
-            server = server,
-            capabilities = cloudCapabilities,
-            prefs = prefs,
-            secrets = cloudSecrets,
-            enqueueOneTimeSync = false,
-        ) {
-            renderAll()
-            startCloudSyncNow(silentInitial = true)
-        }
+        cloudAuthLauncher.launch(
+            VitaBridgeCloudAuthActivity.createIntent(
+                context = this,
+                mode = VitaBridgeCloudAuthActivity.Mode.LOGIN,
+                server = server,
+                capabilities = cloudCapabilities,
+                enqueueOneTimeSync = false,
+            ),
+        )
     }
 
     private fun promptQuickAnonymousRegister(prefs: VitaBridgePrefs) {
@@ -2144,7 +2228,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 topMargin = dp(4)
             }
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+            setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
             addView(View(this@VitaBridgeDataOutletsActivity).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(9) }
                 setBackgroundResource(R.drawable.vb_bg_dot)
@@ -2190,9 +2274,26 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         private const val STATE_OUTLET = "outlet"
         private const val STATE_AI_GUIDE_EXPANDED = "ai_guide_expanded"
         private const val STATE_ADVANCED_WEBHOOK_EXPANDED = "advanced_webhook_expanded"
+        private const val STATE_MORE_FORMATS_EXPANDED = "more_formats_expanded"
         private const val STATE_PROMPT_COPIED = "prompt_copied"
         private const val STATE_PROMPT_TEMPLATE = "prompt_template"
         private const val MAX_CLIPBOARD_PREFILL_CHARS = 16_384
+
+        internal fun buildInlinePromptPreview(
+            context: Context,
+            session: CloudV1Session,
+            template: AssistantPromptTemplate,
+        ): String {
+            val token = session.mcpToken?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.vb_cloud_preview_token_placeholder)
+            return VitaBridgeCloudClient.buildAssistantPrompt(
+                context = context,
+                template = template,
+                serverBaseUrl = session.server,
+                mcpToken = token,
+                retentionDays = session.retentionDays,
+            )
+        }
 
         internal fun resolveOutletStatusKind(
             enabled: Boolean,

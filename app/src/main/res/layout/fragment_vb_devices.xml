@@ -408,7 +408,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Consolidated Card 2: 数据出口 (Webhook + JSONL) -->
+        <!-- Consolidated Card 2: 数据出口 (AI Assistant -> Local export -> Webhook) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/vb_outlets_card"
             android:layout_width="match_parent"
@@ -501,7 +501,97 @@
                     android:layout_marginHorizontal="16dp"
                     android:background="@color/vb_hair" />
 
-                <!-- Row 1: HTTPS Webhook -->
+                <!-- Row 1: Local export (SAF JSONL) -->
+                <LinearLayout
+                    android:id="@+id/vb_outlet_jsonl_section"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="16dp"
+                    android:paddingBottom="14dp">
+
+                    <FrameLayout
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/vb_bg_tile_12"
+                        android:backgroundTint="@color/vb_cloud_tint">
+
+                        <ImageView
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_vb_file"
+                            app:tint="@color/vb_cloud" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/vb_outlet_jsonl_title"
+                                android:textColor="@color/vb_ink"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+                                android:id="@+id/vb_outlet_jsonl_lamp"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/vb_outlet_jsonl_details"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <TextView
+                                android:id="@+id/vb_outlet_jsonl_status"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:textColor="@color/vb_ink2"
+                                android:textSize="12sp" />
+
+                            <TextView
+                                android:id="@+id/vb_outlet_jsonl_next"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/vb_ink3"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:id="@+id/vb_outlet_divider"
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginHorizontal="16dp"
+                    android:background="@color/vb_hair" />
+
+                <!-- Row 2: HTTPS Webhook (last) -->
                 <LinearLayout
                     android:id="@+id/vb_outlet_webhook_section"
                     android:layout_width="match_parent"
@@ -633,96 +723,6 @@
                             android:text="@string/vb_outlet_retry_now"
                             android:textColor="@color/vb_ink"
                             android:textSize="12sp" />
-                    </LinearLayout>
-                </LinearLayout>
-
-                <View
-                    android:id="@+id/vb_outlet_divider"
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginHorizontal="16dp"
-                    android:background="@color/vb_hair" />
-
-                <!-- Row 2: JSONL Auto-Export -->
-                <LinearLayout
-                    android:id="@+id/vb_outlet_jsonl_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="16dp"
-                    android:paddingTop="16dp"
-                    android:paddingBottom="14dp">
-
-                    <FrameLayout
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
-                        android:background="@drawable/vb_bg_tile_12"
-                        android:backgroundTint="@color/vb_cloud_tint">
-
-                        <ImageView
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="center"
-                            android:src="@drawable/ic_vb_file"
-                            app:tint="@color/vb_cloud" />
-                    </FrameLayout>
-
-                    <LinearLayout
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/vb_outlet_jsonl_title"
-                                android:textColor="@color/vb_ink"
-                                android:textSize="15sp"
-                                android:textStyle="bold" />
-
-                            <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
-                                android:id="@+id/vb_outlet_jsonl_lamp"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp" />
-                        </LinearLayout>
-
-                        <LinearLayout
-                            android:id="@+id/vb_outlet_jsonl_details"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:orientation="vertical"
-                            android:visibility="gone">
-
-                            <TextView
-                                android:id="@+id/vb_outlet_jsonl_status"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:ellipsize="end"
-                                android:maxLines="2"
-                                android:textColor="@color/vb_ink2"
-                                android:textSize="12sp" />
-
-                            <TextView
-                                android:id="@+id/vb_outlet_jsonl_next"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:textColor="@color/vb_ink3"
-                                android:textSize="12sp" />
-                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>

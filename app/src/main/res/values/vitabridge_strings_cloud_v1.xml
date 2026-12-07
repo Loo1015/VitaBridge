@@ -7,14 +7,14 @@
 
     <string name="vb_cloud_log_tab">Cloud (%1$d)</string>
     <string name="vb_cloud_log_empty">No cloud sync deliveries recorded yet.</string>
-    <string name="vb_cloud_settings_summary_ready">Email account · Online MCP &amp; read-only REST</string>
+    <string name="vb_cloud_settings_summary_ready">Optional · Sign in for one-tap AI setup</string>
     <string name="vb_cloud_settings_summary_signed_in">Signed in · %1$s</string>
 
     <string name="vb_cloud_section_title">One-tap AI assistant setup</string>
-    <string name="vb_cloud_section_subtitle">Sign up, copy one prompt to your personal agent (PC, cloud VM, or mobile), and read your 30-day health summary</string>
+    <string name="vb_cloud_section_subtitle">Sign in and copy one prompt to your AI assistant to read your 30-day health summary</string>
 
     <string name="vb_cloud_email_register_title">Sign up with email</string>
-    <string name="vb_cloud_email_register_subtitle">Create an account with email verification code and password; issues a read-only MCP token</string>
+    <string name="vb_cloud_email_register_subtitle">Sign up with an email code and password; creates a read-only access key</string>
     <string name="vb_cloud_email_register_action">Sign up</string>
     <string name="vb_cloud_email_register_submit">Create account</string>
     <string name="vb_cloud_email_register_dialog_subtitle">Enter your email address to receive a 6-digit verification code (valid for 10 minutes).</string>
@@ -26,7 +26,7 @@
     <string name="vb_cloud_email_login_done">Signed in to cloud account</string>
 
     <string name="vb_cloud_email_reset_title">Reset password</string>
-    <string name="vb_cloud_email_reset_subtitle">Verify via email code to set a new password and sign out old devices</string>
+    <string name="vb_cloud_email_reset_subtitle">Verify with an email code to set a new password</string>
     <string name="vb_cloud_email_reset_action">Forgot password?</string>
     <string name="vb_cloud_email_reset_submit">Reset password</string>
     <string name="vb_cloud_email_reset_done">Password updated. Please sign in with your new password.</string>
@@ -42,14 +42,20 @@
     <string name="vb_cloud_code_resend_countdown">Resend in %1$ds</string>
     <string name="vb_cloud_code_sent_hint">Verification code sent (valid for %1$d min). Check spam if not received.</string>
     <string name="vb_cloud_code_sent_reset_hint">If this email is registered, a code has been sent (valid for %1$d min).</string>
-    <string name="vb_cloud_code_spam_hint_official">No code yet? Check your spam/junk folder (sender: noreply@mail.vitabridge.org)</string>
-    <string name="vb_cloud_code_spam_hint_generic">No code yet? Check your spam/junk folder or resend shortly</string>
+    <string name="vb_cloud_code_spam_hint_official">Didn\'t get the code? Check your spam folder (noreply@mail.vitabridge.org).</string>
+    <string name="vb_cloud_code_spam_hint_generic">Didn\'t get the code? Check your spam folder.</string>
     <string name="vb_cloud_password_label">Password</string>
     <string name="vb_cloud_password_new_label">New password</string>
     <string name="vb_cloud_password_hint">At least %1$d characters</string>
     <string name="vb_cloud_password_login_hint">Enter your password</string>
     <string name="vb_cloud_password_confirm_label">Confirm password</string>
     <string name="vb_cloud_password_confirm_hint">Re-enter password</string>
+    <string name="vb_cloud_password_show">Show password</string>
+    <string name="vb_cloud_password_hide">Hide password</string>
+    <string name="vb_cloud_auth_switch_to_login">Already have an account? Sign in</string>
+    <string name="vb_cloud_auth_switch_to_register">Don\'t have an account? Sign up</string>
+    <string name="vb_cloud_auth_back_to_login">Back to sign in</string>
+    <string name="vb_cloud_auth_anon_divider">Or use self-hosted anonymous mode</string>
     <string name="vb_cloud_password_too_short">Password must be at least %1$d characters</string>
     <string name="vb_cloud_password_mismatch">Passwords do not match</string>
     <string name="vb_cloud_invite_label_required">Invite code (required)</string>
@@ -102,27 +108,30 @@
     <string name="vb_cloud_server_https_hint">Enter a reachable https:// server URL (no localhost or plaintext HTTP)</string>
     <string name="vb_cloud_server_required_toast">Please set your HTTPS server address first</string>
 
-    <string name="vb_cloud_privacy_notice">Security model: HTTPS transport encryption + optional server-side AES-256-GCM database encryption at rest (NOT end-to-end encrypted) + %1$d-day rolling hot cache. Email addresses are stored only as keyed hash index and encrypted display copy, and physically deleted upon account deletion. Your phone is the sole source of truth—real Bluetooth MAC addresses, identity/contact details, and notifications are never uploaded; free-text workout notes and simplified GPS routes (with 200 m endpoint trim) are off by default.</string>
+    <string name="vb_cloud_privacy_bullet_1">• Syncs structured health summaries and %1$d-day trends only; handwritten notes and GPS routes are off by default</string>
+    <string name="vb_cloud_privacy_bullet_2">• Encrypted cloud cache is kept for %1$d days; name, phone, notifications, and Bluetooth address are never uploaded</string>
+    <string name="vb_cloud_privacy_bullet_3">• AI assistants use read-only keys that can be revoked individually, or clear cloud data anytime</string>
+    <string name="vb_cloud_privacy_notice">• Syncs structured health summaries and %1$d-day trends only; handwritten notes and GPS routes are off by default\n• Encrypted cloud cache is kept for %1$d days; name, phone, notifications, and Bluetooth address are never uploaded\n• AI assistants use read-only keys that can be revoked individually, or clear cloud data anytime</string>
 
     <string name="vb_cloud_account_row_title">Cloud account</string>
     <string name="vb_cloud_account_row_manage">Manage</string>
     <string name="vb_cloud_enable_title">Enable cloud sync</string>
-    <string name="vb_cloud_enable_subtitle">Independent from local export and Webhook push (%1$d-day hot cache)</string>
+    <string name="vb_cloud_enable_subtitle">Keeps your last %1$d days of health data in the cloud</string>
     <string name="vb_cloud_interval_title">Cloud sync interval</string>
-    <string name="vb_cloud_interval_subtitle">Syncs structured summaries every %1$s</string>
+    <string name="vb_cloud_interval_subtitle">Syncs automatically every %1$s</string>
     <string name="vb_cloud_notes_title">Sync workout notes</string>
-    <string name="vb_cloud_notes_subtitle">Off by default. ONLY controls personal handwritten free-text notes (feelings, soreness, mood, venue notes) and does NOT affect structured exercise names, sets, reps, or weights.</string>
+    <string name="vb_cloud_notes_subtitle">Off by default. ONLY controls personal handwritten notes; exercises, sets, reps, and weights still sync.</string>
     <string name="vb_cloud_routes_title">Sync workout GPS routes</string>
-    <string name="vb_cloud_routes_subtitle">Off by default. Uploads simplified GPS polylines (≤300 points). Per-km pace splits (no coordinates) always sync.</string>
+    <string name="vb_cloud_routes_subtitle">Off by default. Uploads simplified GPS routes; per-km pace splits (no coordinates) always sync.</string>
     <string name="vb_cloud_routes_trim_title">Hide first &amp; last 200 m</string>
-    <string name="vb_cloud_routes_trim_subtitle">On by default when GPS routes are enabled; trims start and finish zones for home/office privacy.</string>
+    <string name="vb_cloud_routes_trim_subtitle">On by default when GPS routes are enabled; hides start and finish locations</string>
     <string name="vb_cloud_sync_now">Sync now</string>
     <string name="vb_cloud_sync_done">Cloud sync finished</string>
-    <string name="vb_cloud_policy_badge_enc">Encrypted at rest · %1$dd live / %2$dd backfill</string>
-    <string name="vb_cloud_policy_badge_plain">Plaintext dev storage · %1$dd live / %2$dd backfill</string>
+    <string name="vb_cloud_policy_badge_enc">Encrypted · %1$dd recent / %2$dd backfill</string>
+    <string name="vb_cloud_policy_badge_plain">Unencrypted storage · %1$dd recent / %2$dd backfill</string>
 
     <string name="vb_cloud_assistant_section_title">Connect personal AI assistant</string>
-    <string name="vb_cloud_assistant_section_subtitle">Read-only vb_mcp token—cannot modify or delete data</string>
+    <string name="vb_cloud_assistant_section_subtitle">Read-only key — cannot modify or delete data</string>
     <string name="vb_cloud_token_row_title">Read-only API keys</string>
     <string name="vb_cloud_token_row_ready">Active (%1$s…) · Ready to copy or add more keys</string>
     <string name="vb_cloud_token_row_rotate_needed">Active key (%1$s…) · Create a new key on this device (keeps old agents online)</string>
@@ -132,19 +141,21 @@
     <string name="vb_cloud_tpl_rest">REST / Token</string>
     <string name="vb_cloud_copy_connect">Copy one-line setup prompt</string>
     <string name="vb_cloud_copy_selected_format">Copy selected format</string>
-    <string name="vb_cloud_preview_connect">Preview full prompt</string>
+    <string name="vb_cloud_preview_connect">View full</string>
     <string name="vb_cloud_preview_dialog_title">AI assistant setup preview</string>
+    <string name="vb_cloud_preview_token_placeholder">&lt;new-api-key&gt;</string>
+    <string name="vb_cloud_preview_token_hint">No key cached on this device yet. Tapping Copy creates a new read-only key automatically.</string>
     <string name="vb_cloud_copy_connect_ok">Setup prompt copied—paste it directly to your AI agent</string>
     <string name="vb_cloud_copy_token_only">Copy key only</string>
     <string name="vb_cloud_copy_token_ok">Read-only API key copied</string>
     <string name="vb_cloud_copy_connect_need_rotate">For security, signing in on a new device does not reveal existing key plaintext. Create a new read-only API key (other agents stay connected).</string>
     <string name="vb_cloud_rotate_token">Reset all keys</string>
     <string name="vb_cloud_rotate_confirm_title">Reset ALL read-only API keys?</string>
-    <string name="vb_cloud_rotate_confirm_message">Every existing vb_mcp key on this account will stop working immediately, leaving only 1 fresh key. Prefer revoking a single key in API Keys instead.</string>
+    <string name="vb_cloud_rotate_confirm_message">All existing keys on this account will stop working immediately, leaving 1 new key. You can revoke a single key in Manage API keys instead.</string>
     <string name="vb_cloud_rotate_done">All keys reset; 1 new read-only API key saved</string>
 
-    <string name="vb_cloud_advanced_server_title">Advanced: connect self-hosted server</string>
-    <string name="vb_cloud_advanced_server_sub_default">Using official hosted node by default (tap to switch)</string>
+    <string name="vb_cloud_advanced_server_title">Advanced: self-hosted server</string>
+    <string name="vb_cloud_advanced_server_sub_default">Using official server by default</string>
     <string name="vb_cloud_advanced_server_sub_custom">Custom server: %1$s</string>
     <string name="vb_cloud_server_reset_default">Restore official default</string>
     <string name="vb_cloud_server_reset_default_sub">Switch back to %1$s</string>
@@ -154,19 +165,19 @@
     <string name="vb_cloud_ready_banner_synced">Last synced %1$s · Copy below and send to your agent</string>
     <string name="vb_cloud_ready_banner_pending">Signed in · Preparing data; copy below to connect your agent</string>
     <string name="vb_cloud_more_formats_title">More formats &amp; prompt preview</string>
-    <string name="vb_cloud_more_formats_sub">MCP JSON, REST-only snippet, or inspect full prompt</string>
+    <string name="vb_cloud_more_formats_sub">Switch formats and preview exact text before copying</string>
     <string name="vb_cloud_sync_section_title">Cloud sync</string>
     <string name="vb_cloud_sync_advanced_title">Advanced sync options</string>
-    <string name="vb_cloud_sync_advanced_sub">Every %1$s · Notes %2$s · Delivery logs</string>
+    <string name="vb_cloud_sync_advanced_sub">Every %1$s · Notes: %2$s · GPS routes: %3$s</string>
     <string name="vb_cloud_sync_notes_on">on</string>
     <string name="vb_cloud_sync_notes_off">off</string>
-    <string name="vb_cloud_backfill_toggle_sub">Temporarily upload 90d / 1y / all history (%1$dd TTL)</string>
+    <string name="vb_cloud_backfill_toggle_sub">Temporarily upload 90d / 1y / all history (kept %1$dd)</string>
 
     <string name="vb_cloud_goto_connect_title">Connect personal AI assistant</string>
     <string name="vb_cloud_goto_connect_sub">Copy setup prompt, check sync status, or backfill history</string>
-    <string name="vb_cloud_keys_manage_title">Manage API keys (multi-agent)</string>
-    <string name="vb_cloud_keys_manage_sub_ready">Create separate read-only keys per agent · active %1$s…</string>
-    <string name="vb_cloud_keys_manage_sub_generic">Issue separate read-only keys per agent and revoke individually</string>
+    <string name="vb_cloud_keys_manage_title">Manage API keys</string>
+    <string name="vb_cloud_keys_manage_sub_ready">Active %1$s… · Create separate read-only keys per assistant</string>
+    <string name="vb_cloud_keys_manage_sub_generic">Issue separate read-only keys per assistant and revoke anytime</string>
     <string name="vb_cloud_keys_manage_action">Manage</string>
     <string name="vb_cloud_keys_dialog_title">Read-only API keys</string>
     <string name="vb_cloud_keys_dialog_subtitle">Each agent can use its own read-only key (plaintext shown once at creation). Revoking one key never disconnects others.</string>
@@ -186,7 +197,7 @@
     <string name="vb_cloud_keys_created_subtitle">For security, the full key is shown only once. If you lose it, simply create another key anytime.</string>
     <string name="vb_cloud_keys_revoke_action">Revoke</string>
     <string name="vb_cloud_keys_revoke_confirm_title">Revoke key “%1$s”?</string>
-    <string name="vb_cloud_keys_revoke_confirm_message">Prefix %1$s… will stop working immediately (HTTP 401). All other keys stay active.</string>
+    <string name="vb_cloud_keys_revoke_confirm_message">Prefix %1$s… will stop working immediately. Other keys stay active.</string>
     <string name="vb_cloud_keys_revoked_ok">Revoked key “%1$s”</string>
     <string name="vb_cloud_keys_close">Done</string>
     <string name="vb_cloud_keys_default_label">Agent</string>
@@ -197,16 +208,16 @@
     <string name="vb_outlet_cloud_card_sub_paused">Signed in (%1$s) · sync paused</string>
 
     <string name="vb_cloud_backfill_section_title">On-demand historical backfill</string>
-    <string name="vb_cloud_backfill_section_subtitle">Temporarily upload older structured records (%1$d-day TTL, silent—no event spam)</string>
+    <string name="vb_cloud_backfill_section_subtitle">Temporarily upload older health records (kept %1$d days)</string>
     <string name="vb_cloud_backfill_90d">Last 90d</string>
     <string name="vb_cloud_backfill_1y">Last 1y</string>
     <string name="vb_cloud_backfill_all">All history</string>
     <string name="vb_cloud_backfill_confirm_title">Start historical backfill?</string>
-    <string name="vb_cloud_backfill_confirm_message">Uploads structured summaries (%1$s) newest-first in gzipped batches. Backfilled records expire automatically after %2$d days and never trigger live events or shorten your 30-day live cache.</string>
+    <string name="vb_cloud_backfill_confirm_message">Uploads health summaries (%1$s) in batches. Backfilled records expire automatically after %2$d days.</string>
     <string name="vb_cloud_backfill_start">Start upload</string>
     <string name="vb_cloud_backfill_cancel">Cancel</string>
     <string name="vb_cloud_backfill_resume_title">Paused backfill (%1$s)</string>
-    <string name="vb_cloud_backfill_resume_sub">Synced %1$d / %2$d records · Resumes safely with deduplication</string>
+    <string name="vb_cloud_backfill_resume_sub">Synced %1$d / %2$d records · Continues where it left off</string>
     <string name="vb_cloud_backfill_resume_action">Resume</string>
     <string name="vb_cloud_backfill_counting">Scanning local records (%1$s)…</string>
     <string name="vb_cloud_backfill_uploading">Synced %1$d / %2$d records · Covering %3$s</string>
@@ -214,19 +225,19 @@
     <string name="vb_cloud_backfill_done">Backfill complete · %1$d / %2$d records uploaded (earliest %3$s)</string>
     <string name="vb_cloud_backfill_failed">Backfill paused · %1$d / %2$d uploaded · %3$s</string>
     <string name="vb_cloud_backfill_cancelled">Backfill cancelled · %1$d / %2$d uploaded (tap Resume to continue)</string>
-    <string name="vb_cloud_backfill_notice">Only daily summaries, sleep structure, body composition, vitals, and workout statistics (no 1-minute intraday or high-frequency workout curves; GPS routes only if opted in) are encrypted and uploaded. Backfilled history stays in the cloud temporarily for %1$d days for deep AI review; for permanent offline archiving, use Local folder export.</string>
+    <string name="vb_cloud_backfill_notice">Uploads encrypted daily summaries, sleep, body composition, vitals, and workout stats for %1$d days. For permanent offline backup, use Local export.</string>
 
     <string name="vb_cloud_danger_section_title">Cloud data &amp; account</string>
     <string name="vb_cloud_clear_data_title">Clear cloud data</string>
-    <string name="vb_cloud_clear_data_subtitle">Delete all cached health records and events on the server; keeps your account and local phone data</string>
+    <string name="vb_cloud_clear_data_subtitle">Remove synced health data from the cloud; keeps your account and phone data</string>
     <string name="vb_cloud_clear_data_action">Clear</string>
-    <string name="vb_cloud_clear_data_confirm">Permanently delete all cached health records, events, and device snapshots from the server? Data on your phone is unaffected.</string>
-    <string name="vb_cloud_clear_data_done">Cloud cache cleared (%1$d records removed)</string>
+    <string name="vb_cloud_clear_data_confirm">Permanently delete all synced health data from the server? Data on your phone is unaffected.</string>
+    <string name="vb_cloud_clear_data_done">Cloud data cleared (%1$d records removed)</string>
 
     <string name="vb_cloud_delete_account_title">Delete cloud account</string>
-    <string name="vb_cloud_delete_account_subtitle">Physically delete this cloud account, email record, all tokens, and cached server data</string>
+    <string name="vb_cloud_delete_account_subtitle">Permanently delete this cloud account, email, keys, and cloud data</string>
     <string name="vb_cloud_delete_account_action">Delete</string>
-    <string name="vb_cloud_delete_account_confirm">Permanently delete this cloud account and cascade-delete every record, email entry, and token on the server? This cannot be undone. Local phone data is unaffected.</string>
+    <string name="vb_cloud_delete_account_confirm">Permanently delete this cloud account and all data and keys on the server? This cannot be undone. Data on your phone is unaffected.</string>
     <string name="vb_cloud_delete_account_done">Cloud account deleted</string>
     <string name="vb_cloud_rate_limited">Too many requests; please wait a moment and try again.</string>
     <string name="vb_cloud_sign_out_v1">Signing out clears local cloud tokens and stops cloud sync. Your server account remains active and you can sign back in anytime.</string>

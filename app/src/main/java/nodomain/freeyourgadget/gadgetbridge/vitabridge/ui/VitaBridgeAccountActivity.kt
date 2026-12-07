@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -23,11 +24,10 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +62,18 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
     private var capabilities = CloudAuthCapabilities()
     private var probedServer: String? = null
     private var advancedServerExpanded = false
+
+    private val cloudAuthLauncher: ActivityResultLauncher<Intent> =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+            val data = result.data
+            val recAccountId = data?.getStringExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_RECOVERY_ACCOUNT_ID)
+            val recCode = data?.getStringExtra(VitaBridgeCloudAuthActivity.EXTRA_RESULT_RECOVERY_CODE)
+            render()
+            if (!recAccountId.isNullOrBlank() && !recCode.isNullOrBlank()) {
+                showRecoverySavedDialog(this, recAccountId, recCode)
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -226,14 +238,15 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
             }
         }
 
-        val notice = TextView(this).apply {
-            text = getString(R.string.vb_cloud_privacy_notice, 30)
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(this@VitaBridgeAccountActivity, R.color.vb_ink3))
-            setPadding(page.dp(6), page.dp(12), page.dp(6), page.dp(8))
-            setLineSpacing(page.dp(2).toFloat(), 1f)
-        }
-        page.content.addView(notice)
+        page.content.addView(
+            VitaBridgeCloudAuthDialogs.buildSecurityNoticeSection(
+                this,
+                retentionDays = 30,
+                horizontalMarginDp = 6,
+                topMarginDp = 12,
+                bottomMarginDp = 8,
+            ),
+        )
     }
 
     private fun renderSignedIn(session: CloudV1Session) {
@@ -351,14 +364,15 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
             enabled = !busy,
         ) { confirmDeleteAccount(session) }.root)
 
-        val notice = TextView(this).apply {
-            text = getString(R.string.vb_cloud_privacy_notice, session.retentionDays)
-            textSize = 12f
-            setTextColor(ContextCompat.getColor(this@VitaBridgeAccountActivity, R.color.vb_ink3))
-            setPadding(page.dp(6), page.dp(12), page.dp(6), page.dp(8))
-            setLineSpacing(page.dp(2).toFloat(), 1f)
-        }
-        page.content.addView(notice)
+        page.content.addView(
+            VitaBridgeCloudAuthDialogs.buildSecurityNoticeSection(
+                this,
+                retentionDays = session.retentionDays,
+                horizontalMarginDp = 6,
+                topMarginDp = 12,
+                bottomMarginDp = 8,
+            ),
+        )
     }
 
     private fun editServer() {
@@ -396,35 +410,41 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
 
     private fun promptEmailRegister() {
         val server = requireConfiguredServer() ?: return
-        VitaBridgeCloudAuthDialogs.showEmailRegister(
-            activity = this,
-            server = server,
-            capabilities = capabilities,
-            prefs = prefs,
-            secrets = secrets,
-        ) { render() }
+        cloudAuthLauncher.launch(
+            VitaBridgeCloudAuthActivity.createIntent(
+                context = this,
+                mode = VitaBridgeCloudAuthActivity.Mode.REGISTER,
+                server = server,
+                capabilities = capabilities,
+                enqueueOneTimeSync = true,
+            ),
+        )
     }
 
     private fun promptEmailLogin() {
         val server = requireConfiguredServer() ?: return
-        VitaBridgeCloudAuthDialogs.showEmailLogin(
-            activity = this,
-            server = server,
-            capabilities = capabilities,
-            prefs = prefs,
-            secrets = secrets,
-        ) { render() }
+        cloudAuthLauncher.launch(
+            VitaBridgeCloudAuthActivity.createIntent(
+                context = this,
+                mode = VitaBridgeCloudAuthActivity.Mode.LOGIN,
+                server = server,
+                capabilities = capabilities,
+                enqueueOneTimeSync = true,
+            ),
+        )
     }
 
     private fun promptEmailReset() {
         val server = requireConfiguredServer() ?: return
-        VitaBridgeCloudAuthDialogs.showResetPassword(
-            activity = this,
-            server = server,
-            capabilities = capabilities,
-            prefs = prefs,
-            secrets = secrets,
-        ) { render() }
+        cloudAuthLauncher.launch(
+            VitaBridgeCloudAuthActivity.createIntent(
+                context = this,
+                mode = VitaBridgeCloudAuthActivity.Mode.RESET_PASSWORD,
+                server = server,
+                capabilities = capabilities,
+                enqueueOneTimeSync = true,
+            ),
+        )
     }
 
     private fun promptCreateAnonymousAccount() {

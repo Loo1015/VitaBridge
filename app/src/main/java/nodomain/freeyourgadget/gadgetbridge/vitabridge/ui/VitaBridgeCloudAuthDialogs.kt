@@ -25,17 +25,22 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.text.InputFilter
 import android.text.InputType
+import android.text.method.HideReturnsTransformationMethod
+import android.text.method.PasswordTransformationMethod
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.ColorRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatEditText
+import androidx.appcompat.widget.AppCompatImageButton
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -704,11 +709,12 @@ internal object VitaBridgeCloudAuthDialogs {
         }
     }
 
-    private class SimpleField(
+    internal class SimpleField(
         val root: LinearLayout,
         val edit: AppCompatEditText,
         private val box: View,
         private val errorView: TextView,
+        val passwordToggle: AppCompatImageButton? = null,
     ) {
         val value: String get() = edit.text?.toString().orEmpty()
 
@@ -721,10 +727,11 @@ internal object VitaBridgeCloudAuthDialogs {
         }
     }
 
-    private class OtpRowField(
+    internal class OtpRowField(
         val root: LinearLayout,
         val edit: AppCompatEditText,
         val sendButton: android.widget.Button,
+        val spamHintView: TextView,
         private val box: View,
         private val errorView: TextView,
     ) {
@@ -739,33 +746,92 @@ internal object VitaBridgeCloudAuthDialogs {
         }
     }
 
-    private fun buildInput(
+    internal fun isPasswordInputType(inputType: Int): Boolean {
+        val klass = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return (klass == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            )) || (klass == InputType.TYPE_CLASS_NUMBER &&
+            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD)
+    }
+
+    internal fun buildInput(
         context: Context,
         label: String,
         hint: String,
         inputType: Int,
         initialText: String = "",
         topMarginDp: Int = 0,
+        imeOptions: Int = EditorInfo.IME_ACTION_NEXT,
     ): SimpleField {
+        val isPassword = isPasswordInputType(inputType)
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setAddStatesFromChildren(true)
             setBackgroundResource(R.drawable.vb_bg_input_field)
         }
         val edit = AppCompatEditText(context).apply {
             this.hint = hint
             this.inputType = inputType
-            isSingleLine = true
+            // Use maxLines = 1 instead of isSingleLine = true: TextView.setSingleLine(true)
+            // replaces PasswordTransformationMethod with SingleLineTransformationMethod (plaintext!).
+            maxLines = 1
+            setHorizontallyScrolling(true)
+            this.imeOptions = imeOptions
+            if (isPassword) {
+                transformationMethod = PasswordTransformationMethod.getInstance()
+            }
             setTextColor(color(context, R.color.vb_ink))
             setHintTextColor(color(context, R.color.vb_ink3))
             background = null
             textSize = 15f
             minimumHeight = dp(context, 48)
-            setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8))
+            setPadding(dp(context, 12), dp(context, 8), dp(context, if (isPassword) 4 else 12), dp(context, 8))
             setText(initialText)
             setSelection(text?.length ?: 0)
         }
-        box.addView(edit, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val toggleBtn = if (isPassword) {
+            box.addView(edit, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            var passwordVisible = false
+            AppCompatImageButton(context).apply {
+                val touchPx = dp(context, 48)
+                val iconPad = dp(context, 12)
+                layoutParams = LinearLayout.LayoutParams(touchPx, touchPx)
+                minimumWidth = touchPx
+                minimumHeight = touchPx
+                setPadding(iconPad, iconPad, iconPad, iconPad)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = null
+                setImageResource(R.drawable.ic_vb_eye)
+                setColorFilter(color(context, R.color.vb_ink2))
+                contentDescription = context.getString(R.string.vb_cloud_password_show)
+                VitaBridgeUiMode.applyRippleForeground(this, 22)
+                setOnClickListener {
+                    passwordVisible = !passwordVisible
+                    val selStart = edit.selectionStart
+                    val selEnd = edit.selectionEnd
+                    edit.transformationMethod = if (passwordVisible) {
+                        HideReturnsTransformationMethod.getInstance()
+                    } else {
+                        PasswordTransformationMethod.getInstance()
+                    }
+                    val len = edit.text?.length ?: 0
+                    if (selStart >= 0 && selEnd >= 0) {
+                        edit.setSelection(selStart.coerceAtMost(len), selEnd.coerceAtMost(len))
+                    }
+                    setImageResource(if (passwordVisible) R.drawable.ic_vb_eye_off else R.drawable.ic_vb_eye)
+                    contentDescription = context.getString(
+                        if (passwordVisible) R.string.vb_cloud_password_hide else R.string.vb_cloud_password_show,
+                    )
+                }
+            }.also { box.addView(it) }
+        } else {
+            box.addView(edit, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            null
+        }
 
         val error = TextView(context).apply {
             textSize = 12f
@@ -782,9 +848,53 @@ internal object VitaBridgeCloudAuthDialogs {
             addView(box, MATCH_PARENT, WRAP_CONTENT)
             addView(error, MATCH_PARENT, WRAP_CONTENT)
         }
-        val field = SimpleField(root, edit, box, error)
+        val field = SimpleField(root, edit, box, error, toggleBtn)
         edit.doAfterTextChanged { field.showError(null) }
         return field
+    }
+
+    internal fun buildSecurityNoticeSection(
+        context: Context,
+        retentionDays: Int,
+        horizontalMarginDp: Int = 14,
+        topMarginDp: Int = 8,
+        bottomMarginDp: Int = 12,
+    ): LinearLayout {
+        val wrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                marginStart = dp(context, horizontalMarginDp)
+                marginEnd = dp(context, horizontalMarginDp)
+                topMargin = dp(context, topMarginDp)
+                bottomMargin = dp(context, bottomMarginDp)
+            }
+        }
+        // Horizontal dashed divider: software layer ensures dashWidth/dashGap render on HW-accelerated canvases.
+        wrap.addView(View(context).apply {
+            setBackgroundResource(R.drawable.vb_divider_dashed)
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(context, 2)).apply {
+                bottomMargin = dp(context, 10)
+            }
+        })
+        val bullets = listOf(
+            context.getString(R.string.vb_cloud_privacy_bullet_1, retentionDays),
+            context.getString(R.string.vb_cloud_privacy_bullet_2, retentionDays),
+            context.getString(R.string.vb_cloud_privacy_bullet_3),
+        )
+        bullets.forEachIndexed { idx, line ->
+            wrap.addView(TextView(context).apply {
+                text = line
+                textSize = 12f
+                setTextColor(color(context, R.color.vb_ink3))
+                setLineSpacing(dp(context, 2).toFloat(), 1f)
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    if (idx > 0) topMargin = dp(context, 4)
+                }
+            })
+        }
+        return wrap
     }
 
     fun showPromptPreviewDialog(
@@ -807,7 +917,7 @@ internal object VitaBridgeCloudAuthDialogs {
             textSize = 12f
             typeface = Typeface.MONOSPACE
             setTextColor(color(activity, R.color.vb_ink))
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+            setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
             setLineSpacing(dp(activity, 2).toFloat(), 1f)
             setTextIsSelectable(true)
@@ -927,7 +1037,7 @@ internal object VitaBridgeCloudAuthDialogs {
             textSize = 12.5f
             typeface = Typeface.MONOSPACE
             setTextColor(color(activity, R.color.vb_ink))
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+            setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
             setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10))
             setTextIsSelectable(true)
         })
@@ -1097,7 +1207,7 @@ internal object VitaBridgeCloudAuthDialogs {
                     text = activity.getString(R.string.vb_cloud_keys_empty)
                     textSize = 13f
                     setTextColor(color(activity, R.color.vb_ink3))
-                    setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+                    setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
                     setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12))
                 })
                 return
@@ -1202,17 +1312,20 @@ internal object VitaBridgeCloudAuthDialogs {
         reload()
     }
 
-    private fun buildOtpRow(context: Context, server: String, codeLen: Int, topMarginDp: Int): OtpRowField {
+    internal fun buildOtpRow(context: Context, server: String, codeLen: Int, topMarginDp: Int): OtpRowField {
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setAddStatesFromChildren(true)
             setBackgroundResource(R.drawable.vb_bg_input_field)
         }
         val edit = AppCompatEditText(context).apply {
             hint = context.getString(R.string.vb_cloud_code_hint)
             inputType = InputType.TYPE_CLASS_NUMBER
             typeface = Typeface.MONOSPACE
-            isSingleLine = true
+            maxLines = 1
+            setHorizontallyScrolling(true)
+            imeOptions = EditorInfo.IME_ACTION_NEXT
             filters = arrayOf(InputFilter.LengthFilter(codeLen))
             setTextColor(color(context, R.color.vb_ink))
             setHintTextColor(color(context, R.color.vb_ink3))
@@ -1246,7 +1359,7 @@ internal object VitaBridgeCloudAuthDialogs {
                 if (isOfficial) R.string.vb_cloud_code_spam_hint_official
                 else R.string.vb_cloud_code_spam_hint_generic,
             )
-            textSize = 11.5f
+            textSize = 12f
             setTextColor(color(context, R.color.vb_ink3))
             setPadding(dp(context, 2), dp(context, 4), dp(context, 2), 0)
         }
@@ -1266,7 +1379,7 @@ internal object VitaBridgeCloudAuthDialogs {
             addView(spamHint, MATCH_PARENT, WRAP_CONTENT)
             addView(error, MATCH_PARENT, WRAP_CONTENT)
         }
-        val field = OtpRowField(root, edit, sendBtn, box, error)
+        val field = OtpRowField(root, edit, sendBtn, spamHint, box, error)
         edit.doAfterTextChanged { field.showError(null) }
         return field
     }
@@ -1281,7 +1394,7 @@ internal object VitaBridgeCloudAuthDialogs {
         }
     }
 
-    private fun buildBanner(context: Context) = TextView(context).apply {
+    internal fun buildBanner(context: Context) = TextView(context).apply {
         textSize = 12f
         isVisible = false
         setLineSpacing(dp(context, 2).toFloat(), 1f)
@@ -1291,14 +1404,14 @@ internal object VitaBridgeCloudAuthDialogs {
         }
     }
 
-    private fun showBanner(view: TextView, context: Context, message: String, isError: Boolean) {
+    internal fun showBanner(view: TextView, context: Context, message: String, isError: Boolean) {
         view.text = message
-        view.setBackgroundResource(if (isError) R.drawable.vb_bg_pill_coral_tint else R.drawable.vb_bg_pill_teal_tint)
+        view.setBackgroundResource(if (isError) R.drawable.vb_bg_box_coral_tint_r12 else R.drawable.vb_bg_box_teal_tint_r12)
         view.setTextColor(color(context, if (isError) R.color.vb_coral else R.color.vb_teal_ink))
         view.isVisible = true
     }
 
-    private fun currentLocaleTag(context: Context): String {
+    internal fun currentLocaleTag(context: Context): String {
         val locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             context.resources.configuration.locales[0]
         } else {

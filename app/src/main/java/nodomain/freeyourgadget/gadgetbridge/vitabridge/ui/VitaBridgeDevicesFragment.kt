@@ -317,11 +317,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val whWarn = whLamp.state == LampState.WARN
         val whUnconfigured = whLamp.label == LampLabel.UNCONFIGURED
 
-        // Card amber border & warm top wash when Webhook needs attention
+        // Card amber border & warm bottom wash when Webhook needs attention
         if (whWarn) {
             binding.vbOutletsCard.strokeWidth = VitaBridgeUiMode.dp(ctx, 1)
             binding.vbOutletsCard.strokeColor = ContextCompat.getColor(ctx, R.color.vb_amber_border)
-            binding.vbOutletWebhookSection.setBackgroundResource(R.drawable.vb_bg_amber_top_wash)
+            binding.vbOutletWebhookSection.setBackgroundResource(R.drawable.vb_bg_amber_bottom_wash)
             binding.vbOutletDivider.setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_amber_hair))
         } else {
             val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)

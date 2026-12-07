@@ -190,7 +190,7 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                 setMargins(page.dp(16), 0, page.dp(16), page.dp(8))
             }
-            setBackgroundResource(R.drawable.vb_bg_pill_sunk)
+            setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
             setPadding(page.dp(14), page.dp(8), page.dp(14), page.dp(8))
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 2
