@@ -938,12 +938,25 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             TodayCardId.HRV -> {
                 val h = s.hrv
                 val title = ctx.getString(R.string.vb_r2_tdy_card_hrv)
-                if (h == null) placeholderSpec(ctx, title) else CompactCardSpec(
-                    title = title,
-                    valueSpannable = styledValueUnit(ctx, "${h.weeklyAverage}", "ms"),
-                    lampText = E.hrvLamp(h.lastNight - h.weeklyAverage),
-                    subtitle = ctx.getString(R.string.vb_r2_tdy_hrv_sub, h.lastNight),
-                )
+                if (h == null) placeholderSpec(ctx, title) else {
+                    val primary = if (h.weeklyAverage > 0) h.weeklyAverage else h.lastNight
+                    val lamp = if (h.weeklyAverage > 0 && h.lastNight > 0) {
+                        E.hrvLamp(h.lastNight - h.weeklyAverage)
+                    } else {
+                        "$primary ms"
+                    }
+                    val sub = if (h.lastNight > 0) {
+                        ctx.getString(R.string.vb_r2_tdy_hrv_sub, h.lastNight)
+                    } else {
+                        ctx.getString(R.string.vb_r2_tdy_desc_hrv)
+                    }
+                    CompactCardSpec(
+                        title = title,
+                        valueSpannable = styledValueUnit(ctx, "$primary", "ms"),
+                        lampText = lamp,
+                        subtitle = sub,
+                    )
+                }
             }
             TodayCardId.STEPS -> {
                 val st = s.steps
@@ -1855,7 +1868,12 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
         TodayCardId.HRV -> {
             val h = s.hrv
-            metricState(hasData = h != null, valuePositive = (h?.weeklyAverage ?: 0) > 0, goalReached = false, hasGoal = false)
+            metricState(
+                hasData = h != null,
+                valuePositive = (h?.weeklyAverage ?: 0) > 0 || (h?.lastNight ?: 0) > 0,
+                goalReached = false,
+                hasGoal = false,
+            )
         }
         TodayCardId.STRESS -> {
             val st = s.stress
@@ -1913,7 +1931,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             }
             VitaBridgeTodayLayoutEngine.TodayCardId.HRV -> {
                 val h = s.hrv ?: return
-                bar.setProgress((h.weeklyAverage / 100f).coerceIn(0f, 1f), R.color.vb_leaf)
+                val primary = if (h.weeklyAverage > 0) h.weeklyAverage else h.lastNight
+                bar.setProgress((primary / 100f).coerceIn(0f, 1f), R.color.vb_leaf)
             }
             VitaBridgeTodayLayoutEngine.TodayCardId.STEPS -> {
                 val st = s.steps ?: return

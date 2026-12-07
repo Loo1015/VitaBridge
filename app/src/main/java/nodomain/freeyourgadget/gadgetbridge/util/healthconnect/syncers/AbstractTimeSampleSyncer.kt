@@ -51,6 +51,10 @@ internal fun <T : TimeSample> samplesWithinWriteRange(
 internal abstract class AbstractTimeSampleSyncer<TSample : TimeSample, TRecord : Record> : HealthConnectSyncer {
     protected abstract val logger: Logger
     protected abstract val recordClass: KClass<TRecord>
+    protected open val clientRecordTypeKey: String
+        get() = (recordClass.simpleName ?: "sample")
+            .removeSuffix("Record")
+            .lowercase(java.util.Locale.ROOT)
 
     protected abstract fun getSampleProvider(
         gbDevice: GBDevice,
@@ -120,12 +124,15 @@ internal abstract class AbstractTimeSampleSyncer<TSample : TimeSample, TRecord :
             )
         }
 
+        val version = System.currentTimeMillis()
+        val idTypeKey = clientRecordTypeKey
         val recordsToInsert = relevantSamples.mapNotNull { sample ->
             val sampleOffset = offset.rules.getOffset(Instant.ofEpochMilli(sample.timestamp))
+            val sampleMetadata = clientRecordMetadata(metadata, idTypeKey, sample.timestamp, version)
             convertSample(
                 sample,
                 sampleOffset,
-                metadata,
+                sampleMetadata,
                 deviceName
             )?.also {
                 val ts = Instant.ofEpochMilli(sample.timestamp)

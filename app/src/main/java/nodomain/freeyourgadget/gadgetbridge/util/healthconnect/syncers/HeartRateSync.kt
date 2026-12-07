@@ -80,6 +80,7 @@ internal object HeartRateSyncer : ActivitySampleSyncer {
         LOG.info("Processing ${validHRSamples.size} valid heart rate samples for device '$deviceName' for slice $sliceStartBoundary to $sliceEndBoundary.")
 
         val heartRateRecordList = mutableListOf<Record>()
+        val version = System.currentTimeMillis()
         val currentHcSamples = mutableListOf<HeartRateRecord.Sample>()
         var previousSampleTimestamp: Instant? = null
 
@@ -112,7 +113,16 @@ internal object HeartRateSyncer : ActivitySampleSyncer {
                                 recordEndTime,
                                 currentHcSamples.size
                             )
-                            heartRateRecordList.add(HeartRateRecord(recordStartTime, offset.rules.getOffset(recordStartTime), recordEndTime, offset.rules.getOffset(recordEndTime), ArrayList(currentHcSamples), metadata))
+                            heartRateRecordList.add(
+                                HeartRateRecord(
+                                    recordStartTime,
+                                    offset.rules.getOffset(recordStartTime),
+                                    recordEndTime,
+                                    offset.rules.getOffset(recordEndTime),
+                                    ArrayList(currentHcSamples),
+                                    clientRecordMetadata(metadata, "hr", recordStartTime.epochSecond, version),
+                                )
+                            )
                         } else {
                              LOG.warn("Skipping HeartRateRecord for device '$deviceName' from $recordStartTime to $recordEndTime due to invalid duration even after adjustment.")
                         }
@@ -139,7 +149,16 @@ internal object HeartRateSyncer : ActivitySampleSyncer {
                     recordEndTime,
                     currentHcSamples.size
                 )
-                heartRateRecordList.add(HeartRateRecord(recordStartTime, offset.rules.getOffset(recordStartTime), recordEndTime, offset.rules.getOffset(recordEndTime), ArrayList(currentHcSamples), metadata))
+                heartRateRecordList.add(
+                    HeartRateRecord(
+                        recordStartTime,
+                        offset.rules.getOffset(recordStartTime),
+                        recordEndTime,
+                        offset.rules.getOffset(recordEndTime),
+                        ArrayList(currentHcSamples),
+                        clientRecordMetadata(metadata, "hr", recordStartTime.epochSecond, version),
+                    )
+                )
             } else {
                 LOG.warn("Skipping final HeartRateRecord for device '$deviceName' from $recordStartTime to $recordEndTime due to invalid duration even after adjustment.")
             }

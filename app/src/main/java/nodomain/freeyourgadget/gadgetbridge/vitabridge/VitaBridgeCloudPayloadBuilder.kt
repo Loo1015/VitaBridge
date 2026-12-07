@@ -55,6 +55,14 @@ object VitaBridgeCloudPayloadBuilder {
 
     private const val NAP_MAX_MINUTES = 180
     private const val BODY_COMP_PAIR_WINDOW_MS = 120_000L
+    private const val BODY_DEDUP_WINDOW_MS = 180_000L
+    private const val BODY_DEDUP_WEIGHT_DELTA_KG = 0.21
+    private const val SLEEP_DEDUP_BOUNDARY_MS = 1_800_000L
+    private const val SLEEP_DEDUP_OVERLAP_RATIO = 0.50
+    private const val EXERCISE_DEDUP_BOUNDARY_MS = 300_000L
+    private const val EXERCISE_DEDUP_OVERLAP_RATIO = 0.50
+    private const val EXERCISE_DEDUP_STRICT_OVERLAP_RATIO = 0.70
+    private const val VITAL_DEDUP_EPSILON = 0.05
 
     private val BLACKLISTED_KEYS = setOf(
         "route",
@@ -502,7 +510,10 @@ object VitaBridgeCloudPayloadBuilder {
             if (it.min > 0) payload.put("min_hr", it.min)
             if (it.max > 0) payload.put("max_hr", it.max)
         }
-        snapshot.hrv?.takeIf { it.lastNight > 0 }?.let { payload.put("hrv_rmssd_ms", it.lastNight) }
+        snapshot.hrv?.let { hrv ->
+            if (hrv.lastNight > 0) payload.put("hrv_rmssd_ms", hrv.lastNight)
+            if (hrv.weeklyAverage > 0) payload.put("hrv_weekly_avg_ms", hrv.weeklyAverage)
+        }
         snapshot.spo2?.let {
             if (it.latest > 0) payload.put("spo2_avg", it.latest)
             if (it.lowest > 0) payload.put("spo2_min", it.lowest)
@@ -688,6 +699,536 @@ object VitaBridgeCloudPayloadBuilder {
             recordedAt = endIso,
             payload = payload,
         )
+    }
+
+    /**
+     * Converts merged standalone naps from [TodaySnapshot.naps] into `sleep_session` (`is_nap=true`)
+     * records so they are deduplicated alongside Health Connect sleep records.
+     */
+    fun napsFromSnapshot(
+        day: LocalDate,
+        naps: List<TodaySnapshot.NapData>,
+        zoneId: ZoneId,
+    ): List<CloudRecord> {
+        if (naps.isEmpty()) return emptyList()
+        val out = mutableListOf<CloudRecord>()
+        for (nap in naps) {
+            if (nap.durationMinutes <= 0 || nap.endEpochMs <= nap.startEpochMs) continue
+            val startIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(nap.startEpochMs), zoneId)
+            val endIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(nap.endEpochMs), zoneId)
+            val localDate = Instant.ofEpochMilli(nap.endEpochMs).atZone(zoneId).toLocalDate().toString()
+                .ifBlank { day.toString() }
+            val payload = JSONObject()
+                .put("is_nap", true)
+                .put("start_time", startIso)
+                .put("end_time", endIso)
+                .put("total_sleep_minutes", nap.durationMinutes)
+                .put("deep_minutes", 0)
+                .put("light_minutes", 0)
+                .put("rem_minutes", 0)
+                .put("awake_minutes", 0)
+                .put("awake_count", 0)
+                .put("source", nap.source?.takeIf { it.isNotBlank() } ?: "local_db")
+            out.add(
+                CloudRecord(
+                    recordType = TYPE_SLEEP_SESSION,
+                    recordKey = "local:nap:${nap.startEpochMs}",
+                    localDate = localDate,
+                    recordedAt = endIso,
+                    payload = payload,
+                ),
+            )
+        }
+        return out
+    }
+
+    /**
+     * Single source of truth for cross-source deduplication & field-level merging between
+     * Health Connect records and local VitaBridge SQLite records (shared by live sync & backfill).
+     *
+     * Rules:
+     * - `daily_summary`: local primary; missing or non-positive fields backfilled from HC
+     *   (e.g. `hrv_rmssd_ms`, `hydration_liters`, `elevation_gained_m`, `respiratory_rate_bpm`, `vo2_max`).
+     * - `sleep_session`: drops self-package HC loopback (after harvesting `sleep_hr_*`); merges
+     *   overlapping / same-wake-day overnight sleeps & overlapping naps, keeping local primary and
+     *   enriching missing stages or `sleep_hr_*` from HC; also deduplicates multi-app HC sleeps.
+     * - `body_composition`: drops self-package HC loopback; merges within ±3 min and ≤0.2 kg weight
+     *   delta, strictly keeping ONLY the local stabilized/calibrated record as the primary value
+     *   (never attaching conflicting HC `body_fat_percent`). Retains external-only HC weigh-ins.
+     * - `exercise_session`: drops self-package HC loopback; matches exact `recordKey` or overlapping
+     *   same-kind sessions (≥50% overlap) / strongly overlapping sessions (≥70% max-span overlap),
+     *   keeping `UnifiedWorkout` primary and filling only missing optional fields from HC.
+     * - `vital_point`: retains self-origin for now (until local wearable vital collectors exist),
+     *   deduplicating same `(vital_type, minute)` readings with nearly identical values.
+     */
+    fun mergeAndDeduplicate(
+        hcRecords: List<CloudRecord>,
+        localRecords: List<CloudRecord>,
+        selfPackageName: String? = null,
+    ): List<CloudRecord> {
+        val result = mutableListOf<CloudRecord>()
+
+        val hcByType = hcRecords.groupBy { it.recordType }
+        val localByType = localRecords.groupBy { it.recordType }
+
+        // 1. Daily summaries: field-level merge (local primary, HC fills gaps).
+        result.addAll(
+            mergeDailySummaries(
+                hc = hcByType[TYPE_DAILY_SUMMARY].orEmpty(),
+                local = localByType[TYPE_DAILY_SUMMARY].orEmpty(),
+            ),
+        )
+
+        // 2. Sleep sessions (overnight + naps).
+        result.addAll(
+            mergeSleepSessions(
+                hc = hcByType[TYPE_SLEEP_SESSION].orEmpty(),
+                local = localByType[TYPE_SLEEP_SESSION].orEmpty(),
+                selfPackageName = selfPackageName,
+            ),
+        )
+
+        // 3. Body composition (local calibrated/stabilized strictly wins, no hc_body_fat_percent).
+        result.addAll(
+            mergeBodyComposition(
+                hc = hcByType[TYPE_BODY_COMPOSITION].orEmpty(),
+                local = localByType[TYPE_BODY_COMPOSITION].orEmpty(),
+                selfPackageName = selfPackageName,
+            ),
+        )
+
+        // 4. Exercise sessions.
+        result.addAll(
+            mergeExerciseSessions(
+                hc = hcByType[TYPE_EXERCISE_SESSION].orEmpty(),
+                local = localByType[TYPE_EXERCISE_SESSION].orEmpty(),
+                selfPackageName = selfPackageName,
+            ),
+        )
+
+        // 5. Vital points (dedup same vital_type + minute + close value).
+        result.addAll(
+            mergeVitalPoints(
+                hc = hcByType[TYPE_VITAL_POINT].orEmpty(),
+                local = localByType[TYPE_VITAL_POINT].orEmpty(),
+            ),
+        )
+
+        // 6. Pass-through any future additive record types (local wins on key collision).
+        val handledTypes = setOf(
+            TYPE_DAILY_SUMMARY,
+            TYPE_SLEEP_SESSION,
+            TYPE_BODY_COMPOSITION,
+            TYPE_EXERCISE_SESSION,
+            TYPE_VITAL_POINT,
+        )
+        val extra = LinkedHashMap<Pair<String, String>, CloudRecord>()
+        for (r in hcRecords) {
+            if (r.recordType !in handledTypes) extra[r.recordType to r.recordKey] = r
+        }
+        for (r in localRecords) {
+            if (r.recordType !in handledTypes) extra[r.recordType to r.recordKey] = r
+        }
+        result.addAll(extra.values)
+
+        return result
+    }
+
+    private fun mergeDailySummaries(
+        hc: List<CloudRecord>,
+        local: List<CloudRecord>,
+    ): List<CloudRecord> {
+        val hcMap = LinkedHashMap<String, CloudRecord>()
+        for (r in hc) hcMap[r.recordKey] = r
+        val localMap = LinkedHashMap<String, CloudRecord>()
+        for (r in local) localMap[r.recordKey] = r
+
+        val keys = LinkedHashSet<String>()
+        keys.addAll(localMap.keys)
+        keys.addAll(hcMap.keys)
+
+        val out = ArrayList<CloudRecord>(keys.size)
+        for (k in keys) {
+            val loc = localMap[k]
+            val h = hcMap[k]
+            when {
+                loc != null && h != null -> {
+                    val merged = copyJson(loc.payload)
+                    fillMissingOrNonPositiveFields(target = merged, source = h.payload)
+                    out.add(loc.copy(payload = merged))
+                }
+                loc != null -> out.add(loc.copy(payload = copyJson(loc.payload)))
+                h != null -> out.add(h.copy(payload = copyJson(h.payload)))
+            }
+        }
+        return out
+    }
+
+    private fun mergeSleepSessions(
+        hc: List<CloudRecord>,
+        local: List<CloudRecord>,
+        selfPackageName: String?,
+    ): List<CloudRecord> {
+        val dedupLocal = LinkedHashMap<String, CloudRecord>()
+        for (r in local) dedupLocal[r.recordKey] = r.copy(payload = copyJson(r.payload))
+        val keptLocal = dedupLocal.values.toMutableList()
+
+        val selfHc = mutableListOf<CloudRecord>()
+        val extHc = mutableListOf<CloudRecord>()
+        for (r in hc) {
+            if (isSelfOrigin(r, selfPackageName)) selfHc.add(r) else extHc.add(r)
+        }
+
+        // Harvest sleep HR metrics from self-origin HC sleep before dropping the loopback copy.
+        for (s in selfHc) {
+            val match = keptLocal.firstOrNull { sleepMatches(it, s) } ?: continue
+            copySleepHrStats(target = match.payload, source = s.payload)
+        }
+
+        val keptExt = mutableListOf<CloudRecord>()
+        for (raw in extHc) {
+            val localMatch = keptLocal.firstOrNull { sleepMatches(it, raw) }
+            if (localMatch != null) {
+                copySleepHrStats(target = localMatch.payload, source = raw.payload)
+                if (!hasSleepStages(localMatch.payload) && hasSleepStages(raw.payload)) {
+                    for (fld in SLEEP_STAGE_KEYS) {
+                        if (raw.payload.has(fld)) localMatch.payload.put(fld, raw.payload.opt(fld))
+                    }
+                    if (localMatch.payload.optInt("total_sleep_minutes", 0) <= 0 &&
+                        raw.payload.optInt("total_sleep_minutes", 0) > 0
+                    ) {
+                        localMatch.payload.put("total_sleep_minutes", raw.payload.optInt("total_sleep_minutes"))
+                    }
+                }
+                continue
+            }
+
+            val extIdx = keptExt.indexOfFirst { sleepMatches(it, raw) }
+            if (extIdx >= 0) {
+                val existing = keptExt[extIdx]
+                if (isRicherSleep(raw.payload, existing.payload)) {
+                    val replacement = raw.copy(payload = copyJson(raw.payload))
+                    copySleepHrStats(target = replacement.payload, source = existing.payload)
+                    keptExt[extIdx] = replacement
+                } else {
+                    copySleepHrStats(target = existing.payload, source = raw.payload)
+                }
+            } else {
+                keptExt.add(raw.copy(payload = copyJson(raw.payload)))
+            }
+        }
+
+        return keptLocal + keptExt
+    }
+
+    private fun mergeBodyComposition(
+        hc: List<CloudRecord>,
+        local: List<CloudRecord>,
+        selfPackageName: String?,
+    ): List<CloudRecord> {
+        val dedupLocal = LinkedHashMap<String, CloudRecord>()
+        for (r in local) dedupLocal[r.recordKey] = r.copy(payload = copyJson(r.payload))
+        val keptLocal = dedupLocal.values.toList()
+
+        val keptExt = mutableListOf<CloudRecord>()
+        for (raw in hc) {
+            if (isSelfOrigin(raw, selfPackageName)) continue
+            if (keptLocal.any { bodyCompMatches(it, raw) }) continue
+
+            val extIdx = keptExt.indexOfFirst { bodyCompMatches(it, raw) }
+            if (extIdx >= 0) {
+                val existing = keptExt[extIdx]
+                if (bodyCompRichness(raw.payload) > bodyCompRichness(existing.payload)) {
+                    keptExt[extIdx] = raw.copy(payload = copyJson(raw.payload))
+                }
+            } else {
+                keptExt.add(raw.copy(payload = copyJson(raw.payload)))
+            }
+        }
+
+        return keptLocal + keptExt
+    }
+
+    private fun mergeExerciseSessions(
+        hc: List<CloudRecord>,
+        local: List<CloudRecord>,
+        selfPackageName: String?,
+    ): List<CloudRecord> {
+        val dedupLocal = LinkedHashMap<String, CloudRecord>()
+        for (r in local) dedupLocal[r.recordKey] = r.copy(payload = copyJson(r.payload))
+        val keptLocal = dedupLocal.values.toMutableList()
+
+        val keptExt = mutableListOf<CloudRecord>()
+        for (raw in hc) {
+            if (isSelfOrigin(raw, selfPackageName)) continue
+
+            val byKey = keptLocal.firstOrNull { it.recordKey == raw.recordKey }
+            if (byKey != null) {
+                fillMissingExerciseFields(target = byKey.payload, source = raw.payload)
+                continue
+            }
+
+            val byOverlap = keptLocal.firstOrNull { exerciseMatches(it, raw) }
+            if (byOverlap != null) {
+                fillMissingExerciseFields(target = byOverlap.payload, source = raw.payload)
+                continue
+            }
+
+            val extIdx = keptExt.indexOfFirst { ext ->
+                ext.recordKey == raw.recordKey ||
+                    exerciseStrictMatches(ext, raw)
+            }
+            if (extIdx >= 0) {
+                val existing = keptExt[extIdx]
+                if (raw.payload.length() > existing.payload.length()) {
+                    val replacement = raw.copy(payload = copyJson(raw.payload))
+                    fillMissingExerciseFields(target = replacement.payload, source = existing.payload)
+                    keptExt[extIdx] = replacement
+                } else {
+                    fillMissingExerciseFields(target = existing.payload, source = raw.payload)
+                }
+            } else {
+                keptExt.add(raw.copy(payload = copyJson(raw.payload)))
+            }
+        }
+
+        return keptLocal + keptExt
+    }
+
+    private fun mergeVitalPoints(
+        hc: List<CloudRecord>,
+        local: List<CloudRecord>,
+    ): List<CloudRecord> {
+        val out = mutableListOf<CloudRecord>()
+        val seenKeys = HashSet<String>()
+        fun tryAdd(raw: CloudRecord) {
+            if (!seenKeys.add(raw.recordKey)) return
+            val vType = raw.payload.optString("vital_type", "")
+            val tsMin = epochMsFromIso(raw.recordedAt) / 60_000L
+            if (vType.isNotEmpty() && tsMin > 0L) {
+                val dup = out.any { existing ->
+                    existing.payload.optString("vital_type", "") == vType &&
+                        epochMsFromIso(existing.recordedAt) / 60_000L == tsMin &&
+                        vitalValuesMatch(existing.payload, raw.payload)
+                }
+                if (dup) return
+            }
+            out.add(raw.copy(payload = copyJson(raw.payload)))
+        }
+        local.forEach(::tryAdd)
+        hc.forEach(::tryAdd)
+        return out
+    }
+
+    private val SLEEP_HR_KEYS = listOf("sleep_hr_avg", "sleep_hr_min", "sleep_hr_max")
+    private val SLEEP_STAGE_KEYS = listOf("deep_minutes", "light_minutes", "rem_minutes", "awake_minutes", "awake_count")
+    private val BODY_COMP_RICH_KEYS = listOf(
+        "body_fat_percent",
+        "lean_body_mass_kg",
+        "muscle_mass_kg",
+        "body_water_mass_kg",
+        "bone_mass_kg",
+        "bmr_kcal",
+    )
+    private val EXERCISE_ENRICH_KEYS = listOf(
+        "data_origin",
+        "exercise_type",
+        "active_calories_kcal",
+        "distance_meters",
+        "avg_pace_sec_per_km",
+        "avg_heart_rate",
+        "max_heart_rate",
+        "hr_zones_minutes",
+        "segments",
+        "notes",
+        "strength_exercises",
+    )
+
+    private fun copyJson(source: JSONObject): JSONObject = JSONObject(source.toString())
+
+    private fun isSelfOrigin(record: CloudRecord, selfPackageName: String?): Boolean {
+        if (selfPackageName.isNullOrBlank()) return false
+        val origin = record.payload.optString("data_origin", "")
+        return origin.isNotBlank() && origin.equals(selfPackageName, ignoreCase = true)
+    }
+
+    private fun fillMissingOrNonPositiveFields(target: JSONObject, source: JSONObject) {
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val srcVal = source.opt(k)
+            if (srcVal == null || srcVal == JSONObject.NULL) continue
+            if (!target.has(k) || target.isNull(k)) {
+                target.put(k, srcVal)
+            } else {
+                val cur = target.opt(k)
+                if (cur is Number && srcVal is Number && cur.toDouble() <= 0.0 && srcVal.toDouble() > 0.0) {
+                    target.put(k, srcVal)
+                }
+            }
+        }
+    }
+
+    private fun copySleepHrStats(target: JSONObject, source: JSONObject) {
+        for (k in SLEEP_HR_KEYS) {
+            if ((!target.has(k) || target.isNull(k)) && source.has(k) && !source.isNull(k)) {
+                target.put(k, source.opt(k))
+            }
+        }
+    }
+
+    private fun hasSleepStages(p: JSONObject): Boolean =
+        p.optInt("deep_minutes", 0) + p.optInt("light_minutes", 0) + p.optInt("rem_minutes", 0) > 0
+
+    private fun isRicherSleep(candidate: JSONObject, current: JSONObject): Boolean {
+        val candStages = hasSleepStages(candidate)
+        val curStages = hasSleepStages(current)
+        if (candStages != curStages) return candStages
+        return candidate.optInt("total_sleep_minutes", 0) > current.optInt("total_sleep_minutes", 0)
+    }
+
+    private fun sleepSpanMs(r: CloudRecord): Pair<Long, Long> {
+        val start = r.payload.optString("start_time", "").takeIf { it.isNotBlank() }?.let(::epochMsFromIso) ?: 0L
+        val end = r.payload.optString("end_time", "").takeIf { it.isNotBlank() }?.let(::epochMsFromIso)
+            ?: epochMsFromIso(r.recordedAt)
+        return start to end
+    }
+
+    private fun sleepMatches(a: CloudRecord, b: CloudRecord): Boolean {
+        val aNap = a.payload.optBoolean("is_nap", false)
+        val bNap = b.payload.optBoolean("is_nap", false)
+        val (aStart, aEnd) = sleepSpanMs(a)
+        val (bStart, bEnd) = sleepSpanMs(b)
+        if (!aNap && !bNap) {
+            if (a.localDate.isNotBlank() && a.localDate == b.localDate) return true
+            return intervalsMatch(aStart, aEnd, bStart, bEnd, SLEEP_DEDUP_BOUNDARY_MS, SLEEP_DEDUP_OVERLAP_RATIO)
+        }
+        return intervalsMatch(aStart, aEnd, bStart, bEnd, SLEEP_DEDUP_BOUNDARY_MS, SLEEP_DEDUP_OVERLAP_RATIO)
+    }
+
+    private fun bodyCompMatches(a: CloudRecord, b: CloudRecord): Boolean {
+        val aTs = epochMsFromIso(a.payload.optString("time", "").ifBlank { a.recordedAt })
+        val bTs = epochMsFromIso(b.payload.optString("time", "").ifBlank { b.recordedAt })
+        if (aTs <= 0L || bTs <= 0L) return false
+        if (abs(aTs - bTs) > BODY_DEDUP_WINDOW_MS) return false
+        val aW = a.payload.optDouble("weight_kg", Double.NaN)
+        val bW = b.payload.optDouble("weight_kg", Double.NaN)
+        if (!aW.isFinite() || !bW.isFinite()) return false
+        return abs(aW - bW) <= BODY_DEDUP_WEIGHT_DELTA_KG
+    }
+
+    private fun bodyCompRichness(p: JSONObject): Int =
+        BODY_COMP_RICH_KEYS.count { p.has(it) && !p.isNull(it) }
+
+    private fun exerciseSpanMs(r: CloudRecord): Pair<Long, Long> {
+        val start = epochMsFromIso(r.payload.optString("start_time", "").ifBlank { r.recordedAt })
+        val end = epochMsFromIso(r.payload.optString("end_time", ""))
+        return start to end
+    }
+
+    private fun exerciseMatches(a: CloudRecord, b: CloudRecord): Boolean {
+        val (aStart, aEnd) = exerciseSpanMs(a)
+        val (bStart, bEnd) = exerciseSpanMs(b)
+        if (overlapRatioMax(aStart, aEnd, bStart, bEnd) >= EXERCISE_DEDUP_STRICT_OVERLAP_RATIO) return true
+        return exerciseKindsCompatible(a.payload, b.payload) &&
+            intervalsMatch(aStart, aEnd, bStart, bEnd, EXERCISE_DEDUP_BOUNDARY_MS, EXERCISE_DEDUP_OVERLAP_RATIO)
+    }
+
+    private fun exerciseStrictMatches(a: CloudRecord, b: CloudRecord): Boolean {
+        val (aStart, aEnd) = exerciseSpanMs(a)
+        val (bStart, bEnd) = exerciseSpanMs(b)
+        return overlapRatioMax(aStart, aEnd, bStart, bEnd) >= EXERCISE_DEDUP_STRICT_OVERLAP_RATIO ||
+            (aStart > 0L && bStart > 0L && aEnd > aStart && bEnd > bStart &&
+                abs(aStart - bStart) <= BODY_DEDUP_WINDOW_MS && abs(aEnd - bEnd) <= BODY_DEDUP_WINDOW_MS)
+    }
+
+    private fun normalizedExerciseKind(p: JSONObject): String? {
+        val cat = p.optString("category", "").trim().lowercase()
+        if (cat.isNotEmpty() && cat != "other" && cat != "unknown") {
+            return when {
+                "run" in cat || "treadmill" in cat -> "running"
+                "walk" in cat -> "walking"
+                "cycl" in cat || "bik" in cat -> "cycling"
+                "strength" in cat || "weight" in cat || "gym" in cat || "calisthenics" in cat -> "strength"
+                "swim" in cat -> "swimming"
+                "hik" in cat -> "hiking"
+                "yoga" in cat || "pilates" in cat -> "yoga"
+                "row" in cat -> "rowing"
+                "elliptical" in cat -> "elliptical"
+                else -> cat
+            }
+        }
+        val hcType = p.optInt("exercise_type", -1)
+        return when (hcType) {
+            56, 57 -> "running" // RUNNING, RUNNING_TREADMILL
+            79 -> "walking" // WALKING
+            8, 9 -> "cycling" // BIKING, BIKING_STATIONARY
+            13, 35, 80, 81 -> "strength" // CALISTHENICS, HIGH_INTENSITY/GUIDED, WEIGHTLIFTING, STRENGTH
+            73, 74 -> "swimming" // SWIMMING_OPEN_WATER, SWIMMING_POOL
+            37 -> "hiking" // HIKING
+            48, 83 -> "yoga" // PILATES, YOGA
+            53, 54 -> "rowing" // ROWING, ROWING_MACHINE
+            25 -> "elliptical" // ELLIPTICAL
+            else -> null
+        }
+    }
+
+    private fun exerciseKindsCompatible(a: JSONObject, b: JSONObject): Boolean {
+        val ka = normalizedExerciseKind(a)
+        val kb = normalizedExerciseKind(b)
+        return ka != null && kb != null && ka == kb
+    }
+
+    private fun fillMissingExerciseFields(target: JSONObject, source: JSONObject) {
+        for (k in EXERCISE_ENRICH_KEYS) {
+            val v = source.opt(k) ?: continue
+            if (v == JSONObject.NULL) continue
+            if (!target.has(k) || target.isNull(k)) {
+                target.put(k, v)
+            }
+        }
+    }
+
+    private fun vitalValuesMatch(a: JSONObject, b: JSONObject): Boolean {
+        val vType = a.optString("vital_type", "")
+        if (vType == "blood_pressure") {
+            val aSys = a.optDouble("systolic_mmhg", Double.NaN)
+            val bSys = b.optDouble("systolic_mmhg", Double.NaN)
+            val aDia = a.optDouble("diastolic_mmhg", Double.NaN)
+            val bDia = b.optDouble("diastolic_mmhg", Double.NaN)
+            return aSys.isFinite() && bSys.isFinite() && aDia.isFinite() && bDia.isFinite() &&
+                abs(aSys - bSys) <= 0.5 && abs(aDia - bDia) <= 0.5
+        }
+        val av = a.optDouble("value", Double.NaN)
+        val bv = b.optDouble("value", Double.NaN)
+        if (av.isFinite() && bv.isFinite()) {
+            return abs(av - bv) <= VITAL_DEDUP_EPSILON
+        }
+        return false
+    }
+
+    private fun intervalsMatch(
+        aStart: Long,
+        aEnd: Long,
+        bStart: Long,
+        bEnd: Long,
+        boundaryTolMs: Long,
+        minOverlapRatio: Double,
+    ): Boolean {
+        if (aStart <= 0L || bStart <= 0L || aEnd <= aStart || bEnd <= bStart) return false
+        if (abs(aStart - bStart) <= boundaryTolMs && abs(aEnd - bEnd) <= boundaryTolMs) return true
+        val inter = (minOf(aEnd, bEnd) - maxOf(aStart, bStart)).coerceAtLeast(0L)
+        if (inter <= 0L) return false
+        val minDur = minOf(aEnd - aStart, bEnd - bStart).toDouble()
+        return minDur > 0.0 && (inter.toDouble() / minDur) >= minOverlapRatio
+    }
+
+    private fun overlapRatioMax(aStart: Long, aEnd: Long, bStart: Long, bEnd: Long): Double {
+        if (aStart <= 0L || bStart <= 0L || aEnd <= aStart || bEnd <= bStart) return 0.0
+        val inter = (minOf(aEnd, bEnd) - maxOf(aStart, bStart)).coerceAtLeast(0L)
+        if (inter <= 0L) return 0.0
+        val maxDur = maxOf(aEnd - aStart, bEnd - bStart).toDouble()
+        return if (maxDur > 0.0) inter.toDouble() / maxDur else 0.0
     }
 
     /**

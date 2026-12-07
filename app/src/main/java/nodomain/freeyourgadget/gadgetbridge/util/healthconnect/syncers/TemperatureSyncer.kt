@@ -89,6 +89,7 @@ internal object TemperatureSyncer : HealthConnectSyncer {
         LOG.info("Found ${samples.size} temperature samples for '$deviceName': ${bodySamples.size} body, ${skinSamples.size} skin, in slice $sliceStartBoundary to $sliceEndBoundary.")
 
         val recordsToInsert = mutableListOf<Record>()
+        val version = System.currentTimeMillis()
 
         if (canWriteBodyTemp && bodySamples.isNotEmpty()) {
             LOG.info("Processing ${bodySamples.size} body temperature samples for '$deviceName'.")
@@ -106,7 +107,11 @@ internal object TemperatureSyncer : HealthConnectSyncer {
                             zoneOffset = offset.rules.getOffset(timestamp),
                             temperature = Temperature.celsius(sampleTemp),
                             measurementLocation = sample.temperatureLocation,
-                            metadata = Metadata.activelyRecorded(metadata.device!!)
+                            metadata = Metadata.activelyRecorded(
+                                device = metadata.device!!,
+                                clientRecordId = clientRecordId(metadata.device!!, "body_temp", sample.timestamp),
+                                clientRecordVersion = version,
+                            )
                         )
                     )
                 } else {
@@ -158,7 +163,7 @@ internal object TemperatureSyncer : HealthConnectSyncer {
                             endZoneOffset = offset.rules.getOffset(recordEndTime),
                             deltas = deltas,
                             baseline = Temperature.celsius(baselineForCurrentRecord),
-                            metadata = metadata
+                            metadata = clientRecordMetadata(metadata, "skin_temp", recordStartTime.epochSecond, version)
                         )
                     )
                 }

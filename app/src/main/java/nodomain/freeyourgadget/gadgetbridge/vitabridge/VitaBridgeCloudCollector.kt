@@ -126,20 +126,13 @@ object VitaBridgeCloudCollector {
     ): List<CloudRecord> {
         if (startDate.isAfter(endDate) || isCancelled()) return emptyList()
 
-        val byKey = LinkedHashMap<Pair<String, String>, CloudRecord>()
-        fun put(rec: CloudRecord) {
-            byKey[rec.recordType to rec.recordKey] = rec
-        }
+        val hcMapped = mutableListOf<CloudRecord>()
+        val localRecords = mutableListOf<CloudRecord>()
 
         val startInstant = startDate.atStartOfDay(zoneId).toInstant()
         val endInstant = endDate.plusDays(1).atStartOfDay(zoneId).toInstant()
 
         // 1. Optional Health Connect window records (structured only, no raw arrays or GPS).
-        val hcSleepDays = HashSet<String>()
-        val hcHydrationByDay = HashMap<String, Double>()
-        val hcElevationByDay = HashMap<String, Double>()
-        val hcRrByDay = HashMap<String, MutableList<Double>>()
-        val hcVo2ByDay = HashMap<String, MutableList<Double>>()
         if (includeHealthConnect && !isCancelled()) {
             val hcRecords = runCatching {
                 val client = HealthConnectClientProvider.healthConnectInit(context) ?: return@runCatching null
@@ -147,39 +140,19 @@ object VitaBridgeCloudCollector {
             }.onFailure { LOG.debug("HC slice read skipped for {}..{}", startDate, endDate, it) }.getOrNull()
 
             if (hcRecords != null) {
-                for (hy in hcRecords.hydration) {
-                    val d = VitaBridgeCloudPayloadBuilder.localDateFromIso(hy.startTime, zoneId)
-                    hcHydrationByDay[d] = (hcHydrationByDay[d] ?: 0.0) + hy.volumeLiters
-                }
-                for (el in hcRecords.elevationGained) {
-                    val d = VitaBridgeCloudPayloadBuilder.localDateFromIso(el.startTime, zoneId)
-                    hcElevationByDay[d] = (hcElevationByDay[d] ?: 0.0) + el.elevationMeters
-                }
-                for (rr in hcRecords.respiratoryRate) {
-                    val d = VitaBridgeCloudPayloadBuilder.localDateFromIso(rr.time, zoneId)
-                    hcRrByDay.getOrPut(d) { mutableListOf() }.add(rr.breathsPerMinute)
-                }
-                for (vm in hcRecords.vo2Max) {
-                    val d = VitaBridgeCloudPayloadBuilder.localDateFromIso(vm.time, zoneId)
-                    hcVo2ByDay.getOrPut(d) { mutableListOf() }.add(vm.vo2MlPerMinKg)
-                }
-                val mapped = VitaBridgeCloudPayloadBuilder.fromSyncRecords(
-                    records = hcRecords,
-                    zoneId = zoneId,
-                    user = user,
-                    aggregateDailySummaries = true,
+                hcMapped.addAll(
+                    VitaBridgeCloudPayloadBuilder.fromSyncRecords(
+                        records = hcRecords,
+                        zoneId = zoneId,
+                        user = user,
+                        aggregateDailySummaries = true,
+                    ),
                 )
-                for (rec in mapped) {
-                    put(rec)
-                    if (rec.recordType == VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION) {
-                        hcSleepDays.add(rec.localDate)
-                    }
-                }
             }
         }
 
-        // 2. Local TodaySnapshot per day (enriches stress, naps, active_minutes, resting_kcal, and
-        //    covers non-HC devices such as HarmonyOS or offline wearables).
+        // 2. Local TodaySnapshot per day (enriches stress, naps, active_minutes, resting_kcal, HRV,
+        //    and covers non-HC devices such as HarmonyOS or offline wearables).
         var day = endDate
         while (!day.isBefore(startDate)) {
             if (isCancelled()) return emptyList()
@@ -187,18 +160,18 @@ object VitaBridgeCloudCollector {
                 VitaBridgeTodaySnapshotLoader.load(context, day, forceRefresh = false)
             }.getOrNull()
             if (snap != null) {
-                val ds = day.toString()
-                val daily = VitaBridgeCloudPayloadBuilder.dailySummaryFromSnapshot(
+                VitaBridgeCloudPayloadBuilder.dailySummaryFromSnapshot(
                     snapshot = snap,
                     zoneId = zoneId,
-                    hydrationLiters = hcHydrationByDay[ds],
-                    elevationGainedM = hcElevationByDay[ds],
-                    respiratoryRateBpm = hcRrByDay[ds]?.takeIf { it.isNotEmpty() }?.average(),
-                    vo2Max = hcVo2ByDay[ds]?.takeIf { it.isNotEmpty() }?.average(),
-                )
-                if (daily != null) put(daily)
-                if (ds !in hcSleepDays && snap.sleep != null) {
-                    VitaBridgeCloudPayloadBuilder.sleepFromSnapshot(day, snap.sleep, zoneId)?.let(::put)
+                )?.let(localRecords::add)
+                if (snap.sleep != null) {
+                    VitaBridgeCloudPayloadBuilder.sleepFromSnapshot(day, snap.sleep, zoneId)
+                        ?.let(localRecords::add)
+                }
+                if (snap.naps.isNotEmpty()) {
+                    localRecords.addAll(
+                        VitaBridgeCloudPayloadBuilder.napsFromSnapshot(day, snap.naps, zoneId),
+                    )
                 }
             }
             day = day.minusDays(1)
@@ -206,8 +179,9 @@ object VitaBridgeCloudCollector {
 
         // 3. Local scale calibrated/stabilized weigh-ins (with 14-day causal stabilization warmup).
         if (!isCancelled()) {
-            collectLocalBodyComposition(startInstant.toEpochMilli(), endInstant.toEpochMilli(), zoneId, user)
-                .forEach(::put)
+            localRecords.addAll(
+                collectLocalBodyComposition(startInstant.toEpochMilli(), endInstant.toEpochMilli(), zoneId, user),
+            )
         }
 
         // 4. Unified workouts (merges local DB + GPX/FIT imports + HC, attaches HR zones, drops GPS).
@@ -221,11 +195,45 @@ object VitaBridgeCloudCollector {
             }.onFailure { LOG.debug("Unified workout slice read failed for {}..{}", startDate, endDate, it) }
                 .getOrDefault(emptyList())
             for (wo in workouts) {
-                put(VitaBridgeCloudPayloadBuilder.exerciseFromUnifiedWorkout(wo, zoneId, user))
+                localRecords.add(VitaBridgeCloudPayloadBuilder.exerciseFromUnifiedWorkout(wo, zoneId, user))
             }
         }
 
-        return byKey.values.toList()
+        return VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = hcMapped,
+            localRecords = localRecords,
+            selfPackageName = context.packageName,
+        )
+    }
+
+    /**
+     * Collects local-only [CloudRecord]s for an explicit set of dates (grouping contiguous dates
+     * into minimal windows so incremental HC delta sync only touches impacted calendar days).
+     */
+    suspend fun collectLocalForDates(
+        context: Context,
+        dates: Set<LocalDate>,
+        zoneId: ZoneId,
+        user: UserContext,
+        isCancelled: () -> Boolean = { false },
+    ): List<CloudRecord> {
+        if (dates.isEmpty() || isCancelled()) return emptyList()
+        val sorted = dates.sorted()
+        val out = mutableListOf<CloudRecord>()
+        var rangeStart = sorted.first()
+        var rangeEnd = rangeStart
+        for (i in 1 until sorted.size) {
+            val d = sorted[i]
+            if (d == rangeEnd.plusDays(1)) {
+                rangeEnd = d
+            } else {
+                out.addAll(collectSlice(context, rangeStart, rangeEnd, zoneId, user, includeHealthConnect = false, isCancelled = isCancelled))
+                rangeStart = d
+                rangeEnd = d
+            }
+        }
+        out.addAll(collectSlice(context, rangeStart, rangeEnd, zoneId, user, includeHealthConnect = false, isCancelled = isCancelled))
+        return out
     }
 
     private fun collectLocalBodyComposition(

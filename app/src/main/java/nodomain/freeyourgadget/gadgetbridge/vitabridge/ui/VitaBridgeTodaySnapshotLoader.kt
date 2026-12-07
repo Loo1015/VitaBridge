@@ -88,7 +88,14 @@ data class TodaySnapshot(
     val goals: GoalsData?,
     val napCount: Int = 0,
     val napMinutes: Int = 0,
+    val naps: List<NapData> = emptyList(),
 ) {
+    data class NapData(
+        val startEpochMs: Long,
+        val endEpochMs: Long,
+        val durationMinutes: Int,
+        val source: String? = null,
+    )
     data class KcalData(val total: Int, val active: Int, val resting: Int)
     data class HrData(val latest: Int, val resting: Int, val min: Int, val max: Int, val avg: Int)
     data class SleepData(
@@ -453,6 +460,14 @@ object VitaBridgeTodaySnapshotLoader {
                 goals = core.goals,
                 napCount = naps.size,
                 napMinutes = naps.sumOf { it.durationMinutes },
+                naps = naps.map {
+                    TodaySnapshot.NapData(
+                        startEpochMs = it.startMillis,
+                        endEpochMs = it.endMillis,
+                        durationMinutes = it.durationMinutes,
+                        source = it.source,
+                    )
+                },
             )
         }
     }
@@ -821,23 +836,46 @@ object VitaBridgeTodaySnapshotLoader {
         dayStartMs: Long,
         dayEndMs: Long,
     ): TodaySnapshot.HrvData? {
-        val hrvDevices = devices.filter { it.deviceCoordinator.supportsHrvMeasurement(it) }
-        if (hrvDevices.isEmpty()) return null
         var latest: HrvSummarySample? = null
-        for (dev in hrvDevices) {
-            val provider = dev.deviceCoordinator.getHrvSummarySampleProvider(dev, db.daoSession) ?: continue
-            val summaries = runCatching { provider.getAllSamples(dayStartMs, dayEndMs) }.getOrNull()
-            if (summaries.isNullOrEmpty()) continue
-            val candidate = summaries.last()
-            if (latest == null || candidate.timestamp >= latest.timestamp) {
-                latest = candidate
+        val valueReadings = mutableListOf<Double>()
+        for (dev in devices) {
+            val coordinator = dev.deviceCoordinator
+            if (coordinator.supportsHrvMeasurement(dev)) {
+                val summaryProvider = runCatching {
+                    coordinator.getHrvSummarySampleProvider(dev, db.daoSession)
+                }.getOrNull()
+                val summaries = runCatching {
+                    summaryProvider?.getAllSamples(dayStartMs, dayEndMs)
+                }.getOrNull().orEmpty()
+                for (candidate in summaries) {
+                    if ((candidate.weeklyAverage ?: 0) <= 0 && (candidate.lastNightAverage ?: 0) <= 0) continue
+                    if (latest == null || candidate.timestamp >= latest.timestamp) {
+                        latest = candidate
+                    }
+                }
+            }
+            val valueProvider = runCatching {
+                coordinator.getHrvValueSampleProvider(dev, db.daoSession)
+            }.getOrNull()
+            val readings = runCatching {
+                valueProvider?.getAllSamples(dayStartMs, dayEndMs)
+            }.getOrNull().orEmpty()
+            for (sample in readings) {
+                val v = sample.value.toDouble()
+                if (v.isFinite() && v > 0.0) valueReadings.add(v)
             }
         }
-        val weekly = latest?.weeklyAverage ?: 0
-        if (weekly <= 0) return null
+        val weekly = latest?.weeklyAverage?.takeIf { it > 0 } ?: 0
+        val summaryLastNight = latest?.lastNightAverage?.takeIf { it > 0 } ?: 0
+        val lastNight = when {
+            summaryLastNight > 0 -> summaryLastNight
+            valueReadings.isNotEmpty() -> valueReadings.average().roundToInt()
+            else -> 0
+        }
+        if (weekly <= 0 && lastNight <= 0) return null
         return TodaySnapshot.HrvData(
             weeklyAverage = weekly,
-            lastNight = latest?.lastNightAverage ?: 0,
+            lastNight = lastNight,
         )
     }
 

@@ -152,6 +152,22 @@ class HeartRateSyncerTest {
         assertEquals(listOf(60L, 62L, 64L), bpmOf(client))
     }
 
+    @Test
+    fun replaySameSlice_emitsDeterministicClientRecordIdForUpsert() {
+        val baseTs = 1_700_000_000
+        val samples = listOf(hrSample(baseTs, 60), hrSample(baseTs + 60, 65))
+        val firstClient = CapturingClient()
+        val secondClient = CapturingClient()
+        syncInto(firstClient, baseTs - 1, baseTs + 600, samples)
+        syncInto(secondClient, baseTs - 1, baseTs + 600, samples)
+        val firstMeta = firstClient.inserted.single().metadata
+        val secondMeta = secondClient.inserted.single().metadata
+        assertEquals("gb-hr-test-test-$baseTs", firstMeta.clientRecordId)
+        assertEquals(firstMeta.clientRecordId, secondMeta.clientRecordId)
+        assertTrue(firstMeta.clientRecordVersion > 0L)
+        assertTrue(secondMeta.clientRecordVersion >= firstMeta.clientRecordVersion)
+    }
+
     private class CapturingClient : HealthConnectClient {
         val inserted = mutableListOf<Record>()
 

@@ -656,4 +656,275 @@ class VitaBridgeCloudV1Test {
             }
         }
     }
+
+    @Test
+    fun mergeAndDeduplicate_dropsSelfLoopback_keepsLocalBodyFatOnly_andMergesDailyAndSleep() {
+        val selfPkg = "nodomain.freeyourgadget.vitabridge"
+
+        val hcDaily = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_DAILY_SUMMARY,
+            recordKey = "2026-12-06",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T23:59:00+08:00",
+            payload = JSONObject()
+                .put("steps", 1200) // partial HC delta should NOT overwrite local 8500
+                .put("hrv_rmssd_ms", 58.4)
+                .put("hydration_liters", 2.1)
+                .put("elevation_gained_m", 45.0)
+                .put("respiratory_rate_bpm", 14.5)
+                .put("vo2_max", 47.2),
+        )
+        val localDaily = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_DAILY_SUMMARY,
+            recordKey = "2026-12-06",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T23:59:00+08:00",
+            payload = JSONObject()
+                .put("steps", 8500)
+                .put("stress_avg", 31)
+                .put("active_minutes", 52),
+        )
+
+        val selfHcSleep = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "hc:slp-self",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:00:00+08:00",
+            payload = JSONObject()
+                .put("start_time", "2026-12-05T23:05:00+08:00")
+                .put("end_time", "2026-12-06T07:00:00+08:00")
+                .put("is_nap", false)
+                .put("total_sleep_minutes", 450)
+                .put("deep_minutes", 90)
+                .put("light_minutes", 260)
+                .put("rem_minutes", 100)
+                .put("sleep_hr_avg", 53.2)
+                .put("sleep_hr_min", 47)
+                .put("sleep_hr_max", 68)
+                .put("data_origin", selfPkg),
+        )
+        val extHcSleepDup = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "hc:slp-ext",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:05:00+08:00",
+            payload = JSONObject()
+                .put("start_time", "2026-12-05T23:00:00+08:00")
+                .put("end_time", "2026-12-06T07:05:00+08:00")
+                .put("is_nap", false)
+                .put("total_sleep_minutes", 455)
+                .put("deep_minutes", 95)
+                .put("light_minutes", 255)
+                .put("rem_minutes", 105)
+                .put("data_origin", "com.external.health"),
+        )
+        val localSleep = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "local:sleep:1764947100000",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:00:00+08:00",
+            payload = JSONObject()
+                .put("start_time", "2026-12-05T23:05:00+08:00")
+                .put("end_time", "2026-12-06T07:00:00+08:00")
+                .put("is_nap", false)
+                .put("total_sleep_minutes", 450)
+                .put("deep_minutes", 92)
+                .put("light_minutes", 258)
+                .put("rem_minutes", 100)
+                .put("source", "local_db"),
+        )
+        val localNap = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "local:nap:1764999000000",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T14:00:00+08:00",
+            payload = JSONObject()
+                .put("start_time", "2026-12-06T13:30:00+08:00")
+                .put("end_time", "2026-12-06T14:00:00+08:00")
+                .put("is_nap", true)
+                .put("total_sleep_minutes", 30)
+                .put("source", "local_db"),
+        )
+        val extHcNapDup = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "hc:nap-ext",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T14:02:00+08:00",
+            payload = JSONObject()
+                .put("start_time", "2026-12-06T13:32:00+08:00")
+                .put("end_time", "2026-12-06T14:02:00+08:00")
+                .put("is_nap", true)
+                .put("total_sleep_minutes", 30)
+                .put("data_origin", "com.external.health"),
+        )
+
+        val selfHcBody = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION,
+            recordKey = "hc:wt-self-stale",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:10:00+08:00",
+            payload = JSONObject()
+                .put("time", "2026-12-06T07:10:00+08:00")
+                .put("weight_kg", 70.5)
+                .put("body_fat_percent", 22.8) // stale uncalibrated self write
+                .put("data_origin", selfPkg),
+        )
+        val extHcBodySameWeighIn = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION,
+            recordKey = "hc:wt-ext-same",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:11:30+08:00",
+            payload = JSONObject()
+                .put("time", "2026-12-06T07:11:30+08:00")
+                .put("weight_kg", 70.6)
+                .put("body_fat_percent", 21.9) // conflicting external algorithm
+                .put("data_origin", "com.external.scale"),
+        )
+        val extHcBodySeparate = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION,
+            recordKey = "hc:wt-ext-evening",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T20:00:00+08:00",
+            payload = JSONObject()
+                .put("time", "2026-12-06T20:00:00+08:00")
+                .put("weight_kg", 71.2)
+                .put("body_fat_percent", 18.0)
+                .put("data_origin", "com.external.scale"),
+        )
+        val localBody = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION,
+            recordKey = "local:wt:1764976200000",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:10:00+08:00",
+            payload = JSONObject()
+                .put("time", "2026-12-06T07:10:00+08:00")
+                .put("weight_kg", 70.5)
+                .put("body_fat_percent", 16.4) // calibrated stabilized local value
+                .put("was_stabilized", true),
+        )
+
+        val localStrength = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "local:summary:99",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T18:00:00+08:00",
+            payload = JSONObject()
+                .put("category", "strength")
+                .put("start_time", "2026-12-06T18:00:00+08:00")
+                .put("end_time", "2026-12-06T19:00:00+08:00")
+                .put("avg_heart_rate", 128),
+        )
+        val extHcStrengthDup = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "hc:ex-ext-str",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T18:01:00+08:00",
+            payload = JSONObject()
+                .put("exercise_type", 80) // WEIGHTLIFTING
+                .put("start_time", "2026-12-06T18:01:00+08:00")
+                .put("end_time", "2026-12-06T18:58:00+08:00")
+                .put("active_calories_kcal", 340)
+                .put("data_origin", "com.opengym"),
+        )
+        val extHcShortWarmup = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "hc:ex-ext-run",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T18:00:00+08:00",
+            payload = JSONObject()
+                .put("exercise_type", 56) // RUNNING, only 10m overlap with 60m strength
+                .put("start_time", "2026-12-06T18:00:00+08:00")
+                .put("end_time", "2026-12-06T18:10:00+08:00")
+                .put("data_origin", "com.runner"),
+        )
+
+        val merged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = listOf(
+                hcDaily,
+                selfHcSleep,
+                extHcSleepDup,
+                extHcNapDup,
+                selfHcBody,
+                extHcBodySameWeighIn,
+                extHcBodySeparate,
+                extHcStrengthDup,
+                extHcShortWarmup,
+            ),
+            localRecords = listOf(localDaily, localSleep, localNap, localBody, localStrength),
+            selfPackageName = selfPkg,
+        )
+
+        val dailies = merged.filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_DAILY_SUMMARY }
+        assertEquals(1, dailies.size)
+        val dp = dailies.single().payload
+        assertEquals(8500, dp.getInt("steps"))
+        assertEquals(31, dp.getInt("stress_avg"))
+        assertEquals(58.4, dp.getDouble("hrv_rmssd_ms"), 0.01)
+        assertEquals(2.1, dp.getDouble("hydration_liters"), 0.01)
+        assertEquals(45.0, dp.getDouble("elevation_gained_m"), 0.01)
+        assertEquals(14.5, dp.getDouble("respiratory_rate_bpm"), 0.01)
+        assertEquals(47.2, dp.getDouble("vo2_max"), 0.01)
+
+        val sleeps = merged.filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION }
+        assertEquals(2, sleeps.size) // 1 overnight + 1 standalone nap
+        val mainSleep = sleeps.first { !it.payload.getBoolean("is_nap") }
+        assertEquals("local:sleep:1764947100000", mainSleep.recordKey)
+        assertEquals(53.2, mainSleep.payload.getDouble("sleep_hr_avg"), 0.01)
+        assertEquals(47, mainSleep.payload.getInt("sleep_hr_min"))
+        val nap = sleeps.first { it.payload.getBoolean("is_nap") }
+        assertEquals("local:nap:1764999000000", nap.recordKey)
+
+        val bodies = merged.filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION }
+        assertEquals(2, bodies.size) // morning local + distinct evening external
+        val morningBody = bodies.first { it.recordKey.startsWith("local:wt:") }
+        assertEquals(16.4, morningBody.payload.getDouble("body_fat_percent"), 0.01)
+        assertFalse(morningBody.payload.has("hc_body_fat_percent"))
+        assertTrue(bodies.any { it.recordKey == "hc:wt-ext-evening" })
+
+        val workouts = merged.filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION }
+        assertEquals(2, workouts.size) // fused strength + distinct short warmup run
+        val str = workouts.first { it.recordKey == "local:summary:99" }
+        assertEquals(128, str.payload.getInt("avg_heart_rate"))
+        assertEquals(340, str.payload.getInt("active_calories_kcal"))
+        assertTrue(workouts.any { it.recordKey == "hc:ex-ext-run" })
+    }
+
+    @Test
+    fun dailySummaryFromSnapshot_emitsLastNightHrvWithoutWeeklyAverage_andWeeklyWhenPresent() {
+        val base = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot(
+            day = LocalDate.of(2026, 12, 6),
+            devices = emptyList(),
+            availableIds = emptySet(),
+            kcal = null,
+            hr = null,
+            sleep = null,
+            hrv = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot.HrvData(
+                weeklyAverage = 0,
+                lastNight = 61,
+            ),
+            steps = null,
+            distance = null,
+            activeTime = null,
+            stress = null,
+            spo2 = null,
+            weight = null,
+            workout = null,
+            goals = null,
+        )
+        val nightOnly = VitaBridgeCloudPayloadBuilder.dailySummaryFromSnapshot(base, shanghai)!!
+        assertEquals(61, nightOnly.payload.getInt("hrv_rmssd_ms"))
+        assertFalse(nightOnly.payload.has("hrv_weekly_avg_ms"))
+
+        val withWeekly = VitaBridgeCloudPayloadBuilder.dailySummaryFromSnapshot(
+            base.copy(
+                hrv = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot.HrvData(
+                    weeklyAverage = 57,
+                    lastNight = 61,
+                ),
+            ),
+            shanghai,
+        )!!
+        assertEquals(61, withWeekly.payload.getInt("hrv_rmssd_ms"))
+        assertEquals(57, withWeekly.payload.getInt("hrv_weekly_avg_ms"))
+    }
 }

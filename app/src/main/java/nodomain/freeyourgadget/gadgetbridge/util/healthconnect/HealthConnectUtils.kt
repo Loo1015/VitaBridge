@@ -139,7 +139,9 @@ class HealthConnectUtils {
         summaryCallback: BiConsumer<String, Boolean>?,
         worker: androidx.work.CoroutineWorker? = null,  // Optional worker to check for cancellation
         deviceAddress: String? = null, // Optional specific device address to sync
-        backfillStartEpochSeconds: Long? = null
+        backfillStartEpochSeconds: Long? = null,
+        dataTypesFilter: Set<HealthConnectPermissionManager.HealthConnectDataType>? = null,
+        persistCursorOnBackfill: Boolean = false
     ) {
         val mainHandler = Handler(Looper.getMainLooper())
         updateSyncStatus(context.getString(R.string.health_connect_syncing), true, summaryCallback, mainHandler)
@@ -187,7 +189,9 @@ class HealthConnectUtils {
                             mainHandler,
                             grantedPermissions,
                             worker,
-                            backfillStartEpochSeconds
+                            backfillStartEpochSeconds,
+                            dataTypesFilter,
+                            persistCursorOnBackfill
                         )
 
                         val finalMessage = buildSyncCompletionMessage(context, stats)
@@ -239,7 +243,9 @@ class HealthConnectUtils {
         mainHandler: Handler,
         grantedPermissions: Set<String>,
         worker: androidx.work.CoroutineWorker?,
-        backfillStartEpochSeconds: Long?
+        backfillStartEpochSeconds: Long?,
+        dataTypesFilter: Set<HealthConnectPermissionManager.HealthConnectDataType>? = null,
+        persistCursorOnBackfill: Boolean = false
     ): SyncStatistics {
         var totalDataTypesProcessed = 0
         var totalDataTypesSkipped = 0
@@ -291,6 +297,9 @@ class HealthConnectUtils {
             )
 
             dataTypeLoop@ for (dataType in HealthConnectPermissionManager.HealthConnectDataType.entries) {
+                if (dataTypesFilter != null && dataType !in dataTypesFilter) {
+                    continue@dataTypeLoop
+                }
                 // Check if worker has been canceled
                 if (worker?.isStopped == true) {
                     LOG.info("$HC_SYNC_TAG Worker has been cancelled, aborting sync")
@@ -497,8 +506,9 @@ class HealthConnectUtils {
                     }
                 } // End while loop for slices
 
-                // A manual replay must not advance the incremental cursor past an older gap.
-                if (backfillStartEpochSeconds == null) {
+                // A manual replay must not advance the incremental cursor past an older gap,
+                // unless explicitly requested after deleting owned records & resetting cursors.
+                if (backfillStartEpochSeconds == null || persistCursorOnBackfill) {
                     try {
                         GBApplication.acquireDB().use { db ->
                             val deviceFromDb = DBHelper.getDevice(gbDevice, db.daoSession)
@@ -521,7 +531,7 @@ class HealthConnectUtils {
                 if (isSleep) {
                     // Prune rows unreachable by the next run's scan (end < cursor - lookBack), persist.
                     val pruneBefore = timestampToPersistForThisDataType.minusSeconds(lookBackInSeconds)
-                    val rows = if (backfillStartEpochSeconds == null) {
+                    val rows = if (backfillStartEpochSeconds == null || persistCursorOnBackfill) {
                         SleepSyncer.pruneSleepRows(sleepRows, pruneBefore)
                     } else {
                         sleepRows

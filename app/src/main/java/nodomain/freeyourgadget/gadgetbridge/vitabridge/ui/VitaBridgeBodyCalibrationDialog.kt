@@ -27,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyCalibration
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthConnectMaintenance
 import java.util.Locale
 
 /**
@@ -127,6 +128,7 @@ object VitaBridgeBodyCalibrationDialog {
             context.getString(R.string.vb_body_cal_reset) to {
                 VitaBridgeBodyCalibration.reset(context)
                 VitaBridgeTodaySnapshotLoader.invalidateCache()
+                runCatching { VitaBridgeHealthConnectMaintenance.enqueueBodyCompositionResync(context.applicationContext) }
                 GB.toast(context, context.getString(R.string.vb_body_cal_reset_toast), Toast.LENGTH_SHORT, GB.INFO)
                 onUpdated?.invoke()
                 true
@@ -153,6 +155,7 @@ object VitaBridgeBodyCalibrationDialog {
                     VitaBridgeBodyCalibration.saveAndAnchor(appCtx, waist, neck, hip, recent, user)
                 }
                 VitaBridgeTodaySnapshotLoader.invalidateCache()
+                runCatching { VitaBridgeHealthConnectMaintenance.enqueueBodyCompositionResync(appCtx) }
                 GB.toast(context, context.getString(R.string.vb_body_cal_saved_toast), Toast.LENGTH_SHORT, GB.INFO)
                 onUpdated?.invoke()
             }

@@ -23,6 +23,20 @@
     <string name="vb_r2_hc_detailed_workout_summary">Include full GPS routes and per-minute heart rate samples when syncing workouts</string>
     <string name="vb_r2_hc_sync_now_write_title">Sync to Health Connect now</string>
     <string name="vb_r2_hc_sync_now_write_summary">Sync the latest health and workout records from selected devices to Health Connect</string>
+    <string name="vb_r2_hc_rebuild_title">Clean &amp; rebuild VitaBridge data</string>
+    <string name="vb_r2_hc_rebuild_summary">Remove duplicate or stale calibrated records written by VitaBridge and re-export</string>
+    <string name="vb_r2_hc_rebuild_action">Rebuild</string>
+    <string name="vb_r2_hc_rebuild_scope_subtitle">Only records written by VitaBridge are affected; other apps\' data is never touched. Records written by other apps must be removed in system Health Connect settings.</string>
+    <string name="vb_r2_hc_rebuild_scope_body">Weight &amp; body composition</string>
+    <string name="vb_r2_hc_rebuild_scope_sleep">Sleep</string>
+    <string name="vb_r2_hc_rebuild_scope_all">All data types</string>
+    <string name="vb_r2_hc_rebuild_next">Continue</string>
+    <string name="vb_r2_hc_rebuild_confirm_title">Rebuild %1$s?</string>
+    <string name="vb_r2_hc_rebuild_confirm_msg">Deletes Health Connect records written by VitaBridge in this category, resets the sync cursor, and immediately re-exports clean local data. Local history and other apps\' data stay untouched.</string>
+    <string name="vb_r2_hc_rebuild_confirm_positive">Clean &amp; rebuild</string>
+    <string name="vb_r2_hc_rebuild_started">Cleaning old Health Connect records and re-exporting…</string>
+    <string name="vb_r2_hc_rebuild_cleaning_progress">Cleaning old VitaBridge Health Connect records…</string>
+    <string name="vb_r2_hc_rebuild_reexport_progress">Re-exporting clean data to Health Connect…</string>
 
     <string name="vb_r2_hc_read_cat_title">Read from Health Connect</string>
     <string name="vb_r2_hc_read_cat_summary">Read data written by other fitness and health apps into Workouts, file export, or Webhook</string>

@@ -23,6 +23,20 @@
     <string name="vb_r2_hc_detailed_workout_summary">同步运动时附带完整 GPS 路线与逐分钟心率样本</string>
     <string name="vb_r2_hc_sync_now_write_title">立即同步到 Health Connect</string>
     <string name="vb_r2_hc_sync_now_write_summary">将已选设备的最新健康与运动记录同步至 Health Connect</string>
+    <string name="vb_r2_hc_rebuild_title">清理并重建 VitaBridge 数据</string>
+    <string name="vb_r2_hc_rebuild_summary">删除 VitaBridge 写入的重复或旧校准记录并重新写入</string>
+    <string name="vb_r2_hc_rebuild_action">清理重建</string>
+    <string name="vb_r2_hc_rebuild_scope_subtitle">仅影响 VitaBridge 自己写入的记录，绝不改动其他应用数据。其他应用（含旧版包名）写入的重复记录需在系统 Health Connect 中手动删除。</string>
+    <string name="vb_r2_hc_rebuild_scope_body">体重与体脂</string>
+    <string name="vb_r2_hc_rebuild_scope_sleep">睡眠</string>
+    <string name="vb_r2_hc_rebuild_scope_all">全部类型</string>
+    <string name="vb_r2_hc_rebuild_next">下一步</string>
+    <string name="vb_r2_hc_rebuild_confirm_title">确认清理并重建「%1$s」？</string>
+    <string name="vb_r2_hc_rebuild_confirm_msg">将删除 VitaBridge 在 Health Connect 中写入的该类旧记录，重置同步游标，并立即按当前本地数据与最新校准结果重新写入。本地历史与其他应用数据均不受影响。</string>
+    <string name="vb_r2_hc_rebuild_confirm_positive">确认重建</string>
+    <string name="vb_r2_hc_rebuild_started">已开始清理旧记录并重新写入 Health Connect…</string>
+    <string name="vb_r2_hc_rebuild_cleaning_progress">正在清理 VitaBridge 写入的旧 Health Connect 记录…</string>
+    <string name="vb_r2_hc_rebuild_reexport_progress">正在重新写入干净数据到 Health Connect…</string>
 
     <string name="vb_r2_hc_read_cat_title">从 Health Connect 读取</string>
     <string name="vb_r2_hc_read_cat_summary">读取其他运动与健康应用写入的数据，汇总到「运动」页并供文件导出或 Webhook 推送</string>

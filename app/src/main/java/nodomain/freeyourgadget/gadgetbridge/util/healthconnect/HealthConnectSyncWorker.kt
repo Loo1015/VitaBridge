@@ -30,6 +30,7 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthConnectMaintenance
 import org.slf4j.LoggerFactory
 import java.util.function.BiConsumer
 
@@ -41,6 +42,8 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
         private const val NOTIFICATION_ID = 123
         const val INPUT_DEVICE_ADDRESS = "device_address"
         const val INPUT_BACKFILL_START_EPOCH_SECONDS = "backfill_start_epoch_seconds"
+        const val INPUT_DATA_TYPES = "data_types"
+        const val INPUT_REBUILD_SCOPE = "rebuild_scope"
         const val BACKFILL_ALL_HISTORY = -1L
     }
 
@@ -106,15 +109,59 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             setProgressAsync(Data.Builder().putString("progress", summary).build())
         }
 
-        val backfillStart = inputData.getLong(INPUT_BACKFILL_START_EPOCH_SECONDS, Long.MIN_VALUE)
-            .takeUnless { it == Long.MIN_VALUE }
+        val rebuildScope = VitaBridgeHealthConnectMaintenance.RebuildScope.fromName(
+            inputData.getString(INPUT_REBUILD_SCOPE)
+        )
+        val explicitTypes = inputData.getStringArray(INPUT_DATA_TYPES)
+            ?.mapNotNull { name ->
+                runCatching { HealthConnectPermissionManager.HealthConnectDataType.valueOf(name) }.getOrNull()
+            }
+            ?.toSet()
+            ?.takeIf { it.isNotEmpty() }
+
+        val effectiveBackfillStart: Long?
+        val effectiveDataTypes: Set<HealthConnectPermissionManager.HealthConnectDataType>?
+        val persistCursor: Boolean
+
+        if (rebuildScope != null) {
+            val cleaningMsg = applicationContext.getString(R.string.vb_r2_hc_rebuild_cleaning_progress)
+            setProgressAsync(Data.Builder().putString("progress", cleaningMsg).build())
+            val report = VitaBridgeHealthConnectMaintenance.deleteOwnedRecordsAndResetCursors(
+                context = applicationContext,
+                healthConnectClient = healthConnectClient,
+                scope = rebuildScope,
+            )
+            LOG.info(
+                "SyncWorker: HC rebuild cleanup finished for scope={} (deletedTypes={}, failedTypes={})",
+                rebuildScope.name,
+                report.clearedRecordTypes,
+                report.failedRecordTypes,
+            )
+            val reexportMsg = applicationContext.getString(R.string.vb_r2_hc_rebuild_reexport_progress)
+            setProgressAsync(Data.Builder().putString("progress", reexportMsg).build())
+            effectiveBackfillStart = BACKFILL_ALL_HISTORY
+            effectiveDataTypes = if (rebuildScope == VitaBridgeHealthConnectMaintenance.RebuildScope.ALL) {
+                null
+            } else {
+                rebuildScope.dataTypes
+            }
+            persistCursor = true
+        } else {
+            effectiveBackfillStart = inputData.getLong(INPUT_BACKFILL_START_EPOCH_SECONDS, Long.MIN_VALUE)
+                .takeUnless { it == Long.MIN_VALUE }
+            effectiveDataTypes = explicitTypes
+            persistCursor = false
+        }
+
         HealthConnectUtils().healthConnectDataSync(
             applicationContext,
             healthConnectClient,
             summaryCallback,
             this,
             deviceAddress,
-            backfillStartEpochSeconds = backfillStart
+            backfillStartEpochSeconds = effectiveBackfillStart,
+            dataTypesFilter = effectiveDataTypes,
+            persistCursorOnBackfill = persistCursor
         )
         LOG.info("SyncWorker: HC data sync completed")
     }

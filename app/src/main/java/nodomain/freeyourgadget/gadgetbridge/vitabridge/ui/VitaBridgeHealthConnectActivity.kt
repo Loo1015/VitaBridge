@@ -39,6 +39,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPerm
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHcPriorityChecker
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthConnectMaintenance
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthConnectSyncGuard
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSyncCoordinator
 import org.slf4j.LoggerFactory
@@ -207,6 +208,19 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
         page.toggle(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_47969892), prefs.getBoolean(GBPrefs.HEALTH_CONNECT_DETAILED_WORKOUT_SYNC, true)) {
             prefs.edit { putBoolean(GBPrefs.HEALTH_CONNECT_DETAILED_WORKOUT_SYNC, it) }
         }
+        page.divider(card)
+        val rebuildBtn = VitaBridgeButtons.rowCapsule(
+            this@VitaBridgeHealthConnectActivity,
+            getString(R.string.vb_r2_hc_rebuild_action),
+            tone = VitaBridgeButtons.Tone.DANGER_TONAL,
+            onClick = { chooseRebuildScope() },
+        )
+        page.row(
+            card,
+            getString(R.string.vb_r2_hc_rebuild_title),
+            getString(R.string.vb_r2_hc_rebuild_summary),
+            trailing = rebuildBtn,
+        ) { chooseRebuildScope() }
     }
 
     private fun addReadSection() {
@@ -431,6 +445,53 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             .build()
         workManager.enqueueUniqueWork(HEALTH_CONNECT_ONETIME_WORK_NAME, ExistingWorkPolicy.KEEP, request)
         toast(if (backfillStart == null) this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_5e2b3c43) else this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_2184fccc))
+    }
+
+    private fun chooseRebuildScope() {
+        if (!isEnabledInApp()) {
+            toast(getString(R.string.vb_ui_s_c64f6048))
+            return
+        }
+        val scopes = listOf(
+            VitaBridgeHealthConnectMaintenance.RebuildScope.BODY_WEIGHT to getString(R.string.vb_r2_hc_rebuild_scope_body),
+            VitaBridgeHealthConnectMaintenance.RebuildScope.SLEEP to getString(R.string.vb_r2_hc_rebuild_scope_sleep),
+            VitaBridgeHealthConnectMaintenance.RebuildScope.ALL to getString(R.string.vb_r2_hc_rebuild_scope_all),
+        )
+        VitaBridgeDialogs.showSingleChoice(
+            context = this,
+            title = getString(R.string.vb_r2_hc_rebuild_title),
+            subtitle = getString(R.string.vb_r2_hc_rebuild_scope_subtitle),
+            items = scopes.map { VitaBridgeDialogs.ChoiceItem(it.second) },
+            selectedIndex = 0,
+            positiveLabel = getString(R.string.vb_r2_hc_rebuild_next),
+        ) { idx ->
+            val (scope, label) = scopes.getOrNull(idx) ?: return@showSingleChoice
+            VitaBridgeDialogs.showConfirm(
+                context = this,
+                title = getString(R.string.vb_r2_hc_rebuild_confirm_title, label),
+                message = getString(R.string.vb_r2_hc_rebuild_confirm_msg),
+                positiveLabel = getString(R.string.vb_r2_hc_rebuild_confirm_positive),
+                destructive = true,
+            ) {
+                enqueueRebuild(scope)
+            }
+        }
+    }
+
+    private fun enqueueRebuild(scope: VitaBridgeHealthConnectMaintenance.RebuildScope) = runWhenIdle {
+        val addresses = selectedAddresses()
+        if (pairedDevices().none { it.address in addresses }) {
+            toast(getString(R.string.vb_ui_s_28685023))
+            return@runWhenIdle
+        }
+        val granted = withContext(Dispatchers.IO) { readPermissions() }
+        val scopeWritePerms = scope.recordClasses.map { HealthPermission.getWritePermission(it) }.toSet()
+        if (granted?.any { it in scopeWritePerms } != true) {
+            toast(getString(R.string.vb_ui_s_0e73f42c))
+            return@runWhenIdle
+        }
+        VitaBridgeHealthConnectMaintenance.enqueueRebuild(this, scope)
+        toast(getString(R.string.vb_r2_hc_rebuild_started))
     }
 
     private fun pullExternalData() = runWhenIdle {

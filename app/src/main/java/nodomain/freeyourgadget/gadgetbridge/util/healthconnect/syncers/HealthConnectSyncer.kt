@@ -39,9 +39,26 @@ internal fun clientRecordMetadata(
     val device = base.device ?: return base
     val id = clientRecordId(device, type, idKey)
     return when (base.recordingMethod) {
-        Metadata.RECORDING_METHOD_ACTIVELY_RECORDED -> Metadata.activelyRecorded(device, id, version)
-        Metadata.RECORDING_METHOD_MANUAL_ENTRY -> Metadata.manualEntry(id, version, device)
-        else -> Metadata.autoRecorded(device, id, version)
+        Metadata.RECORDING_METHOD_ACTIVELY_RECORDED -> Metadata.activelyRecorded(
+            device = device,
+            clientRecordId = id,
+            clientRecordVersion = version,
+        )
+        Metadata.RECORDING_METHOD_MANUAL_ENTRY -> Metadata.manualEntry(
+            clientRecordId = id,
+            clientRecordVersion = version,
+            device = device,
+        )
+        Metadata.RECORDING_METHOD_UNKNOWN -> Metadata.unknownRecordingMethod(
+            device = device,
+            clientRecordId = id,
+            clientRecordVersion = version,
+        )
+        else -> Metadata.autoRecorded(
+            device = device,
+            clientRecordId = id,
+            clientRecordVersion = version,
+        )
     }
 }
 
