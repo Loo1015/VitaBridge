@@ -107,7 +107,10 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             searchLauncher.launch(Intent(ctx, VitaBridgeSettingsSearchActivity::class.java))
         }
         binding.vbSettingsProfileCard.setOnClickListener { openPage(Entry.PROFILE) }
-        binding.vbSettingsBrandIconCard.setOnClickListener { openPage(Entry.ABOUT) }
+        binding.vbSettingsBrandIconCard.apply {
+            clipToOutline = true
+            setOnClickListener { openPage(Entry.ABOUT) }
+        }
 
         val settings = VitaBridgeSettingsPage(ctx, binding.vbSettingsSections)
         page = settings

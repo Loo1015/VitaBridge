@@ -125,10 +125,14 @@ object VitaBridgeRows {
         layoutParams = LinearLayout.LayoutParams(dp(context, ICON_TILE_SIZE_DP), dp(context, ICON_TILE_SIZE_DP)).apply {
             marginEnd = dp(context, ICON_TILE_MARGIN_END_DP)
         }
+        backgroundTintList = null
         background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(context, ICON_TILE_RADIUS_DP).toFloat()
             setColor(ContextCompat.getColor(context, badge.bgColorRes))
         }
+        outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        clipToOutline = true
         addView(ImageView(context).apply {
             layoutParams = FrameLayout.LayoutParams(dp(context, ICON_TILE_INNER_DP), dp(context, ICON_TILE_INNER_DP), Gravity.CENTER)
             setImageResource(badge.iconRes)

@@ -121,12 +121,16 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
             // surface. Allowlisted in VitaBridgeDesignSystemGuardTest.noScreenHandRollsMaterialCardView.
             MaterialCardView(this).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(64), dp(64))
+                setCardBackgroundColor(android.graphics.Color.WHITE)
                 radius = dp(18).toFloat()
                 cardElevation = dp(2).toFloat()
-                strokeWidth = 0
+                strokeWidth = dp(1).coerceAtLeast(1)
+                strokeColor = ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_hair)
+                preventCornerOverlap = true
+                clipToOutline = true
                 addView(
                     ImageView(this@VitaBridgeAboutActivity).apply {
-                        layoutParams = ViewGroup.LayoutParams(dp(64), dp(64))
+                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         setImageResource(R.mipmap.ic_launcher)
                     }

@@ -58,11 +58,16 @@ class VitaBridgeWelcomeIntroFragment : Fragment() {
         val page = view as WelcomePage
         val context = requireContext()
         page.add(VitaBridgeSurfaces.card(context, VitaBridgeSurfaces.Level.SURFACE).apply {
+            setCardBackgroundColor(android.graphics.Color.WHITE)
+            strokeWidth = context.dp(1).coerceAtLeast(1)
+            strokeColor = androidx.core.content.ContextCompat.getColor(context, R.color.vb_hair)
+            preventCornerOverlap = true
+            clipToOutline = true
             addView(ImageView(context).apply {
                 setImageResource(R.mipmap.ic_launcher)
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, FrameLayout.LayoutParams(context.dp(68), context.dp(68), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }, width = context.dp(72), height = context.dp(72))
         page.headline(R.string.vb_welcome_intro_title, R.string.vb_welcome_intro_lede, gap = 20)
         page.add(requireContext().card().apply {

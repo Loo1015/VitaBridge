@@ -479,10 +479,14 @@ object VitaBridgePreferenceStyler {
             if (iconFrame is LinearLayout) {
                 iconFrame.gravity = Gravity.CENTER
             }
+            iconFrame.backgroundTintList = null
             iconFrame.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(12).toFloat()
                 setColor(ContextCompat.getColor(ctx, if (isDanger) R.color.vb_coral_tint else R.color.vb_sunk))
             }
+            iconFrame.outlineProvider = ViewOutlineProvider.BACKGROUND
+            iconFrame.clipToOutline = true
             (iconFrame.layoutParams as? ViewGroup.MarginLayoutParams)?.apply {
                 width = dp(36)
                 height = dp(36)
