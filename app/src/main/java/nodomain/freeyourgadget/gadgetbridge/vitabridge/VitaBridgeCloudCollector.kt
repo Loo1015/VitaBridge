@@ -132,6 +132,11 @@ object VitaBridgeCloudCollector {
      * @param includeTrackDetails When `false` (e.g. backfill Phase 1 record counting), skips
      *   per-workout GPX/FIT/DB/HC route loading without affecting total record count.
      */
+    data class SliceCollection(
+        val records: List<CloudRecord>,
+        val deletions: List<VitaBridgeCloudPayloadBuilder.CloudDeletion> = emptyList(),
+    )
+
     suspend fun collectSlice(
         context: Context,
         startDate: LocalDate,
@@ -142,11 +147,34 @@ object VitaBridgeCloudCollector {
         includeHighResSeries: Boolean = false,
         includeTrackDetails: Boolean = true,
         isCancelled: () -> Boolean = { false },
-    ): List<CloudRecord> {
-        if (startDate.isAfter(endDate) || isCancelled()) return emptyList()
+    ): List<CloudRecord> = collectSliceWithDeletions(
+        context = context,
+        startDate = startDate,
+        endDate = endDate,
+        zoneId = zoneId,
+        user = user,
+        includeHealthConnect = includeHealthConnect,
+        includeHighResSeries = includeHighResSeries,
+        includeTrackDetails = includeTrackDetails,
+        isCancelled = isCancelled,
+    ).records
+
+    suspend fun collectSliceWithDeletions(
+        context: Context,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        zoneId: ZoneId,
+        user: UserContext,
+        includeHealthConnect: Boolean = true,
+        includeHighResSeries: Boolean = false,
+        includeTrackDetails: Boolean = true,
+        isCancelled: () -> Boolean = { false },
+    ): SliceCollection {
+        if (startDate.isAfter(endDate) || isCancelled()) return SliceCollection(emptyList())
 
         val hcMapped = mutableListOf<CloudRecord>()
         val localRecords = mutableListOf<CloudRecord>()
+        val supersededDeletions = LinkedHashMap<Pair<String?, String>, VitaBridgeCloudPayloadBuilder.CloudDeletion>()
 
         val startInstant = startDate.atStartOfDay(zoneId).toInstant()
         val endInstant = endDate.plusDays(1).atStartOfDay(zoneId).toInstant()
@@ -175,7 +203,7 @@ object VitaBridgeCloudCollector {
         //    resting_kcal, HRV, goals, and covers non-HC devices such as HarmonyOS or offline wearables).
         var day = endDate
         while (!day.isBefore(startDate)) {
-            if (isCancelled()) return emptyList()
+            if (isCancelled()) return SliceCollection(emptyList())
             val snap = runCatching {
                 VitaBridgeTodaySnapshotLoader.load(context, day, forceRefresh = false)
             }.getOrNull()
@@ -206,9 +234,13 @@ object VitaBridgeCloudCollector {
 
         // 4. Local wearable single-point vitals (brand-neutral across all sample providers).
         if (!isCancelled()) {
-            localRecords.addAll(
-                collectLocalVitalPoints(startInstant.toEpochMilli(), endInstant.toEpochMilli(), zoneId),
+            val (vitalRecs, vitalDels) = collectLocalVitalPointsWithDeletions(
+                startInstant.toEpochMilli(),
+                endInstant.toEpochMilli(),
+                zoneId,
             )
+            localRecords.addAll(vitalRecs)
+            for (d in vitalDels) supersededDeletions[d.recordType to d.recordKey] = d
         }
 
         // 5. Unified workouts (with coordinate-free km_splits, opt-in route_points, and optional workout_series).
@@ -222,11 +254,11 @@ object VitaBridgeCloudCollector {
             }.onFailure { LOG.debug("Unified workout slice read failed for {}..{}", startDate, endDate, it) }
                 .getOrDefault(emptyList())
             for (wo in workouts) {
-                if (isCancelled()) return emptyList()
+                if (isCancelled()) return SliceCollection(emptyList())
                 val shouldLoadTrack = includeTrackDetails && (
                     !wo.importedTrackPath.isNullOrBlank() ||
                         (wo.isLocalDb && wo.localSummaryId != null) ||
-                        (!wo.hcRecordId.isNullOrBlank() && (includeHealthConnect || includeHighResSeries))
+                        (!wo.hcRecordId.isNullOrBlank() && includeHealthConnect)
                     )
                 val trackSummary = if (shouldLoadTrack) {
                     val loaded = runCatching {
@@ -239,6 +271,13 @@ object VitaBridgeCloudCollector {
                 localRecords.add(
                     VitaBridgeCloudPayloadBuilder.exerciseFromUnifiedWorkout(wo, zoneId, user, trackSummary),
                 )
+                // Clean up any legacy/pre-merge `hc:<id>` cloud record (both exercise_session and
+                // workout_series) once a workout is anchored under stable `local:summary:<id>`.
+                if (wo.localSummaryId != null && !wo.hcRecordId.isNullOrBlank()) {
+                    val oldHcKey = "hc:${wo.hcRecordId}"
+                    supersededDeletions[null to oldHcKey] =
+                        VitaBridgeCloudPayloadBuilder.CloudDeletion(recordKey = oldHcKey)
+                }
                 if (includeHighResSeries && wo.startTimeMs > 0L && wo.endTimeMs > wo.startTimeMs) {
                     collectLocalWorkoutSeries(context, wo, trackSummary, zoneId)?.let(localRecords::add)
                 }
@@ -252,10 +291,83 @@ object VitaBridgeCloudCollector {
             )
         }
 
-        return VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+        val merged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicateWithSuperseded(
             hcRecords = hcMapped,
             localRecords = localRecords,
             selfPackageName = context.packageName,
+        )
+        for (oldKey in merged.supersededRecordKeys) {
+            if (oldKey.startsWith("hc:")) {
+                supersededDeletions[null to oldKey] =
+                    VitaBridgeCloudPayloadBuilder.CloudDeletion(recordKey = oldKey)
+            }
+        }
+        val keptKeys = merged.records.mapTo(HashSet()) { it.recordKey }
+        val finalDels = supersededDeletions.values.filter { it.recordKey !in keptKeys }
+        return SliceCollection(records = merged.records, deletions = finalDels)
+    }
+
+    /**
+     * Collects deduplicated [CloudRecord]s and superseded-key [CloudDeletion]s for an explicit
+     * set of calendar dates, grouping contiguous dates into minimal full-day windows.
+     */
+    suspend fun collectForDatesWithDeletions(
+        context: Context,
+        dates: Set<LocalDate>,
+        zoneId: ZoneId,
+        user: UserContext,
+        includeHealthConnect: Boolean = true,
+        includeHighResSeries: Boolean = false,
+        isCancelled: () -> Boolean = { false },
+    ): SliceCollection {
+        if (dates.isEmpty() || isCancelled()) return SliceCollection(emptyList())
+        val sorted = dates.sorted()
+        val byKey = LinkedHashMap<Pair<String, String>, CloudRecord>()
+        val delsByKey = LinkedHashMap<Pair<String?, String>, VitaBridgeCloudPayloadBuilder.CloudDeletion>()
+        fun addSlice(slice: SliceCollection) {
+            for (r in slice.records) byKey[r.recordType to r.recordKey] = r
+            for (d in slice.deletions) delsByKey[d.recordType to d.recordKey] = d
+        }
+        var rangeStart = sorted.first()
+        var rangeEnd = rangeStart
+        for (i in 1 until sorted.size) {
+            val d = sorted[i]
+            if (d == rangeEnd.plusDays(1)) {
+                rangeEnd = d
+            } else {
+                addSlice(
+                    collectSliceWithDeletions(
+                        context = context,
+                        startDate = rangeStart,
+                        endDate = rangeEnd,
+                        zoneId = zoneId,
+                        user = user,
+                        includeHealthConnect = includeHealthConnect,
+                        includeHighResSeries = includeHighResSeries,
+                        isCancelled = isCancelled,
+                    ),
+                )
+                rangeStart = d
+                rangeEnd = d
+            }
+        }
+        addSlice(
+            collectSliceWithDeletions(
+                context = context,
+                startDate = rangeStart,
+                endDate = rangeEnd,
+                zoneId = zoneId,
+                user = user,
+                includeHealthConnect = includeHealthConnect,
+                includeHighResSeries = includeHighResSeries,
+                isCancelled = isCancelled,
+            ),
+        )
+        val records = byKey.values.toList()
+        val keptKeys = records.mapTo(HashSet()) { it.recordKey }
+        return SliceCollection(
+            records = records,
+            deletions = delsByKey.values.filter { it.recordKey !in keptKeys },
         )
     }
 
@@ -272,50 +384,15 @@ object VitaBridgeCloudCollector {
         includeHealthConnect: Boolean = true,
         includeHighResSeries: Boolean = false,
         isCancelled: () -> Boolean = { false },
-    ): List<CloudRecord> {
-        if (dates.isEmpty() || isCancelled()) return emptyList()
-        val sorted = dates.sorted()
-        val byKey = LinkedHashMap<Pair<String, String>, CloudRecord>()
-        fun addAll(items: List<CloudRecord>) {
-            for (r in items) byKey[r.recordType to r.recordKey] = r
-        }
-        var rangeStart = sorted.first()
-        var rangeEnd = rangeStart
-        for (i in 1 until sorted.size) {
-            val d = sorted[i]
-            if (d == rangeEnd.plusDays(1)) {
-                rangeEnd = d
-            } else {
-                addAll(
-                    collectSlice(
-                        context = context,
-                        startDate = rangeStart,
-                        endDate = rangeEnd,
-                        zoneId = zoneId,
-                        user = user,
-                        includeHealthConnect = includeHealthConnect,
-                        includeHighResSeries = includeHighResSeries,
-                        isCancelled = isCancelled,
-                    ),
-                )
-                rangeStart = d
-                rangeEnd = d
-            }
-        }
-        addAll(
-            collectSlice(
-                context = context,
-                startDate = rangeStart,
-                endDate = rangeEnd,
-                zoneId = zoneId,
-                user = user,
-                includeHealthConnect = includeHealthConnect,
-                includeHighResSeries = includeHighResSeries,
-                isCancelled = isCancelled,
-            ),
-        )
-        return byKey.values.toList()
-    }
+    ): List<CloudRecord> = collectForDatesWithDeletions(
+        context = context,
+        dates = dates,
+        zoneId = zoneId,
+        user = user,
+        includeHealthConnect = includeHealthConnect,
+        includeHighResSeries = includeHighResSeries,
+        isCancelled = isCancelled,
+    ).records
 
     /** Convenience wrapper retaining local-only collection for callers without Health Connect. */
     suspend fun collectLocalForDates(
@@ -372,12 +449,23 @@ object VitaBridgeCloudCollector {
         return out
     }
 
-    private fun collectLocalVitalPoints(
+    private fun collectLocalVitalPointsWithDeletions(
         startMs: Long,
         endMs: Long,
         zoneId: ZoneId,
-    ): List<CloudRecord> {
+    ): Pair<List<CloudRecord>, List<VitaBridgeCloudPayloadBuilder.CloudDeletion>> {
         val out = mutableListOf<CloudRecord>()
+        val dels = mutableListOf<VitaBridgeCloudPayloadBuilder.CloudDeletion>()
+        fun emitReplaced(vitalType: String, replacedTs: List<Long>) {
+            for (ts in replacedTs) {
+                dels.add(
+                    VitaBridgeCloudPayloadBuilder.CloudDeletion(
+                        recordKey = "local:vital:$vitalType:$ts",
+                        recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+                    ),
+                )
+            }
+        }
         runCatching {
             GBApplication.acquireDbReadOnly().use { db ->
                 val dao = db.daoSession
@@ -389,6 +477,7 @@ object VitaBridgeCloudCollector {
                     runCatching {
                         val samples = coord.getTemperatureSampleProvider(dev, dao)
                             ?.getAllSamples(startMs, endMs).orEmpty()
+                        val bodyRaw = mutableListOf<Pair<Long, Double>>()
                         val skinRaw = mutableListOf<Pair<Long, Double>>()
                         for (s in samples) {
                             val ts = normalizeEpochMs(s.timestamp)
@@ -396,16 +485,23 @@ object VitaBridgeCloudCollector {
                             val tempC = s.temperature.toDouble()
                             when (s.temperatureType) {
                                 TemperatureSample.TYPE_BODY ->
-                                    VitaBridgeCloudPayloadBuilder.localBodyTemperatureVital(ts, tempC, zoneId, source)
-                                        ?.let(out::add)
+                                    if (tempC.isFinite() && tempC in 25.0..45.0) bodyRaw.add(ts to tempC)
                                 TemperatureSample.TYPE_SKIN ->
                                     if (tempC.isFinite() && tempC in 15.0..45.0) skinRaw.add(ts to tempC)
                             }
                         }
-                        for ((ts, avgTemp) in downsampleDenseDailyPoints(skinRaw, zoneId)) {
+                        val (bodyPts, bodyReplaced) = downsampleDenseDailyPointsWithReplaced(bodyRaw, zoneId)
+                        for ((ts, avgTemp) in bodyPts) {
+                            VitaBridgeCloudPayloadBuilder.localBodyTemperatureVital(ts, avgTemp, zoneId, source)
+                                ?.let(out::add)
+                        }
+                        emitReplaced("body_temperature", bodyReplaced)
+                        val (skinPts, skinReplaced) = downsampleDenseDailyPointsWithReplaced(skinRaw, zoneId)
+                        for ((ts, avgTemp) in skinPts) {
                             VitaBridgeCloudPayloadBuilder.localSkinTemperatureVital(ts, avgTemp, zoneId, source)
                                 ?.let(out::add)
                         }
+                        emitReplaced("skin_temperature", skinReplaced)
                     }.onFailure { LOG.debug("Local temperature vital read failed for {}", source, it) }
 
                     // Respiratory rate
@@ -421,10 +517,12 @@ object VitaBridgeCloudCollector {
                                 null
                             }
                         }
-                        for ((ts, rate) in downsampleDenseDailyPoints(rrRaw, zoneId)) {
+                        val (rrPts, rrReplaced) = downsampleDenseDailyPointsWithReplaced(rrRaw, zoneId)
+                        for ((ts, rate) in rrPts) {
                             VitaBridgeCloudPayloadBuilder.localRespiratoryRateVital(ts, rate, zoneId, source)
                                 ?.let(out::add)
                         }
+                        emitReplaced("respiratory_rate", rrReplaced)
                     }.onFailure { LOG.debug("Local respiratory rate vital read failed for {}", source, it) }
 
                     // Blood pressure
@@ -444,17 +542,27 @@ object VitaBridgeCloudCollector {
                         }
                     }.onFailure { LOG.debug("Local blood pressure vital read failed for {}", source, it) }
 
-                    // Blood glucose (uses shared GlucoseSampleProvider pattern matching BloodGlucoseSyncer)
+                    // Blood glucose (uses shared GlucoseSampleProvider pattern matching BloodGlucoseSyncer;
+                    // collapses ultra-dense CGM streams >96 pts/day to local hourly averages)
                     runCatching {
                         @Suppress("UNCHECKED_CAST")
                         val provider = GlucoseSampleProvider(dev, dao) as TimeSampleProvider<out GlucoseSample>
                         val samples = provider.getAllSamples(startMs, endMs)
-                        for (s in samples) {
+                        val bgRaw = samples.mapNotNull { s ->
                             val ts = normalizeEpochMs(s.timestamp)
-                            if (ts !in startMs until endMs) continue
-                            VitaBridgeCloudPayloadBuilder.localBloodGlucoseVital(ts, s.valueMgDl, zoneId, source)
+                            val mg = s.valueMgDl
+                            if (ts in startMs until endMs && mg.isFinite() && mg > 0.0 && mg <= 900.91) {
+                                ts to mg
+                            } else {
+                                null
+                            }
+                        }
+                        val (bgPts, bgReplaced) = downsampleDenseDailyPointsWithReplaced(bgRaw, zoneId, maxRawPerDay = 96)
+                        for ((ts, mg) in bgPts) {
+                            VitaBridgeCloudPayloadBuilder.localBloodGlucoseVital(ts, mg, zoneId, source)
                                 ?.let(out::add)
                         }
+                        emitReplaced("blood_glucose", bgReplaced)
                     }.onFailure { LOG.debug("Local blood glucose vital read failed for {}", source, it) }
 
                     // VO2 Max
@@ -471,39 +579,58 @@ object VitaBridgeCloudCollector {
                 }
             }
         }.onFailure { LOG.debug("Local wearable vital points read failed", it) }
-        return out
+        return out to dels
     }
 
     /**
-     * Preserves every reading for sparse single-point vitals (`<= 48` points on a calendar day)
-     * while collapsing continuous minute-sampled streams (e.g. nightly skin temp or respiratory
-     * rate) into hourly averages so a single wearable never exhausts the cloud record quota.
+     * Preserves every reading for sparse single-point vitals (`<= maxRawPerDay` on a calendar day)
+     * while collapsing continuous dense streams into **local-hour** averages (`hourStartMs`) so
+     * half-hour timezones & DST never split into 25 skewed UTC buckets.
      */
     internal fun downsampleDenseDailyPoints(
         points: List<Pair<Long, Double>>,
         zoneId: ZoneId,
         maxRawPerDay: Int = MAX_RAW_CONTINUOUS_VITALS_PER_DAY,
-    ): List<Pair<Long, Double>> {
-        if (points.size <= maxRawPerDay) return points
+    ): List<Pair<Long, Double>> =
+        downsampleDenseDailyPointsWithReplaced(points, zoneId, maxRawPerDay).first
+
+    internal fun downsampleDenseDailyPointsWithReplaced(
+        points: List<Pair<Long, Double>>,
+        zoneId: ZoneId,
+        maxRawPerDay: Int = MAX_RAW_CONTINUOUS_VITALS_PER_DAY,
+    ): Pair<List<Pair<Long, Double>>, List<Long>> {
+        if (points.size <= maxRawPerDay) return points to emptyList()
         val byDay = points.groupBy { (ts, _) ->
             Instant.ofEpochMilli(ts).atZone(zoneId).toLocalDate()
         }
         val out = ArrayList<Pair<Long, Double>>(points.size.coerceAtMost(byDay.size * maxRawPerDay))
+        val replaced = mutableListOf<Long>()
         for ((_, dayPts) in byDay.toSortedMap()) {
             if (dayPts.size <= maxRawPerDay) {
                 out.addAll(dayPts)
             } else {
-                val byHour = dayPts.sortedBy { it.first }.groupBy { (ts, _) ->
-                    ts / 3_600_000L
+                val sortedDay = dayPts.sortedBy { it.first }
+                val byHour = sortedDay.groupBy { (ts, _) ->
+                    Instant.ofEpochMilli(ts)
+                        .atZone(zoneId)
+                        .truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+                        .toInstant()
+                        .toEpochMilli()
                 }
-                for ((_, hourPts) in byHour.toSortedMap()) {
-                    val repTs = hourPts.first().first
+                val emittedHourStarts = HashSet<Long>(byHour.size)
+                for ((hourStartMs, hourPts) in byHour.toSortedMap()) {
+                    emittedHourStarts.add(hourStartMs)
                     val avg = hourPts.map { it.second }.average()
-                    out.add(repTs to avg)
+                    out.add(hourStartMs to avg)
+                }
+                // Only the earliest `<= maxRawPerDay` samples could previously have been uploaded
+                // as individual raw keys before crossing the threshold; bound deletion size.
+                for ((rawTs, _) in sortedDay.take(maxRawPerDay)) {
+                    if (rawTs !in emittedHourStarts) replaced.add(rawTs)
                 }
             }
         }
-        return out
+        return out to replaced
     }
 
     private suspend fun collectLocalWorkoutSeries(

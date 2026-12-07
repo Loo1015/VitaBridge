@@ -91,20 +91,38 @@ class VitaBridgeHealthConnectMaintenanceTest {
             listOf(WeightRecord::class, BodyFatRecord::class, LeanBodyMassRecord::class),
             client.deletedTypes,
         )
-        assertEquals(
-            setOf(
-                HealthConnectDataType.WEIGHT,
-                HealthConnectDataType.BASAL_METABOLIC_RATE,
-            ),
-            resetTypes,
-        )
+        assertEquals(setOf(HealthConnectDataType.WEIGHT), resetTypes)
         assertEquals(setOf(HealthConnectDataType.BODY_COMPOSITION), report.failedDataTypes)
+        assertEquals(setOf(HealthConnectDataType.BASAL_METABOLIC_RATE), report.skippedDataTypes)
+        assertEquals(setOf(HealthConnectDataType.WEIGHT), report.resetDataTypes)
+        // LeanBodyMassRecord inside BODY_COMPOSITION was cleared -> must still re-export!
         assertEquals(
-            setOf(HealthConnectDataType.WEIGHT, HealthConnectDataType.BASAL_METABOLIC_RATE),
-            report.resetDataTypes,
+            setOf(HealthConnectDataType.WEIGHT, HealthConnectDataType.BODY_COMPOSITION),
+            report.reexportDataTypes,
         )
         assertTrue(SleepSessionRecord::class !in client.deletedTypes)
         assertTrue(BasalMetabolicRateRecord::class !in client.deletedTypes)
+    }
+
+    @Test
+    fun deleteOwnedRecords_unpermittedSleep_doesNotResetCursorOrReexport() = runBlocking {
+        val client = FakeClient(granted = emptySet())
+        var resetCalled = false
+
+        val report = VitaBridgeHealthConnectMaintenance.deleteOwnedRecordsAndResetCursors(
+            context = RuntimeEnvironment.getApplication(),
+            healthConnectClient = client,
+            scope = VitaBridgeHealthConnectMaintenance.RebuildScope.SLEEP,
+            resetLocalCursors = { resetCalled = true },
+        )
+
+        assertEquals(0, report.clearedRecordTypes)
+        assertEquals(1, report.skippedUnpermittedTypes)
+        assertEquals(0, report.failedRecordTypes)
+        assertEquals(setOf(HealthConnectDataType.SLEEP), report.skippedDataTypes)
+        assertTrue(report.resetDataTypes.isEmpty())
+        assertTrue(report.reexportDataTypes.isEmpty())
+        assertTrue(!resetCalled)
     }
 
     @Test

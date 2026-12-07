@@ -123,6 +123,7 @@ data class TodaySnapshot(
         val mainRemMinutes: Int? = null,
         val mainAwakeMinutes: Int? = null,
         val mainAwakeCount: Int? = null,
+        val isNapOnly: Boolean = false,
     )
     data class HrvData(val weeklyAverage: Int, val lastNight: Int)
     data class StepsData(val total: Int, val goal: Int)
@@ -805,6 +806,7 @@ object VitaBridgeTodaySnapshotLoader {
         var mainAwakeCount: Int? = null
         var stageSegments: List<TodaySnapshot.SleepStageSegment> = emptyList()
 
+        val isNapOnly = bestSessions.isNotEmpty() && bestSessions.all { it.isNap }
         val mainSession = bestSessions.filterNot { it.isNap }.maxByOrNull { it.totalSleepDuration }
             ?: bestSessions.maxByOrNull { it.totalSleepDuration }
         if (mainSession != null) {
@@ -904,6 +906,7 @@ object VitaBridgeTodaySnapshotLoader {
             mainRemMinutes = mainRemMin,
             mainAwakeMinutes = mainAwakeMin,
             mainAwakeCount = mainAwakeCount,
+            isNapOnly = isNapOnly,
         )
     }
 
@@ -943,7 +946,9 @@ object VitaBridgeTodaySnapshotLoader {
                     summaryProvider?.getAllSamples(dayStartMs, dayEndMs)
                 }.getOrNull().orEmpty()
                 for (candidate in summaries) {
-                    if ((candidate.weeklyAverage ?: 0) <= 0 && (candidate.lastNightAverage ?: 0) <= 0) continue
+                    val w = candidate.weeklyAverage ?: 0
+                    val ln = candidate.lastNightAverage ?: 0
+                    if (w !in 1..200 && ln !in 1..200) continue
                     if (latest == null || candidate.timestamp >= latest.timestamp) {
                         latest = candidate
                         latestDevice = dev

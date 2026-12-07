@@ -155,22 +155,27 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             if (report.failedDataTypes.isNotEmpty()) {
                 failedCleanupLabel = "cleanup failed: ${report.failedDataTypes.joinToString(", ") { it.name }}"
             }
-            if (report.resetDataTypes.isEmpty()) {
-                val baseErr = applicationContext.getString(R.string.health_connect_finished_with_errors)
-                summaryCallback.accept(baseErr, false)
+            if (report.reexportDataTypes.isEmpty()) {
+                val baseMsg = if (report.failedDataTypes.isNotEmpty()) {
+                    applicationContext.getString(R.string.health_connect_finished_with_errors)
+                } else {
+                    applicationContext.getString(R.string.health_connect_no_permissions)
+                }
+                summaryCallback.accept(baseMsg, false)
                 return
             }
             val reexportMsg = applicationContext.getString(R.string.vb_r2_hc_rebuild_reexport_progress)
             setProgressAsync(Data.Builder().putString("progress", reexportMsg).build())
             effectiveBackfillStart = BACKFILL_ALL_HISTORY
             effectiveDataTypes = if (rebuildScope == VitaBridgeHealthConnectMaintenance.RebuildScope.ALL &&
-                report.failedDataTypes.isEmpty()
+                report.failedDataTypes.isEmpty() &&
+                report.skippedDataTypes.isEmpty()
             ) {
                 null
             } else {
-                report.resetDataTypes
+                report.reexportDataTypes
             }
-            persistCursor = true
+            persistCursor = report.reexportDataTypes == report.resetDataTypes
         } else {
             effectiveBackfillStart = inputData.getLong(INPUT_BACKFILL_START_EPOCH_SECONDS, Long.MIN_VALUE)
                 .takeUnless { it == Long.MIN_VALUE }

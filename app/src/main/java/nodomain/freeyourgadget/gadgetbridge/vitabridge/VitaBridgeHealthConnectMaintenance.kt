@@ -145,7 +145,9 @@ object VitaBridgeHealthConnectMaintenance {
         val skippedUnpermittedTypes: Int,
         val failedRecordTypes: Int,
         val resetDataTypes: Set<HealthConnectDataType> = emptySet(),
+        val reexportDataTypes: Set<HealthConnectDataType> = resetDataTypes,
         val failedDataTypes: Set<HealthConnectDataType> = emptySet(),
+        val skippedDataTypes: Set<HealthConnectDataType> = emptySet(),
     )
 
     internal fun recordClassesForDataType(dataType: HealthConnectDataType): Set<KClass<out Record>> = when (dataType) {
@@ -287,17 +289,21 @@ object VitaBridgeHealthConnectMaintenance {
         var cleared = 0
         var skipped = 0
         var failed = 0
+        val clearedClasses = LinkedHashSet<KClass<out Record>>()
         val failedClasses = LinkedHashSet<KClass<out Record>>()
+        val skippedClasses = LinkedHashSet<KClass<out Record>>()
 
         for (recordClass in scope.recordClasses) {
             val writePerm = HealthPermission.getWritePermission(recordClass)
             if (writePerm !in granted) {
                 skipped++
+                skippedClasses.add(recordClass)
                 continue
             }
             try {
                 healthConnectClient.deleteRecords(recordClass, filter)
                 cleared++
+                clearedClasses.add(recordClass)
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
@@ -307,13 +313,25 @@ object VitaBridgeHealthConnectMaintenance {
             }
         }
 
-        // Only reset incremental cursors & SleepSessionRow mappings for data types whose associated
-        // record deletions ALL succeeded; resetting after a failed SleepSessionRecord delete would
-        // drop frozen clientRecordIds and cause duplicates on the next sync.
+        // Reset cursors & SleepSessionRow mappings ONLY for data types whose associated record
+        // classes ALL cleared (never drop frozen SleepSession clientRecordIds when skipped/failed).
+        // Re-export any data type where at least one associated record class was actually cleared
+        // so partial grants (e.g. BodyFat granted without BoneMass) never leave cleared rows empty.
         val failedDataTypes = scope.dataTypes
             .filterTo(LinkedHashSet()) { dt -> recordClassesForDataType(dt).any { it in failedClasses } }
+        val skippedDataTypes = scope.dataTypes
+            .filterTo(LinkedHashSet()) { dt ->
+                dt !in failedDataTypes && recordClassesForDataType(dt).any { it in skippedClasses }
+            }
         val resettableDataTypes = scope.dataTypes
-            .filterTo(LinkedHashSet()) { it !in failedDataTypes }
+            .filterTo(LinkedHashSet()) { dt ->
+                val classes = recordClassesForDataType(dt)
+                classes.isNotEmpty() && classes.all { it in clearedClasses }
+            }
+        val reexportDataTypes = scope.dataTypes
+            .filterTo(LinkedHashSet()) { dt ->
+                recordClassesForDataType(dt).any { it in clearedClasses }
+            }
 
         if (resettableDataTypes.isNotEmpty()) {
             runCatching { resetLocalCursors(resettableDataTypes) }
@@ -325,7 +343,9 @@ object VitaBridgeHealthConnectMaintenance {
             skippedUnpermittedTypes = skipped,
             failedRecordTypes = failed,
             resetDataTypes = resettableDataTypes,
+            reexportDataTypes = reexportDataTypes,
             failedDataTypes = failedDataTypes,
+            skippedDataTypes = skippedDataTypes,
         )
     }
 

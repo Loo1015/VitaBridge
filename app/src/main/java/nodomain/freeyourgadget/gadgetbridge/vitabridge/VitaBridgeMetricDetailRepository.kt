@@ -465,7 +465,9 @@ object VitaBridgeMetricDetailRepository {
                     ?.getAllSamples(bounds.start * 1000, (bounds.end + 1) * 1000 - 1)
             }.orEmpty()
             for (sample in samples) {
-                if ((sample.weeklyAverage ?: 0) <= 0 && (sample.lastNightAverage ?: 0) <= 0) continue
+                val w = sample.weeklyAverage ?: 0
+                val ln = sample.lastNightAverage ?: 0
+                if (w !in 1..200 && ln !in 1..200) continue
                 val date = bounds.date(sample.timestamp / 1000)
                 if (sample.timestamp >= (records.hrv[date]?.timestamp ?: Long.MIN_VALUE)) {
                     records.hrv[date] = sample

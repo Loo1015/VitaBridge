@@ -1777,5 +1777,36 @@ class VitaBridgeCloudV1Test {
         assertTrue(vitalsMerged.any { it.recordKey == "hc:bp-1" })
         assertTrue(vitalsMerged.any { it.recordKey == "hc:bp-2" })
         assertTrue(vitalsMerged.any { it.recordKey == "local:vital:bp:1" })
+
+        // Batch 2 review P1-5: nap-only day does NOT emit a fake main sleep_session.
+        assertNull(
+            VitaBridgeCloudPayloadBuilder.sleepFromSnapshot(
+                LocalDate.of(2026, 12, 6),
+                slpData.copy(isNapOnly = true),
+                shanghai,
+            ),
+        )
+
+        // Batch 2 review P1-6b: mergeAndDeduplicateWithSuperseded surfaces absorbed hc:* workout keys.
+        val supResult = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicateWithSuperseded(
+            hcRecords = listOf(hcStr55),
+            localRecords = listOf(localStr),
+        )
+        assertEquals(setOf("hc:str-55"), supResult.supersededRecordKeys)
+
+        // Batch 2 review P1-6a: local-hour downsampling in half-hour timezone (Asia/Kolkata UTC+5:30)
+        // produces anchored local hourStartMs and replaced raw timestamps <= maxRawPerDay.
+        val kolkata = ZoneId.of("Asia/Kolkata")
+        val dayStartMs = LocalDate.of(2026, 12, 6).atStartOfDay(kolkata).toInstant().toEpochMilli()
+        val densePts = (0 until 60).map { i -> (dayStartMs + i * 60_000L) to (33.0 + i * 0.01) }
+        val (hourly, replaced) = VitaBridgeCloudCollector.downsampleDenseDailyPointsWithReplaced(
+            densePts,
+            kolkata,
+            maxRawPerDay = 48,
+        )
+        assertEquals(1, hourly.size)
+        assertEquals(dayStartMs, hourly.single().first)
+        assertEquals(47, replaced.size) // first 48 minus exact hourStartMs at index 0
+        assertFalse(dayStartMs in replaced)
     }
 }

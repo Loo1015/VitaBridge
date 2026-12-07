@@ -826,6 +826,7 @@ object VitaBridgeCloudPayloadBuilder {
         sleep: TodaySnapshot.SleepData,
         zoneId: ZoneId,
     ): CloudRecord? {
+        if (sleep.isNapOnly) return null
         val totalMin = sleep.mainTotalMinutes ?: sleep.totalMinutes
         if (totalMin <= 0) return null
         val startMs = sleep.startEpochMs
@@ -1226,8 +1227,8 @@ object VitaBridgeCloudPayloadBuilder {
             val binned = ArrayList<WorkoutSeriesPoint>(cap)
             val n = sorted.size
             for (b in 0 until cap) {
-                val sIdx = (b * n) / cap
-                val eIdx = (((b + 1) * n) / cap).coerceAtLeast(sIdx + 1).coerceAtMost(n)
+                val sIdx = ((b.toLong() * n) / cap).toInt()
+                val eIdx = ((((b + 1).toLong() * n) / cap).toInt()).coerceAtLeast(sIdx + 1).coerceAtMost(n)
                 val repT = when (b) {
                     0 -> sorted.first().timeMs
                     cap - 1 -> sorted.last().timeMs
@@ -1408,11 +1409,26 @@ object VitaBridgeCloudPayloadBuilder {
      * - `workout_series`: drops self-package HC loopback, remaps merged HC workout keys to the
      *   kept parent `exercise_session.recordKey`, and prefers local series on key collision.
      */
+    data class MergeResult(
+        val records: List<CloudRecord>,
+        val supersededRecordKeys: Set<String> = emptySet(),
+    )
+
     fun mergeAndDeduplicate(
         hcRecords: List<CloudRecord>,
         localRecords: List<CloudRecord>,
         selfPackageName: String? = null,
-    ): List<CloudRecord> {
+    ): List<CloudRecord> = mergeAndDeduplicateWithSuperseded(
+        hcRecords = hcRecords,
+        localRecords = localRecords,
+        selfPackageName = selfPackageName,
+    ).records
+
+    fun mergeAndDeduplicateWithSuperseded(
+        hcRecords: List<CloudRecord>,
+        localRecords: List<CloudRecord>,
+        selfPackageName: String? = null,
+    ): MergeResult {
         val result = mutableListOf<CloudRecord>()
 
         val hcByType = hcRecords.groupBy { it.recordType }
@@ -1489,7 +1505,9 @@ object VitaBridgeCloudPayloadBuilder {
         }
         result.addAll(extra.values)
 
-        return result
+        val keptKeys = result.mapTo(HashSet()) { it.recordKey }
+        val superseded = remappedWorkoutKeys.keys.filterTo(LinkedHashSet()) { it !in keptKeys }
+        return MergeResult(records = result, supersededRecordKeys = superseded)
     }
 
     private fun mergeDailySummaries(
@@ -1720,6 +1738,12 @@ object VitaBridgeCloudPayloadBuilder {
         return out.values.toList()
     }
 
+    private data class IndexedVital(
+        val epochMs: Long,
+        val origin: String,
+        val payload: JSONObject,
+    )
+
     private fun mergeVitalPoints(
         hc: List<CloudRecord>,
         local: List<CloudRecord>,
@@ -1727,6 +1751,7 @@ object VitaBridgeCloudPayloadBuilder {
     ): List<CloudRecord> {
         val out = mutableListOf<CloudRecord>()
         val seenKeys = HashSet<String>()
+        val byType = HashMap<String, MutableList<IndexedVital>>()
         fun tryAdd(raw: CloudRecord) {
             if (!seenKeys.add(raw.recordKey)) return
             val vType = raw.payload.optString("vital_type", "")
@@ -1735,23 +1760,22 @@ object VitaBridgeCloudPayloadBuilder {
                 raw.payload.optString("source", "")
             }
             if (vType.isNotEmpty() && rawTs > 0L) {
-                val dup = out.any { existing ->
-                    if (existing.payload.optString("vital_type", "") != vType) return@any false
-                    val existingTs = epochMsFromIso(existing.recordedAt)
-                    if (existingTs <= 0L) return@any false
-                    val deltaMs = abs(existingTs - rawTs)
+                val bucket = byType[vType]
+                val dup = bucket?.any { existing ->
+                    val deltaMs = abs(existing.epochMs - rawTs)
                     if (deltaMs > 60_000L) return@any false
-                    val existingOrigin = existing.payload.optString("data_origin", "").ifBlank {
-                        existing.payload.optString("source", "")
-                    }
                     val sameOrigin = rawOrigin.isNotBlank() &&
-                        existingOrigin.equals(rawOrigin, ignoreCase = true)
+                        existing.origin.equals(rawOrigin, ignoreCase = true)
                     // Preserve legitimate repeat measurements from the same app >5 s apart (e.g. two BP readings),
                     // while deduplicating identical replay timestamps (<=5 s) and cross-source copies (<=60 s).
                     if (sameOrigin && deltaMs > 5_000L) return@any false
                     vitalValuesMatch(existing.payload, raw.payload)
-                }
+                } == true
                 if (dup) return
+                val copy = copyJson(raw.payload)
+                out.add(raw.copy(payload = copy))
+                byType.getOrPut(vType) { mutableListOf() }.add(IndexedVital(rawTs, rawOrigin, copy))
+                return
             }
             out.add(raw.copy(payload = copyJson(raw.payload)))
         }
@@ -2462,7 +2486,7 @@ object VitaBridgeCloudPayloadBuilder {
                 s.tag?.let { obj.put("tag", it) }
                 if (s.parts.size > 1) {
                     val partsArr = JSONArray()
-                    for (part in s.parts) {
+                    for (part in s.parts.take(10)) {
                         val pObj = JSONObject().put("reps", part.reps)
                         part.weight?.let { pObj.put("weight", round2(it)) }
                         partsArr.put(pObj)
