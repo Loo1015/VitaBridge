@@ -102,7 +102,7 @@
     <string name="vb_cloud_server_https_hint">Enter a reachable https:// server URL (no localhost or plaintext HTTP)</string>
     <string name="vb_cloud_server_required_toast">Please set your HTTPS server address first</string>
 
-    <string name="vb_cloud_privacy_notice">Security model: HTTPS transport encryption + optional server-side AES-256-GCM database encryption at rest (NOT end-to-end encrypted) + %1$d-day rolling hot cache. Email addresses are stored only as keyed hash index and encrypted display copy, and physically deleted upon account deletion. Your phone is the sole source of truth—GPS routes, real Bluetooth MAC addresses, and raw minute/second sensor tables are never uploaded.</string>
+    <string name="vb_cloud_privacy_notice">Security model: HTTPS transport encryption + optional server-side AES-256-GCM database encryption at rest (NOT end-to-end encrypted) + %1$d-day rolling hot cache. Email addresses are stored only as keyed hash index and encrypted display copy, and physically deleted upon account deletion. Your phone is the sole source of truth—real Bluetooth MAC addresses, identity/contact details, and notifications are never uploaded; free-text workout notes and simplified GPS routes (with 200 m endpoint trim) are off by default.</string>
 
     <string name="vb_cloud_account_row_title">Cloud account</string>
     <string name="vb_cloud_account_row_manage">Manage</string>
@@ -111,7 +111,11 @@
     <string name="vb_cloud_interval_title">Cloud sync interval</string>
     <string name="vb_cloud_interval_subtitle">Syncs structured summaries every %1$s</string>
     <string name="vb_cloud_notes_title">Sync workout notes</string>
-    <string name="vb_cloud_notes_subtitle">Off by default. When off, exercise notes and parsed strength details are stripped before upload.</string>
+    <string name="vb_cloud_notes_subtitle">Off by default. ONLY controls personal handwritten free-text notes (feelings, soreness, mood, venue notes) and does NOT affect structured exercise names, sets, reps, or weights.</string>
+    <string name="vb_cloud_routes_title">Sync workout GPS routes</string>
+    <string name="vb_cloud_routes_subtitle">Off by default. Uploads simplified GPS polylines (≤300 points). Per-km pace splits (no coordinates) always sync.</string>
+    <string name="vb_cloud_routes_trim_title">Hide first &amp; last 200 m</string>
+    <string name="vb_cloud_routes_trim_subtitle">On by default when GPS routes are enabled; trims start and finish zones for home/office privacy.</string>
     <string name="vb_cloud_sync_now">Sync now</string>
     <string name="vb_cloud_sync_done">Cloud sync finished</string>
     <string name="vb_cloud_policy_badge_enc">Encrypted at rest · %1$dd live / %2$dd backfill</string>
@@ -210,7 +214,7 @@
     <string name="vb_cloud_backfill_done">Backfill complete · %1$d / %2$d records uploaded (earliest %3$s)</string>
     <string name="vb_cloud_backfill_failed">Backfill paused · %1$d / %2$d uploaded · %3$s</string>
     <string name="vb_cloud_backfill_cancelled">Backfill cancelled · %1$d / %2$d uploaded (tap Resume to continue)</string>
-    <string name="vb_cloud_backfill_notice">Only daily summaries, sleep structure, body composition, and workout statistics (no GPS routes) are encrypted and uploaded. Backfilled history stays in the cloud temporarily for %1$d days for deep AI review; for minute-level raw sensor tables, full GPS tracks, or permanent offline archiving, use Local folder export.</string>
+    <string name="vb_cloud_backfill_notice">Only daily summaries, sleep structure, body composition, vitals, and workout statistics (no 1-minute intraday or high-frequency workout curves; GPS routes only if opted in) are encrypted and uploaded. Backfilled history stays in the cloud temporarily for %1$d days for deep AI review; for permanent offline archiving, use Local folder export.</string>
 
     <string name="vb_cloud_danger_section_title">Cloud data &amp; account</string>
     <string name="vb_cloud_clear_data_title">Clear cloud data</string>

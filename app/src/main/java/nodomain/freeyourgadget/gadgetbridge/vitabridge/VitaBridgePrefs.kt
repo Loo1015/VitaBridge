@@ -302,10 +302,20 @@ class VitaBridgePrefs @JvmOverloads constructor(
         get() = prefs.getString(PREF_CLOUD_INTERVAL_MINUTES, "30")?.toIntOrNull()?.coerceAtLeast(15) ?: 30
         set(value) = prefs.edit { putString(PREF_CLOUD_INTERVAL_MINUTES, value.coerceAtLeast(15).toString()) }
 
-    /** Privacy-first opt-in: disabled by default; when false, strips exercise_sessions.notes & parsed strength notes before cloud upload. */
+    /** Privacy-first opt-in: disabled by default; when false, strips personal free-text `notes` while keeping structured `strength_exercises`. */
     var cloudSyncWorkoutNotes: Boolean
         get() = prefs.getBoolean(PREF_CLOUD_SYNC_WORKOUT_NOTES, false)
         set(value) = prefs.edit { putBoolean(PREF_CLOUD_SYNC_WORKOUT_NOTES, value) }
+
+    /** Privacy-first opt-in: disabled by default; when true, uploads simplified GPS `route_points` (<=300 pts) on `exercise_session`. */
+    var cloudSyncWorkoutRoutes: Boolean
+        get() = prefs.getBoolean(PREF_CLOUD_SYNC_WORKOUT_ROUTES, false)
+        set(value) = prefs.edit { putBoolean(PREF_CLOUD_SYNC_WORKOUT_ROUTES, value) }
+
+    /** Enabled by default: when GPS route upload is on, trims the first & last 200 m to conceal start/end locations. */
+    var cloudHideRouteEndpoints: Boolean
+        get() = prefs.getBoolean(PREF_CLOUD_HIDE_ROUTE_ENDPOINTS, true)
+        set(value) = prefs.edit { putBoolean(PREF_CLOUD_HIDE_ROUTE_ENDPOINTS, value) }
 
     var cloudBackfillResumeRange: String
         get() = prefs.getString(KEY_CLOUD_BF_RANGE, "").orEmpty()
@@ -653,6 +663,8 @@ class VitaBridgePrefs @JvmOverloads constructor(
         const val CLOUD_INITIAL_LOOKBACK_DAYS = 30
         private const val KEY_CLOUD_SERVER_PREF = "vb_cloud_server"
         const val PREF_CLOUD_SYNC_WORKOUT_NOTES = "vitabridge_cloud_sync_workout_notes"
+        const val PREF_CLOUD_SYNC_WORKOUT_ROUTES = "vitabridge_cloud_sync_workout_routes"
+        const val PREF_CLOUD_HIDE_ROUTE_ENDPOINTS = "vitabridge_cloud_hide_route_endpoints"
         private const val KEY_CLOUD_BF_RANGE = "vitabridge_cloud_bf_range"
         private const val KEY_CLOUD_BF_CURSOR_DATE = "vitabridge_cloud_bf_cursor_date"
         private const val KEY_CLOUD_BF_UPLOADED = "vitabridge_cloud_bf_uploaded"

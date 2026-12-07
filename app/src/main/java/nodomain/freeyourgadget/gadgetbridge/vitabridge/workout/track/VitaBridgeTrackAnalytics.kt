@@ -446,7 +446,72 @@ object VitaBridgeTrackAnalytics {
         )
     }
 
-    private fun simplifyTrack(points: List<TrackSample>, maxPoints: Int): List<TrackSample> {
+    /**
+     * Trims the first and last [trimMeters] along cumulative haversine distance to conceal
+     * start/end locations (e.g. home/office). Returns an empty list if the track is shorter
+     * than `2 * trimMeters`.
+     */
+    fun trimRouteEndpoints(
+        points: List<TrackSample>,
+        trimMeters: Double = 200.0,
+    ): List<TrackSample> {
+        if (trimMeters <= 0.0) return points
+        if (points.size < 2) return emptyList()
+
+        val cum = DoubleArray(points.size)
+        for (i in 1 until points.size) {
+            cum[i] = cum[i - 1] + haversineMeters(
+                points[i - 1].lat,
+                points[i - 1].lon,
+                points[i].lat,
+                points[i].lon,
+            )
+        }
+        val total = cum.last()
+        val startTarget = trimMeters
+        val endTarget = total - trimMeters
+        if (endTarget <= startTarget) return emptyList()
+
+        val trimmed = ArrayList<TrackSample>(points.size)
+        var addedStart = false
+        for (i in 1 until points.size) {
+            val dPrev = cum[i - 1]
+            val dCurr = cum[i]
+            val seg = dCurr - dPrev
+            if (!addedStart && dCurr >= startTarget) {
+                if (dPrev == startTarget) {
+                    trimmed.add(points[i - 1])
+                } else if (dCurr == startTarget || seg <= 1e-9) {
+                    trimmed.add(points[i])
+                } else {
+                    val f = ((startTarget - dPrev) / seg).coerceIn(0.0, 1.0)
+                    trimmed.add(interpolateSample(points[i - 1], points[i], f))
+                }
+                addedStart = true
+            }
+            if (!addedStart) continue
+            if (dCurr < endTarget) {
+                val last = trimmed.lastOrNull()
+                if (last == null || last.lat != points[i].lat || last.lon != points[i].lon || last.timestampMs != points[i].timestampMs) {
+                    trimmed.add(points[i])
+                }
+            } else {
+                if (dCurr == endTarget || seg <= 1e-9) {
+                    val last = trimmed.lastOrNull()
+                    if (last == null || last.lat != points[i].lat || last.lon != points[i].lon || last.timestampMs != points[i].timestampMs) {
+                        trimmed.add(points[i])
+                    }
+                } else if (dPrev < endTarget) {
+                    val f = ((endTarget - dPrev) / seg).coerceIn(0.0, 1.0)
+                    trimmed.add(interpolateSample(points[i - 1], points[i], f))
+                }
+                break
+            }
+        }
+        return if (trimmed.size >= 2) trimmed else emptyList()
+    }
+
+    fun simplifyTrack(points: List<TrackSample>, maxPoints: Int): List<TrackSample> {
         if (points.size <= maxPoints) return points
         if (maxPoints <= 2) return listOf(points.first(), points.last())
 

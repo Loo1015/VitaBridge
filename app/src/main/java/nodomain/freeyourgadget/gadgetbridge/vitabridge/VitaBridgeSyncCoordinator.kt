@@ -279,6 +279,7 @@ class VitaBridgeSyncCoordinator(
                     zoneId = zoneId,
                     user = user,
                     aggregateDailySummaries = true,
+                    includeHighResSeries = true,
                 )
                 // Keep live HC ingestion bounded to the rolling hot-cache window so a historical
                 // Health Connect rebuild does not flood live sync with expired daily rows.
@@ -321,6 +322,7 @@ class VitaBridgeSyncCoordinator(
                 dates = enrichDates,
                 zoneId = zoneId,
                 user = user,
+                includeHighResSeries = true,
             )
         }.onFailure { LOG.debug("Cloud local enrichment skipped", it) }.getOrDefault(emptyList())
 

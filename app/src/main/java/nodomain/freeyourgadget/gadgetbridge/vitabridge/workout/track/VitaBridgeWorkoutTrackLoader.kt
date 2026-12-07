@@ -51,6 +51,14 @@ import javax.xml.parsers.DocumentBuilderFactory
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+data class RawActivitySeriesSample(
+    val timestampMs: Long,
+    val heartRateBpm: Int? = null,
+    val speedMps: Float? = null,
+    val elevationMeters: Double? = null,
+    val cadenceSpm: Int? = null,
+)
+
 sealed interface TrackLoadResult {
     data class Loaded(val summary: TrackSummary) : TrackLoadResult
     data class ConsentRequired(val hcSessionId: String) : TrackLoadResult
@@ -329,7 +337,60 @@ object VitaBridgeWorkoutTrackLoader {
         return if (start <= end) start..end else null
     }
 
-    private fun readLocalBandHeartRates(window: LongRange): List<Pair<Long, Int>> {
+    /**
+     * Loads timestamped sensor points from a local DB `ActivityTrack` even when GPS coordinates
+     * are absent (e.g. indoor treadmill / strength / cycling workouts). Brand-neutral.
+     */
+    suspend fun loadRawLocalActivitySeries(
+        context: Context,
+        workout: UnifiedWorkout,
+    ): List<RawActivitySeriesSample> = withContext(Dispatchers.IO) {
+        val summaryId = workout.localSummaryId ?: return@withContext emptyList()
+        val app = GBApplication.appOrNull() ?: return@withContext emptyList()
+        if (!workout.isLocalDb) return@withContext emptyList()
+        try {
+            val summary = GBApplication.acquireDbReadOnly().use { db ->
+                db.daoSession.baseActivitySummaryDao.load(summaryId)
+            } ?: return@withContext emptyList()
+            val decision = VitaBridgeWorkoutDeviceResolver.resolve(
+                isLocalDb = workout.isLocalDb,
+                localSummaryId = summaryId,
+                localDeviceAddress = workout.localDeviceAddress ?: summary.device?.identifier,
+                devices = app.deviceManager.devices,
+                addressOf = { it.address },
+            )
+            if (decision !is VitaBridgeWorkoutDeviceResolver.Decision.DEVICE_FOUND) {
+                return@withContext emptyList()
+            }
+            val device = decision.device
+            val provider = device.deviceCoordinator.getActivityTrackProvider(device, context)
+                ?: return@withContext emptyList()
+            val track = provider.getActivityTrack(summary) ?: return@withContext emptyList()
+            val points = track.allPoints ?: return@withContext emptyList()
+            points.mapNotNull { pt ->
+                val ts = pt.time?.time ?: return@mapNotNull null
+                val hr = pt.heartRate.takeIf { it in 30..240 }
+                val spd = pt.speed.takeIf { it > 0f && it.isFinite() }
+                val ele = pt.altitude.takeIf { it > GPSCoordinate.UNKNOWN_ALTITUDE && it.isFinite() }
+                val cad = pt.cadence.takeIf { it > 0 }
+                if (hr == null && spd == null && ele == null && cad == null) return@mapNotNull null
+                RawActivitySeriesSample(
+                    timestampMs = ts,
+                    heartRateBpm = hr,
+                    speedMps = spd,
+                    elevationMeters = ele,
+                    cadenceSpm = cad,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            LOG.debug("Failed loading raw local activity series for summaryId={}", summaryId, e)
+            emptyList()
+        }
+    }
+
+    internal fun readLocalBandHeartRates(window: LongRange): List<Pair<Long, Int>> {
         val app = GBApplication.appOrNull() ?: return emptyList()
         return try {
             val devices = app.deviceManager.devices

@@ -89,12 +89,19 @@ data class TodaySnapshot(
     val napCount: Int = 0,
     val napMinutes: Int = 0,
     val naps: List<NapData> = emptyList(),
+    val stressMin: Int? = null,
+    val stressMax: Int? = null,
 ) {
     data class NapData(
         val startEpochMs: Long,
         val endEpochMs: Long,
         val durationMinutes: Int,
         val source: String? = null,
+    )
+    data class SleepStageSegment(
+        val stage: String,
+        val startEpochMs: Long,
+        val endEpochMs: Long,
     )
     data class KcalData(val total: Int, val active: Int, val resting: Int)
     data class HrData(val latest: Int, val resting: Int, val min: Int, val max: Int, val avg: Int)
@@ -108,6 +115,7 @@ data class TodaySnapshot(
         val startEpochMs: Long? = null,
         val endEpochMs: Long? = null,
         val awakeCount: Int = 0,
+        val stages: List<SleepStageSegment> = emptyList(),
     )
     data class HrvData(val weeklyAverage: Int, val lastNight: Int)
     data class StepsData(val total: Int, val goal: Int)
@@ -302,6 +310,8 @@ object VitaBridgeTodaySnapshotLoader {
 
     private data class CoreHr(val latest: Int, val deviceResting: Int?, val samples: List<Int>)
 
+    private data class CoreStress(val data: StressData, val min: Int, val max: Int)
+
     private data class CoreDbBundle(
         val hourlyBand: FloatArray,
         val hr: CoreHr?,
@@ -311,6 +321,8 @@ object VitaBridgeTodaySnapshotLoader {
         val distance: TodaySnapshot.DistanceData?,
         val activeTime: TodaySnapshot.ActiveTimeData?,
         val stress: StressData?,
+        val stressMin: Int?,
+        val stressMax: Int?,
         val spo2: TodaySnapshot.Spo2Data?,
         val weight: TodaySnapshot.WeightData?,
         val goals: TodaySnapshot.GoalsData?,
@@ -468,6 +480,8 @@ object VitaBridgeTodaySnapshotLoader {
                         source = it.source,
                     )
                 },
+                stressMin = core.stressMin,
+                stressMax = core.stressMax,
             )
         }
     }
@@ -487,7 +501,7 @@ object VitaBridgeTodaySnapshotLoader {
     ): CoreDbBundle {
         val emptyHourly = FloatArray(WidgetHistory.HOURS_PER_DAY)
         if (devices.isEmpty()) {
-            return CoreDbBundle(emptyHourly, null, null, null, null, null, null, null, null, null, null)
+            return CoreDbBundle(emptyHourly, null, null, null, null, null, null, null, null, null, null, null, null)
         }
 
         val user = ActivityUser()
@@ -598,9 +612,10 @@ object VitaBridgeTodaySnapshotLoader {
                 }.getOrNull()
 
                 // --- 6. Stress (single pass inside the same DB session) ---
-                val stress = runCatching {
+                val coreStress = runCatching {
                     computeStressInDb(devices, db, dayStartMs, dayEndMs, hoursStarted)
                 }.getOrNull()
+                val stress = coreStress?.data
 
                 // --- 7. SpO2 (single pass inside the same DB session) ---
                 val spo2 = runCatching {
@@ -637,6 +652,8 @@ object VitaBridgeTodaySnapshotLoader {
                     distance = distance,
                     activeTime = activeTime,
                     stress = stress,
+                    stressMin = coreStress?.min,
+                    stressMax = coreStress?.max,
                     spo2 = spo2,
                     weight = weight,
                     goals = goals,
@@ -644,7 +661,7 @@ object VitaBridgeTodaySnapshotLoader {
             }
         }.getOrElse { e ->
             LOG.warn("Failed loading core Today snapshot for $day", e)
-            CoreDbBundle(emptyHourly, null, null, null, null, null, null, null, null, null, null)
+            CoreDbBundle(emptyHourly, null, null, null, null, null, null, null, null, null, null, null, null)
         }
     }
 
@@ -767,6 +784,7 @@ object VitaBridgeTodaySnapshotLoader {
         var startMs: Long? = null
         var endMs: Long? = null
         var awakeCount = 0
+        var stageSegments: List<TodaySnapshot.SleepStageSegment> = emptyList()
 
         val mainSession = bestSessions.maxByOrNull { it.totalSleepDuration }
         if (mainSession != null) {
@@ -774,6 +792,15 @@ object VitaBridgeTodaySnapshotLoader {
             endMs = mainSession.endTime
             awakeCount = bestSessions.sumOf { session ->
                 session.stages.count { st -> st.kind == ActivityKind.AWAKE_SLEEP && st.duration > 0L }
+            }
+            stageSegments = mainSession.stages.mapNotNull { st ->
+                val canonical = canonicalSleepStage(st.kind) ?: return@mapNotNull null
+                if (st.endTime <= st.startTime) return@mapNotNull null
+                TodaySnapshot.SleepStageSegment(
+                    stage = canonical,
+                    startEpochMs = st.startTime,
+                    endEpochMs = st.endTime,
+                )
             }
         }
 
@@ -804,6 +831,21 @@ object VitaBridgeTodaySnapshotLoader {
                         if (awakeCount == 0) {
                             awakeCount = stretches.count { it.lane == SLEEP_LANE_AWAKE }
                         }
+                        if (stageSegments.isEmpty()) {
+                            stageSegments = stretches.mapNotNull { stretch ->
+                                val stStart = stretch.start * 1000L
+                                val stEnd = stretch.end * 1000L
+                                if (stEnd <= stStart) return@mapNotNull null
+                                val label = when (stretch.lane) {
+                                    SLEEP_LANE_AWAKE -> "awake"
+                                    1 -> "rem"
+                                    2 -> "light"
+                                    3 -> "deep"
+                                    else -> return@mapNotNull null
+                                }
+                                TodaySnapshot.SleepStageSegment(label, stStart, stEnd)
+                            }
+                        }
                     }
                 }
             }
@@ -819,7 +861,17 @@ object VitaBridgeTodaySnapshotLoader {
             startEpochMs = startMs,
             endEpochMs = endMs,
             awakeCount = awakeCount,
+            stages = stageSegments,
         )
+    }
+
+    private fun canonicalSleepStage(kind: ActivityKind): String? = when (kind) {
+        ActivityKind.DEEP_SLEEP -> "deep"
+        ActivityKind.LIGHT_SLEEP -> "light"
+        ActivityKind.REM_SLEEP -> "rem"
+        ActivityKind.AWAKE_SLEEP -> "awake"
+        ActivityKind.SLEEP_ANY -> "sleeping"
+        else -> null
     }
 
     private fun sleepLane(kind: ActivityKind): Int? = when (kind) {
@@ -885,12 +937,14 @@ object VitaBridgeTodaySnapshotLoader {
         dayStartMs: Long,
         dayEndMs: Long,
         hoursStarted: Int,
-    ): StressData? {
+    ): CoreStress? {
         val stressDevices = devices.filter { it.deviceCoordinator.supportsStressMeasurement(it) }
         if (stressDevices.isEmpty()) return null
 
         var stressDevice: GBDevice? = null
         var averageStress = -1.0
+        var minStress = Int.MAX_VALUE
+        var maxStress = 0
         val totalTime = IntArray(StressFragment.StressType.entries.size)
 
         for (dev in stressDevices) {
@@ -911,10 +965,12 @@ object VitaBridgeTodaySnapshotLoader {
                 }
             }
             averageStress = valid.sumOf { it.stress }.toDouble() / valid.size
+            minStress = valid.minOf { it.stress }
+            maxStress = valid.maxOf { it.stress }
         }
 
         val device = stressDevice ?: return null
-        return StressData(
+        val data = StressData(
             value = averageStress.roundToInt(),
             ranges = device.deviceCoordinator.stressRanges,
             totalTime = totalTime,
@@ -922,6 +978,11 @@ object VitaBridgeTodaySnapshotLoader {
             hoursStarted = hoursStarted,
             quarters = null,
             latestSeconds = null,
+        )
+        return CoreStress(
+            data = data,
+            min = if (minStress == Int.MAX_VALUE) data.value else minStress,
+            max = if (maxStress <= 0) data.value else maxStress,
         )
     }
 

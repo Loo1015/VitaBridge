@@ -102,7 +102,7 @@
     <string name="vb_cloud_server_https_hint">请输入可访问的 https:// 服务器地址（不支持 localhost 或明文 HTTP）</string>
     <string name="vb_cloud_server_required_toast">请先设置 HTTPS 服务器地址</string>
 
-    <string name="vb_cloud_privacy_notice">安全说明：HTTPS 传输加密 + 可选服务端 AES-256-GCM 数据库静态加密（非端到端加密）+ %1$d 天滚动热缓存。邮箱仅以带密钥哈希索引与密文存储，注销即物理删除。手机本地为唯一真源，绝不上传 GPS 轨迹、真实蓝牙 MAC 或逐分钟/逐秒原始传感器底表。</string>
+    <string name="vb_cloud_privacy_notice">安全说明：HTTPS 传输加密 + 可选服务端 AES-256-GCM 数据库静态加密（非端到端加密）+ %1$d 天滚动热缓存。邮箱仅以带密钥哈希索引与密文存储，注销即物理删除。手机本地为唯一真源，绝不上传真实蓝牙 MAC、通讯/身份隐私或通知内容；个人手写训练备注与简化 GPS 轨迹（默认隐藏起终点各 200 米）默认关闭。</string>
 
     <string name="vb_cloud_account_row_title">云端账号</string>
     <string name="vb_cloud_account_row_manage">管理</string>
@@ -111,7 +111,11 @@
     <string name="vb_cloud_interval_title">定时同步周期</string>
     <string name="vb_cloud_interval_subtitle">每 %1$s 同步结构化摘要与记录</string>
     <string name="vb_cloud_notes_title">同步训练备注（notes）</string>
-    <string name="vb_cloud_notes_subtitle">默认关闭；关闭时端侧发前会清空训练备注与解析出的力量明细</string>
+    <string name="vb_cloud_notes_subtitle">默认关闭。仅控制个人手写自由文本备注（感受、酸痛、心情、场地备注等），不影响结构化动作名、组数、次数与重量同步。</string>
+    <string name="vb_cloud_routes_title">同步运动 GPS 轨迹</string>
+    <string name="vb_cloud_routes_subtitle">默认关闭。开启后仅上传简化轨迹点（≤300 点）；不含经纬度的每公里分段配速默认始终同步。</string>
+    <string name="vb_cloud_routes_trim_title">隐藏起终点各 200 米</string>
+    <string name="vb_cloud_routes_trim_subtitle">开启 GPS 轨迹时默认启用，裁剪起点与终点各 200 米以保护住址与办公地隐私。</string>
     <string name="vb_cloud_sync_now">立即同步</string>
     <string name="vb_cloud_sync_done">云端同步已完成</string>
     <string name="vb_cloud_policy_badge_enc">静态密文落盘 · 日常 %1$d 天 / 补推 %2$d 天</string>
@@ -210,7 +214,7 @@
     <string name="vb_cloud_backfill_done">补推完成 · 已上传 %1$d / %2$d 条（最早 %3$s）</string>
     <string name="vb_cloud_backfill_failed">补推已中断 · 已同步 %1$d / %2$d 条 · %3$s</string>
     <string name="vb_cloud_backfill_cancelled">已取消补推 · 已同步 %1$d / %2$d 条（可点击「继续」幂等续传）</string>
-    <string name="vb_cloud_backfill_notice">仅加密上传每日汇总、睡眠结构、体脂称重与运动统计（不含 GPS 轨迹），补推历史在云端临时保留 %1$d 天供 AI 深度复盘；如需逐分钟原始采样、完整 GPS 轨迹或永久离线归档，请使用「本地导出」保存至电脑。</string>
+    <string name="vb_cloud_backfill_notice">历史补推仅加密上传每日汇总、睡眠结构、体脂称重、体征与运动统计（不上传逐分钟曲线或高频运动曲线；GPS 轨迹仅在手动开启时同步），在云端临时保留 %1$d 天供 AI 深度复盘；如需永久离线归档，请使用「本地导出」保存至电脑。</string>
 
     <string name="vb_cloud_danger_section_title">云端数据与账号管理</string>
     <string name="vb_cloud_clear_data_title">一键清空云端数据</string>

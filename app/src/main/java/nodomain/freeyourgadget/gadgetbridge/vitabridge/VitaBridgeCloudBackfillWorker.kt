@@ -113,6 +113,8 @@ class VitaBridgeCloudBackfillWorker(
                     endDate = sEnd,
                     zoneId = zoneId,
                     user = user,
+                    includeHighResSeries = false,
+                    includeTrackDetails = false,
                     isCancelled = { isStopped },
                 )
                 sliceCounts[idx] = records.size
@@ -182,6 +184,8 @@ class VitaBridgeCloudBackfillWorker(
                 endDate = sEnd,
                 zoneId = zoneId,
                 user = user,
+                includeHighResSeries = false,
+                includeTrackDetails = true,
                 isCancelled = { isStopped },
             )
             if (records.isEmpty()) {

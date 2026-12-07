@@ -20,12 +20,18 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import androidx.health.connect.client.records.SleepSessionRecord
+import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.TrackSample
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.VitaBridgeTrackAnalytics
+import nodomain.freeyourgadget.gadgetbridge.widgets.impl.StressData
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -148,6 +154,12 @@ class VitaBridgeCloudV1Test {
         assertEquals(1, sleep.payload.getInt("awake_count"))
         assertEquals(54.0, sleep.payload.getDouble("sleep_hr_avg"), 0.01)
         assertFalse(sleep.payload.getBoolean("is_nap"))
+        val stages = sleep.payload.getJSONArray("stages")
+        assertEquals(4, stages.length())
+        assertEquals("deep", stages.getJSONObject(0).getString("stage"))
+        assertEquals("awake", stages.getJSONObject(1).getString("stage"))
+        assertEquals("light", stages.getJSONObject(2).getString("stage"))
+        assertEquals("rem", stages.getJSONObject(3).getString("stage"))
 
         val body = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION }
         assertEquals(22.2, body.payload.getDouble("bmi"), 0.05)
@@ -156,10 +168,11 @@ class VitaBridgeCloudV1Test {
 
         val exOff = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION }
         val exOffStr = exOff.toJsonObject().toString()
-        assertFalse("GPS latitude must never leave phone", exOffStr.contains("31.2304"))
+        assertFalse("GPS latitude must never leave phone when opt-in route is off", exOffStr.contains("31.2304"))
         assertFalse("GPS route key must never leave phone", exOff.payload.has("route"))
+        assertFalse("route_points must be omitted when includeWorkoutRoutes is off", exOff.payload.has("route_points"))
         assertFalse("notes must be stripped when toggle is off", exOff.payload.has("notes"))
-        assertFalse("strength_exercises must be stripped when toggle is off", exOff.payload.has("strength_exercises"))
+        assertTrue("strength_exercises must upload by default even when notes toggle is off", exOff.payload.has("strength_exercises"))
         assertTrue(exOff.payload.has("hr_zones_minutes"))
         assertEquals(360, exOff.payload.getInt("avg_pace_sec_per_km"))
 
@@ -362,6 +375,8 @@ class VitaBridgeCloudV1Test {
             VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION,
             VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
             VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+            VitaBridgeCloudPayloadBuilder.TYPE_INTRADAY_SERIES,
+            VitaBridgeCloudPayloadBuilder.TYPE_WORKOUT_SERIES,
         ).mapIndexed { idx, type ->
             VitaBridgeCloudPayloadBuilder.CloudRecord(
                 recordType = type,
@@ -423,10 +438,18 @@ class VitaBridgeCloudV1Test {
         assertEquals("live", env.getString("mode"))
 
         val recs = env.getJSONArray("records")
-        assertEquals(5, recs.length())
+        assertEquals(7, recs.length())
         val recTypes = (0 until recs.length()).map { recs.getJSONObject(it).getString("record_type") }.toSet()
         assertEquals(
-            setOf("daily_summary", "sleep_session", "body_composition", "exercise_session", "vital_point"),
+            setOf(
+                "daily_summary",
+                "sleep_session",
+                "body_composition",
+                "exercise_session",
+                "vital_point",
+                "intraday_series",
+                "workout_series",
+            ),
             recTypes,
         )
         val firstRec = recs.getJSONObject(0)
@@ -926,5 +949,599 @@ class VitaBridgeCloudV1Test {
         )!!
         assertEquals(61, withWeekly.payload.getInt("hrv_rmssd_ms"))
         assertEquals(57, withWeekly.payload.getInt("hrv_weekly_avg_ms"))
+    }
+
+    @Test
+    fun strengthExercises_defaultOnWithDropSetParts_whileFreeTextNotesStayOff() {
+        val rawNotes = "Bench Press\n80×8↘60×10↘40×12 D, 80×6 F\n\nFelt tired after poor sleep"
+        val workout = UnifiedWorkout(
+            id = "wo-str-1",
+            title = "Upper Body",
+            category = WorkoutCategory.STRENGTH,
+            startTimeMs = 1_765_015_200_000L,
+            endTimeMs = 1_765_018_800_000L,
+            durationMinutes = 60,
+            sourcePackage = "ch.duartesantos.opengym",
+            sourceLabel = "OpenGym",
+            isLocalDb = false,
+            localSummaryId = null,
+            localDeviceAddress = null,
+            mergedSourceCount = 1,
+            avgHeartRate = 122,
+            maxHeartRate = 154,
+            hrSeries = listOf(115f, 128f, 142f),
+            hrSourceLabel = null,
+            hrLinkedByTimeWindow = false,
+            activeCaloriesKcal = 320,
+            distanceMeters = null,
+            avgSpeedMps = null,
+            elevationGainMeters = null,
+            notes = rawNotes,
+            notesSourcePackage = "ch.duartesantos.opengym",
+            hcRecordId = "og-1",
+        )
+
+        val recOff = VitaBridgeCloudPayloadBuilder.exerciseFromUnifiedWorkout(
+            workout = workout,
+            zoneId = shanghai,
+            user = VitaBridgeCloudPayloadBuilder.UserContext(includeWorkoutNotes = false),
+        )
+        assertFalse(recOff.payload.has("notes"))
+        assertFalse("Free-text personal note must not leak", recOff.toJsonObject().toString().contains("Felt tired"))
+        val exercises = recOff.payload.getJSONArray("strength_exercises")
+        assertEquals(1, exercises.length())
+        val bench = exercises.getJSONObject(0)
+        assertEquals("Bench Press", bench.getString("name"))
+        assertEquals(2, bench.getInt("set_count"))
+        val dropSet = bench.getJSONArray("sets").getJSONObject(0)
+        assertEquals(80.0, dropSet.getDouble("weight"), 0.01)
+        assertEquals(30, dropSet.getInt("reps"))
+        assertEquals("D", dropSet.getString("tag"))
+        val parts = dropSet.getJSONArray("parts")
+        assertEquals(3, parts.length())
+        assertEquals(80.0, parts.getJSONObject(0).getDouble("weight"), 0.01)
+        assertEquals(8, parts.getJSONObject(0).getInt("reps"))
+        assertEquals(60.0, parts.getJSONObject(1).getDouble("weight"), 0.01)
+        assertEquals(10, parts.getJSONObject(1).getInt("reps"))
+        assertEquals(40.0, parts.getJSONObject(2).getDouble("weight"), 0.01)
+        assertEquals(12, parts.getJSONObject(2).getInt("reps"))
+        val straightSet = bench.getJSONArray("sets").getJSONObject(1)
+        assertEquals(80.0, straightSet.getDouble("weight"), 0.01)
+        assertEquals(6, straightSet.getInt("reps"))
+        assertFalse("Single-part set stays compact without redundant parts", straightSet.has("parts"))
+
+        val recOn = VitaBridgeCloudPayloadBuilder.exerciseFromUnifiedWorkout(
+            workout = workout,
+            zoneId = shanghai,
+            user = VitaBridgeCloudPayloadBuilder.UserContext(includeWorkoutNotes = true),
+        )
+        assertEquals(rawNotes, recOn.payload.getString("notes"))
+        assertTrue(recOn.payload.has("strength_exercises"))
+    }
+
+    @Test
+    fun sleepStages_normalizesMergesCapsAt300_andCopiesFromHcOnMerge() {
+        val t0 = 1_764_946_800_000L
+        val rawSegments = listOf(
+            TodaySnapshot.SleepStageSegment("deep", t0, t0), // zero duration -> skip
+            TodaySnapshot.SleepStageSegment("deep", t0 + 60_000L, t0), // negative -> skip
+            TodaySnapshot.SleepStageSegment("unknown_stage", t0, t0 + 60_000L), // invalid -> skip
+            TodaySnapshot.SleepStageSegment("DEEP", t0, t0 + 60_000L),
+            TodaySnapshot.SleepStageSegment("deep", t0 + 60_000L, t0 + 180_000L), // contiguous -> merge
+            TodaySnapshot.SleepStageSegment("rem", t0 + 180_000L, t0 + 300_000L),
+        )
+        val snapSleep = TodaySnapshot.SleepData(
+            totalMinutes = 5,
+            score = 80,
+            deepMinutes = 3,
+            lightMinutes = 0,
+            remMinutes = 2,
+            awakeMinutes = 0,
+            startEpochMs = t0,
+            endEpochMs = t0 + 300_000L,
+            awakeCount = 0,
+            stages = rawSegments,
+        )
+        val built = VitaBridgeCloudPayloadBuilder.sleepFromSnapshot(LocalDate.of(2026, 12, 6), snapSleep, shanghai)!!
+        val stages = built.payload.getJSONArray("stages")
+        assertEquals(2, stages.length())
+        assertEquals("deep", stages.getJSONObject(0).getString("stage"))
+        assertEquals("rem", stages.getJSONObject(1).getString("stage"))
+
+        // Defensive 300-entry cap on alternating stages.
+        val alternating = (0 until 360).map { i ->
+            TodaySnapshot.SleepStageSegment(
+                stage = if (i % 2 == 0) "light" else "deep",
+                startEpochMs = t0 + i * 60_000L,
+                endEpochMs = t0 + (i + 1) * 60_000L,
+            )
+        }
+        val capped = VitaBridgeCloudPayloadBuilder.sleepFromSnapshot(
+            LocalDate.of(2026, 12, 6),
+            snapSleep.copy(stages = alternating),
+            shanghai,
+        )!!
+        assertEquals(300, capped.payload.getJSONArray("stages").length())
+
+        // Merge fallback: local has numeric stage minutes but lacks `stages` timeline -> copies from HC.
+        val localNoTimeline = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "local:sleep:$t0",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:00:00+08:00",
+            payload = JSONObject()
+                .put("start_time", "2026-12-05T23:00:00+08:00")
+                .put("end_time", "2026-12-06T07:00:00+08:00")
+                .put("is_nap", false)
+                .put("total_sleep_minutes", 460)
+                .put("deep_minutes", 100)
+                .put("light_minutes", 260)
+                .put("rem_minutes", 100),
+        )
+        val hcWithTimeline = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "hc:slp-timeline",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:00:00+08:00",
+            payload = JSONObject()
+                .put("start_time", "2026-12-05T23:00:00+08:00")
+                .put("end_time", "2026-12-06T07:00:00+08:00")
+                .put("is_nap", false)
+                .put("total_sleep_minutes", 460)
+                .put("data_origin", "com.external.band")
+                .put(
+                    "stages",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("stage", "deep")
+                            .put("start", "2026-12-05T23:00:00+08:00")
+                            .put("end", "2026-12-06T00:40:00+08:00"),
+                    ),
+                ),
+        )
+        val merged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = listOf(hcWithTimeline),
+            localRecords = listOf(localNoTimeline),
+            selfPackageName = "nodomain.freeyourgadget.vitabridge",
+        )
+        assertEquals(1, merged.size)
+        assertEquals(1, merged.single().payload.getJSONArray("stages").length())
+    }
+
+    @Test
+    fun localVitalPoints_selfOriginHcDrop_andDenseDailyDownsampling() {
+        val ts = 1_764_979_200_000L // 2026-12-06T08:00:00+08:00
+        val selfPkg = "nodomain.freeyourgadget.vitabridge"
+
+        val bodyTemp = VitaBridgeCloudPayloadBuilder.localBodyTemperatureVital(ts, 36.65, shanghai, "Band")!!
+        val skinTemp = VitaBridgeCloudPayloadBuilder.localSkinTemperatureVital(ts, 33.4, shanghai, "Band")!!
+        val resp = VitaBridgeCloudPayloadBuilder.localRespiratoryRateVital(ts, 14.5, shanghai, "Band")!!
+        val bp = VitaBridgeCloudPayloadBuilder.localBloodPressureVital(ts, 118.0, 76.0, shanghai, "Cuff")!!
+        val glucose = VitaBridgeCloudPayloadBuilder.localBloodGlucoseVital(ts, 99.1, shanghai, "Meter")!!
+        val vo2 = VitaBridgeCloudPayloadBuilder.localVo2MaxVital(ts, 48.2, shanghai, "Watch")!!
+
+        assertEquals("local:vital:body_temperature:$ts", bodyTemp.recordKey)
+        assertEquals(36.65, bodyTemp.payload.getDouble("temperature_celsius"), 0.01)
+        assertEquals("local:vital:skin_temperature:$ts", skinTemp.recordKey)
+        assertEquals(33.4, skinTemp.payload.getDouble("baseline_celsius"), 0.01)
+        assertEquals("local:vital:respiratory_rate:$ts", resp.recordKey)
+        assertEquals("local:vital:blood_pressure:$ts", bp.recordKey)
+        assertEquals(118.0, bp.payload.getDouble("systolic_mmhg"), 0.01)
+        assertEquals("local:vital:blood_glucose:$ts", glucose.recordKey)
+        assertEquals(5.5, glucose.payload.getDouble("level_mmol_l"), 0.02)
+        assertEquals("local:vital:vo2_max:$ts", vo2.recordKey)
+        assertNull(VitaBridgeCloudPayloadBuilder.localBodyTemperatureVital(ts, 99.0, shanghai))
+        assertNull(VitaBridgeCloudPayloadBuilder.localBloodGlucoseVital(ts, 0.0, shanghai))
+
+        // Self-origin HC vital is dropped even if local lacks that exact timestamp;
+        // external HC duplicate in same minute is deduped; distinct external HC vital is kept.
+        val selfHcVital = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+            recordKey = "hc:bp-self",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T09:30:00+08:00",
+            payload = JSONObject()
+                .put("vital_type", "blood_pressure")
+                .put("systolic_mmhg", 120.0)
+                .put("diastolic_mmhg", 80.0)
+                .put("data_origin", selfPkg),
+        )
+        val extHcDup = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+            recordKey = "hc:bp-ext-dup",
+            localDate = bp.localDate,
+            recordedAt = bp.recordedAt,
+            payload = JSONObject()
+                .put("vital_type", "blood_pressure")
+                .put("systolic_mmhg", 118.2)
+                .put("diastolic_mmhg", 76.1)
+                .put("data_origin", "com.external.cuff"),
+        )
+        val extHcDistinct = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_VITAL_POINT,
+            recordKey = "hc:bp-ext-pm",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T20:00:00+08:00",
+            payload = JSONObject()
+                .put("vital_type", "blood_pressure")
+                .put("systolic_mmhg", 124.0)
+                .put("diastolic_mmhg", 79.0)
+                .put("data_origin", "com.external.cuff"),
+        )
+        val merged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = listOf(selfHcVital, extHcDup, extHcDistinct),
+            localRecords = listOf(bp),
+            selfPackageName = selfPkg,
+        )
+        assertEquals(setOf(bp.recordKey, "hc:bp-ext-pm"), merged.map { it.recordKey }.toSet())
+
+        // Dense stream (>48 pts/day) collapses to <= 24 hourly averages.
+        val dense = (0 until 120).map { i -> (ts + i * 60_000L) to (33.0 + (i % 5) * 0.1) }
+        val collapsed = VitaBridgeCloudCollector.downsampleDenseDailyPoints(dense, shanghai)
+        assertEquals(2, collapsed.size)
+        val sparse = dense.take(10)
+        assertEquals(10, VitaBridgeCloudCollector.downsampleDenseDailyPoints(sparse, shanghai).size)
+    }
+
+    @Test
+    fun kmSplits_defaultOnWithoutCoords_andOptInRoutePointsSimplifiedAndTrimmed() {
+        val t0 = 1_764_979_200_000L
+        // 600 points (~2.4 km curved north-south route, ~4 m step, gentle oscillation so DP must prune).
+        val samples = (0 until 600).map { i ->
+            val lat = 31.23000 + i * 0.000036 // ~4.0 m per step -> ~2400 m total
+            val lon = 121.47000 + kotlin.math.sin(i * 0.25) * 0.00018
+            TrackSample(
+                lat = lat,
+                lon = lon,
+                elevationMeters = 10.0 + (i * 0.02),
+                timestampMs = t0 + i * 1_500L,
+                heartRateBpm = 145 + (i % 15),
+                cadenceSpm = 174,
+            )
+        }
+        val summary = VitaBridgeTrackAnalytics.analyze(samples, WorkoutCategory.RUNNING)!!
+        val wo = UnifiedWorkout(
+            id = "run-1",
+            title = "Park Run",
+            category = WorkoutCategory.RUNNING,
+            startTimeMs = t0,
+            endTimeMs = t0 + 599 * 1_500L,
+            durationMinutes = 15,
+            sourcePackage = null,
+            sourceLabel = "Band",
+            isLocalDb = true,
+            localSummaryId = 42L,
+            localDeviceAddress = null,
+            mergedSourceCount = 1,
+            avgHeartRate = 152,
+            maxHeartRate = 165,
+            hrSeries = listOf(145f, 155f),
+            hrSourceLabel = null,
+            hrLinkedByTimeWindow = false,
+            activeCaloriesKcal = 190,
+            distanceMeters = summary.totalDistanceMeters,
+            avgSpeedMps = null,
+            elevationGainMeters = null,
+        )
+
+        // Default OFF: km_splits present with ZERO coordinates; route_points completely absent.
+        val recOff = VitaBridgeCloudPayloadBuilder.exerciseFromUnifiedWorkout(
+            workout = wo,
+            zoneId = shanghai,
+            user = VitaBridgeCloudPayloadBuilder.UserContext(includeWorkoutRoutes = false),
+            trackSummary = summary,
+        )
+        val offJson = recOff.toJsonObject().toString()
+        assertTrue(recOff.payload.has("km_splits"))
+        val splits = recOff.payload.getJSONArray("km_splits")
+        assertTrue(splits.length() >= 2)
+        val s1 = splits.getJSONObject(0)
+        assertEquals(1, s1.getInt("km"))
+        assertTrue(s1.getInt("pace_sec_per_km") > 0)
+        assertFalse(s1.has("lat"))
+        assertFalse(s1.has("lng"))
+        assertFalse(recOff.payload.has("route_points"))
+        assertFalse(recOff.payload.has("route_trimmed_meters"))
+        assertFalse("Coordinates must not leak when routes are off", offJson.contains("31.23"))
+
+        // Opt-in ON with default 200 m endpoint trim: <= 300 points, start/end trimmed by ~200 m.
+        val recOn = VitaBridgeCloudPayloadBuilder.exerciseFromUnifiedWorkout(
+            workout = wo,
+            zoneId = shanghai,
+            user = VitaBridgeCloudPayloadBuilder.UserContext(
+                includeWorkoutRoutes = true,
+                hideRouteEndpoints = true,
+            ),
+            trackSummary = summary,
+        )
+        val routePts = recOn.toJsonObject().getJSONObject("payload").getJSONArray("route_points")
+        assertTrue("Expected <= 300 simplified points, got ${routePts.length()}", routePts.length() in 2..300)
+        assertEquals(200, recOn.payload.getInt("route_trimmed_meters"))
+        val firstPt = routePts.getJSONArray(0)
+        val lastPt = routePts.getJSONArray(routePts.length() - 1)
+        assertEquals(4, firstPt.length()) // [lat, lng, ele, offset_sec]
+        val startTrimDist = VitaBridgeTrackAnalytics.haversineMeters(
+            samples.first().lat,
+            samples.first().lon,
+            firstPt.getDouble(0),
+            firstPt.getDouble(1),
+        )
+        val endTrimDist = VitaBridgeTrackAnalytics.haversineMeters(
+            samples.last().lat,
+            samples.last().lon,
+            lastPt.getDouble(0),
+            lastPt.getDouble(1),
+        )
+        assertTrue("Start endpoint must be trimmed (dist=$startTrimDist m)", startTrimDist >= 100.0)
+        assertTrue("End endpoint must be trimmed (dist=$endTrimDist m)", endTrimDist >= 100.0)
+
+        // Short <400 m walk around home must emit NO route_points when hideRouteEndpoints = true.
+        val shortTrack = samples.take(40) // ~160 m
+        assertNull(
+            VitaBridgeCloudPayloadBuilder.buildRoutePointsJson(shortTrack, t0, hideEndpoints = true),
+        )
+        val shortUntrimmed = VitaBridgeCloudPayloadBuilder.buildRoutePointsJson(
+            shortTrack,
+            t0,
+            hideEndpoints = false,
+        )
+        assertTrue(shortUntrimmed != null && shortUntrimmed.second == 0)
+    }
+
+    @Test
+    fun narrowedBlacklist_stripsIdentityCommsEverywhere_andScopesRoutePoints() {
+        val raw = JSONObject()
+            .put("category", "running")
+            .put("route_points", JSONArray().put(JSONArray().put(31.23041).put(121.47371)))
+            .put("mac_address", "AA:BB:CC:DD:EE:FF")
+            .put("bluetooth_address", "11:22:33:44:55:66")
+            .put("email", "alice@example.com")
+            .put("phone", "13800138000")
+            .put("phone_number", "13800138000")
+            .put("real_name", "Alice")
+            .put("notification_body", "OTP 123456")
+            .put("notification_text", "hi")
+            .put("alarms", JSONArray().put("07:00"))
+            .put("watchface_files", JSONArray().put("a.bin"))
+            .put("route", JSONArray())
+            .put("hr_series", JSONArray().put(120))
+
+        val exRec = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "local:summary:1",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T08:00:00+08:00",
+            payload = raw,
+        ).toJsonObject().getJSONObject("payload")
+        assertTrue(exRec.has("route_points"))
+        for (forbidden in listOf(
+            "mac_address",
+            "bluetooth_address",
+            "email",
+            "phone",
+            "phone_number",
+            "real_name",
+            "notification_body",
+            "notification_text",
+            "alarms",
+            "watchface_files",
+            "route",
+            "hr_series",
+        )) {
+            assertFalse("Must strip $forbidden", exRec.has(forbidden))
+        }
+
+        val slpRec = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_SLEEP_SESSION,
+            recordKey = "local:sleep:1",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T07:00:00+08:00",
+            payload = JSONObject(raw.toString()),
+        ).toJsonObject().getJSONObject("payload")
+        assertFalse("route_points must be stripped outside exercise_session", slpRec.has("route_points"))
+        assertFalse(slpRec.has("mac_address"))
+    }
+
+    @Test
+    fun intradaySeries_compactEncoding_dst25hDay_andEmptySkip() {
+        val day = LocalDate.of(2026, 12, 6)
+        val dayStartMs = day.atStartOfDay(shanghai).toInstant().toEpochMilli()
+
+        // Empty / invalid-only returns null.
+        assertNull(
+            VitaBridgeCloudPayloadBuilder.buildIntradaySeriesRecord(
+                day, "hr", listOf(dayStartMs to 10, dayStartMs + 60_000L to 300), shanghai,
+            ),
+        )
+        assertNull(
+            VitaBridgeCloudPayloadBuilder.buildIntradaySeriesRecord(
+                day, "steps", listOf(dayStartMs to 0, dayStartMs + 60_000L to 0), shanghai,
+            ),
+        )
+
+        // HR with leading gap (offset_min = 480 -> 08:00), two samples in same minute averaged, interior null.
+        val hrRec = VitaBridgeCloudPayloadBuilder.buildIntradaySeriesRecord(
+            day = day,
+            metric = "hr",
+            samples = listOf(
+                (dayStartMs + 480 * 60_000L) to 60,
+                (dayStartMs + 480 * 60_000L + 30_000L) to 64, // avg 62
+                (dayStartMs + 482 * 60_000L) to 70,
+            ),
+            zoneId = shanghai,
+        )!!
+        assertEquals("local:intraday:2026-12-06:hr", hrRec.recordKey)
+        assertEquals(480, hrRec.payload.getInt("offset_min"))
+        assertEquals(2, hrRec.payload.getInt("valid_count"))
+        assertEquals(62, hrRec.payload.getInt("min"))
+        assertEquals(70, hrRec.payload.getInt("max"))
+        val vals = hrRec.toJsonObject().getJSONObject("payload").getJSONArray("values")
+        assertEquals(3, vals.length())
+        assertEquals(62, vals.getInt(0))
+        assertTrue(vals.isNull(1))
+        assertEquals(70, vals.getInt(2))
+
+        // Steps sums same-minute readings and exposes total.
+        val stRec = VitaBridgeCloudPayloadBuilder.buildIntradaySeriesRecord(
+            day = day,
+            metric = "steps",
+            samples = listOf(
+                dayStartMs to 12,
+                (dayStartMs + 15_000L) to 18,
+                (dayStartMs + 60_000L) to 45,
+            ),
+            zoneId = shanghai,
+        )!!
+        assertFalse(stRec.payload.has("offset_min"))
+        assertEquals(75L, stRec.payload.getLong("total"))
+        assertEquals(30, stRec.payload.getJSONArray("values").getInt(0))
+
+        // 25-hour DST fallback day (1500 minutes) fits within MAX_INTRADAY_MINUTES.
+        val ny = ZoneId.of("America/New_York")
+        val dstDay = LocalDate.of(2026, 11, 1)
+        val dstStart = dstDay.atStartOfDay(ny).toInstant().toEpochMilli()
+        val dstRec = VitaBridgeCloudPayloadBuilder.buildIntradaySeriesRecord(
+            day = dstDay,
+            metric = "hr",
+            samples = listOf(dstStart to 55, (dstStart + 1499 * 60_000L) to 65),
+            zoneId = ny,
+        )!!
+        assertEquals(1500, dstRec.payload.getJSONArray("values").length())
+    }
+
+    @Test
+    fun workoutSeries_encoding_over4hDownsampling_andMergeKeyRemap() {
+        val t0 = 1_764_979_200_000L
+        val selfPkg = "nodomain.freeyourgadget.vitabridge"
+
+        // 5-hour 1 Hz workout (18,000 points) MUST auto-downsample to <= 3600 points.
+        val fiveHoursMs = 5 * 3600 * 1000L
+        val densePts = (0 until 18_000).map { sec ->
+            VitaBridgeCloudPayloadBuilder.WorkoutSeriesPoint(
+                timeMs = t0 + sec * 1000L,
+                hrBpm = 110 + (sec % 40),
+                altitudeM = 20.0 + sec * 0.001,
+            )
+        }
+        val rec = VitaBridgeCloudPayloadBuilder.buildWorkoutSeriesRecord(
+            workoutRecordKey = "local:summary:99",
+            startTimeMs = t0,
+            endTimeMs = t0 + fiveHoursMs,
+            points = densePts,
+            zoneId = shanghai,
+        )!!
+        assertEquals(VitaBridgeCloudPayloadBuilder.TYPE_WORKOUT_SERIES, rec.recordType)
+        assertEquals("local:summary:99", rec.recordKey)
+        assertEquals(3600, rec.payload.getInt("point_count"))
+        val tArr = rec.payload.getJSONArray("t_sec")
+        assertEquals(3600, tArr.length())
+        assertEquals(0, tArr.getInt(0))
+        assertEquals(17_999, tArr.getInt(3599))
+        assertTrue(rec.payload.has("hr"))
+        assertTrue(rec.payload.has("altitude_m"))
+        assertFalse("Empty pace channel must be omitted", rec.payload.has("pace_sec_per_km"))
+        assertFalse("Empty cadence channel must be omitted", rec.payload.has("cadence_spm"))
+        val bytes = rec.toJsonObject().toString().toByteArray(StandardCharsets.UTF_8).size
+        assertTrue("Expected compact serialized workout_series (< 100 KB), got $bytes", bytes < 100_000)
+
+        // Merge remaps external HC workout_series key when parent HC exercise merges into local summary.
+        val localEx = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "local:summary:99",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T08:00:00+08:00",
+            payload = JSONObject()
+                .put("category", "running")
+                .put("start_time", "2026-12-06T08:00:00+08:00")
+                .put("end_time", "2026-12-06T08:30:00+08:00"),
+        )
+        val extHcEx = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION,
+            recordKey = "hc:ext-run-1",
+            localDate = "2026-12-06",
+            recordedAt = "2026-12-06T08:00:00+08:00",
+            payload = JSONObject()
+                .put("exercise_type", 56)
+                .put("start_time", "2026-12-06T08:00:00+08:00")
+                .put("end_time", "2026-12-06T08:30:00+08:00")
+                .put("data_origin", "com.external.run"),
+        )
+        val extHcSeries = VitaBridgeCloudPayloadBuilder.buildWorkoutSeriesRecord(
+            workoutRecordKey = "hc:ext-run-1",
+            startTimeMs = t0,
+            endTimeMs = t0 + 1800_000L,
+            points = listOf(
+                VitaBridgeCloudPayloadBuilder.WorkoutSeriesPoint(t0, hrBpm = 135),
+                VitaBridgeCloudPayloadBuilder.WorkoutSeriesPoint(t0 + 5_000L, hrBpm = 142),
+            ),
+            zoneId = shanghai,
+            dataOrigin = "com.external.run",
+        )!!
+        val selfHcSeries = VitaBridgeCloudPayloadBuilder.buildWorkoutSeriesRecord(
+            workoutRecordKey = "hc:self-run-2",
+            startTimeMs = t0,
+            endTimeMs = t0 + 1800_000L,
+            points = listOf(
+                VitaBridgeCloudPayloadBuilder.WorkoutSeriesPoint(t0, hrBpm = 130),
+                VitaBridgeCloudPayloadBuilder.WorkoutSeriesPoint(t0 + 5_000L, hrBpm = 132),
+            ),
+            zoneId = shanghai,
+            dataOrigin = selfPkg,
+        )!!
+        val merged = VitaBridgeCloudPayloadBuilder.mergeAndDeduplicate(
+            hcRecords = listOf(extHcEx, extHcSeries, selfHcSeries),
+            localRecords = listOf(localEx),
+            selfPackageName = selfPkg,
+        )
+        val ws = merged.filter { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_WORKOUT_SERIES }
+        assertEquals(1, ws.size)
+        assertEquals("local:summary:99", ws.single().recordKey)
+        assertEquals("local:summary:99", ws.single().payload.getString("workout_record_key"))
+    }
+
+    @Test
+    fun dailyExtrasGoalsAndStressBounds_defaultPrefs_andBilingualCopy() {
+        val snap = TodaySnapshot(
+            day = LocalDate.of(2026, 12, 6),
+            devices = emptyList(),
+            availableIds = emptySet(),
+            kcal = null,
+            hr = null,
+            sleep = null,
+            hrv = null,
+            steps = TodaySnapshot.StepsData(total = 8200, goal = 10_000),
+            distance = TodaySnapshot.DistanceData(meters = 6100f, goalMeters = 8000),
+            activeTime = TodaySnapshot.ActiveTimeData(minutes = 45, goalMinutes = 60),
+            stress = StressData(value = 34, ranges = intArrayOf(29, 59, 79, 99), totalTime = IntArray(5)),
+            spo2 = null,
+            weight = null,
+            workout = null,
+            goals = null,
+            stressMin = 18,
+            stressMax = 72,
+        )
+        val daily = VitaBridgeCloudPayloadBuilder.dailySummaryFromSnapshot(snap, shanghai)!!
+        assertEquals(34, daily.payload.getInt("stress_avg"))
+        assertEquals(18, daily.payload.getInt("stress_min"))
+        assertEquals(72, daily.payload.getInt("stress_max"))
+        val goals = daily.payload.getJSONObject("goals")
+        assertEquals(10_000, goals.getInt("steps_goal"))
+        assertEquals(8000, goals.getInt("distance_goal_m"))
+        assertEquals(60, goals.getInt("active_minutes_goal"))
+
+        val ctx = RuntimeEnvironment.getApplication()
+        val rawPrefs = ctx.getSharedPreferences("cloud-b2-prefs-test", Context.MODE_PRIVATE)
+        rawPrefs.edit().clear().commit()
+        val prefs = VitaBridgePrefs(rawPrefs, ctx)
+        assertFalse(prefs.cloudSyncWorkoutNotes)
+        assertFalse(prefs.cloudSyncWorkoutRoutes)
+        assertTrue(prefs.cloudHideRouteEndpoints)
+
+        val en = localizedContext(Locale.US)
+        assertTrue(en.getString(R.string.vb_cloud_notes_subtitle).contains("ONLY controls"))
+        assertTrue(en.getString(R.string.vb_cloud_routes_title).contains("GPS"))
+        val zh = localizedContext(Locale.SIMPLIFIED_CHINESE)
+        assertTrue(zh.getString(R.string.vb_cloud_notes_subtitle).contains("仅控制"))
+        assertTrue(zh.getString(R.string.vb_cloud_routes_title).contains("GPS"))
     }
 }

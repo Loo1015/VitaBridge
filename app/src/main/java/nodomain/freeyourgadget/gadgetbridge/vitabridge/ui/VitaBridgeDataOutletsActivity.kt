@@ -626,6 +626,27 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 prefs.cloudSyncWorkoutNotes = checked
             }.root)
             VitaBridgeSurfaces.addDivider(syncBox)
+            syncBox.addView(VitaBridgeRows.switchRow(
+                this,
+                title = getString(R.string.vb_cloud_routes_title),
+                subtitle = getString(R.string.vb_cloud_routes_subtitle),
+                checked = prefs.cloudSyncWorkoutRoutes,
+            ) { checked ->
+                prefs.cloudSyncWorkoutRoutes = checked
+                renderOutletPanel()
+            }.root)
+            if (prefs.cloudSyncWorkoutRoutes) {
+                VitaBridgeSurfaces.addDivider(syncBox)
+                syncBox.addView(VitaBridgeRows.switchRow(
+                    this,
+                    title = getString(R.string.vb_cloud_routes_trim_title),
+                    subtitle = getString(R.string.vb_cloud_routes_trim_subtitle),
+                    checked = prefs.cloudHideRouteEndpoints,
+                ) { checked ->
+                    prefs.cloudHideRouteEndpoints = checked
+                }.root)
+            }
+            VitaBridgeSurfaces.addDivider(syncBox)
             syncBox.addView(VitaBridgeRows.row(
                 this,
                 title = getString(R.string.vb_ui_s_b923b26d),
