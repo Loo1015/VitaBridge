@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_diagnostics_title">报告设备问题</string>
+    <string name="vb_diagnostics_loading">正在加载报告…</string>
+    <string name="vb_diagnostics_scope">复现问题时最多记录两分钟设备事件。再次打开「报告设备问题」即可结束记录并查看。</string>
+    <string name="vb_diagnostics_start">开始记录</string>
+    <string name="vb_diagnostics_started">已开始记录。复现问题后，再次打开「报告设备问题」。</string>
+    <string name="vb_diagnostics_describe">直接描述问题</string>
+    <string name="vb_diagnostics_category">问题类别</string>
+    <string name="vb_diagnostics_model">设备型号</string>
+    <string name="vb_diagnostics_description">发生了什么？请勿填写设备地址、密钥、健康数据等隐私信息。</string>
+    <string name="vb_diagnostics_description_required">请描述问题。</string>
+    <string name="vb_diagnostics_email">联系邮箱（选填）</string>
+    <string name="vb_diagnostics_email_invalid">请输入有效的邮箱地址。</string>
+    <string name="vb_diagnostics_preview">预览报告</string>
+    <string name="vb_diagnostics_preview_details">型号 %1$s\n固件 %2$s\nVitaBridge %3$s\nAndroid %4$s\n类别 %5$s\n描述 %6$s\n联系邮箱 %7$s\n反馈编号 %8$s</string>
+    <string name="vb_diagnostics_events">本次记录的事件</string>
+    <string name="vb_diagnostics_no_events">本次没有记录到事件。</string>
+    <string name="vb_diagnostics_event">%1$s · %2$s · %3$d 毫秒</string>
+    <string name="vb_diagnostics_consent">点击发送即同意将上方报告提交给 VitaBridge。报告将在 30 天后过期。记录的事件仅包含阶段、结果和经过时间。</string>
+    <string name="vb_diagnostics_send">发送给 VitaBridge</string>
+    <string name="vb_diagnostics_retry">重试发送给 VitaBridge</string>
+    <string name="vb_diagnostics_edit">编辑报告</string>
+    <string name="vb_diagnostics_sent">报告已发送。\n反馈编号 %1$s</string>
+    <string name="vb_diagnostics_failed">操作未成功。已保存的报告可重新打开，并使用同一反馈编号重试。</string>
+    <string name="vb_diagnostics_discard">要从本机删除待发送报告吗？</string>
+    <string name="vb_diagnostics_scan">扫描</string>
+    <string name="vb_diagnostics_pair">配对</string>
+    <string name="vb_diagnostics_connection">连接</string>
+    <string name="vb_diagnostics_sync">同步</string>
+    <string name="vb_diagnostics_driver">驱动选择</string>
+    <string name="vb_diagnostics_feature">设备功能</string>
+    <string name="vb_diagnostics_other">其他</string>
+    <string name="vb_diagnostics_event_started">已开始</string>
+    <string name="vb_diagnostics_event_success">成功</string>
+    <string name="vb_diagnostics_event_failed">失败</string>
+    <string name="vb_diagnostics_event_observed">已观察到</string>
+</resources>

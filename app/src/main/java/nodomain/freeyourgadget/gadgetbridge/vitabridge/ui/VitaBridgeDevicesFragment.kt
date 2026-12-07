@@ -16,6 +16,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
+
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -1007,6 +1009,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 addHardwareSettings(rows, dialog, current)
             }
             addDeviceDisplayOptions(root, dialog, current, canPair)
+            addSheetRow(root, ctx.getString(R.string.vb_diagnostics_title), chevron = true) {
+                dialog.dismiss()
+                VitaBridgeDiagnosticsActivity.open(ctx, false, current.address,
+                    current.model ?: ctx.getString(current.deviceCoordinator.deviceNameResource), current.firmwareVersion)
+            }
             if (scrollY > 0) scroller.post { scroller.scrollTo(0, scrollY) }
         }
         refresh()

@@ -1,5 +1,9 @@
 package nodomain.freeyourgadget.gadgetbridge.service;
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Stage;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Outcome;
+
 import android.content.Context;
 import android.content.Intent;
 import android.location.Location;
@@ -127,7 +131,13 @@ public class DeviceActionHandler {
             }
             case ACTION_FETCH_RECORDED_DATA: {
                 final int dataTypes = intentCopy.getIntExtra(EXTRA_RECORDED_DATA_TYPES, 0);
-                deviceSupport.onFetchRecordedData(dataTypes);
+                VitaBridgeDiagnostics.record(Stage.SYNC, Outcome.STARTED, device.getAddress());
+                try {
+                    deviceSupport.onFetchRecordedData(dataTypes);
+                } catch (final RuntimeException e) {
+                    VitaBridgeDiagnostics.record(Stage.SYNC, Outcome.FAILED, device.getAddress());
+                    throw e;
+                }
                 break;
             }
             case ACTION_FIND_DEVICE: {

@@ -2,6 +2,9 @@ package nodomain.freeyourgadget.gadgetbridge.activities.pairing
 
 import android.annotation.SuppressLint
 import android.app.Application
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Stage
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Outcome
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
@@ -141,6 +144,7 @@ class DevicePairingViewModel(
         }
 
         LOG.info("Starting pairing of {}, needsAssociation={}, bondMode={}", address, needsAssociation, bondMode)
+        VitaBridgeDiagnostics.pairingStarted(address, context.getString(coordinator.deviceNameResource))
         dispatch(PairingEvent.Start(needsAssociation, bondMode))
     }
 
@@ -162,6 +166,13 @@ class DevicePairingViewModel(
         val transition = PairingStateMachine.reduce(_state.value, event)
         if (transition.state != _state.value) {
             LOG.debug("Pairing state after {}: {}", event, transition.state)
+        }
+        if (transition.state.phase != _state.value.phase) {
+            when (transition.state.phase) {
+                PairingPhase.Initialized -> VitaBridgeDiagnostics.record(Stage.PAIR, Outcome.SUCCESS, candidate.macAddress)
+                is PairingPhase.Failed -> VitaBridgeDiagnostics.record(Stage.PAIR, Outcome.FAILED, candidate.macAddress)
+                else -> Unit
+            }
         }
         _state.value = transition.state
         transition.effects.forEach(::run)

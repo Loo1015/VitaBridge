@@ -18,6 +18,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.impl;
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Stage;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Outcome;
+
 import static nodomain.freeyourgadget.gadgetbridge.model.BatteryState.UNKNOWN;
 
 import android.content.Context;
@@ -413,6 +417,13 @@ public class GBDevice implements Parcelable {
     /// shared helper to set device state and broadcast a {@link #ACTION_DEVICE_CHANGED}
     /// intent with subject {@link DeviceUpdateSubject#DEVICE_STATE}
     public void setUpdateState(@NonNull State deviceState, @NonNull Context context) {
+        if (deviceState != mState) {
+            if (deviceState == State.INITIALIZED) {
+                VitaBridgeDiagnostics.record(Stage.CONNECTION, Outcome.SUCCESS, getAddress());
+            } else if (deviceState == State.NOT_CONNECTED) {
+                VitaBridgeDiagnostics.record(Stage.CONNECTION, Outcome.OBSERVED, getAddress());
+            }
+        }
         setState(deviceState);
         sendDeviceUpdateIntent(context, GBDevice.DeviceUpdateSubject.DEVICE_STATE);
     }

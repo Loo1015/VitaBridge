@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="vb_diagnostics_entry" type="id" />
+    <item name="pairing_diagnostics" type="id" />
+    <string name="vb_diagnostics_title">Report a device problem</string>
+    <string name="vb_diagnostics_loading">Loading report…</string>
+    <string name="vb_diagnostics_scope">Record up to two minutes of device events while you reproduce the problem. Open Report a device problem again to stop and review the recording.</string>
+    <string name="vb_diagnostics_start">Start recording</string>
+    <string name="vb_diagnostics_started">Recording started. Reproduce the problem, then reopen Report a device problem.</string>
+    <string name="vb_diagnostics_describe">Continue without recording</string>
+    <string name="vb_diagnostics_category">Problem category</string>
+    <string name="vb_diagnostics_model">Device model</string>
+    <string name="vb_diagnostics_description">What happened? Leave out private details such as device addresses, keys and health data.</string>
+    <string name="vb_diagnostics_description_required">Describe the problem.</string>
+    <string name="vb_diagnostics_email">Contact email (optional)</string>
+    <string name="vb_diagnostics_email_invalid">Enter a valid email address.</string>
+    <string name="vb_diagnostics_preview">Preview report</string>
+    <string name="vb_diagnostics_preview_details">Model %1$s\nFirmware %2$s\nVitaBridge %3$s\nAndroid %4$s\nCategory %5$s\nDescription %6$s\nContact email %7$s\nReport ID %8$s</string>
+    <string name="vb_diagnostics_events">Recorded events</string>
+    <string name="vb_diagnostics_no_events">No events recorded.</string>
+    <string name="vb_diagnostics_event">%1$s · %2$s · %3$d ms</string>
+    <string name="vb_diagnostics_consent">By tapping Send, you agree to send the report shown above to VitaBridge. Reports expire after 30 days. Recorded events contain only the stage, outcome and elapsed time.</string>
+    <string name="vb_diagnostics_send">Send to VitaBridge</string>
+    <string name="vb_diagnostics_retry">Retry sending to VitaBridge</string>
+    <string name="vb_diagnostics_edit">Edit report</string>
+    <string name="vb_diagnostics_sent">Report sent.\nReport ID %1$s</string>
+    <string name="vb_diagnostics_failed">Could not complete the operation. If a report was saved, you can reopen it and retry with the same report ID.</string>
+    <string name="vb_diagnostics_discard">Delete the pending report from this phone?</string>
+    <string name="vb_diagnostics_scan">Scan</string>
+    <string name="vb_diagnostics_pair">Pairing</string>
+    <string name="vb_diagnostics_connection">Connection</string>
+    <string name="vb_diagnostics_sync">Sync</string>
+    <string name="vb_diagnostics_driver">Driver selection</string>
+    <string name="vb_diagnostics_feature">Device feature</string>
+    <string name="vb_diagnostics_other">Other</string>
+    <string name="vb_diagnostics_event_started">Started</string>
+    <string name="vb_diagnostics_event_success">Succeeded</string>
+    <string name="vb_diagnostics_event_failed">Failed</string>
+    <string name="vb_diagnostics_event_observed">Observed</string>
+</resources>

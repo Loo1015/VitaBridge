@@ -920,6 +920,9 @@
             android:label="@string/pref_title_authkey"
             android:parentActivityName=".activities.discovery.DiscoveryActivityV2" />
         <activity
+            android:name=".vitabridge.diagnostics.VitaBridgeDiagnosticsActivity"
+            android:exported="false" />
+        <activity
             android:name=".activities.pairing.DevicePairingActivity"
             android:label="@string/title_activity_android_pairing"
             android:parentActivityName=".activities.discovery.DiscoveryActivityV2" />

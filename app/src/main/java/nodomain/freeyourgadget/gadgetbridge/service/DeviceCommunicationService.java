@@ -23,6 +23,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.service;
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Stage;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Outcome;
+
 import static nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst.PREF_DEVICE_STRESS_TEST_CONNECT_COUNT;
 import static nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst.PREF_DEVICE_STRESS_TEST_CONNECT_PARALLEL;
 import static nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst.PREF_DEVICE_STRESS_TEST_DISPOSE;
@@ -693,6 +697,8 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 if (createSupport) {
                     LOG.debug("connectToDevice - create new device support for {} ({})", deviceAddress, gbDevice.getType());
                     deviceSupport = mFactory.createDeviceSupport(gbDevice);
+                    VitaBridgeDiagnostics.record(Stage.DRIVER,
+                            deviceSupport != null ? Outcome.SUCCESS : Outcome.FAILED, deviceAddress);
                     LOG.debug("connectToDevice - created {} for {}", deviceSupport != null ? deviceSupport.getClass().getSimpleName() : "(null)", deviceAddress);
                     // The struct might still contain the device from the previous support, which stays NOT_CONNECTED
                     registeredStruct.setDevice(gbDevice);
@@ -701,6 +707,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
                 if (deviceSupport != null) {
                     try {
+                        VitaBridgeDiagnostics.record(Stage.CONNECTION, Outcome.STARTED, deviceAddress);
                         final boolean connected;
                         if (firstTime) {
                             connected = deviceSupport.connectFirstTime();
@@ -713,6 +720,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                                 connected = deviceSupport.connect();
                             }
                         }
+                        if (!connected) VitaBridgeDiagnostics.record(Stage.CONNECTION, Outcome.FAILED, deviceAddress);
                         LOG.debug("connectToDevice - {} connected:{} firstTime:{}", deviceAddress,
                                 connected, firstTime);
                     } catch (Exception e) {
@@ -737,6 +745,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     }
                 }
             } catch (Exception e) {
+                VitaBridgeDiagnostics.record(Stage.CONNECTION, Outcome.FAILED, deviceAddress);
                 LOG.warn("exception in connectToDevice for {}", deviceAddress, e);
                 GB.toast(this, getString(R.string.cannot_connect, e.getLocalizedMessage()), Toast.LENGTH_SHORT, GB.ERROR, e);
             }

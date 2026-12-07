@@ -48,6 +48,11 @@ import android.text.Spanned;
 import android.text.style.StyleSpan;
 import android.util.SparseArray;
 import android.view.Menu;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Stage;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Outcome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -320,6 +325,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         }
 
         LOG.info("Starting discovery");
+        VitaBridgeDiagnostics.record(Stage.SCAN, Outcome.STARTED, null);
         startButton.setText(getString(R.string.discovery_stop_scanning));
 
         DeviceHelper.getInstance().clearForcedDeviceTypes();
@@ -351,6 +357,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
 
         try {
             if (!ensureBluetoothReady()) {
+                VitaBridgeDiagnostics.record(Stage.SCAN, Outcome.FAILED, null);
                 toast(DiscoveryActivityV2.this, getString(R.string.discovery_enable_bluetooth), Toast.LENGTH_SHORT, GB.ERROR);
                 return false;
             }
@@ -362,6 +369,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
 
             bluetoothProgress.setVisibility(View.VISIBLE);
         } catch (final SecurityException e) {
+            VitaBridgeDiagnostics.record(Stage.SCAN, Outcome.FAILED, null);
             LOG.error("SecurityException on startDiscovery");
             deviceFoundProcessor.stop();
             return false;
@@ -374,6 +382,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
 
     private void stopDiscovery() {
         LOG.info("Stopping discovery");
+        if (scanning) VitaBridgeDiagnostics.record(Stage.SCAN, Outcome.OBSERVED, null);
         try {
             stopBTDiscovery();
             stopBLEDiscovery();
@@ -458,6 +467,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         if (adapter.startDiscovery()) {
             LOG.debug("Discovery started successfully");
         } else {
+            VitaBridgeDiagnostics.record(Stage.SCAN, Outcome.FAILED, null);
             LOG.error("Discovery starting failed");
         }
     }
@@ -658,6 +668,10 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
 
     private void startPair(final GBDeviceCandidate deviceCandidate, final DeviceCoordinator coordinator) {
         final Class<? extends Activity> pairingActivity = coordinator.getPairingActivity();
+        if (pairingActivity != null && pairingActivity != DevicePairingActivity.class) {
+            VitaBridgeDiagnostics.pairingStarted(deviceCandidate.getMacAddress(),
+                    getString(coordinator.getDeviceNameResource()));
+        }
         final Intent intent = new Intent(this, pairingActivity != null ? pairingActivity : DevicePairingActivity.class);
         intent.putExtra(DeviceCoordinator.EXTRA_DEVICE_CANDIDATE, deviceCandidate);
         intent.putParcelableArrayListExtra(DeviceCoordinator.EXTRA_DEVICE_ALL_CANDIDATES, deviceCandidates);
@@ -778,11 +792,18 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
     @Override
     public void onCreateMenu(@NonNull final Menu menu, @NonNull final MenuInflater menuInflater) {
         menuInflater.inflate(R.menu.menu_discovery, menu);
+        if (VitaBridgeUiMode.isEnabled()) {
+            menu.add(Menu.NONE, R.id.vb_diagnostics_entry, Menu.NONE, R.string.vb_diagnostics_title);
+        }
     }
 
     @Override
     public boolean onMenuItemSelected(@NonNull final MenuItem menuItem) {
         final int itemId = menuItem.getItemId();
+        if (itemId == R.id.vb_diagnostics_entry) {
+            VitaBridgeDiagnosticsActivity.open(this, true, null, null, null);
+            return true;
+        }
         if (itemId == R.id.prefs_discovery_pairing) {
             final Intent intent = new Intent(DiscoveryActivityV2.this, DiscoveryPairingPreferenceActivity.class);
             startActivity(intent);
@@ -834,6 +855,11 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
     }
 
     private final class BleScanCallback extends ScanCallback {
+        @Override
+        public void onScanFailed(final int errorCode) {
+            VitaBridgeDiagnostics.record(Stage.SCAN, Outcome.FAILED, null);
+        }
+
         @Override
         public void onScanResult(final int callbackType, final ScanResult result) {
             super.onScanResult(callbackType, result);

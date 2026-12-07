@@ -1,6 +1,7 @@
 package nodomain.freeyourgadget.gadgetbridge.activities.pairing
 
 import android.annotation.SuppressLint
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
 import android.bluetooth.BluetoothDevice
 import android.content.Intent
 import android.os.Build
@@ -83,6 +84,10 @@ class DevicePairingActivity : AbstractGBActivity() {
         }
         binding.pairingChangeAuthKey.setOnClickListener {
             authKeyLauncher.launch(AuthKeyActivity.newIntent(this, candidate))
+        }
+        binding.root.findViewById<View>(R.id.pairing_diagnostics)?.setOnClickListener {
+            VitaBridgeDiagnosticsActivity.open(this, true, candidate.macAddress,
+                getString(viewModel.coordinator.deviceNameResource), null)
         }
         binding.pairingCancel.setOnClickListener {
             finish()

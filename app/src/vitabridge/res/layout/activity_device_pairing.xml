@@ -184,6 +184,14 @@
         </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.button.MaterialButton
+            android:id="@id/pairing_diagnostics"
+            style="@style/Widget.VitaBridge.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/vb_diagnostics_title" />
+
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/pairing_cancel"
             style="@style/Widget.VitaBridge.Button.Text"
             android:layout_width="wrap_content"

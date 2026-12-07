@@ -19,6 +19,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util;
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics;
+
 import static nodomain.freeyourgadget.gadgetbridge.GBApplication.isRunningOreoOrLater;
 import static nodomain.freeyourgadget.gadgetbridge.model.DeviceService.EXTRA_RECORDED_DATA_TYPES;
 
@@ -755,6 +757,10 @@ public class GB {
     }
 
     public static void signalActivityDataFinish(final GBDevice device) {
+        if (device != null) {
+            VitaBridgeDiagnostics.record(VitaBridgeDiagnostics.Stage.SYNC,
+                    VitaBridgeDiagnostics.Outcome.OBSERVED, device.getAddress());
+        }
         final Intent intent = new Intent(GBApplication.ACTION_NEW_DATA);
         intent.putExtra(GBDevice.EXTRA_DEVICE, device);
 
