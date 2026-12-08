@@ -126,6 +126,8 @@ import nodomain.freeyourgadget.gadgetbridge.util.preferences.GBSimpleSummaryProv
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.MinMaxTextWatcher;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.PreferenceCategoryMultiline;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.SubtitleListPreference;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceSpecificSettingsGrouper;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment implements DeviceSpecificSettingsHandler {
 
@@ -148,6 +150,9 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
      */
     @Nullable
     private DeviceSettingsRefreshHandle modelVisibilityRefresh;
+
+    @Nullable
+    private VitaBridgeDeviceSpecificSettingsGrouper.PromotedSettings promotedSettings;
 
     /**
      * Preference keys owned by the programmatic model renderer. {@link #addPreferenceHandlerFor}
@@ -196,6 +201,9 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
                     if (modelVisibilityRefresh != null) {
                         modelVisibilityRefresh.run();
                     }
+                    if (promotedSettings != null) {
+                        promotedSettings.refresh();
+                    }
                 }
             }
         }
@@ -221,6 +229,9 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
             // Using onDestroyView (rather than onStop) keeps the listeners alive across the onStop -> onStart
             // cycle that occurs when the user backgrounds the app or navigates into a sub-screen and back.
             modelVisibilityRefresh.cleanup();
+        }
+        if (promotedSettings != null) {
+            promotedSettings.cleanup();
         }
         LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(mDeviceUpdateReceiver);
         super.onDestroyView();
@@ -272,30 +283,11 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
                     // against it (e.g. the generic reconnect/connection-priority settings added
                     // unconditionally for every coordinator) - append those after the model's own
                     // children rather than losing them.
-                    final List<Integer> legacySubScreens = deviceSpecificSettings.getScreen(rootKey);
-                    if (legacySubScreens != null) {
-                        // addRootScreen() registers the enum's own folder placeholder XML (an
-                        // empty, title-only PreferenceScreen) as a "sub-screen" of itself - skip
-                        // it, only inline the actual additional content.
-                        int enumPlaceholderXml = 0;
-                        for (final DeviceSpecificSettingsScreen enumScreen : DeviceSpecificSettingsScreen.values()) {
-                            if (enumScreen.getKey().equals(rootKey)) {
-                                enumPlaceholderXml = enumScreen.getXml();
-                                break;
-                            }
-                        }
-                        for (final int subScreen : legacySubScreens) {
-                            if (subScreen != enumPlaceholderXml) {
-                                addPreferencesFromResource(subScreen);
-                            }
-                        }
+                    for (final int subScreen : VitaBridgeDeviceSpecificSettingsGrouper.registeredScreenContent(deviceSpecificSettings, rootKey)) {
+                        addPreferencesFromResource(subScreen);
                     }
                     addDynamicSettings(rootKey);
-                    setChangeListener(rootKey);
-                    reloadEnabledPreferences();
-                    permissionHints = new SettingPermissionHints(this, device);
-                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceSpecificSettingsGrouper
-                            .groupSubScreen(this, rootKey);
+                    finishPreferences(rootKey, modelSpec, false);
                     return;
                 }
             }
@@ -379,11 +371,42 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
             }
         }
 
-        // Since all root preference screens are empty, clicking them will not do anything
-        // add on-click listeners
+        finishPreferences(rootKey, modelSpec, true);
+    }
+
+    private void finishPreferences(@Nullable final String rootKey, @Nullable final DeviceSettingsSpec modelSpec,
+                                   final boolean wireLegacyNavigation) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            promotedSettings = VitaBridgeDeviceSpecificSettingsGrouper.flattenShallowScreens(
+                    getPreferenceScreen(), deviceSpecificSettings, modelSpec, this);
+        }
+
+        if (wireLegacyNavigation || promotedSettings != null) {
+            wireDeviceScreenNavigation(modelSpec);
+        }
+        setChangeListener(rootKey);
+        reloadEnabledPreferences();
+        permissionHints = new SettingPermissionHints(this, device);
+
+        if (promotedSettings != null) {
+            if (rootKey == null) {
+                VitaBridgeDeviceSpecificSettingsGrouper.groupIntoThreeCards(getPreferenceScreen(), promotedSettings);
+            } else {
+                VitaBridgeDeviceSpecificSettingsGrouper.groupSubScreen(getPreferenceScreen(), rootKey, promotedSettings);
+            }
+            promotedSettings.updateConnection(device.isInitialized());
+        }
+    }
+
+    private void wireDeviceScreenNavigation(@Nullable final DeviceSettingsSpec modelSpec) {
+        // Empty enum placeholders need explicit navigation. Keep any custom handler in VitaBridge.
         for (final DeviceSpecificSettingsScreen value : DeviceSpecificSettingsScreen.values()) {
             final PreferenceScreen prefScreen = findPreference(value.getKey());
             if (prefScreen != null) {
+                if (promotedSettings != null && (prefScreen.getOnPreferenceClickListener() != null ||
+                        prefScreen.getIntent() != null || prefScreen.getFragment() != null)) {
+                    continue;
+                }
                 if (modelSpec != null && modelSpec.findScreen(value.getKey()) != null && prefScreen.getPreferenceCount() > 0) {
                     // This screen is a model ScreenSetting rendered in-memory by
                     // DeviceSettingRenderer; it already navigates via the default nested
@@ -397,21 +420,6 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
                     return true;
                 });
             }
-        }
-
-        setChangeListener(rootKey);
-
-        reloadEnabledPreferences();
-
-        permissionHints = new SettingPermissionHints(this, device);
-
-        // VitaBridge: regroup root device settings and long flat sub-screens into clean cards.
-        if (rootKey == null) {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceSpecificSettingsGrouper
-                    .groupIntoThreeCards(this);
-        } else {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceSpecificSettingsGrouper
-                    .groupSubScreen(this, rootKey);
         }
     }
 
@@ -431,6 +439,9 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
                     pref.setEnabled(device.isInitialized());
                 }
             }
+        }
+        if (promotedSettings != null) {
+            promotedSettings.updateConnection(device.isInitialized());
         }
         if (permissionHints != null) {
             permissionHints.update();

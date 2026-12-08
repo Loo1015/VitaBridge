@@ -16,13 +16,30 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
-import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
+import androidx.preference.PreferenceManager
 import androidx.preference.PreferenceScreen
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettings
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.SettingsRenderHost
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.DeviceSetting
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.DeviceSettingRenderer
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.DeviceSettingsRefreshHandle
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.DeviceSettingsSpec
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.FilePickerSetting
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.FolderPickerSetting
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.GroupSetting
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.ScreenSetting
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.XmlScreenSetting
+import nodomain.freeyourgadget.gadgetbridge.util.Prefs
+import org.slf4j.LoggerFactory
 
 /**
  * Organizes device-specific settings screens for VitaBridge V3:
@@ -39,30 +56,257 @@ import nodomain.freeyourgadget.gadgetbridge.R
  */
 object VitaBridgeDeviceSpecificSettingsGrouper {
 
+    private val LOG = LoggerFactory.getLogger(VitaBridgeDeviceSpecificSettingsGrouper::class.java)
     private const val SEARCH_PREFERENCE_KEY = "searchPreference"
     private const val KEY_DEVELOPER_SCREEN = "pref_screen_developer"
+    private const val KEY_DEVELOPER_CARD = "vb_dev_settings_developer_cat"
     private val HIDDEN_ROOT_KEYS = setOf(
         "pref_screen_device_card",
         "pref_screen_activity_info",
     )
+    private val RETAINED_SCREEN_KEYS = HIDDEN_ROOT_KEYS + setOf(KEY_DEVELOPER_SCREEN, "pref_screen_battery")
 
     private const val MIN_PREFERENCES_TO_GROUP = 5
     private const val MIN_FLAT_TO_GROUP = 4
 
+    class PromotedSettings internal constructor() {
+        internal val semanticHints = mutableMapOf<Preference, String>()
+        internal val refreshHandles = mutableListOf<DeviceSettingsRefreshHandle>()
+        internal val connectedOnly = mutableListOf<Preference>()
+
+        fun refresh() = refreshHandles.forEach { it.run() }
+
+        fun cleanup() = refreshHandles.forEach { it.cleanup() }
+
+        fun updateConnection(connected: Boolean) {
+            for (preference in connectedOnly) {
+                val parent = preference.parent ?: continue
+                // Preserve the leaf's own enabled state, permission gates and explicit dependency.
+                preference.onParentChanged(parent, !connected || parent.shouldDisableDependents())
+            }
+        }
+    }
+
     @JvmStatic
-    @JvmOverloads
-    fun groupIntoThreeCards(fragment: PreferenceFragmentCompat, context: Context? = null) {
-        if (!VitaBridgeUiMode.isEnabled()) return
-        val screen = runCatching { fragment.preferenceScreen }.getOrNull() ?: return
-        val ctx = context ?: runCatching { screen.context }.getOrNull()
+    fun registeredScreenContent(settings: DeviceSpecificSettings, key: String): List<Int> {
+        val placeholder = DeviceSpecificSettingsScreen.fromKey(key)?.xml
+        return settings.getScreen(key).orEmpty().filter { it != placeholder }
+    }
+
+    /** Runs during preference creation, before the hierarchy is attached and listeners are wired. */
+    @JvmStatic
+    fun flattenShallowScreens(
+        screen: PreferenceScreen?,
+        settings: DeviceSpecificSettings,
+        modelSpec: DeviceSettingsSpec?,
+        host: SettingsRenderHost,
+    ): PromotedSettings {
+        val result = PromotedSettings()
+        if (!VitaBridgeUiMode.isEnabled() || screen == null) return result
+
+        val connectedKeys = settings.connectedPreferences.toSet()
+        val conditionalGroups = modelSpec?.items.orEmpty().asSequence()
+            .flatMap(::modelTree)
+            .filterIsInstance<GroupSetting>()
+            .filter { it.visibleWhen != null || (it is ScreenSetting && it.enabled != null) }
+            .map { it.key }.toSet()
+
+        fun flatten(group: PreferenceGroup) {
+            val siblings = children(group)
+            val reordered = siblings.flatMap { child ->
+                when (child) {
+                    is PreferenceCategory -> {
+                        flatten(child)
+                        listOf(child)
+                    }
+                    is PreferenceScreen -> promoteScreen(
+                        screen, group, child, settings, modelSpec, host, connectedKeys, conditionalGroups, result,
+                    ) ?: listOf(child)
+                    else -> listOf(child)
+                }
+            }
+            if (siblings != reordered) reordered.forEachIndexed { index, preference -> preference.order = index }
+        }
+
+        flatten(screen)
+        return result
+    }
+
+    private fun promoteScreen(
+        root: PreferenceScreen,
+        parent: PreferenceGroup,
+        screen: PreferenceScreen,
+        settings: DeviceSpecificSettings,
+        modelSpec: DeviceSettingsSpec?,
+        host: SettingsRenderHost,
+        connectedKeys: Set<String>,
+        conditionalGroups: Set<String>,
+        result: PromotedSettings,
+    ): List<Preference>? {
+        val key = screen.key
+        if (key in RETAINED_SCREEN_KEYS || !canRemoveWrapper(screen, conditionalGroups) ||
+            screen.intent != null || !screen.fragment.isNullOrBlank() || screen.onPreferenceClickListener != null
+        ) return null
+
+        val inlineLeaves = leaves(screen, conditionalGroups, connectedKeys) ?: return null
+        if (inlineLeaves.count { it.isVisible } > 3) return null
+        val modelChildren = key?.let { modelSpec?.findScreen(it)?.children }.orEmpty()
+        val missingModelChildren = modelChildren.takeIf { screen.preferenceCount == 0 }.orEmpty()
+        // Probe only self-contained rows. Picker launchers are registered on the real host during
+        // rendering, so only move those rows when the model has already rendered them inline.
+        if (missingModelChildren.asSequence().flatMap(::modelTree).any {
+                it is ScreenSetting || it is XmlScreenSetting || it is FilePickerSetting || it is FolderPickerSetting
+            }
+        ) return null
+        val xmlResources = key?.let { registeredScreenContent(settings, it) }.orEmpty()
+
+        val scratch = if (xmlResources.isNotEmpty() || missingModelChildren.isNotEmpty()) {
+            try {
+                ScratchScreen(root, host, missingModelChildren, xmlResources)
+            } catch (exception: RuntimeException) {
+                LOG.warn("Could not inspect device settings screen {}", key, exception)
+                return null
+            }
+        } else null
+        try {
+            val xmlAndModelLeaves = scratch?.let { leaves(it.screen, conditionalGroups, connectedKeys) ?: return null }.orEmpty()
+            val promoted = inlineLeaves + xmlAndModelLeaves
+            if (promoted.count { it.isVisible } !in 1..3) return null
+
+            val removed = tree(screen).toSet()
+            val removedKeys = removed.mapNotNull { it.key }.toSet()
+            val outer = tree(root).filterNot { it in removed }.toList()
+            val outerKeys = outer.mapNotNull { it.key }.toSet()
+            val promotedKeys = promoted.mapNotNull { it.key }
+            if (promotedKeys.size != promotedKeys.toSet().size || promotedKeys.any { it in outerKeys }) return null
+
+            val retainedKeys = outerKeys + promotedKeys
+            if (promoted.any { !it.dependency.isNullOrEmpty() && it.dependency !in retainedKeys } ||
+                outer.any { it.dependency in removedKeys && it.dependency !in promotedKeys }
+            ) return null
+
+            // Keep the actual renderer objects and their change/visibility bindings.
+            val ordered = partitionPreferences(promoted) { 0 }.getValue(0)
+            val hint = "${screen.key.orEmpty()} ${screen.title ?: ""}"
+            ordered.asReversed().forEach { it.parent?.removePreference(it) }
+            parent.removePreference(screen)
+            scratch?.applyDefaults()
+            ordered.forEach { preference ->
+                parent.addPreference(preference)
+                result.semanticHints[preference] = hint
+                if (key in connectedKeys && preference.key !in connectedKeys) {
+                    result.connectedOnly.add(preference)
+                }
+            }
+            scratch?.takeRefreshHandle()?.let(result.refreshHandles::add)
+            return ordered
+        } finally {
+            scratch?.takeRefreshHandle()?.cleanup()
+        }
+    }
+
+    private fun canRemoveWrapper(preference: Preference, conditionalGroups: Set<String>): Boolean =
+        preference.isVisible && !preference.shouldDisableDependents() &&
+            preference.dependency.isNullOrEmpty() && preference.key !in conditionalGroups
+
+    private fun leaves(
+        group: PreferenceGroup,
+        conditionalGroups: Set<String>,
+        connectedKeys: Set<String>,
+    ): List<Preference>? = buildList {
+        for (child in children(group)) {
+            when {
+                child is PreferenceCategory -> {
+                    val nested = leaves(child, conditionalGroups, connectedKeys) ?: return null
+                    if (nested.isEmpty()) continue
+                    // The category would be discarded. Keep its screen when the category is
+                    // carrying a policy that cannot be reproduced by moving the leaves alone.
+                    if (!canRemoveWrapper(child, conditionalGroups) || child.key in connectedKeys) return null
+                    addAll(nested)
+                }
+                child is PreferenceGroup -> return null
+                child.key != SEARCH_PREFERENCE_KEY -> add(child)
+            }
+        }
+    }
+
+    private fun children(group: PreferenceGroup): List<Preference> =
+        (0 until group.preferenceCount).map(group::getPreference).sorted()
+
+    private fun tree(preference: Preference): Sequence<Preference> = sequence {
+        yield(preference)
+        if (preference is PreferenceGroup) children(preference).forEach { yieldAll(tree(it)) }
+    }
+
+    private fun modelTree(setting: DeviceSetting): Sequence<DeviceSetting> = sequence {
+        yield(setting)
+        if (setting is GroupSetting) setting.children.forEach { yieldAll(modelTree(it)) }
+    }
+
+    /** Isolates speculative XML and model defaults until the candidate passes validation. */
+    @SuppressLint("RestrictedApi")
+    private class ScratchScreen(
+        root: PreferenceScreen,
+        host: SettingsRenderHost,
+        modelChildren: List<DeviceSetting>,
+        resources: List<Int>,
+    ) {
+        private val context = root.context
+        private val livePrefs = requireNotNull(root.preferenceManager.sharedPreferences)
+        private val defaults = livePrefs.edit()
+        private val stagedEditor = object : SharedPreferences.Editor {
+            override fun putString(key: String?, value: String?) = apply { defaults.putString(key, value) }
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { defaults.putStringSet(key, values) }
+            override fun putInt(key: String?, value: Int) = apply { defaults.putInt(key, value) }
+            override fun putLong(key: String?, value: Long) = apply { defaults.putLong(key, value) }
+            override fun putFloat(key: String?, value: Float) = apply { defaults.putFloat(key, value) }
+            override fun putBoolean(key: String?, value: Boolean) = apply { defaults.putBoolean(key, value) }
+            override fun remove(key: String?) = apply { defaults.remove(key) }
+            override fun clear() = apply { defaults.clear() }
+            override fun apply() = Unit
+            override fun commit() = true
+        }
+        private val scratchPrefs = object : SharedPreferences by livePrefs {
+            override fun edit() = stagedEditor
+        }
+        private val manager = PreferenceManager(object : ContextWrapper(context) {
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences = scratchPrefs
+        })
+        val screen: PreferenceScreen = manager.createPreferenceScreen(context)
+        private var refreshHandle: DeviceSettingsRefreshHandle? = null
+
+        init {
+            manager.setPreferences(screen)
+            try {
+                if (modelChildren.isNotEmpty()) {
+                    refreshHandle = DeviceSettingRenderer.render(modelChildren, screen, Prefs(livePrefs), host)
+                }
+                resources.forEach { manager.inflateFromResource(context, it, screen) }
+            } catch (exception: RuntimeException) {
+                takeRefreshHandle()?.cleanup()
+                throw exception
+            }
+        }
+
+        fun applyDefaults() = defaults.apply()
+
+        fun takeRefreshHandle(): DeviceSettingsRefreshHandle? = refreshHandle.also { refreshHandle = null }
+    }
+
+    @JvmStatic
+    fun groupIntoThreeCards(screen: PreferenceScreen?, promoted: PromotedSettings) {
+        if (!VitaBridgeUiMode.isEnabled() || screen == null) return
+        val ctx = screen.context
 
         // 1) Remove dead upstream screens anywhere in the root tree.
         removeHiddenKeys(screen)
 
         // 2) Extract pref_screen_developer so it is folded cleanly at the very bottom.
-        val developerPref = detachByKey(screen, KEY_DEVELOPER_SCREEN)
+        val developerPref = if (screen.findPreference<Preference>(KEY_DEVELOPER_CARD) == null) {
+            detachByKey(screen, KEY_DEVELOPER_SCREEN)
+        } else null
 
-        val topLevel = (0 until screen.preferenceCount).map { screen.getPreference(it) }
+        val topLevel = children(screen).filter { it.key != KEY_DEVELOPER_CARD }
         val categories = topLevel.filterIsInstance<PreferenceCategory>()
         val nonEmptyCategories = categories.filter { it.preferenceCount > 0 }
         val flatPrefs = topLevel.filter { it !is PreferenceCategory && it.key != SEARCH_PREFERENCE_KEY }
@@ -72,36 +316,15 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
             flatPrefs.size >= MIN_FLAT_TO_GROUP
 
         if (shouldRegroup) {
-            val pool = mutableListOf<Preference>()
-            pool.addAll(flatPrefs)
-            for (category in nonEmptyCategories) {
-                val children = (0 until category.preferenceCount).map { category.getPreference(it) }
-                for (child in children) {
-                    category.removePreference(child)
-                    pool.add(child)
-                }
-            }
+            val pool = flatPrefs + nonEmptyCategories.flatMap(::children)
+            val grouped = partitionPreferences(pool) { semanticBucket(it, promoted) }
+            grouped.values.forEach { card -> card.asReversed().forEach { it.parent?.removePreference(it) } }
 
-            val health = mutableListOf<Preference>()
-            val interactions = mutableListOf<Preference>()
-            val displayConnection = mutableListOf<Preference>()
-            for (pref in pool) {
-                when {
-                    matchesAny(pref, HEALTH_KEYWORDS) -> health.add(pref)
-                    matchesAny(pref, INTERACTION_KEYWORDS) -> interactions.add(pref)
-                    else -> displayConnection.add(pref)
-                }
-            }
+            categories.forEach(screen::removePreference)
 
-            for (pref in topLevel) {
-                if (pref.key != SEARCH_PREFERENCE_KEY) {
-                    screen.removePreference(pref)
-                }
-            }
-
-            addCard(screen, "vb_dev_settings_health", ctx?.getString(R.string.vb_r2_dev_settings_group_health) ?: "健康与监测", 100, health)
-            addCard(screen, "vb_dev_settings_interactions", ctx?.getString(R.string.vb_r2_dev_settings_group_interactions) ?: "提醒与交互", 200, interactions)
-            addCard(screen, "vb_dev_settings_display", ctx?.getString(R.string.vb_r2_dev_settings_group_display) ?: "显示与连接", 300, displayConnection)
+            addCard(screen, "vb_dev_settings_health", ctx.getString(R.string.vb_r2_dev_settings_group_health), 100, grouped[0].orEmpty())
+            addCard(screen, "vb_dev_settings_interactions", ctx.getString(R.string.vb_r2_dev_settings_group_interactions), 200, grouped[1].orEmpty())
+            addCard(screen, "vb_dev_settings_display", ctx.getString(R.string.vb_r2_dev_settings_group_display), 300, grouped[2].orEmpty())
         }
 
         // 3) Append collapsible Developer Options card strictly at the bottom (order 9999).
@@ -111,13 +334,11 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     }
 
     @JvmStatic
-    @JvmOverloads
-    fun groupSubScreen(fragment: PreferenceFragmentCompat, rootKey: String?, context: Context? = null) {
-        if (!VitaBridgeUiMode.isEnabled() || rootKey.isNullOrBlank()) return
-        val screen = runCatching { fragment.preferenceScreen }.getOrNull() ?: return
-        val ctx = context ?: runCatching { screen.context }.getOrNull()
+    fun groupSubScreen(screen: PreferenceScreen?, rootKey: String?, promoted: PromotedSettings) {
+        if (!VitaBridgeUiMode.isEnabled() || screen == null || rootKey.isNullOrBlank()) return
+        val ctx = screen.context
 
-        val topLevel = (0 until screen.preferenceCount).map { screen.getPreference(it) }
+        val topLevel = children(screen)
         val existingCategories = topLevel.filterIsInstance<PreferenceCategory>().filter { it.preferenceCount > 0 }
         val flatPrefs = topLevel.filter { it !is PreferenceCategory && it.key != SEARCH_PREFERENCE_KEY }
 
@@ -129,41 +350,18 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
         // For long flat sub-screens (>= 8 items), split semantically while keeping dependency
         // chains (parent switch + dependent children) strictly inside the same card.
-        if (flatPrefs.size >= 8) {
-            val prefByKey = flatPrefs.mapNotNull { p -> p.key?.let { it to p } }.toMap()
-            val bucketItems = flatPrefs.mapIndexed { idx, pref ->
-                val rawBucket = when {
-                    matchesAny(pref, HEALTH_KEYWORDS) -> 0
-                    matchesAny(pref, INTERACTION_KEYWORDS) -> 1
-                    else -> 2
-                }
-                BucketItem(pref.key ?: "vb_anon_$idx", pref.dependency, rawBucket)
-            }
-            val grouped = partitionPreservingDependencies(bucketItems)
-            val health = grouped[0].orEmpty().mapNotNull { item ->
-                prefByKey[item.key] ?: flatPrefs.getOrNull(item.key.removePrefix("vb_anon_").toIntOrNull() ?: -1)
-            }
-            val interactions = grouped[1].orEmpty().mapNotNull { item ->
-                prefByKey[item.key] ?: flatPrefs.getOrNull(item.key.removePrefix("vb_anon_").toIntOrNull() ?: -1)
-            }
-            val other = grouped[2].orEmpty().mapNotNull { item ->
-                prefByKey[item.key] ?: flatPrefs.getOrNull(item.key.removePrefix("vb_anon_").toIntOrNull() ?: -1)
-            }
-            val nonEmptyBuckets = listOf(health, interactions, other).count { it.isNotEmpty() }
-            if (nonEmptyBuckets >= 2) {
-                for (pref in flatPrefs) screen.removePreference(pref)
-                addCard(screen, "vb_sub_${rootKey}_health", ctx?.getString(R.string.vb_r2_dev_settings_sub_health) ?: "监测与采集", 100, health)
-                addCard(screen, "vb_sub_${rootKey}_interactions", ctx?.getString(R.string.vb_r2_dev_settings_sub_interactions) ?: "提醒与控制", 200, interactions)
-                addCard(screen, "vb_sub_${rootKey}_other", ctx?.getString(R.string.vb_r2_dev_settings_sub_other) ?: "其他选项", 300, other)
-                return
-            }
+        val grouped = partitionPreferences(flatPrefs) { if (flatPrefs.size >= 8) semanticBucket(it, promoted) else 0 }
+        grouped.values.forEach { card -> card.asReversed().forEach(screen::removePreference) }
+        if (grouped.size >= 2) {
+            addCard(screen, "vb_sub_${rootKey}_health", ctx.getString(R.string.vb_r2_dev_settings_sub_health), 100, grouped[0].orEmpty())
+            addCard(screen, "vb_sub_${rootKey}_interactions", ctx.getString(R.string.vb_r2_dev_settings_sub_interactions), 200, grouped[1].orEmpty())
+            addCard(screen, "vb_sub_${rootKey}_other", ctx.getString(R.string.vb_r2_dev_settings_sub_other), 300, grouped[2].orEmpty())
+            return
         }
 
         val cardTitle = screen.title?.toString()?.takeIf { it.isNotBlank() }
-            ?: ctx?.getString(R.string.vb_r2_dev_settings_sub_default_title)
-            ?: "参数设置"
-        for (pref in flatPrefs) screen.removePreference(pref)
-        addCard(screen, "vb_sub_${rootKey}_all", cardTitle, 100, flatPrefs)
+            ?: ctx.getString(R.string.vb_r2_dev_settings_sub_default_title)
+        addCard(screen, "vb_sub_${rootKey}_all", cardTitle, 100, grouped.values.single())
     }
 
     private fun removeHiddenKeys(group: PreferenceGroup) {
@@ -197,7 +395,7 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         val collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_collapsed)
         val expandedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_expanded)
         val devCategory = PreferenceCategory(ctx).apply {
-            key = "vb_dev_settings_developer_cat"
+            key = KEY_DEVELOPER_CARD
             title = ctx.getString(R.string.vb_r2_dev_settings_dev_cat)
             order = 9999
             isIconSpaceReserved = false
@@ -230,6 +428,18 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         val dependency: String?,
         val preferredBucket: Int
     )
+
+    private fun partitionPreferences(
+        preferences: List<Preference>,
+        bucket: (Preference) -> Int,
+    ): Map<Int, List<Preference>> {
+        val indexByKey = mutableMapOf<String, String>()
+        preferences.forEachIndexed { index, pref -> pref.key?.let { indexByKey.putIfAbsent(it, index.toString()) } }
+        val items = preferences.mapIndexed { index, pref ->
+            BucketItem(index.toString(), indexByKey[pref.dependency], bucket(pref))
+        }
+        return partitionPreservingDependencies(items).mapValues { (_, group) -> group.map { preferences[it.key.toInt()] } }
+    }
 
     @JvmStatic
     fun partitionPreservingDependencies(items: List<BucketItem>): Map<Int, List<BucketItem>> {
@@ -293,18 +503,23 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         category.order = order
         category.isIconSpaceReserved = false
         screen.addPreference(category)
-        for (pref in prefs) {
+        prefs.forEachIndexed { index, pref ->
+            pref.order = index
             category.addPreference(pref)
         }
     }
 
-    private fun matchesAny(pref: Preference, keywords: Array<String>): Boolean {
-        val key = pref.key?.lowercase() ?: ""
-        val title = pref.title?.toString()?.lowercase() ?: ""
-        for (kw in keywords) {
-            if (key.contains(kw) || title.contains(kw)) return true
+    private fun semanticBucket(pref: Preference, promoted: PromotedSettings): Int {
+        fun classify(text: String): Int? {
+            val normalized = text.lowercase()
+            return when {
+                HEALTH_KEYWORDS.any(normalized::contains) -> 0
+                INTERACTION_KEYWORDS.any(normalized::contains) -> 1
+                else -> null
+            }
         }
-        return false
+        val ownText = "${pref.key.orEmpty()} ${pref.title ?: ""} ${pref.summary ?: ""}"
+        return classify(ownText) ?: promoted.semanticHints[pref]?.let(::classify) ?: 2
     }
 
     private val HEALTH_KEYWORDS = arrayOf(
