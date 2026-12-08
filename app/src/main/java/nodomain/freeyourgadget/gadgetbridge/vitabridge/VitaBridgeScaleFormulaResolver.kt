@@ -25,6 +25,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator.BodyComposition
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * Brand-aware BIA body composition formula dispatcher.
@@ -51,6 +52,8 @@ object VitaBridgeScaleFormulaResolver {
         XIAOMI_S400,
         ONEBYONE_HOLTEK,
         QN_TRISA,
+        OKOK_V2,
+        YUNMAI,
         STANDARD_SUN_2003
     }
 
@@ -60,6 +63,8 @@ object VitaBridgeScaleFormulaResolver {
         DeviceType.XIAOMI_SCALE_S400 -> FormulaFamily.XIAOMI_S400
         DeviceType.ONEBYONE_SCALE -> FormulaFamily.ONEBYONE_HOLTEK
         DeviceType.QN_SCALE -> FormulaFamily.QN_TRISA
+        DeviceType.OKOK_SCALE -> FormulaFamily.OKOK_V2
+        DeviceType.YUNMAI_SCALE -> FormulaFamily.YUNMAI
         else -> FormulaFamily.STANDARD_SUN_2003
     }
 
@@ -98,6 +103,8 @@ object VitaBridgeScaleFormulaResolver {
             FormulaFamily.XIAOMI_S400 -> computeXiaomiS400(gender, ageYears, heightCm, weightKg, impedanceOhm)
             FormulaFamily.ONEBYONE_HOLTEK -> computeOneByone(gender, ageYears, heightCm, weightKg, impedanceOhm)
             FormulaFamily.QN_TRISA -> computeQnTrisa(gender, ageYears, heightCm, weightKg, impedanceOhm)
+            FormulaFamily.OKOK_V2 -> computeOkOkV2(gender, ageYears, heightCm, weightKg, impedanceOhm)
+            FormulaFamily.YUNMAI -> computeYunmai(gender, ageYears, heightCm, weightKg, impedanceOhm)
             FormulaFamily.STANDARD_SUN_2003 ->
                 BodyCompositionCalculator.compute(gender, ageYears, heightCm, weightKg, impedanceOhm)
         }
@@ -463,6 +470,138 @@ object VitaBridgeScaleFormulaResolver {
             waterPct.toFloat(),
             muscleMassKg.toFloat(),
             boneMassKg.toFloat(),
+            bmr,
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. OKOK / Chipsea broadcast scales (openScale OkOkV2Lib)
+    // -------------------------------------------------------------------------
+
+    private fun computeOkOkV2(
+        gender: Int,
+        ageYears: Int,
+        heightCm: Int,
+        weightKg: Float,
+        impedanceOhm: Float,
+    ): BodyComposition? {
+        if (impedanceOhm < MIN_IMPEDANCE_OHM || impedanceOhm > MAX_IMPEDANCE_OHM) {
+            return BodyCompositionCalculator.compute(gender, ageYears, heightCm, weightKg, impedanceOhm)
+        }
+        return when (gender) {
+            ActivityUser.GENDER_MALE -> computeOkOkV2SingleSex(true, ageYears, heightCm, weightKg, impedanceOhm)
+            ActivityUser.GENDER_FEMALE -> computeOkOkV2SingleSex(false, ageYears, heightCm, weightKg, impedanceOhm)
+            else -> blendCompositions(
+                computeOkOkV2SingleSex(true, ageYears, heightCm, weightKg, impedanceOhm),
+                computeOkOkV2SingleSex(false, ageYears, heightCm, weightKg, impedanceOhm),
+            )
+        } ?: BodyCompositionCalculator.compute(gender, ageYears, heightCm, weightKg, impedanceOhm)
+    }
+
+    private fun computeOkOkV2SingleSex(
+        isMale: Boolean,
+        ageYears: Int,
+        heightCm: Int,
+        weightKg: Float,
+        impedanceOhm: Float,
+    ): BodyComposition? {
+        val h = heightCm.toDouble()
+        val w = weightKg.toDouble()
+        val imp = impedanceOhm.toDouble()
+        val fatMass = if (isMale) {
+            (h * -0.3315) + (w * 0.6216) + (ageYears * 0.0183) + (imp * 0.0085) + 22.554
+        } else {
+            (h * -0.3332) + (w * 0.7509) + (ageYears * 0.0196) + (imp * 0.0072) + 22.7193
+        }
+        val bodyFatPct = ((fatMass / w) * 100.0).coerceIn(5.0, 45.0)
+        if (!bodyFatPct.isFinite()) return null
+
+        val waterKg = if (isMale) {
+            (h * 0.0939) + (w * 0.3758) - (ageYears * 0.0032) - (imp * 0.006925) + 0.097
+        } else {
+            (h * 0.0877) + (w * 0.2973) - (ageYears * 0.0128) - (imp * 0.00603) + 0.5175
+        }
+        val waterPct = ((waterKg / w) * 100.0).coerceIn(20.0, 85.0)
+
+        val muscleKg = (if (isMale) {
+            (h * 0.2867) + (w * 0.3894) - (ageYears * 0.0408) - (imp * 0.01235) - 15.7665
+        } else {
+            (h * 0.3186) + (w * 0.1934) - (ageYears * 0.0206) - (imp * 0.0132) - 16.4556
+        }).coerceIn(10.0, (w - fatMass).coerceAtLeast(10.0))
+
+        val boneKg = (w - fatMass - muscleKg).coerceIn(1.0, 4.5)
+        val ffmKg = (w * (1.0 - bodyFatPct / 100.0)).coerceAtLeast(1.0)
+        val bmr = (370.0 + 21.6 * ffmKg).roundToInt().coerceIn(800, 4000)
+
+        return BodyComposition(
+            bodyFatPct.toFloat(),
+            waterPct.toFloat(),
+            muscleKg.toFloat(),
+            boneKg.toFloat(),
+            bmr,
+        )
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. Yunmai SE / Mini / Scale-3 (openScale YunmaiLib)
+    // -------------------------------------------------------------------------
+
+    private fun computeYunmai(
+        gender: Int,
+        ageYears: Int,
+        heightCm: Int,
+        weightKg: Float,
+        impedanceOhm: Float,
+    ): BodyComposition? {
+        if (impedanceOhm < MIN_IMPEDANCE_OHM || impedanceOhm > MAX_IMPEDANCE_OHM) {
+            return BodyCompositionCalculator.compute(gender, ageYears, heightCm, weightKg, impedanceOhm)
+        }
+        return when (gender) {
+            ActivityUser.GENDER_MALE -> computeYunmaiSingleSex(true, ageYears, heightCm, weightKg, impedanceOhm)
+            ActivityUser.GENDER_FEMALE -> computeYunmaiSingleSex(false, ageYears, heightCm, weightKg, impedanceOhm)
+            else -> blendCompositions(
+                computeYunmaiSingleSex(true, ageYears, heightCm, weightKg, impedanceOhm),
+                computeYunmaiSingleSex(false, ageYears, heightCm, weightKg, impedanceOhm),
+            )
+        } ?: BodyCompositionCalculator.compute(gender, ageYears, heightCm, weightKg, impedanceOhm)
+    }
+
+    private fun computeYunmaiSingleSex(
+        isMale: Boolean,
+        ageYears: Int,
+        heightCm: Int,
+        weightKg: Float,
+        impedanceOhm: Float,
+    ): BodyComposition? {
+        var r = (impedanceOhm.toDouble() - 100.0) / 100.0
+        if (r >= 1.0) {
+            r = sqrt(r)
+        }
+        val hMeters = heightCm / 100.0
+        if (hMeters <= 0.0) return null
+        var fat = (weightKg.toDouble() * 1.5 / hMeters / hMeters) + (ageYears * 0.08)
+        if (isMale) fat -= 10.8
+        fat = (fat - 7.4) + r
+        if (!fat.isFinite() || fat < 5.0 || fat > 75.0) return null
+
+        val waterPct = ((100.0 - fat) * 0.726).coerceIn(20.0, 80.0)
+        val musclePct = ((100.0 - fat) * 0.67).coerceIn(20.0, 85.0)
+        val muscleKg = (weightKg.toDouble() * musclePct / 100.0).coerceIn(8.0, weightKg.toDouble())
+        val hDiff = heightCm - 170.0
+        val boneRaw = if (isMale) {
+            ((weightKg.toDouble() * (musclePct / 100.0) * 4.0) / 7.0 * 0.22 * 0.6) + (hDiff / 100.0)
+        } else {
+            ((weightKg.toDouble() * (musclePct / 100.0) * 4.0) / 7.0 * 0.34 * 0.45) + (hDiff / 100.0)
+        }
+        val boneKg = boneRaw.coerceIn(1.0, 5.5)
+        val ffmKg = (weightKg.toDouble() * (1.0 - fat / 100.0)).coerceAtLeast(1.0)
+        val bmr = (370.0 + 21.6 * ffmKg).roundToInt().coerceIn(800, 4000)
+
+        return BodyComposition(
+            fat.toFloat(),
+            waterPct.toFloat(),
+            muscleKg.toFloat(),
+            boneKg.toFloat(),
             bmr,
         )
     }

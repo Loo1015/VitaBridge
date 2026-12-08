@@ -29,6 +29,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
+import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -37,6 +38,7 @@ import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Pure GitHub Releases updater for the VitaBridge flavor.
@@ -48,7 +50,11 @@ import java.util.concurrent.TimeUnit
  */
 object VitaBridgeAppUpdater {
 
+    private val LOG = LoggerFactory.getLogger(VitaBridgeAppUpdater::class.java)
+
+    const val MIRROR_RELEASES_API_URL = "https://api.vitabridge.org/v1/app/releases"
     const val RELEASES_API_URL = "https://api.github.com/repos/Loo1015/VitaBridge/releases?per_page=10"
+    const val RELEASES_ATOM_URL = "https://github.com/Loo1015/VitaBridge/releases.atom"
     const val RELEASES_WEB_URL = "https://github.com/Loo1015/VitaBridge/releases"
     const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
     private const val MAX_REDIRECT_HOPS = 5
@@ -237,6 +243,84 @@ object VitaBridgeAppUpdater {
         return best
     }
 
+    /**
+     * Parses GitHub's rate-limit-free `releases.atom` feed as a resilient fallback when
+     * `api.github.com` returns 403/429 on shared IPs.
+     */
+    fun parseLatestUpdateFromAtom(
+        atomXml: String,
+        currentVersionName: String,
+        includePrerelease: Boolean,
+        preferChineseNotes: Boolean = false,
+    ): UpdateRelease? {
+        val current = AppVersion.parse(currentVersionName) ?: return null
+        val doc = runCatching {
+            val dbf = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = true
+                runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+                runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+                runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            }
+            dbf.newDocumentBuilder().parse(atomXml.byteInputStream(Charsets.UTF_8))
+        }.getOrNull() ?: return null
+
+        val entries = doc.getElementsByTagName("entry")
+        var best: UpdateRelease? = null
+        for (i in 0 until entries.length) {
+            val entry = entries.item(i) as? org.w3c.dom.Element ?: continue
+            var href = ""
+            val links = entry.getElementsByTagName("link")
+            if (links.length > 0) {
+                href = (links.item(0) as? org.w3c.dom.Element)?.getAttribute("href")?.trim().orEmpty()
+            }
+            val idText = entry.getElementsByTagName("id").item(0)?.textContent?.trim().orEmpty()
+            val tagName = when {
+                href.contains("/releases/tag/") -> href.substringAfterLast("/releases/tag/").trim()
+                idText.contains('/') -> idText.substringAfterLast('/').trim()
+                else -> ""
+            }
+            if (tagName.isEmpty()) continue
+            val version = AppVersion.parse(tagName) ?: continue
+            val prerelease = version.isPrerelease
+            if (prerelease && !includePrerelease) continue
+            if (version <= current) continue
+            if (best != null && version <= best.version) continue
+
+            val title = entry.getElementsByTagName("title").item(0)?.textContent?.trim().orEmpty().ifEmpty { tagName }
+            val updated = entry.getElementsByTagName("updated").item(0)?.textContent?.trim()?.takeIf { it.isNotEmpty() }
+            val rawContent = entry.getElementsByTagName("content").item(0)?.textContent.orEmpty()
+            val plainContent = rawContent
+                .replace(Regex("""<[^>]+>"""), "\n")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replace("&#39;", "'")
+                .replace("&nbsp;", " ")
+            val notes = extractConciseNotes(plainContent, preferChineseNotes)
+            val htmlUrl = href.takeIf { isTrustedUrl(it) }
+                ?: "https://github.com/Loo1015/VitaBridge/releases/tag/$tagName"
+            val apkName = "VitaBridge-$tagName-release.apk"
+            val dlBase = "https://github.com/Loo1015/VitaBridge/releases/download/$tagName"
+            val apkUrl = "$dlBase/$apkName".takeIf { isTrustedUrl(it) }
+            val shaUrl = "$dlBase/$apkName.sha256".takeIf { isTrustedUrl(it) }
+            best = UpdateRelease(
+                tagName = tagName,
+                version = version,
+                title = title,
+                notes = notes,
+                htmlUrl = htmlUrl,
+                apkUrl = apkUrl,
+                apkName = apkName,
+                apkSizeBytes = 0L,
+                sha256Url = shaUrl,
+                isPrerelease = prerelease,
+                publishedAt = updated,
+            )
+        }
+        return best
+    }
+
     internal fun extractConciseNotes(body: String, preferChinese: Boolean): String {
         val normalized = body.replace("\r\n", "\n").trim()
         if (normalized.isEmpty()) return ""
@@ -281,41 +365,102 @@ object VitaBridgeAppUpdater {
         val preferZh = isChineseLocale(context)
         val cachedJson = prefs.cachedUpdateReleasesJson
         val etag = prefs.updateCheckEtag
-        val reqBuilder = Request.Builder()
-            .url(RELEASES_API_URL)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "VitaBridge/$currentVersionName")
-        if (!etag.isNullOrBlank() && !cachedJson.isNullOrBlank()) {
-            reqBuilder.header("If-None-Match", etag)
+        val client = apiClient()
+
+        // Tier 1: cached mirror on api.vitabridge.org (fast in China without VPN, immune to shared-IP 403).
+        // Tier 2: direct GitHub Releases JSON API.
+        // Tier 3: rate-limit-free GitHub releases.atom feed.
+        val errors = mutableListOf<String>()
+        var resolvedUpdate: UpdateRelease? = null
+        var succeeded = false
+
+        for ((sourceIdx, url) in listOf(MIRROR_RELEASES_API_URL, RELEASES_API_URL).withIndex()) {
+            val reqBuilder = Request.Builder()
+                .url(url)
+                .header("Accept", "application/vnd.github+json, application/json")
+                .header("User-Agent", "VitaBridge/$currentVersionName")
+            if (sourceIdx == 0 && !etag.isNullOrBlank() && !cachedJson.isNullOrBlank()) {
+                reqBuilder.header("If-None-Match", etag)
+            }
+            val jsonText = try {
+                client.newCall(reqBuilder.build()).execute().use { resp ->
+                    when (resp.code) {
+                        304 -> cachedJson
+                        in 200..299 -> {
+                            val body = resp.body.string()
+                            if (body.isNotBlank()) {
+                                prefs.cachedUpdateReleasesJson = body
+                                if (sourceIdx == 0) {
+                                    resp.header("ETag")?.takeIf { it.isNotBlank() }?.let { prefs.updateCheckEtag = it }
+                                }
+                                body
+                            } else {
+                                errors += "Empty response ($url)"
+                                null
+                            }
+                        }
+                        else -> {
+                            LOG.warn("Update check tier {} returned HTTP {}", sourceIdx + 1, resp.code)
+                            errors += "HTTP ${resp.code}"
+                            null
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                LOG.warn("Update check tier {} failed: {}", sourceIdx + 1, e.javaClass.simpleName)
+                errors += (e.message ?: e.javaClass.simpleName)
+                null
+            }
+            if (jsonText != null) {
+                resolvedUpdate = parseLatestUpdate(
+                    releasesJson = jsonText,
+                    currentVersionName = currentVersionName,
+                    includePrerelease = includePrerelease,
+                    preferChineseNotes = preferZh,
+                )
+                succeeded = true
+                break
+            }
         }
 
-        val jsonText = try {
-            apiClient().newCall(reqBuilder.build()).execute().use { resp ->
-                when (resp.code) {
-                    304 -> cachedJson ?: return CheckResult.NetworkError("Empty 304 cache")
-                    in 200..299 -> {
-                        val body = resp.body?.string().orEmpty()
-                        if (body.isBlank()) return CheckResult.NetworkError("Empty response")
-                        prefs.cachedUpdateReleasesJson = body
-                        resp.header("ETag")?.takeIf { it.isNotBlank() }?.let { prefs.updateCheckEtag = it }
-                        body
+        if (!succeeded) {
+            val atomReq = Request.Builder()
+                .url(RELEASES_ATOM_URL)
+                .header("Accept", "application/atom+xml, application/xml")
+                .header("User-Agent", "VitaBridge/$currentVersionName")
+                .build()
+            val atomXml = try {
+                client.newCall(atomReq).execute().use { resp ->
+                    if (resp.code in 200..299) {
+                        resp.body.string().takeIf { it.isNotBlank() }
+                    } else {
+                        errors += "Atom HTTP ${resp.code}"
+                        null
                     }
-                    else -> return CheckResult.NetworkError("HTTP ${resp.code}")
                 }
+            } catch (e: Exception) {
+                LOG.warn("Update check tier 3 (atom) failed: {}", e.javaClass.simpleName)
+                errors += (e.message ?: e.javaClass.simpleName)
+                null
             }
-        } catch (e: Exception) {
-            return CheckResult.NetworkError(e.message ?: e.javaClass.simpleName)
+            if (atomXml != null) {
+                resolvedUpdate = parseLatestUpdateFromAtom(
+                    atomXml = atomXml,
+                    currentVersionName = currentVersionName,
+                    includePrerelease = includePrerelease,
+                    preferChineseNotes = preferZh,
+                )
+                succeeded = true
+            }
+        }
+
+        if (!succeeded) {
+            return CheckResult.NetworkError(errors.lastOrNull() ?: "Network error")
         }
 
         prefs.lastUpdateCheckMs = nowMs
-        val update = parseLatestUpdate(
-            releasesJson = jsonText,
-            currentVersionName = currentVersionName,
-            includePrerelease = includePrerelease,
-            preferChineseNotes = preferZh,
-        )
-        prefs.availableUpdateTag = update?.tagName
-        return if (update != null) CheckResult.UpdateAvailable(update) else CheckResult.UpToDate
+        prefs.availableUpdateTag = resolvedUpdate?.tagName
+        return if (resolvedUpdate != null) CheckResult.UpdateAvailable(resolvedUpdate) else CheckResult.UpToDate
     }
 
     suspend fun downloadAndVerifyApk(

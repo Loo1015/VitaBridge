@@ -148,4 +148,54 @@ class VitaBridgeAppUpdaterTest {
             tmp.delete()
         }
     }
+
+    @Test
+    fun parseLatestUpdateFromAtomSynthesizesTrustedReleaseAssets() {
+        val atomXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <entry>
+                <id>tag:github.com,2008:Repository/1475442854/v0.1.0-beta.3</id>
+                <updated>2026-12-09T03:00:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/Loo1015/VitaBridge/releases/tag/v0.1.0-beta.3"/>
+                <title>VitaBridge v0.1.0-beta.3</title>
+                <content type="html">&lt;h2&gt;Highlights&lt;/h2&gt;&lt;p&gt;EN notes&lt;/p&gt;&lt;h2&gt;简体中文&lt;/h2&gt;&lt;p&gt;新增体脂秤支持&lt;/p&gt;</content>
+              </entry>
+              <entry>
+                <id>tag:github.com,2008:Repository/1475442854/v0.1.0-beta.2</id>
+                <updated>2026-12-08T08:00:00Z</updated>
+                <link rel="alternate" type="text/html" href="https://github.com/Loo1015/VitaBridge/releases/tag/v0.1.0-beta.2"/>
+                <title>VitaBridge v0.1.0-beta.2</title>
+                <content type="html">&lt;p&gt;Current&lt;/p&gt;</content>
+              </entry>
+            </feed>
+        """.trimIndent()
+
+        val found = VitaBridgeAppUpdater.parseLatestUpdateFromAtom(
+            atomXml = atomXml,
+            currentVersionName = "0.1.0-beta.2",
+            includePrerelease = true,
+            preferChineseNotes = true,
+        )
+        assertNotNull(found)
+        assertEquals("v0.1.0-beta.3", found!!.tagName)
+        assertEquals(
+            "https://github.com/Loo1015/VitaBridge/releases/download/v0.1.0-beta.3/VitaBridge-v0.1.0-beta.3-release.apk",
+            found.apkUrl,
+        )
+        assertEquals(
+            "https://github.com/Loo1015/VitaBridge/releases/download/v0.1.0-beta.3/VitaBridge-v0.1.0-beta.3-release.apk.sha256",
+            found.sha256Url,
+        )
+        assertTrue(found.notes.contains("新增体脂秤支持"))
+
+        // Stable channel skips beta.3
+        assertNull(
+            VitaBridgeAppUpdater.parseLatestUpdateFromAtom(
+                atomXml = atomXml,
+                currentVersionName = "0.1.0-beta.2",
+                includePrerelease = false,
+            ),
+        )
+    }
 }

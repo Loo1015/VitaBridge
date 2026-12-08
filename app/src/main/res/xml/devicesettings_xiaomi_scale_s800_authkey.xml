@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <EditTextPreference
+        android:key="authkey"
+        android:summary="@string/xiaomi_scale_s800_authkey_summary"
+        android:title="@string/pref_title_authkey" />
+</PreferenceScreen>

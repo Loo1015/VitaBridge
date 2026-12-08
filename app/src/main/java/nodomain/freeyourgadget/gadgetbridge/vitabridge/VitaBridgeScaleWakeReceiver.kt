@@ -28,6 +28,9 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.service.devices.miscale.XiaomiScaleS400Protocol
 import nodomain.freeyourgadget.gadgetbridge.service.devices.miscale.XiaomiScaleS400Support
+import nodomain.freeyourgadget.gadgetbridge.service.devices.miscale.XiaomiScaleS800Support
+import nodomain.freeyourgadget.gadgetbridge.service.devices.okok.OkOkScaleSupport
+import nodomain.freeyourgadget.gadgetbridge.service.devices.picooc.PicoocScaleSupport
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 
@@ -57,13 +60,26 @@ class VitaBridgeScaleWakeReceiver : BroadcastReceiver() {
                 for (scanResult in results.orEmpty()) {
                     val address = scanResult.device?.address ?: continue
                     seenAddresses.add(address)
-                    val serviceData = scanResult.scanRecord?.getServiceData(miBeaconUuid)
-                    if (serviceData != null && deviceManager != null) {
-                        val dev = deviceManager.getDeviceByAddress(address)
-                        if (dev != null && dev.type == DeviceType.XIAOMI_SCALE_S400 &&
-                            VitaBridgeScalePowerManager.shouldAllowAutoReconnect(dev)
-                        ) {
-                            XiaomiScaleS400Support.handleBackgroundScanResult(appCtx, dev, serviceData)
+                    val dev = deviceManager?.getDeviceByAddress(address)
+                    if (dev != null && VitaBridgeScalePowerManager.shouldAllowAutoReconnect(dev)) {
+                        when (dev.type) {
+                            DeviceType.XIAOMI_SCALE_S400 -> {
+                                scanResult.scanRecord?.getServiceData(miBeaconUuid)?.let {
+                                    XiaomiScaleS400Support.handleBackgroundScanResult(appCtx, dev, it)
+                                }
+                            }
+                            DeviceType.XIAOMI_SCALE_S800 -> {
+                                scanResult.scanRecord?.getServiceData(miBeaconUuid)?.let {
+                                    XiaomiScaleS800Support.handleBackgroundScanResult(appCtx, dev, it)
+                                }
+                            }
+                            DeviceType.OKOK_SCALE -> {
+                                OkOkScaleSupport.handleBackgroundScanResult(appCtx, dev, scanResult)
+                            }
+                            DeviceType.PICOOC_SCALE -> {
+                                PicoocScaleSupport.handleBackgroundScanResult(appCtx, dev, scanResult)
+                            }
+                            else -> Unit
                         }
                     }
                 }

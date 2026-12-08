@@ -4,4 +4,15 @@
     <string name="xiaomi_scale_s400_authkey_summary">Enter the 32-character hexadecimal Mi Home bindkey for this S400 / S400 Pro scale.</string>
     <string name="xiaomi_scale_s400_invalid_bindkey">Invalid S400 bindkey: please enter the 32-character hexadecimal Mi Home bindkey in device settings.</string>
     <string name="xiaomi_scale_s400_decrypt_failed">Could not decrypt Xiaomi S400 broadcast. Check that the 32-character Mi Home bindkey matches this scale.</string>
+    <string name="devicetype_xiaomi_scale_s800">Xiaomi Scale S800 / S200</string>
+    <string name="xiaomi_scale_s800_authkey_summary">Enter the 32-character hexadecimal Mi Home bindkey for this S800 / S200 scale (passive BLE broadcasts weight only).</string>
+    <string name="xiaomi_scale_s800_invalid_bindkey">Invalid S800/S200 bindkey: please enter the 32-character hexadecimal Mi Home bindkey in device settings.</string>
+    <string name="xiaomi_scale_s800_decrypt_failed">Could not decrypt Xiaomi S800/S200 broadcast. Check that the 32-character Mi Home bindkey matches this scale.</string>
+    <string name="devicetype_okok_scale">OKOK / Chipsea Smart Scale</string>
+    <string name="devicetype_yunmai_scale">Yunmai Smart Scale (SE / Mini / Scale 3)</string>
+    <string name="devicetype_picooc_scale">PICOOC Mini Lite</string>
+    <string name="vb_devices_experimental_banner_title">Experimental support</string>
+    <string name="vb_devices_experimental_banner_body">This model has not been fully verified on physical hardware yet. If you run into connection or reading issues, submit a diagnostic report below so we can adapt and fix it quickly.</string>
+    <string name="vb_devices_experimental_report_btn">Submit diagnostic log</string>
+    <string name="vb_devices_experimental_connect_tip">Experimental support: if connection or readings fail, tap this device to submit a diagnostic report and we will adapt it quickly.</string>
 </resources>

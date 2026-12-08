@@ -56,6 +56,8 @@ class XiaomiScaleS400Coordinator : AbstractBLEDeviceCoordinator() {
                 .build(),
         )
 
+    override fun isExperimental(): Boolean = true
+
     override fun getManufacturer(): String = "Xiaomi"
 
     override fun getBatteryCount(device: GBDevice): Int = 0

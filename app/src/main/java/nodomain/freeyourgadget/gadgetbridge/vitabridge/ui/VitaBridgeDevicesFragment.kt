@@ -118,6 +118,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var hiddenSectionExpanded = false
     private var activeDeviceSheet: BottomSheetDialog? = null
     private var refreshDeviceSheet: (() -> Unit)? = null
+    private val experimentalTipShownAddresses = LinkedHashSet<String>()
     private var deviceTimeRefresh: Job? = null
     /** Per-address countdown jobs for scale temporary-wake pills; cancelled on destroy. */
     private val wakeCountdownJobs = mutableMapOf<String, Job>()
@@ -751,6 +752,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 if (current.isInitialized) {
                     service.onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
                 } else if (!isConnecting(current)) {
+                    maybeShowExperimentalConnectTip(ctx, current)
                     service.connect()
                 }
             },
@@ -819,9 +821,20 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun wakeScale(ctx: Context, address: String) {
         val device = GBApplication.app().deviceManager.getDeviceByAddress(address) ?: return
+        maybeShowExperimentalConnectTip(ctx, device)
         VitaBridgeScalePowerManager.triggerTemporaryWake(ctx, device)
         renderMyDevicesCard()
         refreshDeviceSheet?.invoke()
+    }
+
+    private fun isExperimentalDevice(device: GBDevice): Boolean =
+        runCatching { device.deviceCoordinator.isExperimental }.getOrDefault(false)
+
+    private fun maybeShowExperimentalConnectTip(ctx: Context, device: GBDevice) {
+        if (!isExperimentalDevice(device)) return
+        val addr = device.address.orEmpty()
+        if (addr.isNotEmpty() && !experimentalTipShownAddresses.add(addr)) return
+        Toast.makeText(ctx, R.string.vb_devices_experimental_connect_tip, Toast.LENGTH_LONG).show()
     }
 
     private fun deviceListRow(
@@ -998,6 +1011,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             } else {
                 null
             }
+            if (isExperimentalDevice(current)) {
+                addExperimentalSupportBanner(root, dialog, current)
+            }
             if (policy == null) {
                 addWearableFunctions(root, dialog, current)
             } else {
@@ -1101,7 +1117,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 tone = if (disconnect) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
             ) {
                 val service = GBApplication.deviceService(device)
-                if (disconnect) service.disconnect() else service.connect()
+                if (disconnect) {
+                    service.disconnect()
+                } else {
+                    maybeShowExperimentalConnectTip(ctx, device)
+                    service.connect()
+                }
             }
         } else if (needsWake) {
             VitaBridgeButtons.full(
@@ -1118,6 +1139,51 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         ).apply { topMargin = VitaBridgeUiMode.dp(ctx, 10) }
         root.addView(button)
         return button.takeIf { isScale }
+    }
+
+    private fun addExperimentalSupportBanner(
+        root: LinearLayout,
+        dialog: BottomSheetDialog,
+        device: GBDevice,
+    ) {
+        val ctx = root.context
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.vb_bg_box_amber_tint_r12)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+            addView(TextView(ctx).apply {
+                text = getString(R.string.vb_devices_experimental_banner_title)
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber))
+            })
+            addView(TextView(ctx).apply {
+                text = getString(R.string.vb_devices_experimental_banner_body)
+                textSize = 12.5f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            addView(VitaBridgeButtons.full(
+                ctx,
+                getString(R.string.vb_devices_experimental_report_btn),
+                tone = VitaBridgeButtons.Tone.SECONDARY,
+            ) {
+                dialog.dismiss()
+                VitaBridgeDiagnosticsActivity.open(
+                    ctx,
+                    false,
+                    device.address,
+                    device.model ?: ctx.getString(device.deviceCoordinator.deviceNameResource),
+                    device.firmwareVersion,
+                )
+            })
+        }
+        root.addView(box)
     }
 
     private fun addDeviceRemoveAction(

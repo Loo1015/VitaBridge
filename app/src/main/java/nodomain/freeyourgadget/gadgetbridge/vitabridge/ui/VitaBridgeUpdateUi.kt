@@ -96,11 +96,15 @@ object VitaBridgeUpdateUi {
                     ).show()
                 }
                 is VitaBridgeAppUpdater.CheckResult.NetworkError -> {
-                    Toast.makeText(
+                    VitaBridgeDialogs.showConfirm(
                         activity,
-                        activity.getString(R.string.vb_update_check_failed),
-                        Toast.LENGTH_LONG,
-                    ).show()
+                        title = activity.getText(R.string.vb_update_check_title),
+                        message = activity.getString(R.string.vb_update_check_failed) + "\n(${result.message})",
+                        positiveLabel = activity.getText(R.string.vb_update_action_browser),
+                        negativeLabel = activity.getText(android.R.string.cancel),
+                    ) {
+                        openBrowser(activity, VitaBridgeAppUpdater.RELEASES_WEB_URL)
+                    }
                 }
                 VitaBridgeAppUpdater.CheckResult.Skipped -> Unit
             }

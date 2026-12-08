@@ -485,6 +485,10 @@ import nodomain.freeyourgadget.gadgetbridge.devices.mijia_lywsd.MijiaXmwsdj04Coo
 import nodomain.freeyourgadget.gadgetbridge.devices.miscale.MiCompositionScaleCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.miscale.MiSmartScaleCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.miscale.XiaomiScaleS400Coordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.miscale.XiaomiScaleS800Coordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.okok.OkOkScaleCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.picooc.PicoocScaleCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.yunmai.YunmaiScaleCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.ninebot.NinebotScooterCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.moyoung.KW19BCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.onebyone.OneByoneScaleCoordinator;
@@ -1389,6 +1393,10 @@ public enum DeviceType {
     EIGHTBITDO_MICRO(EightBitDoMicroCoordinator::new),
     INNOVO_IP900BP_B(InnovoPulseOximeterCoordinator::new),
     XIAOMI_SCALE_S400(XiaomiScaleS400Coordinator::new),
+    XIAOMI_SCALE_S800(XiaomiScaleS800Coordinator::new),
+    OKOK_SCALE(OkOkScaleCoordinator::new),
+    YUNMAI_SCALE(YunmaiScaleCoordinator::new),
+    PICOOC_SCALE(PicoocScaleCoordinator::new),
     TEST(TestDeviceCoordinator::new);
 
     private final CoordinatorBuilder coordinatorBuilder;

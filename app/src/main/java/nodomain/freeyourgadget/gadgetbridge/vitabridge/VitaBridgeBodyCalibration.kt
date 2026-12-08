@@ -396,6 +396,9 @@ object VitaBridgeBodyCalibration {
     fun supportsStandardImpedanceCalibration(deviceType: DeviceType?): Boolean = when (deviceType) {
         DeviceType.MICOMPOSITIONSCALE,
         DeviceType.XIAOMI_SCALE_S400,
+        DeviceType.OKOK_SCALE,
+        DeviceType.YUNMAI_SCALE,
+        DeviceType.PICOOC_SCALE,
         DeviceType.ONEBYONE_SCALE -> true
         else -> false
     }

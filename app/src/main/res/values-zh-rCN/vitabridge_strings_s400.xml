@@ -4,4 +4,15 @@
     <string name="xiaomi_scale_s400_authkey_summary">填写从米家提取的 32 位十六进制 bindkey，用于解密 S400 / S400 Pro 加密广播。</string>
     <string name="xiaomi_scale_s400_invalid_bindkey">S400 密钥格式无效：请在设备设置中填写 32 位十六进制米家 bindkey。</string>
     <string name="xiaomi_scale_s400_decrypt_failed">无法解密小米体脂秤 S400 广播，请核对 32 位米家 bindkey 是否与该秤匹配。</string>
+    <string name="devicetype_xiaomi_scale_s800">小米体脂秤 S800 / 体重秤 S200</string>
+    <string name="xiaomi_scale_s800_authkey_summary">填写从米家提取的 32 位十六进制 bindkey，用于解密 S800 / S200 加密广播（被动广播仅含体重）。</string>
+    <string name="xiaomi_scale_s800_invalid_bindkey">S800 / S200 密钥格式无效：请在设备设置中填写 32 位十六进制米家 bindkey。</string>
+    <string name="xiaomi_scale_s800_decrypt_failed">无法解密小米 S800 / S200 广播，请核对 32 位米家 bindkey 是否与该秤匹配。</string>
+    <string name="devicetype_okok_scale">OKOK / 芯海公版体脂秤</string>
+    <string name="devicetype_yunmai_scale">云麦好轻体脂秤（SE / Mini / 3 代）</string>
+    <string name="devicetype_picooc_scale">有品 PICOOC Mini Lite</string>
+    <string name="vb_devices_experimental_banner_title">实验性支持</string>
+    <string name="vb_devices_experimental_banner_body">该型号尚未经过真机完整验证。如果遇到连接失败或数据异常，欢迎点下方上报诊断日志，我们会尽快跟进适配。</string>
+    <string name="vb_devices_experimental_report_btn">上报诊断日志</string>
+    <string name="vb_devices_experimental_connect_tip">实验性支持型号：如遇连接或读取异常，请点开设备卡片上报诊断日志，我们会尽快适配。</string>
 </resources>
