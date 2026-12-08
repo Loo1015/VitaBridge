@@ -23,6 +23,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.ParcelUuid
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
+import nodomain.freeyourgadget.gadgetbridge.service.devices.miscale.XiaomiScaleS400Protocol
+import nodomain.freeyourgadget.gadgetbridge.service.devices.miscale.XiaomiScaleS400Support
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 
@@ -45,12 +50,25 @@ class VitaBridgeScaleWakeReceiver : BroadcastReceiver() {
                 @Suppress("DEPRECATION")
                 val results: ArrayList<ScanResult>? =
                     intent.getParcelableArrayListExtra(BluetoothLeScanner.EXTRA_LIST_SCAN_RESULT)
-                val addresses = results
-                    ?.mapNotNull { it.device?.address }
-                    ?.distinct()
-                    .orEmpty()
-                for (address in addresses) {
-                    VitaBridgeScalePowerManager.onHardwareScanWake(context.applicationContext, address)
+                val appCtx = context.applicationContext
+                val miBeaconUuid = ParcelUuid(XiaomiScaleS400Protocol.SERVICE_UUID_MIBEACON)
+                val deviceManager = runCatching { GBApplication.app().deviceManager }.getOrNull()
+                val seenAddresses = LinkedHashSet<String>()
+                for (scanResult in results.orEmpty()) {
+                    val address = scanResult.device?.address ?: continue
+                    seenAddresses.add(address)
+                    val serviceData = scanResult.scanRecord?.getServiceData(miBeaconUuid)
+                    if (serviceData != null && deviceManager != null) {
+                        val dev = deviceManager.getDeviceByAddress(address)
+                        if (dev != null && dev.type == DeviceType.XIAOMI_SCALE_S400 &&
+                            VitaBridgeScalePowerManager.shouldAllowAutoReconnect(dev)
+                        ) {
+                            XiaomiScaleS400Support.handleBackgroundScanResult(appCtx, dev, serviceData)
+                        }
+                    }
+                }
+                for (address in seenAddresses) {
+                    VitaBridgeScalePowerManager.onHardwareScanWake(appCtx, address)
                 }
             }
             BluetoothAdapter.ACTION_STATE_CHANGED -> {

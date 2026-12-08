@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="devicetype_xiaomi_scale_s400">Xiaomi Body Composition Scale S400</string>
+    <string name="xiaomi_scale_s400_authkey_summary">Enter the 32-character hexadecimal Mi Home bindkey for this S400 / S400 Pro scale.</string>
+    <string name="xiaomi_scale_s400_invalid_bindkey">Invalid S400 bindkey: please enter the 32-character hexadecimal Mi Home bindkey in device settings.</string>
+    <string name="xiaomi_scale_s400_decrypt_failed">Could not decrypt Xiaomi S400 broadcast. Check that the 32-character Mi Home bindkey matches this scale.</string>
+</resources>

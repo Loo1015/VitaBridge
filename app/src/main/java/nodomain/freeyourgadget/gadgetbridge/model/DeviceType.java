@@ -484,6 +484,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.mijia_lywsd.MijiaMhoC303Coor
 import nodomain.freeyourgadget.gadgetbridge.devices.mijia_lywsd.MijiaXmwsdj04Coordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.miscale.MiCompositionScaleCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.miscale.MiSmartScaleCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.miscale.XiaomiScaleS400Coordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.ninebot.NinebotScooterCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.moyoung.KW19BCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.onebyone.OneByoneScaleCoordinator;
@@ -1387,6 +1388,7 @@ public enum DeviceType {
     F8SCALE(F8ScaleCoordinator::new),
     EIGHTBITDO_MICRO(EightBitDoMicroCoordinator::new),
     INNOVO_IP900BP_B(InnovoPulseOximeterCoordinator::new),
+    XIAOMI_SCALE_S400(XiaomiScaleS400Coordinator::new),
     TEST(TestDeviceCoordinator::new);
 
     private final CoordinatorBuilder coordinatorBuilder;

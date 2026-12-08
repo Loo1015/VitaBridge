@@ -48,6 +48,7 @@ object VitaBridgeScaleFormulaResolver {
 
     enum class FormulaFamily {
         XIAOMI_MISCALE,
+        XIAOMI_S400,
         ONEBYONE_HOLTEK,
         QN_TRISA,
         STANDARD_SUN_2003
@@ -56,6 +57,7 @@ object VitaBridgeScaleFormulaResolver {
     @JvmStatic
     fun formulaFamilyFor(deviceType: DeviceType?): FormulaFamily = when (deviceType) {
         DeviceType.MICOMPOSITIONSCALE -> FormulaFamily.XIAOMI_MISCALE
+        DeviceType.XIAOMI_SCALE_S400 -> FormulaFamily.XIAOMI_S400
         DeviceType.ONEBYONE_SCALE -> FormulaFamily.ONEBYONE_HOLTEK
         DeviceType.QN_SCALE -> FormulaFamily.QN_TRISA
         else -> FormulaFamily.STANDARD_SUN_2003
@@ -93,6 +95,7 @@ object VitaBridgeScaleFormulaResolver {
         }
         return when (formulaFamilyFor(deviceType)) {
             FormulaFamily.XIAOMI_MISCALE -> computeXiaomiMiScale(gender, ageYears, heightCm, weightKg, impedanceOhm)
+            FormulaFamily.XIAOMI_S400 -> computeXiaomiS400(gender, ageYears, heightCm, weightKg, impedanceOhm)
             FormulaFamily.ONEBYONE_HOLTEK -> computeOneByone(gender, ageYears, heightCm, weightKg, impedanceOhm)
             FormulaFamily.QN_TRISA -> computeQnTrisa(gender, ageYears, heightCm, weightKg, impedanceOhm)
             FormulaFamily.STANDARD_SUN_2003 ->
@@ -383,6 +386,84 @@ object VitaBridgeScaleFormulaResolver {
             muscleMassKg.toFloat(),
             boneMassKg.toFloat(),
             bmr
+        )
+    }
+
+    /**
+     * Xiaomi Body Composition Scale S400 / S400 Pro (MJTZC01YM / MJTZC03YM) body composition model.
+     *
+     * Ported from openScale's GPLv3 S400BodyComposition (copyright 2026 Dany Mestas):
+     * applies the foot-to-foot correction factor (1.10) to the 250 kHz impedance, estimates total
+     * body water (Kushner/Deurenberg), fat-free mass (TBW / 0.732), Janssen skeletal muscle,
+     * Mi-legacy bone mass, and Katch-McArdle BMR. Falls back to [computeXiaomiMiScale] if inputs
+     * fall outside the validated S400 adult envelope.
+     */
+    private fun computeXiaomiS400(
+        gender: Int,
+        ageYears: Int,
+        heightCm: Int,
+        weightKg: Float,
+        impedanceOhm: Float,
+    ): BodyComposition? {
+        if (impedanceOhm < MIN_IMPEDANCE_OHM || impedanceOhm > MAX_IMPEDANCE_OHM) {
+            return null
+        }
+        return when (gender) {
+            ActivityUser.GENDER_MALE -> computeXiaomiS400SingleSex(true, ageYears, heightCm, weightKg, impedanceOhm)
+            ActivityUser.GENDER_FEMALE -> computeXiaomiS400SingleSex(false, ageYears, heightCm, weightKg, impedanceOhm)
+            else -> blendCompositions(
+                computeXiaomiS400SingleSex(true, ageYears, heightCm, weightKg, impedanceOhm),
+                computeXiaomiS400SingleSex(false, ageYears, heightCm, weightKg, impedanceOhm),
+            )
+        } ?: computeXiaomiMiScale(gender, ageYears, heightCm, weightKg, impedanceOhm)
+    }
+
+    private fun computeXiaomiS400SingleSex(
+        isMale: Boolean,
+        ageYears: Int,
+        heightCm: Int,
+        weightKg: Float,
+        impedanceOhm: Float,
+    ): BodyComposition? {
+        val h = heightCm.toDouble()
+        val w = weightKg.toDouble()
+        val bmi = w * 1e4 / (h * h)
+        if (ageYears !in 18..120 || h !in 100.0..230.0 || w !in 20.0..250.0 ||
+            impedanceOhm !in 200f..1500f || bmi !in 12.0..60.0
+        ) {
+            return null
+        }
+        val correctedHigh = impedanceOhm.toDouble() * 1.10
+        val tbwKg = if (isMale) {
+            1.20 + 0.45 * (h * h / correctedHigh) + 0.18 * w
+        } else {
+            3.75 + 0.45 * (h * h / correctedHigh) + 0.11 * w
+        }
+        if (tbwKg !in (0.30 * w)..(0.75 * w)) return null
+        val ffmKg = tbwKg / 0.732
+        if ((ffmKg / w) !in 0.30..0.97) return null
+        val bodyFatPct = ((w - ffmKg) / w) * 100.0
+        val minBf = if (isMale) 3.0 else 8.0
+        val maxBf = if (isMale) 60.0 else 70.0
+        if (!bodyFatPct.isFinite() || bodyFatPct !in minBf..maxBf) return null
+
+        val waterPct = ((tbwKg / w) * 100.0).coerceIn(20.0, 80.0)
+        val maleFlag = if (isMale) 1.0 else 0.0
+        val muscleMassKg = (0.401 * (h * h / correctedHigh) + 3.825 * maleFlag - 0.071 * ageYears + 5.102)
+            .coerceIn(8.0, (w - 0.1).coerceAtLeast(8.0))
+        val lbmCoeff = (h * 9.058 / 100.0) * (h / 100.0) + 0.32 * w + 12.226 -
+            0.0068 * impedanceOhm.toDouble() - 0.0542 * ageYears
+        val boneBase = if (isMale) 0.18016894 else 0.245691014
+        val boneRaw = -(boneBase - 0.05158 * lbmCoeff)
+        val boneMassKg = (if (boneRaw > 2.2) boneRaw + 0.1 else boneRaw - 0.1).coerceIn(1.0, 6.0)
+        val bmr = (370.0 + 21.6 * ffmKg).roundToInt().coerceIn(800, 4000)
+
+        return BodyComposition(
+            bodyFatPct.toFloat(),
+            waterPct.toFloat(),
+            muscleMassKg.toFloat(),
+            boneMassKg.toFloat(),
+            bmr,
         )
     }
 

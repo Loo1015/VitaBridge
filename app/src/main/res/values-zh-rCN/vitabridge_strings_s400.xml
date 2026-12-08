@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="devicetype_xiaomi_scale_s400">小米体脂秤 S400</string>
+    <string name="xiaomi_scale_s400_authkey_summary">填写从米家提取的 32 位十六进制 bindkey，用于解密 S400 / S400 Pro 加密广播。</string>
+    <string name="xiaomi_scale_s400_invalid_bindkey">S400 密钥格式无效：请在设备设置中填写 32 位十六进制米家 bindkey。</string>
+    <string name="xiaomi_scale_s400_decrypt_failed">无法解密小米体脂秤 S400 广播，请核对 32 位米家 bindkey 是否与该秤匹配。</string>
+</resources>

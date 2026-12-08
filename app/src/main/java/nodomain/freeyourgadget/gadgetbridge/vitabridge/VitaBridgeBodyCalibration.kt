@@ -395,6 +395,7 @@ object VitaBridgeBodyCalibration {
     @JvmStatic
     fun supportsStandardImpedanceCalibration(deviceType: DeviceType?): Boolean = when (deviceType) {
         DeviceType.MICOMPOSITIONSCALE,
+        DeviceType.XIAOMI_SCALE_S400,
         DeviceType.ONEBYONE_SCALE -> true
         else -> false
     }

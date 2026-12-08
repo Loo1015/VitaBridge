@@ -235,10 +235,10 @@
     <string name="vb_cloud_backfill_notice">仅加密上传每日汇总、睡眠、体脂、体征与运动统计。补推完成后，请在 %1$d 天的暂存期结束前让 Agent 拉取并备份数据。长期离线备份请使用「本地导出」。</string>
 
     <string name="vb_cloud_danger_section_title">云端数据与账号管理</string>
-    <string name="vb_cloud_beta_perk_title">内测免费 · 早期用户享永久免费云同步</string>
-    <string name="vb_cloud_beta_perk_body">当前内测阶段免费开放官方云同步，在此期间注册的账号将永久保留免费云同步权益。后续正式期可能推出付费方案，开源自托管始终免费。</string>
+    <string name="vb_cloud_beta_perk_title">内测期免费 · 内测用户享早鸟权益</string>
+    <string name="vb_cloud_beta_perk_body">内测期间免费开放官方云同步；后续正式版计划转为小额收费，内测用户可享早鸟折扣或赠送使用时长。开源自托管始终免费。</string>
     <string name="vb_cloud_beta_perk_row_title">内测云同步权益</string>
-    <string name="vb_cloud_beta_perk_row_sub">早期内测账号 · 永久免费享官方云同步（后续公开版可能收费，自托管始终开源免费）</string>
+    <string name="vb_cloud_beta_perk_row_sub">内测期免费使用官方云同步；正式版转小额收费后可享早鸟折扣或赠送时长（自托管始终开源免费）</string>
     <string name="vb_cloud_clear_data_title">一键清空云端数据</string>
     <string name="vb_cloud_clear_data_subtitle">删除云端已同步的健康数据，保留账号与手机本地数据</string>
     <string name="vb_cloud_clear_data_action">清空</string>

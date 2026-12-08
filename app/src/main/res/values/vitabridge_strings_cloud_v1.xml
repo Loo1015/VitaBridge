@@ -235,10 +235,10 @@
     <string name="vb_cloud_backfill_notice">Uploads encrypted daily summaries, sleep, body composition, vitals, and workout stats. When backfill finishes, ask your Agent to download and back up the records before the %1$d-day retention period ends. For permanent offline backup, use Local export.</string>
 
     <string name="vb_cloud_danger_section_title">Cloud data &amp; account</string>
-    <string name="vb_cloud_beta_perk_title">Free in beta · Lifetime free cloud sync for early testers</string>
-    <string name="vb_cloud_beta_perk_body">Official cloud sync is free during early beta, and accounts created now keep free cloud sync for life. Paid plans may be introduced after beta; self-hosting always remains free and open source.</string>
-    <string name="vb_cloud_beta_perk_row_title">Early beta perk</string>
-    <string name="vb_cloud_beta_perk_row_sub">Early beta account · lifetime free official cloud sync (paid plans may follow later; self-hosting stays free)</string>
+    <string name="vb_cloud_beta_perk_title">Free in beta · Early-bird perks for beta testers</string>
+    <string name="vb_cloud_beta_perk_body">Official cloud sync is free during beta. Stable releases will move to a small fee, with early-bird discounts or bonus months for beta testers. Self-hosting always stays free and open source.</string>
+    <string name="vb_cloud_beta_perk_row_title">Beta tester perk</string>
+    <string name="vb_cloud_beta_perk_row_sub">Free official cloud sync during beta; eligible for early-bird discounts or bonus time when paid plans launch (self-hosting stays free)</string>
     <string name="vb_cloud_clear_data_title">Clear cloud data</string>
     <string name="vb_cloud_clear_data_subtitle">Remove synced health data from the cloud; keeps your account and phone data</string>
     <string name="vb_cloud_clear_data_action">Clear</string>
