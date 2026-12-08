@@ -17,6 +17,9 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
@@ -25,6 +28,7 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import org.slf4j.LoggerFactory
+import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.time.Instant
@@ -42,7 +46,8 @@ class VitaBridgeSyncCoordinator(
     private val webhookClient: VitaBridgeWebhookClient = VitaBridgeWebhookClient(),
     private val healthStore: VitaBridgeHealthStore = VitaBridgeHealthStore(context),
     private val zoneId: ZoneId = ZoneId.systemDefault(),
-    private val nowProvider: () -> Instant = { Instant.now() }
+    private val nowProvider: () -> Instant = { Instant.now() },
+    private val cloudClientFactory: (String) -> VitaBridgeCloudClient = { VitaBridgeCloudClient(it) },
 ) {
     data class SyncRunSummary(
         val anyEnabled: Boolean,
@@ -259,12 +264,22 @@ class VitaBridgeSyncCoordinator(
         val isInitialCloudSync = storedToken.isNullOrBlank() &&
             prefs.getLastSuccessTimeMillis(VitaBridgePrefs.SINK_CLOUD) <= 0L
         val today = now.atZone(zoneId).toLocalDate()
-        val hotFloor = today.minusDays(VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS.toLong() - 1L)
+        val calibrationRevision = prefs.cloudBodyCalibrationResyncRevision
+        val hotFloor = if (calibrationRevision == null) {
+            today.minusDays(VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS.toLong() - 1)
+        } else {
+            VitaBridgeBodyCalibrationResync.liveFloor(today, session)
+        }
         val enrichDates = LinkedHashSet<java.time.LocalDate>()
-        val baseDays = if (isInitialCloudSync) {
-            VitaBridgePrefs.CLOUD_INITIAL_LOOKBACK_DAYS.toLong()
+        val baseDays = if (isInitialCloudSync || calibrationRevision != null) {
+            java.time.temporal.ChronoUnit.DAYS.between(hotFloor, today) + 1
         } else {
             2L
+        }
+        val backfillDates = if (calibrationRevision != null) {
+            prefs.recentCloudBackfillDates(session, now).filter { it < hotFloor }.sortedDescending()
+        } else {
+            emptyList()
         }
         for (offset in 0L until baseDays) {
             enrichDates.add(today.minusDays(offset))
@@ -347,6 +362,8 @@ class VitaBridgeSyncCoordinator(
                 user = user,
                 includeHealthConnect = hcClient != null,
                 includeHighResSeries = true,
+                mode = if (calibrationRevision == null) VitaBridgeCloudCollector.CollectionMode.STANDARD
+                    else VitaBridgeCloudCollector.CollectionMode.CALIBRATION_LIVE,
             )
         } catch (err: Exception) {
             if (err is kotlinx.coroutines.CancellationException) throw err
@@ -366,45 +383,82 @@ class VitaBridgeSyncCoordinator(
         for (d in collected.deletions) {
             if (delSeen.add(d.recordType to d.recordKey)) deletions.add(d)
         }
-        if (finalRecords.isEmpty() && deletions.isEmpty() && devices.isEmpty()) {
+        if (calibrationRevision != null) {
+            val replacements = VitaBridgeBodyCalibrationResync.replacementRecords(finalRecords)
+            for (d in VitaBridgeBodyCalibrationResync.replacementDeletions(replacements)) {
+                if (delSeen.add(d.recordType to d.recordKey)) deletions.add(d)
+            }
+        }
+        if (finalRecords.isEmpty() && deletions.isEmpty() && devices.isEmpty() && backfillDates.isEmpty()) {
             if (!nextToken.isNullOrBlank()) prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, nextToken)
             val msg = context.getString(R.string.vb_r2_hc_sync_up_to_date)
             prefs.recordSyncStatus(VitaBridgePrefs.SINK_CLOUD, nowMs, msg)
             prefs.recordSyncSuccess(VitaBridgePrefs.SINK_CLOUD, nowMs)
             val skipped = DeliveryOutcome.Skipped(msg)
+            prefs.finishCloudBodyCalibrationResync(calibrationRevision, skipped)
             healthStore.recordDelivery(VitaBridgePrefs.SINK_CLOUD, nowMs, "sync", null, 0, skipped)
             return skipped
         }
 
-        val sentAt = VitaBridgeJson.formatTimestamp(now, zoneId)
-        val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
-            deliveryIdPrefix = "live:${UUID.randomUUID()}",
-            mode = VitaBridgeCloudPayloadBuilder.MODE_LIVE,
-            timezone = zoneId.id,
-            sentAt = sentAt,
-            records = finalRecords,
-            deletions = deletions,
-            devices = devices,
-        )
-
+        var count = finalRecords.size + deletions.size
         val outcome = try {
-            val client = VitaBridgeCloudClient(session.server)
-            var totalAccepted = 0
-            for ((bodyJson, _) in chunks) {
-                val res = client.executeWithAutoRefresh(secretStore) { accessToken ->
-                    client.ingest(accessToken, bodyJson, gzip = true)
+            val client = cloudClientFactory(session.server)
+            val sentAt = VitaBridgeJson.formatTimestamp(now, zoneId)
+            suspend fun send(
+                mode: String,
+                records: List<VitaBridgeCloudPayloadBuilder.CloudRecord>,
+                deletionBatch: List<VitaBridgeCloudPayloadBuilder.CloudDeletion>,
+                snapshots: List<DeviceStatusSnapshot> = emptyList(),
+            ) {
+                val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
+                    deliveryIdPrefix = "$mode:${UUID.randomUUID()}",
+                    mode = mode,
+                    timezone = zoneId.id,
+                    sentAt = sentAt,
+                    records = records,
+                    deletions = deletionBatch,
+                    devices = snapshots,
+                )
+                for ((bodyJson, _) in chunks) {
+                    currentCoroutineContext().ensureActive()
+                    client.executeWithAutoRefresh(secretStore, expectedSession = session) { accessToken ->
+                        client.ingest(accessToken, bodyJson, gzip = true)
+                    }
                 }
-                totalAccepted += res.acceptedRecords
+            }
+            send(VitaBridgeCloudPayloadBuilder.MODE_LIVE, finalRecords, deletions, devices)
+            for (dates in backfillDates.chunked(VitaBridgeCloudBackfillWorker.SLICE_DAYS)) {
+                val older = try {
+                    VitaBridgeCloudCollector.collectForDatesWithDeletions(
+                        context = context,
+                        dates = dates.toSet(),
+                        zoneId = zoneId,
+                        user = user,
+                        includeHealthConnect = hcClient != null,
+                        mode = VitaBridgeCloudCollector.CollectionMode.CALIBRATION_BACKFILL,
+                    )
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    LOG.warn("Cloud calibration backfill collection failed", err)
+                    throw IOException("Cloud calibration backfill collection failed", err)
+                }
+                val replacements = VitaBridgeBodyCalibrationResync.replacementRecords(older.records)
+                val olderDeletions = (older.deletions + VitaBridgeBodyCalibrationResync.replacementDeletions(replacements)).distinct()
+                send(VitaBridgeCloudPayloadBuilder.MODE_BACKFILL, replacements, olderDeletions)
+                prefs.recordCloudBackfillDates(session, replacements.mapTo(HashSet()) { it.localDate }, nowProvider())
+                count += replacements.size + olderDeletions.size
             }
             DeliveryOutcome.Success(
                 context.getString(R.string.vb_r2_hc_webhook_success_http, 200),
                 httpCode = 200,
             )
         } catch (err: Exception) {
+            if (err is CancellationException) throw err
             VitaBridgeCloudClient.outcomeFromThrowable(context, err)
         }
 
-        val count = finalRecords.size + deletions.size
+        prefs.finishCloudBodyCalibrationResync(calibrationRevision, outcome)
         when (outcome) {
             is DeliveryOutcome.Success -> {
                 if (!nextToken.isNullOrBlank()) prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, nextToken)
@@ -601,6 +655,9 @@ class VitaBridgeSyncCoordinator(
 
         internal suspend fun <T> updateWebhookConfiguration(update: () -> T): T =
             deliveryMutex.withLock { update() }
+
+        internal suspend fun <T> withCloudDeliveryLock(deliver: suspend () -> T): T =
+            deliveryMutex.withLock { deliver() }
 
         fun buildSyncEnvelope(
             syncPayload: SyncPayload,

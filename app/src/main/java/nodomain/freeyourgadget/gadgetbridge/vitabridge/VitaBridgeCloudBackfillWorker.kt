@@ -177,86 +177,100 @@ class VitaBridgeCloudBackfillWorker(
             }
 
             val (sStart, sEnd) = slices[idx]
-            val currentMonth = MONTH_FMT.format(sEnd)
-            val records = VitaBridgeCloudCollector.collectSlice(
-                context = appCtx,
-                startDate = sStart,
-                endDate = sEnd,
-                zoneId = zoneId,
-                user = user,
-                includeHighResSeries = false,
-                includeTrackDetails = true,
-                isCancelled = { isStopped },
-            )
-            if (records.isEmpty()) {
-                prefs.cloudBackfillResumeCursorDate = sStart.minusDays(1L).toString()
-                continue
-            }
-
-            val sentAt = VitaBridgeJson.formatTimestamp(Instant.now(), zoneId)
-            val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
-                deliveryIdPrefix = "bf:${session.accountId}:$rangeKey:$sStart:$sEnd",
-                mode = VitaBridgeCloudPayloadBuilder.MODE_BACKFILL,
-                timezone = zoneId.id,
-                sentAt = sentAt,
-                records = records,
-                maxItems = VitaBridgeCloudClient.SAFE_CHUNK_MAX_ITEMS,
-                maxBytes = VitaBridgeCloudClient.SAFE_CHUNK_MAX_BYTES,
-            )
-
-            for ((bodyJson, chunkRecordCount) in chunks) {
-                if (isStopped) return Result.failure(cancelledData(rangeKey, prefs))
-                try {
-                    client.executeWithAutoRefresh(secrets) { accessToken ->
-                        client.ingest(accessToken, bodyJson, gzip = true)
-                    }
-                    uploaded = (uploaded + chunkRecordCount).coerceAtMost(grandTotal)
-                    prefs.cloudBackfillResumeUploaded = uploaded
-                    setProgress(
-                        progressData(
-                            state = STATE_UPLOADING,
-                            range = rangeKey,
-                            uploaded = uploaded,
-                            total = grandTotal,
-                            currentMonth = currentMonth,
-                            earliestDate = earliestStr,
-                        ),
-                    )
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (err: Exception) {
-                    val outcome = VitaBridgeCloudClient.outcomeFromThrowable(appCtx, err)
-                    val reason = when (outcome) {
-                        is DeliveryOutcome.PermanentFailure -> outcome.reason
-                        is DeliveryOutcome.RetryableFailure -> outcome.reason
-                        is DeliveryOutcome.Skipped -> outcome.reason
-                        is DeliveryOutcome.Success -> outcome.details
-                    }
-                    LOG.warn("Cloud backfill failed on slice {}..{}: {}", sStart, sEnd, reason)
-                    VitaBridgeHealthStore(appCtx).recordDelivery(
-                        sinkId = VitaBridgePrefs.SINK_CLOUD,
-                        timestampMs = System.currentTimeMillis(),
-                        kind = "backfill",
-                        eventType = rangeKey,
-                        recordCount = uploaded,
-                        outcome = outcome,
-                    )
-                    return Result.failure(
-                        progressData(
-                            state = STATE_FAILED,
-                            range = rangeKey,
-                            uploaded = uploaded,
-                            total = grandTotal,
-                            currentMonth = currentMonth,
-                            earliestDate = earliestStr,
-                            errorMessage = reason,
-                        ),
-                    )
+            // Serialize each slice with live calibration delivery so neither can overwrite
+            // the other's payload with data collected before an intervening calibration edit.
+            val failure = VitaBridgeSyncCoordinator.withCloudDeliveryLock {
+                val currentMonth = MONTH_FMT.format(sEnd)
+                val records = VitaBridgeCloudCollector.collectSlice(
+                    context = appCtx,
+                    startDate = sStart,
+                    endDate = sEnd,
+                    zoneId = zoneId,
+                    user = VitaBridgeCloudCollector.loadUserContext(appCtx, prefs),
+                    includeHighResSeries = false,
+                    includeTrackDetails = true,
+                    isCancelled = { isStopped },
+                )
+                if (records.isEmpty()) {
+                    prefs.cloudBackfillResumeCursorDate = sStart.minusDays(1L).toString()
+                    return@withCloudDeliveryLock null
                 }
-            }
 
-            // Advance checkpoint strictly after every chunk in this 30-day slice succeeded.
-            prefs.cloudBackfillResumeCursorDate = sStart.minusDays(1L).toString()
+                val sentAt = VitaBridgeJson.formatTimestamp(Instant.now(), zoneId)
+                val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
+                    deliveryIdPrefix = "bf:${session.accountId}:$rangeKey:$sStart:$sEnd",
+                    mode = VitaBridgeCloudPayloadBuilder.MODE_BACKFILL,
+                    timezone = zoneId.id,
+                    sentAt = sentAt,
+                    records = records,
+                    maxItems = VitaBridgeCloudClient.SAFE_CHUNK_MAX_ITEMS,
+                    maxBytes = VitaBridgeCloudClient.SAFE_CHUNK_MAX_BYTES,
+                )
+
+                var recordOffset = 0
+                for ((bodyJson, chunkRecordCount) in chunks) {
+                    if (isStopped) return@withCloudDeliveryLock Result.failure(cancelledData(rangeKey, prefs))
+                    try {
+                        val result = client.executeWithAutoRefresh(secrets, expectedSession = session) { accessToken ->
+                            client.ingest(accessToken, bodyJson, gzip = true)
+                        }
+                        if (!result.deduplicated) {
+                            val sentRecords = records.subList(recordOffset, recordOffset + chunkRecordCount)
+                            val affectedDates = VitaBridgeBodyCalibrationResync.replacementRecords(sentRecords)
+                                .mapTo(HashSet()) { it.localDate }
+                            prefs.recordCloudBackfillDates(session, affectedDates, Instant.now())
+                        }
+                        recordOffset += chunkRecordCount
+                        uploaded = (uploaded + chunkRecordCount).coerceAtMost(grandTotal)
+                        prefs.cloudBackfillResumeUploaded = uploaded
+                        setProgress(
+                            progressData(
+                                state = STATE_UPLOADING,
+                                range = rangeKey,
+                                uploaded = uploaded,
+                                total = grandTotal,
+                                currentMonth = currentMonth,
+                                earliestDate = earliestStr,
+                            ),
+                        )
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (err: Exception) {
+                        val outcome = VitaBridgeCloudClient.outcomeFromThrowable(appCtx, err)
+                        val reason = when (outcome) {
+                            is DeliveryOutcome.PermanentFailure -> outcome.reason
+                            is DeliveryOutcome.RetryableFailure -> outcome.reason
+                            is DeliveryOutcome.Skipped -> outcome.reason
+                            is DeliveryOutcome.Success -> outcome.details
+                        }
+                        LOG.warn("Cloud backfill failed on slice {}..{}: {}", sStart, sEnd, reason)
+                        VitaBridgeHealthStore(appCtx).recordDelivery(
+                            sinkId = VitaBridgePrefs.SINK_CLOUD,
+                            timestampMs = System.currentTimeMillis(),
+                            kind = "backfill",
+                            eventType = rangeKey,
+                            recordCount = uploaded,
+                            outcome = outcome,
+                        )
+                        return@withCloudDeliveryLock Result.failure(
+                            progressData(
+                                state = STATE_FAILED,
+                                range = rangeKey,
+                                uploaded = uploaded,
+                                total = grandTotal,
+                                currentMonth = currentMonth,
+                                earliestDate = earliestStr,
+                                errorMessage = reason,
+                            ),
+                        )
+                    }
+                }
+
+                // Advance checkpoint strictly after every chunk in this 30-day slice succeeded.
+                prefs.cloudBackfillResumeCursorDate = sStart.minusDays(1L).toString()
+                null
+            }
+            if (failure != null) return failure
         }
 
         prefs.clearCloudBackfillCheckpoint()

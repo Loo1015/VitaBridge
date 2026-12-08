@@ -187,10 +187,9 @@ object VitaBridgeTodaySnapshotLoader {
         todayFreshMs = 30_000L,
     )
 
-    @Volatile
+    private val profileLock = Any()
+    private var profileGeneration = 0L
     private var cachedProfileFingerprint: String? = null
-
-    @Volatile
     private var cachedProfile: CalorieUserProfile? = null
 
     /**
@@ -234,9 +233,12 @@ object VitaBridgeTodaySnapshotLoader {
      * sync data or health updates arrive.
      */
     fun invalidateCache() {
+        synchronized(profileLock) {
+            cachedProfileFingerprint = null
+            cachedProfile = null
+            profileGeneration++
+        }
         cache.invalidateAll()
-        cachedProfileFingerprint = null
-        cachedProfile = null
     }
 
     /**
@@ -304,14 +306,17 @@ object VitaBridgeTodaySnapshotLoader {
             "$sleepDurationGoal|$stepLengthCm|$heightCm|$weightKg|$gender|$localeTag"
     }
 
-    private fun getOrLoadProfile(context: Context, fingerprint: String): CalorieUserProfile? {
-        if (cachedProfileFingerprint == fingerprint && cachedProfile != null) {
-            return cachedProfile
+    internal fun getOrLoadCurrentProfile(fingerprint: String, load: () -> CalorieUserProfile?): CalorieUserProfile? {
+        val generation = synchronized(profileLock) {
+            if (cachedProfileFingerprint == fingerprint) cachedProfile?.let { return it }
+            profileGeneration
         }
-        val loaded = runCatching { VitaBridgeCalorieEstimator.loadUserProfile(context) }.getOrNull()
-        if (loaded != null) {
-            cachedProfileFingerprint = fingerprint
-            cachedProfile = loaded
+        val loaded = load()
+        synchronized(profileLock) {
+            if (loaded != null && generation == profileGeneration) {
+                cachedProfileFingerprint = fingerprint
+                cachedProfile = loaded
+            }
         }
         return loaded
     }
@@ -366,9 +371,12 @@ object VitaBridgeTodaySnapshotLoader {
                 }.getOrDefault(emptyList())
             }
 
-            // 2. Load user profile (cached across day switches).
+            // 2. Historical snapshots use the weigh-in available at the selected date.
             val profileDeferred = async {
-                getOrLoadProfile(context, fingerprint)
+                val loadProfile = {
+                    runCatching { VitaBridgeCalorieEstimator.loadUserProfileForDate(context, day, zone) }.getOrNull()
+                }
+                if (isToday) getOrLoadCurrentProfile("$day|$fingerprint", loadProfile) else loadProfile()
             }
 
             // 3. Single-pass read-only SQLite session for all daily metrics.

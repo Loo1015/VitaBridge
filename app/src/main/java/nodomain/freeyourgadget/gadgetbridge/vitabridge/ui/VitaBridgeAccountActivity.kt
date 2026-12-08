@@ -571,12 +571,11 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
             perform {
                 VitaBridgeCloudBackfillWorker.cancel(applicationContext)
                 val client = VitaBridgeCloudClient(session.server)
-                val res = client.executeWithAutoRefresh(secrets) { access ->
-                    client.deleteAccountData(access)
+                val res = VitaBridgeSyncCoordinator.withCloudDeliveryLock {
+                    client.executeWithAutoRefresh(secrets, expectedSession = session) { access ->
+                        client.deleteAccountData(access)
+                    }.also { prefs.clearCloudHistorySyncState() }
                 }
-                prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, null)
-                prefs.clearSyncStatus(VitaBridgePrefs.SINK_CLOUD)
-                prefs.clearCloudBackfillCheckpoint()
                 withContext(Dispatchers.Main) {
                     if (!isFinishing && !isDestroyed) {
                         Toast.makeText(

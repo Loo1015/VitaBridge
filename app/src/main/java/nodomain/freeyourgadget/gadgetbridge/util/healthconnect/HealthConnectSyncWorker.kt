@@ -83,18 +83,19 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             return Result.success()
         }
 
-        syncMutex.withLock {
+        val retryCalibrationRebuild = syncMutex.withLock {
             try {
                 performHealthConnectSync(healthConnectClient)
             } finally {
                 HealthConnectWorkoutSync.notifyStateChanged(applicationContext)
             }
         }
+        if (retryCalibrationRebuild) return Result.retry()
         LOG.info("Health Connect sync worker finished successfully.")
         return Result.success()
     }
 
-    private suspend fun performHealthConnectSync(healthConnectClient: HealthConnectClient) {
+    private suspend fun performHealthConnectSync(healthConnectClient: HealthConnectClient): Boolean {
         LOG.info("SyncWorker: Starting HC data sync")
 
         // Extract device address from input data, if provided
@@ -126,6 +127,7 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
         val rebuildScope = VitaBridgeHealthConnectMaintenance.RebuildScope.fromName(
             inputData.getString(INPUT_REBUILD_SCOPE)
         )
+        val calibrationRebuild = rebuildScope == VitaBridgeHealthConnectMaintenance.RebuildScope.BODY_COMPOSITION_AND_BMR
         val explicitTypes = inputData.getStringArray(INPUT_DATA_TYPES)
             ?.mapNotNull { name ->
                 runCatching { HealthConnectPermissionManager.HealthConnectDataType.valueOf(name) }.getOrNull()
@@ -162,7 +164,7 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
                     applicationContext.getString(R.string.health_connect_no_permissions)
                 }
                 summaryCallback.accept(baseMsg, false)
-                return
+                return calibrationRebuild && report.failedRecordTypes > 0
             }
             val reexportMsg = applicationContext.getString(R.string.vb_r2_hc_rebuild_reexport_progress)
             setProgressAsync(Data.Builder().putString("progress", reexportMsg).build())
@@ -186,7 +188,7 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
         // Refresh cached permission set if user updated Health Connect grants in system settings.
         runCatching { HealthConnectPermissionManager.checkPermissionChange(applicationContext) }
 
-        HealthConnectUtils().healthConnectDataSync(
+        val synced = HealthConnectUtils().healthConnectDataSync(
             applicationContext,
             healthConnectClient,
             summaryCallback,
@@ -197,6 +199,7 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             persistCursorOnBackfill = persistCursor
         )
         LOG.info("SyncWorker: HC data sync completed")
+        return calibrationRebuild && (failedCleanupLabel != null || !synced)
     }
 
     private fun createForegroundInfo(): ForegroundInfo {

@@ -48,6 +48,10 @@ object VitaBridgeCloudCollector {
     private const val MAX_ALL_HISTORY_YEARS = 10L
     private const val MAX_RAW_CONTINUOUS_VITALS_PER_DAY = 48
 
+    internal enum class CollectionMode {
+        STANDARD, CALIBRATION_LIVE, CALIBRATION_BACKFILL,
+    }
+
     fun loadUserContext(context: Context, prefs: VitaBridgePrefs): UserContext {
         val profile = runCatching { VitaBridgeCalorieEstimator.loadUserProfile(context) }.getOrNull()
         val cal = runCatching { VitaBridgeBodyCalibration.load(context) }.getOrNull()
@@ -159,7 +163,7 @@ object VitaBridgeCloudCollector {
         isCancelled = isCancelled,
     ).records
 
-    suspend fun collectSliceWithDeletions(
+    internal suspend fun collectSliceWithDeletions(
         context: Context,
         startDate: LocalDate,
         endDate: LocalDate,
@@ -169,8 +173,11 @@ object VitaBridgeCloudCollector {
         includeHighResSeries: Boolean = false,
         includeTrackDetails: Boolean = true,
         isCancelled: () -> Boolean = { false },
+        mode: CollectionMode = CollectionMode.STANDARD,
     ): SliceCollection {
         if (startDate.isAfter(endDate) || isCancelled()) return SliceCollection(emptyList())
+        val calibration = mode != CollectionMode.STANDARD
+        val onlyCalibrationRecords = mode == CollectionMode.CALIBRATION_BACKFILL
 
         val hcMapped = mutableListOf<CloudRecord>()
         val localRecords = mutableListOf<CloudRecord>()
@@ -194,7 +201,8 @@ object VitaBridgeCloudCollector {
                         user = user,
                         aggregateDailySummaries = true,
                         includeHighResSeries = includeHighResSeries,
-                    ),
+                    ).filter { !onlyCalibrationRecords || it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_DAILY_SUMMARY ||
+                        it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION },
                 )
             }
         }
@@ -204,19 +212,20 @@ object VitaBridgeCloudCollector {
         var day = endDate
         while (!day.isBefore(startDate)) {
             if (isCancelled()) return SliceCollection(emptyList())
-            val snap = runCatching {
+            val snapshotResult = runCatching {
                 VitaBridgeTodaySnapshotLoader.load(context, day, forceRefresh = false)
-            }.getOrNull()
+            }
+            val snap = if (calibration) snapshotResult.getOrThrow().also { checkNotNull(it.kcal) } else snapshotResult.getOrNull()
             if (snap != null) {
                 VitaBridgeCloudPayloadBuilder.dailySummaryFromSnapshot(
                     snapshot = snap,
                     zoneId = zoneId,
                 )?.let(localRecords::add)
-                if (snap.sleep != null) {
+                if (!onlyCalibrationRecords && snap.sleep != null) {
                     VitaBridgeCloudPayloadBuilder.sleepFromSnapshot(day, snap.sleep, zoneId)
                         ?.let(localRecords::add)
                 }
-                if (snap.naps.isNotEmpty()) {
+                if (!onlyCalibrationRecords && snap.naps.isNotEmpty()) {
                     localRecords.addAll(
                         VitaBridgeCloudPayloadBuilder.napsFromSnapshot(day, snap.naps, zoneId),
                     )
@@ -228,12 +237,12 @@ object VitaBridgeCloudCollector {
         // 3. Local scale calibrated/stabilized weigh-ins (with 14-day causal stabilization warmup).
         if (!isCancelled()) {
             localRecords.addAll(
-                collectLocalBodyComposition(startInstant.toEpochMilli(), endInstant.toEpochMilli(), zoneId, user),
+                collectLocalBodyComposition(startInstant.toEpochMilli(), endInstant.toEpochMilli(), zoneId, user, calibration),
             )
         }
 
         // 4. Local wearable single-point vitals (brand-neutral across all sample providers).
-        if (!isCancelled()) {
+        if (!onlyCalibrationRecords && !isCancelled()) {
             val (vitalRecs, vitalDels) = collectLocalVitalPointsWithDeletions(
                 startInstant.toEpochMilli(),
                 endInstant.toEpochMilli(),
@@ -244,7 +253,7 @@ object VitaBridgeCloudCollector {
         }
 
         // 5. Unified workouts (with coordinate-free km_splits, opt-in route_points, and optional workout_series).
-        if (!isCancelled()) {
+        if (!onlyCalibrationRecords && !isCancelled()) {
             val workouts = runCatching {
                 VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
                     context = context,
@@ -285,7 +294,7 @@ object VitaBridgeCloudCollector {
         }
 
         // 6. Rolling hot-window daily 1-minute compact intraday arrays (`hr`, `steps`, `stress`, `spo2`).
-        if (includeHighResSeries && !isCancelled()) {
+        if (!onlyCalibrationRecords && includeHighResSeries && !isCancelled()) {
             localRecords.addAll(
                 collectLocalIntradaySeries(startDate, endDate, zoneId, isCancelled),
             )
@@ -295,23 +304,24 @@ object VitaBridgeCloudCollector {
             hcRecords = hcMapped,
             localRecords = localRecords,
             selfPackageName = context.packageName,
+            keepLocalEnergy = calibration,
         )
-        for (oldKey in merged.supersededRecordKeys) {
-            if (oldKey.startsWith("hc:")) {
-                supersededDeletions[null to oldKey] =
-                    VitaBridgeCloudPayloadBuilder.CloudDeletion(recordKey = oldKey)
+        for (deletion in merged.supersededDeletions) {
+            if (deletion.recordKey.startsWith("hc:")) {
+                supersededDeletions[deletion.recordType to deletion.recordKey] = deletion
             }
         }
-        val keptKeys = merged.records.mapTo(HashSet()) { it.recordKey }
-        val finalDels = supersededDeletions.values.filter { it.recordKey !in keptKeys }
-        return SliceCollection(records = merged.records, deletions = finalDels)
+        return SliceCollection(
+            records = merged.records,
+            deletions = removeConflictingDeletions(merged.records, supersededDeletions.values),
+        )
     }
 
     /**
      * Collects deduplicated [CloudRecord]s and superseded-key [CloudDeletion]s for an explicit
      * set of calendar dates, grouping contiguous dates into minimal full-day windows.
      */
-    suspend fun collectForDatesWithDeletions(
+    internal suspend fun collectForDatesWithDeletions(
         context: Context,
         dates: Set<LocalDate>,
         zoneId: ZoneId,
@@ -319,6 +329,7 @@ object VitaBridgeCloudCollector {
         includeHealthConnect: Boolean = true,
         includeHighResSeries: Boolean = false,
         isCancelled: () -> Boolean = { false },
+        mode: CollectionMode = CollectionMode.STANDARD,
     ): SliceCollection {
         if (dates.isEmpty() || isCancelled()) return SliceCollection(emptyList())
         val sorted = dates.sorted()
@@ -345,6 +356,7 @@ object VitaBridgeCloudCollector {
                         includeHealthConnect = includeHealthConnect,
                         includeHighResSeries = includeHighResSeries,
                         isCancelled = isCancelled,
+                        mode = mode,
                     ),
                 )
                 rangeStart = d
@@ -361,14 +373,25 @@ object VitaBridgeCloudCollector {
                 includeHealthConnect = includeHealthConnect,
                 includeHighResSeries = includeHighResSeries,
                 isCancelled = isCancelled,
+                mode = mode,
             ),
         )
         val records = byKey.values.toList()
-        val keptKeys = records.mapTo(HashSet()) { it.recordKey }
         return SliceCollection(
             records = records,
-            deletions = delsByKey.values.filter { it.recordKey !in keptKeys },
+            deletions = removeConflictingDeletions(records, delsByKey.values),
         )
+    }
+
+    private fun removeConflictingDeletions(
+        records: List<CloudRecord>,
+        deletions: Collection<VitaBridgeCloudPayloadBuilder.CloudDeletion>,
+    ): List<VitaBridgeCloudPayloadBuilder.CloudDeletion> {
+        val keys = records.mapTo(HashSet()) { it.recordKey }
+        val typedKeys = records.mapTo(HashSet()) { it.recordType to it.recordKey }
+        return deletions.filter { d ->
+            if (d.recordType == null) d.recordKey !in keys else (d.recordType to d.recordKey) !in typedKeys
+        }
     }
 
     /**
@@ -417,16 +440,18 @@ object VitaBridgeCloudCollector {
         endMs: Long,
         zoneId: ZoneId,
         user: UserContext,
+        strict: Boolean,
     ): List<CloudRecord> {
         val out = mutableListOf<CloudRecord>()
-        runCatching {
+        val read = runCatching {
             val warmupStartMs = (startMs - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS).coerceAtLeast(0L)
             GBApplication.acquireDbReadOnly().use { db ->
                 for (dev in GBApplication.app().deviceManager.devices) {
                     val provider = runCatching {
                         dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession)
-                    }.getOrNull() ?: continue
-                    val raw = runCatching { provider.getAllSamples(warmupStartMs, endMs) }.getOrNull().orEmpty()
+                    }.let { if (strict) it.getOrThrow() else it.getOrNull() } ?: continue
+                    val raw = runCatching { provider.getAllSamples(warmupStartMs, endMs) }
+                        .let { if (strict) it.getOrThrow() else it.getOrNull().orEmpty() }
                     if (raw.isEmpty()) continue
                     val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(db.daoSession, raw)
                     val source = dev.aliasOrName?.takeIf { it.isNotBlank() } ?: "local_scale"
@@ -446,6 +471,7 @@ object VitaBridgeCloudCollector {
                 }
             }
         }.onFailure { LOG.debug("Local scale body composition read failed", it) }
+        if (strict) read.getOrThrow()
         return out
     }
 

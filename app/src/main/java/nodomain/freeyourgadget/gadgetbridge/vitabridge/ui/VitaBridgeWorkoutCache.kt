@@ -72,11 +72,17 @@ object VitaBridgeWorkoutCache {
     private var receiverRegistered = false
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            inFlight.values.toList().forEach { it.cancel() }
-            inFlight.clear()
+            invalidate()
             VitaBridgeCalendarSheet.invalidateCache()
-            invalidation.value++
         }
+    }
+
+    @MainThread
+    internal fun invalidate() {
+        inFlight.values.toList().forEach { it.cancel() }
+        inFlight.clear()
+        snapshots.evictAll()
+        invalidation.value++
     }
 
     @JvmStatic

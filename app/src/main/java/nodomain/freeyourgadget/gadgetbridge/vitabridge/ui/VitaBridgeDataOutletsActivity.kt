@@ -1270,14 +1270,11 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 runCatching {
                     VitaBridgeCloudBackfillWorker.cancel(applicationContext)
                     val client = VitaBridgeCloudClient(session.server)
-                    val res = client.executeWithAutoRefresh(cloudSecrets) { access ->
-                        client.deleteAccountData(access)
+                    VitaBridgeSyncCoordinator.withCloudDeliveryLock {
+                        client.executeWithAutoRefresh(cloudSecrets, expectedSession = session) { access ->
+                            client.deleteAccountData(access)
+                        }.also { VitaBridgePrefs(applicationContext).clearCloudHistorySyncState() }
                     }
-                    val prefs = VitaBridgePrefs(applicationContext)
-                    prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, null)
-                    prefs.clearSyncStatus(VitaBridgePrefs.SINK_CLOUD)
-                    prefs.clearCloudBackfillCheckpoint()
-                    res
                 }
             }
             configuringCloud = false

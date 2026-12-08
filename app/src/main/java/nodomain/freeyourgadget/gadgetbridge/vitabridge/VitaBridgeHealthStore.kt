@@ -314,7 +314,7 @@ class VitaBridgeHealthStore(
     fun hasAnyActionNeeded(vbPrefs: VitaBridgePrefs): Boolean =
         countActionNeededSinks(vbPrefs) > 0
 
-    private fun notifyUpdated() {
+    internal fun notifyUpdated() {
         val ctx = appContext ?: return
         runCatching {
             LocalBroadcastManager.getInstance(ctx).sendBroadcast(Intent(ACTION_HEALTH_UPDATED))

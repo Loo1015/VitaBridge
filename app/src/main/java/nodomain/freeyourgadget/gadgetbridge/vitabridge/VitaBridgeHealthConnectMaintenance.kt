@@ -68,7 +68,7 @@ import kotlin.reflect.KClass
 
 /**
  * Isolated maintenance helpers for Health Connect data owned by VitaBridge itself:
- * - Automatic historical `BODY_COMPOSITION` re-export when body calibration changes/resets.
+ * - Automatic body composition and basal metabolic rate rebuild when calibration changes.
  * - Confirmed selective cleanup (`deleteRecords` scoped strictly by Android to this app's package)
  *   + cursor reset + clean re-export from local SQLite.
  */
@@ -87,6 +87,16 @@ object VitaBridgeHealthConnectMaintenance {
             ),
             recordClasses = listOf(
                 WeightRecord::class,
+                BodyFatRecord::class,
+                BodyWaterMassRecord::class,
+                LeanBodyMassRecord::class,
+                BoneMassRecord::class,
+                BasalMetabolicRateRecord::class,
+            ),
+        ),
+        BODY_COMPOSITION_AND_BMR(
+            dataTypes = setOf(HealthConnectDataType.BODY_COMPOSITION, HealthConnectDataType.BASAL_METABOLIC_RATE),
+            recordClasses = listOf(
                 BodyFatRecord::class,
                 BodyWaterMassRecord::class,
                 LeanBodyMassRecord::class,
@@ -138,7 +148,7 @@ object VitaBridgeHealthConnectMaintenance {
         }
     }
 
-    private const val BODY_COMP_RESYNC_WORK_NAME = "HealthConnectBodyCompResync"
+    internal const val BODY_COMP_RESYNC_WORK_NAME = "HealthConnectBodyCompResync"
 
     data class CleanupReport(
         val clearedRecordTypes: Int,
@@ -193,7 +203,7 @@ object VitaBridgeHealthConnectMaintenance {
     }
 
     /**
-     * Enqueues a background `BODY_COMPOSITION` full-history upsert so previously synced
+     * Enqueues a full-history cleanup and re-export so previously synced
      * `BodyFatRecord` / `LeanBodyMassRecord` / `BodyWaterMassRecord` / `BoneMassRecord` /
      * `BasalMetabolicRateRecord` entries reflect updated (or reset) waist/neck/hip calibration.
      *
@@ -210,27 +220,10 @@ object VitaBridgeHealthConnectMaintenance {
         val selected = prefs.getStringSet(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION, emptySet())
         if (selected.isNullOrEmpty()) return false
 
-        val data = Data.Builder()
-            .putBoolean("initial_sync", true)
-            .putLong(
-                HealthConnectSyncWorker.INPUT_BACKFILL_START_EPOCH_SECONDS,
-                HealthConnectSyncWorker.BACKFILL_ALL_HISTORY,
-            )
-            .putStringArray(
-                HealthConnectSyncWorker.INPUT_DATA_TYPES,
-                arrayOf(HealthConnectDataType.BODY_COMPOSITION.name),
-            )
-            .build()
-
-        val request = OneTimeWorkRequest.Builder(HealthConnectSyncWorker::class.java)
-            .setInputData(data)
-            .addTag(HEALTH_CONNECT_SYNC_WORKER_TAG)
-            .build()
-
         WorkManager.getInstance(appCtx).enqueueUniqueWork(
             BODY_COMP_RESYNC_WORK_NAME,
             ExistingWorkPolicy.REPLACE,
-            request,
+            rebuildRequest(RebuildScope.BODY_COMPOSITION_AND_BMR),
         )
         LOG.info("Enqueued Health Connect BODY_COMPOSITION resync after body calibration update.")
         return true
@@ -242,22 +235,25 @@ object VitaBridgeHealthConnectMaintenance {
      * from local SQLite.
      */
     fun enqueueRebuild(context: Context, scope: RebuildScope) {
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            HEALTH_CONNECT_ONETIME_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            rebuildRequest(scope),
+        )
+        LOG.info("Enqueued Health Connect cleanup & rebuild for scope={}", scope.name)
+    }
+
+    private fun rebuildRequest(scope: RebuildScope): OneTimeWorkRequest {
         val data = Data.Builder()
             .putBoolean("initial_sync", true)
             .putString(HealthConnectSyncWorker.INPUT_REBUILD_SCOPE, scope.name)
             .build()
 
-        val request = OneTimeWorkRequest.Builder(HealthConnectSyncWorker::class.java)
+        return OneTimeWorkRequest.Builder(HealthConnectSyncWorker::class.java)
             .setInputData(data)
             .addTag(HEALTH_CONNECT_SYNC_WORKER_TAG)
             .build()
 
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            HEALTH_CONNECT_ONETIME_WORK_NAME,
-            ExistingWorkPolicy.KEEP,
-            request,
-        )
-        LOG.info("Enqueued Health Connect cleanup & rebuild for scope={}", scope.name)
     }
 
     /**

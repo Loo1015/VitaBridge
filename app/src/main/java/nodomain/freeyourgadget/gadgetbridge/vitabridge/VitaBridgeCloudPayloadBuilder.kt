@@ -1411,8 +1411,11 @@ object VitaBridgeCloudPayloadBuilder {
      */
     data class MergeResult(
         val records: List<CloudRecord>,
-        val supersededRecordKeys: Set<String> = emptySet(),
-    )
+        val supersededDeletions: Set<CloudDeletion> = emptySet(),
+    ) {
+        val supersededRecordKeys: Set<String>
+            get() = supersededDeletions.mapTo(LinkedHashSet()) { it.recordKey }
+    }
 
     fun mergeAndDeduplicate(
         hcRecords: List<CloudRecord>,
@@ -1428,8 +1431,10 @@ object VitaBridgeCloudPayloadBuilder {
         hcRecords: List<CloudRecord>,
         localRecords: List<CloudRecord>,
         selfPackageName: String? = null,
+        keepLocalEnergy: Boolean = false,
     ): MergeResult {
         val result = mutableListOf<CloudRecord>()
+        val superseded = LinkedHashSet<CloudDeletion>()
 
         val hcByType = hcRecords.groupBy { it.recordType }
         val localByType = localRecords.groupBy { it.recordType }
@@ -1439,6 +1444,7 @@ object VitaBridgeCloudPayloadBuilder {
             mergeDailySummaries(
                 hc = hcByType[TYPE_DAILY_SUMMARY].orEmpty(),
                 local = localByType[TYPE_DAILY_SUMMARY].orEmpty(),
+                keepLocalEnergy = keepLocalEnergy,
             ),
         )
 
@@ -1457,6 +1463,7 @@ object VitaBridgeCloudPayloadBuilder {
                 hc = hcByType[TYPE_BODY_COMPOSITION].orEmpty(),
                 local = localByType[TYPE_BODY_COMPOSITION].orEmpty(),
                 selfPackageName = selfPackageName,
+                superseded = superseded,
             ),
         )
 
@@ -1505,14 +1512,19 @@ object VitaBridgeCloudPayloadBuilder {
         }
         result.addAll(extra.values)
 
+        remappedWorkoutKeys.keys.mapTo(superseded) { CloudDeletion(it) }
         val keptKeys = result.mapTo(HashSet()) { it.recordKey }
-        val superseded = remappedWorkoutKeys.keys.filterTo(LinkedHashSet()) { it !in keptKeys }
-        return MergeResult(records = result, supersededRecordKeys = superseded)
+        val keptTypedKeys = result.mapTo(HashSet()) { it.recordType to it.recordKey }
+        superseded.removeAll { d ->
+            if (d.recordType == null) d.recordKey in keptKeys else (d.recordType to d.recordKey) in keptTypedKeys
+        }
+        return MergeResult(records = result, supersededDeletions = superseded)
     }
 
     private fun mergeDailySummaries(
         hc: List<CloudRecord>,
         local: List<CloudRecord>,
+        keepLocalEnergy: Boolean,
     ): List<CloudRecord> {
         val hcMap = LinkedHashMap<String, CloudRecord>()
         for (r in hc) hcMap[r.recordKey] = r
@@ -1531,6 +1543,11 @@ object VitaBridgeCloudPayloadBuilder {
                 loc != null && h != null -> {
                     val merged = copyJson(loc.payload)
                     fillMissingOrNonPositiveFields(target = merged, source = h.payload)
+                    if (keepLocalEnergy) {
+                        for (field in listOf("active_kcal", "resting_kcal", "total_kcal")) {
+                            if (loc.payload.has(field)) merged.put(field, loc.payload.get(field))
+                        }
+                    }
                     out.add(loc.copy(payload = merged))
                 }
                 loc != null -> out.add(loc.copy(payload = copyJson(loc.payload)))
@@ -1606,6 +1623,7 @@ object VitaBridgeCloudPayloadBuilder {
         hc: List<CloudRecord>,
         local: List<CloudRecord>,
         selfPackageName: String?,
+        superseded: MutableSet<CloudDeletion>,
     ): List<CloudRecord> {
         val dedupLocal = LinkedHashMap<String, CloudRecord>()
         for (r in local) dedupLocal[r.recordKey] = r.copy(payload = copyJson(r.payload))
@@ -1613,8 +1631,12 @@ object VitaBridgeCloudPayloadBuilder {
 
         val keptExt = mutableListOf<CloudRecord>()
         for (raw in hc) {
-            if (isSelfOrigin(raw, selfPackageName)) continue
-            if (keptLocal.any { bodyCompMatches(it, raw) }) continue
+            if (isSelfOrigin(raw, selfPackageName) || keptLocal.any { bodyCompMatches(it, raw) }) {
+                if (raw.recordKey.startsWith("hc:")) {
+                    superseded.add(CloudDeletion(raw.recordKey, TYPE_BODY_COMPOSITION))
+                }
+                continue
+            }
 
             val extIdx = keptExt.indexOfFirst { bodyCompMatches(it, raw) }
             if (extIdx >= 0) {
@@ -2113,7 +2135,9 @@ object VitaBridgeCloudPayloadBuilder {
             }
 
             var recordsAdded = 0
-            while (recCursor < records.size && countInChunk < maxItems) {
+            // A deletion that missed the byte budget still takes priority in the next chunk.
+            // The server applies deletions before records within each request.
+            while (delCursor == deletions.size && recCursor < records.size && countInChunk < maxItems) {
                 val obj = records[recCursor].toJsonObject()
                 val size = obj.toString().toByteArray(StandardCharsets.UTF_8).size + 2
                 if (countInChunk > 0 && approxBytes + size > maxBytes) break

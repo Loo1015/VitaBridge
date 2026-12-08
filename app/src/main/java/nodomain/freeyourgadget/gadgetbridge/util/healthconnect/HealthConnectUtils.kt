@@ -142,11 +142,11 @@ class HealthConnectUtils {
         backfillStartEpochSeconds: Long? = null,
         dataTypesFilter: Set<HealthConnectPermissionManager.HealthConnectDataType>? = null,
         persistCursorOnBackfill: Boolean = false
-    ) {
+    ): Boolean {
         val mainHandler = Handler(Looper.getMainLooper())
         updateSyncStatus(context.getString(R.string.health_connect_syncing), true, summaryCallback, mainHandler)
 
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             try {
                 val prefs = GBApplication.getPrefs()
                 val grantedPermissions = prefs.preferences.getStringSet(PREF_KEY_LAST_GRANTED_HC_PERMISSIONS, emptySet()) ?: emptySet()
@@ -172,6 +172,7 @@ class HealthConnectUtils {
                         summaryCallback,
                         mainHandler
                     )
+                    true
                 } else if (grantedPermissions.isEmpty()) {
                     updateSyncStatus(
                         context.getString(R.string.health_connect_no_permissions),
@@ -179,6 +180,7 @@ class HealthConnectUtils {
                         summaryCallback,
                         mainHandler
                     )
+                    true
                 } else {
                     try {
                         val stats = healthConnectDataSyncImp(
@@ -202,6 +204,7 @@ class HealthConnectUtils {
                             summaryCallback,
                             mainHandler
                         )
+                        stats.success && stats.dataTypesWithErrors.isEmpty()
                     } catch (e: SyncException) {
                         LOG.error("Sync failed: ${e.message}", e)
 
@@ -218,6 +221,7 @@ class HealthConnectUtils {
                             summaryCallback,
                             mainHandler
                         )
+                        false
                     }
                 }
             } catch (c: CancellationException) {
@@ -230,7 +234,7 @@ class HealthConnectUtils {
                     summaryCallback,
                     mainHandler
                 )
-                 // The overall process is considered failed if an exception occurs here
+                false
             }
         }
     }

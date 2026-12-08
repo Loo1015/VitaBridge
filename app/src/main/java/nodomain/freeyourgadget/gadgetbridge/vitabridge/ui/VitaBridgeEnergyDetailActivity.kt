@@ -45,6 +45,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeEnergyPeriodMath
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeEnergyPeriodMath.Day
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyCalibration
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.widgets.DashboardQuery
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetDataScope
@@ -76,6 +77,8 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
     internal lateinit var periodContainer: LinearLayout
     private var days: List<Day> = emptyList()
     private val dayCache = mutableMapOf<LocalDate, Day>()
+    private var dayCacheCalibration: VitaBridgeBodyCalibration.StoredCalibration? = null
+    private lateinit var periodEnd: LocalDate
     private var selectedDate: LocalDate? = null
     private var renderedHeroDate: LocalDate? = null
     private var renderedHeroTotal: Int = -1
@@ -104,6 +107,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
 
         val today = LocalDate.now(zone)
         val end = minOf(endDay, today)
+        periodEnd = end
         selectedDate = end
         val dayLabel = getString(if (end == today) R.string.vb_r2_dtl_today else R.string.vb_r2_dtl_energy_day)
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
@@ -130,6 +134,13 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         loadPeriod(end, zone)
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (dayCacheCalibration != VitaBridgeBodyCalibration.load(this)) {
+            loadPeriod(periodEnd, ZoneId.systemDefault())
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt(STATE_TAB, tab)
         super.onSaveInstanceState(outState)
@@ -150,6 +161,11 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
 
     private fun loadPeriod(end: LocalDate, zone: ZoneId) {
         loadJob?.cancel()
+        val calibration = VitaBridgeBodyCalibration.load(this)
+        if (dayCacheCalibration != calibration) {
+            dayCache.clear()
+            dayCacheCalibration = calibration
+        }
         val range = MetricDetailRange.entries.getOrNull(tab - 1)
         val start = range?.let { VitaBridgeEnergyPeriodMath.start(end, it) } ?: end.minusDays(6)
         val dates = generateSequence(start) { it.plusDays(1) }.takeWhile { it <= end }.toList()
@@ -181,7 +197,6 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
 
     private suspend fun readDays(dates: List<LocalDate>, zone: ZoneId): List<Day> {
         val ctx = applicationContext
-        val profile = VitaBridgeCalorieEstimator.loadUserProfile(ctx)
         val today = LocalDate.now(zone)
         val allWorkouts = VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
             context = ctx,
@@ -193,6 +208,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         val devices = GBApplication.app().deviceManager.devices
         return dates.map { date ->
             kotlin.coroutines.coroutineContext.ensureActive()
+            val profile = VitaBridgeCalorieEstimator.loadUserProfileForDate(ctx, date, zone)
             val scope = WidgetDataScope(DashboardQuery.forDay(date), devices)
             val hourlyBand = CaloriesWidget.hourlyKcal(scope)
             val dayWorkouts = VitaBridgeWorkoutAssembler.workoutsOverlappingDay(allWorkouts, date, zone)

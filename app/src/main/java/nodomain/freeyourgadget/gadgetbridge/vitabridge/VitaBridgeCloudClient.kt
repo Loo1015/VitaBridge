@@ -502,15 +502,26 @@ class VitaBridgeCloudClient(
      */
     fun <T> executeWithAutoRefresh(
         secrets: VitaBridgeSecretStore,
+        expectedSession: CloudV1Session? = null,
         action: (accessToken: String) -> T,
     ): T {
-        val current = secrets.cloudV1Session()
-            ?: throw ApiException(401, "not_signed_in", "Not signed in to VitaBridge cloud server")
+        fun currentSession(): CloudV1Session {
+            val current = secrets.cloudV1Session()
+                ?: throw ApiException(401, "not_signed_in", "Not signed in to VitaBridge cloud server")
+            if (expectedSession != null &&
+                (current.accountId != expectedSession.accountId || current.server != expectedSession.server)
+            ) {
+                throw ApiException(401, "account_changed", "Cloud account changed during sync")
+            }
+            return current
+        }
+        val current = currentSession()
         return try {
             action(current.accessToken)
         } catch (err: ApiException) {
             if (err.httpCode != 401 || current.refreshToken.isBlank()) throw err
             val (newAccess, newRefresh) = refresh(current.refreshToken)
+            if (expectedSession != null) currentSession()
             secrets.updateCloudV1Tokens(newAccess, newRefresh)
             action(newAccess)
         }

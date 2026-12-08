@@ -19,7 +19,10 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 import android.content.Context
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider
+import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
+import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
 import java.time.LocalDate
 import java.time.Period
@@ -290,22 +293,62 @@ object VitaBridgeCalorieEstimator {
                     val latest = provider?.latestSample
                     if (latest != null && latest.weightKg in 30f..250f) {
                         weightKg = latest.weightKg.toDouble()
-                        val lookbackFrom = (latest.timestamp - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS).coerceAtLeast(0L)
-                        val contextSamples = provider.getAllSamples(lookbackFrom, latest.timestamp)
-                        val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(db.daoSession, contextSamples)
-                        val effectiveFat = stabilized
-                            .lastOrNull { it.timestampMs == latest.timestamp && it.effectiveComposition != null }
-                            ?.effectiveComposition?.bodyFatPercent
-                            ?: stabilized.lastOrNull { it.effectiveComposition != null }?.effectiveComposition?.bodyFatPercent
-                            ?: BodyCompositionEstimates.composition(db.daoSession, latest)?.bodyFatPercent
-                        effectiveFat
-                            ?.takeIf { it in 4f..60f }
-                            ?.let { bodyFatPct = it.toDouble() }
+                        bodyFatPct = effectiveBodyFat(db.daoSession, provider, latest)
                     }
                 }
             }
         }
 
+        return profile(user, weightKg, bodyFatPct)
+    }
+
+    /** Loads the most recent supported weigh-in through the end of [date], or the first ever. */
+    fun loadUserProfileForDate(
+        context: Context,
+        date: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): CalorieUserProfile {
+        val user = ActivityUser()
+        val cutoff = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+        GBApplication.acquireDbReadOnly().use { db ->
+            val providers = GBApplication.app().deviceManager.devices.mapNotNull { device ->
+                device.deviceCoordinator.getWeightSampleProvider(device, db.daoSession)
+            }
+            selectWeighIn(providers, cutoff)?.let { (provider, sample) ->
+                return profile(user, sample.weightKg.toDouble(), effectiveBodyFat(db.daoSession, provider, sample))
+            }
+        }
+        val weight = VitaBridgeHealthStore(context).getLatestScaleWeighIn()?.weightKg
+            ?.takeIf { it in 30f..250f }?.toDouble()
+            ?: user.weightKg.takeIf { it in 30..250 }?.toDouble() ?: 70.0
+        return profile(user, weight, null)
+    }
+
+    internal fun selectWeighIn(
+        providers: List<TimeSampleProvider<out WeightSample>>,
+        cutoff: Long,
+    ): Pair<TimeSampleProvider<out WeightSample>, WeightSample>? =
+        providers.mapNotNull { provider ->
+            provider.getLatestSample(cutoff)?.takeIf { it.weightKg in 30f..250f }?.let { provider to it }
+        }.maxByOrNull { (_, sample) -> sample.timestamp }
+            ?: providers.mapNotNull { provider ->
+                provider.firstSample?.takeIf { it.weightKg in 30f..250f }?.let { provider to it }
+            }.minByOrNull { (_, sample) -> sample.timestamp }
+
+    private fun effectiveBodyFat(
+        daoSession: DaoSession,
+        provider: TimeSampleProvider<out WeightSample>,
+        sample: WeightSample,
+    ): Double? {
+        val lookback = (sample.timestamp - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS).coerceAtLeast(0L)
+        val samples = provider.getAllSamples(lookback, sample.timestamp)
+        val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(daoSession, samples)
+        val fat = stabilized.lastOrNull { it.effectiveComposition != null }?.effectiveComposition?.bodyFatPercent
+            ?: BodyCompositionEstimates.composition(daoSession, sample)?.bodyFatPercent
+        return fat?.takeIf { it in 4f..60f }?.toDouble()
+    }
+
+    private fun profile(user: ActivityUser, weightKg: Double, bodyFatPct: Double?): CalorieUserProfile {
         val age = runCatching {
             val dob = user.dateOfBirth
             if (dob != null) Period.between(dob, LocalDate.now()).years.coerceIn(12, 100) else 28

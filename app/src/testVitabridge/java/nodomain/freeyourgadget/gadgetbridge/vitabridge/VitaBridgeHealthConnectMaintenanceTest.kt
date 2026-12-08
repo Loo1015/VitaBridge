@@ -25,6 +25,8 @@ import androidx.health.connect.client.aggregate.AggregationResultGroupedByPeriod
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.BasalMetabolicRateRecord
 import androidx.health.connect.client.records.BodyFatRecord
+import androidx.health.connect.client.records.BodyWaterMassRecord
+import androidx.health.connect.client.records.BoneMassRecord
 import androidx.health.connect.client.records.LeanBodyMassRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
@@ -41,9 +43,22 @@ import androidx.health.connect.client.response.InsertRecordsResponse
 import androidx.health.connect.client.response.ReadRecordResponse
 import androidx.health.connect.client.response.ReadRecordsResponse
 import androidx.health.connect.client.time.TimeRangeFilter
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
+import androidx.work.WorkManager
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.slot
+import io.mockk.unmockkObject
+import io.mockk.verify
 import kotlinx.coroutines.runBlocking
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.model.Spo2Sample
+import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager.HealthConnectDataType
+import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.syncers.Spo2Syncer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -60,6 +75,80 @@ import kotlin.reflect.KClass
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class VitaBridgeHealthConnectMaintenanceTest {
+
+    @Test
+    fun calibrationScopeDeletesFiveRecordClassesWithoutDeletingWeightAndRebuildsBothCursors() = runBlocking {
+        val classes = listOf(
+            BodyFatRecord::class, BodyWaterMassRecord::class, LeanBodyMassRecord::class,
+            BoneMassRecord::class, BasalMetabolicRateRecord::class,
+        )
+        val client = FakeClient(granted = (classes + WeightRecord::class).mapTo(HashSet()) {
+            HealthPermission.getWritePermission(it)
+        })
+        val scope = VitaBridgeHealthConnectMaintenance.RebuildScope.BODY_COMPOSITION_AND_BMR
+        val dataTypes = setOf(HealthConnectDataType.BODY_COMPOSITION, HealthConnectDataType.BASAL_METABOLIC_RATE)
+        val report = VitaBridgeHealthConnectMaintenance.deleteOwnedRecordsAndResetCursors(
+            context = RuntimeEnvironment.getApplication(),
+            healthConnectClient = client,
+            scope = scope,
+            resetLocalCursors = { assertEquals(dataTypes, it) },
+        )
+        assertEquals(classes, client.deletedTypes)
+        assertEquals(dataTypes, report.resetDataTypes)
+        assertEquals(dataTypes, report.reexportDataTypes)
+    }
+
+    @Test
+    @Config(application = GBTestApplication::class)
+    fun enqueueCalibrationResyncReplacesTheExistingJobWithARebuildRequest() {
+        val app = RuntimeEnvironment.getApplication()
+        GBApplication.getPrefs().preferences.edit()
+            .putBoolean(GBPrefs.HEALTH_CONNECT_ENABLED, true)
+            .putStringSet(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION, setOf("00:11:22:33:44:55"))
+            .commit()
+        val manager = mockk<WorkManager>()
+        val work = slot<OneTimeWorkRequest>()
+        mockkObject(WorkManager.Companion)
+        try {
+            every { WorkManager.getInstance(app) } returns manager
+            every {
+                manager.enqueueUniqueWork(
+                    VitaBridgeHealthConnectMaintenance.BODY_COMP_RESYNC_WORK_NAME,
+                    ExistingWorkPolicy.REPLACE,
+                    capture(work),
+                )
+            } returns mockk()
+            assertTrue(VitaBridgeHealthConnectMaintenance.enqueueBodyCompositionResync(app))
+            val spec = work.captured.workSpec
+            assertEquals(HealthConnectSyncWorker::class.java.name, spec.workerClassName)
+            assertEquals(
+                VitaBridgeHealthConnectMaintenance.RebuildScope.BODY_COMPOSITION_AND_BMR.name,
+                spec.input.getString(HealthConnectSyncWorker.INPUT_REBUILD_SCOPE),
+            )
+            verify(exactly = 1) { manager.enqueueUniqueWork(any(), ExistingWorkPolicy.REPLACE, any<OneTimeWorkRequest>()) }
+        } finally {
+            unmockkObject(WorkManager.Companion)
+        }
+    }
+
+    @Test
+    fun calibrationScopeReexportsOnlyTypesWithGrantedClassesWithoutResettingPartialCursors() = runBlocking {
+        val scope = VitaBridgeHealthConnectMaintenance.RebuildScope.BODY_COMPOSITION_AND_BMR
+        for (recordClass in listOf(BodyFatRecord::class, BasalMetabolicRateRecord::class)) {
+            val client = FakeClient(granted = setOf(HealthPermission.getWritePermission(recordClass)))
+            val report = VitaBridgeHealthConnectMaintenance.deleteOwnedRecordsAndResetCursors(
+                context = RuntimeEnvironment.getApplication(),
+                healthConnectClient = client,
+                scope = scope,
+                resetLocalCursors = {},
+            )
+            assertEquals(listOf(recordClass), client.deletedTypes)
+            val types = if (recordClass == BasalMetabolicRateRecord::class) scope.dataTypes
+                else setOf(HealthConnectDataType.BODY_COMPOSITION)
+            assertEquals(types, report.reexportDataTypes)
+            assertTrue(HealthConnectDataType.BODY_COMPOSITION !in report.resetDataTypes)
+        }
+    }
 
     @Test
     fun deleteOwnedRecords_bodyWeightScope_deletesOnlyPermittedTypes_continuesOnFailure_andResetsMatchingCursors() = runBlocking {

@@ -30,8 +30,13 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutE
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodaySnapshotLoader
 import org.slf4j.LoggerFactory
+import org.json.JSONObject
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import java.util.Locale
+import java.util.UUID
 
 private fun List<String>.toCardIds(): List<TodayCardId> =
     mapNotNull { runCatching { TodayCardId.valueOf(it) }.getOrNull() }
@@ -325,6 +330,65 @@ class VitaBridgePrefs @JvmOverloads constructor(
     var cloudHideRouteEndpoints: Boolean
         get() = prefs.getBoolean(PREF_CLOUD_HIDE_ROUTE_ENDPOINTS, true)
         set(value) = prefs.edit { putBoolean(PREF_CLOUD_HIDE_ROUTE_ENDPOINTS, value) }
+
+    // Use a revision instead of a boolean so an in-flight sync cannot clear a newer edit.
+    internal val cloudBodyCalibrationResyncRevision: String?
+        get() = prefs.getString(KEY_CLOUD_BODY_CALIBRATION_RESYNC, null)
+
+    internal fun markCloudBodyCalibrationResync() = synchronized(calibrationLock) {
+        prefs.edit(commit = true) { putString(KEY_CLOUD_BODY_CALIBRATION_RESYNC, UUID.randomUUID().toString()) }
+    }
+
+    internal fun finishCloudBodyCalibrationResync(revision: String?, outcome: DeliveryOutcome) {
+        if (revision == null || (outcome !is DeliveryOutcome.Success && outcome !is DeliveryOutcome.Skipped)) return
+        synchronized(calibrationLock) {
+            if (cloudBodyCalibrationResyncRevision == revision) {
+                prefs.edit { remove(KEY_CLOUD_BODY_CALIBRATION_RESYNC) }
+            }
+        }
+    }
+
+    internal fun recentCloudBackfillDates(session: CloudV1Session, now: Instant): Set<LocalDate> {
+        val uploads = cloudBackfillUploads(session)
+        val cutoff = now.minus(Duration.ofDays(session.backfillRetentionDays.toLong())).toEpochMilli()
+        return uploads.keys().asSequence()
+            .filter { uploads.optLong(it) >= cutoff }
+            .map(LocalDate::parse)
+            .toSet()
+    }
+
+    internal fun recordCloudBackfillDates(session: CloudV1Session, dates: Set<String>, now: Instant) {
+        if (dates.isEmpty()) return
+        val uploads = cloudBackfillUploads(session)
+        val cutoff = now.minus(Duration.ofDays(session.backfillRetentionDays.toLong())).toEpochMilli()
+        val keys = uploads.keys()
+        while (keys.hasNext()) {
+            if (uploads.optLong(keys.next()) < cutoff) keys.remove()
+        }
+        dates.forEach { uploads.put(it, now.toEpochMilli()) }
+        val state = JSONObject()
+            .put("server", session.server)
+            .put("account", session.accountId)
+            .put("dates", uploads)
+        prefs.edit { putString(KEY_CLOUD_BF_DATES, state.toString()) }
+    }
+
+    private fun cloudBackfillUploads(session: CloudV1Session): JSONObject {
+        val state = prefs.getString(KEY_CLOUD_BF_DATES, null)
+            ?.let { runCatching { JSONObject(it) }.getOrNull() }
+        return if (state != null && state.optString("server") == session.server && state.optString("account") == session.accountId) {
+            state.optJSONObject("dates") ?: JSONObject()
+        } else {
+            JSONObject()
+        }
+    }
+
+    internal fun clearCloudHistorySyncState() {
+        setChangesToken(SINK_CLOUD, null)
+        clearSyncStatus(SINK_CLOUD)
+        clearCloudBackfillCheckpoint()
+        prefs.edit { remove(KEY_CLOUD_BF_DATES) }
+    }
 
     var cloudBackfillResumeRange: String
         get() = prefs.getString(KEY_CLOUD_BF_RANGE, "").orEmpty()
@@ -689,6 +753,9 @@ class VitaBridgePrefs @JvmOverloads constructor(
         private const val KEY_CLOUD_BF_UPLOADED = "vitabridge_cloud_bf_uploaded"
         private const val KEY_CLOUD_BF_TOTAL = "vitabridge_cloud_bf_total"
         private const val KEY_CLOUD_BF_EARLIEST_DATE = "vitabridge_cloud_bf_earliest_date"
+        private const val KEY_CLOUD_BF_DATES = "vitabridge_cloud_bf_dates"
+        private const val KEY_CLOUD_BODY_CALIBRATION_RESYNC = "vitabridge_cloud_body_calibration_resync"
+        private val calibrationLock = Any()
 
         const val PREF_WEBHOOK_ENABLED = "vitabridge_webhook_enabled"
         const val PREF_WEBHOOK_URL = "vitabridge_webhook_url"

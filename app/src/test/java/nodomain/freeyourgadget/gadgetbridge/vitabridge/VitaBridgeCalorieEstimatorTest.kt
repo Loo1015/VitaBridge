@@ -16,6 +16,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import io.mockk.every
+import io.mockk.mockk
+import nodomain.freeyourgadget.gadgetbridge.devices.TimeSampleProvider
+import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,6 +29,40 @@ import java.time.ZoneId
 class VitaBridgeCalorieEstimatorTest {
 
     private val zone = ZoneId.of("Asia/Shanghai")
+
+    @Test
+    fun `historical BMR uses the latest weigh-in by local date across providers`() {
+        val firstDate = LocalDate.of(2026, 11, 27)
+        val secondDate = firstDate.plusDays(3)
+        fun sample(date: LocalDate, weight: Float): WeightSample = mockk {
+            every { timestamp } returns date.atTime(23, 30).atZone(zone).toInstant().toEpochMilli()
+            every { weightKg } returns weight
+        }
+        fun provider(sample: WeightSample): TimeSampleProvider<WeightSample> = mockk {
+            every { firstSample } returns sample
+            every { getLatestSample(any()) } answers { sample.takeIf { it.timestamp <= firstArg<Long>() } }
+        }
+        val first = sample(firstDate, 80f)
+        val second = sample(secondDate, 75f)
+        val providers = listOf(provider(second), provider(first))
+        val profile = CalorieUserProfile(80.0, 175.0, 30, true)
+        fun resting(date: LocalDate, calibratedFat: Float): Int {
+            val cutoff = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
+            val weight = VitaBridgeCalorieEstimator.selectWeighIn(providers, cutoff)!!.second.weightKg
+            val calibrated = VitaBridgeBodyCalibration.buildCompositionFromBodyFat(weight, calibratedFat)
+            val energy = VitaBridgeCalorieEstimator.estimateDailyEnergy(
+                date, profile.copy(weightKg = weight.toDouble(), bodyFatPercent = calibrated.bodyFatPercent.toDouble()),
+                1440, FloatArray(24), emptyList(), zone,
+            )
+            assertEquals(BmrMethod.KATCH_MCARDLE, energy.bmrMethod)
+            assertEquals(calibrated.basalMetabolicRate, energy.restingKcal)
+            return energy.restingKcal
+        }
+        assertEquals(1752, resting(firstDate.minusDays(1), 20f))
+        assertEquals(1752, resting(secondDate.minusDays(1), 20f))
+        assertEquals(1666, resting(secondDate, 20f))
+        assertEquals(1585, resting(secondDate, 25f))
+    }
 
     @Test
     fun `BMR uses Katch-McArdle when body fat present and Mifflin-St Jeor when absent`() {
