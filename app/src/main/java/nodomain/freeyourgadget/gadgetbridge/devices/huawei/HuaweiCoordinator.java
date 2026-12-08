@@ -450,7 +450,7 @@ public abstract class HuaweiCoordinator extends AbstractDeviceCoordinator {
         final DeviceSpecificSettings deviceSpecificSettings = new DeviceSpecificSettings();
 
         // Health
-        if (deviceState.supportsInactivityWarnings())
+        if (deviceState.supportsInactivityWarnings() || deviceState.supportsActivityReminder())
             deviceSpecificSettings.addRootScreen(DeviceSpecificSettingsScreen.HEALTH, R.xml.devicesettings_inactivity_sheduled);
         if (deviceState.supportsTruSleep() || deviceState.supportsSleepBreath() || deviceState.supportsSleepApnea())
             deviceSpecificSettings.addRootScreen(DeviceSpecificSettingsScreen.HEALTH, R.xml.devicesettings_trusleep);

@@ -15,8 +15,8 @@
             android:summary="@string/huawei_trusleep_warning"
             android:title="@string/huawei_trusleep_title" />
 
+        <!-- Leave the key absent until changed so opening settings does not configure the band. -->
         <SwitchPreferenceCompat
-            android:defaultValue="false"
             android:icon="@drawable/ic_activity_sleep"
             android:key="trusleep"
             android:layout="@layout/preference_checkbox"

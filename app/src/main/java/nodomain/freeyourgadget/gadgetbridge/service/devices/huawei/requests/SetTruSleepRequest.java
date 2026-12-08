@@ -29,16 +29,24 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupport
 
 public class SetTruSleepRequest extends Request {
     private static final Logger LOG = LoggerFactory.getLogger(SetTruSleepRequest.class);
+    private final boolean onlyIfConfigured;
 
     public SetTruSleepRequest(HuaweiSupportProvider support) {
+        this(support, false);
+    }
+
+    public SetTruSleepRequest(HuaweiSupportProvider support, boolean onlyIfConfigured) {
         super(support);
+        this.onlyIfConfigured = onlyIfConfigured;
         this.serviceId = FitnessData.id;
         this.commandId = FitnessData.TruSleep.id;
     }
 
     @Override
     protected boolean requestSupported() {
-        return supportProvider.getDeviceState().supportsTruSleep();
+        return supportProvider.getDeviceState().supportsTruSleep()
+                && (!onlyIfConfigured || GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress())
+                .contains(HuaweiConstants.PREF_HUAWEI_TRUSLEEP));
     }
 
     @Override

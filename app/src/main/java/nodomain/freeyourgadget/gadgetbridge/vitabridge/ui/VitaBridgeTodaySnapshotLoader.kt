@@ -731,7 +731,7 @@ object VitaBridgeTodaySnapshotLoader {
         return CoreHr(latestHr, restingFromDevice, points)
     }
 
-    private fun computeSleep(
+    internal fun computeSleep(
         devices: List<GBDevice>,
         db: DBHandler,
         range: IntArray,
@@ -743,6 +743,7 @@ object VitaBridgeTodaySnapshotLoader {
         if (sleepDevices.isEmpty()) return null
 
         val deviceStageArrays = mutableListOf<LongArray>()
+        var totalMinutesAcrossDevices = 0L
         var bestSessions: List<SleepSession> = emptyList()
         var bestSessionTotalSec = 0L
 
@@ -770,8 +771,10 @@ object VitaBridgeTodaySnapshotLoader {
             val deepMin = deepSec / 60L
             val remMin = remSec / 60L
             val awakeMin = awakeSec / 60L
-            if (lightMin + deepMin + remMin > 0L) {
+            val totalSleepMin = sessionSumSec / 60L
+            if (totalSleepMin > 0L) {
                 deviceStageArrays += longArrayOf(lightMin, deepMin, remMin, awakeMin)
+                totalMinutesAcrossDevices += maxOf(lightMin + deepMin + remMin, totalSleepMin)
             }
             if (sessionSumSec > bestSessionTotalSec) {
                 bestSessionTotalSec = sessionSumSec
@@ -785,8 +788,7 @@ object VitaBridgeTodaySnapshotLoader {
         val avgStages = LongArray(4) { idx ->
             deviceStageArrays.map { it[idx] }.average().roundToInt().toLong()
         }
-        val totalMin = deviceStageArrays.map { it[0] + it[1] + it[2] }.average().roundToInt()
-        if (totalMin <= 0) return null
+        val totalMin = (totalMinutesAcrossDevices.toDouble() / deviceStageArrays.size).roundToInt()
 
         var score = -1
         var latestScoreSample: SleepScoreSample? = null
@@ -828,7 +830,7 @@ object VitaBridgeTodaySnapshotLoader {
             val mRem = (mainSession.remSleepDuration / 60L).toInt()
             val mAwake = (mainSession.awakeSleepDuration / 60L).toInt()
             val stageSum = mDeep + mLight + mRem
-            val mTotal = if (stageSum > 0) stageSum else (mainSession.totalSleepDuration / 60L).toInt()
+            val mTotal = maxOf(stageSum, (mainSession.totalSleepDuration / 60L).toInt())
             if (mTotal > 0) {
                 mainTotalMin = mTotal
                 mainDeepMin = mDeep
@@ -1458,7 +1460,9 @@ object VitaBridgeTodaySnapshotLoader {
                     dev.deviceCoordinator.getSleepSessionProvider(dev, dao)
                         .getSleepSessionsEndingIn(range[0], range[1])
                 }.getOrDefault(emptyList())
-                val min = sessions.sumOf { (it.lightSleepDuration + it.deepSleepDuration + it.remSleepDuration) / 60L }
+                val stageMin = sessions.sumOf { (it.lightSleepDuration + it.deepSleepDuration + it.remSleepDuration) / 60L }
+                val totalMin = sessions.sumOf { it.totalSleepDuration } / 60L
+                val min = maxOf(stageMin, totalMin)
                 min.takeIf { it > 0L }
             }
             if (totals.isNotEmpty()) {

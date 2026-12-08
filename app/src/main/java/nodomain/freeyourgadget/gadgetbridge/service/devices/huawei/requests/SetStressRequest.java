@@ -47,13 +47,16 @@ public class SetStressRequest extends Request {
         if (automaticStressEnabled) {
             status = 1;
             HuaweiStressParser.StressData stressData = supportProvider.getLastStressData();
-            if(stressData == null || stressData.score == 0 || stressData.endTime == 0) {
+            if (stressData != null && stressData.score != 0 && stressData.endTime != 0) {
+                features = stressData.features;
+                score = stressData.score;
+                time = stressData.endTime;
+                LOG.info("Attempting to enable automatic stress. Stress data {}", stressData);
+            } else if (!supportProvider.getDeviceState().supportsCalibrationFreeAutoStress(getDevice())) {
                 throw new RequestCreationException("No data for activate");
+            } else {
+                LOG.info("Attempting to enable automatic stress without calibration data");
             }
-            features = stressData.features;
-            score = stressData.score;
-            time = stressData.endTime;
-            LOG.info("Attempting to enable automatic stress. Stress data {}", stressData);
         } else {
             LOG.info("Attempting to disable automatic stress");
             status = 2;

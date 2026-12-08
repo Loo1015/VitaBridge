@@ -1103,8 +1103,8 @@ public class HuaweiSupportProvider {
             initRequestQueue.add(new SetTimeZoneIdRequest(this));
             initRequestQueue.add(new SetLanguageSettingRequest(this));
             initRequestQueue.add(new SetDateFormatRequest(this));
-            initRequestQueue.add(new SetActivityReminderRequest(this));
-            initRequestQueue.add(new SetTruSleepRequest(this));
+            initRequestQueue.add(new SetActivityReminderRequest(this, true));
+            initRequestQueue.add(new SetTruSleepRequest(this, true));
             initRequestQueue.add(new SendSleepBreathRequest(this));
             initRequestQueue.add(new GetContactsCount(this));
             initRequestQueue.add(new SendOTASetAutoUpdate(this));
@@ -2356,7 +2356,8 @@ public class HuaweiSupportProvider {
         boolean automaticStressEnabled = GBApplication
                 .getDeviceSpecificSharedPrefs(getDevice().getAddress())
                 .getBoolean(HuaweiConstants.PREF_HUAWEI_STRESS_SWITCH, false);
-        if (automaticStressEnabled && getLastStressData() == null) {
+        if (automaticStressEnabled && getLastStressData() == null
+                && !getDeviceState().supportsCalibrationFreeAutoStress(getDevice())) {
             SharedPreferences sharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(this.getDevice().getAddress());
             SharedPreferences.Editor editor = sharedPrefs.edit();
             editor.putBoolean(HuaweiConstants.PREF_HUAWEI_STRESS_SWITCH, false);

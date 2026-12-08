@@ -28,4 +28,5 @@
     <string name="backup_restore_abort_import_confirmation">确定中止导入吗？这可能导致数据库损坏或数据不完整。</string>
     <string name="vendor_data_import_no_devices">该文件不包含 VitaBridge 可导入的数据。</string>
     <string name="vendor_data_import_app_category_count">%1$s，来自该应用的手动记录（%2$d）</string>
+    <string name="huawei_stress_calibrate_error">压力校准失败</string>
 </resources>

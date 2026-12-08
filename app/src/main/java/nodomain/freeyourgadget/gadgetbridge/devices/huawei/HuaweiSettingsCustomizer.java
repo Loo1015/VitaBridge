@@ -147,10 +147,12 @@ public class HuaweiSettingsCustomizer implements DeviceSpecificSettingsCustomize
         handler.addPreferenceHandlerFor(PREF_HUAWEI_HEART_RATE_LOW_ALERT);
         handler.addPreferenceHandlerFor(PREF_HUAWEI_HEART_RATE_HIGH_ALERT);
         handler.addPreferenceHandlerFor(PREF_HUAWEI_SPO_LOW_ALERT);
+        final boolean calibrationFreeAutoStress = deviceState.supportsCalibrationFreeAutoStress(handler.getDevice());
         final Preference stressSwitch = handler.findPreference(PREF_HUAWEI_STRESS_SWITCH);
         if (stressSwitch != null) {
             stressSwitch.setOnPreferenceChangeListener((preference, newValue) -> {
-                if (Boolean.TRUE.equals(newValue) && prefs.getString(HuaweiConstants.PREF_HUAWEI_STRESS_LAST_DATA, "").isEmpty()) {
+                if (!calibrationFreeAutoStress && Boolean.TRUE.equals(newValue)
+                        && prefs.getString(HuaweiConstants.PREF_HUAWEI_STRESS_LAST_DATA, "").isEmpty()) {
                     openStressCalibration(handler);
                     return false;
                 }
@@ -199,6 +201,11 @@ public class HuaweiSettingsCustomizer implements DeviceSpecificSettingsCustomize
             truSleep.setVisible(false);
         }
 
+        final Preference truSleepWarning = handler.findPreference("screen_trusleep_warning");
+        if (truSleepWarning != null) {
+            truSleepWarning.setVisible(!deviceState.getSupportsNewTrueSleep());
+        }
+
         final SwitchPreferenceCompat sleepBreath = handler.findPreference(PREF_HUAWEI_SLEEP_BREATH);
         if (sleepBreath != null && !(deviceState.supportsSleepBreath() || deviceState.supportsSleepApnea())) {
             sleepBreath.setVisible(false);
@@ -213,6 +220,7 @@ public class HuaweiSettingsCustomizer implements DeviceSpecificSettingsCustomize
 
         final Preference stressCalibrate = handler.findPreference("pref_huawei_stress_perform_calibrate");
         if (stressCalibrate != null) {
+            stressCalibrate.setVisible(!calibrationFreeAutoStress);
             stressCalibrate.setOnPreferenceClickListener(preference -> {
                 openStressCalibration(handler);
                 return true;

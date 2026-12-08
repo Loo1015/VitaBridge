@@ -1305,13 +1305,13 @@ public class C60DeviceSupport extends AbstractBTLESingleDeviceSupport {
         // weekday mask (byte 6)
         int mask = 0;
         boolean anyDay = false;
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_MO, false)) { mask |= WeekdayMask.MON; anyDay = true; }
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_TU, false)) { mask |= WeekdayMask.TUE; anyDay = true; }
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_WE, false)) { mask |= WeekdayMask.WED; anyDay = true; }
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_TH, false)) { mask |= WeekdayMask.THU; anyDay = true; }
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_FR, false)) { mask |= WeekdayMask.FRI; anyDay = true; }
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_SA, false)) { mask |= WeekdayMask.SAT; anyDay = true; }
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_SU, false)) { mask |= WeekdayMask.SUN; anyDay = true; }
+        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_MO, true)) { mask |= WeekdayMask.MON; anyDay = true; }
+        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_TU, true)) { mask |= WeekdayMask.TUE; anyDay = true; }
+        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_WE, true)) { mask |= WeekdayMask.WED; anyDay = true; }
+        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_TH, true)) { mask |= WeekdayMask.THU; anyDay = true; }
+        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_FR, true)) { mask |= WeekdayMask.FRI; anyDay = true; }
+        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_SA, true)) { mask |= WeekdayMask.SAT; anyDay = true; }
+        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_SU, true)) { mask |= WeekdayMask.SUN; anyDay = true; }
 
         // if no weekdays selected, set ONCE bit
         if (!anyDay) mask |= WeekdayMask.ONCE;

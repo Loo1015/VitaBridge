@@ -37,12 +37,14 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications.NotificationConstraintsType;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Watchface;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
 import nodomain.freeyourgadget.gadgetbridge.model.heartratezones.HeartRateZonesSpec;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 
 import static nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst.*;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 public class HuaweiState {
     Logger LOG = LoggerFactory.getLogger(HuaweiState.class);
@@ -585,6 +587,11 @@ public class HuaweiState {
 
     public boolean supportsStressHistorySync() {
         return supportsCommandForService(0x20, 0x01) && supportsCommandForService(0x20, 0x02);
+    }
+
+    public boolean supportsCalibrationFreeAutoStress(@Nullable GBDevice device) {
+        return device != null && device.getType() == DeviceType.HONORBAND10
+                && supportsAutoStress() && supportsStressHistorySync();
     }
 
     public boolean supportsSleepBreath() {

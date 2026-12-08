@@ -10,8 +10,8 @@
         <!-- workaround for missing toolbar -->
         <PreferenceCategory android:title="@string/mi2_prefs_inactivity_warnings" />
 
+        <!-- Leave the key absent until changed so opening settings does not configure the band. -->
         <SwitchPreferenceCompat
-            android:defaultValue="false"
             android:key="inactivity_warnings_enable"
             android:layout="@layout/preference_checkbox"
             android:title="@string/mi2_prefs_inactivity_warnings"
@@ -41,31 +41,31 @@
         <PreferenceCategory android:title="@string/zetime_prefs_inactivity_repetitions"
             android:dependency="inactivity_warnings_enable">
             <CheckBoxPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="inactivity_warnings_mo"
                 android:title="@string/zetime_prefs_inactivity_mo" />
             <CheckBoxPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="inactivity_warnings_tu"
                 android:title="@string/zetime_prefs_inactivity_tu" />
             <CheckBoxPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="inactivity_warnings_we"
                 android:title="@string/zetime_prefs_inactivity_we" />
             <CheckBoxPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="inactivity_warnings_th"
                 android:title="@string/zetime_prefs_inactivity_th" />
             <CheckBoxPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="inactivity_warnings_fr"
                 android:title="@string/zetime_prefs_inactivity_fr" />
             <CheckBoxPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="inactivity_warnings_sa"
                 android:title="@string/zetime_prefs_inactivity_sa" />
             <CheckBoxPreference
-                android:defaultValue="false"
+                android:defaultValue="true"
                 android:key="inactivity_warnings_su"
                 android:title="@string/zetime_prefs_inactivity_su" />
         </PreferenceCategory>

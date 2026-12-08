@@ -1286,6 +1286,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     })
                 } else if (sl != null) {
                     // Hero duration on left + awake episode count & duration on right
+                    val hasSleepStages = sl.deepMinutes + sl.lightMinutes + sl.remMinutes > 0
                     val awakeText = when {
                         sl.awakeCount > 0 && sl.awakeMinutes > 0 ->
                             ctx.getString(R.string.vb_r2_tdy_sleep_awake_count_dur, sl.awakeCount, minutesLabel(ctx, sl.awakeMinutes))
@@ -1293,7 +1294,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                             ctx.getString(R.string.vb_r2_tdy_sleep_awake_count, sl.awakeCount)
                         sl.awakeMinutes > 0 ->
                             ctx.getString(R.string.vb_r2_tdy_sleep_awake_dur, minutesLabel(ctx, sl.awakeMinutes))
-                        else -> ctx.getString(R.string.vb_r2_tdy_sleep_no_awake)
+                        hasSleepStages -> ctx.getString(R.string.vb_r2_tdy_sleep_no_awake)
+                        else -> null
                     }
                     inner.addView(LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL
@@ -1309,7 +1311,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                             includeFontPadding = false
                             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                         })
-                        addView(TextView(ctx).apply {
+                        if (awakeText != null) addView(TextView(ctx).apply {
                             text = awakeText
                             textSize = 12f
                             setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
@@ -1325,7 +1327,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                         Triple("REM", sl.remMinutes, R.color.vb_stage_rem),
                         Triple(ctx.getString(R.string.vb_r2_tdy_sleep_awake), sl.awakeMinutes, R.color.vb_stage_awake),
                     )
-                    inner.addView(LinearLayout(ctx).apply {
+                    if (hasSleepStages) inner.addView(LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1367,7 +1369,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     })
 
                     // Bottom 6dp 4-color segmented bar
-                    inner.addView(VitaBridgeSegmentedBarView(ctx).apply {
+                    if (hasSleepStages) inner.addView(VitaBridgeSegmentedBarView(ctx).apply {
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(6)
                         ).apply { topMargin = dp(10) }

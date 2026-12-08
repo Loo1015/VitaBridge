@@ -33,16 +33,24 @@ import nodomain.freeyourgadget.gadgetbridge.util.AlarmUtils;
 
 public class SetActivityReminderRequest extends Request {
     private static final Logger LOG = LoggerFactory.getLogger(SetActivityReminderRequest.class);
+    private final boolean onlyIfConfigured;
 
     public SetActivityReminderRequest(HuaweiSupportProvider support) {
+        this(support, false);
+    }
+
+    public SetActivityReminderRequest(HuaweiSupportProvider support, boolean onlyIfConfigured) {
         super(support);
+        this.onlyIfConfigured = onlyIfConfigured;
         this.serviceId = FitnessData.id;
         this.commandId = FitnessData.ActivityReminder.id;
     }
 
     @Override
     protected boolean requestSupported() {
-        return supportProvider.getDeviceState().supportsActivityReminder();
+        return supportProvider.getDeviceState().supportsActivityReminder()
+                && (!onlyIfConfigured || GBApplication.getDeviceSpecificSharedPrefs(supportProvider.getDeviceMac())
+                .contains(DeviceSettingsPreferenceConst.PREF_INACTIVITY_ENABLE));
     }
 
     @Override
@@ -56,13 +64,13 @@ public class SetActivityReminderRequest extends Request {
         byte[] start = HuaweiUtil.timeToByte(longsitStart);
         byte[] end = HuaweiUtil.timeToByte(longsitEnd);
         int cycle = AlarmUtils.createRepetitionMask(
-                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_MO, false),
-                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_TU, false),
-                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_WE, false),
-                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_TH, false),
-                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_FR, false),
-                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_SA, false),
-                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_SU, false)
+                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_MO, true),
+                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_TU, true),
+                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_WE, true),
+                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_TH, true),
+                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_FR, true),
+                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_SA, true),
+                sharedPrefs.getBoolean(DeviceSettingsPreferenceConst.PREF_INACTIVITY_SU, true)
         );
 
         try {
