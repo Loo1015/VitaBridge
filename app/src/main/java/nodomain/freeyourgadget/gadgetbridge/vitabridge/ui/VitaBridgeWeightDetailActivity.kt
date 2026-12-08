@@ -87,7 +87,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     private val zone = ZoneId.systemDefault()
     private var hasLoaded = false
     private var endDate = LocalDate.now(zone)
-    private var range = MetricDetailRange.MONTH
+    private var range = MetricDetailRange.WEEK
     private val dtFmt = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.US)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -97,8 +97,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
 
         // Page skeleton (collapsing 20sp header + clipped scroll viewport) comes from the scaffold.
         range = MetricDetailRange.entries.getOrNull(
-            savedInstanceState?.getInt(STATE_RANGE) ?: MetricDetailRange.MONTH.ordinal
-        ) ?: MetricDetailRange.MONTH
+            savedInstanceState?.getInt(STATE_RANGE, range.ordinal) ?: range.ordinal
+        ) ?: range
         val page = VitaBridgePageScaffold.attach(this, getString(R.string.vb_r2_dtl_weight_title)).content
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         contentRoot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -234,15 +234,20 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                     tags = emptyList(),
                     stats = listOf(
                         VitaBridgeDetailCardView.Stat(
-                            if (bmi > 0f) String.format(Locale.US, "%.1f", bmi) else "--", "BMI"),
-                        VitaBridgeDetailCardView.Stat(sevenDayText, getString(R.string.vb_r2_dtl_weight_stat_7d_fat)),
+                            if (bmi > 0f) String.format(Locale.US, "%.1f", bmi) else "--", "BMI", weight = 0.72f,
+                        ),
+                        VitaBridgeDetailCardView.Stat(
+                            sevenDayText, getString(R.string.vb_r2_dtl_weight_stat_7d_fat), weight = 1.44f,
+                        ),
                         VitaBridgeDetailCardView.Stat(
                             latest.composition?.muscleMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
                             getString(R.string.vb_r2_dtl_weight_stat_muscle),
+                            weight = 0.96f,
                         ),
                         VitaBridgeDetailCardView.Stat(
                             latest.composition?.boneMassKg?.let { String.format(Locale.US, "%.1f", it) } ?: "--",
                             getString(R.string.vb_r2_dtl_weight_stat_bone),
+                            weight = 0.88f,
                         ),
                     ),
                 )

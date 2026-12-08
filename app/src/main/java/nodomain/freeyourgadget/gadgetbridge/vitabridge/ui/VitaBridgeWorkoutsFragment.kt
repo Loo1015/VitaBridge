@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -36,12 +37,14 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupWindow
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.documentfile.provider.DocumentFile
@@ -93,6 +96,119 @@ internal fun matchesWorkoutSearchQuery(workout: UnifiedWorkout, query: String): 
     val needle = query.trim().lowercase()
     return listOf(workout.title, workout.sourceLabel, workout.notes.orEmpty())
         .any { it.lowercase().contains(needle) }
+}
+
+internal fun formatWorkoutHeartRateSummary(
+    context: Context,
+    average: Int?,
+    maximum: Int?,
+    highlightValues: Boolean = false,
+): CharSequence = SpannableStringBuilder().apply {
+    fun appendMetric(labelRes: Int, value: Int, colorRes: Int) {
+        if (isNotEmpty()) append(" · ")
+        append(context.getString(labelRes).trim()).append(' ')
+        val start = length
+        append(value.toString())
+        if (highlightValues) {
+            setSpan(
+                ForegroundColorSpan(ContextCompat.getColor(context, colorRes)),
+                start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            )
+        }
+    }
+    average?.let { appendMetric(R.string.vb_ui_s_8ca77201, it, R.color.vb_ink) }
+    maximum?.let { appendMetric(R.string.vb_ui_s_32f35f37, it, R.color.vb_orange) }
+    if (isNotEmpty()) append(" bpm")
+}
+
+internal fun FragmentVbWorkoutsBinding.renderWeeklyWorkoutTotals(stats: WeeklyWorkoutStats) {
+    val ctx = root.context
+    val numFmt = NumberFormat.getIntegerInstance(Locale.US)
+    vbWkStatCount.text = buildValueWithUnit(
+        ctx, stats.sessionCount.toString(), ctx.getString(R.string.vb_ui_s_793578ec).replace(' ', '\u00A0'),
+    )
+    vbWkStatDuration.text = String.format(Locale.US, "%d:%02d", stats.totalMinutes / 60, stats.totalMinutes % 60)
+    vbWkStatKcal.text = buildValueWithUnit(ctx, numFmt.format(stats.totalCaloriesKcal), "\u00A0kcal")
+
+    // Strength-only weeks can show average HR in place of distance.
+    val avgHr = stats.avgHeartRateBpm
+    when {
+        stats.totalDistanceKm > 0.05 -> {
+            vbWkStatDistCell.isVisible = true
+            vbWkStatDistLabel.setText(R.string.vb_workouts_distance)
+            vbWkStatDist.text = buildValueWithUnit(ctx, String.format(Locale.US, "%.1f", stats.totalDistanceKm), "\u00A0km")
+        }
+        avgHr != null -> {
+            vbWkStatDistCell.isVisible = true
+            vbWkStatDistLabel.setText(R.string.vb_ui_s_87c943d5)
+            vbWkStatDist.text = buildValueWithUnit(ctx, avgHr.toString(), "\u00A0bpm")
+        }
+        else -> vbWkStatDistCell.isVisible = false
+    }
+}
+
+private fun buildValueWithUnit(ctx: Context, value: String, unit: String, unitSizeSp: Int = 12): CharSequence {
+    val sb = SpannableStringBuilder(value)
+    if (unit.isNotEmpty()) {
+        val start = sb.length
+        sb.append(unit)
+        sb.setSpan(AbsoluteSizeSpan(unitSizeSp, true), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        sb.setSpan(
+            ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.vb_ink3)),
+            start,
+            sb.length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+    }
+    return sb
+}
+
+internal fun buildWorkoutFilterPanel(
+    context: Context,
+    selected: WorkoutCategory?,
+    label: (WorkoutCategory?) -> String,
+    onSelect: (WorkoutCategory?) -> Unit,
+): MaterialCardView {
+    val dp = { value: Int -> VitaBridgeUiMode.dp(context, value) }
+    val teal = ContextCompat.getColor(context, R.color.vb_teal_ink)
+    val rows = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(0, dp(4), 0, dp(4))
+    }
+    (listOf(null) + WorkoutCategory.entries).forEachIndexed { index, category ->
+        if (index > 0) rows.addView(VitaBridgeSurfaces.divider(context))
+        val checked = category == selected
+        val row = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(44)
+            setPaddingRelative(dp(14), dp(6), dp(14), dp(6))
+            isSelected = checked
+            isFocusable = true
+            if (checked) setBackgroundColor(ContextCompat.getColor(context, R.color.vb_teal_tint))
+            VitaBridgeUiMode.applyRippleForeground(this)
+            setOnClickListener { onSelect(category) }
+        }
+        row.addView(TextView(context).apply {
+            text = label(category)
+            textSize = 14f
+            setTextColor(if (checked) teal else ContextCompat.getColor(context, R.color.vb_ink))
+            if (checked) setTypeface(typeface, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (checked) {
+            row.addView(ImageView(context).apply {
+                setImageResource(R.drawable.ic_vb_check)
+                setColorFilter(teal)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginStart = dp(8) })
+        }
+        rows.addView(row, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+    return VitaBridgeSurfaces.card(context).apply {
+        cardElevation = dp(8).toFloat()
+        strokeWidth = dp(1)
+        clipToOutline = true
+        addView(ScrollView(context).apply { addView(rows) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
 }
 
 /**
@@ -431,8 +547,6 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private fun renderWeeklySummary(stats: WeeklyWorkoutStats) {
         val binding = _binding ?: return
         val ctx = context ?: return
-        val numFmt = NumberFormat.getIntegerInstance(Locale.US)
-
         val rangeStr = if (stats.weekStart.monthValue == stats.weekEnd.monthValue) {
             getString(
                 R.string.vb_r2_dtl_week_range_same_month,
@@ -462,35 +576,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbWkBtnNextWeek.isEnabled = !onCurrentWeek
         binding.vbWkBtnNextWeek.alpha = if (onCurrentWeek) 0.35f else 1f
 
-        binding.vbWkStatCount.text = buildValueWithUnit(ctx, stats.sessionCount.toString(), requireContext().getString(R.string.vb_ui_s_793578ec))
-        val hrs = stats.totalMinutes / 60
-        val mins = stats.totalMinutes % 60
-        binding.vbWkStatDuration.text = String.format(Locale.US, "%d:%02d", hrs, mins)
-        binding.vbWkStatKcal.text = buildValueWithUnit(ctx, numFmt.format(stats.totalCaloriesKcal), " kcal")
-
+        binding.renderWeeklyWorkoutTotals(stats)
         renderWeeklyDeltaBadges(stats)
-
-        // 4th cell: distance when the week actually covered ground; otherwise the
-        // strength-only week would read "0.0 km". Fall back to average HR, then hide it
-        // so the first three cells share the full width.
-        val hasDistance = stats.totalDistanceKm > 0.05
-        val avgHr = stats.avgHeartRateBpm
-        when {
-            hasDistance -> {
-                binding.vbWkStatDistCell.isVisible = true
-                binding.vbWkStatDistLabel.setText(R.string.vb_workouts_distance)
-                binding.vbWkStatDist.text =
-                    buildValueWithUnit(ctx, String.format(Locale.US, "%.1f", stats.totalDistanceKm), " km")
-            }
-            avgHr != null -> {
-                binding.vbWkStatDistCell.isVisible = true
-                binding.vbWkStatDistLabel.text = getString(R.string.vb_ui_s_87c943d5)
-                binding.vbWkStatDist.text = buildValueWithUnit(ctx, avgHr.toString(), " bpm")
-            }
-            else -> {
-                binding.vbWkStatDistCell.isVisible = false
-            }
-        }
 
         // 7-day Mon-Sun color-coded vertical bar strip
         val barsRow = binding.vbWkBarsRow
@@ -629,7 +716,10 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private fun signed(value: Int): String = if (value > 0) "+$value" else value.toString()
+    internal fun signed(value: Int): String {
+        val formatted = NumberFormat.getIntegerInstance(Locale.US).format(value)
+        return if (value > 0) "+$formatted" else formatted
+    }
 
     private fun buildDayHeader(ctx: Context, date: LocalDate, today: LocalDate, isFirst: Boolean): View {
         val row = LinearLayout(ctx).apply {
@@ -815,20 +905,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
             )
-            val hrSummary = SpannableStringBuilder()
-            workout.avgHeartRate?.let {
-                hrSummary.append(requireContext().getString(R.string.vb_ui_s_8ca77201))
-                val s = hrSummary.length
-                hrSummary.append(it.toString())
-                hrSummary.setSpan(ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.vb_ink)), s, hrSummary.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            workout.maxHeartRate?.let {
-                hrSummary.append(requireContext().getString(R.string.vb_ui_s_32f35f37))
-                val s = hrSummary.length
-                hrSummary.append(it.toString())
-                hrSummary.setSpan(ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.vb_orange)), s, hrSummary.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            if (hrSummary.isNotEmpty()) hrSummary.append(" bpm")
+            val hrSummary = formatWorkoutHeartRateSummary(ctx, workout.avgHeartRate, workout.maxHeartRate, highlightValues = true)
             hrHeader.addView(
                 TextView(ctx).apply {
                     text = hrSummary
@@ -1298,16 +1375,26 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun openFilterMenu(anchor: View) {
-        PopupMenu(anchor.context, anchor, Gravity.END).apply {
-            for (category in listOf(null) + WorkoutCategory.entries) {
-                val label = filterLabel(category)
-                menu.add(if (category == selectedCategory) "✓ $label" else label)
-                    .setOnMenuItemClickListener {
-                        selectCategory(category)
-                        true
-                    }
-            }
-        }.show()
+        val ctx = anchor.context
+        val width = VitaBridgeUiMode.dp(ctx, minOf(224, ctx.resources.configuration.screenWidthDp - 32).coerceAtLeast(1))
+        val popup = PopupWindow(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            isFocusable = true
+            isOutsideTouchable = true
+            setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
+            inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
+        }
+        val panel = buildWorkoutFilterPanel(ctx, selectedCategory, ::filterLabel) { category ->
+            popup.dismiss()
+            selectCategory(category)
+        }
+        val offset = VitaBridgeUiMode.dp(ctx, 4)
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(popup.getMaxAvailableHeight(anchor, offset), View.MeasureSpec.AT_MOST),
+        )
+        popup.contentView = panel
+        popup.height = panel.measuredHeight
+        popup.showAsDropDown(anchor, 0, offset, Gravity.END)
     }
 
     private fun selectCategory(category: WorkoutCategory?) {
@@ -1357,22 +1444,6 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         } else {
             day.getDisplayName(TextStyle.SHORT, locale)
         }
-    }
-
-    private fun buildValueWithUnit(ctx: Context, value: String, unit: String, unitSizeSp: Int = 12): CharSequence {
-        val sb = SpannableStringBuilder(value)
-        if (unit.isNotEmpty()) {
-            val start = sb.length
-            sb.append(unit)
-            sb.setSpan(AbsoluteSizeSpan(unitSizeSp, true), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            sb.setSpan(
-                ForegroundColorSpan(ContextCompat.getColor(ctx, R.color.vb_ink3)),
-                start,
-                sb.length,
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-            )
-        }
-        return sb
     }
 
     private fun categoryAccentColor(cat: WorkoutCategory?): Int = when (cat) {

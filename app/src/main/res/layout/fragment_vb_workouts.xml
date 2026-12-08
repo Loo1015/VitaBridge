@@ -195,8 +195,9 @@
                         android:id="@+id/vb_wk_stat_count_cell"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:layout_weight="0.72"
+                        android:orientation="vertical"
+                        android:paddingEnd="4dp">
 
                         <TextView
                             android:id="@+id/vb_wk_stat_count_label"
@@ -211,11 +212,13 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
                             android:fontFamily="@font/vb_num"
                             android:fontFeatureSettings="tnum"
+                            android:maxLines="1"
                             android:text="0"
                             android:textColor="@color/vb_ink"
-                            android:textSize="24sp"
+                            android:textSize="22sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -224,8 +227,9 @@
                         android:id="@+id/vb_wk_stat_duration_cell"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:layout_weight="0.90"
+                        android:orientation="vertical"
+                        android:paddingEnd="4dp">
 
                         <TextView
                             android:id="@+id/vb_wk_stat_duration_label"
@@ -240,11 +244,13 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
                             android:fontFamily="@font/vb_num"
                             android:fontFeatureSettings="tnum"
+                            android:maxLines="1"
                             android:text="0:00"
                             android:textColor="@color/vb_ink"
-                            android:textSize="24sp"
+                            android:textSize="22sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -253,8 +259,9 @@
                         android:id="@+id/vb_wk_stat_kcal_cell"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:orientation="vertical">
+                        android:layout_weight="1.38"
+                        android:orientation="vertical"
+                        android:paddingEnd="4dp">
 
                         <TextView
                             android:id="@+id/vb_wk_stat_kcal_label"
@@ -269,11 +276,13 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
                             android:fontFamily="@font/vb_num"
                             android:fontFeatureSettings="tnum"
+                            android:maxLines="1"
                             android:text="0"
                             android:textColor="@color/vb_ink"
-                            android:textSize="24sp"
+                            android:textSize="22sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -282,7 +291,7 @@
                         android:id="@+id/vb_wk_stat_dist_cell"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:layout_weight="1.00"
                         android:orientation="vertical">
 
                         <TextView
@@ -298,11 +307,13 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
                             android:fontFamily="@font/vb_num"
                             android:fontFeatureSettings="tnum"
+                            android:maxLines="1"
                             android:text="0.0"
                             android:textColor="@color/vb_ink"
-                            android:textSize="24sp"
+                            android:textSize="22sp"
                             android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>

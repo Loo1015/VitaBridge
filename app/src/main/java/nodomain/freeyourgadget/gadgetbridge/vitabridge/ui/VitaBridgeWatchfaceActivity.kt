@@ -311,7 +311,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             renderStateCard(
                 state,
                 ::openDeviceConnection,
-                sectionTitle = getString(R.string.vb_r2_dev_wf_library_section),
+                parent = list,
             )
             return
         }
@@ -1064,8 +1064,7 @@ internal sealed class WatchfaceCenterState {
 
     /** Fully usable screen: at least one compatible watch face is available. */
     class Ready(val faceCount: Int) : WatchfaceCenterState() {
-        // Uses an existing generic vector; no new drawable resource is introduced.
-        override val iconRes get() = R.drawable.ic_watchface
+        override val iconRes get() = R.drawable.ic_vb_watchface
         override fun statusValue(context: Context) = "$faceCount"
         override fun subtitle(context: Context): String =
             context.resources.getQuantityString(R.plurals.vb_r2_dev_wf_state_ready_subtitle, faceCount)
@@ -1075,7 +1074,7 @@ internal sealed class WatchfaceCenterState {
 
     /** Connected, but no watch face matches this device yet. */
     data object Empty : WatchfaceCenterState() {
-        override val iconRes get() = R.drawable.ic_watchface
+        override val iconRes get() = R.drawable.ic_vb_watchface
         override fun statusValue(context: Context) = "0"
         override fun subtitle(context: Context): String =
             context.getString(R.string.vb_r2_dev_wf_state_empty_subtitle)
@@ -1085,7 +1084,7 @@ internal sealed class WatchfaceCenterState {
 
     /** The last operation failed; the cause is shown verbatim and a retry is offered. */
     data class Error(val cause: String) : WatchfaceCenterState() {
-        override val iconRes get() = R.drawable.ic_watchface
+        override val iconRes get() = R.drawable.ic_vb_watchface
         override fun statusValue(context: Context): String =
             cause.ifBlank { context.getString(R.string.vb_r2_dev_wf_state_error_default) }
         override fun subtitle(context: Context): String =
@@ -1096,7 +1095,7 @@ internal sealed class WatchfaceCenterState {
 
     /** No connected device that can manage watch faces. */
     data object Disconnected : WatchfaceCenterState() {
-        override val iconRes get() = R.drawable.ic_watchface
+        override val iconRes get() = R.drawable.ic_vb_watchface
         override fun statusValue(context: Context) = "0"
         override fun subtitle(context: Context): String =
             context.getString(R.string.vb_r2_dev_wf_state_disconnected_subtitle)

@@ -1,5 +1,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
@@ -102,6 +103,7 @@ class VitaBridgeWatchfaceCenterStateTest : TestBase() {
         )
         assertEquals(4, states.size)
         states.forEach(::assertBrandNeutralAndConcrete)
+        states.forEach { assertEquals(R.drawable.ic_vb_watchface, it.iconRes) }
     }
 
     @Test

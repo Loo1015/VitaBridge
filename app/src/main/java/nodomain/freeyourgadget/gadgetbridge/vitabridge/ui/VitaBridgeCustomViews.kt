@@ -745,7 +745,12 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
-    data class Stat(val value: CharSequence, val label: CharSequence, val accentColorRes: Int? = null)
+    data class Stat(
+        val value: CharSequence,
+        val label: CharSequence,
+        val accentColorRes: Int? = null,
+        val weight: Float = 1f,
+    )
 
     private val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
     private val title: TextView
@@ -909,17 +914,19 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
                 textSize = 17f
                 setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
                 maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             }
             val l = TextView(context).apply {
                 text = st.label
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.vb_detail_stat_label))
                 setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
                 maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             }
             cell.addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             cell.addView(l, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
-            statsRow.addView(cell, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (idx > 0) leftMargin = dp(4)
+            statsRow.addView(cell, LayoutParams(0, LayoutParams.WRAP_CONTENT, st.weight).apply {
+                if (idx > 0) marginStart = dp(8)
             })
         }
     }

@@ -96,6 +96,25 @@ object VitaBridgeDialogs {
         return card.show()
     }
 
+    internal fun showDetailList(
+        context: Context,
+        title: CharSequence,
+        subtitle: CharSequence,
+        items: List<ChoiceItem>,
+        closeLabel: CharSequence,
+        copyAllLabel: CharSequence,
+        onCopyItem: (Int) -> Unit,
+        onCopyAll: () -> Unit,
+    ): AlertDialog {
+        val card = Card(context, title, subtitle)
+        card.addChoices(items, ChoiceKind.ACTION, { false }, onSelect = onCopyItem)
+        card.addActions(closeLabel, copyAllLabel) {
+            onCopyAll()
+            false
+        }
+        return card.show()
+    }
+
     @JvmStatic
     @JvmOverloads
     fun createSingleChoiceDialog(

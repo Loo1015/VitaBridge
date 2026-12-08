@@ -2033,7 +2033,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 } else {
                     // Devices paired but both outlets are switched off: keep it calm and grey,
                     // never the false green "同步正常".
-                    binding.vbTodayBridgeDetail.setText(R.string.vb_lamp_outlets_off_detail)
+                    binding.vbTodayBridgeDetail.setText(
+                        if (devices.any { it.isConnected }) R.string.vb_lamp_outlets_off_detail
+                        else R.string.vb_lamp_outlets_off_paired_detail
+                    )
                     binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 }
             }

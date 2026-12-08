@@ -213,7 +213,7 @@
     <string name="vb_cloud_backfill_1y">近 1 年</string>
     <string name="vb_cloud_backfill_all">全部历史</string>
     <string name="vb_cloud_backfill_confirm_title">开始历史补推？</string>
-    <string name="vb_cloud_backfill_confirm_message">将分批上传 %1$s 的历史健康摘要，云端临时保留 %2$d 天后自动过期。</string>
+    <string name="vb_cloud_backfill_confirm_message">将分批上传 %1$s 的历史健康摘要，云端暂存 %2$d 天。上传完成后，请让 Agent 拉取并备份这些数据。</string>
     <string name="vb_cloud_backfill_start">开始补推</string>
     <string name="vb_cloud_backfill_cancel">取消</string>
     <string name="vb_cloud_backfill_resume_title">上次补推未完成（%1$s）</string>
@@ -222,10 +222,10 @@
     <string name="vb_cloud_backfill_counting">正在统计本地记录（%1$s）…</string>
     <string name="vb_cloud_backfill_uploading">已同步 %1$d / %2$d 条 · 正在覆盖 %3$s</string>
     <string name="vb_cloud_backfill_earliest">最早日期：%1$s</string>
-    <string name="vb_cloud_backfill_done">补推完成 · 已上传 %1$d / %2$d 条（最早 %3$s）</string>
+    <string name="vb_cloud_backfill_done">补推完成 · 已上传 %1$d / %2$d 条（最早 %3$s）。请现在让 Agent 备份这些数据。</string>
     <string name="vb_cloud_backfill_failed">补推已中断 · 已同步 %1$d / %2$d 条 · %3$s</string>
     <string name="vb_cloud_backfill_cancelled">已取消补推 · 已同步 %1$d / %2$d 条（点击「继续」可续传）</string>
-    <string name="vb_cloud_backfill_notice">仅加密上传每日汇总、睡眠、体脂、体征与运动统计，暂存 %1$d 天后自动过期；长期离线备份请使用「本地导出」。</string>
+    <string name="vb_cloud_backfill_notice">仅加密上传每日汇总、睡眠、体脂、体征与运动统计。补推完成后，请在 %1$d 天的暂存期结束前让 Agent 拉取并备份数据。长期离线备份请使用「本地导出」。</string>
 
     <string name="vb_cloud_danger_section_title">云端数据与账号管理</string>
     <string name="vb_cloud_clear_data_title">一键清空云端数据</string>

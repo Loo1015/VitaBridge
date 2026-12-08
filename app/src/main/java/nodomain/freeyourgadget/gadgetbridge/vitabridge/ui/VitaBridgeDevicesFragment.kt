@@ -17,6 +17,8 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -54,7 +56,6 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureAlarms
 import nodomain.freeyourgadget.gadgetbridge.activities.DeviceDeleteActivity
-import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.AppManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
@@ -82,6 +83,29 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+internal data class DeviceDetailItem(val label: String, val value: String)
+
+internal fun buildDeviceDetailItems(
+    name: String?,
+    address: String?,
+    firmware: String?,
+    model: String?,
+    battery: Int,
+    label: (Int) -> String,
+): List<DeviceDetailItem> = buildList {
+    fun item(labelRes: Int, value: String?) {
+        add(DeviceDetailItem(label(labelRes), value?.takeUnless { it.isBlank() } ?: label(R.string.unknown)))
+    }
+    item(R.string.vb_devices_detail_name, name)
+    item(R.string.vb_devices_detail_address, address)
+    item(R.string.vb_devices_detail_firmware, firmware)
+    item(R.string.vb_devices_detail_hardware, model)
+    if (battery in 0..100) item(R.string.vb_devices_detail_battery, "$battery%")
+}
+
+internal fun List<DeviceDetailItem>.deviceDetailsClipboardText(formatLine: (String, String) -> String): String =
+    joinToString("\n") { formatLine(it.label, it.value) }
 
 class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var _binding: FragmentVbDevicesBinding? = null
@@ -963,7 +987,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             // The drag handle belongs to the shared sheet shell and is not rebuilt on refresh.
             root.addView(deviceSheetHeader(ctx, current, policy, needsWake, remaining > 0L) {
                 dialog.dismiss()
-                showDeviceInfoAndRenameDialog(ctx, current)
+                showDeviceRenameDialog(ctx, current)
             })
             countdown?.cancel()
             val wakePill = addDeviceQuickActions(root, dialog, current, policy != null, needsWake, remaining)
@@ -1050,7 +1074,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 setPadding(dp(10), dp(10), dp(10), dp(10))
                 setImageResource(R.drawable.ic_vb_edit)
                 setColorFilter(ContextCompat.getColor(ctx, R.color.vb_ink3))
-                contentDescription = getString(R.string.vb_devices_drawer_details)
+                contentDescription = getString(R.string.vb_devices_rename)
                 isFocusable = true
                 setOnClickListener { onEdit() }
                 VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 20)
@@ -1125,8 +1149,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val find = device.isInitialized && coordinator.supportsFindDevice(device)
         val alarms = coordinator.getAlarmSlotCount(device) > 0
         val watchfaces = VitaBridgeWatchfaces.supportsAnyWatchface(device)
-        val apps = coordinator.supportsAppsManagement(device)
-        if (!find && !alarms && !watchfaces && !apps && !hasDeviceSpecificSettings(device)) return
+        if (!find && !alarms && !watchfaces && !hasDeviceSpecificSettings(device)) return
 
         val rows = addSheetCard(root, R.string.vb_devices_drawer_functions)
         if (find) {
@@ -1148,12 +1171,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             addSheetRow(rows, getString(R.string.vb_devices_installed_watchfaces), chevron = true) {
                 dialog.dismiss()
                 startActivity(VitaBridgeWatchfaceActivity.intent(ctx, device.address, false))
-            }
-        }
-        if (apps) {
-            addSheetRow(rows, getString(R.string.vb_devices_app_install), chevron = true) {
-                dialog.dismiss()
-                startActivity(Intent(ctx, AppManagerActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
             }
         }
         addHardwareSettings(rows, dialog, device)
@@ -1301,7 +1318,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             getString(R.string.vb_devices_drawer_details_hint), chevron = true,
         ) {
             dialog.dismiss()
-            showDeviceInfoAndRenameDialog(ctx, device)
+            showDeviceDetailsDialog(ctx, device)
         }
         if (canPair) {
             addSheetRow(rows, getString(R.string.vb_devices_bluetooth_pair)) {
@@ -1379,27 +1396,43 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         rows.addView(item)
     }
 
-    private fun showDeviceInfoAndRenameDialog(ctx: Context, device: GBDevice) {
-        val unknown = getString(R.string.unknown)
-        val infoLines = buildList {
-            add(getString(R.string.vb_devices_detail_name, device.name ?: unknown))
-            add(getString(R.string.vb_devices_detail_address, device.address ?: unknown))
-            if (!device.firmwareVersion.isNullOrBlank()) {
-                add(getString(R.string.vb_devices_detail_firmware, device.firmwareVersion))
-            }
-            if (!device.model.isNullOrBlank()) {
-                add(getString(R.string.vb_devices_detail_hardware, device.model))
-            }
-            val bat = device.getBatteryLevel(0)
-            if (bat in 0..100) add(getString(R.string.vb_devices_battery, bat))
+    internal fun showDeviceDetailsDialog(ctx: Context, device: GBDevice) {
+        val items = buildDeviceDetailItems(
+            device.name, device.address, device.firmwareVersion, device.model, device.getBatteryLevel(0), ctx::getString,
+        )
+        val title = ctx.getString(R.string.vb_devices_drawer_details)
+        fun copy(label: String, text: String, confirmation: String) {
+            val clipboard = ctx.getSystemService(ClipboardManager::class.java) ?: return
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+            Toast.makeText(ctx, confirmation, Toast.LENGTH_SHORT).show()
         }
+        VitaBridgeDialogs.showDetailList(
+            context = ctx,
+            title = title,
+            subtitle = ctx.getText(R.string.vb_devices_details_copy_hint),
+            items = items.map { VitaBridgeDialogs.ChoiceItem(it.label, it.value) },
+            closeLabel = ctx.getText(R.string.vb_devices_details_close),
+            copyAllLabel = ctx.getText(R.string.vb_devices_details_copy_all),
+            onCopyItem = { index ->
+                val item = items[index]
+                copy(item.label, item.value, ctx.getString(R.string.vb_devices_detail_copied, item.label))
+            },
+            onCopyAll = {
+                val summary = items.deviceDetailsClipboardText { label, value ->
+                    ctx.getString(R.string.vb_devices_detail_line, label, value)
+                }
+                copy(title, summary, ctx.getString(R.string.vb_devices_details_copied))
+            },
+        )
+    }
+
+    private fun showDeviceRenameDialog(ctx: Context, device: GBDevice) {
         VitaBridgeDialogs.showTextInput(
-            ctx, getText(R.string.vb_devices_drawer_details),
+            ctx, getText(R.string.vb_devices_rename),
             field = VitaBridgeDialogs.InputFieldSpec(
                 label = getText(R.string.vb_ui_s_0fd1d392),
                 initialText = device.alias.orEmpty(),
             ),
-            infoText = infoLines.joinToString("\n"),
         ) { raw ->
             val newAlias = raw.trim()
             val appCtx = ctx.applicationContext ?: ctx

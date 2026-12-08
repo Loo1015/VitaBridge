@@ -273,15 +273,11 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         rememberRow(card, Entry.THEME)
         page.divider(card)
 
-        val language = choices(SettingsActivity.PREF_LANGUAGE, "default", R.array.pref_language_options, R.array.pref_language_values)
+        val languageTitle = ctx.settingsTitle(Entry.LANGUAGE)
         page.choiceRow(
-            card, ctx.settingsTitle(Entry.LANGUAGE), language.label, getString(R.string.vb_settings_language_hint),
+            card, languageTitle, VitaBridgeLanguageOptions.selectedLabel(ctx), getString(R.string.vb_settings_language_hint),
         ) {
-            choose(language, ctx.settingsTitle(Entry.LANGUAGE)) {
-                GBApplication.setLanguage(it)
-                GBApplication.deviceService().onSendConfiguration(SettingsActivity.PREF_LANGUAGE)
-                requireActivity().recreate()
-            }
+            VitaBridgeLanguageOptions.showPicker(requireActivity(), languageTitle)
         }
         rememberRow(card, Entry.LANGUAGE)
         page.divider(card)

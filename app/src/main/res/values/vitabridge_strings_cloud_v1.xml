@@ -213,7 +213,7 @@
     <string name="vb_cloud_backfill_1y">Last 1y</string>
     <string name="vb_cloud_backfill_all">All history</string>
     <string name="vb_cloud_backfill_confirm_title">Start historical backfill?</string>
-    <string name="vb_cloud_backfill_confirm_message">Uploads health summaries (%1$s) in batches. Backfilled records expire automatically after %2$d days.</string>
+    <string name="vb_cloud_backfill_confirm_message">Uploads health summaries (%1$s) in batches. Backfilled records expire after %2$d days. Once the upload finishes, ask your Agent to download and back up the records.</string>
     <string name="vb_cloud_backfill_start">Start upload</string>
     <string name="vb_cloud_backfill_cancel">Cancel</string>
     <string name="vb_cloud_backfill_resume_title">Paused backfill (%1$s)</string>
@@ -222,10 +222,10 @@
     <string name="vb_cloud_backfill_counting">Scanning local records (%1$s)…</string>
     <string name="vb_cloud_backfill_uploading">Synced %1$d / %2$d records · Covering %3$s</string>
     <string name="vb_cloud_backfill_earliest">Earliest date: %1$s</string>
-    <string name="vb_cloud_backfill_done">Backfill complete · %1$d / %2$d records uploaded (earliest %3$s)</string>
+    <string name="vb_cloud_backfill_done">Backfill complete · %1$d / %2$d records uploaded (earliest %3$s). Ask your Agent to back up the records now.</string>
     <string name="vb_cloud_backfill_failed">Backfill paused · %1$d / %2$d uploaded · %3$s</string>
     <string name="vb_cloud_backfill_cancelled">Backfill cancelled · %1$d / %2$d uploaded (tap Resume to continue)</string>
-    <string name="vb_cloud_backfill_notice">Uploads encrypted daily summaries, sleep, body composition, vitals, and workout stats for %1$d days. For permanent offline backup, use Local export.</string>
+    <string name="vb_cloud_backfill_notice">Uploads encrypted daily summaries, sleep, body composition, vitals, and workout stats. When backfill finishes, ask your Agent to download and back up the records before the %1$d-day retention period ends. For permanent offline backup, use Local export.</string>
 
     <string name="vb_cloud_danger_section_title">Cloud data &amp; account</string>
     <string name="vb_cloud_clear_data_title">Clear cloud data</string>

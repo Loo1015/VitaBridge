@@ -203,10 +203,9 @@
     <string name="vb_device_missing">Device not found. It may have been removed.</string>
     <string name="vb_devices_management">Device management</string>
     <string name="vb_devices_hardware_settings">Hardware settings</string>
-    <string name="vb_devices_rename">Rename</string>
+    <string name="vb_devices_rename">Rename device</string>
     <string name="vb_devices_details">View device details</string>
     <string name="vb_devices_alarm">Alarms</string>
-    <string name="vb_devices_app_install">Install apps and files</string>
     <string name="vb_devices_bluetooth_pair">System Bluetooth pairing</string>
     <string name="vb_devices_show_device">Restore visibility</string>
     <string name="vb_devices_hide_device">Hide this device</string>
@@ -513,7 +512,7 @@
     <string name="vb_ui_s_7e9f7787" formatted="false">Latitude</string>
     <string name="vb_ui_s_7ec57a52" formatted="false">Rename device and view MAC address or firmware version</string>
     <string name="vb_ui_s_7f3d667a" formatted="false">Theme &amp; dark mode</string>
-    <string name="vb_ui_s_7f6a75bc" formatted="false">Option 2: Local export</string>
+    <string name="vb_ui_s_7f6a75bc" formatted="false">Local export</string>
     <string name="vb_ui_s_80ec9e2b" formatted="false">Light</string>
     <string name="vb_ui_s_81ff498d" formatted="false">Android 13+ restricts sensitive permissions for sideloaded apps. Open System Settings → Apps → VitaBridge, tap the top-right menu (⋮) → Allow restricted settings, authenticate, then return to enable Notification Access.</string>
     <string name="vb_ui_s_83529b5d" formatted="false">Scale power &amp; reconnect</string>
@@ -566,7 +565,7 @@
     <string name="vb_ui_s_a1b9adca" formatted="false">Background · Scale power</string>
     <string name="vb_ui_s_a1d84edf" formatted="false">Appearance, Language &amp; Units</string>
     <string name="vb_ui_s_a23ad6c9" formatted="false">1. Grant Health Connect permissions</string>
-    <string name="vb_ui_s_a2e8d1cf" formatted="false">Option 3: Webhook push (advanced)</string>
+    <string name="vb_ui_s_a2e8d1cf" formatted="false">Webhook push (advanced)</string>
     <string name="vb_ui_s_a2ff7793" formatted="false">Checking background requirements…</string>
     <string name="vb_ui_s_a3d5088a" formatted="false">Bluetooth permission missing</string>
     <string name="vb_ui_s_a43b0a5b" formatted="false">12 hours</string>
@@ -784,15 +783,23 @@
     <string name="vb_lamp_sleeping">Standby</string>
     <string name="vb_lamp_unconfigured_detail">An outlet is on but has no target yet</string>
     <string name="vb_lamp_outlets_off_detail">Device connected · data outlets off</string>
+    <string name="vb_lamp_outlets_off_paired_detail">Device paired · data outlets off</string>
     <string name="vb_devices_supported">Supported devices</string>
     <string name="vb_devices_drawer_functions">Device functions &amp; hardware settings</string>
     <string name="vb_devices_drawer_display">Device info &amp; visibility</string>
-    <string name="vb_devices_drawer_details">Device details &amp; rename</string>
-    <string name="vb_devices_drawer_details_hint">MAC address, firmware and hardware version</string>
-    <string name="vb_devices_detail_name">Original name: %1$s</string>
-    <string name="vb_devices_detail_address">MAC address: %1$s</string>
-    <string name="vb_devices_detail_firmware">Firmware version: %1$s</string>
-    <string name="vb_devices_detail_hardware">Hardware version: %1$s</string>
+    <string name="vb_devices_drawer_details">Device details</string>
+    <string name="vb_devices_drawer_details_hint">MAC address, firmware version and hardware model</string>
+    <string name="vb_devices_detail_name">Original name</string>
+    <string name="vb_devices_detail_address">MAC address</string>
+    <string name="vb_devices_detail_firmware">Firmware version</string>
+    <string name="vb_devices_detail_hardware">Hardware model</string>
+    <string name="vb_devices_detail_battery">Battery</string>
+    <string name="vb_devices_detail_line">%1$s: %2$s</string>
+    <string name="vb_devices_details_copy_hint">Tap a field to copy its value.</string>
+    <string name="vb_devices_details_copy_all">Copy all</string>
+    <string name="vb_devices_details_close">Close</string>
+    <string name="vb_devices_detail_copied">Copied %1$s</string>
+    <string name="vb_devices_details_copied">Copied device details</string>
     <string name="vb_devices_rename_failed">Could not update the device name</string>
     <string name="vb_devices_hardware_hint">Built-in display, monitoring and language options</string>
     <string name="vb_devices_scale_hardware_hint">Built-in scale options</string>

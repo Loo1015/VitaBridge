@@ -752,14 +752,14 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
     }
 
     private fun renderHeartRateCard(workout: UnifiedWorkout) {
-        if (workout.avgHeartRate == null && workout.hrSeries.size < 2) {
+        val summary = formatWorkoutHeartRateSummary(this, workout.avgHeartRate, workout.maxHeartRate)
+        if (summary.isEmpty() && workout.hrSeries.size < 2) {
             binding.vbDetailHrCard.isVisible = false
             return
         }
         binding.vbDetailHrCard.isVisible = true
-        val avgStr = workout.avgHeartRate?.let { getString(R.string.vb_ui_s_8ca77201) + it.toString() }.orEmpty()
-        val maxStr = workout.maxHeartRate?.let { getString(R.string.vb_ui_s_32f35f37).trimStart() + it.toString() }.orEmpty()
-        binding.vbDetailHrSummary.text = "$avgStr$maxStr bpm".trim()
+        binding.vbDetailHrSummary.isVisible = summary.isNotEmpty()
+        binding.vbDetailHrSummary.text = summary
 
         if (workout.hrSeries.size >= 2) {
             binding.vbDetailHrCurve.isVisible = true

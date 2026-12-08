@@ -25,7 +25,7 @@
     <string name="vb_cloud_http_error">The server returned HTTP %1$d.</string>
     <string name="vb_cloud_operation_failed">Could not complete the request. Check the server address or connection and try again.</string>
     <string name="vb_cloud_session_expired">The server rejected this session. Sign out, then sign in again.</string>
-    <string name="vb_outlet_setup">One-click setup</string>
+    <string name="vb_outlet_setup">One-tap setup</string>
     <string name="vb_outlet_webhook">Webhook push</string>
     <string name="vb_outlet_file">Local export</string>
     <string name="vb_outlet_setup_title">VitaBridge server push</string>

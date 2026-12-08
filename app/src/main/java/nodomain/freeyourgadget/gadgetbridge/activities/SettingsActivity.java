@@ -90,6 +90,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeRepository;
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeLanguageOptions;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchActivity;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
@@ -323,9 +324,11 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
                 });
             }
 
-            pref = findPreference(PREF_LANGUAGE);
-            if (pref != null) {
-                pref.setOnPreferenceChangeListener((preference, newVal) -> {
+            final ListPreference language = findPreference(PREF_LANGUAGE);
+            if (language != null && VitaBridgeUiMode.isEnabled()) {
+                VitaBridgeLanguageOptions.configurePreference(requireActivity(), language);
+            } else if (language != null) {
+                language.setOnPreferenceChangeListener((preference, newVal) -> {
                     String newLang = newVal.toString();
                     try {
                         GBApplication.setLanguage(newLang);

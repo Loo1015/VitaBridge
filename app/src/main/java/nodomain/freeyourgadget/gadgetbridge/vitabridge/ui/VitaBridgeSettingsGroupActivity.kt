@@ -286,12 +286,9 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
 
     private fun renderLanguageUnits() {
         val languages = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_cd99b225))
-        addChoice(languages, this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_00550213), SettingsActivity.PREF_LANGUAGE, "default",
-            R.array.pref_language_options, R.array.pref_language_values) { language ->
-            GBApplication.setLanguage(language)
-            AndroidUtils.setLanguage(this, GBApplication.getLanguage())
-            GBApplication.deviceService().onSendConfiguration(SettingsActivity.PREF_LANGUAGE)
-            recreate()
+        val languageTitle = getString(R.string.vb_ui_s_00550213)
+        page.choiceRow(languages, languageTitle, VitaBridgeLanguageOptions.selectedLabel(this)) {
+            VitaBridgeLanguageOptions.showPicker(this, languageTitle)
         }
 
         val units = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_b310a970))
