@@ -270,7 +270,7 @@
     <string name="vb_cloud_capacity_full_body">All local app features remain completely free and unaffected. Join the waitlist for the next capacity wave (existing accounts can still sign in, or use a self-hosted server).</string>
     <string name="vb_cloud_waitlist_action">Join waitlist</string>
     <string name="vb_cloud_waitlist_dialog_title">Join beta waitlist</string>
-    <string name="vb_cloud_waitlist_dialog_subtitle">Leave your email and we will notify you when the next beta slots or early-bird capacity open.</string>
+    <string name="vb_cloud_waitlist_dialog_subtitle">Leave your email and we will notify you when the next batch of beta slots opens.</string>
     <string name="vb_cloud_waitlist_submit">Join waitlist</string>
     <string name="vb_cloud_waitlist_ok">Added to the waitlist—we will notify you when slots open</string>
     <string name="vb_cloud_waitlist_already">This email is already on the waitlist</string>

@@ -270,7 +270,7 @@
     <string name="vb_cloud_capacity_full_body">App 全部本地功能不受影响，可登记邮箱候补等待下一批扩容开放（已有账号仍可正常登录，也可使用自托管服务器）。</string>
     <string name="vb_cloud_waitlist_action">登记候补名单</string>
     <string name="vb_cloud_waitlist_dialog_title">登记内测扩容候补</string>
-    <string name="vb_cloud_waitlist_dialog_subtitle">留下你的邮箱，下一批名额或早鸟扩容通道开放时优先通知你。</string>
+    <string name="vb_cloud_waitlist_dialog_subtitle">留下你的邮箱，下一批内测扩容名额开放时第一时间通知你。</string>
     <string name="vb_cloud_waitlist_submit">提交登记</string>
     <string name="vb_cloud_waitlist_ok">已加入候补名单，扩容开放后会第一时间通知你</string>
     <string name="vb_cloud_waitlist_already">该邮箱已在候补名单中，扩容开放后会优先通知你</string>
