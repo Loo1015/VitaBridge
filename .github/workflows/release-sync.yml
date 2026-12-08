@@ -1,0 +1,99 @@
+name: Publish VitaBridge APK to R2
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to mirror (e.g. v0.1.0-beta.2). Leave empty for the latest published release.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vitabridge-r2-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Loo1015/VitaBridge'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      R2_BUCKET: ${{ vars.VITABRIDGE_R2_BUCKET }}
+      MIN_ANDROID: ${{ vars.VITABRIDGE_MIN_ANDROID || '7.0' }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.VITABRIDGE_R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.VITABRIDGE_R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      # AWS CLI >= 2.23 sends CRC64NVME checksums by default, which R2 rejects.
+      AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+      AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      R2_ENDPOINT: ${{ secrets.VITABRIDGE_R2_ENDPOINT }}
+      DEPLOY_HOOK: ${{ secrets.VITABRIDGE_DEPLOY_HOOK }}
+    steps:
+      - name: Verify and mirror release
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v aws >/dev/null
+          if [[ -z "$RELEASE_TAG" ]]; then
+            RELEASE_TAG="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq '.[] | select(.draft == false and .published_at != null) | select(.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+(-[A-Za-z0-9.-]+)?$"))' \
+              | jq -ser 'max_by(.published_at) | .tag_name')"
+            echo "No tag given; using latest published release ${RELEASE_TAG}"
+          fi
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          [[ "$MIN_ANDROID" =~ ^[0-9]+\.[0-9]+$ ]]
+          : "${R2_BUCKET:?Set the R2 bucket variable}"
+          : "${R2_ENDPOINT:?Set the R2 endpoint secret}"
+          : "${DEPLOY_HOOK:?Set the deploy hook secret}"
+
+          asset="VitaBridge-${RELEASE_TAG}-release.apk"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$asset" --pattern "${asset}.sha256"
+          read -r expected_hash _ < "${asset}.sha256" || [[ -n "$expected_hash" ]]
+          [[ "$expected_hash" =~ ^[0-9a-fA-F]{64}$ ]]
+          sha256sum --binary "$asset" > verified.sha256
+          read -r actual_hash _ < verified.sha256
+          [[ "$actual_hash" == "${expected_hash,,}" ]]
+          size_bytes="$(stat -c '%s' "$asset")"
+
+          for file in "$asset" "${asset}.sha256"; do
+            if [[ "$file" == "$asset" ]]; then
+              content_type='application/vnd.android.package-archive'
+            else
+              content_type='text/plain; charset=utf-8'
+            fi
+            aws s3 cp "$file" "s3://${R2_BUCKET}/${RELEASE_TAG}/${file}" \
+              --endpoint-url "$R2_ENDPOINT" --only-show-errors \
+              --cache-control 'public, max-age=86400' \
+              --content-type "$content_type" \
+              --content-disposition "attachment; filename=\"${file}\""
+          done
+
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .published_at != null) | select(.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+(-[A-Za-z0-9.-]+)?$"))' \
+            | jq -se 'max_by(.published_at)' > latest-release.json
+          latest_tag="$(jq -er .tag_name latest-release.json)"
+          if [[ "$latest_tag" != "$RELEASE_TAG" ]]; then
+            echo 'Mirrored this APK without changing the current download.'
+            exit 0
+          fi
+
+          jq -n --arg tag "$RELEASE_TAG" --arg asset "$asset" \
+            --arg published "$(jq -er .published_at latest-release.json)" \
+            --argjson size "$size_bytes" --arg hash "$actual_hash" \
+            --arg min_android "$MIN_ANDROID" \
+            '{
+              version: ($tag | ltrimstr("v")), tag: $tag, published_at: $published,
+              size_bytes: $size, sha256: $hash, min_android: $min_android,
+              apk_url: ("https://dl.vitabridge.org/" + $tag + "/" + $asset),
+              github_url: ("https://github.com/Loo1015/VitaBridge/releases/download/" + $tag + "/" + $asset),
+              notes_url: ("https://github.com/Loo1015/VitaBridge/releases/tag/" + $tag)
+            }' > latest.json
+          aws s3 cp latest.json "s3://${R2_BUCKET}/latest.json" --endpoint-url "$R2_ENDPOINT" \
+            --only-show-errors --content-type 'application/json' --cache-control 'no-cache, max-age=0'
+          curl --fail --silent --output /dev/null --max-time 20 --request POST "$DEPLOY_HOOK"
