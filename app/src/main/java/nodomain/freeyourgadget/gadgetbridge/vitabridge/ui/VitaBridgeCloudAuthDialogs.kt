@@ -989,7 +989,13 @@ internal object VitaBridgeCloudAuthDialogs {
                         val created = client.executeWithAutoRefresh(secrets) { access ->
                             client.createMcpToken(access, chosenLabel)
                         }
-                        secrets.updateCloudV1McpToken(created.mcpToken, created.mcpTokenPrefix)
+                        secrets.saveLocalMcpKey(
+                            id = created.id,
+                            label = created.label,
+                            mcpToken = created.mcpToken,
+                            mcpTokenPrefix = created.mcpTokenPrefix,
+                            makeDefault = true,
+                        )
                         created
                     }
                 }
@@ -1006,7 +1012,11 @@ internal object VitaBridgeCloudAuthDialogs {
                             retentionDays = session.retentionDays,
                         )
                         copySensitiveToClipboard(activity, "VitaBridge AI Connect", prompt)
-                        Toast.makeText(activity, activity.getString(R.string.vb_cloud_copy_connect_ok), Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            activity,
+                            activity.getString(R.string.vb_cloud_copy_connect_ok_labeled, created.label),
+                            Toast.LENGTH_LONG,
+                        ).show()
                     } else {
                         showCreatedKeyDialog(activity, session, created)
                     }
@@ -1121,6 +1131,7 @@ internal object VitaBridgeCloudAuthDialogs {
         activity: AppCompatActivity,
         session: CloudV1Session,
         secrets: VitaBridgeSecretStore,
+        copyTemplate: AssistantPromptTemplate = AssistantPromptTemplate.UNIVERSAL,
         onChanged: () -> Unit,
     ) {
         val root = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -1142,6 +1153,7 @@ internal object VitaBridgeCloudAuthDialogs {
         var activeJob: Job? = null
         var mutating = false
         var currentTokens: List<CloudMcpTokenItem> = emptyList()
+        var currentMaxTokens: Int = 10
 
         fun formatIsoDate(raw: String?): String {
             if (raw.isNullOrBlank()) return "—"
@@ -1158,6 +1170,7 @@ internal object VitaBridgeCloudAuthDialogs {
         }
 
         lateinit var reload: () -> Unit
+        lateinit var renderTokens: (List<CloudMcpTokenItem>, Int) -> Unit
 
         fun confirmRevoke(item: CloudMcpTokenItem) {
             VitaBridgeDialogs.showConfirm(
@@ -1177,8 +1190,7 @@ internal object VitaBridgeCloudAuthDialogs {
                             client.executeWithAutoRefresh(secrets) { access ->
                                 client.revokeMcpToken(access, item.id)
                             }
-                            val fallback = currentTokens.firstOrNull { it.id != item.id }?.tokenPrefix
-                            secrets.clearCloudV1McpTokenIfPrefixMatches(item.tokenPrefix, fallback)
+                            secrets.removeLocalMcpKey(item.id, item.tokenPrefix)
                         }
                     }
                     mutating = false
@@ -1198,8 +1210,9 @@ internal object VitaBridgeCloudAuthDialogs {
             }
         }
 
-        fun renderTokens(items: List<CloudMcpTokenItem>, maxTokens: Int) {
+        renderTokens = { items, maxTokens ->
             currentTokens = items
+            currentMaxTokens = maxTokens
             countLabel.text = activity.getString(R.string.vb_cloud_keys_count, items.size, maxTokens)
             listBox.removeAllViews()
             if (items.isEmpty()) {
@@ -1210,59 +1223,97 @@ internal object VitaBridgeCloudAuthDialogs {
                     setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
                     setPadding(dp(activity, 12), dp(activity, 12), dp(activity, 12), dp(activity, 12))
                 })
-                return
-            }
-            items.forEachIndexed { idx, item ->
-                if (idx > 0) {
-                    listBox.addView(View(activity).apply {
-                        setBackgroundColor(color(activity, R.color.vb_hair))
-                        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(activity, 1))
-                    })
-                }
-                val createdStr = formatIsoDate(item.createdAt)
-                val meta = if (item.lastUsedAt.isNullOrBlank()) {
-                    activity.getString(R.string.vb_cloud_keys_meta_never, item.tokenPrefix, createdStr)
-                } else {
-                    activity.getString(
-                        R.string.vb_cloud_keys_meta_used,
-                        item.tokenPrefix,
-                        createdStr,
-                        formatIsoTime(item.lastUsedAt),
-                    )
-                }
-                val row = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(activity, 2), dp(activity, 10), dp(activity, 2), dp(activity, 10))
-                }
-                val textCol = LinearLayout(activity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                        marginEnd = dp(activity, 8)
+            } else {
+                val activeSession = runCatching { secrets.cloudV1Session() }.getOrNull()
+                val activePrefix = activeSession?.takeIf { !it.mcpToken.isNullOrBlank() }?.mcpTokenPrefix
+                val currentTag = activity.getString(R.string.vb_cloud_keys_current_tag)
+                items.forEachIndexed { idx, item ->
+                    if (idx > 0) {
+                        listBox.addView(View(activity).apply {
+                            setBackgroundColor(color(activity, R.color.vb_hair))
+                            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(activity, 1))
+                        })
                     }
-                }
-                textCol.addView(TextView(activity).apply {
-                    text = item.label
-                    textSize = 14f
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(color(activity, R.color.vb_ink))
-                })
-                textCol.addView(TextView(activity).apply {
-                    text = meta
-                    textSize = 11.5f
-                    setTextColor(color(activity, R.color.vb_ink3))
-                    setPadding(0, dp(activity, 2), 0, 0)
-                })
-                row.addView(textCol)
-                row.addView(
-                    VitaBridgeButtons.rowCapsule(
-                        activity,
-                        activity.getString(R.string.vb_cloud_keys_revoke_action),
-                        VitaBridgeButtons.Tone.DANGER_TONAL,
-                        onClick = { confirmRevoke(item) },
+                    val localEntry = runCatching { secrets.findLocalMcpKey(item.id, item.tokenPrefix) }.getOrNull()
+                    val isCurrent = activePrefix != null && activePrefix == item.tokenPrefix && localEntry != null
+                    val createdStr = formatIsoDate(item.createdAt)
+                    val meta = if (item.lastUsedAt.isNullOrBlank()) {
+                        activity.getString(R.string.vb_cloud_keys_meta_never, item.tokenPrefix, createdStr)
+                    } else {
+                        activity.getString(
+                            R.string.vb_cloud_keys_meta_used,
+                            item.tokenPrefix,
+                            createdStr,
+                            formatIsoTime(item.lastUsedAt),
+                        )
+                    }
+                    val row = LinearLayout(activity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(activity, 2), dp(activity, 10), dp(activity, 2), dp(activity, 10))
+                    }
+                    val textCol = LinearLayout(activity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                            marginEnd = dp(activity, 8)
+                        }
+                    }
+                    textCol.addView(TextView(activity).apply {
+                        text = if (isCurrent) "${item.label} · $currentTag" else item.label
+                        textSize = 14f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(color(activity, if (isCurrent) R.color.vb_teal_ink else R.color.vb_ink))
+                    })
+                    textCol.addView(TextView(activity).apply {
+                        text = meta
+                        textSize = 11.5f
+                        setTextColor(color(activity, R.color.vb_ink3))
+                        setPadding(0, dp(activity, 2), 0, 0)
+                    })
+                    row.addView(textCol)
+                    if (localEntry != null) {
+                        row.addView(
+                            VitaBridgeButtons.rowCapsule(
+                                activity,
+                                activity.getString(R.string.vb_cloud_keys_copy_action),
+                                VitaBridgeButtons.Tone.TONAL,
+                                horizontalPaddingDp = 12,
+                                onClick = {
+                                    runCatching { secrets.selectLocalMcpKey(localEntry, labelOverride = item.label) }
+                                    val prompt = VitaBridgeCloudClient.buildAssistantPrompt(
+                                        context = activity,
+                                        template = copyTemplate,
+                                        serverBaseUrl = session.server,
+                                        mcpToken = localEntry.token,
+                                        retentionDays = session.retentionDays,
+                                    )
+                                    copySensitiveToClipboard(activity, "VitaBridge AI Connect", prompt)
+                                    Toast.makeText(
+                                        activity,
+                                        activity.getString(R.string.vb_cloud_copy_connect_ok_labeled, item.label),
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                    onChanged()
+                                    renderTokens(currentTokens, currentMaxTokens)
+                                },
+                            ).apply {
+                                layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                                    marginEnd = dp(activity, 4)
+                                }
+                            },
+                        )
+                    }
+                    row.addView(
+                        VitaBridgeButtons.rowCapsule(
+                            activity,
+                            activity.getString(R.string.vb_cloud_keys_revoke_action),
+                            VitaBridgeButtons.Tone.DANGER_TONAL,
+                            horizontalPaddingDp = 12,
+                            onClick = { confirmRevoke(item) },
+                        ),
                     )
-                )
-                listBox.addView(row)
+                    listBox.addView(row)
+                }
             }
         }
 
@@ -1274,13 +1325,16 @@ internal object VitaBridgeCloudAuthDialogs {
                 val res = withContext(Dispatchers.IO) {
                     runCatching {
                         val client = VitaBridgeCloudClient(session.server)
-                        client.executeWithAutoRefresh(secrets) { access ->
+                        val list = client.executeWithAutoRefresh(secrets) { access ->
                             client.listMcpTokens(access)
                         }
+                        runCatching { secrets.syncVaultMetadataFromServer(list.tokens) }
+                        list
                     }
                 }
                 if (activity.isFinishing || activity.isDestroyed) return@launch
                 res.onSuccess { list ->
+                    onChanged()
                     renderTokens(list.tokens, list.maxTokens)
                 }.onFailure { err ->
                     countLabel.text = activity.getString(R.string.vb_cloud_keys_dialog_title)
@@ -1303,6 +1357,7 @@ internal object VitaBridgeCloudAuthDialogs {
                 session = session,
                 secrets = secrets,
                 forImmediateCopy = false,
+                copyTemplate = copyTemplate,
             ) {
                 onChanged()
                 reload()

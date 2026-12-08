@@ -49,6 +49,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AppTheme
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeAppUpdater
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
@@ -72,6 +73,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     private var healthLamp: VitaBridgeStatusLampView? = null
     private var outletsLamp: VitaBridgeStatusLampView? = null
     private var outletsSummary: TextView? = null
+    private var aboutSummary: TextView? = null
     private var keepAliveLamp: VitaBridgeStatusLampView? = null
     private var statusJob: Job? = null
 
@@ -124,7 +126,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             searchRows.putAll(it.render(settings.section(ctx.settingsTitle(Area.WEATHER))))
         }
         val footer = settings.section(topMarginDp = 16)
-        navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
+        aboutSummary = navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
         settings.divider(footer)
         navRow(settings, footer, Entry.ADVANCED, getString(R.string.vb_settings_advanced_hint))
 
@@ -149,6 +151,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         renderProfile()
         renderOutlets()
         renderNotificationStatus()
+        renderAboutUpdateHint()
         weather?.updateSummaries()
         loadPermissionStatus()
     }
@@ -163,6 +166,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         healthLamp = null
         outletsLamp = null
         outletsSummary = null
+        aboutSummary = null
         keepAliveLamp = null
         _binding = null
         super.onDestroyView()
@@ -411,6 +415,19 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         )
         outletsLamp?.isVisible = true
         outletsLamp?.bind(decision)
+    }
+
+    private fun renderAboutUpdateHint() {
+        val ctx = context ?: return
+        val sub = aboutSummary ?: return
+        val newerTag = VitaBridgeAppUpdater.hasCachedNewerUpdate(ctx)
+        if (newerTag != null) {
+            sub.text = getString(R.string.vb_update_settings_hint, newerTag)
+            sub.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+        } else {
+            sub.text = getString(R.string.vb_settings_about_hint)
+            sub.setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.vb_ink3))
+        }
     }
 
     private fun loadPermissionStatus() {

@@ -147,6 +147,12 @@
     <string name="vb_cloud_preview_token_placeholder">&lt;将自动生成的新密钥&gt;</string>
     <string name="vb_cloud_preview_token_hint">当前设备未缓存密钥明文，点击复制时将自动新建一把只读密钥。</string>
     <string name="vb_cloud_copy_connect_ok">已复制接入指令，直接粘贴发给你的 AI 助理即可</string>
+    <string name="vb_cloud_copy_connect_ok_labeled">已复制接入指令（使用密钥「%1$s」），直接粘贴发给你的 AI 助理即可</string>
+    <string name="vb_cloud_keys_create_new_for_agent">为新助理新建密钥并复制</string>
+    <string name="vb_cloud_keys_manage_sub_labeled">当前使用「%1$s」（%2$s…）· 可切换、新建或撤销</string>
+    <string name="vb_cloud_keys_manage_sub_no_cache">本机未缓存密钥明文 · 点击上方复制时将新建独立密钥</string>
+    <string name="vb_cloud_keys_copy_action">复制</string>
+    <string name="vb_cloud_keys_current_tag">当前</string>
     <string name="vb_cloud_copy_token_only">仅复制密钥</string>
     <string name="vb_cloud_copy_token_ok">已复制只读 API 密钥</string>
     <string name="vb_cloud_copy_connect_need_rotate">出于安全，重新登录不会回显旧密钥明文。请新建一把只读 API 密钥（不会影响已连接的其他 Agent）。</string>
@@ -181,7 +187,7 @@
     <string name="vb_cloud_keys_manage_sub_generic">为不同 AI 助理分配独立只读密钥，可单独撤销</string>
     <string name="vb_cloud_keys_manage_action">管理</string>
     <string name="vb_cloud_keys_dialog_title">只读 API 密钥</string>
-    <string name="vb_cloud_keys_dialog_subtitle">每个 Agent 可独立使用一把只读密钥（仅创建时展示一次明文），撤销某一把不影响其他 Agent。</string>
+    <string name="vb_cloud_keys_dialog_subtitle">每个 Agent 可用独立只读密钥。本机新建的密钥支持随时点「复制」再次复制接入指令，撤销某一把不影响其他 Agent。</string>
     <string name="vb_cloud_keys_loading">正在加载密钥列表…</string>
     <string name="vb_cloud_keys_count">已生效 %1$d / %2$d 把</string>
     <string name="vb_cloud_keys_empty">当前没有生效中的 API 密钥，点击下方按钮新建一把即可。</string>
@@ -190,7 +196,7 @@
     <string name="vb_cloud_keys_create_btn">新建密钥</string>
     <string name="vb_cloud_keys_create_title">新建只读 API 密钥</string>
     <string name="vb_cloud_keys_create_subtitle">给这把密钥起个备注名（方便日后区分哪个 Agent），不会影响其他已连接的 Agent。</string>
-    <string name="vb_cloud_keys_create_for_copy_subtitle">出于安全，新设备不会回显旧密钥明文。新建一把只读密钥后将自动复制接入指令，原有已连接的 Agent 保持在线。</string>
+    <string name="vb_cloud_keys_create_for_copy_subtitle">给这把新密钥起个备注名（方便日后区分哪个 Agent），创建后将自动复制接入指令，其他已连接的 Agent 保持在线。</string>
     <string name="vb_cloud_keys_label_hint">如：Mac OpenClaw、云电脑 Muse、Claude Code</string>
     <string name="vb_cloud_keys_create_action">创建</string>
     <string name="vb_cloud_keys_create_and_copy_action">创建并复制</string>
@@ -243,6 +249,6 @@
     <string name="vb_cloud_rate_limited">请求过于频繁，请稍后再试。</string>
     <string name="vb_cloud_sign_out_v1">退出后会清除本机云端令牌并停止云同步；服务端账号保留，随时可重新登录。</string>
 
-    <string name="vb_cloud_prompt_universal">请帮我接入我的 VitaBridge 个人健康只读数据源（仅适用于由我控制、具备本地持久化存储且能访问公网的 Agent 客户端）：\n- 远程 MCP（Streamable HTTP）：%1$s\n- REST API 说明文档（免鉴权）：%2$s\n- REST 基础地址：%3$s\n- 只读 API 密钥请求头：`Authorization: Bearer %4$s`\n\n请按以下步骤完成接入：\n1. **先检查运行环境**：若你当前既不支持配置远程 MCP，也无法发起带自定义 `Authorization` 请求头的公网 HTTP 请求（例如纯网页聊天框），请**立刻停下并如实告知我**，不要编造健康数据。\n2. **完成连接与本地持久化**：\n   - 若你支持自定义远程 MCP，请直接携带上述 Bearer 请求头添加该 MCP 服务；\n   - 否则请先读取免鉴权 REST 说明文档，将 API 密钥保存在你控制的固定本地目录（如 `~/vitabridge/.env`，权限收紧，勿提交 Git），并留下一份简明的本地查询脚本与 `README.md`。\n3. **在你的长期记忆中建立轻量索引（防止新对话失忆）**：请把 2～3 行**入口索引**写入你的长期记忆 / 工作区规则（例如：当我问起健康、睡眠、心率、HRV、步数、热量、体重/体脂或运动训练时，优先调用 VitaBridge MCP 或 `~/vitabridge/` 中的查询脚本获取实时数据）。**仅记录入口索引，不要把明文 API 密钥或原始健康明细直接写入对话记忆。**\n4. **立刻验证连通性**：马上调用一次 `get_health_overview(days=7)`（或 `GET %3$s/overview?days=7`）并向我汇报：\n   - 若返回了数据：简述当前云端最早/最晚可用日期及最近概况；\n   - 若返回 `200` 但 `available_from` 为空：明确告诉我「**连接与鉴权已成功**，只是手机端首次同步尚未完成」，等几秒或在 App 点一次「立即同步」后再查即可。\n5. **后续查询与静默轮询规范**：每次查询留意 `meta.truncated`、`meta.available_from`、`meta.cursor_expired` 和 `meta.hint`（日常热缓存保留 %5$d 天，更早数据需我在 App 内按需补推）；如需晨起/上秤定时播报，用 `GET %3$s/events?cursor=&lt;next_cursor&gt;` 轮询，`events` 为空时保持静默。</string>
+    <string name="vb_cloud_prompt_universal">请帮我接入我的 VitaBridge 个人健康只读数据源：\n- 远程 MCP（Streamable HTTP）：%1$s\n- REST API 说明文档（免鉴权）：%2$s\n- REST 基础地址：%3$s\n- 只读 API 密钥请求头：`Authorization: Bearer %4$s`\n\n请按以下步骤完成接入：\n1. **检查可用方式**：优先使用远程 MCP；若不支持远程 MCP，可直接携带上述 `Authorization` 请求头通过公网 HTTP 调用 REST API（可先读取免鉴权 REST 说明文档）。若你当前两者都不支持，请如实告知我，不要编造健康数据。\n2. **保存配置（按你的环境能力）**：\n   - 若支持自定义远程 MCP，请直接携带上述 Bearer 请求头添加该 MCP 服务；\n   - 若通过 REST 调用且具备本地工作区/持久化目录，可将密钥保存在固定目录（如 `~/vitabridge/.env`，收紧权限、勿提交 Git）并附简明查询脚本；若无持久化目录，可直接使用本次提供的请求头查询或指导我在客户端配置中填入上述地址与密钥。\n3. **记录轻量入口索引（如有长期记忆）**：若你支持长期记忆 / 工作区规则，请记录 2～3 行**入口索引**（例如：当我问起健康、睡眠、心率、HRV、步数、热量、体重/体脂或运动训练时，优先查询 VitaBridge 获取实时数据）。**仅记录入口索引，不要把明文 API 密钥或原始健康明细直接写入对话记忆。**\n4. **立刻验证连通性**：马上调用一次 `get_health_overview(days=7)`（或 `GET %3$s/overview?days=7`）并向我汇报：\n   - 若返回了数据：简述当前云端最早/最晚可用日期及最近概况；\n   - 若返回 `200` 但 `available_from` 为空：明确告诉我「**连接与鉴权已成功**，只是手机端首次同步尚未完成」，等几秒或在 App 点一次「立即同步」后再查即可。\n5. **后续查询与静默轮询规范**：每次查询留意 `meta.truncated`、`meta.available_from`、`meta.cursor_expired` 和 `meta.hint`（日常热缓存保留 %5$d 天，更早数据需我在 App 内按需补推）；如需晨起/上秤定时播报，用 `GET %3$s/events?cursor=&lt;next_cursor&gt;` 轮询，`events` 为空时保持静默。</string>
     <string name="vb_cloud_prompt_rest_only">VitaBridge 只读 REST API\n基础地址：%1$s\n接口文档：%2$s\n请求头：Authorization: Bearer %3$s\n\n快速测试：\ncurl -sS -H \"Authorization: Bearer %3$s\" \"%1$s/overview?days=7\"</string>
 </resources>

@@ -102,6 +102,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSear
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTabHost;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayFragment;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUpdateUi;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutsFragment;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutCache;
 
@@ -535,6 +536,7 @@ public class ControlCenterv2 extends AppCompatActivity
                 viewPager.setOffscreenPageLimit(1);
                 if (VitaBridgeUiMode.isEnabled()) {
                     VitaBridgeWorkoutCache.preload(getApplicationContext());
+                    VitaBridgeUpdateUi.maybeCheckOnLaunch(this);
                 }
             }
             return false;

@@ -40,6 +40,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.welcome.VitaBridgeWelcome
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.licenses.LicensesActivity
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeAppUpdater
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 
 /**
  * Dual-tab About screen clearly separating:
@@ -171,6 +173,10 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
         hero.addView(heroInner)
         contentBox.addView(hero)
 
+        if (BuildConfig.INTERNET_ACCESS) {
+            renderUpdatesCard()
+        }
+
         // Resources & Help card
         addActionCard(
             listOf(
@@ -194,6 +200,61 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
                 }
             )
         )
+    }
+
+    private fun renderUpdatesCard() {
+        val prefs = VitaBridgePrefs(this)
+        val cachedTag = VitaBridgeAppUpdater.hasCachedNewerUpdate(this)
+        val card = VitaBridgeSurfaces.card(this, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = 14)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val checkSub = if (cachedTag != null) {
+            getString(R.string.vb_update_check_sub_available, cachedTag)
+        } else {
+            getString(R.string.vb_update_check_sub_current, BuildConfig.VERSION_NAME)
+        }
+        val checkRow = VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_update_check_title),
+            subtitle = checkSub,
+            showChevron = true,
+        ) {
+            VitaBridgeUpdateUi.checkManually(this) {
+                if (!isFinishing && !isDestroyed && activeTab == 0) {
+                    renderContent()
+                }
+            }
+        }
+        if (cachedTag != null) {
+            checkRow.subtitleView?.setTextColor(ContextCompat.getColor(this, R.color.vb_teal_ink))
+            checkRow.subtitleView?.setTypeface(null, Typeface.BOLD)
+        }
+        box.addView(checkRow.root)
+        VitaBridgeSurfaces.addDivider(box)
+        box.addView(
+            VitaBridgeRows.switchRow(
+                this,
+                title = getString(R.string.vb_update_auto_title),
+                subtitle = getString(R.string.vb_update_auto_sub),
+                checked = prefs.autoCheckUpdatesEnabled,
+            ) { enabled ->
+                prefs.autoCheckUpdatesEnabled = enabled
+            }.root,
+        )
+        VitaBridgeSurfaces.addDivider(box)
+        val defaultBeta = VitaBridgeAppUpdater.defaultIncludePrerelease()
+        box.addView(
+            VitaBridgeRows.switchRow(
+                this,
+                title = getString(R.string.vb_update_beta_title),
+                subtitle = getString(R.string.vb_update_beta_sub),
+                checked = prefs.includePrereleaseUpdates(defaultBeta),
+            ) { includeBeta ->
+                prefs.setIncludePrereleaseUpdates(includeBeta)
+                prefs.availableUpdateTag = null
+            }.root,
+        )
+        card.addView(box)
+        contentBox.addView(card)
     }
 
     private fun renderGadgetbridgeTab() {

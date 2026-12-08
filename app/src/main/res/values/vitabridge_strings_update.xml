@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_update_section_title">App updates</string>
+    <string name="vb_update_check_title">Check for updates</string>
+    <string name="vb_update_check_sub_current">Current version %1$s</string>
+    <string name="vb_update_check_sub_available">Update available: %1$s</string>
+    <string name="vb_update_check_checking">Checking GitHub Releases…</string>
+    <string name="vb_update_auto_title">Check automatically</string>
+    <string name="vb_update_auto_sub">Silently checks GitHub Releases once a day on launch</string>
+    <string name="vb_update_beta_title">Include beta pre-releases</string>
+    <string name="vb_update_beta_sub">Get early beta builds before stable releases</string>
+    <string name="vb_update_up_to_date">You are already on the latest version (%1$s)</string>
+    <string name="vb_update_check_failed">Update check failed. Check your connection or open GitHub Releases.</string>
+    <string name="vb_update_dialog_title">Update available</string>
+    <string name="vb_update_dialog_subtitle">%1$s → %2$s</string>
+    <string name="vb_update_dialog_meta_size">APK size %1$s · SHA-256 verified</string>
+    <string name="vb_update_dialog_meta_size_only">APK size %1$s</string>
+    <string name="vb_update_dialog_notes_empty">View the full release notes on GitHub.</string>
+    <string name="vb_update_action_now">Update now</string>
+    <string name="vb_update_action_install">Install update</string>
+    <string name="vb_update_action_later">Later</string>
+    <string name="vb_update_action_skip">Skip this version</string>
+    <string name="vb_update_action_browser">Open in browser</string>
+    <string name="vb_update_downloading">Downloading %1$d%% (%2$s / %3$s)</string>
+    <string name="vb_update_downloading_unknown">Downloading (%1$s)…</string>
+    <string name="vb_update_verifying">Verifying SHA-256 checksum…</string>
+    <string name="vb_update_download_failed">Download failed: %1$s</string>
+    <string name="vb_update_sha_mismatch">APK checksum verification failed. Please retry or download from GitHub.</string>
+    <string name="vb_update_perm_title">Allow installing updates</string>
+    <string name="vb_update_perm_message">Android requires permission once for VitaBridge to install downloaded APK updates. Enable “Allow from this source”, then come back and tap Install update.</string>
+    <string name="vb_update_perm_action">Open settings</string>
+    <string name="vb_update_settings_hint">New version %1$s available</string>
+</resources>

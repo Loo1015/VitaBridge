@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_update_section_title">应用更新</string>
+    <string name="vb_update_check_title">检查更新</string>
+    <string name="vb_update_check_sub_current">当前版本 %1$s</string>
+    <string name="vb_update_check_sub_available">发现新版本：%1$s</string>
+    <string name="vb_update_check_checking">正在从 GitHub Releases 检查更新…</string>
+    <string name="vb_update_auto_title">自动检查更新</string>
+    <string name="vb_update_auto_sub">每天启动时静默检查一次 GitHub Releases</string>
+    <string name="vb_update_beta_title">接收测试版（Beta）更新</string>
+    <string name="vb_update_beta_sub">抢先获取正式版之前的公开测试版本</string>
+    <string name="vb_update_up_to_date">当前已是最新版本（%1$s）</string>
+    <string name="vb_update_check_failed">检查更新失败，请检查网络或前往 GitHub 下载页查看</string>
+    <string name="vb_update_dialog_title">发现新版本</string>
+    <string name="vb_update_dialog_subtitle">%1$s → %2$s</string>
+    <string name="vb_update_dialog_meta_size">安装包 %1$s · 自动校验 SHA-256</string>
+    <string name="vb_update_dialog_meta_size_only">安装包 %1$s</string>
+    <string name="vb_update_dialog_notes_empty">可在 GitHub 查看本次完整更新说明。</string>
+    <string name="vb_update_action_now">立即更新</string>
+    <string name="vb_update_action_install">立即安装</string>
+    <string name="vb_update_action_later">稍后</string>
+    <string name="vb_update_action_skip">忽略此版本</string>
+    <string name="vb_update_action_browser">浏览器打开</string>
+    <string name="vb_update_downloading">正在下载 %1$d%%（%2$s / %3$s）</string>
+    <string name="vb_update_downloading_unknown">正在下载（%1$s）…</string>
+    <string name="vb_update_verifying">正在校验安装包 SHA-256 摘要…</string>
+    <string name="vb_update_download_failed">下载失败：%1$s</string>
+    <string name="vb_update_sha_mismatch">安装包 SHA-256 校验未通过，请重试或前往 GitHub 手动下载。</string>
+    <string name="vb_update_perm_title">需要允许安装更新</string>
+    <string name="vb_update_perm_message">Android 要求先授予 VitaBridge「安装未知应用」权限（仅需一次）。开启后返回本页，再点一次「立即安装」即可升级。</string>
+    <string name="vb_update_perm_action">去开启权限</string>
+    <string name="vb_update_settings_hint">发现新版本 %1$s</string>
+</resources>

@@ -139,6 +139,7 @@ class VitaBridgeSecretStore(
             retentionDays = (snapshot[KEY_V1_RETENTION_DAYS] as? Int) ?: 30,
             backfillRetentionDays = (snapshot[KEY_V1_BACKFILL_RETENTION_DAYS] as? Int) ?: 7,
             encryptionEnabled = (snapshot[KEY_V1_ENCRYPTION_ENABLED] as? Boolean) ?: false,
+            mcpTokenLabel = (snapshot[KEY_V1_MCP_LABEL] as? String)?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -153,6 +154,20 @@ class VitaBridgeSecretStore(
             .putBoolean(KEY_V1_ENCRYPTION_ENABLED, session.encryptionEnabled)
         if (session.mcpToken != null) editor.putString(KEY_V1_MCP_TOKEN, session.mcpToken) else editor.remove(KEY_V1_MCP_TOKEN)
         if (session.mcpTokenPrefix != null) editor.putString(KEY_V1_MCP_PREFIX, session.mcpTokenPrefix) else editor.remove(KEY_V1_MCP_PREFIX)
+        if (!session.mcpTokenLabel.isNullOrBlank()) editor.putString(KEY_V1_MCP_LABEL, session.mcpTokenLabel) else editor.remove(KEY_V1_MCP_LABEL)
+        val initialVault = if (!session.mcpToken.isNullOrBlank() && !session.mcpTokenPrefix.isNullOrBlank()) {
+            listOf(
+                LocalMcpKeyEntry(
+                    id = null,
+                    label = session.mcpTokenLabel.orEmpty(),
+                    prefix = session.mcpTokenPrefix,
+                    token = session.mcpToken,
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        editor.putString(KEY_V1_MCP_KEY_VAULT, encodeLocalMcpKeyVault(initialVault))
         if (session.recoveryCode != null) editor.putString(KEY_V1_RECOVERY_CODE, session.recoveryCode) else editor.remove(KEY_V1_RECOVERY_CODE)
         if (session.emailMasked != null) editor.putString(KEY_V1_EMAIL_MASKED, session.emailMasked) else editor.remove(KEY_V1_EMAIL_MASKED)
         editor.putString(KEY_V1_EMAIL_FULL, session.emailFull)
@@ -168,18 +183,133 @@ class VitaBridgeSecretStore(
         ) throw IOException("Could not update cloud v1 tokens")
     }
 
+    fun listLocalMcpKeys(): List<LocalMcpKeyEntry> {
+        val raw = cloudPreferences.getString(KEY_V1_MCP_KEY_VAULT, null)
+        val parsed = decodeLocalMcpKeyVault(raw)
+        if (parsed.isNotEmpty() || raw != null) return parsed
+        val legacyToken = cloudPreferences.getString(KEY_V1_MCP_TOKEN, null)?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val legacyPrefix = cloudPreferences.getString(KEY_V1_MCP_PREFIX, null)?.takeIf { it.isNotBlank() } ?: return emptyList()
+        val legacyLabel = cloudPreferences.getString(KEY_V1_MCP_LABEL, null).orEmpty()
+        return listOf(LocalMcpKeyEntry(id = null, label = legacyLabel, prefix = legacyPrefix, token = legacyToken))
+    }
+
+    fun findLocalMcpKey(id: Int?, prefix: String?): LocalMcpKeyEntry? {
+        val entries = listLocalMcpKeys()
+        if (id != null) {
+            entries.firstOrNull { it.id == id }?.let { return it }
+        }
+        if (!prefix.isNullOrBlank()) {
+            entries.firstOrNull { it.prefix == prefix }?.let { return it }
+        }
+        return null
+    }
+
+    fun saveLocalMcpKey(
+        id: Int?,
+        label: String,
+        mcpToken: String,
+        mcpTokenPrefix: String,
+        makeDefault: Boolean = true,
+    ) {
+        val cleanLabel = label.trim()
+        val updated = listLocalMcpKeys()
+            .filterNot { (id != null && it.id == id) || it.prefix == mcpTokenPrefix } +
+            LocalMcpKeyEntry(id = id, label = cleanLabel, prefix = mcpTokenPrefix, token = mcpToken)
+        val editor = cloudPreferences.edit()
+            .putString(KEY_V1_MCP_KEY_VAULT, encodeLocalMcpKeyVault(updated))
+        if (makeDefault) {
+            editor.putString(KEY_V1_MCP_TOKEN, mcpToken)
+            editor.putString(KEY_V1_MCP_PREFIX, mcpTokenPrefix)
+            if (cleanLabel.isNotEmpty()) editor.putString(KEY_V1_MCP_LABEL, cleanLabel) else editor.remove(KEY_V1_MCP_LABEL)
+        }
+        if (!editor.commit()) throw IOException("Could not save local MCP key")
+    }
+
+    fun selectLocalMcpKey(entry: LocalMcpKeyEntry, labelOverride: String? = null) {
+        val effectiveLabel = labelOverride?.trim()?.takeIf { it.isNotEmpty() } ?: entry.label.trim()
+        val updated = listLocalMcpKeys().map { existing ->
+            val same = (entry.id != null && existing.id == entry.id) || existing.prefix == entry.prefix
+            if (same) existing.copy(id = entry.id ?: existing.id, label = effectiveLabel) else existing
+        }
+        val editor = cloudPreferences.edit()
+            .putString(KEY_V1_MCP_KEY_VAULT, encodeLocalMcpKeyVault(updated))
+            .putString(KEY_V1_MCP_TOKEN, entry.token)
+            .putString(KEY_V1_MCP_PREFIX, entry.prefix)
+        if (effectiveLabel.isNotEmpty()) editor.putString(KEY_V1_MCP_LABEL, effectiveLabel) else editor.remove(KEY_V1_MCP_LABEL)
+        if (!editor.commit()) throw IOException("Could not select local MCP key")
+    }
+
+    fun syncVaultMetadataFromServer(serverItems: List<CloudMcpTokenItem>) {
+        val existing = listLocalMcpKeys()
+        val byId = serverItems.associateBy { it.id }
+        val byPrefix = serverItems.associateBy { it.tokenPrefix }
+        val synced = existing.mapNotNull { entry ->
+            val match = entry.id?.let { byId[it] } ?: byPrefix[entry.prefix] ?: return@mapNotNull null
+            entry.copy(id = match.id, label = match.label)
+        }
+        val currentPrefix = cloudPreferences.getString(KEY_V1_MCP_PREFIX, null)
+        val currentToken = cloudPreferences.getString(KEY_V1_MCP_TOKEN, null)
+        val activeEntry = synced.firstOrNull { it.prefix == currentPrefix }
+            ?: if (currentToken.isNullOrBlank()) synced.lastOrNull() else synced.lastOrNull()
+        val editor = cloudPreferences.edit()
+            .putString(KEY_V1_MCP_KEY_VAULT, encodeLocalMcpKeyVault(synced))
+        if (activeEntry != null) {
+            editor.putString(KEY_V1_MCP_TOKEN, activeEntry.token)
+            editor.putString(KEY_V1_MCP_PREFIX, activeEntry.prefix)
+            if (activeEntry.label.isNotBlank()) editor.putString(KEY_V1_MCP_LABEL, activeEntry.label) else editor.remove(KEY_V1_MCP_LABEL)
+        } else {
+            editor.remove(KEY_V1_MCP_TOKEN)
+            editor.remove(KEY_V1_MCP_PREFIX)
+            editor.remove(KEY_V1_MCP_LABEL)
+        }
+        editor.commit()
+    }
+
+    fun removeLocalMcpKey(id: Int?, prefix: String) {
+        val remaining = listLocalMcpKeys().filterNot {
+            (id != null && it.id == id) || it.prefix == prefix
+        }
+        val currentPrefix = cloudPreferences.getString(KEY_V1_MCP_PREFIX, null)
+        val editor = cloudPreferences.edit()
+            .putString(KEY_V1_MCP_KEY_VAULT, encodeLocalMcpKeyVault(remaining))
+        if (currentPrefix == prefix) {
+            val promoted = remaining.lastOrNull()
+            if (promoted != null) {
+                editor.putString(KEY_V1_MCP_TOKEN, promoted.token)
+                editor.putString(KEY_V1_MCP_PREFIX, promoted.prefix)
+                if (promoted.label.isNotBlank()) editor.putString(KEY_V1_MCP_LABEL, promoted.label) else editor.remove(KEY_V1_MCP_LABEL)
+            } else {
+                editor.remove(KEY_V1_MCP_TOKEN)
+                editor.remove(KEY_V1_MCP_PREFIX)
+                editor.remove(KEY_V1_MCP_LABEL)
+            }
+        }
+        editor.commit()
+    }
+
+    fun replaceLocalMcpKeyVault(mcpToken: String, mcpTokenPrefix: String, label: String? = null) {
+        val cleanLabel = label?.trim().orEmpty()
+        val fresh = listOf(LocalMcpKeyEntry(id = null, label = cleanLabel, prefix = mcpTokenPrefix, token = mcpToken))
+        val editor = cloudPreferences.edit()
+            .putString(KEY_V1_MCP_KEY_VAULT, encodeLocalMcpKeyVault(fresh))
+            .putString(KEY_V1_MCP_TOKEN, mcpToken)
+            .putString(KEY_V1_MCP_PREFIX, mcpTokenPrefix)
+        if (cleanLabel.isNotEmpty()) editor.putString(KEY_V1_MCP_LABEL, cleanLabel) else editor.remove(KEY_V1_MCP_LABEL)
+        if (!editor.commit()) throw IOException("Could not replace local MCP key vault")
+    }
+
     fun updateCloudV1McpToken(mcpToken: String, mcpTokenPrefix: String) {
-        if (!cloudPreferences.edit()
-                .putString(KEY_V1_MCP_TOKEN, mcpToken)
-                .putString(KEY_V1_MCP_PREFIX, mcpTokenPrefix)
-                .commit()
-        ) throw IOException("Could not update cloud v1 MCP token")
+        saveLocalMcpKey(id = null, label = "", mcpToken = mcpToken, mcpTokenPrefix = mcpTokenPrefix, makeDefault = true)
     }
 
     fun clearCloudV1McpTokenIfPrefixMatches(revokedPrefix: String, nextActivePrefix: String?) {
+        val remaining = listLocalMcpKeys().filterNot { it.prefix == revokedPrefix }
         val currentPrefix = cloudPreferences.getString(KEY_V1_MCP_PREFIX, null)
         if (currentPrefix != revokedPrefix) return
-        val editor = cloudPreferences.edit().remove(KEY_V1_MCP_TOKEN)
+        val editor = cloudPreferences.edit()
+            .putString(KEY_V1_MCP_KEY_VAULT, encodeLocalMcpKeyVault(remaining))
+            .remove(KEY_V1_MCP_TOKEN)
+            .remove(KEY_V1_MCP_LABEL)
         if (!nextActivePrefix.isNullOrBlank()) {
             editor.putString(KEY_V1_MCP_PREFIX, nextActivePrefix)
         } else {
@@ -204,6 +334,8 @@ class VitaBridgeSecretStore(
                 .remove(KEY_V1_REFRESH_TOKEN)
                 .remove(KEY_V1_MCP_TOKEN)
                 .remove(KEY_V1_MCP_PREFIX)
+                .remove(KEY_V1_MCP_LABEL)
+                .remove(KEY_V1_MCP_KEY_VAULT)
                 .remove(KEY_V1_RECOVERY_CODE)
                 .remove(KEY_V1_EMAIL_MASKED)
                 .remove(KEY_V1_EMAIL_FULL)
@@ -261,6 +393,8 @@ class VitaBridgeSecretStore(
         private const val KEY_V1_REFRESH_TOKEN = "v1_refresh_token"
         private const val KEY_V1_MCP_TOKEN = "v1_mcp_token"
         private const val KEY_V1_MCP_PREFIX = "v1_mcp_prefix"
+        private const val KEY_V1_MCP_LABEL = "v1_mcp_label"
+        private const val KEY_V1_MCP_KEY_VAULT = "v1_mcp_key_vault"
         private const val KEY_V1_RECOVERY_CODE = "v1_recovery_code"
         private const val KEY_V1_EMAIL_MASKED = "v1_email_masked"
         private const val KEY_V1_EMAIL_FULL = "cloud_v1_email_full"
@@ -268,8 +402,46 @@ class VitaBridgeSecretStore(
         private const val KEY_V1_RETENTION_DAYS = "v1_retention_days"
         private const val KEY_V1_BACKFILL_RETENTION_DAYS = "v1_backfill_retention_days"
         private const val KEY_V1_ENCRYPTION_ENABLED = "v1_encryption_enabled"
+
+        internal fun encodeLocalMcpKeyVault(entries: List<LocalMcpKeyEntry>): String {
+            val arr = org.json.JSONArray()
+            for (entry in entries) {
+                val obj = org.json.JSONObject()
+                    .put("label", entry.label)
+                    .put("prefix", entry.prefix)
+                    .put("token", entry.token)
+                if (entry.id != null) obj.put("id", entry.id)
+                arr.put(obj)
+            }
+            return arr.toString()
+        }
+
+        internal fun decodeLocalMcpKeyVault(raw: String?): List<LocalMcpKeyEntry> {
+            if (raw.isNullOrBlank()) return emptyList()
+            return runCatching {
+                val arr = org.json.JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val prefix = obj.optString("prefix", "").trim()
+                        val token = obj.optString("token", "").trim()
+                        if (prefix.isEmpty() || token.isEmpty()) continue
+                        val id = if (obj.has("id") && !obj.isNull("id")) obj.optInt("id") else null
+                        val label = obj.optString("label", "").trim()
+                        add(LocalMcpKeyEntry(id = id, label = label, prefix = prefix, token = token))
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
     }
 }
+
+data class LocalMcpKeyEntry(
+    val id: Int? = null,
+    val label: String = "",
+    val prefix: String,
+    val token: String,
+)
 
 /**
  * SharedPreferences wrapper for VitaBridge Webhook + SAF sync settings and per-sink cursors.
@@ -597,6 +769,49 @@ class VitaBridgePrefs @JvmOverloads constructor(
             (webhookEnabled && webhookUrl.isNotBlank()) ||
             (safEnabled && safTreeUri.isNotBlank())
 
+    var autoCheckUpdatesEnabled: Boolean
+        get() = prefs.getBoolean(PREF_UPDATE_AUTO_CHECK, true)
+        set(value) = prefs.edit { putBoolean(PREF_UPDATE_AUTO_CHECK, value) }
+
+    fun includePrereleaseUpdates(defaultValue: Boolean): Boolean =
+        if (prefs.contains(PREF_UPDATE_INCLUDE_PRERELEASE)) {
+            prefs.getBoolean(PREF_UPDATE_INCLUDE_PRERELEASE, defaultValue)
+        } else {
+            defaultValue
+        }
+
+    fun setIncludePrereleaseUpdates(value: Boolean) {
+        prefs.edit { putBoolean(PREF_UPDATE_INCLUDE_PRERELEASE, value) }
+    }
+
+    var lastUpdateCheckMs: Long
+        get() = prefs.getLong(KEY_UPDATE_LAST_CHECK_MS, 0L)
+        set(value) = prefs.edit { putLong(KEY_UPDATE_LAST_CHECK_MS, value) }
+
+    var updateCheckEtag: String?
+        get() = prefs.getString(KEY_UPDATE_ETAG, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit {
+            if (value.isNullOrBlank()) remove(KEY_UPDATE_ETAG) else putString(KEY_UPDATE_ETAG, value)
+        }
+
+    var cachedUpdateReleasesJson: String?
+        get() = prefs.getString(KEY_UPDATE_CACHED_JSON, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit {
+            if (value.isNullOrBlank()) remove(KEY_UPDATE_CACHED_JSON) else putString(KEY_UPDATE_CACHED_JSON, value)
+        }
+
+    var skippedUpdateTag: String?
+        get() = prefs.getString(KEY_UPDATE_SKIPPED_TAG, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit {
+            if (value.isNullOrBlank()) remove(KEY_UPDATE_SKIPPED_TAG) else putString(KEY_UPDATE_SKIPPED_TAG, value)
+        }
+
+    var availableUpdateTag: String?
+        get() = prefs.getString(KEY_UPDATE_AVAILABLE_TAG, null)?.takeIf { it.isNotBlank() }
+        set(value) = prefs.edit {
+            if (value.isNullOrBlank()) remove(KEY_UPDATE_AVAILABLE_TAG) else putString(KEY_UPDATE_AVAILABLE_TAG, value)
+        }
+
     /**
      * Device addresses hidden (collapsed) from the My Devices card on the devices tab.
      * Hidden devices keep connecting and syncing in the background; only the list UI folds them.
@@ -803,6 +1018,14 @@ class VitaBridgePrefs @JvmOverloads constructor(
         private const val KEY_LAST_SYNC_MS_PREFIX = "vitabridge_last_sync_ms_"
         private const val KEY_LAST_SUCCESS_MS_PREFIX = "vitabridge_last_success_ms_"
         private const val KEY_LAST_SYNC_STATUS_PREFIX = "vitabridge_last_sync_status_"
+
+        const val PREF_UPDATE_AUTO_CHECK = "vitabridge_update_auto_check"
+        const val PREF_UPDATE_INCLUDE_PRERELEASE = "vitabridge_update_include_prerelease"
+        private const val KEY_UPDATE_LAST_CHECK_MS = "vitabridge_update_last_check_ms"
+        private const val KEY_UPDATE_ETAG = "vitabridge_update_etag"
+        private const val KEY_UPDATE_CACHED_JSON = "vitabridge_update_cached_json"
+        private const val KEY_UPDATE_SKIPPED_TAG = "vitabridge_update_skipped_tag"
+        private const val KEY_UPDATE_AVAILABLE_TAG = "vitabridge_update_available_tag"
     }
 }
 

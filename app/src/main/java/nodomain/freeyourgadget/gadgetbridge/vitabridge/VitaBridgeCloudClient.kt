@@ -46,6 +46,7 @@ data class CloudV1Session(
     val backfillRetentionDays: Int = 7,
     val encryptionEnabled: Boolean = false,
     val emailFull: String? = null,
+    val mcpTokenLabel: String? = null,
 ) {
     val isEmailAccount: Boolean
         get() = authMode == AUTH_MODE_EMAIL || displayEmail != null

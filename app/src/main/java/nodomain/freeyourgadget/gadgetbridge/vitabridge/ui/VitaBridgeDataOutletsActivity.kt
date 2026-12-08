@@ -447,20 +447,60 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         })
         aiBox.addView(readyStrip)
 
-        // Single prominent primary action: copy the universal one-line setup prompt.
-        // On re-login / new device without cached plaintext, seamlessly creates a new labeled key (keeps old agents online!).
-        aiBox.addView(buttonBar(
-            Triple(getString(R.string.vb_cloud_copy_connect), VitaBridgeButtons.Tone.PRIMARY) {
+        // Primary action: copy the universal one-line setup prompt with the active cached key
+        // (or create one automatically if this phone has no cached plaintext yet).
+        val hasCachedKey = !session.mcpToken.isNullOrBlank()
+        val ctaBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(6), dp(14), dp(10))
+        }
+        ctaBox.addView(
+            VitaBridgeButtons.full(
+                this,
+                getString(R.string.vb_cloud_copy_connect),
+                tone = VitaBridgeButtons.Tone.PRIMARY,
+            ) {
                 copyOrCreatePromptForTemplate(session, AssistantPromptTemplate.UNIVERSAL)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                )
             },
-        ))
+        )
+        if (hasCachedKey) {
+            ctaBox.addView(
+                VitaBridgeButtons.full(
+                    this,
+                    getString(R.string.vb_cloud_keys_create_new_for_agent),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                ) {
+                    VitaBridgeCloudAuthDialogs.showCreateApiKeyDialog(
+                        activity = this,
+                        session = session,
+                        secrets = cloudSecrets,
+                        forImmediateCopy = true,
+                        copyTemplate = AssistantPromptTemplate.UNIVERSAL,
+                    ) { renderOutletPanel() }
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = dp(4) }
+                },
+            )
+        }
+        aiBox.addView(ctaBox)
 
         VitaBridgeSurfaces.addDivider(aiBox)
         val prefix = session.mcpTokenPrefix
-        val keysSub = if (prefix != null) {
-            getString(R.string.vb_cloud_keys_manage_sub_ready, prefix)
-        } else {
-            getString(R.string.vb_cloud_keys_manage_sub_generic)
+        val keyLabel = session.mcpTokenLabel
+        val keysSub = when {
+            !hasCachedKey -> getString(R.string.vb_cloud_keys_manage_sub_no_cache)
+            !keyLabel.isNullOrBlank() && !prefix.isNullOrBlank() ->
+                getString(R.string.vb_cloud_keys_manage_sub_labeled, keyLabel, prefix)
+            !prefix.isNullOrBlank() -> getString(R.string.vb_cloud_keys_manage_sub_ready, prefix)
+            else -> getString(R.string.vb_cloud_keys_manage_sub_generic)
         }
         aiBox.addView(VitaBridgeRows.row(
             this,
@@ -470,7 +510,12 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             showChevron = true,
             enabled = !configuringCloud,
         ) {
-            VitaBridgeCloudAuthDialogs.showApiKeyManager(this, session, cloudSecrets) {
+            VitaBridgeCloudAuthDialogs.showApiKeyManager(
+                activity = this,
+                session = session,
+                secrets = cloudSecrets,
+                copyTemplate = if (moreFormatsExpanded) selectedPromptTemplate else AssistantPromptTemplate.UNIVERSAL,
+            ) {
                 renderOutletPanel()
             }
         }.root)
@@ -842,7 +887,13 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             retentionDays = session.retentionDays,
         )
         VitaBridgeCloudAuthDialogs.copySensitiveToClipboard(this, "VitaBridge AI Connect", text)
-        Toast.makeText(this, getString(R.string.vb_cloud_copy_connect_ok), Toast.LENGTH_LONG).show()
+        val label = session.mcpTokenLabel?.takeIf { it.isNotBlank() }
+        val toastMsg = if (label != null) {
+            getString(R.string.vb_cloud_copy_connect_ok_labeled, label)
+        } else {
+            getString(R.string.vb_cloud_copy_connect_ok)
+        }
+        Toast.makeText(this, toastMsg, Toast.LENGTH_LONG).show()
     }
 
     private fun startCloudSyncNow(silentInitial: Boolean) {
@@ -1241,7 +1292,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     val rotated = client.executeWithAutoRefresh(cloudSecrets) { access ->
                         client.rotateMcpToken(access)
                     }
-                    cloudSecrets.updateCloudV1McpToken(rotated.mcpToken, rotated.mcpTokenPrefix)
+                    cloudSecrets.replaceLocalMcpKeyVault(rotated.mcpToken, rotated.mcpTokenPrefix)
                     null
                 } catch (cancel: CancellationException) {
                     throw cancel

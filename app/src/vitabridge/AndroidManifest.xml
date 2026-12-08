@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Health Connect read permissions reserved for VitaBridge hub sync flavor -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
@@ -172,6 +173,16 @@
             android:exported="false"
             android:label="@string/vitabridge_saf_nav_title"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.automations.AutomationsSettingsActivity" />
+
+        <provider
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeUpdateFileProvider"
+            android:authorities="${applicationId}.update_provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/vb_update_paths" />
+        </provider>
 
         <receiver
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWakeReceiver"

@@ -308,11 +308,15 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
             }
         }
         page.divider(infoCard)
+        val hasCachedKey = !session.mcpToken.isNullOrBlank()
         val prefix = session.mcpTokenPrefix
-        val keysSub = if (prefix != null) {
-            getString(R.string.vb_cloud_keys_manage_sub_ready, prefix)
-        } else {
-            getString(R.string.vb_cloud_keys_manage_sub_generic)
+        val keyLabel = session.mcpTokenLabel
+        val keysSub = when {
+            !hasCachedKey -> getString(R.string.vb_cloud_keys_manage_sub_no_cache)
+            !keyLabel.isNullOrBlank() && !prefix.isNullOrBlank() ->
+                getString(R.string.vb_cloud_keys_manage_sub_labeled, keyLabel, prefix)
+            !prefix.isNullOrBlank() -> getString(R.string.vb_cloud_keys_manage_sub_ready, prefix)
+            else -> getString(R.string.vb_cloud_keys_manage_sub_generic)
         }
         infoCard.addView(VitaBridgeRows.actionRow(
             this,
@@ -554,7 +558,7 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
                 val rotated = client.executeWithAutoRefresh(secrets) { access ->
                     client.rotateMcpToken(access)
                 }
-                secrets.updateCloudV1McpToken(rotated.mcpToken, rotated.mcpTokenPrefix)
+                secrets.replaceLocalMcpKeyVault(rotated.mcpToken, rotated.mcpTokenPrefix)
                 null
             }
         }

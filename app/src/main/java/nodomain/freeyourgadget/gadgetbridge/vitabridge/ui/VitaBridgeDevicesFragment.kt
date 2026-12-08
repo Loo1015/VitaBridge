@@ -992,9 +992,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 showDeviceRenameDialog(ctx, current)
             })
             countdown?.cancel()
-            val wakePill = addDeviceQuickActions(root, dialog, current, policy != null, needsWake, remaining)
-            countdown = if (wakePill != null && remaining > 0L) {
-                launchWakeCountdown(address, onTick = { VitaBridgeButtons.pillOf(wakePill).text = it }, onEnd = ::refresh)
+            val wakeButton = addDevicePrimaryAction(root, current, policy != null, needsWake, remaining)
+            countdown = if (wakeButton != null && remaining > 0L) {
+                launchWakeCountdown(address, onTick = { wakeButton.text = it }, onEnd = ::refresh)
             } else {
                 null
             }
@@ -1009,11 +1009,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 addHardwareSettings(rows, dialog, current)
             }
             addDeviceDisplayOptions(root, dialog, current, canPair)
-            addSheetRow(root, ctx.getString(R.string.vb_diagnostics_title), chevron = true) {
-                dialog.dismiss()
-                VitaBridgeDiagnosticsActivity.open(ctx, false, current.address,
-                    current.model ?: ctx.getString(current.deviceCoordinator.deviceNameResource), current.firmwareVersion)
-            }
+            addDeviceRemoveAction(root, dialog, current)
             if (scrollY > 0) scroller.post { scroller.scrollTo(0, scrollY) }
         }
         refresh()
@@ -1089,66 +1085,62 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
-    private fun addDeviceQuickActions(
+    private fun addDevicePrimaryAction(
         root: LinearLayout,
-        dialog: BottomSheetDialog,
         device: GBDevice,
         isScale: Boolean,
         needsWake: Boolean,
         remaining: Long,
-    ): FrameLayout? {
+    ): android.widget.Button? {
         val ctx = root.context
-        val row = LinearLayout(ctx).apply {
-            clipChildren = false
-            clipToPadding = false
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = VitaBridgeUiMode.dp(ctx, 10) }
-        }
-        val connectionPill = if (!isScale) {
+        val button = if (!isScale) {
             val disconnect = device.isConnected || isConnecting(device)
-            sheetActionPill(
+            VitaBridgeButtons.full(
                 ctx,
                 getString(if (disconnect) R.string.vb_devices_disconnect else R.string.vb_devices_connect_now),
-                if (disconnect) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
+                tone = if (disconnect) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
             ) {
                 val service = GBApplication.deviceService(device)
                 if (disconnect) service.disconnect() else service.connect()
             }
         } else if (needsWake) {
-            sheetActionPill(
+            VitaBridgeButtons.full(
                 ctx,
                 if (remaining > 0L) formatWakeCountdown(remaining) else getString(R.string.vb_devices_wake_weigh),
-                VitaBridgeButtons.Tone.TONAL,
+                tone = VitaBridgeButtons.Tone.TONAL,
             ) { wakeScale(ctx, device.address) }
         } else {
-            null
+            return null
         }
-        if (connectionPill != null) row.addView(connectionPill)
-        row.addView(sheetActionPill(
-            ctx, getString(R.string.vb_devices_remove_pairing), VitaBridgeButtons.Tone.DANGER_TONAL,
+        button.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = VitaBridgeUiMode.dp(ctx, 10) }
+        root.addView(button)
+        return button.takeIf { isScale }
+    }
+
+    private fun addDeviceRemoveAction(
+        root: LinearLayout,
+        dialog: BottomSheetDialog,
+        device: GBDevice,
+    ) {
+        val ctx = root.context
+        val removeButton = VitaBridgeButtons.full(
+            ctx,
+            getString(R.string.vb_devices_remove_pairing),
+            tone = VitaBridgeButtons.Tone.DANGER_TONAL,
         ) {
             dialog.dismiss()
             confirmRemoveDevice(ctx, device)
         }.apply {
-            if (connectionPill != null) {
-                (layoutParams as LinearLayout.LayoutParams).marginStart = VitaBridgeUiMode.dp(ctx, 8)
-            }
-        })
-        root.addView(row)
-        return connectionPill.takeIf { isScale }
-    }
-
-    /** Tier-2 capsule stretched to an equal share of the sheet action row. */
-    private fun sheetActionPill(ctx: Context, label: String, tone: VitaBridgeButtons.Tone, onClick: () -> Unit) =
-        VitaBridgeButtons.rowCapsule(
-            ctx,
-            label,
-            tone = tone,
-            horizontalPaddingDp = 8,
-            onClick = onClick,
-        ).apply {
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = VitaBridgeUiMode.dp(ctx, 14) }
         }
+        root.addView(removeButton)
+    }
 
     private fun addWearableFunctions(root: LinearLayout, dialog: BottomSheetDialog, device: GBDevice) {
         val ctx = root.context
@@ -1342,6 +1334,16 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             dialog.dismiss()
             if (hidden) prefs.unhideDevice(device.address) else prefs.hideDevice(device.address)
             renderAll()
+        }
+        addSheetRow(rows, ctx.getString(R.string.vb_diagnostics_title), chevron = true) {
+            dialog.dismiss()
+            VitaBridgeDiagnosticsActivity.open(
+                ctx,
+                false,
+                device.address,
+                device.model ?: ctx.getString(device.deviceCoordinator.deviceNameResource),
+                device.firmwareVersion,
+            )
         }
     }
 
