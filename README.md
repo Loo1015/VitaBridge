@@ -39,7 +39,7 @@
 
 ## Demo Video
 
-https://github.com/user-attachments/assets/b462e6b0-b8c2-4343-a287-2970302ff730
+https://github.com/user-attachments/assets/a23810dc-6475-4337-b89a-a0da3465dab8
 
 <details>
 <summary><strong>观看中文演示视频（Chinese Demo Video）</strong></summary>

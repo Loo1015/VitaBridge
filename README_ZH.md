@@ -44,7 +44,7 @@ https://github.com/user-attachments/assets/df9dd0a8-3a61-42a8-9121-c90f08bdeba3
 <details>
 <summary><strong>Watch English Demo Video</strong></summary>
 
-https://github.com/user-attachments/assets/b462e6b0-b8c2-4343-a287-2970302ff730
+https://github.com/user-attachments/assets/a23810dc-6475-4337-b89a-a0da3465dab8
 
 </details>
 
