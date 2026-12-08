@@ -1,4 +1,6 @@
 /*  Copyright (C) 2026 VitaBridge contributors
+    Protocol specification and test vectors referenced from Bluetooth-Devices/xiaomi-ble
+    (Apache-2.0, Copyright (C) Bluetooth-Devices contributors).
 
     This file is part of VitaBridge / Gadgetbridge.
 

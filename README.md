@@ -303,7 +303,7 @@ VitaBridge is forked from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gad
 - Both VitaBridge and upstream Gadgetbridge are licensed under the **[GNU Affero General Public License v3.0 (AGPLv3)](LICENSE)**.
 
 <details>
-<summary><strong>Upstream third-party open-source notices (8 items)</strong></summary>
+<summary><strong>Third-party open-source notices (11 items)</strong></summary>
 
 - `app/src/main/java/net/osmand/` and `app/src/main/aidl/net/osmand/` from [OsmAnd](https://osmand.net/) (GPLv3)
 - `app/src/main/java/net/e175/klaus/solarpositioning` from [klausbrunner/solarpositioning](https://github.com/klausbrunner/solarpositioning) (MIT)
@@ -313,5 +313,8 @@ VitaBridge is forked from [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gad
 - `app/src/main/java/org/concentus` from [Concentus](https://github.com/lostromb/concentus) (BSD-3)
 - `GBDaoGenerator/src/de/greenrobot` from [greenDAO](https://codeberg.org/Freeyourgadget/greenDAO) (GPLv3)
 - `app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/SearchPreferenceHighlighter.java` from [SearchPreference](https://github.com/ByteHamster/SearchPreference) (MIT)
+- Smart scale protocol parsers & body-composition regression formulas (`VitaBridgeScaleFormulaResolver.kt`, `XiaomiScaleS800Protocol.kt`, `OkOkScaleProtocol.kt`, `YunmaiScaleProtocol.kt`, `PicoocScaleProtocol.kt`) ported from [openScale](https://github.com/oliexdev/openScale) (GPLv3, combined with AGPLv3 per Section 13)
+- Xiaomi Scale S800 / S200 MiBeacon v5 decoding (`XiaomiScaleS800Protocol.kt`) based on [ble-scale-sync](https://github.com/KristianP26/ble-scale-sync) (GPLv3)
+- Xiaomi Scale S400 MiBeacon v5 protocol specification & test vectors (`XiaomiScaleS400Protocol.kt`) referenced from [Bluetooth-Devices/xiaomi-ble](https://github.com/Bluetooth-Devices/xiaomi-ble) (Apache-2.0)
 
 </details>

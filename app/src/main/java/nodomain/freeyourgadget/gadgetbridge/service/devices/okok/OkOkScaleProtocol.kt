@@ -1,4 +1,6 @@
 /*  Copyright (C) 2026 VitaBridge contributors
+    Ported from openScale OkOkHandler (GPL-3.0-or-later, Copyright (C) 2025 olie.xdev
+    <olie.xdeveloper@googlemail.com> and openScale contributors), combined with AGPL-3.0 per Section 13.
 
     This file is part of VitaBridge / Gadgetbridge.
 

@@ -1,4 +1,7 @@
 /*  Copyright (C) 2026 VitaBridge contributors
+    Portions ported from openScale (GPL-3.0-or-later, combined with AGPL-3.0 per Section 13):
+    Copyright (C) 2014-2026 olie.xdev <olie.xdeveloper@googlemail.com> and openScale contributors
+    Copyright (C) 2026 Dany Mestas (S400BodyComposition)
 
     This file is part of VitaBridge / Gadgetbridge.
 

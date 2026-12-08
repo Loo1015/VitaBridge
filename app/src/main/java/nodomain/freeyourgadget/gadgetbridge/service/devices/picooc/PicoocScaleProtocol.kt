@@ -1,4 +1,6 @@
 /*  Copyright (C) 2026 VitaBridge contributors
+    Ported from openScale PicoocBroadcastHandler (GPL-3.0-or-later, Copyright (C) 2026 openScale
+    contributors), combined with AGPL-3.0 per Section 13.
 
     This file is part of VitaBridge / Gadgetbridge.
 

@@ -1,4 +1,6 @@
 /*  Copyright (C) 2026 VitaBridge contributors
+    Ported from openScale XiaomiS800Lib (GPL-3.0-or-later, Copyright (C) 2026 openScale contributors)
+    and ble-scale-sync (GPL-3.0, Copyright (C) Kristián Partl), combined with AGPL-3.0 per Section 13.
 
     This file is part of VitaBridge / Gadgetbridge.
 

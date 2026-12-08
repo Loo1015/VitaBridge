@@ -301,7 +301,7 @@ VitaBridge 基于 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridg
 - VitaBridge 与上游 Gadgetbridge 均采用 **[GNU Affero General Public License v3.0 (AGPLv3)](LICENSE)** 协议开源。
 
 <details>
-<summary><strong>沿用上游的第三方开源代码许可声明（8 项）</strong></summary>
+<summary><strong>第三方开源代码许可声明（11 项）</strong></summary>
 
 - `app/src/main/java/net/osmand/` 与 `app/src/main/aidl/net/osmand/` 来自 [OsmAnd](https://osmand.net/)（GPLv3）
 - `app/src/main/java/net/e175/klaus/solarpositioning` 来自 [klausbrunner/solarpositioning](https://github.com/klausbrunner/solarpositioning)（MIT）
@@ -311,5 +311,8 @@ VitaBridge 基于 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridg
 - `app/src/main/java/org/concentus` 来自 [Concentus](https://github.com/lostromb/concentus)（BSD-3）
 - `GBDaoGenerator/src/de/greenrobot` 来自 [greenDAO](https://codeberg.org/Freeyourgadget/greenDAO)（GPLv3）
 - `app/src/main/java/nodomain/freeyourgadget/gadgetbridge/util/SearchPreferenceHighlighter.java` 来自 [SearchPreference](https://github.com/ByteHamster/SearchPreference)（MIT）
+- 体脂秤蓝牙协议解析与体成分回归公式（`VitaBridgeScaleFormulaResolver.kt`、`XiaomiScaleS800Protocol.kt`、`OkOkScaleProtocol.kt`、`YunmaiScaleProtocol.kt`、`PicoocScaleProtocol.kt`）移植自 [openScale](https://github.com/oliexdev/openScale)（GPLv3，依据 GPLv3/AGPLv3 第 13 条组合使用）
+- 小米体脂秤 S800 / S200 MiBeacon v5 解码（`XiaomiScaleS800Protocol.kt`）源自 [ble-scale-sync](https://github.com/KristianP26/ble-scale-sync)（GPLv3）
+- 小米体脂秤 S400 MiBeacon v5 协议规范与测试向量（`XiaomiScaleS400Protocol.kt`）参考自 [Bluetooth-Devices/xiaomi-ble](https://github.com/Bluetooth-Devices/xiaomi-ble)（Apache-2.0）
 
 </details>
