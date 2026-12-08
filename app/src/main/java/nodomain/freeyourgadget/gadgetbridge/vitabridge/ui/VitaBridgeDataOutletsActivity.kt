@@ -295,6 +295,16 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             probeCloudCapabilitiesIfNeeded(prefs)
             val card = newCard()
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            if (!prefs.isCloudServerCustomized) {
+                box.addView(
+                    VitaBridgeCloudAuthDialogs.buildBetaPerkBanner(
+                        this,
+                        horizontalMarginDp = 14,
+                        topMarginDp = 14,
+                        bottomMarginDp = 4,
+                    ),
+                )
+            }
             if (cloudCapabilities.emailEnabled || !cloudCapabilities.anonymousEnabled) {
                 box.addView(VitaBridgeRows.actionRow(
                     this,

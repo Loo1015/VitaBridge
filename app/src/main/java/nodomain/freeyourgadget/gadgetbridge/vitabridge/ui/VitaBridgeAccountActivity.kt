@@ -142,6 +142,16 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
 
     private fun renderSignedOut() {
         val authCard = page.section()
+        if (!prefs.isCloudServerCustomized) {
+            authCard.addView(
+                VitaBridgeCloudAuthDialogs.buildBetaPerkBanner(
+                    this,
+                    horizontalMarginDp = 14,
+                    topMarginDp = 14,
+                    bottomMarginDp = 4,
+                ),
+            )
+        }
         if (capabilities.emailEnabled || !capabilities.anonymousEnabled) {
             authCard.addView(VitaBridgeRows.actionRow(
                 this,
@@ -331,8 +341,18 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
             }
         }.root)
 
-        val dangerCard = page.section(getString(R.string.vb_cloud_danger_section_title))
-        dangerCard.addView(VitaBridgeRows.actionRow(
+        if (session.server == VitaBridgePrefs.DEFAULT_CLOUD_SERVER) {
+            page.divider(infoCard)
+            page.row(
+                infoCard,
+                getString(R.string.vb_cloud_beta_perk_row_title),
+                getString(R.string.vb_cloud_beta_perk_row_sub),
+                showChevron = false,
+            )
+        }
+
+        val manageCard = page.section(getString(R.string.vb_cloud_danger_section_title))
+        manageCard.addView(VitaBridgeRows.actionRow(
             this,
             title = getString(R.string.vb_cloud_rotate_token),
             actionLabel = getString(R.string.vb_cloud_keys_revoke_action),
@@ -340,17 +360,8 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
             tone = VitaBridgeButtons.Tone.SECONDARY,
             enabled = !busy,
         ) { confirmRotateMcp(session) }.root)
-        page.divider(dangerCard)
-        dangerCard.addView(VitaBridgeRows.actionRow(
-            this,
-            title = getString(R.string.vb_cloud_clear_data_title),
-            actionLabel = getString(R.string.vb_cloud_clear_data_action),
-            subtitle = getString(R.string.vb_cloud_clear_data_subtitle),
-            tone = VitaBridgeButtons.Tone.DANGER_TONAL,
-            enabled = !busy,
-        ) { confirmClearData(session) }.root)
-        page.divider(dangerCard)
-        dangerCard.addView(VitaBridgeRows.actionRow(
+        page.divider(manageCard)
+        manageCard.addView(VitaBridgeRows.actionRow(
             this,
             title = getString(R.string.vb_cloud_sign_out),
             actionLabel = getString(R.string.vb_cloud_sign_out),
@@ -365,6 +376,16 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
                 positiveLabel = getText(R.string.vb_cloud_sign_out),
             ) { signOut(session) }
         }.root)
+
+        val dangerCard = page.section(topMarginDp = 12)
+        dangerCard.addView(VitaBridgeRows.actionRow(
+            this,
+            title = getString(R.string.vb_cloud_clear_data_title),
+            actionLabel = getString(R.string.vb_cloud_clear_data_action),
+            subtitle = getString(R.string.vb_cloud_clear_data_subtitle),
+            tone = VitaBridgeButtons.Tone.DANGER_TONAL,
+            enabled = !busy,
+        ) { confirmClearData(session) }.root)
         page.divider(dangerCard)
         dangerCard.addView(VitaBridgeRows.actionRow(
             this,

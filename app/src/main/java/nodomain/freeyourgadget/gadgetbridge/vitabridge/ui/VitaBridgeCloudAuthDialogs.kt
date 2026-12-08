@@ -853,6 +853,36 @@ internal object VitaBridgeCloudAuthDialogs {
         return field
     }
 
+    internal fun buildBetaPerkBanner(
+        context: Context,
+        horizontalMarginDp: Int = 14,
+        topMarginDp: Int = 14,
+        bottomMarginDp: Int = 4,
+    ): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundResource(R.drawable.vb_bg_box_teal_tint_r12)
+        setPadding(dp(context, 14), dp(context, 11), dp(context, 14), dp(context, 11))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            marginStart = dp(context, horizontalMarginDp)
+            marginEnd = dp(context, horizontalMarginDp)
+            topMargin = dp(context, topMarginDp)
+            bottomMargin = dp(context, bottomMarginDp)
+        }
+        addView(TextView(context).apply {
+            text = context.getString(R.string.vb_cloud_beta_perk_title)
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(color(context, R.color.vb_teal_ink))
+        })
+        addView(TextView(context).apply {
+            text = context.getString(R.string.vb_cloud_beta_perk_body)
+            textSize = 12f
+            setTextColor(color(context, R.color.vb_ink2))
+            setLineSpacing(dp(context, 2).toFloat(), 1f)
+            setPadding(0, dp(context, 4), 0, 0)
+        })
+    }
+
     internal fun buildSecurityNoticeSection(
         context: Context,
         retentionDays: Int,
