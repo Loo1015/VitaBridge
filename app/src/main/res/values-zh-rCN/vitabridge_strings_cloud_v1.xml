@@ -251,6 +251,29 @@
     <string name="vb_cloud_delete_account_confirm">确认永久删除当前云端账号及服务器上的全部数据与密钥？此操作不可撤销，手机本地数据不受影响。</string>
     <string name="vb_cloud_delete_account_done">已注销云端账号并删除数据</string>
     <string name="vb_cloud_rate_limited">请求过于频繁，请稍后再试。</string>
+    <string name="vb_cloud_err_maintenance">云同步正在扩容维护中，手机本地记录与手环连接不受影响，维护结束后将自动恢复。</string>
+    <string name="vb_cloud_err_server_down">云端服务器暂时不可用（可能正在维护或扩容），App 全部本地功能不受影响，请稍后再试。</string>
+    <string name="vb_cloud_err_network_down">暂时无法连接云端服务器，请检查网络或稍后再试；App 全部本地功能不受影响。</string>
+    <string name="vb_cloud_err_storage_quota">云端缓存空间已达上限，请清理云端数据或使用本地导出。</string>
+    <string name="vb_cloud_err_ingest_rate_limited">云同步频率已达本小时上限，稍后将自动重试（本地数据不受影响）。</string>
+    <string name="vb_cloud_sync_err_maintenance">云同步扩容维护中 · 本地记录与设备连接不受影响，恢复后自动续传</string>
+    <string name="vb_cloud_sync_err_server_down">云端服务暂时不可用 · 手机本地记录与设备连接不受影响，恢复后自动续传</string>
+    <string name="vb_cloud_sync_err_network_down">暂时无法连接云端服务器 · 手机本地记录与设备连接不受影响，恢复后自动续传</string>
+    <string name="vb_cloud_sync_err_storage_quota">云端缓存空间已满 · 可在账号页清空云端缓存或使用本地导出</string>
+    <string name="vb_cloud_sync_err_rate_limited">本小时云同步次数已达上限 · 稍后自动续传，本地数据不受影响</string>
+    <string name="vb_cloud_outage_title">暂时无法连接云端服务器</string>
+    <string name="vb_cloud_outage_body">官方云同步可能正在维护或当前网络波动。App 全部本地功能（手环连接、健康统计与本地导出）完全不受影响，可稍后重试或切换自托管服务器。</string>
+    <string name="vb_cloud_outage_retry">重试连接</string>
+    <string name="vb_cloud_maintenance_title">云同步正在扩容维护中</string>
+    <string name="vb_cloud_maintenance_body">维护期间暂不开放新注册并暂停云端上传，手机本地数据与设备连接完全不受影响，维护结束后自动恢复。</string>
+    <string name="vb_cloud_capacity_full_title">本期免费内测名额已满</string>
+    <string name="vb_cloud_capacity_full_body">App 全部本地功能不受影响，可登记邮箱候补等待下一批扩容开放（已有账号仍可正常登录，也可使用自托管服务器）。</string>
+    <string name="vb_cloud_waitlist_action">登记候补名单</string>
+    <string name="vb_cloud_waitlist_dialog_title">登记内测扩容候补</string>
+    <string name="vb_cloud_waitlist_dialog_subtitle">留下你的邮箱，下一批名额或早鸟扩容通道开放时优先通知你。</string>
+    <string name="vb_cloud_waitlist_submit">提交登记</string>
+    <string name="vb_cloud_waitlist_ok">已加入候补名单，扩容开放后会第一时间通知你</string>
+    <string name="vb_cloud_waitlist_already">该邮箱已在候补名单中，扩容开放后会优先通知你</string>
     <string name="vb_cloud_sign_out_v1">退出后会清除本机云端令牌并停止云同步；服务端账号保留，随时可重新登录。</string>
 
     <string name="vb_cloud_prompt_universal">请帮我接入我的 VitaBridge 个人健康只读数据源：\n- 远程 MCP（Streamable HTTP）：%1$s\n- REST API 说明文档（免鉴权）：%2$s\n- REST 基础地址：%3$s\n- 只读 API 密钥请求头：`Authorization: Bearer %4$s`\n\n请按以下步骤完成接入：\n1. **检查可用方式**：优先使用远程 MCP；若不支持远程 MCP，可直接携带上述 `Authorization` 请求头通过公网 HTTP 调用 REST API（可先读取免鉴权 REST 说明文档）。若你当前两者都不支持，请如实告知我，不要编造健康数据。\n2. **保存配置（按你的环境能力）**：\n   - 若支持自定义远程 MCP，请直接携带上述 Bearer 请求头添加该 MCP 服务；\n   - 若通过 REST 调用且具备本地工作区/持久化目录，可将密钥保存在固定目录（如 `~/vitabridge/.env`，收紧权限、勿提交 Git）并附简明查询脚本；若无持久化目录，可直接使用本次提供的请求头查询或指导我在客户端配置中填入上述地址与密钥。\n3. **记录轻量入口索引（如有长期记忆）**：若你支持长期记忆 / 工作区规则，请记录 2～3 行**入口索引**（例如：当我问起健康、睡眠、心率、HRV、步数、热量、体重/体脂或运动训练时，优先查询 VitaBridge 获取实时数据）。**仅记录入口索引，不要把明文 API 密钥或原始健康明细直接写入对话记忆。**\n4. **立刻验证连通性**：马上调用一次 `get_health_overview(days=7)`（或 `GET %3$s/overview?days=7`）并向我汇报：\n   - 若返回了数据：简述当前云端最早/最晚可用日期及最近概况；\n   - 若返回 `200` 但 `available_from` 为空：明确告诉我「**连接与鉴权已成功**，只是手机端首次同步尚未完成」，等几秒或在 App 点一次「立即同步」后再查即可。\n5. **后续查询与静默轮询规范**：每次查询留意 `meta.truncated`、`meta.available_from`、`meta.cursor_expired` 和 `meta.hint`（日常热缓存保留 %5$d 天，更早数据需我在 App 内按需补推）；如需晨起/上秤定时播报，用 `GET %3$s/events?cursor=&lt;next_cursor&gt;` 轮询，`events` 为空时保持静默。</string>

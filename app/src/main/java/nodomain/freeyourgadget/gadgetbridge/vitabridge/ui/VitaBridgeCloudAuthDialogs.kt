@@ -113,7 +113,13 @@ internal object VitaBridgeCloudAuthDialogs {
 
     fun formatCloudError(context: Context, error: Throwable): String {
         val api = error as? VitaBridgeCloudClient.ApiException
-            ?: return context.getString(R.string.vb_cloud_operation_failed)
+        if (api == null) {
+            return if (error is java.io.IOException) {
+                context.getString(R.string.vb_cloud_err_network_down)
+            } else {
+                context.getString(R.string.vb_cloud_operation_failed)
+            }
+        }
         return when (api.errorCode) {
             "invalid_invite_code" -> context.getString(R.string.vb_cloud_invite_rejected)
             "email_already_registered" -> context.getString(R.string.vb_cloud_err_email_exists)
@@ -126,6 +132,10 @@ internal object VitaBridgeCloudAuthDialogs {
             "mail_delivery_failed" -> context.getString(R.string.vb_cloud_err_mail_delivery)
             "mail_daily_quota_reached" -> context.getString(R.string.vb_cloud_err_mail_daily_quota)
             "registration_capacity_reached" -> context.getString(R.string.vb_cloud_err_capacity_reached)
+            "cloud_maintenance" -> api.detail.takeIf { it.isNotBlank() && !it.startsWith("Cloud API HTTP") }
+                ?: context.getString(R.string.vb_cloud_err_maintenance)
+            "ingest_rate_limited" -> context.getString(R.string.vb_cloud_err_ingest_rate_limited)
+            "account_storage_quota_exceeded" -> context.getString(R.string.vb_cloud_err_storage_quota)
             "email_domain_blocked" -> context.getString(R.string.vb_cloud_err_domain_blocked)
             "mcp_token_limit_reached" -> context.getString(R.string.vb_cloud_err_token_limit)
             "mcp_token_not_found" -> context.getString(R.string.vb_cloud_err_token_not_found)
@@ -136,6 +146,7 @@ internal object VitaBridgeCloudAuthDialogs {
             else -> when {
                 api.httpCode == 429 -> context.getString(R.string.vb_cloud_rate_limited)
                 api.httpCode == 401 || api.httpCode == 403 -> context.getString(R.string.vb_cloud_auth_rejected)
+                api.httpCode in 500..599 -> context.getString(R.string.vb_cloud_err_server_down)
                 else -> context.getString(R.string.vb_cloud_http_error, api.httpCode)
             }
         }
@@ -851,6 +862,114 @@ internal object VitaBridgeCloudAuthDialogs {
         val field = SimpleField(root, edit, box, error, toggleBtn)
         edit.doAfterTextChanged { field.showError(null) }
         return field
+    }
+
+    internal fun buildAmberStatusBanner(
+        context: Context,
+        title: String,
+        body: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+        horizontalMarginDp: Int = 14,
+        topMarginDp: Int = 14,
+        bottomMarginDp: Int = 4,
+    ): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundResource(R.drawable.vb_bg_box_amber_tint_r12)
+        setPadding(dp(context, 14), dp(context, 11), dp(context, 14), dp(context, 11))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            marginStart = dp(context, horizontalMarginDp)
+            marginEnd = dp(context, horizontalMarginDp)
+            topMargin = dp(context, topMarginDp)
+            bottomMargin = dp(context, bottomMarginDp)
+        }
+        addView(TextView(context).apply {
+            text = title
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(color(context, R.color.vb_amber_ink))
+        })
+        addView(TextView(context).apply {
+            text = body
+            textSize = 12f
+            setTextColor(color(context, R.color.vb_ink2))
+            setLineSpacing(dp(context, 2).toFloat(), 1f)
+            setPadding(0, dp(context, 4), 0, 0)
+        })
+        if (!actionLabel.isNullOrBlank() && onAction != null) {
+            addView(
+                VitaBridgeButtons.full(
+                    context,
+                    actionLabel,
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                ) { onAction() }.apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        topMargin = dp(context, 8)
+                    }
+                },
+            )
+        }
+    }
+
+    fun showWaitlistDialog(activity: AppCompatActivity, server: String) {
+        val form = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val emailField = buildInput(
+            activity,
+            label = activity.getString(R.string.vb_cloud_email_label),
+            hint = activity.getString(R.string.vb_cloud_email_hint),
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+        )
+        form.addView(emailField.root)
+        val banner = buildBanner(activity)
+        form.addView(banner)
+
+        var submitting = false
+        var activeJob: Job? = null
+        val dialog = VitaBridgeDialogs.showCustomForm(
+            context = activity,
+            title = activity.getString(R.string.vb_cloud_waitlist_dialog_title),
+            subtitle = activity.getString(R.string.vb_cloud_waitlist_dialog_subtitle),
+            bodyView = form,
+            positiveLabel = activity.getString(R.string.vb_cloud_waitlist_submit),
+        ) { dlg, positiveBtn ->
+            if (submitting) return@showCustomForm
+            val email = emailField.value.trim()
+            if (!VitaBridgeCloudClient.isValidEmail(email)) {
+                emailField.showError(activity.getString(R.string.vb_cloud_email_invalid))
+                emailField.edit.requestFocus()
+                return@showCustomForm
+            }
+            banner.isVisible = false
+            submitting = true
+            positiveBtn.isEnabled = false
+            positiveBtn.alpha = VitaBridgeButtons.DISABLED_ALPHA
+            positiveBtn.text = activity.getString(R.string.vb_cloud_submitting)
+
+            activeJob = activity.lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        VitaBridgeCloudClient(server).joinWaitlist(email, currentLocaleTag(activity))
+                    }
+                }
+                submitting = false
+                if (activity.isFinishing || activity.isDestroyed) return@launch
+                res.onSuccess { already ->
+                    dlg.dismiss()
+                    Toast.makeText(
+                        activity,
+                        activity.getString(if (already) R.string.vb_cloud_waitlist_already else R.string.vb_cloud_waitlist_ok),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }.onFailure { err ->
+                    positiveBtn.isEnabled = true
+                    positiveBtn.alpha = 1f
+                    positiveBtn.text = activity.getString(R.string.vb_cloud_waitlist_submit)
+                    showBanner(banner, activity, formatCloudError(activity, err), isError = true)
+                }
+            }
+        }
+        dialog.setOnDismissListener { activeJob?.cancel() }
+        emailField.edit.requestFocus()
     }
 
     internal fun buildBetaPerkBanner(

@@ -251,6 +251,29 @@
     <string name="vb_cloud_delete_account_confirm">Permanently delete this cloud account and all data and keys on the server? This cannot be undone. Data on your phone is unaffected.</string>
     <string name="vb_cloud_delete_account_done">Cloud account deleted</string>
     <string name="vb_cloud_rate_limited">Too many requests; please wait a moment and try again.</string>
+    <string name="vb_cloud_err_maintenance">Cloud sync is temporarily under maintenance. Local app features and device sync remain unaffected.</string>
+    <string name="vb_cloud_err_server_down">The cloud server is temporarily unavailable. All local app features remain unaffected—please try again shortly.</string>
+    <string name="vb_cloud_err_network_down">Unable to reach the cloud server. Check your connection or try later; all local app features remain unaffected.</string>
+    <string name="vb_cloud_err_storage_quota">Cloud cache storage limit reached. Clear cloud data or use local export.</string>
+    <string name="vb_cloud_err_ingest_rate_limited">Hourly sync limit reached; sync will retry automatically later (local data is unaffected).</string>
+    <string name="vb_cloud_sync_err_maintenance">Cloud sync under maintenance · local data &amp; wearables unaffected; resumes automatically</string>
+    <string name="vb_cloud_sync_err_server_down">Cloud server temporarily unavailable · local data &amp; wearables unaffected; retries automatically</string>
+    <string name="vb_cloud_sync_err_network_down">Cannot reach cloud server · local data &amp; wearables unaffected; retries automatically</string>
+    <string name="vb_cloud_sync_err_storage_quota">Cloud cache storage full · clear cloud data in Account or use local export</string>
+    <string name="vb_cloud_sync_err_rate_limited">Hourly cloud sync limit reached · retries automatically later</string>
+    <string name="vb_cloud_outage_title">Unable to reach cloud server</string>
+    <string name="vb_cloud_outage_body">Cloud sync may be under maintenance or your network is offline. All local app features (wearables, charts, and local export) work normally. Retry shortly or switch to a self-hosted server.</string>
+    <string name="vb_cloud_outage_retry">Retry</string>
+    <string name="vb_cloud_maintenance_title">Cloud sync under maintenance</string>
+    <string name="vb_cloud_maintenance_body">New sign-ups and cloud uploads are briefly paused while we expand capacity. Local data and device sync are completely unaffected and will resume automatically.</string>
+    <string name="vb_cloud_capacity_full_title">Free beta slots are currently full</string>
+    <string name="vb_cloud_capacity_full_body">All local app features remain completely free and unaffected. Join the waitlist for the next capacity wave (existing accounts can still sign in, or use a self-hosted server).</string>
+    <string name="vb_cloud_waitlist_action">Join waitlist</string>
+    <string name="vb_cloud_waitlist_dialog_title">Join beta waitlist</string>
+    <string name="vb_cloud_waitlist_dialog_subtitle">Leave your email and we will notify you when the next beta slots or early-bird capacity open.</string>
+    <string name="vb_cloud_waitlist_submit">Join waitlist</string>
+    <string name="vb_cloud_waitlist_ok">Added to the waitlist—we will notify you when slots open</string>
+    <string name="vb_cloud_waitlist_already">This email is already on the waitlist</string>
     <string name="vb_cloud_sign_out_v1">Signing out clears local cloud tokens and stops cloud sync. Your server account remains active and you can sign back in anytime.</string>
 
     <string name="vb_cloud_prompt_universal">Please connect my VitaBridge read-only personal health data source:\n- Remote MCP (Streamable HTTP): %1$s\n- REST API Guide (public, no auth): %2$s\n- REST Base URL: %3$s\n- Read-only API Key Header: `Authorization: Bearer %4$s`\n\nFollow these steps:\n1. **Check available transport**: Prefer remote MCP; if remote MCP is not supported, call the REST API directly over outbound HTTPS with the `Authorization` header above (read the public REST API guide first if needed). If you can do neither, tell me honestly—never fabricate health data.\n2. **Save configuration (based on your environment)**:\n   - If you support custom remote MCP, add the MCP URL with the Bearer header above;\n   - If using REST with a persistent local workspace, save the API key in a fixed folder (e.g. `~/vitabridge/.env`, restricted permissions, never commit to Git) along with a small query script; otherwise, query directly with the header provided or guide me to enter the URL and key in client settings.\n3. **Index in your long-term memory (if supported)**: Save a concise 2–3 line **index pointer** into your long-term memory / workspace rules (e.g. whenever I ask about health, sleep, heart rate, HRV, steps, calories, weight/body fat, or workouts, query VitaBridge). **Store only the pointer—do NOT dump the raw API key or raw health records into chat memory.**\n4. **Verify connectivity right now**: Call `get_health_overview(days=7)` (or `GET %3$s/overview?days=7`) and report back:\n   - If data is present: summarize available date range and recent overview;\n   - If HTTP `200` returns `available_from: null`: explicitly confirm that **connection and auth succeeded**, and that the phone’s first sync is still uploading (ask me to wait a few seconds or tap Sync now).\n5. **Query &amp; quiet polling rules**: Always inspect `meta.truncated`, `meta.available_from`, `meta.cursor_expired`, and `meta.hint` (default live hot cache keeps %5$d days; older dates require on-demand backfill in the app). For periodic morning / weigh-in check-ins, poll `GET %3$s/events?cursor=&lt;next_cursor&gt;` and stay silent when `events` is empty.</string>

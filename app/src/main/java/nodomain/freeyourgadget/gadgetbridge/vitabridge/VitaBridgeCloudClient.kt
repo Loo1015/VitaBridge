@@ -71,6 +71,11 @@ data class CloudAuthCapabilities(
     val codeLength: Int = 6,
     val codeTtlSeconds: Int = 600,
     val resendCooldownSeconds: Int = 60,
+    val registrationOpen: Boolean = true,
+    val registrationFull: Boolean = false,
+    val waitlistEnabled: Boolean = true,
+    val maintenanceMode: Boolean = false,
+    val maintenanceMessage: String = "",
 )
 
 data class CloudSendCodeResult(
@@ -184,6 +189,8 @@ class VitaBridgeCloudClient(
     fun getAuthCapabilities(): CloudAuthCapabilities {
         ensureInternetEnabled()
         val json = executeJson("GET", "/v1/auth/capabilities")
+        val maintenanceMode = json.optBoolean("maintenance_mode", false)
+        val registrationFull = json.optBoolean("registration_full", false)
         return CloudAuthCapabilities(
             emailEnabled = json.optBoolean("email_enabled", true),
             anonymousEnabled = json.optBoolean("anonymous_enabled", false),
@@ -192,7 +199,22 @@ class VitaBridgeCloudClient(
             codeLength = json.optInt("code_length", 6).coerceIn(4, 12),
             codeTtlSeconds = json.optInt("code_ttl_seconds", 600).coerceAtLeast(60),
             resendCooldownSeconds = json.optInt("resend_cooldown_seconds", 60).coerceAtLeast(1),
+            registrationOpen = json.optBoolean("registration_open", !maintenanceMode && !registrationFull),
+            registrationFull = registrationFull,
+            waitlistEnabled = json.optBoolean("waitlist_enabled", true),
+            maintenanceMode = maintenanceMode,
+            maintenanceMessage = json.optString("maintenance_message", "").trim(),
         )
+    }
+
+    /** Joins the cloud beta waitlist when capacity is full. Returns true if email was already on the waitlist. */
+    fun joinWaitlist(email: String, locale: String = "zh"): Boolean {
+        ensureInternetEnabled()
+        val body = JSONObject()
+            .put("email", email.trim().lowercase())
+            .put("locale", locale.trim().ifBlank { "zh" }.take(16))
+        val json = executeJson("POST", "/v1/auth/waitlist", body = body.toString())
+        return json.optBoolean("already_registered", false)
     }
 
     fun sendEmailCode(
@@ -659,7 +681,31 @@ class VitaBridgeCloudClient(
                         httpCode = code,
                         errorKind = SinkErrorKind.SERVER,
                     )
-                    code == 408 || code == 429 || code in 500..599 -> DeliveryOutcome.RetryableFailure(
+                    code == 429 && error.errorCode == "account_storage_quota_exceeded" -> DeliveryOutcome.PermanentFailure(
+                        reason = context?.getString(R.string.vb_cloud_sync_err_storage_quota)
+                            ?: "HTTP 429 cloud storage quota reached",
+                        httpCode = code,
+                        errorKind = SinkErrorKind.SERVER,
+                    )
+                    code == 429 && error.errorCode == "ingest_rate_limited" -> DeliveryOutcome.RetryableFailure(
+                        reason = context?.getString(R.string.vb_cloud_sync_err_rate_limited)
+                            ?: "HTTP 429 hourly sync limit reached",
+                        httpCode = code,
+                        errorKind = SinkErrorKind.SERVER,
+                    )
+                    code == 503 && error.errorCode == "cloud_maintenance" -> DeliveryOutcome.RetryableFailure(
+                        reason = context?.getString(R.string.vb_cloud_sync_err_maintenance)
+                            ?: "Cloud sync under maintenance; local app data unaffected",
+                        httpCode = code,
+                        errorKind = SinkErrorKind.SERVER,
+                    )
+                    code in 500..599 -> DeliveryOutcome.RetryableFailure(
+                        reason = context?.getString(R.string.vb_cloud_sync_err_server_down)
+                            ?: "HTTP $code cloud server temporarily unavailable",
+                        httpCode = code,
+                        errorKind = SinkErrorKind.SERVER,
+                    )
+                    code == 408 || code == 429 -> DeliveryOutcome.RetryableFailure(
                         reason = "HTTP $code ${error.errorCode}",
                         httpCode = code,
                         errorKind = SinkErrorKind.SERVER,
@@ -673,8 +719,8 @@ class VitaBridgeCloudClient(
             }
             if (error is IOException) {
                 return DeliveryOutcome.RetryableFailure(
-                    reason = context?.getString(R.string.vb_r2_hc_webhook_network_error)
-                        ?: "Network connection failed; please retry later",
+                    reason = context?.getString(R.string.vb_cloud_sync_err_network_down)
+                        ?: "Cannot reach cloud server; local data unaffected",
                     errorKind = SinkErrorKind.NETWORK,
                 )
             }

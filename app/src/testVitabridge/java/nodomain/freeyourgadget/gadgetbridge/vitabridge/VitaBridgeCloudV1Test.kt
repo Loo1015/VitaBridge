@@ -1834,4 +1834,72 @@ class VitaBridgeCloudV1Test {
         assertEquals(47, replaced.size) // first 48 minus exact hourStartMs at index 0
         assertFalse(dayStartMs in replaced)
     }
+
+    @Test
+    fun guardrails_capabilitiesWaitlistMaintenanceAndOutageFeedback() {
+        val mockHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val key = "${req.method} ${req.url.encodedPath}"
+                val (code, json) = when (key) {
+                    "GET /v1/auth/capabilities" -> 200 to """{"email_enabled":true,"anonymous_enabled":false,"invite_code_required":false,"password_min_length":8,"code_length":6,"code_ttl_seconds":600,"resend_cooldown_seconds":60,"registration_open":false,"registration_full":true,"waitlist_enabled":true,"maintenance_mode":false,"maintenance_message":""}"""
+                    "POST /v1/auth/waitlist" -> 200 to """{"status":"ok","already_registered":false}"""
+                    else -> error("Unexpected request: $key")
+                }
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(code)
+                    .message("OK")
+                    .body(json.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+
+        val client = VitaBridgeCloudClient("https://api.vitabridge.org", httpClient = mockHttp)
+        val caps = client.getAuthCapabilities()
+        assertFalse(caps.registrationOpen)
+        assertTrue(caps.registrationFull)
+        assertTrue(caps.waitlistEnabled)
+        assertFalse(caps.maintenanceMode)
+        assertFalse(client.joinWaitlist("tester@example.com", "zh-CN"))
+
+        val zhCtx = localizedContext(Locale.SIMPLIFIED_CHINESE)
+        val maintOutcome = VitaBridgeCloudClient.outcomeFromThrowable(
+            zhCtx,
+            VitaBridgeCloudClient.ApiException(503, "cloud_maintenance", "Upgrading"),
+        )
+        assertTrue(maintOutcome is DeliveryOutcome.RetryableFailure)
+        assertTrue((maintOutcome as DeliveryOutcome.RetryableFailure).reason.contains("本地"))
+
+        val downOutcome = VitaBridgeCloudClient.outcomeFromThrowable(
+            zhCtx,
+            VitaBridgeCloudClient.ApiException(502, "http_error", "Bad Gateway"),
+        )
+        assertTrue(downOutcome is DeliveryOutcome.RetryableFailure)
+        assertTrue((downOutcome as DeliveryOutcome.RetryableFailure).reason.contains("本地"))
+
+        val netOutcome = VitaBridgeCloudClient.outcomeFromThrowable(
+            zhCtx,
+            java.net.ConnectException("Connection refused"),
+        )
+        assertTrue(netOutcome is DeliveryOutcome.RetryableFailure)
+        assertTrue((netOutcome as DeliveryOutcome.RetryableFailure).reason.contains("本地"))
+
+        val storageOutcome = VitaBridgeCloudClient.outcomeFromThrowable(
+            zhCtx,
+            VitaBridgeCloudClient.ApiException(429, "account_storage_quota_exceeded", "Full"),
+        )
+        assertTrue(storageOutcome is DeliveryOutcome.PermanentFailure)
+
+        val rateOutcome = VitaBridgeCloudClient.outcomeFromThrowable(
+            zhCtx,
+            VitaBridgeCloudClient.ApiException(429, "ingest_rate_limited", "Limit"),
+        )
+        assertTrue(rateOutcome is DeliveryOutcome.RetryableFailure)
+
+        val netErrText = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccountActivity
+            .formatCloudError(zhCtx, java.net.SocketTimeoutException("timeout"))
+        assertTrue(netErrText.contains("本地功能不受影响"))
+    }
 }

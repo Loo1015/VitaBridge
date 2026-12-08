@@ -93,6 +93,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
     private var configuringCloud = false
     private var cloudCapabilities = CloudAuthCapabilities()
     private var probedCloudServer: String? = null
+    private var cloudServerUnreachable = false
     private var syncingCloud = false
     private var initialCloudSyncing = false
     private var advancedServerExpanded = false
@@ -295,27 +296,78 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             probeCloudCapabilitiesIfNeeded(prefs)
             val card = newCard()
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            if (!prefs.isCloudServerCustomized) {
-                box.addView(
-                    VitaBridgeCloudAuthDialogs.buildBetaPerkBanner(
-                        this,
-                        horizontalMarginDp = 14,
-                        topMarginDp = 14,
-                        bottomMarginDp = 4,
-                    ),
-                )
+            val canRegister = !cloudServerUnreachable && cloudCapabilities.registrationOpen
+            when {
+                cloudServerUnreachable -> {
+                    box.addView(
+                        VitaBridgeCloudAuthDialogs.buildAmberStatusBanner(
+                            this,
+                            title = getString(R.string.vb_cloud_outage_title),
+                            body = getString(R.string.vb_cloud_outage_body),
+                            actionLabel = getString(R.string.vb_cloud_outage_retry),
+                            onAction = {
+                                cloudServerUnreachable = false
+                                probeCloudCapabilitiesIfNeeded(prefs, force = true)
+                                renderOutletPanel()
+                            },
+                        ),
+                    )
+                }
+                cloudCapabilities.maintenanceMode -> {
+                    val body = cloudCapabilities.maintenanceMessage.ifBlank {
+                        getString(R.string.vb_cloud_maintenance_body)
+                    }
+                    box.addView(
+                        VitaBridgeCloudAuthDialogs.buildAmberStatusBanner(
+                            this,
+                            title = getString(R.string.vb_cloud_maintenance_title),
+                            body = body,
+                        ),
+                    )
+                }
+                cloudCapabilities.registrationFull -> {
+                    box.addView(
+                        VitaBridgeCloudAuthDialogs.buildAmberStatusBanner(
+                            this,
+                            title = getString(R.string.vb_cloud_capacity_full_title),
+                            body = getString(R.string.vb_cloud_capacity_full_body),
+                            actionLabel = if (cloudCapabilities.waitlistEnabled) {
+                                getString(R.string.vb_cloud_waitlist_action)
+                            } else {
+                                null
+                            },
+                            onAction = if (cloudCapabilities.waitlistEnabled) {
+                                { VitaBridgeCloudAuthDialogs.showWaitlistDialog(this, prefs.cloudServer) }
+                            } else {
+                                null
+                            },
+                        ),
+                    )
+                }
+                !prefs.isCloudServerCustomized -> {
+                    box.addView(
+                        VitaBridgeCloudAuthDialogs.buildBetaPerkBanner(
+                            this,
+                            horizontalMarginDp = 14,
+                            topMarginDp = 14,
+                            bottomMarginDp = 4,
+                        ),
+                    )
+                }
             }
             if (cloudCapabilities.emailEnabled || !cloudCapabilities.anonymousEnabled) {
-                box.addView(VitaBridgeRows.actionRow(
-                    this,
-                    title = getString(R.string.vb_cloud_email_register_title),
-                    actionLabel = getString(if (configuringCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_email_register_action),
-                    subtitle = getString(R.string.vb_cloud_email_register_subtitle),
-                    badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
-                    tone = VitaBridgeButtons.Tone.PRIMARY,
-                    enabled = !configuringCloud,
-                ) { promptQuickEmailRegister(prefs) }.root)
-                VitaBridgeSurfaces.addDivider(box)
+                if (canRegister) {
+                    box.addView(VitaBridgeRows.actionRow(
+                        this,
+                        title = getString(R.string.vb_cloud_email_register_title),
+                        actionLabel = getString(if (configuringCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_email_register_action),
+                        subtitle = getString(R.string.vb_cloud_email_register_subtitle),
+                        badge = VitaBridgeRows.IconBadge(R.drawable.ic_vb_cloud, R.color.vb_teal_ink, R.color.vb_teal_tint),
+                        tone = VitaBridgeButtons.Tone.PRIMARY,
+                        enabled = !configuringCloud,
+                    ) { promptQuickEmailRegister(prefs) }.root)
+                    VitaBridgeSurfaces.addDivider(box)
+                }
                 box.addView(VitaBridgeRows.actionRow(
                     this,
                     title = getString(R.string.vb_cloud_email_login_title),
@@ -327,15 +379,17 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             }
             if (cloudCapabilities.anonymousEnabled) {
                 if (cloudCapabilities.emailEnabled) VitaBridgeSurfaces.addDivider(box)
-                box.addView(VitaBridgeRows.actionRow(
-                    this,
-                    title = getString(R.string.vb_cloud_anon_create_title),
-                    actionLabel = getString(if (configuringCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_anon_create_action),
-                    subtitle = getString(R.string.vb_cloud_anon_create_subtitle),
-                    tone = if (cloudCapabilities.emailEnabled) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.PRIMARY,
-                    enabled = !configuringCloud,
-                ) { promptQuickAnonymousRegister(prefs) }.root)
-                VitaBridgeSurfaces.addDivider(box)
+                if (canRegister) {
+                    box.addView(VitaBridgeRows.actionRow(
+                        this,
+                        title = getString(R.string.vb_cloud_anon_create_title),
+                        actionLabel = getString(if (configuringCloud) R.string.vb_cloud_connecting else R.string.vb_cloud_anon_create_action),
+                        subtitle = getString(R.string.vb_cloud_anon_create_subtitle),
+                        tone = if (cloudCapabilities.emailEnabled) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.PRIMARY,
+                        enabled = !configuringCloud,
+                    ) { promptQuickAnonymousRegister(prefs) }.root)
+                    VitaBridgeSurfaces.addDivider(box)
+                }
                 box.addView(VitaBridgeRows.actionRow(
                     this,
                     title = getString(R.string.vb_cloud_recovery_login_title),
@@ -1115,10 +1169,15 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         if (!force && server == probedCloudServer) return
         probedCloudServer = server
         lifecycleScope.launch {
-            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server) ?: return@launch
+            val fetched = VitaBridgeCloudAuthDialogs.fetchCapabilitiesQuietly(server)
             if (isFinishing || isDestroyed || prefs.cloudServer.trim() != server) return@launch
-            if (fetched != cloudCapabilities) {
+            val unreachable = fetched == null
+            val changed = unreachable != cloudServerUnreachable || (fetched != null && fetched != cloudCapabilities)
+            cloudServerUnreachable = unreachable
+            if (fetched != null) {
                 cloudCapabilities = fetched
+            }
+            if (changed) {
                 renderOutletPanel()
             }
         }
