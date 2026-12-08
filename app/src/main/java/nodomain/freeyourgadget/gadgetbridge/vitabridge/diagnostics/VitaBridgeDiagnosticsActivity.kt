@@ -15,7 +15,6 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -255,22 +254,26 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         }
         if (edit != null) button(R.string.vb_diagnostics_edit, primary = false, action = edit)
         if (pending) button(R.string.delete, primary = false) {
-            MaterialAlertDialogBuilder(this)
-                .setMessage(R.string.vb_diagnostics_discard)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.delete) { _, _ ->
-                    busy = true
-                    lifecycleScope.launch {
-                        try {
-                            handleFailure {
-                                withContext(Dispatchers.IO) { upload.discard(report) }
-                                startPage()
-                            }
-                        } finally {
-                            busy = false
+            VitaBridgeDialogs.showConfirm(
+                context = this,
+                title = getString(R.string.delete),
+                message = getString(R.string.vb_diagnostics_discard),
+                positiveLabel = getString(R.string.delete),
+                negativeLabel = getString(R.string.cancel),
+                destructive = true,
+            ) {
+                busy = true
+                lifecycleScope.launch {
+                    try {
+                        handleFailure {
+                            withContext(Dispatchers.IO) { upload.discard(report) }
+                            startPage()
                         }
+                    } finally {
+                        busy = false
                     }
-                }.show()
+                }
+            }
         }
     }
 
@@ -280,11 +283,18 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            MaterialAlertDialogBuilder(this)
-                .setMessage(R.string.vb_diagnostics_failed)
-                .setCancelable(false)
-                .setPositiveButton(R.string.ok) { _, _ -> renderInitial(previewedDraft, previewedDraft != null) }
-                .show()
+            VitaBridgeDialogs.showConfirm(
+                context = this,
+                title = getString(R.string.vb_diagnostics_title),
+                message = getString(R.string.vb_diagnostics_failed),
+                positiveLabel = getString(R.string.ok),
+                negativeLabel = null,
+            ) {
+                renderInitial(previewedDraft, previewedDraft != null)
+            }.apply {
+                setCancelable(false)
+                setCanceledOnTouchOutside(false)
+            }
         }
     }
 

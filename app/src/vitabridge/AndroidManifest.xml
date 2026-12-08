@@ -113,6 +113,9 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity"
+            android:exported="false" />
+        <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity"
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
