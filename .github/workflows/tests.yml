@@ -9,7 +9,21 @@ on:
   push:
     branches:
       - master
+    # 仅改文档/素材时跳过全量单测；用 *.md 而非 **.md 避免误伤可能打进 APK 的资源。
+    # 若日后开启 Branch Protection Required checks，需改用 paths-filter / gate job。
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - 'assets/readme/**'
+      - 'LICENSE*'
+      - '.gitignore'
   pull_request:
+    paths-ignore:
+      - '*.md'
+      - 'docs/**'
+      - 'assets/readme/**'
+      - 'LICENSE*'
+      - '.gitignore'
   workflow_dispatch:
 
 concurrency:
@@ -49,6 +63,17 @@ jobs:
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
+
+      # Robolectric 4.x 运行时通过 MavenArtifactFetcher 将 android-all-instrumented
+      # 下载到 ~/.m2/repository/org/robolectric（不被 setup-gradle 缓存），
+      # 缓存该目录以减少每次重复下载及偶发网络 IOException。
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-m2-v1-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          restore-keys: |
+            robolectric-m2-v1-${{ runner.os }}-
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
