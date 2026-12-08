@@ -289,6 +289,10 @@ export VITABRIDGE_KEY_PASSWORD="***"
 >
 > **商标声明**：文中及界面示例中提及的所有品牌、设备型号与产品名称均归其各自商标持有人所有，仅用于说明设备互操作性；本项目与任何硬件厂商无官方关联或背书。
 
+<p align="center">
+  <a href="https://github.com/oil-oil/beautify-github-readme"><img src="assets/readme/made-with-beautify.svg" width="300" alt="README made with beautify-github-readme" /></a>
+</p>
+
 ---
 
 ## 致谢与开源协议

@@ -291,6 +291,10 @@ If you hit pairing, sync, or UI issues, please open a [GitHub Issue](https://git
 >
 > **Trademarks**: All brand names, device models, and product names mentioned in this repository or screenshots belong to their respective owners and are used solely to indicate interoperability. This project is not affiliated with or endorsed by any hardware manufacturer.
 
+<p align="center">
+  <a href="https://github.com/oil-oil/beautify-github-readme"><img src="assets/readme/made-with-beautify.svg" width="300" alt="README made with beautify-github-readme" /></a>
+</p>
+
 ---
 
 ## Credits & License

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="420" height="64" viewBox="0 0 420 64"
+     role="img" aria-labelledby="mw-title mw-desc">
+  <title id="mw-title">README made with beautify-github-readme</title>
+  <desc id="mw-desc">Compact VitaBridge paper-card signature linking to the beautify-github-readme skill repository.</desc>
+
+  <defs>
+    <linearGradient id="mw-bridge" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0F9D8A"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="mw-wash" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F7FAFC"/>
+      <stop offset="100%" stop-color="#EDF3F6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Complete paper-card background readable on both GitHub light & dark themes -->
+  <rect x="1" y="1" width="418" height="62" rx="16" fill="url(#mw-wash)" stroke="#CBD8E2" stroke-width="1.5"/>
+
+  <!-- VitaBridge native motif: icon tile with status lamp + pulse-to-bridge arc -->
+  <g id="vb-motif" transform="translate(14 12)">
+    <rect width="40" height="40" rx="11" fill="#FFFFFF" stroke="#DCE5EC" stroke-width="1.2"/>
+    <!-- Subtle ECG pulse bridging into open endpoint node -->
+    <path d="M7 22 H12 L15 14 L18.5 28 L21.5 18 L24 22 H27.5"
+          fill="none" stroke="url(#mw-bridge)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Status lamp dot (VitaBridgeStatusLampView cue) -->
+    <circle cx="31.5" cy="22" r="5" fill="#0F9D8A" fill-opacity="0.16"/>
+    <circle cx="31.5" cy="22" r="2.6" fill="#0F9D8A"/>
+  </g>
+
+  <!-- Hairline divider -->
+  <line x1="66" y1="18" x2="66" y2="46" stroke="#D5E0E8" stroke-width="1"/>
+
+  <!-- Typography block -->
+  <g id="mw-copy" transform="translate(80 0)">
+    <circle cx="4" cy="22.5" r="2.5" fill="#0F9D8A"/>
+    <text x="12" y="26"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="10.5" font-weight="700" letter-spacing="1.2" fill="#475569">README MADE WITH</text>
+    <text x="0" y="45.5"
+          font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
+          font-size="17" font-weight="700" letter-spacing="-0.2" fill="#0C1820">beautify-github-readme</text>
+  </g>
+
+  <!-- Restrained outbound-arrow pill -->
+  <g id="mw-arrow" transform="translate(368 18)">
+    <rect width="34" height="28" rx="9" fill="#E0F2FE" stroke="#BAE6FD" stroke-width="1"/>
+    <path d="M13 18 L21 10 M15 10 H21 V16"
+          fill="none" stroke="#0284C7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
