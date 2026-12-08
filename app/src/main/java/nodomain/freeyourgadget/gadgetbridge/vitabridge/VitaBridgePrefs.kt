@@ -113,8 +113,13 @@ class VitaBridgeSecretStore(
         val access = snapshot[KEY_V1_ACCESS_TOKEN] as? String ?: return null
         val refresh = snapshot[KEY_V1_REFRESH_TOKEN] as? String ?: return null
         val emailMasked = snapshot[KEY_V1_EMAIL_MASKED] as? String
+        val emailFull = snapshot[KEY_V1_EMAIL_FULL] as? String
         val authMode = (snapshot[KEY_V1_AUTH_MODE] as? String)?.takeIf { it.isNotBlank() }
-            ?: if (!emailMasked.isNullOrBlank()) CloudV1Session.AUTH_MODE_EMAIL else CloudV1Session.AUTH_MODE_ANONYMOUS
+            ?: if (!emailFull.isNullOrBlank() || !emailMasked.isNullOrBlank()) {
+                CloudV1Session.AUTH_MODE_EMAIL
+            } else {
+                CloudV1Session.AUTH_MODE_ANONYMOUS
+            }
         return CloudV1Session(
             server = server,
             accountId = accountId,
@@ -124,6 +129,7 @@ class VitaBridgeSecretStore(
             mcpTokenPrefix = snapshot[KEY_V1_MCP_PREFIX] as? String,
             recoveryCode = snapshot[KEY_V1_RECOVERY_CODE] as? String,
             emailMasked = emailMasked,
+            emailFull = emailFull,
             authMode = authMode,
             retentionDays = (snapshot[KEY_V1_RETENTION_DAYS] as? Int) ?: 30,
             backfillRetentionDays = (snapshot[KEY_V1_BACKFILL_RETENTION_DAYS] as? Int) ?: 7,
@@ -144,6 +150,7 @@ class VitaBridgeSecretStore(
         if (session.mcpTokenPrefix != null) editor.putString(KEY_V1_MCP_PREFIX, session.mcpTokenPrefix) else editor.remove(KEY_V1_MCP_PREFIX)
         if (session.recoveryCode != null) editor.putString(KEY_V1_RECOVERY_CODE, session.recoveryCode) else editor.remove(KEY_V1_RECOVERY_CODE)
         if (session.emailMasked != null) editor.putString(KEY_V1_EMAIL_MASKED, session.emailMasked) else editor.remove(KEY_V1_EMAIL_MASKED)
+        editor.putString(KEY_V1_EMAIL_FULL, session.emailFull)
         editor.putString(KEY_V1_AUTH_MODE, session.authMode)
         if (!editor.commit()) throw IOException("Could not save cloud v1 session")
     }
@@ -194,6 +201,7 @@ class VitaBridgeSecretStore(
                 .remove(KEY_V1_MCP_PREFIX)
                 .remove(KEY_V1_RECOVERY_CODE)
                 .remove(KEY_V1_EMAIL_MASKED)
+                .remove(KEY_V1_EMAIL_FULL)
                 .remove(KEY_V1_AUTH_MODE)
                 .remove(KEY_V1_RETENTION_DAYS)
                 .remove(KEY_V1_BACKFILL_RETENTION_DAYS)
@@ -250,6 +258,7 @@ class VitaBridgeSecretStore(
         private const val KEY_V1_MCP_PREFIX = "v1_mcp_prefix"
         private const val KEY_V1_RECOVERY_CODE = "v1_recovery_code"
         private const val KEY_V1_EMAIL_MASKED = "v1_email_masked"
+        private const val KEY_V1_EMAIL_FULL = "cloud_v1_email_full"
         private const val KEY_V1_AUTH_MODE = "v1_auth_mode"
         private const val KEY_V1_RETENTION_DAYS = "v1_retention_days"
         private const val KEY_V1_BACKFILL_RETENTION_DAYS = "v1_backfill_retention_days"

@@ -45,9 +45,13 @@ data class CloudV1Session(
     val retentionDays: Int = 30,
     val backfillRetentionDays: Int = 7,
     val encryptionEnabled: Boolean = false,
+    val emailFull: String? = null,
 ) {
     val isEmailAccount: Boolean
-        get() = authMode == AUTH_MODE_EMAIL || !emailMasked.isNullOrBlank()
+        get() = authMode == AUTH_MODE_EMAIL || displayEmail != null
+
+    val displayEmail: String?
+        get() = emailFull?.takeIf { it.isNotBlank() } ?: emailMasked?.takeIf { it.isNotBlank() }
 
     val displayLabel: String
         get() = emailMasked?.takeIf { it.isNotBlank() } ?: accountId
@@ -221,8 +225,9 @@ class VitaBridgeCloudClient(
         inviteCode: String? = null,
     ): CloudV1Session {
         ensureInternetEnabled()
+        val normalizedEmail = email.trim().lowercase()
         val body = JSONObject()
-            .put("email", email.trim().lowercase())
+            .put("email", normalizedEmail)
             .put("code", code.trim())
             .put("password", password)
             .put("timezone", timezone.ifBlank { "UTC" })
@@ -241,6 +246,7 @@ class VitaBridgeCloudClient(
             mcpTokenPrefix = json.optNullableString("mcp_token_prefix"),
             recoveryCode = null,
             emailMasked = json.optNullableString("email_masked"),
+            emailFull = normalizedEmail,
             authMode = CloudV1Session.AUTH_MODE_EMAIL,
             retentionDays = json.optInt("retention_days", 30).coerceAtLeast(1),
             backfillRetentionDays = json.optInt("backfill_retention_days", 7).coerceAtLeast(1),
@@ -254,8 +260,9 @@ class VitaBridgeCloudClient(
         deviceLabel: String = "Android",
     ): CloudV1Session {
         ensureInternetEnabled()
+        val normalizedEmail = email.trim().lowercase()
         val body = JSONObject()
-            .put("email", email.trim().lowercase())
+            .put("email", normalizedEmail)
             .put("password", password)
             .put("device_label", deviceLabel.ifBlank { "Android" }.take(120))
         val json = executeJson("POST", "/v1/auth/email/login", body = body.toString())
@@ -268,6 +275,7 @@ class VitaBridgeCloudClient(
             mcpTokenPrefix = json.optNullableString("mcp_token_prefix"),
             recoveryCode = null,
             emailMasked = json.optNullableString("email_masked"),
+            emailFull = normalizedEmail,
             authMode = CloudV1Session.AUTH_MODE_EMAIL,
             retentionDays = json.optInt("retention_days", 30).coerceAtLeast(1),
             backfillRetentionDays = json.optInt("backfill_retention_days", 7).coerceAtLeast(1),

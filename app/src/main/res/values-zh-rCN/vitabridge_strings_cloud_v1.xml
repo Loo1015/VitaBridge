@@ -64,6 +64,7 @@
     <string name="vb_cloud_submitting">提交中…</string>
     <string name="vb_cloud_account_id_copied">已复制账号 ID</string>
     <string name="vb_cloud_email_row_title">绑定邮箱</string>
+    <string name="vb_cloud_email_copied">已复制邮箱地址</string>
     <string name="vb_cloud_anon_section_title">自部署匿名模式</string>
 
     <string name="vb_cloud_err_email_exists">该邮箱已注册，请直接登录或点击「忘记密码」。</string>

@@ -266,8 +266,12 @@ class VitaBridgeAccountActivity : AppCompatActivity() {
         }
 
         val infoCard = page.section(topMarginDp = 12)
-        if (!session.emailMasked.isNullOrBlank()) {
-            page.row(infoCard, getString(R.string.vb_cloud_email_row_title), session.emailMasked, showChevron = false)
+        session.displayEmail?.let { email ->
+            val label = getString(R.string.vb_cloud_email_row_title)
+            page.row(infoCard, label, email, showChevron = false) {
+                VitaBridgeCloudAuthDialogs.copySensitiveToClipboard(this, label, email)
+                Toast.makeText(this, R.string.vb_cloud_email_copied, Toast.LENGTH_SHORT).show()
+            }
             page.divider(infoCard)
         }
         page.row(infoCard, getString(R.string.vb_cloud_server), session.server, showChevron = false)

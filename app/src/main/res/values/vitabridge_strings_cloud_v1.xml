@@ -64,6 +64,7 @@
     <string name="vb_cloud_submitting">Submitting…</string>
     <string name="vb_cloud_account_id_copied">Account ID copied</string>
     <string name="vb_cloud_email_row_title">Email</string>
+    <string name="vb_cloud_email_copied">Email address copied</string>
     <string name="vb_cloud_anon_section_title">Self-hosted anonymous mode</string>
 
     <string name="vb_cloud_err_email_exists">This email is already registered. Sign in or reset your password instead.</string>

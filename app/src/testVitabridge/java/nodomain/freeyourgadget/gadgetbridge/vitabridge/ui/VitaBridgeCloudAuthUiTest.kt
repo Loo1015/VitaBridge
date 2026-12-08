@@ -26,7 +26,11 @@ import android.text.method.HideReturnsTransformationMethod
 import android.text.method.PasswordTransformationMethod
 import android.text.method.SingleLineTransformationMethod
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
+import io.mockk.every
+import io.mockk.mockkConstructor
+import io.mockk.unmockkConstructor
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
@@ -35,6 +39,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.CloudAuthCapabilities
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.CloudV1Session
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudClient
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -43,6 +48,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import org.w3c.dom.Element
 import java.io.File
 import java.util.Locale
@@ -56,6 +62,37 @@ class VitaBridgeCloudAuthUiTest : TestBase() {
     private fun localizedContext(locale: Locale): Context {
         val cfg = Configuration(app.resources.configuration).apply { setLocale(locale) }
         return app.createConfigurationContext(cfg)
+    }
+
+    @Test
+    fun accountPageDisplaysAndCopiesFullEmailOrLegacyMaskedEmail() {
+        val legacy = CloudV1Session("https://example.com", "vb_test", "access", "refresh", emailMasked = "a***e@example.com")
+        mockkConstructor(VitaBridgeSecretStore::class)
+        try {
+            for (session in listOf(legacy.copy(emailFull = "alice@example.com"), legacy)) {
+                every { anyConstructed<VitaBridgeSecretStore>().cloudV1Session() } returns session
+                val activity = Robolectric.buildActivity(VitaBridgeAccountActivity::class.java).setup().get()
+                val expected = session.emailFull ?: legacy.emailMasked
+                val views = descendants(activity.findViewById(android.R.id.content)).filterIsInstance<TextView>().toList()
+                val value = views.single { it.text.toString() == expected }
+                if (session.emailFull != null) assertTrue(views.none { it.text.toString() == legacy.emailMasked })
+                val row = generateSequence<View>(value) { it.parent as? View }.first { it.isClickable }
+                assertTrue(row.performClick())
+                val clipboard = activity.getSystemService(ClipboardManager::class.java)
+                assertEquals(expected, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+                assertEquals(activity.getString(R.string.vb_cloud_email_copied), ShadowToast.getTextOfLatestToast())
+                activity.finish()
+            }
+        } finally {
+            unmockkConstructor(VitaBridgeSecretStore::class)
+        }
+    }
+
+    private fun descendants(root: View): Sequence<View> = sequence {
+        yield(root)
+        if (root is ViewGroup) {
+            for (index in 0 until root.childCount) yieldAll(descendants(root.getChildAt(index)))
+        }
     }
 
     @Test
