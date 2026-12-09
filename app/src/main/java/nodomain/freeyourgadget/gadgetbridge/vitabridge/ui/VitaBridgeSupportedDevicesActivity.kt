@@ -168,13 +168,17 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         listContainer.removeAllViews()
 
+        val activeLocale = currentLocale()
         val q = currentQuery.lowercase(Locale.ROOT)
         val filtered = allEntries.filter { entry ->
             val catOk = selectedCategory == Category.ALL || entry.category == selectedCategory
-            val qOk = q.isEmpty() ||
-                entry.model.lowercase(Locale.ROOT).contains(q) ||
-                entry.brand.lowercase(Locale.ROOT).contains(q) ||
-                getString(entry.category.labelRes).lowercase(Locale.ROOT).contains(q)
+            val qOk = q.isEmpty() || matchesQuery(
+                brand = entry.brand,
+                model = entry.model,
+                categoryLabel = getString(entry.category.labelRes),
+                query = q,
+                locale = activeLocale,
+            )
             catOk && qOk
         }
 
@@ -196,10 +200,11 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
                 normalizeBrand(rawManufacturer, type.name)
             }.toSet()
         }.getOrDefault(emptySet())
-        val byBrand = filtered.groupBy { it.brand }.entries.sortedWith(
-            compareByDescending<Map.Entry<String, List<DeviceEntry>>> { it.key in pairedBrands }
-                .thenBy { it.key.lowercase(Locale.US) }
-        )
+        val otherLabel = getString(R.string.vb_r2_dev_supported_other_brands)
+        val brandComparator = brandSortComparator(pairedBrands, activeLocale, otherLabel)
+        val byBrand = filtered.groupBy { it.brand }.entries.sortedWith { a, b ->
+            brandComparator.compare(a.key, b.key)
+        }
 
         for ((brand, models) in byBrand) {
             val isExpanded = q.isNotEmpty() || brand in expandedBrands || byBrand.size <= 3
@@ -224,7 +229,7 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
                 }
             }
             headerRow.addView(TextView(this).apply {
-                text = brand
+                text = displayBrandName(brand, activeLocale)
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(this@VitaBridgeSupportedDevicesActivity, R.color.vb_ink))
@@ -443,7 +448,151 @@ class VitaBridgeSupportedDevicesActivity : AppCompatActivity() {
         }
     }
 
+    private fun currentLocale(): Locale {
+        val locales = resources.configuration.locales
+        return if (!locales.isEmpty) locales[0] else Locale.getDefault()
+    }
+
     private fun formatModelName(enumName: String): String =
         enumName.replace('_', ' ').lowercase(Locale.US)
             .split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }
+
+    companion object {
+        /**
+         * Popular wearable, smart-scale, and sports-accessory brands surfaced first when the UI
+         * language is Chinese. All remaining brands stay visible in A-Z order; non-Chinese locales
+         * stay strictly alphabetical after paired brands so the catalog remains brand-neutral.
+         */
+        internal val ZH_PRIORITY_BRANDS: List<String> = listOf(
+            "Huawei",
+            "Honor",
+            "Xiaomi",
+            "Huami / Amazfit",
+            "Garmin",
+            "Samsung",
+            "Realme",
+            "Shokz",
+            "Casio",
+            "Sony",
+            "Lenovo",
+            "Haylou",
+            "iGPSPORT",
+            "Coospo",
+            "Colmi",
+            "Zeblaze",
+            "Kieslect",
+            "LeFu",
+            "Chipsea",
+            "Viatom",
+            "DJI",
+            "1MORE",
+            "Moondrop",
+            "Pebble",
+            "Fossil",
+            "Withings",
+            "Polar",
+            "Nothing",
+            "Beurer",
+        )
+
+        private val ZH_PRIORITY_RANK: Map<String, Int> =
+            ZH_PRIORITY_BRANDS.withIndex().associate { (index, name) ->
+                name.lowercase(Locale.US) to index
+            }
+
+        private val ZH_DISPLAY_LABELS: Map<String, String> = mapOf(
+            "Huawei" to "华为 · Huawei",
+            "Honor" to "荣耀 · Honor",
+            "Xiaomi" to "小米 / Redmi · Xiaomi",
+            "Huami / Amazfit" to "华米 · Amazfit",
+            "Garmin" to "佳明 · Garmin",
+            "Samsung" to "三星 · Samsung",
+            "Realme" to "真我 · Realme",
+            "Shokz" to "韶音 · Shokz",
+            "Casio" to "卡西欧 · Casio",
+            "Sony" to "索尼 · Sony",
+            "Lenovo" to "联想 · Lenovo",
+            "LeFu" to "乐福 · LeFu",
+            "Chipsea" to "芯海 / 轻牛 · Chipsea",
+            "DJI" to "大疆 · DJI",
+            "1MORE" to "万魔 · 1MORE",
+            "Moondrop" to "水月雨 · Moondrop",
+        )
+
+        private val ZH_SEARCH_ALIASES: Map<String, List<String>> = mapOf(
+            "Xiaomi" to listOf("小米", "红米", "米家"),
+            "Huami / Amazfit" to listOf("华米", "跃我", "zepp"),
+            "LeFu" to listOf("乐福", "onebyone"),
+            "Chipsea" to listOf("芯海", "轻牛", "yolanda"),
+            "Viatom" to listOf("乐普", "wellue"),
+            "iGPSPORT" to listOf("迹驰"),
+            "Coospo" to listOf("酷思"),
+            "Haylou" to listOf("嘿喽"),
+            "Beurer" to listOf("博雅"),
+            "Withings" to listOf("诺基亚"),
+            "Polar" to listOf("博能"),
+        )
+
+        private val TRAILING_GENERIC_BRANDS: Set<String> = setOf(
+            "generic",
+            "unknown",
+            "brandless",
+        )
+
+        internal fun displayBrandName(brand: String, locale: Locale): String =
+            if (locale.language.equals("zh", ignoreCase = true)) {
+                ZH_DISPLAY_LABELS[brand] ?: brand
+            } else {
+                brand
+            }
+
+        internal fun brandSortComparator(
+            pairedBrands: Set<String>,
+            locale: Locale,
+            otherLabel: String,
+        ): Comparator<String> {
+            val preferZh = locale.language.equals("zh", ignoreCase = true)
+            val otherLower = otherLabel.lowercase(Locale.US)
+            fun isTrailing(brand: String): Boolean {
+                val lower = brand.lowercase(Locale.US)
+                return lower == otherLower || lower in TRAILING_GENERIC_BRANDS
+            }
+            fun zhRank(brand: String): Int =
+                ZH_PRIORITY_RANK[brand.lowercase(Locale.US)] ?: Int.MAX_VALUE
+
+            return Comparator { a, b ->
+                val pairedCmp = (b in pairedBrands).compareTo(a in pairedBrands)
+                if (pairedCmp != 0) return@Comparator pairedCmp
+
+                val trailingCmp = isTrailing(a).compareTo(isTrailing(b))
+                if (trailingCmp != 0) return@Comparator trailingCmp
+
+                if (preferZh) {
+                    val rankCmp = zhRank(a).compareTo(zhRank(b))
+                    if (rankCmp != 0) return@Comparator rankCmp
+                }
+                a.lowercase(Locale.US).compareTo(b.lowercase(Locale.US))
+            }
+        }
+
+        internal fun matchesQuery(
+            brand: String,
+            model: String,
+            categoryLabel: String,
+            query: String,
+            locale: Locale,
+        ): Boolean {
+            val q = query.trim().lowercase(Locale.ROOT)
+            if (q.isEmpty()) return true
+            if (model.lowercase(Locale.ROOT).contains(q)) return true
+            if (brand.lowercase(Locale.ROOT).contains(q)) return true
+            if (displayBrandName(brand, locale).lowercase(Locale.ROOT).contains(q)) return true
+            if (categoryLabel.lowercase(Locale.ROOT).contains(q)) return true
+            if (locale.language.equals("zh", ignoreCase = true)) {
+                val aliases = ZH_SEARCH_ALIASES[brand].orEmpty()
+                if (aliases.any { it.lowercase(Locale.ROOT).contains(q) }) return true
+            }
+            return false
+        }
+    }
 }
