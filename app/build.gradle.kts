@@ -161,8 +161,8 @@ android {
         create("vitabridge") {
             dimension = "device_type"
             applicationId = "nodomain.freeyourgadget.vitabridge"
-            versionCode = 260
-            versionName = "0.1.0-beta.2"
+            versionCode = 261
+            versionName = "0.1.0-beta.3"
             buildConfigField("boolean", "INTERNET_ACCESS", "true")
         }
     }
