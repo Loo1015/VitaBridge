@@ -29,4 +29,11 @@
     <string name="vendor_data_import_no_devices">该文件不包含 VitaBridge 可导入的数据。</string>
     <string name="vendor_data_import_app_category_count">%1$s，来自该应用的手动记录（%2$d）</string>
     <string name="huawei_stress_calibrate_error">压力校准失败</string>
+
+    <!-- 发现、配对与权限品牌中立覆写 -->
+    <string name="discovery_requirements_permissions_text">VitaBridge 需要位置和蓝牙权限，才能扫描并发现附近的设备。</string>
+    <string name="companion_pairing_hint">这台设备尚未设为伴侣设备。开启伴侣关联可提升连接稳定性、支持 VitaBridge 自动重连及后台功能。</string>
+    <string name="location_permission_required">此功能需要位置权限。若希望 VitaBridge 在后台运行时持续更新，请在下一页打开“权限”&gt;“位置”，然后选择“始终允许”。</string>
+    <string name="usb_connect_permission_needed">VitaBridge 需要权限才能访问该 USB 设备。</string>
+    <string name="discovery_connected_devices_hint">请让设备靠近手机并保持在可发现状态；若正连着厂商官方 App，请先强行停止官方 App（切勿解绑）。</string>
 </resources>

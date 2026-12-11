@@ -334,6 +334,16 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Lightweight dismissible notification & keep-alive opt-in banner -->
+        <LinearLayout
+            android:id="@+id/vb_devices_setup_banner_slot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
         <!-- Section 1 header: 我的设备 -->
         <LinearLayout
             android:id="@+id/vb_my_devices_header"

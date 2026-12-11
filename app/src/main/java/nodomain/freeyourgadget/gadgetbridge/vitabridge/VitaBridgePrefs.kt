@@ -887,6 +887,11 @@ class VitaBridgePrefs @JvmOverloads constructor(
         get() = prefs.getBoolean(PREF_TODAY_PRESET_HINT_DISMISSED, false)
         set(value) = prefs.edit { putBoolean(PREF_TODAY_PRESET_HINT_DISMISSED, value) }
 
+    /** User dismissed the lightweight post-pairing notification/keep-alive opt-in banner on Devices tab. */
+    var devicesKeepAliveBannerDismissed: Boolean
+        get() = prefs.getBoolean(PREF_DEVICES_KEEPALIVE_BANNER_DISMISSED, false)
+        set(value) = prefs.edit { putBoolean(PREF_DEVICES_KEEPALIVE_BANNER_DISMISSED, value) }
+
     fun isDeviceHidden(address: String?): Boolean =
         !address.isNullOrBlank() && hiddenDeviceAddresses.contains(address)
 
@@ -998,6 +1003,7 @@ class VitaBridgePrefs @JvmOverloads constructor(
         const val PREF_TODAY_CARD_ORDER = "vitabridge_today_card_order"
         const val PREF_TODAY_SAVED_PLANS = "vitabridge_today_saved_plans"
         const val PREF_TODAY_PRESET_HINT_DISMISSED = "vitabridge_today_preset_hint_dismissed"
+        const val PREF_DEVICES_KEEPALIVE_BANNER_DISMISSED = "vitabridge_devices_keepalive_banner_dismissed"
         const val PREF_GRANT_HC_READ = "vitabridge_grant_hc_read"
         const val PREF_TEST_WEBHOOK = "vitabridge_test_webhook"
         const val PREF_SYNC_NOW = "vitabridge_sync_now"

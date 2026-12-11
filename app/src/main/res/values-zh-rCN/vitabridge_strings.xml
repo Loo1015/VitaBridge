@@ -827,29 +827,50 @@
     <string name="vb_welcome_theme_dark">深色</string>
     <string name="vb_welcome_theme_dynamic">动态色彩</string>
 
-    <string name="vb_welcome_overview_title">一条清晰可控的数据链路</string>
-    <string name="vb_welcome_overview_lede">从手环手表与体脂秤采集，到今日看板呈现，再到你指定的目标出口，每一步状态一目了然。</string>
+    <string name="vb_welcome_overview_title">直连穿戴硬件，导出按需开启</string>
+    <string name="vb_welcome_overview_lede">直连手环、手表与体脂秤，在本地今日看板查看每日数据；Health Connect 与开放导出完全可选，需要时再开。</string>
     <string name="vb_welcome_stage_devices">多品牌设备</string>
     <string name="vb_welcome_stage_devices_detail">手环 · 手表 · 体脂秤</string>
     <string name="vb_welcome_stage_health">Health Connect</string>
-    <string name="vb_welcome_stage_health_detail">统一健康中枢</string>
+    <string name="vb_welcome_stage_health_detail">按需开启（可选）</string>
     <string name="vb_welcome_stage_export">数据出口</string>
-    <string name="vb_welcome_stage_export_detail">Webhook / JSONL</string>
+    <string name="vb_welcome_stage_export_detail">可选 · Webhook / JSONL</string>
     <string name="vb_welcome_today">可定制今日看板</string>
     <string name="vb_welcome_today_detail">按通勤、健身或健康追踪自由切换与排序指标卡</string>
     <string name="vb_welcome_notifications">精细通知转发</string>
     <string name="vb_welcome_notifications_detail">按应用白名单、关键词过滤与勿扰时段稳定提醒</string>
 
     <string name="vb_welcome_start_title">准备就绪，开始连接</string>
-    <string name="vb_welcome_start_lede">你可以立即扫描配对第一台穿戴设备或体脂秤，也可以先导入已有备份稍后再连。</string>
-    <string name="vb_welcome_readiness">蓝牙与后台运行权限</string>
-    <string name="vb_welcome_readiness_detail">为穿戴设备开启蓝牙、通知和后台运行权限，也可以稍后再设置。</string>
+    <string name="vb_welcome_start_lede">只需 1 项扫描权限即可立即配对第一台设备；其余保活与通知权限可随时后补。</string>
+    <string name="vb_welcome_readiness">配对与后台权限清单</string>
+    <string name="vb_welcome_readiness_detail">以下基础弹窗权限一键点允许即可完成；通知使用权属于可选项，稍后再开启也不影响配对与同步。</string>
+    <string name="vb_welcome_perm_tier_popup">一键弹窗授权（仅系统弹窗，点允许即可）</string>
+    <string name="vb_welcome_perm_tier_settings_optional">可选 · 需进系统设置（稍后随时按需开启）</string>
+    <string name="vb_welcome_perm_bluetooth_title">蓝牙 / 附近设备</string>
+    <string name="vb_welcome_perm_bluetooth_desc">连设备必选 · 用于扫描并连接穿戴设备或体脂秤</string>
+    <string name="vb_welcome_perm_scan_location_title">蓝牙扫描所需位置权限</string>
+    <string name="vb_welcome_perm_scan_location_desc">Android 8–11 连设备必选 · 仅用于发现附近蓝牙设备</string>
+    <string name="vb_welcome_perm_notify_keepalive_title">常驻通知</string>
+    <string name="vb_welcome_perm_notify_keepalive_desc">推荐 · 用于保活同步服务，降低被系统清理的风险</string>
+    <string name="vb_welcome_perm_battery_title">电池无限制</string>
+    <string name="vb_welcome_perm_battery_desc">推荐 · 避免系统休眠策略导致后台断连</string>
+    <string name="vb_welcome_perm_listener_title">通知使用权</string>
+    <string name="vb_welcome_perm_listener_desc">仅用于把手机消息转发到手环或手表，不影响配对与健康数据同步</string>
+    <string name="vb_welcome_perm_advanced_note">手环消息推送（通知使用权）、自启动等高阶保活选项，配对后可随时在「设置 → 后台运行检查」中检查开启。</string>
+    <string name="vb_welcome_perm_status_required">必选</string>
+    <string name="vb_welcome_perm_status_optional">可选</string>
+    <string name="vb_welcome_permissions_need_bluetooth">开启蓝牙权限后即可开始扫描配对</string>
+    <string name="vb_welcome_permissions_need_scan">开启扫描权限后即可开始搜索设备</string>
+    <string name="vb_welcome_permissions_essential_ready">已可配对设备 · 其余保活弹窗按需开启</string>
+    <string name="vb_welcome_permissions_ready_to_pair">一键弹窗权限已就绪 · 通知转发可稍后再开</string>
+    <string name="vb_welcome_grant_and_pair">一键授权并开始配对</string>
+    <string name="vb_welcome_permissions_grant_quick">开启剩余弹窗权限</string>
     <string name="vb_welcome_permissions_request">一键设置权限</string>
     <string name="vb_welcome_permissions_ready">已全部就绪</string>
     <plurals name="vb_welcome_permissions_pending">
         <item quantity="other">还有 %d 项核心权限待开启</item>
     </plurals>
-    <string name="vb_welcome_permissions_checks">查看全部权限与保活检查</string>
+    <string name="vb_welcome_permissions_checks">按需设置可选权限与保活检查</string>
     <string name="vb_welcome_permissions_privacy_caption">开源在 GitHub · 本地优先</string>
     <string name="vb_welcome_permissions_details">详细权限页</string>
     <string name="vb_welcome_add_device">添加我的第一台设备</string>
@@ -930,4 +951,34 @@
     <string name="vb_sink_error_server">服务端返回异常，稍后将重试</string>
     <string name="vb_sink_error_generic">同步遇到问题，请点击查看</string>
     <string name="vb_backup_restore_post_import_notice">重启后请留意：\n• 按需重新授权 Health Connect 读写权限。\n• 重新选择 SAF 导出目录与运动收口目录（Android 不会跨重装保留目录授权）。\n• 若使用 Webhook，请重新填写令牌 / 签名密钥（出于安全考虑未写入 ZIP 备份）。</string>
+
+    <!-- 上手瘦身与配对密钥指引 -->
+    <string name="vb_auth_key_subtitle">该设备使用蓝牙加密通信，首次连接前需要输入一次配对密钥。</string>
+    <string name="vb_auth_key_format_wearable">支持格式：32 位十六进制密钥（带或不带 0x 均可），部分型号支持纯数字账号 User ID。</string>
+    <string name="vb_auth_key_format_scale">支持格式：32 位十六进制 Bindkey（空格或冒号会自动清理）。</string>
+    <string name="vb_auth_key_format_token24">支持格式：24 位十六进制设备云端 Token（12 字节，可选 0x 前缀）。</string>
+    <string name="vb_auth_key_format_scooter64">支持格式：64 位十六进制密钥（32 字节，可选 0x 前缀）。</string>
+    <string name="vb_auth_key_format_upstream">请查阅该设备对应的配对文档获取所需密钥格式。</string>
+    <string name="vb_auth_key_guide_title">3 步获取配对密钥</string>
+    <string name="vb_auth_key_guide_steps_wearable">1. 先在厂商官方 App 中完成一次配对，让设备生成密钥。\n2. 打开下方指南导出 32 位十六进制密钥（或纯数字账号 ID）。\n3. 粘贴到上方输入框，点击「保存并连接」，并强行停止官方 App。</string>
+    <string name="vb_auth_key_guide_steps_scale">1. 先在厂商官方 App 中添加体脂秤一次，生成 BLE Bindkey。\n2. 打开下方指南获取 32 位十六进制 Bindkey。\n3. 粘贴到上方输入框并点击「保存并连接」。</string>
+    <string name="vb_auth_key_guide_steps_other">1. 打开下方文档，按指引获取该设备所需的密钥或云端 Token。\n2. 将获取到的密钥完整粘贴到上方输入框。\n3. 点击「保存并连接」继续配对。</string>
+    <string name="vb_auth_key_guide_warning">重要提醒：千万不要在官方 App 里解绑或恢复出厂设置，否则密钥会失效！只需强行停止官方 App 即可。</string>
+    <string name="vb_auth_key_save_connect">保存并连接</string>
+    <string name="vb_auth_key_open_guide">查看配对密钥指南</string>
+    <string name="vb_auth_key_doc_title_wearable">配对密钥获取指南</string>
+    <string name="vb_auth_key_doc_title_scale">体脂秤 Bindkey 获取指南</string>
+    <string name="vb_auth_key_doc_open_online">浏览器打开</string>
+    <string name="vb_auth_key_doc_dismiss">知道了</string>
+    <string name="vb_auth_key_doc_body_wearable">为什么需要配对密钥？\n加密款穿戴设备（如小米/Redmi 手环手表、华米 Amazfit / Zepp OS）会在首次绑定时由厂商服务端生成 32 位蓝牙密钥。只要不在官方 App 解绑，密钥长期有效。\n\n第一步 · 在官方 App 绑定同步一次\n先用厂商官方 App（小米运动健康 / Mi Fitness / Zepp）正常绑定并同步一次设备，让设备激活密钥。\n\n第二步 · 提取 32 位密钥（免 Root 优先）\n• 桌面开源脚本（免 Root）：华米 / Zepp 系运行 Huami-token 登录 Zepp 账号即可打印 AuthKey；小米 / Redmi 系运行 Xiaomi-cloud-tokens-extractor（选择中国大陆 cn 等对应分区）复制 32 位 TOKEN / BLE KEY（部分型号也支持纯数字账号 User ID）。\n• 已 Root 手机：可从官方 App 数据目录（com.mi.health 或 com.xiaomi.hm.health）的数据库/日志中检索 auth_key。\n\n第三步 · 切勿解绑，粘贴即可连接\n• 拿到密钥后千万不要在官方 App 点「解除绑定」或恢复出厂设置，否则密钥立即失效！只需强行停止或卸载官方 App（或撤销其附近设备权限）。\n• 回到本页粘贴即可（未带 0x、混入空格或冒号都会自动规范化）。若旧蓝牙记录卡住握手，先在系统蓝牙设置里「取消配对/忽略此设备」再连。</string>
+    <string name="vb_auth_key_doc_body_scale">为什么体脂秤需要 Bindkey？\n加密款体脂秤（如小米体脂秤 S400 / S400 Pro / S800 / S200）通过 MiBeacon v5 加密广播发送称重数据，填入一次 32 位 Bindkey 后 VitaBridge 即可在本地自动解密。\n\n第一步 · 在官方 App 添加一次\n先在米家或小米运动健康中正常添加一次体脂秤，确保服务端已生成 BLE Bindkey。\n\n第二步 · 提取 32 位 Bindkey\n• 桌面开源脚本（免 Root）：运行 Xiaomi-cloud-tokens-extractor，选择对应账号分区（如 cn）登录小米账号，在设备清单中复制该体脂秤的 32 位 BLE KEY。\n• 回到本页粘贴即可（大小写、空格、冒号或 0x 前缀都会自动清理）。\n\n第三步 · 切勿解绑，直接赤脚上秤\n• 不要在官方 App 解绑或长按重置体脂秤，否则 Bindkey 会变更。\n• 加密体脂秤采用零耗电被动广播，不会维持常驻蓝牙连接——保存 Bindkey 后直接赤脚上秤站稳至屏幕闪烁结束，VitaBridge 即会自动收数并入库。</string>
+
+    <string name="discovery_requirements_bluetooth_only_text">请授予“附近设备”（蓝牙）权限，以便 %1$s 扫描并连接你的设备。</string>
+    <string name="vb_discovery_empty_title">还没搜到你的设备？</string>
+    <string name="vb_discovery_empty_tips">• 若设备正连着厂商官方 App，请先强行停止官方 App（切勿在官方 App 里解绑）。\n• 请确认手机蓝牙已开启、设备已亮屏唤醒并放在手机旁边。\n• 部分定制系统（如 MIUI、HyperOS、ColorOS）空扫时，可尝试临时开启系统定位后再扫一次。</string>
+
+    <string name="vb_devices_keepalive_banner_title">想在手环上收手机通知？</string>
+    <string name="vb_devices_keepalive_banner_body">想收手环消息或防后台断连？可前往「设置 → 后台运行检查」检查通知使用权与自启动等高阶保活选项。</string>
+    <string name="vb_devices_keepalive_banner_action">去检查</string>
+    <string name="vb_devices_keepalive_banner_dismiss">知道了</string>
 </resources>

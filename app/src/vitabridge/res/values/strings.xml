@@ -12,4 +12,15 @@
     <string name="backup_restore_unknown_app_id">This backup was created by another app or build (%1$s). Its data might not be compatible with this version.\n\nImport the backup?</string>
     <string name="vendor_data_import_no_devices">The file contains no data that VitaBridge can import.</string>
 
+    <!-- Brand-neutral overrides for discovery, permissions & Health Connect -->
+    <string name="discovery_requirements_permissions_text">VitaBridge needs location and Bluetooth permissions to discover nearby devices.</string>
+    <string name="companion_pairing_hint">This device is not paired as a companion device. Pair it to improve connection stability, let VitaBridge reconnect, and enable background features.</string>
+    <string name="location_permission_required">Location permission is required for this feature. To allow updates while VitaBridge runs in the background, open Permissions &gt; Location on the next screen and select \"Allow all the time\".</string>
+    <string name="usb_connect_permission_needed">VitaBridge needs permission to access this USB device.</string>
+    <string name="discovery_connected_devices_hint">Keep your device nearby and in pairing mode. If it is still connected to the vendor app, force-stop that app first (do NOT unpair it).</string>
+    <string name="pref_health_connect_disable_notice">To disable Health Connect sync, revoke all VitaBridge permissions in the Health Connect app.</string>
+    <string name="health_connect_permissions_rationale_message">VitaBridge collects data from your devices and, with your permission, syncs it with Health Connect. This data stays on your device and is not shared with any third parties.</string>
+    <string name="health_connect_all_denied">All Health Connect permissions for VitaBridge\'s data types were denied or revoked.</string>
+    <string name="health_connect_prompt_full_dao_reset">All Health Connect permissions for VitaBridge have been revoked. Did you also delete the data? If yes, resetting sync history lets you re-sync past data if you grant permissions again.</string>
+
 </resources>

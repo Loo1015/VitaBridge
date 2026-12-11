@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?android:attr/windowBackground"
+    android:clipChildren="true"
+    android:clipToPadding="false"
     android:fillViewport="true"
     tools:context=".activities.AuthKeyActivity">
 
@@ -32,19 +34,27 @@
                     android:id="@+id/auth_key_explanation_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:autoLink="all"
                     android:lineSpacingExtra="4dp"
-                    android:linksClickable="true"
-                    android:text="@string/auth_key_explanation"
-                    android:textColor="@color/vb_ink2"
-                    android:textSize="13.5sp" />
+                    android:text="@string/vb_auth_key_subtitle"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/vb_auth_key_format_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="@string/vb_auth_key_format_wearable"
+                    android:textColor="@color/vb_ink3"
+                    android:textSize="12.5sp" />
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/auth_key_input_layout"
                     style="@style/Widget.VitaBridge.TextInputLayout"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp">
+                    android:layout_marginTop="14dp">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/auth_key_edit_text"
@@ -74,9 +84,67 @@
                     style="@style/Widget.VitaBridge.Button.Primary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:text="@string/submit_button_text" />
+                    android:layout_marginTop="18dp"
+                    android:text="@string/vb_auth_key_save_connect" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/vb_auth_key_guide_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            app:cardBackgroundColor="@color/vb_sheet"
+            app:cardCornerRadius="20dp"
+            app:cardElevation="2dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:id="@+id/vb_auth_key_guide_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/vb_auth_key_guide_title"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/vb_auth_key_guide_steps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="4dp"
+                    android:text="@string/vb_auth_key_guide_steps_wearable"
+                    android:textColor="@color/vb_ink2"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/vb_auth_key_guide_warning"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/vb_bg_box_amber_tint_r12"
+                    android:lineSpacingExtra="3dp"
+                    android:padding="12dp"
+                    android:text="@string/vb_auth_key_guide_warning"
+                    android:textColor="@color/vb_amber_ink"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/vb_auth_key_help_button"
+                    style="@style/Widget.VitaBridge.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/vb_auth_key_open_guide" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
-</ScrollView>
+</androidx.core.widget.NestedScrollView>

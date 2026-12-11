@@ -18,12 +18,16 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceHelper
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 class AuthKeyActivity : AbstractGBActivity() {
     private lateinit var binding: ActivityAuthKeyBinding
     private var deviceCandidate: GBDeviceCandidate? = null
     private var coordinator: DeviceCoordinator? = null
     private var secondaryAuthKeyPref: String? = null
+    private var resolvedHelpUrl: String? = null
+    private var resolvedGuidance: VitaBridgeAuthKeyGuideHelper.AuthKeyGuidance? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,10 +40,29 @@ class AuthKeyActivity : AbstractGBActivity() {
             coordinator = DeviceHelper.getInstance().resolveDeviceType(candidate).deviceCoordinator
         }
 
-        if (deviceCandidate == null || coordinator == null) {
+        val currentCandidate = deviceCandidate
+        val currentCoordinator = coordinator
+        if (currentCandidate == null || currentCoordinator == null) {
             Toast.makeText(this, "Device info missing", Toast.LENGTH_LONG).show()
             finish()
             return
+        }
+
+        resolvedHelpUrl = currentCoordinator.authHelp
+        if (VitaBridgeUiMode.isEnabled()) {
+            val deviceKind = runCatching {
+                val gbDevice = DeviceHelper.getInstance().toSupportedDevice(currentCandidate)
+                currentCoordinator.getDeviceKind(gbDevice)
+            }.getOrDefault(DeviceCoordinator.DeviceKind.UNKNOWN)
+            val guidance = VitaBridgeAuthKeyGuideHelper.resolveGuidance(
+                authHelpUrl = currentCoordinator.authHelp,
+                deviceKind = deviceKind,
+                isChinese = VitaBridgeAuthKeyGuideHelper.isChineseLanguage(this),
+                validator = { candidate -> currentCoordinator.validateAuthKey(candidate) },
+            )
+            resolvedGuidance = guidance
+            resolvedHelpUrl = guidance.helpUrl
+            VitaBridgeAuthKeyGuideHelper.bindGuideViews(binding.root, guidance, ::openHelpGuide)
         }
 
         title = getString(
@@ -74,9 +97,9 @@ class AuthKeyActivity : AbstractGBActivity() {
         }
 
         binding.submitAuthKeyButton.setOnClickListener {
-            val authKey = binding.authKeyEditText.text.toString().trim()
+            val rawAuthKey = binding.authKeyEditText.text.toString()
 
-            if (authKey.isEmpty()) {
+            if (rawAuthKey.trim().isEmpty()) {
                 binding.authKeyInputLayout.error = getString(R.string.auth_key_required_message)
                 return@setOnClickListener
             } else {
@@ -93,8 +116,12 @@ class AuthKeyActivity : AbstractGBActivity() {
                 binding.secondaryAuthKeyInputLayout.error = null
             }
 
+            val authKey = VitaBridgeAuthKeyGuideHelper.normalizeAuthKey(rawAuthKey) { candidate ->
+                coordinator?.validateAuthKey(candidate) == true
+            }
+
             if (coordinator?.validateAuthKey(authKey) == true) {
-                // Save the auth key
+                // Save the normalized auth key (including auto-prepended 0x when needed by InitOperation)
                 deviceCandidate?.macAddress?.let { macAddress ->
                     val sharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(macAddress)
                     sharedPrefs.edit { putString(DeviceSettingsPreferenceConst.PREF_AUTH_KEY, authKey) }
@@ -120,25 +147,41 @@ class AuthKeyActivity : AbstractGBActivity() {
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_auth_key, menu)
         val helpItem = menu.findItem(R.id.auth_key_help)
-        helpItem?.isVisible = coordinator?.authHelp != null
+        helpItem?.isVisible = resolvedGuidance?.usesVitaBridgeDocs == true || !resolvedHelpUrl.isNullOrBlank()
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
             R.id.auth_key_help -> {
-                coordinator?.authHelp?.let { url ->
-                    val intent = Intent(Intent.ACTION_VIEW, coordinator?.authHelp!!.toUri())
-                    try {
-                        startActivity(intent)
-                    } catch (e: Exception) {
-                        GB.toast(this, getString(R.string.cannot_open_help_url), Toast.LENGTH_SHORT, GB.ERROR, e)
-                    }
-                } ?: GB.toast(this, "No help URL available.", Toast.LENGTH_SHORT, GB.ERROR)
+                openHelpGuide()
                 true
             }
 
             else -> super.onOptionsItemSelected(item)
+        }
+    }
+
+    private fun openHelpGuide() {
+        val guidance = resolvedGuidance
+        if (VitaBridgeUiMode.isEnabled() && guidance != null && guidance.usesVitaBridgeDocs) {
+            VitaBridgeAuthKeyGuideHelper.showInAppGuideDialog(this, guidance, ::openHelpUrl)
+            return
+        }
+        val url = resolvedHelpUrl
+        if (!url.isNullOrBlank()) {
+            openHelpUrl(url)
+        } else {
+            GB.toast(this, "No help URL available.", Toast.LENGTH_SHORT, GB.ERROR)
+        }
+    }
+
+    private fun openHelpUrl(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+        try {
+            startActivity(intent)
+        } catch (e: Exception) {
+            GB.toast(this, getString(R.string.cannot_open_help_url), Toast.LENGTH_SHORT, GB.ERROR, e)
         }
     }
 

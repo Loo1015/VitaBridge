@@ -847,30 +847,51 @@
     <string name="vb_welcome_theme_dark">Dark</string>
     <string name="vb_welcome_theme_dynamic">Dynamic colors</string>
 
-    <string name="vb_welcome_overview_title">One pipeline you can see and steer</string>
-    <string name="vb_welcome_overview_lede">Collect from bands, watches and scales, read it on the Today dashboard, then send it to the outlets you choose. Every step shows its status at a glance.</string>
+    <string name="vb_welcome_overview_title">Direct hardware sync, optional sharing</string>
+    <string name="vb_welcome_overview_lede">Connect watches, bands, and scales to view metrics on the local Today dashboard. Turn on Health Connect or data export only when you need them.</string>
     <string name="vb_welcome_stage_devices">Multi-brand devices</string>
     <string name="vb_welcome_stage_devices_detail">Bands · watches · scales</string>
     <string name="vb_welcome_stage_health">Health Connect</string>
-    <string name="vb_welcome_stage_health_detail">Unified health hub</string>
+    <string name="vb_welcome_stage_health_detail">Optional sync hub</string>
     <string name="vb_welcome_stage_export">Data outlets</string>
-    <string name="vb_welcome_stage_export_detail">Webhook / JSONL</string>
+    <string name="vb_welcome_stage_export_detail">Optional · Webhook / JSONL</string>
     <string name="vb_welcome_today">A dashboard you shape</string>
     <string name="vb_welcome_today_detail">Switch and reorder metric cards for commuting, workouts or health tracking</string>
     <string name="vb_welcome_notifications">Fine-grained notification forwarding</string>
     <string name="vb_welcome_notifications_detail">App allow-lists, keyword filters and quiet hours keep alerts steady</string>
 
     <string name="vb_welcome_start_title">Ready when you are</string>
-    <string name="vb_welcome_start_lede">Scan and pair your first wearable or scale now, or restore an existing backup and connect later.</string>
-    <string name="vb_welcome_readiness">Bluetooth and background permissions</string>
-    <string name="vb_welcome_readiness_detail">Set up Bluetooth, notifications and background access for your wearable. You can also do this later.</string>
+    <string name="vb_welcome_start_lede">Pair your first wearable or scale in under a minute, or restore an existing backup.</string>
+    <string name="vb_welcome_readiness">Permissions for pairing &amp; sync</string>
+    <string name="vb_welcome_readiness_detail">Grant the quick system popups in one tap to scan and keep sync running. Notification access is optional and can wait.</string>
+    <string name="vb_welcome_perm_tier_popup">One-tap quick permissions (system popups)</string>
+    <string name="vb_welcome_perm_tier_settings_optional">Optional · System Settings (enable anytime later)</string>
+    <string name="vb_welcome_perm_bluetooth_title">Bluetooth / Nearby devices</string>
+    <string name="vb_welcome_perm_bluetooth_desc">Required to scan and connect to your wearable or smart scale</string>
+    <string name="vb_welcome_perm_scan_location_title">Location for Bluetooth scan</string>
+    <string name="vb_welcome_perm_scan_location_desc">Required by Android 8–11 to discover nearby Bluetooth devices</string>
+    <string name="vb_welcome_perm_notify_keepalive_title">Persistent notification</string>
+    <string name="vb_welcome_perm_notify_keepalive_desc">Recommended · keeps background sync alive without getting killed</string>
+    <string name="vb_welcome_perm_battery_title">Unrestricted battery</string>
+    <string name="vb_welcome_perm_battery_desc">Recommended · prevents Android doze mode from dropping connections</string>
+    <string name="vb_welcome_perm_listener_title">Notification access</string>
+    <string name="vb_welcome_perm_listener_desc">Only needed to forward phone alerts to your wearable; not required to pair or sync health data</string>
+    <string name="vb_welcome_perm_advanced_note">Notification forwarding, autostart, and advanced keep-alive options can be checked anytime later in Settings → Background operation check.</string>
+    <string name="vb_welcome_perm_status_required">Required</string>
+    <string name="vb_welcome_perm_status_optional">Optional</string>
+    <string name="vb_welcome_permissions_need_bluetooth">Bluetooth permission needed before scanning</string>
+    <string name="vb_welcome_permissions_need_scan">Scan permission needed before scanning</string>
+    <string name="vb_welcome_permissions_essential_ready">Ready to pair · quick keep-alive popups optional</string>
+    <string name="vb_welcome_permissions_ready_to_pair">Quick permissions ready · notification access optional</string>
+    <string name="vb_welcome_grant_and_pair">Grant permissions &amp; pair</string>
+    <string name="vb_welcome_permissions_grant_quick">Enable remaining quick permissions</string>
     <string name="vb_welcome_permissions_request">Set up permissions</string>
     <string name="vb_welcome_permissions_ready">All ready</string>
     <plurals name="vb_welcome_permissions_pending">
         <item quantity="one">%d core permission left to enable</item>
         <item quantity="other">%d core permissions left to enable</item>
     </plurals>
-    <string name="vb_welcome_permissions_checks">View all permissions and background checks</string>
+    <string name="vb_welcome_permissions_checks">Set up optional permissions &amp; keep-alive</string>
     <string name="vb_welcome_permissions_privacy_caption">Open source on GitHub · Local-first</string>
     <string name="vb_welcome_permissions_details">Permission details</string>
     <string name="vb_welcome_add_device">Add my first device</string>
@@ -948,4 +969,34 @@
     <string name="vb_sink_error_server">Server returned an error. Will retry later.</string>
     <string name="vb_sink_error_generic">Sync encountered an issue. Tap to view.</string>
     <string name="vb_backup_restore_post_import_notice">After restarting:\n• Re-grant Health Connect permissions if needed.\n• Re-select your SAF export folder and workout inbox folder (Android does not keep folder grants across reinstall).\n• If you use a Webhook, re-enter your Bearer token and HMAC secret (excluded from ZIP backups for security).</string>
+
+    <!-- Onboarding & AuthKey UX overhaul -->
+    <string name="vb_auth_key_subtitle">This device encrypts Bluetooth communication and needs a one-time pairing key before connecting.</string>
+    <string name="vb_auth_key_format_wearable">Accepted format: 32 hex characters (with or without 0x), or your numeric account User ID where supported.</string>
+    <string name="vb_auth_key_format_scale">Accepted format: 32-character hex Bindkey (spaces or colons are cleaned automatically).</string>
+    <string name="vb_auth_key_format_token24">Accepted format: 24-character hex device cloud token (12 bytes), optionally prefixed with 0x.</string>
+    <string name="vb_auth_key_format_scooter64">Accepted format: 64-character hex key (32 bytes), optionally prefixed with 0x.</string>
+    <string name="vb_auth_key_format_upstream">Check the device pairing guide for the key format required by this model.</string>
+    <string name="vb_auth_key_guide_title">How to get your pairing key in 3 steps</string>
+    <string name="vb_auth_key_guide_steps_wearable">1. Pair your wearable in the vendor app once so the pairing key is generated.\n2. Export the 32-character key (or numeric User ID) using the guide below.\n3. Paste it above, tap Save &amp; connect, and force-stop the vendor app.</string>
+    <string name="vb_auth_key_guide_steps_scale">1. Add the scale in the vendor app once so a Bindkey is assigned.\n2. Retrieve the 32-character BLE Bindkey using the guide below.\n3. Paste it above and tap Save &amp; connect.</string>
+    <string name="vb_auth_key_guide_steps_other">1. Open the guide below to retrieve the key or cloud token required by this device.\n2. Paste the key into the input field above.\n3. Tap Save &amp; connect to continue pairing.</string>
+    <string name="vb_auth_key_guide_warning">Important: Do NOT unbind or factory-reset the device in the vendor app — unbinding invalidates this key. Only force-stop the vendor app.</string>
+    <string name="vb_auth_key_save_connect">Save &amp; connect</string>
+    <string name="vb_auth_key_open_guide">View pairing key guide</string>
+    <string name="vb_auth_key_doc_title_wearable">Pairing key guide</string>
+    <string name="vb_auth_key_doc_title_scale">Scale Bindkey guide</string>
+    <string name="vb_auth_key_doc_open_online">Open in browser</string>
+    <string name="vb_auth_key_doc_dismiss">Got it</string>
+    <string name="vb_auth_key_doc_body_wearable">Why a pairing key is needed\nEncrypted wearables (such as Xiaomi/Redmi bands &amp; watches and Amazfit / Zepp OS devices) negotiate a 32-character Bluetooth key with the vendor server on first pairing. The key stays valid indefinitely unless you unpair the device.\n\nStep 1 · Activate once in the vendor app\nPair and sync the device once in the official vendor app (Mi Fitness or Zepp) so the key is generated.\n\nStep 2 · Extract the 32-character key\n• Desktop extractor (no root): Use Huami-token for Amazfit / Zepp wearables, or Xiaomi-cloud-tokens-extractor for Xiaomi / Redmi wearables (choose your matching account region, e.g. cn/de) and copy the 32-character AuthKey / BLE KEY. Some models also accept your numeric account User ID.\n• Rooted phone: Read auth_key or token from the vendor app data directory (com.mi.health or com.xiaomi.hm.health).\n\nStep 3 · Force-stop the vendor app (do NOT unpair!)\n• Never tap Unpair or Factory reset in the vendor app — that immediately invalidates the key. Force-stop or uninstall the vendor app (or revoke its Nearby devices permission) instead.\n• Paste the key on this screen (missing 0x prefix, spaces, or colons are normalized automatically). If a stale phone bond blocks the handshake, forget the device once in Android Bluetooth settings and reconnect.</string>
+    <string name="vb_auth_key_doc_body_scale">Why this scale needs a Bindkey\nEncrypted smart scales (such as Xiaomi Body Composition Scale S400 / S400 Pro / S800 / S200) send weigh-ins via encrypted MiBeacon v5 broadcasts. Saving the 32-character Bindkey once lets VitaBridge decrypt measurements locally.\n\nStep 1 · Add the scale once in the vendor app\nBind the scale once in Mi Home or Mi Fitness so the server assigns a BLE Bindkey.\n\nStep 2 · Extract the 32-character Bindkey\n• Desktop extractor (no root): Run Xiaomi-cloud-tokens-extractor with your Xiaomi account (select your matching region, e.g. cn/de) and copy the 32-character BLE KEY listed for your scale.\n• Paste it on this screen (uppercase, spaces, colons, or 0x prefix are cleaned automatically).\n\nStep 3 · Do NOT unpair — just step on the scale\n• Never unbind or factory-reset the scale in the vendor app, or the Bindkey will rotate.\n• Encrypted scales use zero-drain passive broadcasts rather than staying permanently connected. After saving the Bindkey, step barefoot onto the scale until the display finishes blinking and VitaBridge will record it automatically.</string>
+
+    <string name="discovery_requirements_bluetooth_only_text">Allow Nearby devices (Bluetooth) permission so %1$s can scan and connect to your device.</string>
+    <string name="vb_discovery_empty_title">Not seeing your device?</string>
+    <string name="vb_discovery_empty_tips">• If it is still connected to the vendor app, force-stop that app first (do NOT unpair it).\n• Make sure Bluetooth is on, the device is awake, and it is close to your phone.\n• On some custom ROMs (MIUI, HyperOS, ColorOS), turning on system Location briefly can help if nothing shows up.</string>
+
+    <string name="vb_devices_keepalive_banner_title">Keep-alive &amp; wearable alerts</string>
+    <string name="vb_devices_keepalive_banner_body">Check notification access, autostart, and advanced keep-alive options in Settings → Background operation check.</string>
+    <string name="vb_devices_keepalive_banner_action">Check now</string>
+    <string name="vb_devices_keepalive_banner_dismiss">Got it</string>
 </resources>

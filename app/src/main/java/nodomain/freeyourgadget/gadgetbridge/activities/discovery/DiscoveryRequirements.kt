@@ -18,32 +18,46 @@ object DiscoveryRequirements {
         BLUETOOTH_ENABLED,
     }
 
-    val permissions: List<String> = buildList {
-        add(Manifest.permission.ACCESS_COARSE_LOCATION)
-        add(Manifest.permission.ACCESS_FINE_LOCATION)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    @JvmStatic
+    @JvmOverloads
+    fun requiresLocation(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt < Build.VERSION_CODES.S
+
+    @JvmStatic
+    @JvmOverloads
+    fun permissions(sdkInt: Int = Build.VERSION.SDK_INT): List<String> = buildList {
+        if (sdkInt >= Build.VERSION_CODES.S) {
             add(Manifest.permission.BLUETOOTH_SCAN)
             add(Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
     }
 
-    fun missingPermissions(context: Context): List<String> = permissions.filter {
-        ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
-    }
+    @JvmStatic
+    @JvmOverloads
+    fun missingPermissions(context: Context, sdkInt: Int = Build.VERSION.SDK_INT): List<String> =
+        permissions(sdkInt).filter {
+            ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+        }
 
     /**
      * Returns the first requirement that is not met, or null if discovery can start.
      */
     @JvmStatic
-    fun firstUnmet(context: Context): Requirement? {
+    @JvmOverloads
+    fun firstUnmet(context: Context, sdkInt: Int = Build.VERSION.SDK_INT): Requirement? {
         val adapter = context.getSystemService<BluetoothManager>()?.adapter
             ?: return Requirement.BLUETOOTH_ADAPTER_EXISTS
-        if (missingPermissions(context).isNotEmpty()) {
+        if (missingPermissions(context, sdkInt).isNotEmpty()) {
             return Requirement.PERMISSIONS_GRANTED
         }
-        val locationManager = context.getSystemService<LocationManager>()
-        if (locationManager == null || !LocationManagerCompat.isLocationEnabled(locationManager)) {
-            return Requirement.LOCATION_ENABLED
+        if (requiresLocation(sdkInt)) {
+            val locationManager = context.getSystemService<LocationManager>()
+            if (locationManager == null || !LocationManagerCompat.isLocationEnabled(locationManager)) {
+                return Requirement.LOCATION_ENABLED
+            }
         }
         if (!adapter.isEnabled) {
             return Requirement.BLUETOOTH_ENABLED

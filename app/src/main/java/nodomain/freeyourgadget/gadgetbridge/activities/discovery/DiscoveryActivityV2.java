@@ -127,7 +127,9 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
 
     private Button startButton;
     private Button usbConnectButton;
+    private View emptyTroubleshootCard;
     private boolean scanning;
+    private boolean scanAttempted;
 
     private ActivityResultLauncher<Intent> authKeyLauncher;
     private ActivityResultLauncher<PickDeviceType.Input> forceDeviceTypeLauncher;
@@ -186,6 +188,8 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         deviceCandidatesView.setAdapter(deviceCandidateAdapter);
         deviceCandidatesView.setOnItemClickListener(this);
         deviceCandidatesView.setOnItemLongClickListener(this);
+
+        emptyTroubleshootCard = findViewById(R.id.vb_discovery_empty_troubleshoot_card);
 
         registerBroadcastReceivers();
 
@@ -305,6 +309,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
             deviceCandidates.addAll(deviceFoundProcessor.getDevices());
 
             deviceCandidateAdapter.notifyDataSetChanged();
+            updateEmptyTroubleshootCard();
 
             lastListRefresh = System.currentTimeMillis();
         });
@@ -376,6 +381,8 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         }
 
         setScanning(true);
+        scanAttempted = true;
+        updateEmptyTroubleshootCard();
 
         return true;
     }
@@ -405,6 +412,18 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
             startButton.setText(getString(R.string.discovery_start_scanning));
             bluetoothProgress.setVisibility(View.GONE);
         }
+        updateEmptyTroubleshootCard();
+    }
+
+    private void updateEmptyTroubleshootCard() {
+        if (emptyTroubleshootCard == null) {
+            return;
+        }
+        final boolean show = VitaBridgeUiMode.isEnabled()
+                && scanAttempted
+                && !scanning
+                && deviceCandidates.isEmpty();
+        emptyTroubleshootCard.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     @RequiresPermission("android.permission.BLUETOOTH_SCAN")

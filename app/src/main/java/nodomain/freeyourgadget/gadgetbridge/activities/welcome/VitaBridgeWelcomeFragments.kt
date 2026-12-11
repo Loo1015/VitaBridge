@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -175,45 +176,93 @@ class VitaBridgeWelcomeOverviewFragment : Fragment() {
 }
 
 class VitaBridgeWelcomeStartFragment : Fragment() {
-    private val requestQueue = PermissionRequestQueue(ordered = true)
+    private val requestQueue = PermissionRequestQueue(
+        ordered = true,
+        onAbandon = { pendingAutoStartDiscovery = false },
+    )
     private var permissionViews: PermissionViews? = null
+    private var primaryCtaButton: android.widget.Button? = null
+    private var pendingAutoStartDiscovery = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         WelcomePage(requireContext(), R.id.vb_welcome_start_scroll)
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        pendingAutoStartDiscovery = savedInstanceState?.getBoolean(STATE_PENDING_AUTO_PAIR) ?: false
         val page = view as WelcomePage
+        val ctx = requireContext()
         page.headline(R.string.vb_welcome_start_title, R.string.vb_welcome_start_lede)
-        page.add(buildPermissionCard(requireContext()), gap = 20)
-        refreshPermissionCard()
-        page.add(View(requireContext()), height = 0, weight = 1f)
-        page.add(requireContext().welcomeButton(R.string.vb_welcome_add_device, WelcomeButtonStyle.PRIMARY) {
-            startActivity(Intent(context, DiscoveryActivityV2::class.java))
-            VitaBridgeWelcomeDelegate.finishWelcome(requireActivity() as WelcomeActivity)
-        }, gap = 24)
-        page.add(requireContext().welcomeButton(R.string.vb_welcome_restore, WelcomeButtonStyle.OUTLINE) {
+        page.add(buildPermissionCard(ctx), gap = 20)
+        page.add(View(ctx), height = 0, weight = 1f)
+        val primaryCta = ctx.welcomeButton(R.string.vb_welcome_add_device, WelcomeButtonStyle.PRIMARY) {
+            val activity = requireActivity()
+            val essentialMissing = essentialPermissions(activity).any { !it.isGranted(activity) }
+            if (!essentialMissing) {
+                pendingAutoStartDiscovery = false
+                launchDiscoveryAndFinish()
+            } else {
+                val missingPopup = welcomePopupPermissions(activity).filterNot { it.isGranted(activity) }
+                pendingAutoStartDiscovery = true
+                requestQueue.start(activity, missingPopup)
+            }
+        }
+        primaryCtaButton = primaryCta
+        page.add(primaryCta, gap = 24)
+        page.add(ctx.welcomeButton(R.string.vb_welcome_restore, WelcomeButtonStyle.OUTLINE) {
+            pendingAutoStartDiscovery = false
             startActivity(Intent(context, DataManagementActivity::class.java))
         }, gap = 8)
-        page.add(requireContext().welcomeButton(R.string.vb_welcome_explore, WelcomeButtonStyle.QUIET) {
+        page.add(ctx.welcomeButton(R.string.vb_welcome_explore, WelcomeButtonStyle.QUIET) {
+            pendingAutoStartDiscovery = false
             VitaBridgeWelcomeDelegate.finishWelcome(requireActivity() as WelcomeActivity)
         }, gap = 8)
+        refreshPermissionCard()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_PENDING_AUTO_PAIR, pendingAutoStartDiscovery)
     }
 
     override fun onResume() {
         super.onResume()
+        val activity = requireActivity()
+        val dispatchedNext = requestQueue.resume(activity)
         refreshPermissionCard()
-        requestQueue.resume(requireActivity())
+        if (!dispatchedNext && pendingAutoStartDiscovery && requestQueue.isIdle) {
+            pendingAutoStartDiscovery = false
+            if (essentialPermissions(activity).all { it.isGranted(activity) }) {
+                launchDiscoveryAndFinish()
+            }
+        }
     }
 
     override fun onDestroyView() {
         permissionViews = null
+        primaryCtaButton = null
         requestQueue.cancel()
         super.onDestroyView()
     }
 
-    private fun corePermissions(context: Context): List<GBPermission> =
-        VitaBridgePermissionCatalog.oneTapCorePermissions(GBPermission.entries.filter { it.isAvailable(context) })
+    private fun launchDiscoveryAndFinish() {
+        val activity = requireActivity() as WelcomeActivity
+        startActivity(Intent(activity, DiscoveryActivityV2::class.java))
+        VitaBridgeWelcomeDelegate.finishWelcome(activity)
+    }
+
+    private fun essentialPermissions(context: Context): List<GBPermission> =
+        VitaBridgePermissionCatalog.essentialPairingPermissions(
+            GBPermission.entries.filter { it.isAvailable(context) },
+        )
+
+    private fun welcomePopupPermissions(context: Context): List<GBPermission> =
+        VitaBridgePermissionCatalog.welcomeOneTapPopupPermissions(
+            GBPermission.entries.filter { it.isAvailable(context) },
+        )
+
+    private fun optionalSettingsPermissions(context: Context): List<GBPermission> =
+        listOf(GBPermission.NOTIFICATION_ACCESS).filter { it.isAvailable(context) }
 
     private fun buildPermissionCard(context: Context): LinearLayout = context.card().apply {
         addView(context.feature(R.drawable.ic_shield, R.string.vb_welcome_readiness, R.string.vb_welcome_readiness_detail))
@@ -227,46 +276,210 @@ class VitaBridgeWelcomeStartFragment : Fragment() {
             topMargin = context.dp(10)
         })
 
-        val request = context.welcomeButton(R.string.vb_welcome_permissions_request, WelcomeButtonStyle.PRIMARY) {
-            val activity = requireActivity()
-            requestQueue.start(activity, corePermissions(activity))
+        addDivider()
+        addView(context.label(R.string.vb_welcome_perm_tier_popup, 12, R.color.vb_ink3, bold = true))
+        val popupRowsContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
         }
+        addView(popupRowsContainer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = context.dp(6)
+        })
+
+        val quickPopupButton = context.welcomeButton(R.string.vb_welcome_permissions_grant_quick, WelcomeButtonStyle.OUTLINE) {
+            val activity = requireActivity()
+            val missingPopup = welcomePopupPermissions(activity).filterNot { it.isGranted(activity) }
+            if (missingPopup.isNotEmpty()) {
+                pendingAutoStartDiscovery = false
+                requestQueue.start(activity, missingPopup)
+            }
+        }
+        addView(quickPopupButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = context.dp(8)
+        })
+
+        addDivider()
+        addView(context.label(R.string.vb_welcome_perm_tier_settings_optional, 12, R.color.vb_ink3, bold = true))
+        val optionalRowsContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        addView(optionalRowsContainer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = context.dp(6)
+        })
+
+        addView(
+            context.label(R.string.vb_welcome_perm_advanced_note, 12, R.color.vb_ink3).apply {
+                setLineSpacing(context.dp(2).toFloat(), 1f)
+            },
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = context.dp(6)
+            },
+        )
+
         val checks = context.welcomeButton(R.string.vb_welcome_permissions_checks, WelcomeButtonStyle.QUIET) {
+            pendingAutoStartDiscovery = false
             openPermissionDetails()
         }
-        for (action in listOf(request, checks)) {
-            addView(action, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                topMargin = context.dp(8)
-            })
-        }
-        permissionViews = PermissionViews(status, request, checks)
+        addView(checks, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = context.dp(4)
+        })
+        permissionViews = PermissionViews(status, popupRowsContainer, quickPopupButton, optionalRowsContainer)
 
         addDivider()
         addView(context.label(R.string.vb_welcome_permissions_privacy_caption, 13, R.color.vb_ink2))
         addView(LinearLayout(context).apply {
-            val stack = resources.configuration.fontScale >= 1.5f
-            orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-            addPermissionLink(R.string.vb_permissions_privacy_policy, stack) {
+            orientation = LinearLayout.HORIZONTAL
+            addPermissionLink(R.string.vb_permissions_privacy_policy, stack = false) {
                 VitaBridgePrivacyTransparencyCard.showPrivacyPolicy(context)
             }
-            addPermissionLink(R.string.vb_welcome_permissions_details, stack, ::openPermissionDetails)
         })
     }
 
     private fun refreshPermissionCard() {
-        val (status, request, checks) = permissionViews ?: return
-        val context = status.context
-        val missing = corePermissions(context).count { !it.isGranted(context) }
-        val ready = missing == 0
-        status.text = if (ready) {
-            context.getText(R.string.vb_welcome_permissions_ready)
-        } else {
-            resources.getQuantityString(R.plurals.vb_welcome_permissions_pending, missing, missing)
+        val views = permissionViews ?: return
+        val context = views.status.context
+        val essential = essentialPermissions(context)
+        val essentialReady = essential.all { it.isGranted(context) }
+
+        val popups = welcomePopupPermissions(context)
+        val missingPopups = popups.count { !it.isGranted(context) }
+
+        val optionalSettings = optionalSettingsPermissions(context)
+        val missingOptionalSettings = optionalSettings.count { !it.isGranted(context) }
+
+        views.status.text = when {
+            !essentialReady -> context.getText(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    R.string.vb_welcome_permissions_need_bluetooth
+                } else {
+                    R.string.vb_welcome_permissions_need_scan
+                }
+            )
+            missingPopups == 0 && missingOptionalSettings == 0 ->
+                context.getText(R.string.vb_welcome_permissions_ready)
+            missingPopups == 0 ->
+                context.getText(R.string.vb_welcome_permissions_ready_to_pair)
+            else ->
+                context.getText(R.string.vb_welcome_permissions_essential_ready)
         }
-        status.background = context.rounded(if (ready) R.color.vb_leaf_tint else R.color.vb_amber_tint, 12)
-        status.setTextColor(context.getColor(if (ready) R.color.vb_ink else R.color.vb_amber_ink))
-        request.isVisible = !ready
-        checks.isVisible = ready
+        views.status.background = context.rounded(
+            if (essentialReady) R.color.vb_leaf_tint else R.color.vb_amber_tint,
+            12,
+        )
+        views.status.setTextColor(
+            context.getColor(if (essentialReady) R.color.vb_ink else R.color.vb_amber_ink),
+        )
+
+        views.popupContainer.removeAllViews()
+        for (perm in popups) {
+            val (titleRes, descRes) = when (perm) {
+                GBPermission.BLUETOOTH ->
+                    R.string.vb_welcome_perm_bluetooth_title to R.string.vb_welcome_perm_bluetooth_desc
+                GBPermission.LOCATION ->
+                    R.string.vb_welcome_perm_scan_location_title to R.string.vb_welcome_perm_scan_location_desc
+                GBPermission.GADGETBRIDGE_NOTIFICATIONS ->
+                    R.string.vb_welcome_perm_notify_keepalive_title to R.string.vb_welcome_perm_notify_keepalive_desc
+                GBPermission.BATTERY_OPTIMIZATION ->
+                    R.string.vb_welcome_perm_battery_title to R.string.vb_welcome_perm_battery_desc
+                else -> perm.title to perm.rationale
+            }
+            views.popupContainer.addView(
+                buildTierRow(
+                    context = context,
+                    title = context.getString(titleRes),
+                    detail = context.getString(descRes),
+                    granted = perm.isGranted(context),
+                    required = perm in essential,
+                ),
+            )
+        }
+        // Only show the secondary "enable remaining popups" button when essential pairing
+        // permission is already granted (so the primary CTA is "Add my first device") while
+        // Notification / Battery popups are still pending.
+        views.quickPopupButton.isVisible = essentialReady && missingPopups > 0
+
+        views.optionalContainer.removeAllViews()
+        for (perm in optionalSettings) {
+            val (titleRes, descRes) = when (perm) {
+                GBPermission.NOTIFICATION_ACCESS ->
+                    R.string.vb_welcome_perm_listener_title to R.string.vb_welcome_perm_listener_desc
+                else -> perm.title to perm.rationale
+            }
+            views.optionalContainer.addView(
+                buildTierRow(
+                    context = context,
+                    title = context.getString(titleRes),
+                    detail = context.getString(descRes),
+                    granted = perm.isGranted(context),
+                    required = false,
+                ),
+            )
+        }
+
+        primaryCtaButton?.setText(
+            if (essentialReady) R.string.vb_welcome_add_device
+            else R.string.vb_welcome_grant_and_pair
+        )
+    }
+
+    private fun buildTierRow(
+        context: Context,
+        title: String,
+        detail: String,
+        granted: Boolean,
+        required: Boolean,
+    ): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(0, context.dp(5), 0, context.dp(5))
+
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(context).apply {
+                text = title
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(context.getColor(R.color.vb_ink))
+            })
+            addView(TextView(context).apply {
+                text = detail
+                textSize = 12f
+                setTextColor(context.getColor(R.color.vb_ink3))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = context.dp(2)
+            })
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginEnd = context.dp(10)
+        })
+
+        addView(TextView(context).apply {
+            text = context.getString(
+                when {
+                    granted -> R.string.vb_permissions_granted
+                    required -> R.string.vb_welcome_perm_status_required
+                    else -> R.string.vb_welcome_perm_status_optional
+                }
+            )
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(context.dp(8), context.dp(3), context.dp(8), context.dp(3))
+            background = context.rounded(
+                when {
+                    granted -> R.color.vb_leaf_tint
+                    required -> R.color.vb_amber_tint
+                    else -> R.color.vb_sunk
+                },
+                10,
+            )
+            setTextColor(
+                context.getColor(
+                    when {
+                        granted -> R.color.vb_leaf_ink
+                        required -> R.color.vb_amber_ink
+                        else -> R.color.vb_ink3
+                    }
+                )
+            )
+        })
     }
 
     private fun LinearLayout.addPermissionLink(@StringRes label: Int, stack: Boolean, action: () -> Unit) {
@@ -279,10 +492,20 @@ class VitaBridgeWelcomeStartFragment : Fragment() {
     }
 
     private fun openPermissionDetails() {
+        pendingAutoStartDiscovery = false
         startActivity(Intent(requireContext(), VitaBridgeKeepAliveActivity::class.java))
     }
 
-    private data class PermissionViews(val status: TextView, val request: View, val checks: View)
+    private data class PermissionViews(
+        val status: TextView,
+        val popupContainer: LinearLayout,
+        val quickPopupButton: View,
+        val optionalContainer: LinearLayout,
+    )
+
+    companion object {
+        private const val STATE_PENDING_AUTO_PAIR = "pending_auto_start_discovery"
+    }
 }
 
 private class WelcomePage(context: Context, @IdRes scrollId: Int) : NestedScrollView(context) {

@@ -1,5 +1,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.os.Build
 import androidx.annotation.StringRes
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
@@ -29,6 +30,36 @@ object VitaBridgePermissionCatalog {
 
     fun oneTapCorePermissions(available: List<GBPermission>): List<GBPermission> =
         coreRequestOrder.filter { it in available }
+
+    /**
+     * Minimal permissions strictly required before scanning and pairing a device:
+     * - Android 12+ (API 31+): [BLUETOOTH] (`BLUETOOTH_SCAN` + `BLUETOOTH_CONNECT`, with `neverForLocation`)
+     * - Android 8–11 (API < 31): [LOCATION] (required by Android BLE/BT scan APIs)
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun essentialPairingPermissions(
+        available: Collection<GBPermission>,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): List<GBPermission> {
+        val essential = if (sdkInt >= Build.VERSION_CODES.S) BLUETOOTH else LOCATION
+        return if (essential in available) listOf(essential) else emptyList()
+    }
+
+    /**
+     * All permissions on Welcome that can be granted via native one-tap system popups.
+     * Excludes [NOTIFICATION_ACCESS], which jumps into deep System Settings and can hit
+     * Android 13+ sideload "Restricted setting" toggles.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun welcomeOneTapPopupPermissions(
+        available: Collection<GBPermission>,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): List<GBPermission> {
+        val primary = if (sdkInt >= Build.VERSION_CODES.S) BLUETOOTH else LOCATION
+        return listOf(primary, GADGETBRIDGE_NOTIFICATIONS, BATTERY_OPTIMIZATION).filter { it in available }
+    }
 
     fun shouldOpenAppSettingsFallback(
         missing: List<String>,

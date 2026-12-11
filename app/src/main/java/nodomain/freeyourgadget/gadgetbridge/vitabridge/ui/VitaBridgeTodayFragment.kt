@@ -1985,6 +1985,11 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         val prefs = VitaBridgePrefs(ctx)
         val store = VitaBridgeHealthStore(ctx)
         val devices = GBApplication.app().deviceManager.devices
+        if (devices.isEmpty()) {
+            binding.vbTodayBridgeCard.isVisible = false
+            return
+        }
+        binding.vbTodayBridgeCard.isVisible = true
         val wh = store.getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
         val saf = store.getSinkHealth(VitaBridgePrefs.SINK_SAF)
         val whActive = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()

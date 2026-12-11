@@ -331,6 +331,7 @@ object VitaBridgeDialogs {
     }
 
     @JvmStatic
+    @JvmOverloads
     fun showConfirm(
         context: Context,
         title: CharSequence?,
@@ -340,6 +341,8 @@ object VitaBridgeDialogs {
         destructive: Boolean = false,
         badgeIcon: Int? = if (destructive) R.drawable.ic_vb_trash else null,
         onCancel: (() -> Unit)? = null,
+        auxiliaryLabel: CharSequence? = null,
+        onAuxiliary: (() -> Unit)? = null,
         onConfirm: () -> Unit,
     ): AlertDialog {
         val card = Card(
@@ -347,6 +350,9 @@ object VitaBridgeDialogs {
             icon = badgeIcon?.let { ContextCompat.getDrawable(context, it) },
             danger = destructive,
         )
+        if (!auxiliaryLabel.isNullOrEmpty() && onAuxiliary != null) {
+            card.addAuxiliaryAction(auxiliaryLabel, onAuxiliary)
+        }
         card.addActions(negativeLabel, positiveLabel, onCancel = onCancel) {
             onConfirm()
             true
@@ -749,6 +755,15 @@ object VitaBridgeDialogs {
             }
             if (validateWhileTyping) refreshValidity()
             fields.first().edit.requestFocus()
+        }
+
+        fun addAuxiliaryAction(label: CharSequence, onClick: () -> Unit) {
+            addContent(actionButton(label, primary = false).apply {
+                setOnClickListener {
+                    onClick()
+                    dialog.dismiss()
+                }
+            }, 12)
         }
 
         fun addActions(

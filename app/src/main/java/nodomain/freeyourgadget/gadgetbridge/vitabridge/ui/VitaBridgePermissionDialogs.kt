@@ -1,11 +1,16 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
@@ -26,14 +31,32 @@ object VitaBridgePermissionDialogs {
         context: Context,
         onConfirm: Runnable,
         onAbandon: Runnable? = null,
+        sdkInt: Int = Build.VERSION.SDK_INT,
     ): AlertDialog {
         val positiveLabel = context.getString(R.string.vb_perm_action_open_settings)
+        val needsRestrictedSettingsGuide = sdkInt >= Build.VERSION_CODES.TIRAMISU
+        val message = if (needsRestrictedSettingsGuide) {
+            context.getString(R.string.vb_perm_body_notify_listener_api33, positiveLabel)
+        } else {
+            context.getString(R.string.vb_perm_body_notify_listener, positiveLabel)
+        }
+        val auxiliaryLabel = if (needsRestrictedSettingsGuide) {
+            context.getString(R.string.vb_perm_action_open_app_info)
+        } else {
+            null
+        }
         return showPermissionDialog(
             context = context,
             title = context.getText(R.string.vb_perm_title_notify_listener),
-            message = context.getString(R.string.vb_perm_body_notify_listener, positiveLabel),
+            message = message,
             positiveLabel = positiveLabel,
             badgeIcon = R.drawable.ic_vb_bell,
+            auxiliaryLabel = auxiliaryLabel,
+            onAuxiliary = if (needsRestrictedSettingsGuide) {
+                { openAppDetailsSettings(context) }
+            } else {
+                null
+            },
             onAbandon = onAbandon,
             onConfirm = onConfirm,
         )
@@ -114,6 +137,8 @@ object VitaBridgePermissionDialogs {
         message: CharSequence,
         positiveLabel: CharSequence,
         @DrawableRes badgeIcon: Int,
+        auxiliaryLabel: CharSequence? = null,
+        onAuxiliary: (() -> Unit)? = null,
         onAbandon: Runnable?,
         onConfirm: Runnable,
     ): AlertDialog {
@@ -132,6 +157,15 @@ object VitaBridgePermissionDialogs {
             negativeLabel = context.getText(R.string.vb_perm_action_cancel),
             badgeIcon = badgeIcon,
             onCancel = ::abandonOnce,
+            auxiliaryLabel = auxiliaryLabel,
+            onAuxiliary = onAuxiliary?.let { action ->
+                {
+                    // Navigating to App Info leaves the permission flow; settle once so
+                    // PermissionRequestQueue cancels cleanly instead of popping queued steps on return.
+                    abandonOnce()
+                    action()
+                }
+            },
             onConfirm = {
                 settled = true
                 onConfirm.run()
@@ -144,6 +178,24 @@ object VitaBridgePermissionDialogs {
             setColorFilter(ContextCompat.getColor(context, R.color.vb_teal_ink))
         }
         return dialog
+    }
+
+    private fun openAppDetailsSettings(context: Context) {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+        ).apply {
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, R.string.vb_permissions_settings_unavailable, Toast.LENGTH_LONG).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(context, R.string.vb_permissions_settings_unavailable, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun findFirstImageView(view: View?): ImageView? {

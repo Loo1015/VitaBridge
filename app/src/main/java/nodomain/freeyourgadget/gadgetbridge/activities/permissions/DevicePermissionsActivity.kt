@@ -26,6 +26,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.permissions.DevicePermission
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.MissingPermissions
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 
 class DevicePermissionsActivity : AbstractGBActivity() {
@@ -258,6 +259,10 @@ class DevicePermissionsActivity : AbstractGBActivity() {
          */
         @JvmStatic
         fun startAfterPairing(context: Context, address: String) {
+            if (VitaBridgeUiMode.isEnabled()) {
+                LOG.debug("Suppressing automatic post-pairing permissions screen in VitaBridge UI mode")
+                return
+            }
             val device = GBApplication.app().deviceManager.getDeviceByAddress(address)
             if (device == null || !device.isInitialized) {
                 LOG.debug("Not showing permissions after pairing, {} is not initialized", address)

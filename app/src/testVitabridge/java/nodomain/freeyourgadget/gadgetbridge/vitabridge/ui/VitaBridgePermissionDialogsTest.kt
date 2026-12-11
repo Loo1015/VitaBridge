@@ -4,10 +4,15 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.DialogInterface
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Looper
+import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -153,6 +158,66 @@ class VitaBridgePermissionDialogsTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(0, continues)
         assertEquals(1, abandons)
+    }
+
+    @Test
+    @Config(sdk = [33], application = Application::class)
+    fun notifyListenerDialogOnApi33PlusShowsRestrictedSettingsGuideAndOpensAppInfoOnce() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val context = ContextThemeWrapper(activity, R.style.GadgetbridgeTheme)
+        val positiveLabel = context.getString(R.string.vb_perm_action_open_settings)
+        val expectedBody = context.getString(R.string.vb_perm_body_notify_listener_api33, positiveLabel)
+        val appInfoLabel = context.getString(R.string.vb_perm_action_open_app_info)
+
+        var confirms = 0
+        var abandons = 0
+        val dialog = VitaBridgePermissionDialogs.showNotifyListenerPermissionsDialog(
+            context = context,
+            onConfirm = { confirms++ },
+            onAbandon = { abandons++ },
+            sdkInt = Build.VERSION_CODES.TIRAMISU,
+        )
+        assertTrue(dialog.isShowing)
+        val texts = dialog.visibleTexts()
+        assertTrue("Expected API 33+ restricted settings instructions in $texts", expectedBody in texts)
+
+        val appInfoButton = dialog.window!!.decorView.descendants()
+            .filterIsInstance<Button>()
+            .firstOrNull { it.text.toString() == appInfoLabel }
+        assertNotNull("Expected Open App Info auxiliary button", appInfoButton)
+
+        appInfoButton!!.performClick()
+        dialog.cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(dialog.isShowing)
+        assertEquals(0, confirms)
+        assertEquals(1, abandons)
+
+        val launched = shadowOf(activity).nextStartedActivity
+        assertNotNull("Expected Settings.ACTION_APPLICATION_DETAILS_SETTINGS intent", launched)
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, launched.action)
+        assertEquals(Uri.fromParts("package", context.packageName, null), launched.data)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun privacyPolicyDialogExposesClickableOnlinePolicyLinkInChineseAndEnglish() {
+        val zhActivity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val zhDialog = VitaBridgePrivacyTransparencyCard.create(ContextThemeWrapper(zhActivity, R.style.GadgetbridgeTheme)).let {
+            VitaBridgePrivacyTransparencyCard.showPrivacyPolicy(ContextThemeWrapper(zhActivity, R.style.GadgetbridgeTheme))
+            ShadowDialog.getLatestDialog() as AlertDialog
+        }
+        val zhButton = zhDialog.window!!.decorView.descendants()
+            .filterIsInstance<Button>()
+            .firstOrNull { it.text.toString() == zhActivity.getString(R.string.vb_permissions_privacy_policy_online) }
+        assertNotNull(zhButton)
+        zhButton!!.performClick()
+        val zhIntent = shadowOf(zhActivity).nextStartedActivity
+        assertNotNull(zhIntent)
+        assertEquals(Intent.ACTION_VIEW, zhIntent.action)
+        assertEquals("https://vitabridge.org/legal/privacy/", zhIntent.data.toString())
+        assertEquals("https://vitabridge.org/en/legal/privacy/", VitaBridgePrivacyTransparencyCard.privacyPolicyUrl(isChinese = false))
     }
 
     private fun assertOverriddenPermissionStrings(context: Context, actionLabel: String, bgLocationLabel: String) {

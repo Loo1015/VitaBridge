@@ -110,7 +110,11 @@ class DiscoveryRequirementsActivity : AbstractGBActivity() {
             Requirement.PERMISSIONS_GRANTED -> show(
                 icon = R.drawable.ic_shield,
                 title = R.string.first_start_permissions_title,
-                text = R.string.discovery_requirements_permissions_text,
+                text = if (DiscoveryRequirements.requiresLocation()) {
+                    getString(R.string.discovery_requirements_permissions_text)
+                } else {
+                    getString(R.string.discovery_requirements_bluetooth_only_text, getString(R.string.app_name))
+                },
                 primary = if (permissionsPermanentlyDenied) {
                     R.string.contact_picker_open_settings to {
                         openSettings(
@@ -119,7 +123,7 @@ class DiscoveryRequirementsActivity : AbstractGBActivity() {
                     }
                 } else {
                     R.string.first_start_permissions_request_button to {
-                        permissionsLauncher.launch(DiscoveryRequirements.permissions.toTypedArray())
+                        permissionsLauncher.launch(DiscoveryRequirements.permissions().toTypedArray())
                     }
                 },
             )
@@ -127,7 +131,7 @@ class DiscoveryRequirementsActivity : AbstractGBActivity() {
             Requirement.LOCATION_ENABLED -> show(
                 icon = R.drawable.ic_gps_location,
                 title = R.string.require_location_provider,
-                text = R.string.error_location_enabled_mandatory,
+                text = getString(R.string.error_location_enabled_mandatory),
                 primary = R.string.contact_picker_open_settings to {
                     openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                 },
@@ -136,7 +140,7 @@ class DiscoveryRequirementsActivity : AbstractGBActivity() {
             Requirement.BLUETOOTH_ENABLED -> show(
                 icon = R.drawable.ic_bluetooth_disabled,
                 title = R.string.bluetooth_is_disabled_,
-                text = R.string.discovery_enable_bluetooth,
+                text = getString(R.string.discovery_enable_bluetooth),
                 primary = R.string.discovery_requirements_enable_bluetooth to { requestEnableBluetooth() },
                 secondary = R.string.discovery_requirements_bluetooth_settings to {
                     openSettings(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
@@ -148,14 +152,14 @@ class DiscoveryRequirementsActivity : AbstractGBActivity() {
     private fun show(
         @DrawableRes icon: Int,
         @StringRes title: Int,
-        @StringRes text: Int?,
+        text: CharSequence?,
         primary: Pair<Int, () -> Unit>,
         secondary: Pair<Int, () -> Unit>? = null,
     ) {
         binding.discoveryRequirementsIcon.setImageResource(icon)
         binding.discoveryRequirementsTitle.setText(title)
         binding.discoveryRequirementsText.isVisible = text != null
-        text?.let { binding.discoveryRequirementsText.setText(it) }
+        text?.let { binding.discoveryRequirementsText.text = it }
         binding.discoveryRequirementsPrimary.setText(primary.first)
         binding.discoveryRequirementsPrimary.setOnClickListener { primary.second() }
         binding.discoveryRequirementsSecondary.isVisible = secondary != null

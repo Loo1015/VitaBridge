@@ -46,10 +46,17 @@
 
     <!-- Track 3: Discovery / Pairing / Permissions headers -->
     <item name="vb_discovery_back" type="id" />
+    <item name="vb_discovery_empty_troubleshoot_card" type="id" />
     <item name="vb_req_back" type="id" />
     <item name="vb_pairing_back" type="id" />
     <item name="vb_permissions_back" type="id" />
     <item name="vb_auth_key_back" type="id" />
+    <item name="vb_auth_key_format_hint" type="id" />
+    <item name="vb_auth_key_guide_card" type="id" />
+    <item name="vb_auth_key_guide_title" type="id" />
+    <item name="vb_auth_key_guide_steps" type="id" />
+    <item name="vb_auth_key_guide_warning" type="id" />
+    <item name="vb_auth_key_help_button" type="id" />
     <item name="vb_picker_title" type="id" />
     <item name="vb_picker_search" type="id" />
     <item name="vb_picker_card" type="id" />

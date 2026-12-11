@@ -256,10 +256,114 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private fun renderAll() {
         if (_binding == null || context == null) return
         renderPipelineCard()
+        renderKeepAliveOptInBanner()
         renderMyDevicesCard()
         renderOutletsCard()
         refreshDeviceSheet?.invoke()
         (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
+    }
+
+    private fun renderKeepAliveOptInBanner() {
+        val binding = _binding ?: return
+        val ctx = context ?: return
+        val slot = binding.vbDevicesSetupBannerSlot
+        slot.removeAllViews()
+
+        val devices = GBApplication.app().deviceManager.devices
+        val prefs = VitaBridgePrefs(ctx)
+        if (devices.isEmpty() || prefs.devicesKeepAliveBannerDismissed) {
+            slot.isVisible = false
+            return
+        }
+
+        val status = VitaBridgeKeepAliveHelper.evaluateSyncPart(ctx)
+        val needsSetup = !status.notificationListenerOk ||
+            !status.postNotificationsOk ||
+            !status.batteryOptimizationIgnored
+        if (!needsSetup) {
+            slot.isVisible = false
+            return
+        }
+
+        slot.isVisible = true
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.SURFACE)
+        rows.setPadding(dp(16), dp(14), dp(16), dp(12))
+
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(
+            VitaBridgeRows.iconTile(
+                ctx,
+                VitaBridgeRows.IconBadge(
+                    iconRes = R.drawable.ic_vb_bell,
+                    iconColorRes = R.color.vb_teal_ink,
+                    bgColorRes = R.color.vb_teal_tint,
+                ),
+            ),
+        )
+        header.addView(
+            LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(ctx).apply {
+                    text = getString(R.string.vb_devices_keepalive_banner_title)
+                    textSize = 14.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
+                })
+                addView(TextView(ctx).apply {
+                    text = getString(R.string.vb_devices_keepalive_banner_body)
+                    textSize = 12.5f
+                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                    setPadding(0, dp(2), 0, 0)
+                })
+            },
+        )
+        rows.addView(header)
+
+        val actions = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(6)
+            }
+        }
+        actions.addView(
+            VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_keepalive_banner_dismiss),
+                tone = VitaBridgeButtons.Tone.SECONDARY,
+                onClick = {
+                    prefs.devicesKeepAliveBannerDismissed = true
+                    renderKeepAliveOptInBanner()
+                },
+            ),
+        )
+        actions.addView(
+            VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_keepalive_banner_action),
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = {
+                    startActivity(Intent(ctx, VitaBridgeKeepAliveActivity::class.java))
+                },
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    marginStart = dp(8)
+                }
+            },
+        )
+        rows.addView(actions)
+        slot.addView(card)
     }
 
     private fun renderPipelineCard() {
