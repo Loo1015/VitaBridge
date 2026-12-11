@@ -71,6 +71,7 @@ class PicoocScaleSupport : AbstractBluetoothDeviceSupport() {
 
     override fun connect(): Boolean {
         if (!hasScanPermission(context)) {
+            LOG.warn("PICOOC scale missing BLE scan permission")
             gbDevice.state = GBDevice.State.NOT_CONNECTED
             gbDevice.sendDeviceUpdateIntent(context)
             return false
@@ -202,12 +203,13 @@ class PicoocScaleSupport : AbstractBluetoothDeviceSupport() {
             }
         }
 
-        private fun hasScanPermission(context: Context): Boolean =
+        internal fun hasScanPermission(context: Context): Boolean =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_SCAN) ==
                     PackageManager.PERMISSION_GRANTED
             } else {
-                true
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
             }
     }
 }
