@@ -554,13 +554,18 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         if (scale != null && scale.deviceCoordinator.supportsStandardImpedanceCalibration(scale)) {
             val calCard = page.section(getString(R.string.vb_body_cal_title))
             val calStored = VitaBridgeBodyCalibration.load(this)
+            val statusLabel = if (calStored.enabled) {
+                getString(R.string.vb_body_cal_status_count_fmt, calStored.records.size)
+            } else {
+                getString(R.string.vb_body_cal_status_off)
+            }
             page.choiceRow(
                 calCard,
                 getString(R.string.vb_body_cal_title),
-                if (calStored.enabled) getString(R.string.vb_body_cal_status_active) else "",
-                subtitle = VitaBridgeBodyCalibrationDialog.subtitleForProfile(this),
+                statusLabel,
+                subtitle = getString(R.string.vb_body_cal_strength_hint),
             ) {
-                VitaBridgeBodyCalibrationDialog.show(this, lifecycleScope) { renderMode() }
+                startActivity(VitaBridgeCircumferenceHistoryActivity.createIntent(this))
             }
         }
 

@@ -17,9 +17,33 @@
     <string name="vb_body_cal_reset">Reset</string>
     <string name="vb_body_cal_err_waist">Enter a waist between 40 and 200 cm</string>
     <string name="vb_body_cal_err_neck">Enter a neck between 20 and 70 cm, or leave blank</string>
+    <string name="vb_body_cal_err_neck_vs_waist">Waist must exceed neck by more than 5 cm for the Navy formula (or leave neck blank for RFM)</string>
     <string name="vb_body_cal_err_hip">Enter a hip between 50 and 200 cm, or leave blank</string>
     <string name="vb_body_cal_saved_toast">Body calibration saved</string>
     <string name="vb_body_cal_reset_toast">Body calibration reset</string>
+    <string name="vb_body_cal_strength_hint">For strength and bodybuilding athletes, hydration and glycogen swings can skew BIA scales. Enable this to log tape measurements periodically and calibrate body fat smoothly over time without skewing history.</string>
+    <string name="vb_body_cal_status_off">Off</string>
+    <string name="vb_body_cal_status_count_fmt">On · %d</string>
+    <string name="vb_body_cal_records_empty_summary">No circumference records yet — tap to add one</string>
+    <string name="vb_body_cal_records_summary_fmt">Latest %1$s · Waist %2$s cm (%3$d total)</string>
+    <string name="vb_body_cal_manage_records">Manage</string>
+    <string name="vb_body_cal_add_action">Add</string>
+    <string name="vb_body_cal_add_record">Add measurement</string>
+    <string name="vb_body_cal_edit_record">Edit measurement</string>
+    <string name="vb_body_cal_history_title">Circumference records</string>
+    <string name="vb_body_cal_history_section_switch">Segmented calibration</string>
+    <string name="vb_body_cal_history_section_records_fmt">Saved records (%d)</string>
+    <string name="vb_body_cal_history_empty">No circumference records yet. Log waist and neck every 2–4 weeks on an empty stomach; each entry calibrates measurements from its date onward without altering earlier history.</string>
+    <string name="vb_body_cal_date_label">Measurement date</string>
+    <string name="vb_body_cal_legacy_baseline_label">Initial baseline</string>
+    <string name="vb_body_cal_same_day_overwrite_hint">A record already exists for this date and will be updated on save</string>
+    <string name="vb_body_cal_delete_record">Delete</string>
+    <string name="vb_body_cal_delete_confirm_title">Delete this measurement?</string>
+    <string name="vb_body_cal_delete_confirm_msg">Deleting the record from %1$s will recalculate body fat curves using your remaining records.</string>
+    <string name="vb_body_cal_deleted_toast">Circumference record deleted</string>
+    <string name="vb_body_cal_item_waist_fmt">Waist %1$s cm</string>
+    <string name="vb_body_cal_item_neck_fmt">Neck %1$s cm</string>
+    <string name="vb_body_cal_item_hip_fmt">Hip %1$s cm</string>
 
     <!-- Data Calculation & Methodology help page -->
     <string name="vb_methodology_title">How Data Is Calculated</string>
@@ -35,11 +59,11 @@
     <string name="vb_methodology_bf_default_desc" formatted="false">Matches open BIA regression curves by protocol (Mi Body Composition Scale, 1byone/LeFu, QN-Scale, fallback Sun et al. 2003). Dampens dry-foot spikes (&gt; 1.8% within 3.5 days) and unlocks after 2 consecutive matching weigh-ins.</string>
     <string name="vb_methodology_bf_cal_title">Body calibration baseline</string>
     <string name="vb_methodology_bf_cal_tag">50 kHz whitelist</string>
-    <string name="vb_methodology_bf_cal_desc">Enabled only for scales verified to report normalized single-frequency 50 kHz ohm resistance (Mi Scale, 1byone/LeFu). Uses U.S. Navy equations with full tape inputs, falling back to RFM when neck/hip is omitted, or a sex-neutral midpoint.</string>
+    <string name="vb_methodology_bf_cal_desc">Enabled only for scales verified to report normalized single-frequency 50 kHz ohm resistance (Mi Body Composition Scale, Xiaomi S400, OKOK, Yunmai, PICOOC, 1byone/LeFu). Uses U.S. Navy equations with full tape inputs, falling back to RFM when neck/hip is omitted, or a sex-neutral midpoint.</string>
     <string name="vb_methodology_bf_cal_formula" formatted="false">RFM: M 64 − 20×H/W · F 76 − 20×H/W</string>
     <string name="vb_methodology_bf_ewma_title">Anchor factor &amp; impedance smoothing</string>
     <string name="vb_methodology_bf_ewma_tag">EWMA</string>
-    <string name="vb_methodology_bf_ewma_desc" formatted="false">Averages 1–7 recent valid impedance weigh-ins (150–1200 Ω) to solve personal scaling factor k against an H²/R lean-mass model, then deterministically smooths subsequent readings and recomputes water, muscle, bone mass, and scale BMR.</string>
+    <string name="vb_methodology_bf_ewma_desc" formatted="false">Each dated tape entry solves a personal scaling factor k from 1–7 surrounding valid impedance weigh-ins (150–1200 Ω) against an H²/R lean-mass model and applies causally from that date until the next entry (earlier history and pre-baseline readings remain on the 14-day outlier stabilizer). Subsequent impedance readings are smoothed with deterministic EWMA and water, muscle, bone mass, and scale BMR are recomputed.</string>
     <string name="vb_methodology_bf_ewma_formula" formatted="false">k ∈ [0.85, 1.25] · α = 0.25 (α = 0.05 on &gt;40 Ω jump) · clamped 3%–50%</string>
     <string name="vb_methodology_bf_skip_title">Non-whitelisted scales</string>
     <string name="vb_methodology_bf_skip_tag">Native path</string>

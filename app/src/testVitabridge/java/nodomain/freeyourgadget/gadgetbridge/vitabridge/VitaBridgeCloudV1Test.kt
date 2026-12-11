@@ -22,6 +22,7 @@ import android.content.res.Configuration
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionCalculator.BodyComposition
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.TrackSample
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.VitaBridgeTrackAnalytics
@@ -165,7 +166,10 @@ class VitaBridgeCloudV1Test {
         val body = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_BODY_COMPOSITION }
         assertEquals(22.2, body.payload.getDouble("bmi"), 0.05)
         assertEquals(18.2, body.payload.getDouble("body_fat_percent"), 0.01)
-        assertEquals(80.5, body.payload.getDouble("calibration_waist_cm"), 0.05)
+        assertFalse(
+            "Third-party Health Connect body_composition must never be stamped with calibration_waist_cm",
+            body.payload.has("calibration_waist_cm"),
+        )
 
         val exOff = builtNoNotes.first { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION }
         val exOffStr = exOff.toJsonObject().toString()
@@ -1901,5 +1905,51 @@ class VitaBridgeCloudV1Test {
         val netErrText = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccountActivity
             .formatCloudError(zhCtx, java.net.SocketTimeoutException("timeout"))
         assertTrue(netErrText.contains("本地功能不受影响"))
+    }
+
+    @Test
+    fun bodyCompositionFromStabilized_scopesCalibrationWaistCmToCalibratedSamplesOnly() {
+        val shanghai = ZoneId.of("Asia/Shanghai")
+        val user = VitaBridgeCloudPayloadBuilder.UserContext(heightCm = 178, ageYears = 29, calibrationWaistCm = 99f)
+        val baseComp = BodyComposition(18.5f, 56.0f, 54.5f, 3.1f, 1680)
+
+        val calibratedSample = VitaBridgeBodyFatStabilizer.Output(
+            timestampMs = 1_764_976_200_000L,
+            weightKg = 74.0f,
+            impedanceOhm = 490,
+            rawComposition = baseComp,
+            effectiveComposition = baseComp,
+            wasStabilized = false,
+            baselineBodyFatPercent = 17.8f,
+            calibratedWaistCm = 81.2f,
+        )
+        val recCal = VitaBridgeCloudPayloadBuilder.bodyCompositionFromStabilized(calibratedSample, shanghai, user, "Mi Scale 2")
+        assertEquals(81.2, recCal.payload.getDouble("calibration_waist_cm"), 0.05)
+
+        val weightOnly = VitaBridgeBodyFatStabilizer.Output(
+            timestampMs = 1_764_976_260_000L,
+            weightKg = 74.0f,
+            impedanceOhm = null,
+            rawComposition = null,
+            effectiveComposition = null,
+            wasStabilized = false,
+            baselineBodyFatPercent = null,
+            calibratedWaistCm = null,
+        )
+        val recWeightOnly = VitaBridgeCloudPayloadBuilder.bodyCompositionFromStabilized(weightOnly, shanghai, user, "Mi Scale")
+        assertFalse(recWeightOnly.payload.has("calibration_waist_cm"))
+
+        val nonWhitelistedOrPreT0 = VitaBridgeBodyFatStabilizer.Output(
+            timestampMs = 1_764_976_320_000L,
+            weightKg = 74.0f,
+            impedanceOhm = 500,
+            rawComposition = baseComp,
+            effectiveComposition = baseComp,
+            wasStabilized = false,
+            baselineBodyFatPercent = null,
+            calibratedWaistCm = null,
+        )
+        val recSkip = VitaBridgeCloudPayloadBuilder.bodyCompositionFromStabilized(nonWhitelistedOrPreT0, shanghai, user, "QN-Scale")
+        assertFalse(recSkip.payload.has("calibration_waist_cm"))
     }
 }

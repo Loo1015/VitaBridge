@@ -349,9 +349,6 @@ object VitaBridgeCloudPayloadBuilder {
             water?.let { payload.put("body_water_mass_kg", round2(it)) }
             bone?.let { payload.put("bone_mass_kg", round2(it)) }
             bmr?.let { payload.put("bmr_kcal", it.roundToInt()) }
-            user.calibrationWaistCm?.takeIf { it.isFinite() && it > 0f }?.let {
-                payload.put("calibration_waist_cm", round1(it.toDouble()))
-            }
             out.add(
                 CloudRecord(
                     recordType = TYPE_BODY_COMPOSITION,
@@ -770,6 +767,7 @@ object VitaBridgeCloudPayloadBuilder {
         zoneId: ZoneId,
         user: UserContext,
         source: String = "local_scale",
+        calibrationWaistCm: Float? = sample.calibratedWaistCm,
     ): CloudRecord {
         val tsIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(sample.timestampMs), zoneId)
         val localDate = Instant.ofEpochMilli(sample.timestampMs).atZone(zoneId).toLocalDate().toString()
@@ -805,7 +803,7 @@ object VitaBridgeCloudPayloadBuilder {
                 payload.put("bmr_kcal", comp.basalMetabolicRate)
             }
         }
-        user.calibrationWaistCm?.takeIf { it.isFinite() && it > 0f }?.let {
+        calibrationWaistCm?.takeIf { it.isFinite() && it > 0f }?.let {
             payload.put("calibration_waist_cm", round1(it.toDouble()))
         }
         return CloudRecord(

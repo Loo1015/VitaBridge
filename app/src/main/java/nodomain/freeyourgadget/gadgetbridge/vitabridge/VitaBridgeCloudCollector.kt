@@ -54,11 +54,10 @@ object VitaBridgeCloudCollector {
 
     fun loadUserContext(context: Context, prefs: VitaBridgePrefs): UserContext {
         val profile = runCatching { VitaBridgeCalorieEstimator.loadUserProfile(context) }.getOrNull()
-        val cal = runCatching { VitaBridgeBodyCalibration.load(context) }.getOrNull()
         return UserContext(
             heightCm = profile?.heightCm?.roundToInt() ?: 0,
             ageYears = profile?.ageYears ?: 28,
-            calibrationWaistCm = cal?.takeIf { it.hasValidWaist }?.waistCm,
+            calibrationWaistCm = null,
             includeWorkoutNotes = prefs.cloudSyncWorkoutNotes,
             includeWorkoutRoutes = prefs.cloudSyncWorkoutRoutes,
             hideRouteEndpoints = prefs.cloudHideRouteEndpoints,
@@ -237,7 +236,7 @@ object VitaBridgeCloudCollector {
         // 3. Local scale calibrated/stabilized weigh-ins (with 14-day causal stabilization warmup).
         if (!isCancelled()) {
             localRecords.addAll(
-                collectLocalBodyComposition(startInstant.toEpochMilli(), endInstant.toEpochMilli(), zoneId, user, calibration),
+                collectLocalBodyComposition(context, startInstant.toEpochMilli(), endInstant.toEpochMilli(), zoneId, user, calibration),
             )
         }
 
@@ -436,6 +435,7 @@ object VitaBridgeCloudCollector {
     )
 
     private fun collectLocalBodyComposition(
+        @Suppress("UNUSED_PARAMETER") context: Context,
         startMs: Long,
         endMs: Long,
         zoneId: ZoneId,
@@ -464,6 +464,7 @@ object VitaBridgeCloudCollector {
                                     zoneId = zoneId,
                                     user = user,
                                     source = source,
+                                    calibrationWaistCm = item.calibratedWaistCm,
                                 ),
                             )
                         }

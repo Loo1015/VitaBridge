@@ -17,9 +17,33 @@
     <string name="vb_body_cal_reset">重置校准</string>
     <string name="vb_body_cal_err_waist">请输入 40–200 cm 之间的有效腰围</string>
     <string name="vb_body_cal_err_neck">请输入 20–70 cm 之间的有效颈围，或留空</string>
+    <string name="vb_body_cal_err_neck_vs_waist">男生海军公式要求腰围比颈围大 5 cm 以上（或将颈围留空改用 RFM）</string>
     <string name="vb_body_cal_err_hip">请输入 50–200 cm 之间的有效臀围，或留空</string>
     <string name="vb_body_cal_saved_toast">已完成体型校准</string>
     <string name="vb_body_cal_reset_toast">已重置体型校准</string>
+    <string name="vb_body_cal_strength_hint">力量训练与健美人群受水分、糖原波动影响大，体脂秤易偏高或乱跳。开启后定期记录围度，按时间段平滑校准体脂，不误拉历史曲线。</string>
+    <string name="vb_body_cal_status_off">未开启</string>
+    <string name="vb_body_cal_status_count_fmt">已开启 · %d 条</string>
+    <string name="vb_body_cal_records_empty_summary">尚未记录围度，点击添加第一条</string>
+    <string name="vb_body_cal_records_summary_fmt">最近 %1$s · 腰围 %2$s cm（共 %3$d 条）</string>
+    <string name="vb_body_cal_manage_records">管理记录</string>
+    <string name="vb_body_cal_add_action">添加</string>
+    <string name="vb_body_cal_add_record">记一条围度</string>
+    <string name="vb_body_cal_edit_record">编辑围度记录</string>
+    <string name="vb_body_cal_history_title">围度校准记录</string>
+    <string name="vb_body_cal_history_section_switch">分段围度校准</string>
+    <string name="vb_body_cal_history_section_records_fmt">历史围度（%d 条）</string>
+    <string name="vb_body_cal_history_empty">还没有围度记录。建议每隔 2–4 周在早起空腹时记一次腰围与颈围；每条记录自测量日起分段生效，不会回溯改写更早的历史曲线。</string>
+    <string name="vb_body_cal_date_label">测量日期</string>
+    <string name="vb_body_cal_legacy_baseline_label">初始基准</string>
+    <string name="vb_body_cal_same_day_overwrite_hint">该日期已有记录，保存后将覆盖当日数据</string>
+    <string name="vb_body_cal_delete_record">删除</string>
+    <string name="vb_body_cal_delete_confirm_title">删除这条围度记录？</string>
+    <string name="vb_body_cal_delete_confirm_msg">删除 %1$s 的围度记录后，相关时段的体脂曲线会自动按剩余记录重新校准。</string>
+    <string name="vb_body_cal_deleted_toast">已删除围度记录</string>
+    <string name="vb_body_cal_item_waist_fmt">腰围 %1$s cm</string>
+    <string name="vb_body_cal_item_neck_fmt">颈围 %1$s cm</string>
+    <string name="vb_body_cal_item_hip_fmt">臀围 %1$s cm</string>
 
     <!-- 「数据计算与处理说明」帮助页 -->
     <string name="vb_methodology_title">数据计算与处理说明</string>
@@ -35,11 +59,11 @@
     <string name="vb_methodology_bf_default_desc" formatted="false">按设备协议匹配开源 BIA 回归曲线（小米体脂秤、1byone/乐福、轻牛 QN-Scale，其余回退 Sun et al. 2003）。过滤脚干或接触不良导致的单次突跳（3.5 天内 &gt; 1.8%），连续 2 次一致称重自动解锁。</string>
     <string name="vb_methodology_bf_cal_title">体型校准基准</string>
     <string name="vb_methodology_bf_cal_tag">50 kHz 白名单</string>
-    <string name="vb_methodology_bf_cal_desc">仅对已验证上报标准单频 50 kHz 欧姆阻抗的体脂秤开放（当前：小米体脂秤、1byone/乐福）。填齐围度走 U.S. Navy 海军公式；未填颈围或臀围时自动退化为 RFM 公式；未设性别时取中性均值。</string>
+    <string name="vb_methodology_bf_cal_desc">仅对已验证上报标准单频 50 kHz 欧姆阻抗的体脂秤开放（当前：小米体脂秤、小米 S400、好轻/OKOK、云麦、有品 PICOOC、1byone/乐福）。填齐围度走 U.S. Navy 海军公式；未填颈围或臀围时自动退化为 RFM 公式；未设性别时取中性均值。</string>
     <string name="vb_methodology_bf_cal_formula" formatted="false">RFM：男 64 − 20×身高/腰围 · 女 76 − 20×身高/腰围</string>
     <string name="vb_methodology_bf_ewma_title">锚点系数与阻抗平滑</string>
     <string name="vb_methodology_bf_ewma_tag">EWMA</string>
-    <string name="vb_methodology_bf_ewma_desc" formatted="false">取近期 1–7 次有效阻抗（150–1200 Ω）均值，对照 H²/R 方程求解个人锚点系数 k，再对后续原始阻抗做确定性平滑，并同步重算水分、肌肉、骨量与秤端基础代谢。</string>
+    <string name="vb_methodology_bf_ewma_desc" formatted="false">每条带日期的围度记录会结合前后 1–7 次有效阻抗（150–1200 Ω）对照 H²/R 方程求解该阶段个人锚点系数 k，并仅自该日期起向后分段生效（直到下一条记录为止，不回溯改动更早时段与首条记录前的历史读数）。后续原始阻抗再经确定性 EWMA 平滑，并同步重算水分、肌肉、骨量与秤端基础代谢。</string>
     <string name="vb_methodology_bf_ewma_formula" formatted="false">k ∈ [0.85, 1.25] · 常规 α = 0.25 · 跳变 &gt;40 Ω 降权 α = 0.05 · 体脂限幅 3%–50%</string>
     <string name="vb_methodology_bf_skip_title">非白名单设备保护</string>
     <string name="vb_methodology_bf_skip_tag">原样保留</string>

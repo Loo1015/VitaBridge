@@ -241,6 +241,29 @@ object VitaBridgeDialogs {
         return card.show()
     }
 
+    internal class InputFieldHandle internal constructor(
+        val root: View,
+        val edit: EditText,
+        private val showErrorFn: (CharSequence?) -> Unit,
+    ) {
+        val value: String get() = edit.text?.toString().orEmpty()
+        fun showError(message: CharSequence?) = showErrorFn(message)
+    }
+
+    internal fun createInputField(
+        context: Context,
+        spec: InputFieldSpec,
+        id: Int = View.NO_ID,
+        allowAutofill: Boolean = false,
+        clearErrorOnType: Boolean = true,
+    ): InputFieldHandle = Field(context, spec, id, allowAutofill).let { field ->
+        InputFieldHandle(field.root, field.edit, field::showError).also { handle ->
+            if (clearErrorOnType) {
+                handle.edit.doAfterTextChanged { handle.showError(null) }
+            }
+        }
+    }
+
     internal fun showCustomForm(
         context: Context,
         title: CharSequence,
