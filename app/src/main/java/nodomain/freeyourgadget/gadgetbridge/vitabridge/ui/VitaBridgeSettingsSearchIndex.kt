@@ -76,7 +76,7 @@ internal object VitaBridgeSettingsSearchIndex {
         NOTIFICATION_RULES(Area.ADVANCED, "通知细则", "Notification rules", "通知管理 超时 长文本 过滤 timeout filtering"),
         AUTOMATIONS(Area.ADVANCED, "定时任务", "Scheduled tasks", "自动化 工具 DB ZIP GPX FIT automations"),
         INTEGRATIONS(Area.ADVANCED, "第三方集成", "Third-party integrations", "第三方应用 导航 OpenTracks Sleep as Android 图表 地图 海拔"),
-        DIAGNOSTICS(Area.ADVANCED, "诊断与兼容", "Diagnostics & compatibility", "调试台 蓝牙配对 开发者 实验 debug pairing Intent"),
+        DIAGNOSTICS(Area.ADVANCED, "诊断与兼容", "Diagnostics & compatibility", "调试台 蓝牙配对 开发者 实验 手动添加 添加测试设备 MAC debug pairing Intent add test device manual mac"),
         ABOUT(Area.HELP, "关于与帮助", "About & help", "VitaBridge 许可证 版本 license version"),
         FAQ(Area.HELP, "常见问题", "FAQ", "帮助 frequently asked questions"),
         SUPPORTED_DEVICES(Area.HELP, "兼容设备", "Supported devices", "设备兼容性 兼容列表 compatibility");

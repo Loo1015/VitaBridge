@@ -965,17 +965,25 @@
     <string name="vb_auth_key_guide_steps_other">1. 打开下方文档，按指引获取该设备所需的密钥或云端 Token。\n2. 将获取到的密钥完整粘贴到上方输入框。\n3. 点击「保存并连接」继续配对。</string>
     <string name="vb_auth_key_guide_warning">重要提醒：千万不要在官方 App 里解绑或恢复出厂设置，否则密钥会失效！只需强行停止官方 App 即可。</string>
     <string name="vb_auth_key_save_connect">保存并连接</string>
+    <string name="vb_auth_key_save_device_later">先保存设备，稍后填密钥</string>
     <string name="vb_auth_key_open_guide">查看配对密钥指南</string>
     <string name="vb_auth_key_doc_title_wearable">配对密钥获取指南</string>
     <string name="vb_auth_key_doc_title_scale">体脂秤 Bindkey 获取指南</string>
     <string name="vb_auth_key_doc_open_online">浏览器打开</string>
     <string name="vb_auth_key_doc_dismiss">知道了</string>
-    <string name="vb_auth_key_doc_body_wearable">为什么需要配对密钥？\n加密款穿戴设备（如小米/Redmi 手环手表、华米 Amazfit / Zepp OS）会在首次绑定时由厂商服务端生成 32 位蓝牙密钥。只要不在官方 App 解绑，密钥长期有效。\n\n第一步 · 在官方 App 绑定同步一次\n先用厂商官方 App（小米运动健康 / Mi Fitness / Zepp）正常绑定并同步一次设备，让设备激活密钥。\n\n第二步 · 提取 32 位密钥（免 Root 优先）\n• 桌面开源脚本（免 Root）：华米 / Zepp 系运行 Huami-token 登录 Zepp 账号即可打印 AuthKey；小米 / Redmi 系运行 Xiaomi-cloud-tokens-extractor（选择中国大陆 cn 等对应分区）复制 32 位 TOKEN / BLE KEY（部分型号也支持纯数字账号 User ID）。\n• 已 Root 手机：可从官方 App 数据目录（com.mi.health 或 com.xiaomi.hm.health）的数据库/日志中检索 auth_key。\n\n第三步 · 切勿解绑，粘贴即可连接\n• 拿到密钥后千万不要在官方 App 点「解除绑定」或恢复出厂设置，否则密钥立即失效！只需强行停止或卸载官方 App（或撤销其附近设备权限）。\n• 回到本页粘贴即可（未带 0x、混入空格或冒号都会自动规范化）。若旧蓝牙记录卡住握手，先在系统蓝牙设置里「取消配对/忽略此设备」再连。</string>
+    <string name="vb_auth_key_doc_body_wearable">为什么需要配对密钥？\n加密款穿戴设备（如小米/Redmi 手环手表、华米 Amazfit / Zepp OS）会在首次绑定时由厂商服务端生成 32 位蓝牙密钥。只要不在官方 App 解绑，密钥长期有效。\n\n第一步 · 在官方 App 绑定同步一次\n先用厂商官方 App（小米运动健康 / Mi Fitness / Zepp）正常绑定并同步一次设备，让设备激活密钥。\n\n第二步 · 提取 32 位密钥（免 Root 优先）\n• 桌面开源脚本（免 Root）：华米 / Zepp 系运行 Huami-token 登录 Zepp 账号即可打印 AuthKey；小米 / Redmi 系运行 Xiaomi-cloud-tokens-extractor（选择中国大陆 cn 等对应分区）复制 32 位 TOKEN / BLE KEY（部分型号也支持纯数字账号 User ID）。\n• 已 Root 手机：可从官方 App 数据目录（com.mi.health 或 com.xiaomi.hm.health）的数据库/日志中检索 auth_key。\n\n第三步 · 切勿解绑，粘贴即可连接\n• 拿到密钥后千万不要在官方 App 点「解除绑定」或恢复出厂设置，否则密钥立即失效！只需强行停止或卸载官方 App（或撤销其附近设备权限）。\n• 回到本页粘贴即可（未带 0x、混入空格或冒号都会自动规范化）。若旧蓝牙记录卡住握手，先在系统蓝牙设置里「取消配对/忽略此设备」再连。\n• 若扫描不到设备，可先在官方 App 内开启「可被发现」再强停、在扫描页齿轮开启「发现未支持的设备」，或直接使用扫描页「按 MAC 手动添加」录入。</string>
     <string name="vb_auth_key_doc_body_scale">为什么体脂秤需要 Bindkey？\n加密款体脂秤（如小米体脂秤 S400 / S400 Pro / S800 / S200）通过 MiBeacon v5 加密广播发送称重数据，填入一次 32 位 Bindkey 后 VitaBridge 即可在本地自动解密。\n\n第一步 · 在官方 App 添加一次\n先在米家或小米运动健康中正常添加一次体脂秤，确保服务端已生成 BLE Bindkey。\n\n第二步 · 提取 32 位 Bindkey\n• 桌面开源脚本（免 Root）：运行 Xiaomi-cloud-tokens-extractor，选择对应账号分区（如 cn）登录小米账号，在设备清单中复制该体脂秤的 32 位 BLE KEY。\n• 回到本页粘贴即可（大小写、空格、冒号或 0x 前缀都会自动清理）。\n\n第三步 · 切勿解绑，直接赤脚上秤\n• 不要在官方 App 解绑或长按重置体脂秤，否则 Bindkey 会变更。\n• 加密体脂秤采用零耗电被动广播，不会维持常驻蓝牙连接——保存 Bindkey 后直接赤脚上秤站稳至屏幕闪烁结束，VitaBridge 即会自动收数并入库。</string>
 
     <string name="discovery_requirements_bluetooth_only_text">请授予“附近设备”（蓝牙）权限，以便 %1$s 扫描并连接你的设备。</string>
     <string name="vb_discovery_empty_title">还没搜到你的设备？</string>
-    <string name="vb_discovery_empty_tips">• 若设备正连着厂商官方 App，请先强行停止官方 App（切勿在官方 App 里解绑）。\n• 请确认手机蓝牙已开启、设备已亮屏唤醒并放在手机旁边。\n• 部分定制系统（如 MIUI、HyperOS、ColorOS）空扫时，可尝试临时开启系统定位后再扫一次。</string>
+    <string name="vb_discovery_empty_tips">• 请先强行停止原厂官方 App（切勿解绑）；小米 / Redmi / 华米等穿戴若停止广播，需先在官方 App 内打开「可被发现（Discoverable）」开关。\n• 点下方「扫描设置」（或右上角齿轮）开启「发现未支持的设备」，即可列出附近全部蓝牙设备并长按手动指定型号。\n• 请确认蓝牙已开启并唤醒设备屏幕；部分定制系统（MIUI、HyperOS、ColorOS）空扫时可临时开启系统定位重试。\n• 已有设备 MAC 地址？直接点下方「已有 MAC？手动添加设备」（或右上角菜单）录入。</string>
+    <string name="vb_discovery_add_manual_menu">按 MAC 手动添加</string>
+    <string name="vb_discovery_add_manual_title">按 MAC 手动添加设备</string>
+    <string name="vb_discovery_add_manual_cta">已有 MAC？手动添加设备</string>
+    <string name="vb_discovery_open_scan_settings">扫描设置（发现未支持设备）</string>
+    <string name="vb_manual_device_already_exists">%1$s 已在你的设备列表中。</string>
+    <string name="vb_manual_device_saved_for_later">已保存 %1$s。准备好密钥后，在「设备」中点按它 → 硬件参数设置 → 认证密钥填入即可。</string>
+    <string name="vb_manual_device_save_failed">保存设备失败，请重试。</string>
 
     <string name="vb_devices_keepalive_banner_title">想在手环上收手机通知？</string>
     <string name="vb_devices_keepalive_banner_body">想收手环消息或防后台断连？可前往「设置 → 后台运行检查」检查通知使用权与自启动等高阶保活选项。</string>

@@ -295,6 +295,12 @@ public class GBDeviceCandidate implements Parcelable, Cloneable {
         return deviceName != null && !deviceName.isEmpty();
     }
 
+    public void setFallbackName(@Nullable final String fallbackName) {
+        if (!isNameKnown() && fallbackName != null && !fallbackName.trim().isEmpty()) {
+            this.deviceName = fallbackName.trim();
+        }
+    }
+
     public short getRssi() {
         return rssi;
     }

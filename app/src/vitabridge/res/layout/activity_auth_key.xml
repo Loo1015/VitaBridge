@@ -86,6 +86,15 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
                     android:text="@string/vb_auth_key_save_connect" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@id/vb_auth_key_save_later_button"
+                    style="@style/Widget.VitaBridge.Button.Secondary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/vb_auth_key_save_device_later"
+                    android:visibility="gone" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

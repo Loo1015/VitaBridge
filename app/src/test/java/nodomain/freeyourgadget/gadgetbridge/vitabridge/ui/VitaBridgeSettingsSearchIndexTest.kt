@@ -36,6 +36,9 @@ class VitaBridgeSettingsSearchIndexTest {
             "imperial" to Entry.UNITS,
             "Open-Meteo" to Entry.WEATHER_AUTO,
             "opentracks" to Entry.INTEGRATIONS,
+            "MAC" to Entry.DIAGNOSTICS,
+            "add test device" to Entry.DIAGNOSTICS,
+            "手动添加" to Entry.DIAGNOSTICS,
             "FAQ" to Entry.FAQ,
         )
         queries.forEach { (query, expected) ->

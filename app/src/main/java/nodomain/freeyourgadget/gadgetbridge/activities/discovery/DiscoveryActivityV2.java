@@ -52,6 +52,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDia
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Stage;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.Outcome;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeManualDeviceHelper;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import android.view.MenuInflater;
 import android.view.MenuItem;
@@ -81,6 +82,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -133,6 +135,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
 
     private ActivityResultLauncher<Intent> authKeyLauncher;
     private ActivityResultLauncher<PickDeviceType.Input> forceDeviceTypeLauncher;
+    private ActivityResultLauncher<PickDeviceType.Input> manualDeviceLauncher;
 
     private final Runnable stopRunnable = () -> {
         stopDiscovery();
@@ -190,6 +193,15 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         deviceCandidatesView.setOnItemLongClickListener(this);
 
         emptyTroubleshootCard = findViewById(R.id.vb_discovery_empty_troubleshoot_card);
+        final View emptyAddManualButton = findViewById(R.id.vb_discovery_empty_add_manual_button);
+        if (emptyAddManualButton != null) {
+            emptyAddManualButton.setOnClickListener(v -> launchManualDevicePicker());
+        }
+        final View emptyScanSettingsButton = findViewById(R.id.vb_discovery_empty_scan_settings_button);
+        if (emptyScanSettingsButton != null) {
+            emptyScanSettingsButton.setOnClickListener(v ->
+                    startActivity(new Intent(DiscoveryActivityV2.this, DiscoveryPairingPreferenceActivity.class)));
+        }
 
         registerBroadcastReceivers();
 
@@ -204,10 +216,60 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
                             return;
                         }
                         final GBDeviceCandidate deviceCandidate = data.getParcelableExtra(AuthKeyActivity.EXTRA_DEVICE_CANDIDATE_RESULT);
-                        final DeviceType deviceType = DeviceHelper.getInstance().resolveDeviceType(Objects.requireNonNull(deviceCandidate));
+                        if (deviceCandidate == null) {
+                            GB.toast(this, "Auth data is null", Toast.LENGTH_LONG, GB.ERROR);
+                            return;
+                        }
+                        final String forcedTypeName = data.getStringExtra(AuthKeyActivity.EXTRA_FORCED_DEVICE_TYPE);
+                        DeviceType forcedDeviceType = null;
+                        if (forcedTypeName != null) {
+                            try {
+                                forcedDeviceType = DeviceType.valueOf(forcedTypeName);
+                                DeviceHelper.getInstance().setForcedDeviceType(
+                                        deviceCandidate.getMacAddress().toLowerCase(Locale.ROOT),
+                                        forcedDeviceType
+                                );
+                            } catch (final IllegalArgumentException e) {
+                                LOG.warn("Unknown forced device type {}", forcedTypeName, e);
+                            }
+                        }
+                        final DeviceType deviceType = forcedDeviceType != null
+                                ? forcedDeviceType
+                                : DeviceHelper.getInstance().resolveDeviceType(deviceCandidate);
+                        final boolean savedForLater = data.getBooleanExtra(AuthKeyActivity.EXTRA_SAVED_FOR_LATER, false);
+                        if (savedForLater) {
+                            final GBDevice persisted = VitaBridgeManualDeviceHelper.persistManualDevice(
+                                    this,
+                                    deviceCandidate.getMacAddress(),
+                                    deviceType,
+                                    deviceCandidate.getName()
+                            );
+                            if (persisted == null) {
+                                GB.toast(this, getString(R.string.vb_manual_device_save_failed), Toast.LENGTH_LONG, GB.ERROR);
+                                return;
+                            }
+                            GB.toast(
+                                    this,
+                                    getString(R.string.vb_manual_device_saved_for_later, persisted.getName()),
+                                    Toast.LENGTH_LONG,
+                                    GB.INFO
+                            );
+                            finish();
+                            return;
+                        }
+                        if (forcedDeviceType != null) {
+                            VitaBridgeManualDeviceHelper.persistManualDevice(
+                                    this,
+                                    deviceCandidate.getMacAddress(),
+                                    forcedDeviceType,
+                                    deviceCandidate.getName()
+                            );
+                        }
                         startPair(deviceCandidate, deviceType.getDeviceCoordinator());
                     }
                 });
+
+        manualDeviceLauncher = registerForActivityResult(new PickDeviceType(), this::handleManualDeviceSelection);
 
         forceDeviceTypeLauncher = registerForActivityResult(new PickDeviceType(), selection -> {
             if (selection == null) {
@@ -784,6 +846,78 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         ));
     }
 
+    private void launchManualDevicePicker() {
+        stopDiscovery();
+        manualDeviceLauncher.launch(new PickDeviceType.Input(
+                R.string.vb_discovery_add_manual_title,
+                null,
+                EnumSet.complementOf(EnumSet.of(DeviceCoordinator.ConnectionType.USB)),
+                null,
+                false,
+                true
+        ));
+    }
+
+    private void handleManualDeviceSelection(@Nullable final PickDeviceType.Selection selection) {
+        if (selection == null) {
+            return;
+        }
+        final String normalizedMac = VitaBridgeManualDeviceHelper.normalizeBluetoothMac(selection.getAddress());
+        if (normalizedMac == null) {
+            GB.toast(this, getString(R.string.invalid_mac_address), Toast.LENGTH_LONG, GB.ERROR);
+            return;
+        }
+        final DeviceType deviceType = selection.getDeviceType();
+        final GBDevice existingDevice = GBApplication.app().getDeviceManager().getDeviceByAddress(normalizedMac);
+        final DeviceCoordinator coordinator = deviceType.getDeviceCoordinator();
+        final VitaBridgeManualDeviceHelper.PostPickAction action = VitaBridgeManualDeviceHelper.decidePostPickAction(
+                existingDevice != null,
+                coordinator.requiresAuthKey()
+        );
+        if (action == VitaBridgeManualDeviceHelper.PostPickAction.ALREADY_EXISTS) {
+            final String existingName = existingDevice != null ? existingDevice.getAliasOrName() : normalizedMac;
+            GB.toast(this, getString(R.string.vb_manual_device_already_exists, existingName), Toast.LENGTH_LONG, GB.INFO);
+            finish();
+            return;
+        }
+
+        if (this.adapter == null && !checkBluetoothAvailable()) {
+            GB.toast(this, getString(R.string.discovery_enable_bluetooth), Toast.LENGTH_SHORT, GB.ERROR);
+            return;
+        }
+
+        final BluetoothDevice remoteDevice;
+        try {
+            remoteDevice = this.adapter.getRemoteDevice(normalizedMac);
+        } catch (final IllegalArgumentException e) {
+            LOG.warn("Invalid Bluetooth MAC address for manual add: {}", normalizedMac, e);
+            GB.toast(this, getString(R.string.invalid_mac_address), Toast.LENGTH_LONG, GB.ERROR);
+            return;
+        }
+
+        final GBDeviceCandidate candidate = new GBDeviceCandidate(remoteDevice, GBDevice.RSSI_UNKNOWN, null, null);
+        candidate.refreshNameIfUnknown();
+        candidate.setFallbackName(VitaBridgeManualDeviceHelper.resolveDisplayName(this, deviceType));
+        DeviceHelper.getInstance().setForcedDeviceType(normalizedMac.toLowerCase(Locale.ROOT), deviceType);
+
+        if (action == VitaBridgeManualDeviceHelper.PostPickAction.PROMPT_AUTH_KEY) {
+            final Intent authIntent = AuthKeyActivity.Companion.newIntent(this, candidate, deviceType, true);
+            authKeyLauncher.launch(authIntent);
+        } else {
+            final GBDevice persisted = VitaBridgeManualDeviceHelper.persistManualDevice(
+                    this,
+                    normalizedMac,
+                    deviceType,
+                    candidate.getName()
+            );
+            if (persisted == null) {
+                GB.toast(this, getString(R.string.vb_manual_device_save_failed), Toast.LENGTH_LONG, GB.ERROR);
+                return;
+            }
+            startPair(candidate, coordinator);
+        }
+    }
+
     private void registerBroadcastReceivers() {
         final IntentFilter bluetoothIntents = new IntentFilter();
         bluetoothIntents.addAction(BluetoothDevice.ACTION_FOUND);
@@ -812,6 +946,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
     public void onCreateMenu(@NonNull final Menu menu, @NonNull final MenuInflater menuInflater) {
         menuInflater.inflate(R.menu.menu_discovery, menu);
         if (VitaBridgeUiMode.isEnabled()) {
+            menu.add(Menu.NONE, R.id.vb_discovery_add_manual_menu, Menu.NONE, R.string.vb_discovery_add_manual_menu);
             menu.add(Menu.NONE, R.id.vb_diagnostics_entry, Menu.NONE, R.string.vb_diagnostics_title);
         }
     }
@@ -819,6 +954,10 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
     @Override
     public boolean onMenuItemSelected(@NonNull final MenuItem menuItem) {
         final int itemId = menuItem.getItemId();
+        if (itemId == R.id.vb_discovery_add_manual_menu) {
+            launchManualDevicePicker();
+            return true;
+        }
         if (itemId == R.id.vb_diagnostics_entry) {
             VitaBridgeDiagnosticsActivity.open(this, true, null, null, null);
             return true;

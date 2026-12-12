@@ -30,12 +30,15 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator.Connection
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator.DeviceKind
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.MacAddressInputFilter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeManualDeviceHelper
 import java.util.Random
 
 private const val EXTRA_TITLE = "device_type_picker_title"
 private const val EXTRA_ADDRESS = "device_type_picker_address"
 private const val EXTRA_CONNECTION_TYPES = "device_type_picker_connection_types"
 private const val EXTRA_PRESELECTED = "device_type_picker_preselected"
+private const val EXTRA_PREFILL_RANDOM_ADDRESS = "device_type_picker_prefill_random_address"
+private const val EXTRA_STRICT_BLUETOOTH_MAC = "device_type_picker_strict_bluetooth_mac"
 private const val EXTRA_RESULT_ADDRESS = "device_type_picker_result_address"
 private const val EXTRA_RESULT_DEVICE_TYPE = "device_type_picker_result_device_type"
 
@@ -47,6 +50,7 @@ class DeviceTypePickerActivity : AbstractGBActivity() {
     private var manufacturers: List<String> = emptyList()
     private var kinds: List<DeviceKind> = emptyList()
     private var scrollToPreselected = false
+    private var strictBluetoothMac = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +62,8 @@ class DeviceTypePickerActivity : AbstractGBActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         val address = intent.getStringExtra(EXTRA_ADDRESS)
+        val prefillRandomAddress = intent.getBooleanExtra(EXTRA_PREFILL_RANDOM_ADDRESS, true)
+        strictBluetoothMac = intent.getBooleanExtra(EXTRA_STRICT_BLUETOOTH_MAC, false)
         preselected = intent.getStringExtra(EXTRA_PRESELECTED)?.let { DeviceType.valueOf(it) }
         val connectionTypes = intent.getStringArrayExtra(EXTRA_CONNECTION_TYPES)
             ?.map { ConnectionType.valueOf(it) }
@@ -65,13 +71,18 @@ class DeviceTypePickerActivity : AbstractGBActivity() {
             ?: ConnectionType.entries.toSet()
 
         if (savedInstanceState == null) {
-            binding.deviceTypePickerAddress.setText(address ?: randomMac())
+            val initialAddress = address ?: if (prefillRandomAddress) randomMac() else ""
+            binding.deviceTypePickerAddress.setText(initialAddress)
             scrollToPreselected = preselected != null
         }
         if (address != null) {
             binding.deviceTypePickerAddress.isEnabled = false
         } else {
-            binding.deviceTypePickerAddress.filters = arrayOf(MacAddressInputFilter())
+            if (strictBluetoothMac) {
+                binding.deviceTypePickerAddressLayout.placeholderText = "AA:BB:CC:DD:EE:FF"
+            } else {
+                binding.deviceTypePickerAddress.filters = arrayOf(MacAddressInputFilter())
+            }
             binding.deviceTypePickerAddress.doAfterTextChanged {
                 binding.deviceTypePickerAddressLayout.error = null
             }
@@ -154,8 +165,13 @@ class DeviceTypePickerActivity : AbstractGBActivity() {
     }
 
     private fun confirm(deviceType: DeviceType) {
-        val address = binding.deviceTypePickerAddress.text.toString()
-        if (!isValidMacAddress(address)) {
+        val rawAddress = binding.deviceTypePickerAddress.text.toString()
+        val address = if (strictBluetoothMac) {
+            VitaBridgeManualDeviceHelper.normalizeBluetoothMac(rawAddress)
+        } else {
+            rawAddress.takeIf { isValidMacAddress(it) }
+        }
+        if (address == null) {
             binding.deviceTypePickerAddressLayout.error = getString(R.string.invalid_mac_address)
             binding.deviceTypePickerAppBar.setExpanded(true)
             return
@@ -250,7 +266,9 @@ class PickDeviceType : ActivityResultContract<PickDeviceType.Input, PickDeviceTy
         @StringRes val title: Int,
         val address: String?,
         val connectionTypes: Set<ConnectionType> = ConnectionType.entries.toSet(),
-        val preselected: DeviceType? = null
+        val preselected: DeviceType? = null,
+        val prefillRandomAddress: Boolean = true,
+        val strictBluetoothMac: Boolean = false,
     )
 
     data class Selection(val address: String, val deviceType: DeviceType)
@@ -261,6 +279,8 @@ class PickDeviceType : ActivityResultContract<PickDeviceType.Input, PickDeviceTy
             .putExtra(EXTRA_ADDRESS, input.address)
             .putExtra(EXTRA_CONNECTION_TYPES, input.connectionTypes.map { it.name }.toTypedArray())
             .putExtra(EXTRA_PRESELECTED, input.preselected?.name)
+            .putExtra(EXTRA_PREFILL_RANDOM_ADDRESS, input.prefillRandomAddress)
+            .putExtra(EXTRA_STRICT_BLUETOOTH_MAC, input.strictBluetoothMac)
 
     override fun parseResult(resultCode: Int, intent: Intent?): Selection? {
         if (resultCode != Activity.RESULT_OK || intent == null) {

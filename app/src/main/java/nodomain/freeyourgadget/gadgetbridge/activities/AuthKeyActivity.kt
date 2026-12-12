@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.widget.Button
 import android.widget.Toast
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -15,11 +16,13 @@ import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSett
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityAuthKeyBinding
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceHelper
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+import java.util.Locale
 
 class AuthKeyActivity : AbstractGBActivity() {
     private lateinit var binding: ActivityAuthKeyBinding
@@ -34,9 +37,21 @@ class AuthKeyActivity : AbstractGBActivity() {
         binding = ActivityAuthKeyBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        val forcedDeviceTypeName = intent.getStringExtra(EXTRA_FORCED_DEVICE_TYPE)
+        val forcedDeviceType = forcedDeviceTypeName?.let { name ->
+            runCatching { DeviceType.valueOf(name) }.getOrNull()
+        }
+        val allowSaveForLater = intent.getBooleanExtra(EXTRA_ALLOW_SAVE_FOR_LATER, false)
+
         deviceCandidate = intent.getParcelableCompat<GBDeviceCandidate>(EXTRA_DEVICE_CANDIDATE)
 
         deviceCandidate?.let { candidate ->
+            if (forcedDeviceType != null) {
+                DeviceHelper.getInstance().setForcedDeviceType(
+                    candidate.macAddress.lowercase(Locale.ROOT),
+                    forcedDeviceType,
+                )
+            }
             coordinator = DeviceHelper.getInstance().resolveDeviceType(candidate).deviceCoordinator
         }
 
@@ -134,11 +149,30 @@ class AuthKeyActivity : AbstractGBActivity() {
                 val resultIntent = Intent().apply {
                     putExtra(EXTRA_AUTH_KEY_RESULT, authKey)
                     putExtra(EXTRA_DEVICE_CANDIDATE_RESULT, deviceCandidate)
+                    if (forcedDeviceTypeName != null) {
+                        putExtra(EXTRA_FORCED_DEVICE_TYPE, forcedDeviceTypeName)
+                    }
+                    putExtra(EXTRA_SAVED_FOR_LATER, false)
                 }
                 setResult(RESULT_OK, resultIntent)
                 finish()
             } else {
                 binding.authKeyInputLayout.error = getString(R.string.invalid_auth_key_message)
+            }
+        }
+
+        binding.root.findViewById<Button>(R.id.vb_auth_key_save_later_button)?.apply {
+            visibility = if (allowSaveForLater) View.VISIBLE else View.GONE
+            setOnClickListener {
+                val resultIntent = Intent().apply {
+                    putExtra(EXTRA_DEVICE_CANDIDATE_RESULT, deviceCandidate)
+                    if (forcedDeviceTypeName != null) {
+                        putExtra(EXTRA_FORCED_DEVICE_TYPE, forcedDeviceTypeName)
+                    }
+                    putExtra(EXTRA_SAVED_FOR_LATER, true)
+                }
+                setResult(RESULT_OK, resultIntent)
+                finish()
             }
         }
     }
@@ -189,10 +223,25 @@ class AuthKeyActivity : AbstractGBActivity() {
         const val EXTRA_DEVICE_CANDIDATE = "EXTRA_DEVICE_CANDIDATE_FOR_AUTH"
         const val EXTRA_AUTH_KEY_RESULT = "EXTRA_AUTH_KEY_RESULT"
         const val EXTRA_DEVICE_CANDIDATE_RESULT = "EXTRA_DEVICE_CANDIDATE_RESULT"
+        const val EXTRA_FORCED_DEVICE_TYPE = "EXTRA_FORCED_DEVICE_TYPE"
+        const val EXTRA_ALLOW_SAVE_FOR_LATER = "EXTRA_ALLOW_SAVE_FOR_LATER"
+        const val EXTRA_SAVED_FOR_LATER = "EXTRA_SAVED_FOR_LATER"
 
-        fun newIntent(context: Context, deviceCandidate: GBDeviceCandidate): Intent {
+        @JvmOverloads
+        fun newIntent(
+            context: Context,
+            deviceCandidate: GBDeviceCandidate,
+            forcedDeviceType: DeviceType? = null,
+            allowSaveForLater: Boolean = false,
+        ): Intent {
             return Intent(context, AuthKeyActivity::class.java).apply {
                 putExtra(EXTRA_DEVICE_CANDIDATE, deviceCandidate)
+                if (forcedDeviceType != null) {
+                    putExtra(EXTRA_FORCED_DEVICE_TYPE, forcedDeviceType.name)
+                }
+                if (allowSaveForLater) {
+                    putExtra(EXTRA_ALLOW_SAVE_FOR_LATER, true)
+                }
             }
         }
     }

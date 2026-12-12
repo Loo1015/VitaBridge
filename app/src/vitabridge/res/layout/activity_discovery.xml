@@ -146,6 +146,22 @@
                             android:text="@string/vb_discovery_empty_tips"
                             android:textColor="@color/vb_ink2"
                             android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@id/vb_discovery_empty_add_manual_button"
+                            style="@style/Widget.VitaBridge.Button.Tonal"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="@string/vb_discovery_add_manual_cta" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@id/vb_discovery_empty_scan_settings_button"
+                            style="@style/Widget.VitaBridge.Button.Secondary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:text="@string/vb_discovery_open_scan_settings" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
