@@ -270,6 +270,10 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     // Vintage is kept on purpose for the JUnit 4 tests, so its deprecation notice is noise.
     systemProperty("junit.vintage.discovery.issue.reporting.enabled", "false")
+    // Default Gradle test worker heap (512m) OOMs and hangs under full Robolectric suites.
+    maxHeapSize = "2048m"
+    forkEvery = 80
+    jvmArgs("-XX:+ExitOnOutOfMemoryError")
 
     val miFirmwareDir = providers.systemProperty("MiFirmwareDir")
     if (miFirmwareDir.isPresent) {
