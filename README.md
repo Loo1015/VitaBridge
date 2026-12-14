@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPLv3-0EA5E9.svg?style=flat-square" alt="License: AGPLv3" /></a>
   <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-16A34A.svg?style=flat-square" alt="Android 7.0+ (API 24)" /></a>
   <a href="#mcp-server--ai-assistants"><img src="https://img.shields.io/badge/MCP_Server-Ready-0284C7.svg?style=flat-square" alt="MCP Server: Ready" /></a>
-  <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Release-v0.1.0--beta.3-EA580C.svg?style=flat-square" alt="Release: v0.1.0-beta.3" /></a>
+  <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Release-v0.1.0--beta.4-EA580C.svg?style=flat-square" alt="Release: v0.1.0-beta.4" /></a>
   <a href="https://codeberg.org/Freeyourgadget/Gadgetbridge/"><img src="https://img.shields.io/badge/Based%20on-Gadgetbridge-475569.svg?style=flat-square" alt="Based on Gadgetbridge" /></a>
 </p>
 
@@ -51,7 +51,7 @@ https://github.com/user-attachments/assets/df9dd0a8-3a61-42a8-9121-c90f08bdeba3
 > **中文简介：**VitaBridge 是开源、支持多品牌的 Android 穿戴硬件伴侣与健康数据桥梁（基于 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/)，AGPLv3），免厂商 App 蓝牙直连手环、手表与体脂秤，通过 **Health Connect** 汇总外部训练 App（如 Open Gym）并自动补全手环心率，配套开源远程 **MCP Server + 只读 REST API**（[`vitabridge-server`](https://github.com/Loo1015/vitabridge-server)，默认公共节点 `https://api.vitabridge.org`）。**[阅读完整中文文档 →](README_ZH.md)**
 
 > [!NOTE]
-> **Public Beta (`v0.1.0-beta.3`)**: Core Bluetooth sync (no Location needed on Android 12+), in-app pairing key guides, and the public remote MCP Server node (`https://api.vitabridge.org`, including a read-only Demo Key) are live for open testing. Feedback and device reports are welcome via the in-app **Report device issue** tool or [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues).
+> **Public Beta (`v0.1.0-beta.4`)**: Core Bluetooth sync (no Location needed on Android 12+, hardened reconnect recovery, and manual MAC pairing), in-app pairing key guides, and the public remote MCP Server node (`https://api.vitabridge.org`, including a read-only Demo Key) are live for open testing. Feedback and device reports are welcome via the in-app **Report device issue** tool or [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues).
 
 ---
 
@@ -172,7 +172,7 @@ VitaBridge includes a companion open-source **remote MCP Server** ([`vitabridge-
 
 ## Quick Start
 
-1. **Install**: Download `VitaBridge-v0.1.0-beta.3-release.apk` from [Releases](https://github.com/Loo1015/VitaBridge/releases) (independent package ID `nodomain.freeyourgadget.vitabridge` — **installs alongside upstream Gadgetbridge**, with built-in update checks under **Settings → About**).
+1. **Install**: Download `VitaBridge-v0.1.0-beta.4-release.apk` from [Releases](https://github.com/Loo1015/VitaBridge/releases) (independent package ID `nodomain.freeyourgadget.vitabridge` — **installs alongside upstream Gadgetbridge**, with built-in update checks under **Settings → About**).
 2. **Grant Permissions & Pair**: Allow Bluetooth and Notification access → open **Devices** and tap `+` to pair your band, watch, or scale → enable **Health Connect** if you use external workout apps like Open Gym.
 3. **One-Line AI Setup *(Optional, 2 Steps)***: Open **Settings → Export & push** (or **Devices → Data Outlets → One-tap AI setup**) → sign up with email on **One-click setup** (official node pre-filled; last 30 days upload automatically) → tap **Copy one-line setup prompt** and paste it to your agent.
    - *Need advanced options?* Expand the collapsed sections to switch to a self-hosted server, copy `MCP JSON` / `REST / Token` formats, or manage multiple read-only API keys. **Local export** (daily JSONL) and **Webhook push** (bring your own VPS) live in the same screen.
