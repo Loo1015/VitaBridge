@@ -380,20 +380,24 @@ public class HuaweiTrueSleepSequenceDataParser extends HuaweiSequenceDataParserB
     }
 
     public static List<SleepStage> parseSleepDetails(byte[] data, long time) {
-        if (data.length % 4 != 0) {
-            LOG.warn("detail length error");
+        if (data == null || data.length < 8) {
+            LOG.warn("detail length error: {}", data == null ? "null" : data.length);
             return null;
+        }
+        if (data.length % 8 != 0) {
+            LOG.warn("detail length {} is not a multiple of 8; ignoring trailing {} byte(s)",
+                    data.length, data.length % 8);
         }
         List<SleepStage> result = new ArrayList<>();
         ByteBuffer buffer = ByteBuffer.wrap(data);
         buffer.order(ByteOrder.LITTLE_ENDIAN);
-        while (buffer.remaining() >= 4) {
+        while (buffer.remaining() >= 8) {
             int duration = buffer.getInt();
             int status = buffer.get();
             byte[] extra = new byte[3];
             buffer.get(extra);
 
-            if (duration == 0 || status == 0 || duration % 60 != 0) {
+            if (duration <= 0 || status == 0 || duration % 60 != 0) {
                 LOG.error("invalid record duration: {} status: {} pos: {}", duration, status, buffer.position());
                 continue;
             }

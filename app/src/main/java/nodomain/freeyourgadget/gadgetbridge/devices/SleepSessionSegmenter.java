@@ -103,8 +103,10 @@ public final class SleepSessionSegmenter {
     }
 
     /**
-     * Groups samples[firstIdx...lastIdx] (inclusive) into groups of the same kind. Non-sleep samples are
-     * grouped into AWAKE_SLEEP.
+     * Groups samples[firstIdx...lastIdx] (inclusive) into contiguous stages by sample start time:
+     * each sample i covers [ts[i], ts[i+1]), and the final sample covers
+     * [ts[lastIdx], ts[lastIdx] + TRAILING_STAGE_SECONDS). Non-sleep samples are grouped into
+     * AWAKE_SLEEP.
      */
     private static List<SleepStage> buildStages(final List<? extends ActivitySample> samples,
                                                 final int firstIdx,
@@ -112,12 +114,12 @@ public final class SleepSessionSegmenter {
         final List<SleepStage> stages = new ArrayList<>();
 
         long stageStart = samples.get(firstIdx).getTimestamp();
-        ActivityKind currentKind = toSleepKind(samples.get(firstIdx + 1));
+        ActivityKind currentKind = toSleepKind(samples.get(firstIdx));
 
-        for (int i = firstIdx + 2; i <= lastIdx; i++) {
+        for (int i = firstIdx + 1; i <= lastIdx; i++) {
             final ActivityKind kind = toSleepKind(samples.get(i));
             if (kind != currentKind) {
-                final long stageEnd = samples.get(i - 1).getTimestamp();
+                final long stageEnd = samples.get(i).getTimestamp();
                 stages.add(new SleepStage(currentKind, stageStart * 1000L, stageEnd * 1000L));
                 currentKind = kind;
                 stageStart = stageEnd;

@@ -40,7 +40,7 @@ public class SleepSessionSegmenterTest {
     }
 
     @Test
-    public void mixedSleepTypes_threeStages() {
+    public void mixedSleepTypes_preservesFirstSampleAndStageBoundaries() {
         List<ActivitySample> samples = Arrays.asList(
                 sleep(0, ActivityKind.LIGHT_SLEEP),
                 sleep(300, ActivityKind.DEEP_SLEEP),
@@ -51,16 +51,16 @@ public class SleepSessionSegmenterTest {
         assertEquals(1, sessions.size());
 
         SleepSession session = sessions.get(0);
-        // The first sample's own kind (LIGHT) never becomes a stage; only the delta *into* a kind
-        // change is attributed, so the session opens directly on DEEP.
+        // Each sample owns the interval from its timestamp until the next sample's timestamp.
         assertStages(session,
-                stage(ActivityKind.DEEP_SLEEP, 0, 300),
-                stage(ActivityKind.REM_SLEEP, 300, 600),
-                stage(ActivityKind.LIGHT_SLEEP, 600, 960)
+                stage(ActivityKind.LIGHT_SLEEP, 0, 300),
+                stage(ActivityKind.DEEP_SLEEP, 300, 600),
+                stage(ActivityKind.REM_SLEEP, 600, 900),
+                stage(ActivityKind.LIGHT_SLEEP, 900, 960)
         );
+        assertEquals(360, session.getLightSleepDuration());
         assertEquals(300, session.getDeepSleepDuration());
         assertEquals(300, session.getRemSleepDuration());
-        assertEquals(360, session.getLightSleepDuration());
     }
 
     @Test
@@ -94,14 +94,15 @@ public class SleepSessionSegmenterTest {
 
         SleepSession session = sessions.get(0);
         assertStages(session,
-                stage(ActivityKind.DEEP_SLEEP, 0, 60),
-                stage(ActivityKind.AWAKE_SLEEP, 60, 180),
-                stage(ActivityKind.LIGHT_SLEEP, 180, 240),
-                stage(ActivityKind.DEEP_SLEEP, 240, 360)
+                stage(ActivityKind.LIGHT_SLEEP, 0, 60),
+                stage(ActivityKind.DEEP_SLEEP, 60, 120),
+                stage(ActivityKind.AWAKE_SLEEP, 120, 240),
+                stage(ActivityKind.LIGHT_SLEEP, 240, 300),
+                stage(ActivityKind.DEEP_SLEEP, 300, 360)
         );
-        assertEquals(180, session.getDeepSleepDuration());
+        assertEquals(120, session.getDeepSleepDuration());
         assertEquals(120, session.getAwakeSleepDuration());
-        assertEquals(60, session.getLightSleepDuration());
+        assertEquals(120, session.getLightSleepDuration());
     }
 
     @Test
@@ -149,11 +150,11 @@ public class SleepSessionSegmenterTest {
 
         SleepSession session = sessions.get(0);
         assertStages(session,
-                stage(ActivityKind.DEEP_SLEEP, 0, 600),
-                stage(ActivityKind.AWAKE_SLEEP, 600, 1800),
-                stage(ActivityKind.LIGHT_SLEEP, 1800, 2460)
+                stage(ActivityKind.DEEP_SLEEP, 0, 1200),
+                stage(ActivityKind.AWAKE_SLEEP, 1200, 2400),
+                stage(ActivityKind.LIGHT_SLEEP, 2400, 2460)
         );
-        assertEquals(600, session.getDeepSleepDuration());
+        assertEquals(1200, session.getDeepSleepDuration());
         assertEquals(1200, session.getAwakeSleepDuration());
     }
 
@@ -169,8 +170,9 @@ public class SleepSessionSegmenterTest {
 
         SleepSession session = sessions.get(0);
         assertStages(session,
-                stage(ActivityKind.SLEEP_ANY, 0, 600),
-                stage(ActivityKind.LIGHT_SLEEP, 600, 1260)
+                stage(ActivityKind.LIGHT_SLEEP, 0, 600),
+                stage(ActivityKind.SLEEP_ANY, 600, 1200),
+                stage(ActivityKind.LIGHT_SLEEP, 1200, 1260)
         );
         assertEquals(660, session.getLightSleepDuration());
         assertEquals(0, session.getDeepSleepDuration());
@@ -189,8 +191,42 @@ public class SleepSessionSegmenterTest {
         List<SleepSession> sessions = SleepSessionSegmenter.segment(samples);
         assertEquals(2, sessions.size());
 
-        assertStages(sessions.get(0), stage(ActivityKind.DEEP_SLEEP, 0, 660));
-        assertStages(sessions.get(1), stage(ActivityKind.REM_SLEEP, 602, 1262));
+        assertStages(sessions.get(0),
+                stage(ActivityKind.LIGHT_SLEEP, 0, 600),
+                stage(ActivityKind.DEEP_SLEEP, 600, 660)
+        );
+        assertStages(sessions.get(1),
+                stage(ActivityKind.LIGHT_SLEEP, 602, 1202),
+                stage(ActivityKind.REM_SLEEP, 1202, 1262)
+        );
+    }
+
+    @Test
+    public void firstMinuteRemAndSingleMinuteAwake_preservedAtExactMinuteBoundaries() {
+        // 1-minute sample cadence crossing midnight (e.g. 23:58 -> 00:04)
+        final int t0 = 86_280; // 23:58:00
+        List<ActivitySample> samples = Arrays.asList(
+                sleep(t0, ActivityKind.REM_SLEEP),
+                sleep(t0 + 60, ActivityKind.LIGHT_SLEEP),
+                sleep(t0 + 120, ActivityKind.AWAKE_SLEEP),
+                sleep(t0 + 180, ActivityKind.DEEP_SLEEP),
+                sleep(t0 + 240, ActivityKind.DEEP_SLEEP),
+                sleep(t0 + 300, ActivityKind.DEEP_SLEEP)
+        );
+        List<SleepSession> sessions = SleepSessionSegmenter.segment(samples);
+        assertEquals(1, sessions.size());
+
+        SleepSession session = sessions.get(0);
+        assertStages(session,
+                stage(ActivityKind.REM_SLEEP, t0, t0 + 60),
+                stage(ActivityKind.LIGHT_SLEEP, t0 + 60, t0 + 120),
+                stage(ActivityKind.AWAKE_SLEEP, t0 + 120, t0 + 180),
+                stage(ActivityKind.DEEP_SLEEP, t0 + 180, t0 + 360)
+        );
+        assertEquals(60, session.getRemSleepDuration());
+        assertEquals(60, session.getLightSleepDuration());
+        assertEquals(60, session.getAwakeSleepDuration());
+        assertEquals(180, session.getDeepSleepDuration());
     }
 
     @Test
