@@ -146,14 +146,36 @@ object VitaBridgeAppUpdater {
     fun defaultIncludePrerelease(currentVersionName: String = BuildConfig.VERSION_NAME): Boolean =
         AppVersion.parse(currentVersionName)?.isPrerelease == true
 
+    fun shouldRunAutoCheck(
+        autoEnabled: Boolean,
+        lastCheckMs: Long,
+        nowMs: Long,
+        intervalMs: Long = AUTO_CHECK_INTERVAL_MS,
+    ): Boolean {
+        if (!autoEnabled) return false
+        if (lastCheckMs <= 0L) return true
+        if (nowMs < lastCheckMs) return true
+        return nowMs - lastCheckMs >= intervalMs
+    }
+
     fun hasCachedNewerUpdate(
         context: Context,
         currentVersionName: String = BuildConfig.VERSION_NAME,
     ): String? {
         if (!BuildConfig.INTERNET_ACCESS) return null
-        val cachedTag = VitaBridgePrefs(context).availableUpdateTag ?: return null
+        return hasCachedNewerUpdate(VitaBridgePrefs(context), currentVersionName)
+    }
+
+    internal fun hasCachedNewerUpdate(
+        prefs: VitaBridgePrefs,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ): String? {
+        val cachedTag = prefs.availableUpdateTag ?: return null
         val current = AppVersion.parse(currentVersionName) ?: return null
         val remote = AppVersion.parse(cachedTag) ?: return null
+        if (remote.isPrerelease && !prefs.includePrereleaseUpdates(defaultIncludePrerelease(currentVersionName))) {
+            return null
+        }
         return if (remote > current) cachedTag else null
     }
 
@@ -356,10 +378,13 @@ object VitaBridgeAppUpdater {
     ): CheckResult {
         if (!BuildConfig.INTERNET_ACCESS) return CheckResult.Skipped
         val prefs = VitaBridgePrefs(context)
-        if (!force) {
-            if (!prefs.autoCheckUpdatesEnabled) return CheckResult.Skipped
-            val last = prefs.lastUpdateCheckMs
-            if (last > 0L && nowMs - last < AUTO_CHECK_INTERVAL_MS) return CheckResult.Skipped
+        if (!force && !shouldRunAutoCheck(
+                autoEnabled = prefs.autoCheckUpdatesEnabled,
+                lastCheckMs = prefs.lastUpdateCheckMs,
+                nowMs = nowMs,
+            )
+        ) {
+            return CheckResult.Skipped
         }
         val includePrerelease = prefs.includePrereleaseUpdates(defaultIncludePrerelease(currentVersionName))
         val preferZh = isChineseLocale(context)
@@ -459,7 +484,9 @@ object VitaBridgeAppUpdater {
         }
 
         prefs.lastUpdateCheckMs = nowMs
-        prefs.availableUpdateTag = resolvedUpdate?.tagName
+        if (prefs.includePrereleaseUpdates(defaultIncludePrerelease(currentVersionName)) == includePrerelease) {
+            prefs.availableUpdateTag = resolvedUpdate?.tagName
+        }
         return if (resolvedUpdate != null) CheckResult.UpdateAvailable(resolvedUpdate) else CheckResult.UpToDate
     }
 

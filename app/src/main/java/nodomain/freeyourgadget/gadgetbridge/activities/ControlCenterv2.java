@@ -536,7 +536,6 @@ public class ControlCenterv2 extends AppCompatActivity
                 viewPager.setOffscreenPageLimit(1);
                 if (VitaBridgeUiMode.isEnabled()) {
                     VitaBridgeWorkoutCache.preload(getApplicationContext());
-                    VitaBridgeUpdateUi.maybeCheckOnLaunch(this);
                 }
             }
             return false;
@@ -602,7 +601,8 @@ public class ControlCenterv2 extends AppCompatActivity
             cl.skipLogDialog();
         } else if (prefs.getBoolean("show_changelog", true) && cl.isFirstRun() && cl.hasChanges(false)) {
             try {
-                cl.getMaterialLogDialog().show();
+                clDialog = cl.getMaterialLogDialog();
+                clDialog.show();
             } catch (Exception ex) {
                 GB.toast(this, getString(R.string.error_showing_changelog), Toast.LENGTH_LONG, GB.ERROR, ex);
             }
@@ -665,6 +665,15 @@ public class ControlCenterv2 extends AppCompatActivity
             outState.putBoolean("cl", clDialog.isShowing());
         }
         super.onSaveInstanceState(outState);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (VitaBridgeUiMode.isEnabled() && !GBApplication.getPrefs().getBoolean("first_run", true)) {
+            // Fires on cold start, returning from background, or returning from child activities.
+            VitaBridgeUpdateUi.maybeCheckOnForeground(this);
+        }
     }
 
     @Override

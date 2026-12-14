@@ -238,6 +238,9 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
                 checked = prefs.autoCheckUpdatesEnabled,
             ) { enabled ->
                 prefs.autoCheckUpdatesEnabled = enabled
+                if (!enabled) {
+                    VitaBridgeUpdateUi.onUpdatePreferencesChanged()
+                }
             }.root,
         )
         VitaBridgeSurfaces.addDivider(box)
@@ -251,6 +254,12 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
             ) { includeBeta ->
                 prefs.setIncludePrereleaseUpdates(includeBeta)
                 prefs.availableUpdateTag = null
+                VitaBridgeUpdateUi.onUpdatePreferencesChanged()
+                checkRow.subtitleView?.apply {
+                    text = getString(R.string.vb_update_check_sub_current, BuildConfig.VERSION_NAME)
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_ink3))
+                    setTypeface(null, Typeface.NORMAL)
+                }
             }.root,
         )
         card.addView(box)
