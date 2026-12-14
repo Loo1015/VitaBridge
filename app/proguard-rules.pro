@@ -103,3 +103,8 @@
 # jsoup 1.22.1 introduces support for re2j, but falls back to java Regex if not available
 # Since we only use jsoup to clean the html, we do not need the extra dependency
 -dontwarn com.google.re2j.Pattern
+
+# zip4j 2.11.5 (vendor export migration engine):
+# VitaBridge only calls ZipFile + getFileHeaders() + getInputStream(FileHeader) (never extractAll/extractFile),
+# avoiding java.nio.file.* on minSdk 24. Verified via javap and :app:minifyVitabridgeReleaseWithR8:
+# zip4j uses no reflection and produces zero missing-class warnings under compileSdk 37.

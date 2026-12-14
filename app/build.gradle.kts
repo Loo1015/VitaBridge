@@ -346,6 +346,7 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.kaitai.struct.runtime)
     implementation(libs.zxing.core)
+    implementation(libs.zip4j)
     implementation(libs.ahocorasick)
 
     // Generator Subprojects (via consumable configurations)
