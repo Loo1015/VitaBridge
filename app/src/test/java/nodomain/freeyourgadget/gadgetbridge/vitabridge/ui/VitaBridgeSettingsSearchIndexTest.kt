@@ -40,6 +40,13 @@ class VitaBridgeSettingsSearchIndexTest {
             "add test device" to Entry.DIAGNOSTICS,
             "手动添加" to Entry.DIAGNOSTICS,
             "FAQ" to Entry.FAQ,
+            "官方导出包" to Entry.VENDOR_MIGRATION,
+            "历史迁移" to Entry.VENDOR_MIGRATION,
+            "Zepp Life" to Entry.VENDOR_MIGRATION,
+            "小米运动健康" to Entry.VENDOR_MIGRATION,
+            "Mi Fitness" to Entry.VENDOR_MIGRATION,
+            "华为运动健康" to Entry.VENDOR_MIGRATION,
+            "vendor migration" to Entry.VENDOR_MIGRATION,
         )
         queries.forEach { (query, expected) ->
             assertTrue(query, expected in VitaBridgeSettingsSearchIndex.search(query))
@@ -74,7 +81,7 @@ class VitaBridgeSettingsSearchIndexTest {
         val advanced = setOf(Entry.BOOT, Entry.SYNC_TIME, Entry.AMOLED, Entry.CONTRAST)
         val pages = setOf(
             Entry.PROFILE, Entry.NOTIFICATIONS, Entry.FORWARDED_APPS, Entry.HEALTH_CONNECT, Entry.OUTLETS, Entry.JSONL, Entry.WEBHOOK,
-            Entry.BACKUP, Entry.KEEP_ALIVE, Entry.TODAY_LAYOUT, Entry.WATCHFACES, Entry.SCALE_POWER, Entry.ADVANCED,
+            Entry.BACKUP, Entry.VENDOR_MIGRATION, Entry.KEEP_ALIVE, Entry.TODAY_LAYOUT, Entry.WATCHFACES, Entry.SCALE_POWER, Entry.ADVANCED,
             Entry.TILES, Entry.NOTIFICATION_RULES, Entry.AUTOMATIONS, Entry.INTEGRATIONS, Entry.DIAGNOSTICS,
             Entry.ABOUT, Entry.FAQ, Entry.SUPPORTED_DEVICES,
         )

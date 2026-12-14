@@ -48,6 +48,8 @@ import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummaryDao
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -445,31 +447,58 @@ object VitaBridgeCalendarSheet {
             val localWorkoutStartTimes = mutableListOf<Long>()
             val stepsByDay = mutableMapOf<LocalDate, Int>()
 
-            GBApplication.acquireDbReadOnly().use { db ->
-                db.daoSession.baseActivitySummaryDao.queryBuilder()
-                    .where(
-                        BaseActivitySummaryDao.Properties.StartTime.ge(Date(startMs)),
-                        BaseActivitySummaryDao.Properties.StartTime.le(Date(endMs))
-                    )
-                    .list()
-                    .forEach { summary ->
-                        summary.startTime?.time?.let { ms ->
-                            localWorkoutStartTimes.add(ms)
-                            val day = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
-                            workoutCounts[day] = (workoutCounts[day] ?: 0) + 1
+            runCatching {
+                GBApplication.acquireDbReadOnly().use { db ->
+                    db.daoSession.baseActivitySummaryDao.queryBuilder()
+                        .where(
+                            BaseActivitySummaryDao.Properties.StartTime.ge(Date(startMs)),
+                            BaseActivitySummaryDao.Properties.StartTime.le(Date(endMs))
+                        )
+                        .list()
+                        .forEach { summary ->
+                            summary.startTime?.time?.let { ms ->
+                                localWorkoutStartTimes.add(ms)
+                                val day = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+                                workoutCounts[day] = (workoutCounts[day] ?: 0) + 1
+                            }
+                        }
+
+                    if (goal > 0 && devices.isNotEmpty()) {
+                        for (dayOffset in 1..month.lengthOfMonth()) {
+                            val day = month.atDay(dayOffset)
+                            if (day.isAfter(today)) continue
+                            val cal = GregorianCalendar.getInstance()
+                            cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+                            val steps = devices.sumOf { dev ->
+                                DailyTotals.getDailyTotalsForDevice(dev, cal, db).steps.toInt()
+                            }
+                            stepsByDay[day] = steps
                         }
                     }
+                }
+            }
 
-                if (goal > 0 && devices.isNotEmpty()) {
-                    for (dayOffset in 1..month.lengthOfMonth()) {
-                        val day = month.atDay(dayOffset)
-                        if (day.isAfter(today)) continue
-                        val cal = GregorianCalendar.getInstance()
-                        cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
-                        val steps = devices.sumOf { dev ->
-                            DailyTotals.getDailyTotalsForDevice(dev, cal, db).steps.toInt()
+            if (goal > 0) {
+                val historyDb = VitaBridgeImportedHistoryDb.getInstance(context)
+                if (runCatching { historyDb.hasAnyData() }.getOrDefault(false)) {
+                    val firstDay = month.atDay(1)
+                    val lastDay = minOf(month.atEndOfMonth(), today)
+                    if (!lastDay.isBefore(firstDay)) {
+                        val hwDates = stepsByDay.entries
+                            .filter { it.value > 0 }
+                            .mapTo(HashSet()) { it.key.toString() }
+                        val fallback = VitaBridgeImportedHistoryArbiter.selectDailyActivityFallback(
+                            hwDates,
+                            runCatching {
+                                historyDb.queryDailyActivity(firstDay.toString(), lastDay.toString())
+                            }.getOrDefault(emptyList()),
+                        )
+                        for ((dateStr, rec) in fallback) {
+                            val day = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+                            if ((stepsByDay[day] ?: 0) <= 0 && rec.steps > 0) {
+                                stepsByDay[day] = rec.steps
+                            }
                         }
-                        stepsByDay[day] = steps
                     }
                 }
             }

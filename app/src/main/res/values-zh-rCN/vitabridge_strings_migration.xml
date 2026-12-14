@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DataManagementActivity permanent entry card -->
+    <string name="vb_migration_entry_section">历史健康数据迁移</string>
+    <string name="vb_migration_entry_summary">从 Zepp Life、小米运动健康或华为 / 荣耀运动健康官方导出包一键导入历史体重、步数、睡眠、心率、血氧与压力记录。本地硬件数据始终优先，且随时可按批次完整撤销。</string>
+    <string name="vb_migration_entry_button">官方导出包一键迁移</string>
+
+    <!-- VitaBridgeVendorMigrationActivity -->
+    <string name="vb_migration_title">官方导出包迁移</string>
+    <string name="vb_migration_intro_section">支持的官方导出包</string>
+    <string name="vb_migration_intro_desc">所有解析均在本机离线完成，不改动原设备数据库，本地硬件数据始终优先，且任意导入批次均可随时完整撤销。</string>
+    <string name="vb_migration_vendor_zepp_life">Zepp Life（原小米运动）</string>
+    <string name="vb_migration_vendor_mi_fitness">小米运动健康（Mi Fitness）</string>
+    <string name="vb_migration_vendor_huawei_health">华为 / 荣耀运动健康</string>
+    <string name="vb_migration_vendor_experimental_badge">实验性</string>
+    <string name="vb_migration_guide_zepp_life">Zepp Life App → 设置 → 账号与安全 → 导出数据 → 选择下载的 ZIP 压缩包。</string>
+    <string name="vb_migration_guide_mi_fitness">小米运动健康 App → 我的 → 隐私中心 → 导出数据 → 选择下载的 ZIP 压缩包。</string>
+    <string name="vb_migration_guide_huawei_health">华为 / 荣耀隐私中心 → 获取您的数据副本 → 选择下载的 ZIP 压缩包（支持加密压缩包）。</string>
+    <string name="vb_migration_select_zip_button">选择官方导出包（ZIP）</string>
+    <string name="vb_migration_choose_another_zip">重新选择文件</string>
+
+    <!-- Working states -->
+    <string name="vb_migration_status_staging">正在安全读取并校验压缩包…</string>
+    <string name="vb_migration_status_previewing">正在解析压缩包结构与记录数…</string>
+    <string name="vb_migration_status_importing">正在写入本地历史数据库…</string>
+
+    <!-- Password dialog -->
+    <string name="vb_migration_password_title">需要解压密码</string>
+    <string name="vb_migration_password_subtitle">该官方导出包已加密。请输入厂商提供的解压密码；密码仅在内存中短暂使用，用毕立即清零，不落盘、不记录日志。</string>
+    <string name="vb_migration_password_label">解压密码</string>
+    <string name="vb_migration_password_hint">输入压缩包密码</string>
+    <string name="vb_migration_password_wrong">解压密码错误，请核对后重试。</string>
+    <string name="vb_migration_password_empty">请输入解压密码。</string>
+    <string name="vb_migration_password_confirm">解锁并预览</string>
+
+    <!-- Preview card -->
+    <string name="vb_migration_preview_section">导入预览</string>
+    <string name="vb_migration_preview_file">文件</string>
+    <string name="vb_migration_preview_vendor">识别来源</string>
+    <string name="vb_migration_preview_date_range">数据时间跨度</string>
+    <string name="vb_migration_preview_date_range_fmt">%1$s 至 %2$s</string>
+    <string name="vb_migration_preview_date_unknown">无</string>
+    <string name="vb_migration_preview_weights">体重 / 体脂记录</string>
+    <string name="vb_migration_preview_activity">每日活动汇总</string>
+    <string name="vb_migration_preview_sleep">睡眠与午睡片段</string>
+    <string name="vb_migration_preview_vitals">心率 / 血氧 / 压力</string>
+    <string name="vb_migration_preview_count_fmt">%1$d 条</string>
+    <string name="vb_migration_preview_vitals_fmt">%1$d 天汇总 · %2$d 曲线点</string>
+    <string name="vb_migration_preview_subuser_filtered">已自动过滤 %1$d 条家庭子成员称重记录，仅保留主用户数据。</string>
+    <string name="vb_migration_preview_overlap_notice">与已导入的 %1$d 个批次存在日期重叠；重叠部分将按较新批次生效，且本地硬件数据始终最高优先。</string>
+    <string name="vb_migration_preview_empty_notice">该压缩包中未检测到可导入的健康记录。</string>
+    <string name="vb_migration_preview_duplicate_notice">该导出包已导入，无需重复导入。如需重新导入，请先在下方撤销对应批次。</string>
+    <string name="vb_migration_confirm_import">确认导入</string>
+    <string name="vb_migration_cancel_preview">取消</string>
+
+    <!-- Success & optional cloud backfill prompt -->
+    <string name="vb_migration_success_section">导入完成</string>
+    <string name="vb_migration_success_title">已成功导入 %1$d 条历史记录</string>
+    <string name="vb_migration_success_subtitle">今日页、日历月视图、指标详情与体重历史已自动融合更新。</string>
+    <string name="vb_migration_cloud_prompt">已检测到云端同步已开启。历史导入不会自动批量上传，如需补推可前往「导出与推送」按需发起历史回填。</string>
+    <string name="vb_migration_cloud_open_button">前往云端同步按需补推历史</string>
+
+    <!-- Errors & sanitized diagnostic export -->
+    <string name="vb_migration_error_section">读取或导入失败</string>
+    <string name="vb_migration_error_unrecognized">未能识别该压缩包的厂商导出结构（暂支持 Zepp Life、小米运动健康、华为 / 荣耀运动健康）。</string>
+    <string name="vb_migration_error_invalid">所选文件不是有效的 ZIP 压缩包或已损坏。</string>
+    <string name="vb_migration_error_limit">该压缩包超过安全体积或压缩比限制，已中止解析。</string>
+    <string name="vb_migration_error_space">设备临时存储空间不足，无法暂存并解析该压缩包。</string>
+    <string name="vb_migration_error_empty">该导出包中未包含可导入的有效健康记录。</string>
+    <string name="vb_migration_error_duplicate">该导出包已导入，无需重复导入。</string>
+    <string name="vb_migration_error_generic">无法处理该导出包：%1$s</string>
+    <string name="vb_migration_diag_hint">可导出脱敏结构诊断文件（仅含目录与字段表头，不含任何健康数值、时间戳或个人标识）用于排查与适配。</string>
+    <string name="vb_migration_diag_share">分享脱敏结构诊断</string>
+    <string name="vb_migration_diag_copy">复制诊断 JSON</string>
+    <string name="vb_migration_diag_share_chooser">分享脱敏迁移诊断</string>
+    <string name="vb_migration_diag_copied">已复制脱敏诊断 JSON 到剪贴板。</string>
+    <string name="vb_migration_diag_too_large_clipboard">诊断文件较大，超出剪贴板限制，请改用「分享脱敏结构诊断」。</string>
+    <string name="vb_migration_diag_failed">生成脱敏诊断失败。</string>
+
+    <!-- Imported batches list & undo -->
+    <string name="vb_migration_batches_section">已导入批次</string>
+    <string name="vb_migration_batches_empty">暂未导入任何厂商官方导出包。</string>
+    <string name="vb_migration_batch_meta_fmt">%1$s · %2$s · %3$d 条</string>
+    <string name="vb_migration_batch_imported_fmt">导入于 %1$s · %2$s</string>
+    <string name="vb_migration_batch_undo">撤销</string>
+    <string name="vb_migration_undo_confirm_title">撤销此导入批次？</string>
+    <string name="vb_migration_undo_confirm_msg">将彻底移除来自「%2$s」的 %1$d 条导入记录，不会影响本地手环或体脂秤采集的数据。</string>
+    <string name="vb_migration_undo_done_toast">已撤销该导入批次。</string>
+
+    <!-- Weight detail integration -->
+    <string name="vb_migration_weight_source_fmt">导入 · %1$s</string>
+    <string name="vb_migration_weight_visceral_fat">内脏脂肪</string>
+    <string name="vb_migration_weight_delete_title">隐藏这条导入体重？</string>
+    <string name="vb_migration_weight_delete_msg">仅在本地隐藏这条单次导入记录。如需撤销整批导入数据，请前往「备份与迁移 → 官方导出包一键迁移」。</string>
+    <string name="vb_migration_weight_delete_confirm">隐藏</string>
+</resources>

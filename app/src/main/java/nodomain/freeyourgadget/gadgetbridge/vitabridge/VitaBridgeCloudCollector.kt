@@ -27,6 +27,8 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClie
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudPayloadBuilder.CloudRecord
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudPayloadBuilder.UserContext
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudPayloadBuilder.WorkoutSeriesPoint
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodaySnapshotLoader
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.TrackLoadResult
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.VitaBridgeWorkoutTrackLoader
@@ -67,18 +69,27 @@ object VitaBridgeCloudCollector {
     /**
      * Resolves the inclusive start date for a backfill range (`90d` / `1y` / `all`).
      */
-    fun resolveStartDate(rangeKey: String, today: LocalDate, zoneId: ZoneId): LocalDate = when (rangeKey) {
+    fun resolveStartDate(
+        rangeKey: String,
+        today: LocalDate,
+        zoneId: ZoneId,
+        context: Context? = null,
+    ): LocalDate = when (rangeKey) {
         VitaBridgeCloudBackfillWorker.RANGE_90D -> today.minusDays(89)
         VitaBridgeCloudBackfillWorker.RANGE_1Y -> today.minusDays(364)
-        VitaBridgeCloudBackfillWorker.RANGE_ALL -> findEarliestLocalDate(today, zoneId)
+        VitaBridgeCloudBackfillWorker.RANGE_ALL -> findEarliestLocalDate(today, zoneId, context)
         else -> today.minusDays(89)
     }
 
     /**
-     * Finds the earliest local date present across local workouts and scale weigh-ins (falling
-     * back to 1 year ago when sparse, capped at 10 years).
+     * Finds the earliest local date present across local workouts, scale weigh-ins, and
+     * imported vendor history (falling back to 1 year ago when sparse, capped at 10 years).
      */
-    fun findEarliestLocalDate(today: LocalDate, zoneId: ZoneId): LocalDate {
+    fun findEarliestLocalDate(
+        today: LocalDate,
+        zoneId: ZoneId,
+        context: Context? = null,
+    ): LocalDate {
         val floor = today.minusYears(MAX_ALL_HISTORY_YEARS)
         val floorMs = floor.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val nowMs = today.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
@@ -117,6 +128,32 @@ object VitaBridgeCloudCollector {
                 }
             }
         }.onFailure { LOG.debug("Earliest local date scan fell back to default", it) }
+
+        val resolvedCtx = context ?: runCatching { GBApplication.getContext() }.getOrNull()
+        if (resolvedCtx != null) {
+            runCatching {
+                val historyDb = VitaBridgeImportedHistoryDb.getInstance(resolvedCtx)
+                if (historyDb.hasAnyData()) {
+                    val impMinDate = historyDb.earliestLocalDate(zoneId)
+                        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    if (impMinDate != null) {
+                        val t = impMinDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                        when {
+                            t in floorMs..nowMs -> if (t < earliestMs) earliestMs = t
+                            t < floorMs -> {
+                                val floorStr = floor.toString()
+                                val hasDataWithinWindow = historyDb.listBatches().any { batch ->
+                                    batch.dateMax != null && batch.dateMax >= floorStr
+                                }
+                                if (hasDataWithinWindow && floorMs < earliestMs) {
+                                    earliestMs = floorMs
+                                }
+                            }
+                        }
+                    }
+                }
+            }.onFailure { LOG.debug("Earliest imported history date scan skipped", it) }
+        }
 
         return if (earliestMs == Long.MAX_VALUE) {
             today.minusDays(364)
@@ -233,10 +270,19 @@ object VitaBridgeCloudCollector {
             day = day.minusDays(1)
         }
 
-        // 3. Local scale calibrated/stabilized weigh-ins (with 14-day causal stabilization warmup).
+        // 3. Local scale calibrated/stabilized weigh-ins (with 14-day causal stabilization warmup)
+        //    + hardware-first deduplicated imported vendor weigh-ins (skipped during calibration-only backfill).
         if (!isCancelled()) {
             localRecords.addAll(
-                collectLocalBodyComposition(context, startInstant.toEpochMilli(), endInstant.toEpochMilli(), zoneId, user, calibration),
+                collectLocalBodyComposition(
+                    context = context,
+                    startMs = startInstant.toEpochMilli(),
+                    endMs = endInstant.toEpochMilli(),
+                    zoneId = zoneId,
+                    user = user,
+                    strict = calibration,
+                    includeImported = !onlyCalibrationRecords,
+                ),
             )
         }
 
@@ -434,29 +480,38 @@ object VitaBridgeCloudCollector {
         isCancelled = isCancelled,
     )
 
-    private fun collectLocalBodyComposition(
-        @Suppress("UNUSED_PARAMETER") context: Context,
+    internal fun collectLocalBodyComposition(
+        context: Context,
         startMs: Long,
         endMs: Long,
         zoneId: ZoneId,
         user: UserContext,
         strict: Boolean,
+        includeImported: Boolean = true,
     ): List<CloudRecord> {
         val out = mutableListOf<CloudRecord>()
+        val dedupMarginMs = VitaBridgeImportedHistoryArbiter.WEIGHT_DEDUP_WINDOW_MS
+        val hwDedupTimestamps = mutableListOf<Long>()
         val read = runCatching {
             val warmupStartMs = (startMs - VitaBridgeBodyFatStabilizer.LOOKBACK_WINDOW_MS).coerceAtLeast(0L)
+            val hwQueryEndMs = if (endMs <= Long.MAX_VALUE - dedupMarginMs) endMs + dedupMarginMs else Long.MAX_VALUE
+            val dedupWindowStartMs = (startMs - dedupMarginMs).coerceAtLeast(0L)
+            val dedupWindowEndMs = hwQueryEndMs
             GBApplication.acquireDbReadOnly().use { db ->
                 for (dev in GBApplication.app().deviceManager.devices) {
                     val provider = runCatching {
                         dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession)
                     }.let { if (strict) it.getOrThrow() else it.getOrNull() } ?: continue
-                    val raw = runCatching { provider.getAllSamples(warmupStartMs, endMs) }
+                    val raw = runCatching { provider.getAllSamples(warmupStartMs, hwQueryEndMs) }
                         .let { if (strict) it.getOrThrow() else it.getOrNull().orEmpty() }
                     if (raw.isEmpty()) continue
                     val stabilized = VitaBridgeBodyFatStabilizer.stabilizeSamples(db.daoSession, raw)
                     val source = dev.aliasOrName?.takeIf { it.isNotBlank() } ?: "local_scale"
                     for (item in stabilized) {
                         val ts = normalizeEpochMs(item.timestampMs)
+                        if (ts in dedupWindowStartMs..dedupWindowEndMs) {
+                            hwDedupTimestamps.add(ts)
+                        }
                         if (ts in startMs until endMs) {
                             out.add(
                                 VitaBridgeCloudPayloadBuilder.bodyCompositionFromStabilized(
@@ -473,6 +528,26 @@ object VitaBridgeCloudCollector {
             }
         }.onFailure { LOG.debug("Local scale body composition read failed", it) }
         if (strict) read.getOrThrow()
+
+        if (includeImported && endMs > startMs) {
+            runCatching {
+                val historyDb = VitaBridgeImportedHistoryDb.getInstance(context)
+                if (historyDb.hasAnyData()) {
+                    val imported = historyDb.queryWeights(startMs, endMs - 1L).filter { rec ->
+                        rec.weightKg.isFinite() &&
+                            rec.weightKg > 0f &&
+                            !VitaBridgeBodyFatFallback.isDeleted(context, rec.timestampMs, rec.weightKg)
+                    }
+                    val surviving = VitaBridgeImportedHistoryArbiter.arbitrateImportedWeights(
+                        hardwareTimestampsMs = hwDedupTimestamps,
+                        importedRecords = imported,
+                    )
+                    for (rec in surviving) {
+                        out.add(VitaBridgeCloudPayloadBuilder.bodyCompositionFromImported(rec, zoneId, user))
+                    }
+                }
+            }.onFailure { LOG.debug("Imported body composition read failed", it) }
+        }
         return out
     }
 

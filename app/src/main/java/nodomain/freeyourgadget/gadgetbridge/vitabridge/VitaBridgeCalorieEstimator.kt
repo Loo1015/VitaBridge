@@ -24,6 +24,8 @@ import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.WeightSample
 import nodomain.freeyourgadget.gadgetbridge.util.BodyCompositionEstimates
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ImportedWeightRecord
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import java.time.LocalDate
 import java.time.Period
 import java.time.ZoneId
@@ -277,11 +279,13 @@ object VitaBridgeCalorieEstimator {
         val user = ActivityUser()
         var weightKg = user.weightKg.takeIf { it in 30..250 }?.toDouble() ?: 70.0
         var bodyFatPct: Double? = null
+        var hasHardwareWeight = false
 
         runCatching {
             val store = VitaBridgeHealthStore(context)
             store.getLatestScaleWeighIn()?.weightKg?.takeIf { it in 30f..250f }?.let {
                 weightKg = it.toDouble()
+                hasHardwareWeight = true
             }
             GBApplication.acquireDbReadOnly().use { db ->
                 val scale = GBApplication.app().deviceManager.devices.firstOrNull { dev ->
@@ -294,8 +298,16 @@ object VitaBridgeCalorieEstimator {
                     if (latest != null && latest.weightKg in 30f..250f) {
                         weightKg = latest.weightKg.toDouble()
                         bodyFatPct = effectiveBodyFat(db.daoSession, provider, latest)
+                        hasHardwareWeight = true
                     }
                 }
+            }
+        }
+
+        if (!hasHardwareWeight) {
+            findImportedWeightFallback(context, System.currentTimeMillis())?.let { imported ->
+                weightKg = imported.weightKg.toDouble()
+                bodyFatPct = imported.bodyFatPct?.takeIf { it in 4f..60f }?.toDouble()
             }
         }
 
@@ -310,18 +322,46 @@ object VitaBridgeCalorieEstimator {
     ): CalorieUserProfile {
         val user = ActivityUser()
         val cutoff = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
-        GBApplication.acquireDbReadOnly().use { db ->
-            val providers = GBApplication.app().deviceManager.devices.mapNotNull { device ->
-                device.deviceCoordinator.getWeightSampleProvider(device, db.daoSession)
+        val hardwareProfile = runCatching {
+            val devices = GBApplication.app().deviceManager.devices
+            if (devices.isEmpty()) return@runCatching null
+            GBApplication.acquireDbReadOnly().use { db ->
+                val providers = devices.mapNotNull { device ->
+                    device.deviceCoordinator.getWeightSampleProvider(device, db.daoSession)
+                }
+                selectWeighIn(providers, cutoff)?.let { (provider, sample) ->
+                    profile(user, sample.weightKg.toDouble(), effectiveBodyFat(db.daoSession, provider, sample))
+                }
             }
-            selectWeighIn(providers, cutoff)?.let { (provider, sample) ->
-                return profile(user, sample.weightKg.toDouble(), effectiveBodyFat(db.daoSession, provider, sample))
-            }
+        }.getOrNull()
+        if (hardwareProfile != null) {
+            return hardwareProfile
         }
+
+        findImportedWeightFallback(context, cutoff)?.let { imported ->
+            return profile(
+                user,
+                imported.weightKg.toDouble(),
+                imported.bodyFatPct?.takeIf { it in 4f..60f }?.toDouble(),
+            )
+        }
+
         val weight = VitaBridgeHealthStore(context).getLatestScaleWeighIn()?.weightKg
             ?.takeIf { it in 30f..250f }?.toDouble()
             ?: user.weightKg.takeIf { it in 30..250 }?.toDouble() ?: 70.0
         return profile(user, weight, null)
+    }
+
+    private fun findImportedWeightFallback(context: Context, cutoffMs: Long): ImportedWeightRecord? {
+        val historyDb = VitaBridgeImportedHistoryDb.getInstance(context)
+        if (!runCatching { historyDb.hasAnyData() }.getOrDefault(false)) return null
+        val isValid: (ImportedWeightRecord) -> Boolean = { rec ->
+            rec.weightKg in 30f..250f && !VitaBridgeBodyFatFallback.isDeleted(context, rec.timestampMs, rec.weightKg)
+        }
+        return runCatching {
+            historyDb.queryLatestWeightBefore(cutoffMs, isValid)
+                ?: historyDb.queryEarliestWeight(isValid)
+        }.getOrNull()
     }
 
     internal fun selectWeighIn(

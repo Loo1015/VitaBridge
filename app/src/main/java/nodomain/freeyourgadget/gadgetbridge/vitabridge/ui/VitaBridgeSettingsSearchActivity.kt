@@ -342,6 +342,7 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
                 Entry.JSONL -> VitaBridgeDataOutletsActivity.createIntent(context, VitaBridgeDataOutletsActivity.SECTION_FILE)
                 Entry.WEBHOOK -> VitaBridgeDataOutletsActivity.createIntent(context, VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
                 Entry.BACKUP -> Intent(context, DataManagementActivity::class.java)
+                Entry.VENDOR_MIGRATION -> VitaBridgeVendorMigrationActivity.createIntent(context)
                 Entry.KEEP_ALIVE -> Intent(context, VitaBridgeKeepAliveActivity::class.java)
                 Entry.TODAY_LAYOUT -> {
                     VitaBridgeTodayManagerSheet.show(context)

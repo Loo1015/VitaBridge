@@ -79,6 +79,12 @@ class VitaBridgeImportedHistoryDb(
     fun databaseFile(): File = dbFile
 
     /**
+     * Monotonic in-memory write generation counter incremented on every commit, batch delete,
+     * backup restore, or empty-restore wipe. Zero disk I/O; suitable for cache fingerprints.
+     */
+    fun dataVersion(): Long = writeGeneration
+
+    /**
      * Fast check for whether any imported batch exists.
      * Does NOT create the database file when it does not exist yet.
      */
@@ -492,7 +498,13 @@ class VitaBridgeImportedHistoryDb(
         }
     }
 
-    fun queryLatestWeightBefore(cutoffMs: Long): ImportedWeightRecord? = rwLock.read {
+    fun queryLatestWeightBefore(cutoffMs: Long): ImportedWeightRecord? =
+        queryLatestWeightBefore(cutoffMs) { true }
+
+    fun queryLatestWeightBefore(
+        cutoffMs: Long,
+        predicate: (ImportedWeightRecord) -> Boolean
+    ): ImportedWeightRecord? = rwLock.read {
         if (!dbFile.exists() || dbFile.length() == 0L) return@read null
         val db = getOrCreateHelperLocked().readableDatabase
         db.rawQuery(
@@ -504,15 +516,23 @@ class VitaBridgeImportedHistoryDb(
             INNER JOIN $TABLE_BATCHES b ON w.batch_id = b.batch_id
             WHERE w.timestamp_ms <= ?
             ORDER BY w.timestamp_ms DESC, b.imported_at_ms DESC
-            LIMIT 1
             """.trimIndent(),
             arrayOf(cutoffMs.toString())
         ).use { cursor ->
-            if (cursor.moveToFirst()) readWeightRecord(cursor) else null
+            while (cursor.moveToNext()) {
+                val rec = readWeightRecord(cursor) ?: continue
+                if (predicate(rec)) return@read rec
+            }
+            null
         }
     }
 
-    fun queryEarliestWeight(): ImportedWeightRecord? = rwLock.read {
+    fun queryEarliestWeight(): ImportedWeightRecord? =
+        queryEarliestWeight { true }
+
+    fun queryEarliestWeight(
+        predicate: (ImportedWeightRecord) -> Boolean
+    ): ImportedWeightRecord? = rwLock.read {
         if (!dbFile.exists() || dbFile.length() == 0L) return@read null
         val db = getOrCreateHelperLocked().readableDatabase
         db.rawQuery(
@@ -523,11 +543,14 @@ class VitaBridgeImportedHistoryDb(
             FROM $TABLE_WEIGHT w
             INNER JOIN $TABLE_BATCHES b ON w.batch_id = b.batch_id
             ORDER BY w.timestamp_ms ASC, b.imported_at_ms DESC
-            LIMIT 1
             """.trimIndent(),
             null
         ).use { cursor ->
-            if (cursor.moveToFirst()) readWeightRecord(cursor) else null
+            while (cursor.moveToNext()) {
+                val rec = readWeightRecord(cursor) ?: continue
+                if (predicate(rec)) return@read rec
+            }
+            null
         }
     }
 

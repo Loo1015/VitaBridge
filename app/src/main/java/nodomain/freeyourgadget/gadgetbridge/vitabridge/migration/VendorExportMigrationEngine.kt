@@ -64,7 +64,8 @@ object VendorExportMigrationEngine {
                 vitalPointCount = sink.vitalPointCount,
                 warnings = report.warnings,
                 alreadyImportedBatchId = existingBatch?.batchId,
-                overlappingBatches = overlapping
+                overlappingBatches = overlapping,
+                skippedSubUserWeights = report.skippedSubUserWeights
             )
         }
     }

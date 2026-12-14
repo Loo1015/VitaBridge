@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ImportedWeightRecord
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.TodaySnapshot
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.notes.VitaBridgeStrengthNotesParser
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.track.KmSplit
@@ -809,6 +810,60 @@ object VitaBridgeCloudPayloadBuilder {
         return CloudRecord(
             recordType = TYPE_BODY_COMPOSITION,
             recordKey = "local:wt:${sample.timestampMs}",
+            localDate = localDate,
+            recordedAt = tsIso,
+            payload = payload,
+        )
+    }
+
+    /**
+     * Converts an imported vendor weigh-in ([ImportedWeightRecord]) into a `/v1/`
+     * `body_composition` record adhering strictly to the existing `/v1/` payload allowlist.
+     */
+    fun bodyCompositionFromImported(
+        record: ImportedWeightRecord,
+        zoneId: ZoneId,
+        user: UserContext,
+    ): CloudRecord {
+        val tsIso = VitaBridgeJson.formatTimestamp(Instant.ofEpochMilli(record.timestampMs), zoneId)
+        val localDate = Instant.ofEpochMilli(record.timestampMs).atZone(zoneId).toLocalDate().toString()
+        val weightKg = record.weightKg.toDouble()
+        val payload = JSONObject()
+            .put("time", tsIso)
+            .put("weight_kg", round2(weightKg))
+            .put("was_stabilized", false)
+            .put("source", "imported_${record.sourceVendor.id}")
+
+        val bmi = record.bmi?.takeIf { it.isFinite() && it > 0f }?.let { round1(it.toDouble()) }
+            ?: computeBmi(weightKg, user.heightCm)
+        bmi?.let { payload.put("bmi", it) }
+
+        val bf = record.bodyFatPct?.toDouble()
+        if (bf != null && bf.isFinite() && bf in 1.0..80.0) {
+            payload.put("body_fat_percent", round1(bf))
+            payload.put("lean_body_mass_kg", round2(weightKg * (1.0 - bf / 100.0)))
+        }
+        val muscle = record.muscleMassKg?.toDouble()
+        if (muscle != null && muscle.isFinite() && muscle > 0.0) {
+            payload.put("muscle_mass_kg", round2(muscle))
+        }
+        val waterPct = record.waterPct?.toDouble()
+        if (waterPct != null && waterPct.isFinite() && waterPct > 0.0) {
+            payload.put("body_water_percent", round1(waterPct))
+            payload.put("body_water_mass_kg", round2(weightKg * waterPct / 100.0))
+        }
+        val bone = record.boneMassKg?.toDouble()
+        if (bone != null && bone.isFinite() && bone > 0.0) {
+            payload.put("bone_mass_kg", round2(bone))
+        }
+        val bmr = record.bmrKcal
+        if (bmr != null && bmr > 0) {
+            payload.put("bmr_kcal", bmr)
+        }
+
+        return CloudRecord(
+            recordType = TYPE_BODY_COMPOSITION,
+            recordKey = "imported:weight:${record.timestampMs}",
             localDate = localDate,
             recordedAt = tsIso,
             payload = payload,

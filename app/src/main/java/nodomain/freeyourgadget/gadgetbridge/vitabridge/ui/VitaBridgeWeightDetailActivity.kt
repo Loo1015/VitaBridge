@@ -36,6 +36,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -52,8 +53,12 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyCalibration
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatFallback
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyFatStabilizer
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeImportedHistorySync
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightPeriodMath
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeightTrendMath
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ImportedWeightRecord
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -71,12 +76,18 @@ import java.util.Locale
 class VitaBridgeWeightDetailActivity : AppCompatActivity() {
 
     internal data class WeightItem(
-        val device: GBDevice,
-        val sample: WeightSample,
+        val device: GBDevice?,
+        val sample: WeightSample?,
         val composition: BodyCompositionCalculator.BodyComposition?,
         val rawComposition: BodyCompositionCalculator.BodyComposition? = composition,
-        val wasStabilized: Boolean = false
-    )
+        val wasStabilized: Boolean = false,
+        val importedRecord: ImportedWeightRecord? = null,
+    ) {
+        val timestampMs: Long get() = sample?.timestamp ?: importedRecord?.timestampMs ?: 0L
+        val weightKg: Float get() = sample?.weightKg ?: importedRecord?.weightKg ?: 0f
+        val impedanceOhm: Int? get() = sample?.impedanceOhm
+        val isImported: Boolean get() = importedRecord != null
+    }
 
     internal lateinit var contentRoot: LinearLayout
     internal lateinit var latestContainer: LinearLayout
@@ -161,31 +172,40 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 val devices = GBApplication.app().deviceManager.devices
                     .filter { it.deviceCoordinator.supportsWeightMeasurement(it) }
 
-                GBApplication.acquireDbReadOnly().use { db ->
-                    for (dev in devices) {
-                        val provider = dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession) ?: continue
-                        val samples = provider.getAllSamples(queryFromMs, nowMs)
-                        for (s in samples) {
-                            if (!s.weightKg.isFinite() || s.weightKg <= 0f) continue
-                            if (VitaBridgeBodyFatFallback.isDeleted(applicationContext, s.timestamp, s.weightKg)) continue
-                            val comp = BodyCompositionEstimates.composition(db.daoSession, s)
-                            rawItems.add(Triple(dev, s, comp))
+                if (devices.isNotEmpty()) {
+                    runCatching {
+                        GBApplication.acquireDbReadOnly().use { db ->
+                            for (dev in devices) {
+                                val provider = dev.deviceCoordinator.getWeightSampleProvider(dev, db.daoSession) ?: continue
+                                val samples = provider.getAllSamples(queryFromMs, nowMs)
+                                for (s in samples) {
+                                    if (!s.weightKg.isFinite() || s.weightKg <= 0f) continue
+                                    if (VitaBridgeBodyFatFallback.isDeleted(applicationContext, s.timestamp, s.weightKg)) continue
+                                    val comp = BodyCompositionEstimates.composition(db.daoSession, s)
+                                    rawItems.add(Triple(dev, s, comp))
+                                }
+                            }
                         }
                     }
                 }
-                val stabilized = VitaBridgeBodyFatStabilizer.stabilize(
-                    rawItems.map { (dev, s, comp) ->
-                        VitaBridgeBodyFatStabilizer.Input(
-                            timestampMs = s.timestamp,
-                            weightKg = s.weightKg,
-                            impedanceOhm = s.impedanceOhm,
-                            rawComposition = comp,
-                            supportsStandardImpedanceCalibration =
-                                dev.deviceCoordinator.supportsStandardImpedanceCalibration(dev),
-                        )
-                    }
-                )
-                rawItems.indices.mapNotNull { idx ->
+                // Stabilizer strictly sees ONLY local hardware samples (never imported records).
+                val stabilized = if (rawItems.isNotEmpty()) {
+                    VitaBridgeBodyFatStabilizer.stabilize(
+                        rawItems.map { (dev, s, comp) ->
+                            VitaBridgeBodyFatStabilizer.Input(
+                                timestampMs = s.timestamp,
+                                weightKg = s.weightKg,
+                                impedanceOhm = s.impedanceOhm,
+                                rawComposition = comp,
+                                supportsStandardImpedanceCalibration =
+                                    dev.deviceCoordinator.supportsStandardImpedanceCalibration(dev),
+                            )
+                        }
+                    )
+                } else {
+                    emptyList()
+                }
+                val hwItems = rawItems.indices.mapNotNull { idx ->
                     val (dev, s, _) = rawItems[idx]
                     if (s.timestamp < fromMs) return@mapNotNull null
                     val out = stabilized[idx]
@@ -194,9 +214,43 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                         sample = s,
                         composition = out.effectiveComposition,
                         rawComposition = out.rawComposition,
-                        wasStabilized = out.wasStabilized
+                        wasStabilized = out.wasStabilized,
                     )
-                }.sortedByDescending { it.sample.timestamp }
+                }
+
+                val historyDb = VitaBridgeImportedHistoryDb.getInstance(applicationContext)
+                val importedRecords = if (runCatching { historyDb.hasAnyData() }.getOrDefault(false)) {
+                    runCatching { historyDb.queryWeights(fromMs, nowMs) }.getOrDefault(emptyList())
+                        .filter { rec ->
+                            rec.weightKg.isFinite() &&
+                                rec.weightKg > 0f &&
+                                !VitaBridgeBodyFatFallback.isDeleted(applicationContext, rec.timestampMs, rec.weightKg)
+                        }
+                } else {
+                    emptyList()
+                }
+
+                val merged = VitaBridgeImportedHistoryArbiter.mergeWeights(
+                    hardwareWeights = hwItems,
+                    hardwareTimestampOf = { it.timestampMs },
+                    importedRecords = importedRecords,
+                )
+                merged.map { item ->
+                    when (item) {
+                        is VitaBridgeImportedHistoryArbiter.ArbitratedWeight.Hardware -> item.value
+                        is VitaBridgeImportedHistoryArbiter.ArbitratedWeight.Imported -> {
+                            val comp = importedCompositionOrNull(item.record)
+                            WeightItem(
+                                device = null,
+                                sample = null,
+                                composition = comp,
+                                rawComposition = comp,
+                                wasStabilized = false,
+                                importedRecord = item.record,
+                            )
+                        }
+                    }
+                }.sortedByDescending { it.timestampMs }
             }
             endDate = date
             items = loaded
@@ -213,17 +267,18 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
 
         if (!hasLoaded) return
 
-        val entries = items.map { VitaBridgeBodyFatFallback.Entry(it.sample.timestamp, it.sample.weightKg, it.composition) }
+        val entries = items.map { VitaBridgeBodyFatFallback.Entry(it.timestampMs, it.weightKg, it.composition) }
         cachedEntries = entries
         val summary = VitaBridgeBodyFatFallback.resolve(entries, zone, this)
         val latest = items.firstOrNull()
         if (latest != null) {
             val heightCm = ActivityUser().heightCm
-            val bmi = if (heightCm > 0) latest.sample.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
+            val bmi = latest.importedRecord?.bmi?.takeIf { it.isFinite() && it > 0f }
+                ?: if (heightCm > 0) latest.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
 
             // 1. Latest single measurement — W5 精读卡 (B1 VitaBridgeDetailCardView)
-            val latestTimeStr = Instant.ofEpochMilli(latest.sample.timestamp).atZone(zone).format(dtFmt)
-            val delta = if (items.size > 1) latest.sample.weightKg - items[1].sample.weightKg else 0f
+            val latestTimeStr = Instant.ofEpochMilli(latest.timestampMs).atZone(zone).format(dtFmt)
+            val delta = if (items.size > 1) latest.weightKg - items[1].weightKg else 0f
             val deltaText = if (items.size > 1) {
                 getString(
                     R.string.vb_r2_dtl_weight_delta_prev,
@@ -241,11 +296,11 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 setContent(
                     label = getString(R.string.vb_r2_dtl_weight_latest_label),
                     meta = getString(R.string.vb_r2_dtl_weight_meta_fmt, latestTimeStr),
-                    heroValue = String.format(Locale.US, "%.1f", latest.sample.weightKg),
+                    heroValue = String.format(Locale.US, "%.1f", latest.weightKg),
                     heroUnit = "kg",
                     deltaText = deltaText,
                     deltaPositive = delta <= 0f,
-                    lampState = heroLampState(latest.sample.weightKg, bmi, summary, this@VitaBridgeWeightDetailActivity),
+                    lampState = heroLampState(latest.weightKg, bmi, summary, this@VitaBridgeWeightDetailActivity),
                     tags = emptyList(),
                     stats = listOf(
                         VitaBridgeDetailCardView.Stat(
@@ -289,7 +344,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
 
         val entries = cachedEntries
         val window = VitaBridgeWeightPeriodMath.window(endDate, zone, range)
-        val periodItems = items.takeWhile { it.sample.timestamp in window }
+        val periodItems = items.takeWhile { it.timestampMs in window }
 
         if (periodItems.isEmpty()) {
             val emptyCard = makeCard(topMarginDp = 12)
@@ -382,16 +437,16 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 ?: getString(R.string.vb_r2_dtl_weight_fat_none)
             textCol.addView(
                 TextView(this).apply {
-                    text = String.format(Locale.US, "%.1f kg · %s", item.sample.weightKg, fatStr)
+                    text = String.format(Locale.US, "%.1f kg · %s", item.weightKg, fatStr)
                     textSize = 14f
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink))
                 }
             )
-            val tsStr = Instant.ofEpochMilli(item.sample.timestamp).atZone(zone).format(dtFmt)
+            val tsStr = Instant.ofEpochMilli(item.timestampMs).atZone(zone).format(dtFmt)
             textCol.addView(
                 TextView(this).apply {
-                    text = "$tsStr · ${item.device.aliasOrName}"
+                    text = "$tsStr · ${sourceLabel(item)}"
                     textSize = 12f
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWeightDetailActivity, R.color.vb_ink3))
                     setPadding(0, dp(2), 0, 0)
@@ -418,15 +473,20 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         }
     }
 
-    internal fun hasCalibrationEligibleSample(): Boolean =
-        items.any { it.sample.impedanceOhm != null && it.device.deviceCoordinator.supportsStandardImpedanceCalibration(it.device) }
+    internal fun hasCalibrationEligibleSample(): Boolean = items.any {
+        !it.isImported &&
+            it.device != null &&
+            it.sample != null &&
+            it.sample.impedanceOhm != null &&
+            it.device.deviceCoordinator.supportsStandardImpedanceCalibration(it.device)
+    }
 
     internal fun setItemsForTest(
         testItems: List<WeightItem>,
         testEndDate: LocalDate = LocalDate.now(zone),
         testRange: MetricDetailRange = range,
     ) {
-        items = testItems.sortedByDescending { it.sample.timestamp }
+        items = testItems.sortedByDescending { it.timestampMs }
         endDate = testEndDate
         range = testRange
         hasLoaded = true
@@ -505,7 +565,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 val measuredFat = item.composition?.bodyFatPercent?.takeIf { it.isFinite() && it > 0f }
                 if (measuredFat != null) carriedFat = measuredFat
                 if (index >= count) continue
-                val weight = VitaBridgeWeightTrendMath.Point(item.sample.timestamp, item.sample.weightKg)
+                val weight = VitaBridgeWeightTrendMath.Point(item.timestampMs, item.weightKg)
                 val fat = carriedFat?.let {
                     VitaBridgeWeightTrendMath.BodyFatPoint(weight.copy(value = it), measuredFat != null)
                 }
@@ -520,12 +580,13 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     ) {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val zone = ZoneId.systemDefault()
-        val tsStr = Instant.ofEpochMilli(item.sample.timestamp).atZone(zone).format(dtFmt)
+        val tsStr = Instant.ofEpochMilli(item.timestampMs).atZone(zone).format(dtFmt)
         val comp = item.composition
         val effFat = comp?.bodyFatPercent?.takeIf { it > 0f } ?: summary?.effectiveBodyFatPercent
-        val leanKg = effFat?.let { item.sample.weightKg * (1f - it / 100f) }
+        val leanKg = effFat?.let { item.weightKg * (1f - it / 100f) }
         val heightCm = ActivityUser().heightCm
-        val bmi = if (heightCm > 0) item.sample.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
+        val bmi = item.importedRecord?.bmi?.takeIf { it.isFinite() && it > 0f }
+            ?: if (heightCm > 0) item.weightKg / ((heightCm / 100f) * (heightCm / 100f)) else 0f
 
         val deletePill = VitaBridgeButtons.rowCapsule(
             this, getString(R.string.vb_r2_dtl_delete_record), tone = VitaBridgeButtons.Tone.DANGER_TONAL,
@@ -533,8 +594,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         // Shared sheet shell: one drag handle, one 20sp heading block and one EXPANDED behavior.
         val sheet = VitaBridgeBottomSheet.create(
             this,
-            title = getString(R.string.vb_r2_dtl_weight_sheet_title, item.sample.weightKg),
-            subtitle = "$tsStr · ${item.device.aliasOrName}",
+            title = getString(R.string.vb_r2_dtl_weight_sheet_title, item.weightKg),
+            subtitle = "$tsStr · ${sourceLabel(item)}",
             headerTrailing = deletePill,
             scrollable = true,
         )
@@ -562,7 +623,11 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
             add(getString(R.string.vb_r2_dtl_comp_body_water) to (comp?.bodyWaterPercent?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.1f%%", it) } ?: "--"))
             add(getString(R.string.vb_r2_dtl_comp_bone_mass) to (comp?.boneMassKg?.takeIf { it > 0f }?.let { String.format(Locale.US, "%.2f kg", it) } ?: "--"))
             add(getString(R.string.vb_r2_dtl_comp_bmr) to (comp?.basalMetabolicRate?.takeIf { it > 0 }?.let { getString(R.string.vb_r2_dtl_comp_bmr_val, it) } ?: "--"))
-            item.sample.impedanceOhm?.takeIf { it > 0 }?.let { ohm ->
+            item.importedRecord?.visceralFat?.takeIf { it.isFinite() && it > 0f }?.let { vf ->
+                val vfText = if (vf % 1f == 0f) vf.toInt().toString() else String.format(Locale.US, "%.1f", vf)
+                add(getString(R.string.vb_migration_weight_visceral_fat) to vfText)
+            }
+            item.impedanceOhm?.takeIf { it > 0 }?.let { ohm ->
                 add(getString(R.string.vb_r2_dtl_comp_impedance) to "$ohm Ω")
             }
         }
@@ -615,11 +680,14 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     }
 
     private fun confirmDeleteItem(item: WeightItem, parentSheet: BottomSheetDialog) {
+        val titleRes = if (item.isImported) R.string.vb_migration_weight_delete_title else R.string.vb_r2_dtl_weight_delete_title
+        val msgRes = if (item.isImported) R.string.vb_migration_weight_delete_msg else R.string.vb_r2_dtl_weight_delete_msg
+        val confirmRes = if (item.isImported) R.string.vb_migration_weight_delete_confirm else R.string.vb_r2_dtl_weight_delete_confirm
         VitaBridgeDialogs.showConfirm(
             this,
-            getString(R.string.vb_r2_dtl_weight_delete_title),
-            getString(R.string.vb_r2_dtl_weight_delete_msg),
-            getString(R.string.vb_r2_dtl_weight_delete_confirm),
+            getString(titleRes),
+            getString(msgRes),
+            getString(confirmRes),
             destructive = true,
         ) {
             parentSheet.dismiss()
@@ -629,35 +697,64 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
 
     private fun deleteItemEverywhere(item: WeightItem) {
         lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                // 1. Mark tombstone so third-party HC records never bounce back
-                VitaBridgeBodyFatFallback.markDeleted(applicationContext, item.sample.timestamp, item.sample.weightKg)
+            withContext(Dispatchers.IO + NonCancellable) {
+                // 1. Mark tombstone so imported records stay hidden and third-party HC records never bounce back
+                VitaBridgeBodyFatFallback.markDeleted(applicationContext, item.timestampMs, item.weightKg)
 
-                // 2. Delete from local GreenDAO database
-                runCatching {
-                    GBApplication.acquireDB().use { db ->
-                        db.daoSession.delete(item.sample)
+                if (!item.isImported && item.sample != null) {
+                    // 2. Delete from local GreenDAO database
+                    runCatching {
+                        GBApplication.acquireDB().use { db ->
+                            db.daoSession.delete(item.sample)
+                        }
+                    }
+
+                    // 3. Best-effort delete VitaBridge-owned records in Health Connect within ±1s window
+                    runCatching {
+                        val client = HealthConnectClientProvider.healthConnectInit(applicationContext) ?: return@runCatching
+                        val granted = client.permissionController.getGrantedPermissions()
+                        val filter = TimeRangeFilter.between(
+                            Instant.ofEpochMilli(item.sample.timestamp - 1000L),
+                            Instant.ofEpochMilli(item.sample.timestamp + 1000L)
+                        )
+                        if (HealthPermission.getWritePermission(WeightRecord::class) in granted) {
+                            client.deleteRecords(WeightRecord::class, filter)
+                        }
+                        if (HealthPermission.getWritePermission(BodyFatRecord::class) in granted) {
+                            client.deleteRecords(BodyFatRecord::class, filter)
+                        }
                     }
                 }
 
-                // 3. Best-effort delete VitaBridge-owned records in Health Connect within ±1s window
-                runCatching {
-                    val client = HealthConnectClientProvider.healthConnectInit(applicationContext) ?: return@runCatching
-                    val granted = client.permissionController.getGrantedPermissions()
-                    val filter = TimeRangeFilter.between(
-                        Instant.ofEpochMilli(item.sample.timestamp - 1000L),
-                        Instant.ofEpochMilli(item.sample.timestamp + 1000L)
-                    )
-                    if (HealthPermission.getWritePermission(WeightRecord::class) in granted) {
-                        client.deleteRecords(WeightRecord::class, filter)
-                    }
-                    if (HealthPermission.getWritePermission(BodyFatRecord::class) in granted) {
-                        client.deleteRecords(BodyFatRecord::class, filter)
-                    }
-                }
+                // 4. Keep Today / MetricDetail / Calendar / Week strip caches synchronized
+                VitaBridgeImportedHistorySync.invalidateAllCaches(applicationContext)
             }
             Toast.makeText(this@VitaBridgeWeightDetailActivity, R.string.vb_r2_dtl_weight_delete_toast, Toast.LENGTH_SHORT).show()
             reloadData()
+        }
+    }
+
+    private fun sourceLabel(item: WeightItem): String {
+        val imp = item.importedRecord
+        if (imp != null) {
+            return getString(
+                R.string.vb_migration_weight_source_fmt,
+                VitaBridgeImportedHistorySync.vendorDisplayName(this, imp.sourceVendor),
+            )
+        }
+        return item.device?.aliasOrName.orEmpty()
+    }
+
+    private fun importedCompositionOrNull(rec: ImportedWeightRecord): BodyCompositionCalculator.BodyComposition? {
+        val bf = rec.bodyFatPct?.takeIf { it.isFinite() && it > 0f } ?: 0f
+        val water = rec.waterPct?.takeIf { it.isFinite() && it > 0f } ?: 0f
+        val muscle = rec.muscleMassKg?.takeIf { it.isFinite() && it > 0f } ?: 0f
+        val bone = rec.boneMassKg?.takeIf { it.isFinite() && it > 0f } ?: 0f
+        val bmr = rec.bmrKcal?.takeIf { it > 0 } ?: 0
+        return if (bf > 0f || water > 0f || muscle > 0f || bone > 0f || bmr > 0) {
+            BodyCompositionCalculator.BodyComposition(bf, water, muscle, bone, bmr)
+        } else {
+            null
         }
     }
 

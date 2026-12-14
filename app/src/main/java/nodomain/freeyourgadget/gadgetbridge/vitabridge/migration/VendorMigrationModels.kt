@@ -229,7 +229,8 @@ data class VendorExportPreview(
     val vitalPointCount: Int,
     val warnings: List<String>,
     val alreadyImportedBatchId: String? = null,
-    val overlappingBatches: List<ImportBatchSummary> = emptyList()
+    val overlappingBatches: List<ImportBatchSummary> = emptyList(),
+    val skippedSubUserWeights: Int = 0
 ) {
     val totalRecordCount: Int
         get() = weightCount + dailyActivityCount + sleepCount + vitalDailyCount + vitalPointCount

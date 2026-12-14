@@ -25,6 +25,11 @@ import nodomain.freeyourgadget.gadgetbridge.util.SleepRangeUtils
 import nodomain.freeyourgadget.gadgetbridge.util.TimeWeightedAverageAccumulator
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailAggregator as Aggregate
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ImportedSleepRecord
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ImportedSleepStage
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ImportedVitalMetric
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodaySnapshotLoader
@@ -50,6 +55,7 @@ object VitaBridgeMetricDetailRepository {
     private val weekdays = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
     private val goalLabels = listOf("步数", "距离", "活动", "睡眠")
     private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    private val defaultStressRanges = intArrayOf(0, 40, 60, 80)
 
     internal data class CacheKey(
         val card: TodayCardId,
@@ -69,20 +75,29 @@ object VitaBridgeMetricDetailRepository {
         activeTimeGoalMinutes: Int,
         sleepDurationGoal: Int,
         stepLengthCm: Int,
+        importedHistoryVersion: Long = 0L,
     ): String = "${deviceAddresses.joinToString(",")}|$stepsGoal|$distanceGoalMeters|" +
-        "$activeTimeGoalMinutes|$sleepDurationGoal|$stepLengthCm"
+        "$activeTimeGoalMinutes|$sleepDurationGoal|$stepLengthCm|$importedHistoryVersion"
 
     private fun currentTargetsFingerprint(
+        context: Context? = null,
         devices: List<GBDevice> = GBApplication.app().deviceManager.devices,
         user: ActivityUser = ActivityUser(),
-    ): String = buildTargetsFingerprint(
-        deviceAddresses = devices.map { it.address },
-        stepsGoal = user.stepsGoal,
-        distanceGoalMeters = user.distanceGoalMeters,
-        activeTimeGoalMinutes = user.activeTimeGoalMinutes,
-        sleepDurationGoal = user.sleepDurationGoal,
-        stepLengthCm = user.stepLengthCm,
-    )
+    ): String {
+        val resolvedCtx = context ?: runCatching { GBApplication.getContext() }.getOrNull()
+        val importedVersion = resolvedCtx?.let {
+            runCatching { VitaBridgeImportedHistoryDb.getInstance(it).dataVersion() }.getOrDefault(0L)
+        } ?: 0L
+        return buildTargetsFingerprint(
+            deviceAddresses = devices.map { it.address },
+            stepsGoal = user.stepsGoal,
+            distanceGoalMeters = user.distanceGoalMeters,
+            activeTimeGoalMinutes = user.activeTimeGoalMinutes,
+            sleepDurationGoal = user.sleepDurationGoal,
+            stepLengthCm = user.stepLengthCm,
+            importedHistoryVersion = importedVersion,
+        )
+    }
 
     internal fun buildCacheKey(
         cardId: TodayCardId,
@@ -119,7 +134,7 @@ object VitaBridgeMetricDetailRepository {
             range = range,
             today = today,
             localeTag = VitaBridgeTodaySnapshotLoader.effectiveLocaleTag(context),
-            targetsFingerprint = currentTargetsFingerprint(),
+            targetsFingerprint = currentTargetsFingerprint(context = context),
         )
         return synchronized(cache) { cache[key] }
     }
@@ -139,13 +154,10 @@ object VitaBridgeMetricDetailRepository {
             val day = minOf(selectedDate, today)
             val devices = GBApplication.app().deviceManager.devices
             val user = ActivityUser()
-            val targetsFingerprint = buildTargetsFingerprint(
-                deviceAddresses = devices.map { it.address },
-                stepsGoal = user.stepsGoal,
-                distanceGoalMeters = user.distanceGoalMeters,
-                activeTimeGoalMinutes = user.activeTimeGoalMinutes,
-                sleepDurationGoal = user.sleepDurationGoal,
-                stepLengthCm = user.stepLengthCm,
+            val targetsFingerprint = currentTargetsFingerprint(
+                context = localizedCtx,
+                devices = devices,
+                user = user,
             )
             val key = buildCacheKey(cardId, day, range, today, localeTag, targetsFingerprint)
             val loadGeneration = synchronized(cache) {
@@ -186,15 +198,29 @@ object VitaBridgeMetricDetailRepository {
                     }
                 }
             }
-            if (cardId == TodayCardId.HR && records.dayReadings.isNotEmpty()) {
-                records.resting = VitaBridgeRestingHrEstimator.resolve(records.resting, {
-                    VitaBridgeRestingHrEstimator.readHealthConnect(localizedCtx, bounds.dayStart, bounds.dayEnd)
-                }, records.dayReadings.map { it.value })
+            if (upstreamRouteFor(cardId) != null) {
+                val historyDb = VitaBridgeImportedHistoryDb.getInstance(localizedCtx)
+                if (runCatching { historyDb.hasAnyData() }.getOrDefault(false)) {
+                    readProvider("imported_history") {
+                        loadImportedFallback(localizedCtx, historyDb, cardId, bounds, targets, records)
+                    }
+                }
+            }
+            if (cardId == TodayCardId.HR && (records.dayReadings.isNotEmpty() || records.vitals[bounds.day] != null)) {
+                records.resting = VitaBridgeRestingHrEstimator.resolve(
+                    records.resting,
+                    { VitaBridgeRestingHrEstimator.readHealthConnect(localizedCtx, bounds.dayStart, bounds.dayEnd) },
+                    records.dayReadings.map { it.value },
+                ) ?: records.vitals[bounds.day]?.min
             }
             val naps = if (cardId == TodayCardId.SLEEP) {
                 loadSleepNaps(localizedCtx, sleepRange(bounds, day, SleepRangeUtils.getMode()), records.localSleep)
             } else emptyList()
-            buildPayload(localizedCtx, cardId, range, bounds, window, targets, records, naps).also { payload ->
+            val effectiveTargets = targets.copy(
+                supportsSteps = targets.supportsSteps || records.movement.isNotEmpty(),
+                supportsSleep = targets.supportsSleep || records.sleep.isNotEmpty(),
+            )
+            buildPayload(localizedCtx, cardId, range, bounds, window, effectiveTargets, records, naps).also { payload ->
                 synchronized(cache) {
                     if (generation == loadGeneration) {
                         cache[key] = payload
@@ -609,6 +635,23 @@ object VitaBridgeMetricDetailRepository {
             }
         }
 
+        fun addImportedSessions(sessions: List<ImportedSleepRecord>, source: String?) {
+            fun effectiveMinutes(session: ImportedSleepRecord): Int =
+                maxOf(session.deepMinutes + session.lightMinutes + session.remMinutes, session.totalMinutes)
+            val valid = sessions.filter { effectiveMinutes(it) > 0 && it.endMs > it.startMs }
+            val mainSession = valid.filterNot { it.isNap }.maxByOrNull { effectiveMinutes(it) }
+            val cleanSource = source?.takeIf { it.isNotBlank() }
+            for (session in valid) {
+                val entry = MetricSleepNap(
+                    startMillis = session.startMs,
+                    endMillis = session.endMs,
+                    durationMinutes = effectiveMinutes(session),
+                    source = cleanSource,
+                )
+                if (session === mainSession) main.add(entry) else naps.add(entry)
+            }
+        }
+
         fun localOnlyNaps(): List<MetricSleepNap> =
             naps.distinctBy { it.startMillis to it.endMillis }.sortedBy { it.startMillis }
 
@@ -695,6 +738,170 @@ object VitaBridgeMetricDetailRepository {
         return WidgetHistory.laneStretches(night.filter { it.first in start..end }, 60, 120).map {
             SleepStage(kinds[it.lane], it.start * 1000, it.end * 1000)
         }
+    }
+
+    private fun loadImportedFallback(
+        context: Context,
+        historyDb: VitaBridgeImportedHistoryDb,
+        cardId: TodayCardId,
+        bounds: Bounds,
+        targets: Targets,
+        records: Records,
+    ) {
+        val firstStr = bounds.first.toString()
+        val lastStr = bounds.last.toString()
+        val dayStr = bounds.day.toString()
+
+        when (cardId) {
+            TodayCardId.STEPS, TodayCardId.DISTANCE, TodayCardId.ACTIVE_TIME, TodayCardId.GOALS -> {
+                val hwMovementDates = records.movement.entries
+                    .filter { (_, m) -> m.steps > 0 || m.km > 0f || m.activeSeconds > 0 }
+                    .mapTo(HashSet()) { it.key.toString() }
+                val fallback = VitaBridgeImportedHistoryArbiter.selectDailyActivityFallback(
+                    hwMovementDates,
+                    historyDb.queryDailyActivity(firstStr, lastStr),
+                )
+                for ((dateStr, rec) in fallback) {
+                    if (rec.steps <= 0 && (rec.distanceMeters ?: 0) <= 0 && (rec.activeMinutes ?: 0) <= 0) continue
+                    val date = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+                    val km = rec.distanceMeters?.takeIf { it > 0 }?.let { it / 1000f }
+                        ?: (rec.steps * targets.stepLengthCm / 100_000f)
+                    val activeSec = (rec.activeMinutes?.takeIf { it > 0 } ?: 0) * 60L
+                    records.movement[date] = Movement(
+                        steps = rec.steps.toLong(),
+                        km = km,
+                        activeSeconds = activeSec,
+                    )
+                }
+            }
+            TodayCardId.HR -> {
+                val hwDates = records.vitals.keys.mapTo(HashSet()) { it.toString() }
+                val fallback = VitaBridgeImportedHistoryArbiter.selectVitalDailyFallbackForMetric(
+                    hwDates,
+                    historyDb.queryVitalDaily(firstStr, lastStr, ImportedVitalMetric.HEART_RATE),
+                )
+                for ((dateStr, rec) in fallback) {
+                    val date = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+                    records.vitals[date] = Vitals(
+                        latest = rec.latestValue,
+                        mean = rec.avgValue,
+                        min = rec.minValue,
+                        max = rec.maxValue,
+                        count = rec.sampleCount.coerceAtLeast(1),
+                    )
+                    records.recordExtrema(date, rec.minValue, rec.maxValue)
+                }
+                if (records.dayReadings.isEmpty() && dayStr !in hwDates) {
+                    val pts = VitaBridgeImportedHistoryArbiter.selectVitalPointsForDay(
+                        hardwareHasAnyPoint = false,
+                        importedPointsForDay = historyDb.queryVitalPoints(ImportedVitalMetric.HEART_RATE, dayStr),
+                    )
+                    for (pt in pts) {
+                        records.dayReadings.add(Reading(pt.timestampMs / 1000L, pt.value))
+                    }
+                }
+                if (records.resting == null) {
+                    val rhr = VitaBridgeImportedHistoryArbiter.selectVitalDailyFallbackForMetric(
+                        emptySet(),
+                        historyDb.queryVitalDaily(dayStr, dayStr, ImportedVitalMetric.RESTING_HR),
+                    )[dayStr]
+                    rhr?.latestValue?.takeIf { VitaBridgeRestingHrEstimator.isValid(it) }?.let {
+                        records.resting = it
+                    }
+                }
+            }
+            TodayCardId.STRESS, TodayCardId.SPO2 -> {
+                val metric = if (cardId == TodayCardId.STRESS) ImportedVitalMetric.STRESS else ImportedVitalMetric.SPO2
+                val hwDates = records.vitals.keys.mapTo(HashSet()) { it.toString() }
+                val fallback = VitaBridgeImportedHistoryArbiter.selectVitalDailyFallbackForMetric(
+                    hwDates,
+                    historyDb.queryVitalDaily(firstStr, lastStr, metric),
+                )
+                for ((dateStr, rec) in fallback) {
+                    val date = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+                    records.vitals[date] = Vitals(
+                        latest = rec.latestValue,
+                        mean = rec.avgValue,
+                        min = rec.minValue,
+                        max = rec.maxValue,
+                        count = rec.sampleCount.coerceAtLeast(1),
+                    )
+                    records.recordExtrema(date, rec.minValue, rec.maxValue)
+                }
+                if (records.dayReadings.isEmpty() && dayStr !in hwDates) {
+                    val pts = VitaBridgeImportedHistoryArbiter.selectVitalPointsForDay(
+                        hardwareHasAnyPoint = false,
+                        importedPointsForDay = historyDb.queryVitalPoints(metric, dayStr),
+                    )
+                    for (pt in pts) {
+                        records.dayReadings.add(Reading(pt.timestampMs / 1000L, pt.value))
+                    }
+                }
+                if (cardId == TodayCardId.STRESS && records.stressRanges == null && (fallback.isNotEmpty() || records.dayReadings.isNotEmpty())) {
+                    records.stressRanges = defaultStressRanges
+                }
+            }
+            else -> Unit
+        }
+
+        if (cardId == TodayCardId.SLEEP || cardId == TodayCardId.GOALS) {
+            val fullDetail = cardId == TodayCardId.SLEEP
+            val hwSleepDates = records.sleep.keys.mapTo(HashSet()) { it.toString() }
+            val fallback = VitaBridgeImportedHistoryArbiter.selectSleepFallbackByDate(
+                hwSleepDates,
+                historyDb.querySleep(firstStr, lastStr),
+            )
+            for ((dateStr, daySessions) in fallback) {
+                if (daySessions.isEmpty()) continue
+                val date = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+                val total = daySessions.sumOf { maxOf(it.deepMinutes + it.lightMinutes + it.remMinutes, it.totalMinutes) }
+                if (total <= 0) continue
+                // Night.stages strictly follows [0]=awake, [1]=rem, [2]=light, [3]=deep.
+                val stages = listOf(
+                    daySessions.sumOf { it.awakeMinutes },
+                    daySessions.sumOf { it.remMinutes },
+                    daySessions.sumOf { it.lightMinutes },
+                    daySessions.sumOf { it.deepMinutes },
+                )
+                val awakeCount = daySessions.sumOf { rec ->
+                    rec.awakeCount ?: rec.stages.count { it.stage == ImportedSleepStage.STAGE_AWAKE }
+                }
+                val mainSession = daySessions.filterNot { it.isNap }.maxByOrNull { it.totalMinutes }
+                    ?: daySessions.maxByOrNull { it.totalMinutes }
+                val mainStages = if (fullDetail && date == bounds.day) {
+                    mainSession?.stages.orEmpty().mapNotNull { st ->
+                        if (st.endMs <= st.startMs) return@mapNotNull null
+                        val kind = importedStageToActivityKind(st.stage) ?: return@mapNotNull null
+                        SleepStage(kind, st.startMs, st.endMs)
+                    }
+                } else {
+                    emptyList()
+                }
+                if (fullDetail && date == bounds.day) {
+                    records.localSleep.addImportedSessions(
+                        daySessions,
+                        VitaBridgeImportedHistorySync.importedSourceLabel(context, daySessions.first().sourceVendor),
+                    )
+                    if (records.sleepScore == null) {
+                        mainSession?.score?.takeIf { it > 0 }?.let { records.sleepScore = it }
+                    }
+                }
+                records.sleep[date] = Night(
+                    total = total,
+                    stages = stages,
+                    mainStages = mainStages,
+                    awakeCount = awakeCount,
+                )
+            }
+        }
+    }
+
+    private fun importedStageToActivityKind(stage: String): ActivityKind? = when (stage) {
+        ImportedSleepStage.STAGE_AWAKE -> ActivityKind.AWAKE_SLEEP
+        ImportedSleepStage.STAGE_REM -> ActivityKind.REM_SLEEP
+        ImportedSleepStage.STAGE_LIGHT -> ActivityKind.LIGHT_SLEEP
+        ImportedSleepStage.STAGE_DEEP -> ActivityKind.DEEP_SLEEP
+        else -> null
     }
 
     private fun sleepLane(kind: ActivityKind): Int? = when (kind) {
@@ -860,7 +1067,7 @@ object VitaBridgeMetricDetailRepository {
         return when (cardId) {
             TodayCardId.HR -> {
                 checkNotNull(vital)
-                val resting = checkNotNull(records.resting)
+                val resting = records.resting ?: vital.min
                 val restingLamp = context?.getString(R.string.vb_r2_dtl_hr_resting_lamp, resting) ?: "$resting bpm · 静息"
                 detail(
                     vital.latest.toString(),
@@ -990,8 +1197,13 @@ object VitaBridgeMetricDetailRepository {
                 val level = ranges?.let { StressType.fromStress(vital.mean.roundToInt(), it) }
                 val status = context?.getString(R.string.vb_r2_dtl_readings_range_lamp, vital.min, vital.max, vital.count)
                     ?: "${vital.min}–${vital.max} · 监测 ${vital.count} 次"
-                val relaxed = ranges?.let {
-                    records.dayReadings.count { reading -> StressType.fromStress(reading.value, it) == StressType.RELAXED }
+                val relaxedPctText = if (ranges != null && records.dayReadings.isNotEmpty()) {
+                    val relaxedCount = records.dayReadings.count { reading ->
+                        StressType.fromStress(reading.value, ranges) == StressType.RELAXED
+                    }
+                    percent(relaxedCount.toFloat() / records.dayReadings.size.toFloat())
+                } else {
+                    null
                 }
                 detail(
                     formatted,
@@ -1001,7 +1213,7 @@ object VitaBridgeMetricDetailRepository {
                         str(R.string.vb_r2_dtl_kpi_lowest, "最低") to vital.min,
                         str(R.string.vb_r2_dtl_kpi_highest, "最高") to vital.max,
                     ) + MetricStatCell(
-                        relaxed?.let { percent(it.toFloat() / vital.count) } ?: "--",
+                        relaxedPctText ?: "--",
                         str(R.string.vb_r2_dtl_stress_relaxed_pct, "放松占比"),
                     ),
                     if (level == StressType.HIGH) Kind.WARN else Kind.OK,

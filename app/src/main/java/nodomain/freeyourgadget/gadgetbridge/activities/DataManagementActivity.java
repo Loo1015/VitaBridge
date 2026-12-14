@@ -157,6 +157,18 @@ public class DataManagementActivity extends AbstractGBActivity {
         restoreFromZipButton.setOnClickListener(v -> restoreFileChooser.launch(new String[]{"application/zip"}));
 
         //
+        // VitaBridge Official Vendor Export Migration (permanent, brand-neutral)
+        //
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            final View vendorMigrationButton = findViewById(R.id.vendorHistoryMigrationButton);
+            if (vendorMigrationButton != null) {
+                vendorMigrationButton.setOnClickListener(v -> startActivity(
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorMigrationActivity.createIntent(this)
+                ));
+            }
+        }
+
+        //
         // Vendor import
         //
 

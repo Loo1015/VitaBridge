@@ -29,6 +29,8 @@
     <item name="vb_data_mgmt_root" type="id" />
     <item name="vb_data_mgmt_header" type="id" />
     <item name="vb_data_mgmt_back" type="id" />
+    <item name="vendorHistoryMigrationSection" type="id" />
+    <item name="vendorHistoryMigrationButton" type="id" />
 
     <!-- Track 2: Charts & Widget Picker headers -->
     <item name="vb_charts_root" type="id" />

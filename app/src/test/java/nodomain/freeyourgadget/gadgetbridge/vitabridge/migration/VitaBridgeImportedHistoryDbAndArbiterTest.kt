@@ -632,4 +632,102 @@ class VitaBridgeImportedHistoryDbAndArbiterTest {
         val previewAfter = VendorExportMigrationEngine.preview(zipFile, sha, db, zoneId = utc)
         assertEquals("e2e-batch-1", previewAfter.alreadyImportedBatchId)
     }
+
+    @Test
+    fun `dataVersion increments on mutations and weight predicate scans skip filtered rows`() {
+        val db = newIsolatedDb("version_and_predicate")
+        val v0 = db.dataVersion()
+        assertFalse(db.hasAnyData())
+        assertEquals("Reads must not bump dataVersion", v0, db.dataVersion())
+
+        val ts1 = 1_700_000_000_000L
+        val ts2 = 1_700_100_000_000L
+        val ts3 = 1_700_200_000_000L
+        db.commitImport(
+            batchId = "batch-pred",
+            vendor = ExportVendor.ZEPP_LIFE,
+            fileName = "weights.zip",
+            fileSha256 = "sha-pred",
+            importedAtMs = 1_700_300_000_000L,
+            zoneId = utc
+        ) { sink ->
+            sink.onWeight(ImportedWeightRecord(timestampMs = ts1, weightKg = 25.0f, sourceVendor = ExportVendor.ZEPP_LIFE)) // out of 30..250 range
+            sink.onWeight(ImportedWeightRecord(timestampMs = ts2, weightKg = 71.5f, bodyFatPct = 18.2f, sourceVendor = ExportVendor.ZEPP_LIFE))
+            sink.onWeight(ImportedWeightRecord(timestampMs = ts3, weightKg = 72.0f, bodyFatPct = 19.0f, sourceVendor = ExportVendor.ZEPP_LIFE))
+            VendorParseReport(ExportVendor.ZEPP_LIFE, listOf("BODY/BODY.csv"))
+        }
+        val v1 = db.dataVersion()
+        assertTrue("commitImport must increment dataVersion", v1 > v0)
+
+        // Skip latest (ts3) via predicate (simulating tombstone) -> must return ts2!
+        val latestNonDeleted = db.queryLatestWeightBefore(ts3 + 1000L) { it.timestampMs != ts3 && it.weightKg in 30f..250f }
+        assertNotNull(latestNonDeleted)
+        assertEquals(ts2, latestNonDeleted!!.timestampMs)
+        assertEquals(71.5f, latestNonDeleted.weightKg, 0.01f)
+
+        // Skip earliest (ts1, weight 25kg) via predicate -> must return ts2!
+        val earliestValid = db.queryEarliestWeight { it.weightKg in 30f..250f }
+        assertNotNull(earliestValid)
+        assertEquals(ts2, earliestValid!!.timestampMs)
+
+        // When no row satisfies predicate -> returns null cleanly
+        assertNull(db.queryLatestWeightBefore(ts3 + 1000L) { false })
+        assertNull(db.queryEarliestWeight { false })
+
+        // deleteBatch increments dataVersion
+        assertNotNull(db.deleteBatch("batch-pred"))
+        val v2 = db.dataVersion()
+        assertTrue("deleteBatch must increment dataVersion", v2 > v1)
+
+        // deleteAllForRestoreEmpty increments dataVersion
+        db.deleteAllForRestoreEmpty()
+        val v3 = db.dataVersion()
+        assertTrue("deleteAllForRestoreEmpty must increment dataVersion", v3 > v2)
+    }
+
+    @Test
+    fun `preview propagates skippedSubUserWeights from Huawei Health parser`() {
+        val db = newIsolatedDb("subuser_preview")
+        val zipFile = File(tempFolder.root, "huawei_subuser.zip")
+        val wTsPrimary = 1_780_000_000_000L
+        val wTsSubUser = 1_780_000_300_000L
+        val detailJson = """
+            [
+              {
+                "timeZone": "+0800",
+                "startTime": $wTsPrimary,
+                "endTime": $wTsPrimary,
+                "samplePoints": [
+                  {
+                    "key": "WEIGHT_BODYFAT_BROAD",
+                    "value": "{\"bodyWeight\":71.6,\"bodyFatRate\":17.8}"
+                  }
+                ]
+              },
+              {
+                "timeZone": "+0800",
+                "subUser": "family_member_2",
+                "startTime": $wTsSubUser,
+                "endTime": $wTsSubUser,
+                "samplePoints": [
+                  {
+                    "key": "WEIGHT_BODYFAT_BROAD",
+                    "value": "{\"bodyWeight\":52.0,\"bodyFatRate\":24.0}"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent().toByteArray(StandardCharsets.UTF_8)
+        ZipFile(zipFile).use { zf ->
+            zf.addStream(
+                ByteArrayInputStream(detailJson),
+                ZipParameters().apply { fileNameInZip = "Health detail data & description/health detail data.json" }
+            )
+        }
+        val sha = VendorExportTempStaging.computeSha256(zipFile)
+        val preview = VendorExportMigrationEngine.preview(zipFile, sha, db, zoneId = utc)
+        assertEquals(ExportVendor.HUAWEI_HEALTH, preview.vendor)
+        assertEquals(1, preview.weightCount)
+        assertEquals(1, preview.skippedSubUserWeights)
+    }
 }

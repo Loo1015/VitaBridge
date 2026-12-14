@@ -79,6 +79,8 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController.LiveHrState
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetActions
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import java.time.DayOfWeek
@@ -102,6 +104,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private var selectedDate: LocalDate = LocalDate.now()
     private var goalMetDays: Set<LocalDate> = emptySet()
     private val weekGoalMetCache = HashMap<LocalDate, Set<LocalDate>>()
+    private var seenWeekGoalCacheGeneration: Long = weekGoalCacheGeneration
     private var loadedWeekMonday: LocalDate? = null
     private var snapshot: TodaySnapshot? = null
     private var loadJob: Job? = null
@@ -675,12 +678,19 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         force: Boolean = false,
         redrawIfCached: Boolean = true,
     ) {
+        val currentGen = weekGoalCacheGeneration
+        val invalidated = seenWeekGoalCacheGeneration != currentGen
+        if (invalidated) {
+            seenWeekGoalCacheGeneration = currentGen
+            weekGoalMetCache.clear()
+            loadedWeekMonday = null
+        }
         val monday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        if (!force && loadedWeekMonday == monday) return
+        if (!force && !invalidated && loadedWeekMonday == monday) return
         if (loadedWeekMonday != monday) goalMetDays = emptySet()
         loadedWeekMonday = monday
         weekGoalJob?.cancel()
-        if (!force) {
+        if (!force && !invalidated) {
             val cachedWeek = weekGoalMetCache[monday]
             if (cachedWeek != null) {
                 goalMetDays = cachedWeek
@@ -688,6 +698,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 return
             }
         }
+        val appCtx = context?.applicationContext
         weekGoalJob = viewLifecycleOwner.lifecycleScope.launch {
             val met = withContext(Dispatchers.IO) {
                 runCatching {
@@ -698,20 +709,50 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     val zone = ZoneId.systemDefault()
                     val today = LocalDate.now(zone)
                     val days = (0..6).map { monday.plusDays(it.toLong()) }.filter { !it.isAfter(today) }
-                    if (days.isEmpty() || devices.isEmpty()) return@runCatching emptySet<LocalDate>()
-                    GBApplication.acquireDbReadOnly().use { db ->
-                        days.mapNotNull { day ->
-                            val cal = java.util.GregorianCalendar.getInstance()
-                            cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
-                            val steps = devices.sumOf { dev ->
-                                DailyTotals.getDailyStepsForDevice(dev, cal, db).toInt()
+                    if (days.isEmpty()) return@runCatching emptySet<LocalDate>()
+
+                    val resolvedCtx = appCtx ?: runCatching { GBApplication.getContext() }.getOrNull()
+                    val historyDb = resolvedCtx?.let { VitaBridgeImportedHistoryDb.getInstance(it) }
+                    val hasImported = historyDb?.let { runCatching { it.hasAnyData() }.getOrDefault(false) } ?: false
+                    if (devices.isEmpty() && !hasImported) return@runCatching emptySet<LocalDate>()
+
+                    val stepsByDay = HashMap<LocalDate, Int>(days.size)
+                    if (devices.isNotEmpty()) {
+                        runCatching {
+                            GBApplication.acquireDbReadOnly().use { db ->
+                                for (day in days) {
+                                    val cal = java.util.GregorianCalendar.getInstance()
+                                    cal.timeInMillis = day.atTime(LocalTime.MAX).atZone(zone).toInstant().toEpochMilli()
+                                    val steps = devices.sumOf { dev ->
+                                        DailyTotals.getDailyStepsForDevice(dev, cal, db).toInt()
+                                    }
+                                    if (steps > 0) stepsByDay[day] = steps
+                                }
                             }
-                            if (steps >= goal) day else null
-                        }.toSet()
+                        }
                     }
+
+                    if (hasImported && historyDb != null) {
+                        val hwDates = stepsByDay.keys.mapTo(HashSet()) { it.toString() }
+                        val fromStr = days.first().toString()
+                        val toStr = days.last().toString()
+                        val fallback = VitaBridgeImportedHistoryArbiter.selectDailyActivityFallback(
+                            hwDates,
+                            runCatching { historyDb.queryDailyActivity(fromStr, toStr) }.getOrDefault(emptyList()),
+                        )
+                        for (day in days) {
+                            if ((stepsByDay[day] ?: 0) <= 0) {
+                                fallback[day.toString()]?.steps?.takeIf { it > 0 }?.let { stepsByDay[day] = it }
+                            }
+                        }
+                    }
+
+                    days.filter { (stepsByDay[it] ?: 0) >= goal }.toSet()
                 }.getOrDefault(emptySet())
             }
-            weekGoalMetCache[monday] = met
+            if (seenWeekGoalCacheGeneration == weekGoalCacheGeneration) {
+                weekGoalMetCache[monday] = met
+            }
             if (_binding != null && this@VitaBridgeTodayFragment.selectedDate
                 .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) == monday
             ) {
@@ -2277,6 +2318,13 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 DayOfWeek.SATURDAY -> "六"
                 DayOfWeek.SUNDAY -> "日"
             }
+        }
+
+        @Volatile
+        private var weekGoalCacheGeneration: Long = 0L
+
+        fun invalidateWeekGoalCache() {
+            weekGoalCacheGeneration++
         }
     }
 }

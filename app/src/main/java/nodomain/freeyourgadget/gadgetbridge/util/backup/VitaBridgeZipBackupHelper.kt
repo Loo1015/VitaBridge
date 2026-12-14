@@ -19,6 +19,8 @@ package nodomain.freeyourgadget.gadgetbridge.util.backup
 import android.content.Context
 import android.content.SharedPreferences
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeImportedHistorySync
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import org.json.JSONArray
 import org.json.JSONObject
 import org.slf4j.LoggerFactory
@@ -42,6 +44,8 @@ object VitaBridgeZipBackupHelper {
 
     const val MANIFEST_ENTRY = "vitabridge/manifest.json"
     const val PRIVATE_FILES_PREFIX = "vitabridge/files/"
+    const val IMPORTED_HISTORY_DB_ENTRY = "vitabridge/db/vb_imported_history.db"
+    const val MANIFEST_KEY_IMPORTED_HISTORY_DB = "importedHistoryDb"
     const val WATCHFACES_PREFS_NAME = "vitabridge_watchfaces"
     const val WATCHFACES_PREFS_ENTRY = "preferences/vitabridge_watchfaces.json"
     const val HUB_SECRETS_PREFS_NAME = "vitabridge_hub_secrets"
@@ -91,6 +95,7 @@ object VitaBridgeZipBackupHelper {
         val includedDirs: Set<String>,
         val includedFiles: Set<String>,
         val includedPrefs: Set<String>,
+        val importedHistoryDb: Boolean? = null,
     )
 
     @JvmStatic
@@ -140,7 +145,32 @@ object VitaBridgeZipBackupHelper {
 
         if (abortCheck.asBoolean) return
 
-        val manifestBytes = buildManifestJson().toString(2).toByteArray(StandardCharsets.UTF_8)
+        var exportedImportedHistoryDb = false
+        val historyDb = VitaBridgeImportedHistoryDb.getInstance(context)
+        if (runCatching { historyDb.hasAnyData() }.getOrDefault(false)) {
+            val stagingParent = context.cacheDir ?: filesDir.parentFile ?: filesDir
+            if (!stagingParent.exists()) {
+                stagingParent.mkdirs()
+            }
+            val tmpDb = File(stagingParent, "vb-imported-history-backup-${System.nanoTime()}.db")
+            try {
+                val exported = FileOutputStream(tmpDb).use { out ->
+                    historyDb.exportForBackup(out)
+                }
+                if (exported && tmpDb.isFile && tmpDb.length() > 0L && !abortCheck.asBoolean) {
+                    writeFileEntry(zipOut, IMPORTED_HISTORY_DB_ENTRY, tmpDb, buffer)
+                    exportedImportedHistoryDb = true
+                }
+            } finally {
+                tmpDb.delete()
+            }
+        }
+
+        if (abortCheck.asBoolean) return
+
+        val manifestBytes = buildManifestJson(importedHistoryDb = exportedImportedHistoryDb)
+            .toString(2)
+            .toByteArray(StandardCharsets.UTF_8)
         val manifestEntry = ZipEntry(MANIFEST_ENTRY)
         zipOut.putNextEntry(manifestEntry)
         zipOut.write(manifestBytes)
@@ -160,6 +190,7 @@ object VitaBridgeZipBackupHelper {
         val filesDir = context.filesDir
         var manifestEntry: ZipEntry? = null
         var watchfacesPrefsEntry: ZipEntry? = null
+        var importedHistoryDbEntry: ZipEntry? = null
         val validEntriesByBucket = linkedMapOf<String, MutableList<ValidatedZipEntry>>()
 
         val entries = zipFile.entries()
@@ -179,6 +210,11 @@ object VitaBridgeZipBackupHelper {
                 name == MANIFEST_ENTRY -> {
                     if (!entry.isDirectory) {
                         manifestEntry = entry
+                    }
+                }
+                name == IMPORTED_HISTORY_DB_ENTRY -> {
+                    if (!entry.isDirectory) {
+                        importedHistoryDbEntry = entry
                     }
                 }
                 name.startsWith(PRIVATE_FILES_PREFIX) -> {
@@ -208,7 +244,7 @@ object VitaBridgeZipBackupHelper {
         if (abortCheck.asBoolean) return
 
         // Legacy/upstream ZIPs contain neither vitabridge/ entries nor vitabridge_watchfaces prefs.
-        if (manifestEntry == null && watchfacesPrefsEntry == null && validEntriesByBucket.isEmpty()) {
+        if (manifestEntry == null && watchfacesPrefsEntry == null && importedHistoryDbEntry == null && validEntriesByBucket.isEmpty()) {
             return
         }
 
@@ -293,6 +329,43 @@ object VitaBridgeZipBackupHelper {
                 LOG.warn("Failed to clear watchface preferences per manifest")
             }
         }
+
+        if (abortCheck.asBoolean) return
+
+        val historyDb = VitaBridgeImportedHistoryDb.getInstance(context)
+        var importedHistoryChanged = false
+        when {
+            importedHistoryDbEntry != null -> {
+                try {
+                    zipFile.getInputStream(importedHistoryDbEntry).use { input ->
+                        historyDb.importFromBackup(input)
+                    }
+                    importedHistoryChanged = true
+                } catch (e: Exception) {
+                    LOG.error("Failed to restore imported history database", e)
+                    failedFiles.add(IMPORTED_HISTORY_DB_ENTRY)
+                }
+            }
+            manifest?.importedHistoryDb == true -> {
+                LOG.warn("Manifest declares importedHistoryDb=true but entry {} is missing", IMPORTED_HISTORY_DB_ENTRY)
+                failedFiles.add(IMPORTED_HISTORY_DB_ENTRY)
+            }
+            manifest?.importedHistoryDb == false -> {
+                try {
+                    historyDb.deleteAllForRestoreEmpty()
+                    importedHistoryChanged = true
+                } catch (e: Exception) {
+                    LOG.error("Failed to clear imported history database on empty restore", e)
+                    failedFiles.add(IMPORTED_HISTORY_DB_ENTRY)
+                }
+            }
+            else -> {
+                // Legacy backup (manifest == null or importedHistoryDb == null): preserve local imported history.
+            }
+        }
+        if (importedHistoryChanged) {
+            VitaBridgeImportedHistorySync.invalidateAllCaches(context)
+        }
     }
 
     @JvmStatic
@@ -339,11 +412,12 @@ object VitaBridgeZipBackupHelper {
         return JsonBackupPreferences(values)
     }
 
-    internal fun buildManifestJson(): JSONObject = JSONObject().apply {
+    internal fun buildManifestJson(importedHistoryDb: Boolean = false): JSONObject = JSONObject().apply {
         put("schemaVersion", MANIFEST_SCHEMA_VERSION)
         put("includedDirs", JSONArray(WHITELIST_DIRS))
         put("includedFiles", JSONArray(WHITELIST_FILES))
         put("includedPrefs", JSONArray(WHITELIST_PREFS))
+        put(MANIFEST_KEY_IMPORTED_HISTORY_DB, importedHistoryDb)
     }
 
     internal fun isSecretPreferenceEntry(entryName: String): Boolean {
@@ -368,7 +442,10 @@ object VitaBridgeZipBackupHelper {
     }
 
     private fun isMalformedVitabridgeEntry(entryName: String): Boolean {
-        if (entryName == MANIFEST_ENTRY || entryName.startsWith(PRIVATE_FILES_PREFIX)) {
+        if (entryName == MANIFEST_ENTRY ||
+            entryName == IMPORTED_HISTORY_DB_ENTRY ||
+            entryName.startsWith(PRIVATE_FILES_PREFIX)
+        ) {
             return false
         }
         val normalized = entryName.replace('\\', '/').trimStart('/').lowercase(Locale.ROOT)
@@ -472,7 +549,15 @@ object VitaBridgeZipBackupHelper {
             val dirs = readStringSet(json, "includedDirs", WHITELIST_DIRS)
             val files = readStringSet(json, "includedFiles", WHITELIST_FILES)
             val prefs = readStringSet(json, "includedPrefs", WHITELIST_PREFS)
-            ParsedManifest(schemaVersion, dirs, files, prefs)
+            val importedHistoryDb = if (
+                json.has(MANIFEST_KEY_IMPORTED_HISTORY_DB) &&
+                !json.isNull(MANIFEST_KEY_IMPORTED_HISTORY_DB)
+            ) {
+                json.optBoolean(MANIFEST_KEY_IMPORTED_HISTORY_DB)
+            } else {
+                null
+            }
+            ParsedManifest(schemaVersion, dirs, files, prefs, importedHistoryDb)
         } catch (e: Exception) {
             LOG.error("Failed to parse {}", MANIFEST_ENTRY, e)
             null

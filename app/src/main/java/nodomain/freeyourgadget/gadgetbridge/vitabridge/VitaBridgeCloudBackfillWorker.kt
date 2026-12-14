@@ -60,7 +60,7 @@ class VitaBridgeCloudBackfillWorker(
         val today = LocalDate.now(zoneId)
         val user = VitaBridgeCloudCollector.loadUserContext(appCtx, prefs)
 
-        val resolvedStart = VitaBridgeCloudCollector.resolveStartDate(rangeKey, today, zoneId)
+        val resolvedStart = VitaBridgeCloudCollector.resolveStartDate(rangeKey, today, zoneId, context = appCtx)
         val effectiveEnd = if (resumeRequested &&
             prefs.cloudBackfillResumeRange == rangeKey &&
             prefs.cloudBackfillResumeCursorDate.isNotBlank()

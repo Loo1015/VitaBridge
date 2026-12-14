@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DataManagementActivity permanent entry card -->
+    <string name="vb_migration_entry_section">Official Export History Migration</string>
+    <string name="vb_migration_entry_summary">Import historical weight, steps, sleep, heart rate, SpO2, and stress from Zepp Life, Mi Fitness, or Huawei / Honor Health official export ZIPs. Local hardware data always takes priority and any import can be undone cleanly.</string>
+    <string name="vb_migration_entry_button">Import Official Export Package</string>
+
+    <!-- VitaBridgeVendorMigrationActivity -->
+    <string name="vb_migration_title">Vendor Export Migration</string>
+    <string name="vb_migration_intro_section">Supported Official Exports</string>
+    <string name="vb_migration_intro_desc">All parsing happens offline on this device. Your original device database is untouched, local hardware data always takes priority, and any imported batch can be undone at any time.</string>
+    <string name="vb_migration_vendor_zepp_life">Zepp Life</string>
+    <string name="vb_migration_vendor_mi_fitness">Mi Fitness</string>
+    <string name="vb_migration_vendor_huawei_health">Huawei / Honor Health</string>
+    <string name="vb_migration_vendor_experimental_badge">Experimental</string>
+    <string name="vb_migration_guide_zepp_life">Zepp Life App → Settings → Account &amp; Security → Export Data → select the downloaded ZIP.</string>
+    <string name="vb_migration_guide_mi_fitness">Mi Fitness App → Profile → Privacy → Export Data → select the downloaded ZIP.</string>
+    <string name="vb_migration_guide_huawei_health">Huawei / Honor Privacy Center → Request a Copy of Your Data → select the downloaded ZIP (encrypted archives supported).</string>
+    <string name="vb_migration_select_zip_button">Select Export ZIP File</string>
+    <string name="vb_migration_choose_another_zip">Choose Another ZIP</string>
+
+    <!-- Working states -->
+    <string name="vb_migration_status_staging">Copying and verifying archive…</string>
+    <string name="vb_migration_status_previewing">Scanning archive structure and records…</string>
+    <string name="vb_migration_status_importing">Importing records into local history store…</string>
+
+    <!-- Password dialog -->
+    <string name="vb_migration_password_title">Archive Password Required</string>
+    <string name="vb_migration_password_subtitle">This export archive is encrypted. Enter the extraction password provided by the vendor; it stays in memory only and is wiped immediately after use.</string>
+    <string name="vb_migration_password_label">Archive password</string>
+    <string name="vb_migration_password_hint">Enter password</string>
+    <string name="vb_migration_password_wrong">Incorrect password. Please check and try again.</string>
+    <string name="vb_migration_password_empty">Please enter the archive password.</string>
+    <string name="vb_migration_password_confirm">Unlock</string>
+
+    <!-- Preview card -->
+    <string name="vb_migration_preview_section">Import Preview</string>
+    <string name="vb_migration_preview_file">File</string>
+    <string name="vb_migration_preview_vendor">Detected format</string>
+    <string name="vb_migration_preview_date_range">Date range</string>
+    <string name="vb_migration_preview_date_range_fmt">%1$s to %2$s</string>
+    <string name="vb_migration_preview_date_unknown">None</string>
+    <string name="vb_migration_preview_weights">Weight &amp; body composition</string>
+    <string name="vb_migration_preview_activity">Daily steps &amp; activity</string>
+    <string name="vb_migration_preview_sleep">Sleep &amp; nap sessions</string>
+    <string name="vb_migration_preview_vitals">Heart rate, SpO2 &amp; stress</string>
+    <string name="vb_migration_preview_count_fmt">%1$d</string>
+    <string name="vb_migration_preview_vitals_fmt">%1$d daily · %2$d curve points</string>
+    <string name="vb_migration_preview_subuser_filtered">%1$d family/sub-user weight records were filtered out to keep only primary-user records.</string>
+    <string name="vb_migration_preview_overlap_notice">Overlaps with %1$d existing import batch(es). Newer imports take priority while local hardware data always stays first.</string>
+    <string name="vb_migration_preview_empty_notice">No supported health records were found in this archive.</string>
+    <string name="vb_migration_preview_duplicate_notice">This export archive has already been imported. Undo the existing batch below if you want to import it again.</string>
+    <string name="vb_migration_confirm_import">Confirm Import</string>
+    <string name="vb_migration_cancel_preview">Cancel</string>
+
+    <!-- Success & optional cloud backfill prompt -->
+    <string name="vb_migration_success_section">Import Complete</string>
+    <string name="vb_migration_success_title">Imported %1$d records</string>
+    <string name="vb_migration_success_subtitle">Today, Calendar, Detail charts, and Weight views have been refreshed with your imported history.</string>
+    <string name="vb_migration_cloud_prompt">Cloud sync is active. Historical imports are never auto-uploaded; you can push selected history on demand from Export &amp; Push.</string>
+    <string name="vb_migration_cloud_open_button">Open Cloud Sync Backfill</string>
+
+    <!-- Errors & sanitized diagnostic export -->
+    <string name="vb_migration_error_section">Unable to Import Archive</string>
+    <string name="vb_migration_error_unrecognized">This ZIP does not match any supported Zepp Life, Mi Fitness, or Huawei / Honor Health export layout.</string>
+    <string name="vb_migration_error_invalid">The selected file is not a valid or readable ZIP archive.</string>
+    <string name="vb_migration_error_limit">This archive exceeds the safety size or compression limits.</string>
+    <string name="vb_migration_error_space">Not enough free storage space to stage this archive temporarily.</string>
+    <string name="vb_migration_error_empty">No valid health records were found in this archive.</string>
+    <string name="vb_migration_error_duplicate">This export archive has already been imported.</string>
+    <string name="vb_migration_error_generic">Unable to process this export archive: %1$s</string>
+    <string name="vb_migration_diag_hint">Export a sanitized structure diagnostic (headers and layout only — no health values, timestamps, or personal IDs) to help troubleshoot format support.</string>
+    <string name="vb_migration_diag_share">Share Sanitized Diagnostic</string>
+    <string name="vb_migration_diag_copy">Copy Diagnostic JSON</string>
+    <string name="vb_migration_diag_share_chooser">Share sanitized migration diagnostic</string>
+    <string name="vb_migration_diag_copied">Sanitized diagnostic copied to clipboard.</string>
+    <string name="vb_migration_diag_too_large_clipboard">Diagnostic JSON is too large for the clipboard. Please use Share instead.</string>
+    <string name="vb_migration_diag_failed">Failed to build diagnostic report.</string>
+
+    <!-- Imported batches list & undo -->
+    <string name="vb_migration_batches_section">Imported Batches</string>
+    <string name="vb_migration_batches_empty">No vendor export packages have been imported yet.</string>
+    <string name="vb_migration_batch_meta_fmt">%1$s · %2$s · %3$d records</string>
+    <string name="vb_migration_batch_imported_fmt">Imported %1$s · %2$s</string>
+    <string name="vb_migration_batch_undo">Undo</string>
+    <string name="vb_migration_undo_confirm_title">Undo Import Batch?</string>
+    <string name="vb_migration_undo_confirm_msg">This will remove all %1$d records imported from \"%2$s\". Your local hardware device data will not be affected.</string>
+    <string name="vb_migration_undo_done_toast">Import batch removed.</string>
+
+    <!-- Weight detail integration -->
+    <string name="vb_migration_weight_source_fmt">Imported · %1$s</string>
+    <string name="vb_migration_weight_visceral_fat">Visceral fat</string>
+    <string name="vb_migration_weight_delete_title">Hide Imported Record?</string>
+    <string name="vb_migration_weight_delete_msg">This hides only this single imported weigh-in locally. To undo the entire import batch, go to Backup &amp; Migration → Import Official Export Package.</string>
+    <string name="vb_migration_weight_delete_confirm">Hide</string>
+</resources>
