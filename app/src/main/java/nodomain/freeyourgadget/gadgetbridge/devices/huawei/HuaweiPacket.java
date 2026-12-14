@@ -194,6 +194,25 @@ public class HuaweiPacket {
         public void setAW(boolean AW) {
             isAW = AW;
         }
+
+        /**
+         * Resets per-connection authentication and transport parameters while preserving static
+         * device-level settings ({@link #isAW}, {@link #transactionsCrypted}).
+         */
+        public void resetSession() {
+            this.authVersion = 0;
+            this.deviceSupportType = 0;
+            this.secretKey = null;
+            this.slicesize = 0xf4;
+            this.mtu = 65535;
+            this.encryptionCounter = 0;
+            this.pinCode = null;
+            this.interval = 0;
+            this.authAlgo = 0;
+            this.encryptMethod = 0;
+            this.firstKey = null;
+            this.authMode = 0;
+        }
     }
 
     public static abstract class ParseException extends Exception {

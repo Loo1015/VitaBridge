@@ -106,7 +106,9 @@ public class AsynchronousResponse {
     }
 
     public void handleResponse(HuaweiPacket response) {
-        // Ignore messages if the key isn't set yet.
+        // Ignore unsolicited messages while authentication is in progress or before the session
+        // key has been established (Normal / HiChainLite modes populate secretKey before
+        // GetAuthRequest finishes, so isAuthInProgress() closes that window as well).
         //
         // Note: during STS reconnect the watch fires an async PermissionCheck (service 1 / cmd 0x38,
         // permission=0x0002) before it sends the STS AUTH_START_RESPONSE. It is purely informational
@@ -115,7 +117,9 @@ public class AsynchronousResponse {
         // with our {permission,status} format makes the watch reject it (error 0x186A4) and it then
         // loops on the error instead of ever sending the STS response. So we drop async messages
         // during auth exactly as before; the STS response arrives on its own within the timeout.
-        if (support.getParamsProvider().getSecretKey() == null) {
+        if (support.isAuthInProgress()
+                || support.getParamsProvider() == null
+                || support.getParamsProvider().getSecretKey() == null) {
             return;
         }
 

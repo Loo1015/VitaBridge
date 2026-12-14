@@ -118,6 +118,11 @@ public final class BtBRQueue {
 
                 // An aux socket dropping must not tear down the primary device connection.
                 if (!mIsAux) {
+                    try {
+                        mCallback.onConnectionLost();
+                    } catch (Throwable ex) {
+                        LOG.error("Failed to notify onConnectionLost callback", ex);
+                    }
                     if (mDisposed.get() || !GBApplication.getPrefs().getAutoReconnect(mGbDevice)) {
                         LOG.debug("Exited read thread loop, disconnecting");
                         mGbDevice.setUpdateState(GBDevice.State.NOT_CONNECTED, mContext);

@@ -64,6 +64,8 @@ public class GetSupportedServicesRequest extends Request {
         }
 
         GetSupportedCommandsRequest supportedCommandsReq = new GetSupportedCommandsRequest(supportProvider, activatedServices);
+        supportedCommandsReq.setupTimeoutUntilNext(HuaweiSupportProvider.CAPABILITY_STEP_TIMEOUT_MS);
+        supportedCommandsReq.setFinalizeReq(supportProvider.createInitStepFailCallback("GetSupportedCommands"));
         nextRequest(supportedCommandsReq);
     }
 }

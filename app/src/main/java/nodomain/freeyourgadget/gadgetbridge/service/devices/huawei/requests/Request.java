@@ -118,6 +118,7 @@ public class Request {
     private final Handler handler;
     private final Runnable timeoutRunner;
     private Integer timeout = null;
+    private volatile boolean timeoutActive = false;
 
     public static class RequestCallback {
         protected HuaweiSupportProvider support = null;
@@ -144,6 +145,10 @@ public class Request {
 
     private Runnable getTimeoutRunnable() {
         return () -> {
+            if (!timeoutActive) {
+                return;
+            }
+            timeoutActive = false;
             LOG.debug("Timeout on Service {} command {}", Integer.toHexString(this.serviceId & 0xff), Integer.toHexString(this.commandId & 0xff));
             if (this.addToResponse)
                 supportProvider.removeInProgressRequests(this);
@@ -225,8 +230,13 @@ public class Request {
             builderWait(paramsProvider.getInterval()); // Need to wait a little to let some requests end correctly i.e. Battery Level on reconnection to not print correctly
             if (isSelfQueue) {
                 performConnected();
+            } else {
+                scheduleTimeout();
             }
         } catch (RequestCreationException e) {
+            if (this.addToResponse) {
+                supportProvider.removeInProgressRequests(this);
+            }
             // We cannot throw the RequestCreationException, so we throw an IOException
             throw new IOException("Request could not be created", e);
         }
@@ -247,7 +257,7 @@ public class Request {
 
     public void handleResponse() {
         // Stop timeout timer
-        this.handler.removeCallbacks(this.timeoutRunner);
+        cancelTimeout();
 
         try {
             this.receivedPacket.parseTlv();
@@ -260,6 +270,8 @@ public class Request {
         try {
             processResponse();
         } catch (ResponseParseException e) {
+            LOG.warn("Response parse exception on {} (service 0x{}, cmd 0x{})",
+                    getName(), Integer.toHexString(this.serviceId & 0xff), Integer.toHexString(this.commandId & 0xff), e);
             if (finalizeReq != null)
                 finalizeReq.handleException(this, e);
             return;
@@ -367,8 +379,7 @@ public class Request {
         LOG.debug("Perform connected");
 
         // Start the timeout timer
-        if (this.timeout != null)
-            handler.postDelayed(this.timeoutRunner, this.timeout);
+        scheduleTimeout();
 
         if (!this.supportProvider.isBLE()) {
             // Route to the negotiated dual channel when this packet is flagged for it; otherwise
@@ -432,14 +443,23 @@ public class Request {
             target.setupTimeoutUntilNext(this.timeout);
     }
 
+    private void scheduleTimeout() {
+        if (this.timeout != null) {
+            this.timeoutActive = true;
+            this.handler.removeCallbacks(this.timeoutRunner);
+            this.handler.postDelayed(this.timeoutRunner, this.timeout);
+        }
+    }
+
     public void cancelTimeout() {
+        this.timeoutActive = false;
         this.handler.removeCallbacks(this.timeoutRunner);
     }
 
     @Override
     protected void finalize() throws Throwable {
         // Stop timeout timer
-        this.handler.removeCallbacks(this.timeoutRunner);
+        cancelTimeout();
 
         super.finalize();
     }

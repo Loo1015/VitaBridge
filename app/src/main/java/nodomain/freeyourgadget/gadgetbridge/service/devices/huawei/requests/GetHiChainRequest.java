@@ -245,6 +245,7 @@ public class GetHiChainRequest extends Request {
                 }
                 this.step += 0x01;
                 GetHiChainRequest nextRequest = new GetHiChainRequest(this);
+                copyTimeoutTo(nextRequest);
                 nextRequest.setFinalizeReq(this.finalizeReq);
                 this.nextRequest(nextRequest);
             }

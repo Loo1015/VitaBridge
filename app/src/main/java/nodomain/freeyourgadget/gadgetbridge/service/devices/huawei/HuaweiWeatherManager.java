@@ -30,7 +30,9 @@ import java.util.Date;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTLV;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Weather;
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Request;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendGpsAndTimeToDeviceRequest;
@@ -56,6 +58,14 @@ public class HuaweiWeatherManager {
     public HuaweiWeatherManager(HuaweiSupportProvider supportProvider) {
         this.supportProvider = supportProvider;
         this.syncInProgress = false;
+    }
+
+    public synchronized void reset() {
+        this.syncInProgress = false;
+    }
+
+    synchronized boolean isSyncInProgress() {
+        return this.syncInProgress;
     }
 
     public Weather.WeatherIcon openWeatherMapConditionCodeToHuaweiIcon(int conditionCode) {
@@ -132,7 +142,7 @@ public class HuaweiWeatherManager {
     private final Request.RequestCallback lastHandler = new Request.RequestCallback() {
         @Override
         public void call() {
-            synchronized (this) {
+            synchronized (HuaweiWeatherManager.this) {
                 HuaweiWeatherManager.this.syncInProgress = false;
             }
         }
@@ -141,10 +151,29 @@ public class HuaweiWeatherManager {
         public void handleException(Request.ResponseParseException e) {
             HuaweiWeatherManager.this.handleException(e);
         }
+
+        @Override
+        public void timeout(Request request) {
+            LOG.warn("Timed out waiting for final weather request response: {}", request.getName());
+            synchronized (HuaweiWeatherManager.this) {
+                HuaweiWeatherManager.this.syncInProgress = false;
+            }
+        }
     };
 
     private boolean timeOutOfDateInterval(int check, Date start, Date end) {
         return check * 1000L <= start.getTime() || check * 1000L > end.getTime();
+    }
+
+    private int sanitizeSolarLunarTimestamp(int value, Date start, Date end, String label) {
+        if (value <= 0) {
+            return 0;
+        }
+        if (timeOutOfDateInterval(value, start, end)) {
+            LOG.warn("{} out of bounds: {}", label, DateTimeUtils.parseTimeStamp(value));
+            return 0;
+        }
+        return value;
     }
 
     /**
@@ -157,45 +186,21 @@ public class HuaweiWeatherManager {
         Date currentDay = DateTimeUtils.dayStart(DateTimeUtils.todayUTC());
         Date nextDay = DateTimeUtils.shiftByDays(currentDay, 1);
 
-        if (timeOutOfDateInterval(weatherSpec.getSunRise(), currentDay, nextDay)) {
-            LOG.warn("Sun rise for today out of bounds: {}", DateTimeUtils.parseTimeStamp(weatherSpec.getSunRise()));
-            weatherSpec.setSunRise(0);
-        }
-        if (timeOutOfDateInterval(weatherSpec.getSunSet(), currentDay, nextDay)) {
-            LOG.warn("Sun set for today out of bounds: {}", DateTimeUtils.parseTimeStamp(weatherSpec.getSunSet()));
-            weatherSpec.setSunSet(0);
-        }
-        if (timeOutOfDateInterval(weatherSpec.getMoonRise(), currentDay, nextDay)) {
-            LOG.warn("Moon rise for today out of bounds: {}", DateTimeUtils.parseTimeStamp(weatherSpec.getMoonRise()));
-            weatherSpec.setMoonRise(0);
-        }
-        if (timeOutOfDateInterval(weatherSpec.getMoonSet(), currentDay, nextDay)) {
-            LOG.warn("Moon set for today out of bounds: {}", DateTimeUtils.parseTimeStamp(weatherSpec.getMoonSet()));
-            weatherSpec.setMoonSet(0);
-        }
+        weatherSpec.setSunRise(sanitizeSolarLunarTimestamp(weatherSpec.getSunRise(), currentDay, nextDay, "Sun rise for today"));
+        weatherSpec.setSunSet(sanitizeSolarLunarTimestamp(weatherSpec.getSunSet(), currentDay, nextDay, "Sun set for today"));
+        weatherSpec.setMoonRise(sanitizeSolarLunarTimestamp(weatherSpec.getMoonRise(), currentDay, nextDay, "Moon rise for today"));
+        weatherSpec.setMoonSet(sanitizeSolarLunarTimestamp(weatherSpec.getMoonSet(), currentDay, nextDay, "Moon set for today"));
 
         for (WeatherSpec.Daily point : weatherSpec.getForecasts()) {
-            if(point == null)
+            if (point == null)
                 continue;
             currentDay = nextDay;
             nextDay = DateTimeUtils.shiftByDays(currentDay, 1);
 
-            if (timeOutOfDateInterval(point.getSunRise(), currentDay, nextDay)) {
-                LOG.warn("Sun rise for {} out of bounds: {}", currentDay, DateTimeUtils.parseTimeStamp(point.getSunRise()));
-                point.setSunRise(0);
-            }
-            if (timeOutOfDateInterval(point.getSunSet(), currentDay, nextDay)) {
-                LOG.warn("Sun set for {} out of bounds: {}", currentDay, DateTimeUtils.parseTimeStamp(point.getSunSet()));
-                point.setSunSet(0);
-            }
-            if (timeOutOfDateInterval(point.getMoonRise(), currentDay, nextDay)) {
-                LOG.warn("Moon rise for {} out of bounds: {}", currentDay, DateTimeUtils.parseTimeStamp(point.getMoonRise()));
-                point.setMoonRise(0);
-            }
-            if (timeOutOfDateInterval(point.getMoonSet(), currentDay, nextDay)) {
-                LOG.warn("Moon set for {} out of bounds: {}", currentDay, DateTimeUtils.parseTimeStamp(point.getMoonSet()));
-                point.setMoonSet(0);
-            }
+            point.setSunRise(sanitizeSolarLunarTimestamp(point.getSunRise(), currentDay, nextDay, "Sun rise for " + currentDay));
+            point.setSunSet(sanitizeSolarLunarTimestamp(point.getSunSet(), currentDay, nextDay, "Sun set for " + currentDay));
+            point.setMoonRise(sanitizeSolarLunarTimestamp(point.getMoonRise(), currentDay, nextDay, "Moon rise for " + currentDay));
+            point.setMoonSet(sanitizeSolarLunarTimestamp(point.getMoonSet(), currentDay, nextDay, "Moon set for " + currentDay));
         }
     }
 
@@ -297,6 +302,9 @@ public class HuaweiWeatherManager {
         try {
             weatherStartRequest.doPerform();
         } catch (IOException e) {
+            synchronized (this) {
+                this.syncInProgress = false;
+            }
             // TODO: Use translatable string
             GB.toast(supportProvider.getContext(), "Failed to send weather", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Failed to send weather", e);
@@ -304,19 +312,41 @@ public class HuaweiWeatherManager {
     }
 
     public void handleAsyncMessage(HuaweiPacket response) {
-        if (response.getTlv().getInteger(0x7f, -1) == 0x000186AA) {
-            // Send weather
-            final WeatherSpec weatherSpec = nodomain.freeyourgadget.gadgetbridge.model.weather.Weather.getWeatherSpec();
-            if (weatherSpec == null) {
-                LOG.debug("Weather specs empty, returning that weather is disabled.");
-                try {
-                    new SendWeatherErrorRequest(supportProvider, Weather.ErrorCode.WEATHER_DISABLED).doPerform();
-                } catch (IOException e) {
-                    LOG.error("Could not send weather error request.", e);
+        final GBDevice device = supportProvider.getDevice();
+        if (device != null && !device.isInitialized()) {
+            LOG.debug("Ignoring async weather message while device is not initialized (state={})", device.getState());
+            return;
+        }
+        if (response == null || response.getTlv() == null) {
+            return;
+        }
+
+        final HuaweiTLV tlv = response.getTlv();
+        if (tlv.contains(0x7f)) {
+            final int statusCode = tlv.getInteger(0x7f, -1);
+            if (statusCode == 0x000186AA) {
+                // Send weather
+                final WeatherSpec weatherSpec = nodomain.freeyourgadget.gadgetbridge.model.weather.Weather.getWeatherSpec();
+                if (weatherSpec == null) {
+                    LOG.debug("Weather specs empty, returning that weather is disabled.");
+                    try {
+                        new SendWeatherErrorRequest(supportProvider, Weather.ErrorCode.WEATHER_DISABLED).doPerform();
+                    } catch (IOException e) {
+                        LOG.error("Could not send weather error request.", e);
+                    }
+                    return;
                 }
-                return;
+                this.sendWeather(weatherSpec);
+            } else {
+                // Error/status responses (e.g. 0x000186A4 NO_PERMISSION) must never be answered
+                // with SendWeatherDeviceRequest, otherwise the watch and phone enter an infinite loop.
+                LOG.warn("Ignoring async weather status/error code: 0x{}", Integer.toHexString(statusCode));
             }
-            this.sendWeather(weatherSpec);
+            return;
+        }
+
+        if (!tlv.contains(0x01)) {
+            LOG.debug("Ignoring unrecognized async weather message without tag 0x01 or 0x7f");
             return;
         }
 

@@ -258,6 +258,12 @@ public class HuaweiSupportProvider {
     private final HuaweiSyncState syncState = new HuaweiSyncState(this);
 
     private final int initTimeout = 2000;
+    public static final int AUTH_STEP_TIMEOUT_MS = 10000;
+    public static final int PINCODE_STEP_TIMEOUT_MS = 30000;
+    public static final int CAPABILITY_STEP_TIMEOUT_MS = 5000;
+    public static final long INIT_WATCHDOG_TIMEOUT_MS = 45000L;
+    public static final long INIT_WATCHDOG_FIRST_CONNECT_TIMEOUT_MS = 120000L;
+    public static final long INIT_WATCHDOG_DYNAMIC_SERVICES_TIMEOUT_MS = 60000L;
 
     private HuaweiBRSupport brSupport;
     private HuaweiLESupport leSupport;
@@ -267,7 +273,23 @@ public class HuaweiSupportProvider {
     private HuaweiCoordinator.HuaweiDeviceType huaweiType;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private volatile boolean authInProgress = false;
+    private final Runnable initWatchdogRunner = () -> {
+        final GBDevice device = getDevice();
+        if (device != null && !device.isInitialized()
+                && device.getState().equalsOrHigherThan(GBDevice.State.CONNECTING)) {
+            LOG.warn("Initialization watchdog expired while device {} is in state {}, forcing clean reconnect",
+                    device.getAddress(), device.getState());
+            dropConnectionForReconnect();
+        }
+    };
     private final Runnable batteryRunner = () -> {
+        final GBDevice device = getDevice();
+        if (device == null || !device.isInitialized()) {
+            LOG.debug("Skipping scheduled battery retrieval because device is not initialized (state={})",
+                    device == null ? "null" : device.getState());
+            return;
+        }
         LOG.info("Running retrieving battery through runner.");
         getBatteryLevel();
     };
@@ -507,13 +529,14 @@ public class HuaweiSupportProvider {
     }
 
     protected nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder initializeDevice(nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder builder) {
+        resetSessionState();
         builder.setCallback(leSupport);
         final BluetoothGattCharacteristic characteristicRead = leSupport.getCharacteristic(
                 getCoordinator().isNewHonorProtocol() ? HuaweiConstants.UUID_CHARACTERISTIC_HONOR_READ : HuaweiConstants.UUID_CHARACTERISTIC_HUAWEI_READ
         );
         if (characteristicRead == null) {
-            LOG.warn("Read characteristic is null, will attempt to reconnect");
-            builder.setDeviceState(GBDevice.State.WAITING_FOR_RECONNECT);
+            LOG.warn("Read characteristic is null, dropping connection for clean reconnect");
+            builder.run(this::dropConnectionForReconnect);
             return builder;
         }
         builder.notify(characteristicRead, true);
@@ -524,6 +547,7 @@ public class HuaweiSupportProvider {
     }
 
     protected nodomain.freeyourgadget.gadgetbridge.service.btbr.TransactionBuilder initializeDevice(nodomain.freeyourgadget.gadgetbridge.service.btbr.TransactionBuilder builder) {
+        resetSessionState();
         builder.setCallback(brSupport);
         builder.setDeviceState(GBDevice.State.AUTHENTICATING);
         final GetLinkParamsRequest linkParamsReq = new GetLinkParamsRequest(this, builder);
@@ -532,6 +556,8 @@ public class HuaweiSupportProvider {
     }
 
     protected void initializeDevice(final Request linkParamsReq) {
+        authInProgress = true;
+        startInitWatchdog(firstConnection ? INIT_WATCHDOG_FIRST_CONNECT_TIMEOUT_MS : INIT_WATCHDOG_TIMEOUT_MS);
         deviceMac = this.gbDevice.getAddress();
         createRandomMacAddress();
         createAndroidID();
@@ -543,15 +569,23 @@ public class HuaweiSupportProvider {
                 }
 
                 @Override
+                public void timeout(Request request) {
+                    onInitChainFailed("GetLinkParams timeout");
+                }
+
+                @Override
                 public void handleException(Request.ResponseParseException e) {
                     LOG.error("Link params TLV exception", e);
+                    onInitChainFailed("GetLinkParams parse error");
                 }
             };
+            linkParamsReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
             linkParamsReq.setFinalizeReq(finalizeReq);
             linkParamsReq.doPerform();
         } catch (IOException e) {
             GB.toast(context, "Initialization of authenticating to Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Initialization of authenticating to Huawei device failed", e);
+            onInitChainFailed("GetLinkParams IO error");
         }
 
         /* This is to have the setting match the default Huawei behaviour */
@@ -571,24 +605,34 @@ public class HuaweiSupportProvider {
                     if (status == -0x01 || status == 0x00 || status == 0x01) {
                         initializeDeviceDealHiChain(linkParamsReq);
                     } else {
+                        LOG.warn("Unexpected device status {}, dropping connection for clean reconnect", status);
                         initializeDeviceNotify();
+                        onInitChainFailed("GetDeviceStatus unexpected status " + status);
                     }
+                }
+
+                @Override
+                public void timeout(Request request) {
+                    onInitChainFailed("GetDeviceStatus timeout");
                 }
 
                 @Override
                 public void handleException(Request.ResponseParseException e) {
                     LOG.error("Status TLV exception", e);
+                    onInitChainFailed("GetDeviceStatus parse error");
                 }
             };
             if (huaweiType == HuaweiDeviceType.BLE) { //Only BLE known, check later for AW and SMART
                 initializeDeviceDealHiChain(linkParamsReq);
             } else {
+                deviceStatusReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
                 deviceStatusReq.setFinalizeReq(finalizeReq);
                 deviceStatusReq.doPerform();
             }
         } catch (IOException e) {
             GB.toast(context, "Status of authenticating to Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Status of authenticating to Huawei device failed", e);
+            onInitChainFailed("GetDeviceStatus IO error");
         }
     }
 
@@ -633,7 +677,19 @@ public class HuaweiSupportProvider {
                             finalizeSecurityNegotiationHiChain(securityNegoReq, linkParamsReq);
                         }
                     }
+
+                    @Override
+                    public void timeout(Request request) {
+                        onInitChainFailed("GetSecurityNegotiation timeout");
+                    }
+
+                    @Override
+                    public void handleException(Request.ResponseParseException e) {
+                        LOG.error("Security negotiation exception", e);
+                        onInitChainFailed("GetSecurityNegotiation parse error");
+                    }
                 };
+                securityNegoReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
                 securityNegoReq.setFinalizeReq(securityFinalizeReq);
                 securityNegoReq.doPerform();
             } else {
@@ -643,6 +699,7 @@ public class HuaweiSupportProvider {
         } catch (IOException e) {
             GB.toast(context, "Init deal with HiChain of Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Init deal with HiChain of Huawei device failed", e);
+            onInitChainFailed("GetSecurityNegotiation IO error");
         }
     }
 
@@ -679,12 +736,28 @@ public class HuaweiSupportProvider {
             LOG.debug("HiChain Lite mode");
             // Keep track the gadget is connected
             initializeDeviceHiChainLiteMode(linkParamsReq);
+        } else {
+            LOG.error("Unsupported HiChain authType: 0x{}", Integer.toHexString(securityNegoReq.authType));
+            onInitChainFailed("GetSecurityNegotiation unsupported authType");
         }
     }
 
     protected void initializeDeviceNotify() {
         // TODO: Implement
     }
+
+    private final RequestCallback authStepFailCallback = new RequestCallback() {
+        @Override
+        public void timeout(Request request) {
+            onInitChainFailed(request.getName() + " timeout");
+        }
+
+        @Override
+        public void handleException(Request request, Request.ResponseParseException e) {
+            LOG.error("Authentication step {} failed", request.getName(), e);
+            onInitChainFailed(request.getName() + " parse error");
+        }
+    };
 
     RequestCallback configureReq = new RequestCallback() {
         @Override
@@ -694,23 +767,30 @@ public class HuaweiSupportProvider {
 
         @Override
         public void timeout(Request request) {
-            LOG.error("Authentication timed out");
-            (leSupport != null ? leSupport : brSupport).reportPairingError(context.getString(R.string.authentication_failed_negotiation), false);
-            // Reconnect as no communication can succeed after this point
-            final GBDevice device = getDevice();
-            if (device != null) {
-                device.setUpdateState(GBDevice.State.WAITING_FOR_RECONNECT, getContext());
+            LOG.error("Authentication timed out on {}", request.getName());
+            if (firstConnection && context != null) {
+                (leSupport != null ? leSupport : brSupport).reportPairingError(context.getString(R.string.authentication_failed_negotiation), false);
             }
+            // Drop transport cleanly so BtLEQueue/BtBRQueue closes GATT/socket before reconnecting
+            dropConnectionForReconnect();
         }
 
         @Override
         public void handleException(Request.ResponseParseException e) {
             LOG.error("Authentication exception", e);
-            (leSupport != null ? leSupport : brSupport).reportPairingError(context.getString(R.string.authentication_failed_negotiation), false);
-            // Disconnect as no communication can succeed after this point
-            final GBDevice device = getDevice();
-            if (device != null) {
-                GBApplication.deviceService(device).disconnect();
+            if (firstConnection) {
+                if (context != null) {
+                    (leSupport != null ? leSupport : brSupport).reportPairingError(context.getString(R.string.authentication_failed_negotiation), false);
+                }
+                // Disconnect on first pairing failure so pairing errors do not loop indefinitely
+                resetSessionState();
+                final GBDevice device = getDevice();
+                if (device != null) {
+                    GBApplication.deviceService(device).disconnect();
+                }
+            } else {
+                // On reconnect, drop transport cleanly and retry through auto-reconnect
+                dropConnectionForReconnect();
             }
         }
     };
@@ -721,6 +801,8 @@ public class HuaweiSupportProvider {
             hiChainReq.setFinalizeReq(configureReq);
             if (firstConnection) {
                 GetPincodeRequest pincodeReq = new GetPincodeRequest(this);
+                pincodeReq.setupTimeoutUntilNext(PINCODE_STEP_TIMEOUT_MS);
+                pincodeReq.setFinalizeReq(authStepFailCallback);
                 pincodeReq.nextRequest(hiChainReq);
                 pincodeReq.doPerform();
             } else
@@ -728,6 +810,7 @@ public class HuaweiSupportProvider {
         } catch (IOException e) {
             GB.toast(context, "HiChain Mode init of Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("HiChain Mode init of Huawei device failed", e);
+            onInitChainFailed("HiChainMode IO error");
         }
     }
 
@@ -741,6 +824,7 @@ public class HuaweiSupportProvider {
         } catch (IOException e) {
             GB.toast(context, "HiChain PAKE Mode init of Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("HiChain PAKE Mode init of Huawei device failed", e);
+            onInitChainFailed("HiChainPakeMode IO error");
         }
     }
 
@@ -750,12 +834,18 @@ public class HuaweiSupportProvider {
             GetAuthRequest authReq = new GetAuthRequest(this, linkParamsReq);
             GetBondParamsRequest bondParamsReq = new GetBondParamsRequest(this);
             GetBondRequest bondReq = new GetBondRequest(this);
+            authReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
+            authReq.setFinalizeReq(authStepFailCallback);
+            bondParamsReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
+            bondReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
             authReq.nextRequest(bondParamsReq);
             bondParamsReq.nextRequest(bondReq);
             bondParamsReq.setFinalizeReq(configureReq);
             bondReq.setFinalizeReq(configureReq);
             if (paramsProvider.getPinCode() == null & paramsProvider.getAuthVersion() != 0x02) {
                 GetPincodeRequest pinCodeReq = new GetPincodeRequest(this);
+                pinCodeReq.setupTimeoutUntilNext(PINCODE_STEP_TIMEOUT_MS);
+                pinCodeReq.setFinalizeReq(authStepFailCallback);
                 pinCodeReq.nextRequest(authReq);
                 pinCodeReq.doPerform();
             } else {
@@ -764,6 +854,7 @@ public class HuaweiSupportProvider {
         } catch (IOException e) {
             GB.toast(context, "HiChainLite mode init of Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("HiChainLite mode init of Huawei device failed", e);
+            onInitChainFailed("HiChainLiteMode IO error");
         }
     }
 
@@ -771,9 +862,13 @@ public class HuaweiSupportProvider {
         try {
             createSecretKey();
             GetAuthRequest authReq = new GetAuthRequest(this, linkParamsReq);
+            authReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
             if (getHuaweiType() == HuaweiDeviceType.BLE || getHuaweiType() == HuaweiDeviceType.AW) {
                 GetBondParamsRequest bondParamsReq = new GetBondParamsRequest(this);
                 GetBondRequest bondReq = new GetBondRequest(this);
+                authReq.setFinalizeReq(authStepFailCallback);
+                bondParamsReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
+                bondReq.setupTimeoutUntilNext(AUTH_STEP_TIMEOUT_MS);
                 authReq.nextRequest(bondParamsReq);
                 bondParamsReq.nextRequest(bondReq);
                 bondParamsReq.setFinalizeReq(configureReq);
@@ -785,10 +880,14 @@ public class HuaweiSupportProvider {
         } catch (IOException e) {
             GB.toast(context, "Normal mode init of Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Normal mode init of Huawei device failed", e);
+            onInitChainFailed("NormalMode IO error");
         }
     }
 
     protected void initializeDeviceConfigure() {
+        authInProgress = false;
+        startInitWatchdog(INIT_WATCHDOG_TIMEOUT_MS);
+
         // The PAKE/STS path authenticates with its own session keys and never populates the packet
         // secret key. AsynchronousResponse takes that key being non-null as its "auth has finished"
         // signal and silently drops every unsolicited packet while it is null, which kills all
@@ -798,21 +897,8 @@ public class HuaweiSupportProvider {
         if (getCoordinator().supportsHiChainPake() && paramsProvider.getSecretKey() == null)
             createSecretKey();
 
-        if (isBLE()) {
-            nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder leBuilder = createLeTransactionBuilder("Initializing");
-            leBuilder.setCallback(leSupport);
-            if (!GBApplication.getDeviceSpecificSharedPrefs(gbDevice.getAddress()).getBoolean("force_new_protocol", false)) {
-                if (getCoordinator().isNewHonorProtocol()) {
-                    leBuilder.notify(HuaweiConstants.UUID_CHARACTERISTIC_HONOR_READ, true);
-                } else {
-                    leBuilder.notify(HuaweiConstants.UUID_CHARACTERISTIC_HUAWEI_READ, true);
-                }
-            }
-            leBuilder.setDeviceState(GBDevice.State.INITIALIZING);
-        } else {
-            nodomain.freeyourgadget.gadgetbridge.service.btbr.TransactionBuilder brBuilder = createBrTransactionBuilder("Initializing");
-            brBuilder.setCallback(brSupport);
-            brBuilder.setDeviceState(GBDevice.State.INITIALIZING);
+        if (gbDevice != null) {
+            gbDevice.setUpdateState(GBDevice.State.INITIALIZING, getContext());
         }
         try {
             if (firstConnection) {
@@ -831,6 +917,21 @@ public class HuaweiSupportProvider {
             huaweiDataSyncManager.unregisterAll();
             this.huaweiDataSyncTreeCircleGoals = null;
             stopBatteryRunnerDelayed();
+
+            RequestCallback allowConfigureFail = new RequestCallback() {
+                @Override
+                public void handleException(Request request, Request.ResponseParseException e) {
+                    LOG.info("Exception on configure request {} allowed", request.getName(), e);
+                    request.handleNext();
+                }
+            };
+
+            GetProductInformationRequest productInfoReq = new GetProductInformationRequest(this);
+            productInfoReq.setFinalizeReq(allowConfigureFail);
+
+            SetTimeRequest setTimeReq = new SetTimeRequest(this, true);
+            setTimeReq.setFinalizeReq(allowConfigureFail);
+
             GetBatteryLevelRequest batteryLevelReq = new GetBatteryLevelRequest(this);
             batteryLevelReq.setFinalizeReq(new RequestCallback() {
                 @Override
@@ -839,25 +940,36 @@ public class HuaweiSupportProvider {
                     // Start the battery runner again so it keeps running even if the timeout is hit
                     startBatteryRunnerDelayed();
                 }
+
+                @Override
+                public void handleException(Request request, Request.ResponseParseException e) {
+                    LOG.info("Exception on initial battery level request allowed", e);
+                    request.handleNext();
+                    startBatteryRunnerDelayed();
+                }
             });
 
+            GetSupportedServicesRequest supportedServicesReq = new GetSupportedServicesRequest(this);
+            supportedServicesReq.setFinalizeReq(createInitStepFailCallback("GetSupportedServices"));
+
             final List<Request> initRequestQueue = new ArrayList<>();
-            initRequestQueue.add(new GetProductInformationRequest(this));
-            initRequestQueue.add(new SetTimeRequest(this, true));
+            initRequestQueue.add(productInfoReq);
+            initRequestQueue.add(setTimeReq);
             initRequestQueue.add(batteryLevelReq);
-            initRequestQueue.add(new GetSupportedServicesRequest(this)); // MUST BE LAST - it indirectly kicks off initializeDynamicServices
+            initRequestQueue.add(supportedServicesReq); // MUST BE LAST - it indirectly kicks off initializeDynamicServices
 
             // Queue all the requests
             for (int i = 1; i < initRequestQueue.size(); i++) {
                 initRequestQueue.get(i - 1).setupTimeoutUntilNext(initTimeout);
                 initRequestQueue.get(i - 1).nextRequest(initRequestQueue.get(i));
             }
-            initRequestQueue.get(initRequestQueue.size() - 1).setupTimeoutUntilNext(initTimeout);
+            supportedServicesReq.setupTimeoutUntilNext(CAPABILITY_STEP_TIMEOUT_MS);
 
             initRequestQueue.get(0).doPerform();
         } catch (IOException e) {
             GB.toast(context, "Final initialization of Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Final initialization of Huawei device failed", e);
+            onInitChainFailed("initializeDeviceConfigure IO error");
         }
     }
 
@@ -1010,6 +1122,7 @@ public class HuaweiSupportProvider {
      * To be called after the commandsPerService is filled in the coordinator
      */
     public void initializeDynamicServices() {
+        startInitWatchdog(INIT_WATCHDOG_DYNAMIC_SERVICES_TIMEOUT_MS);
         try {
 
             // NOTE: register all DAta Sync handlers on the early stage. We can receive requests from the watch during initialization.
@@ -1130,25 +1243,30 @@ public class HuaweiSupportProvider {
 
             // Queue all the requests
             for (int i = 1; i < initRequestQueue.size(); i++) {
-                initRequestQueue.get(i - 1).setupTimeoutUntilNext(initTimeout);
-                if (initRequestQueue.get(i - 1) instanceof SendSetUpDeviceStatusRequest) {
+                final Request current = initRequestQueue.get(i - 1);
+                current.setupTimeoutUntilNext(initTimeout);
+                if (current instanceof SendSetUpDeviceStatusRequest) {
                     // NOTE: The watch is never answer to this command. To decrease init time timeout for it is 50 ms
-                    initRequestQueue.get(i - 1).setupTimeoutUntilNext(50);
+                    current.setupTimeoutUntilNext(50);
                 }
-                if (
-                        initRequestQueue.get(i - 1) instanceof GetEventAlarmList ||
-                        initRequestQueue.get(i - 1) instanceof GetSmartAlarmList
-                ) {
-                    // NOTE: Some watches fail to properly respond to this, but this should still allow the connection to complete
-                    initRequestQueue.get(i - 1).setFinalizeReq(allowFailFinalize);
-                }
-                initRequestQueue.get(i - 1).nextRequest(initRequestQueue.get(i));
+                // Allow non-fatal parse exceptions on any optional init request so initialization
+                // still finishes and transitions the device to INITIALIZED.
+                current.setFinalizeReq(allowFailFinalize);
+                current.nextRequest(initRequestQueue.get(i));
             }
 
             initRequestQueue.get(initRequestQueue.size() - 1).setupTimeoutUntilNext(initTimeout);
             initRequestQueue.get(initRequestQueue.size() - 1).setFinalizeReq(new RequestCallback() {
                 @Override
+                public void handleException(Request request, Request.ResponseParseException e) {
+                    LOG.info("Exception on final init request {} allowed", request, e);
+                    call();
+                }
+
+                @Override
                 public void call() {
+                    cancelInitWatchdog();
+                    firstConnection = false;
                     gbDevice.setUpdateState(GBDevice.State.INITIALIZED, getContext());
                     if (isBLE()) {
                         VitaBridgeBluetoothBondHelper.ensureSystemBondIfNeeded(getContext(), gbDevice);
@@ -1220,6 +1338,7 @@ public class HuaweiSupportProvider {
         } catch (IOException e) {
             GB.toast("Initialize dynamic services of Huawei device failed", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Initializing dynamic services of Huawei device failed", e);
+            onInitChainFailed("initializeDynamicServices IO error");
         }
     }
 
@@ -2160,6 +2279,12 @@ public class HuaweiSupportProvider {
     }
 
     public void getBatteryLevel() {
+        final GBDevice device = getDevice();
+        if (device != null && !device.isConnected()) {
+            LOG.debug("Skipping battery level request because device is not connected (state={})", device.getState());
+            stopBatteryRunnerDelayed();
+            return;
+        }
         try {
             stopBatteryRunnerDelayed();
             GetBatteryLevelRequest batteryLevelReq = new GetBatteryLevelRequest(this);
@@ -2874,15 +2999,86 @@ public class HuaweiSupportProvider {
         handler.removeCallbacks(batteryRunner);
     }
 
-    public void dispose() {
+    public boolean isAuthInProgress() {
+        return authInProgress;
+    }
+
+    protected void startInitWatchdog(long timeoutMs) {
+        handler.removeCallbacks(initWatchdogRunner);
+        handler.postDelayed(initWatchdogRunner, timeoutMs);
+    }
+
+    protected void cancelInitWatchdog() {
+        handler.removeCallbacks(initWatchdogRunner);
+    }
+
+    public RequestCallback createInitStepFailCallback(final String stage) {
+        return new RequestCallback() {
+            @Override
+            public void timeout(Request request) {
+                onInitChainFailed(stage + " timeout");
+            }
+
+            @Override
+            public void handleException(Request request, Request.ResponseParseException e) {
+                LOG.error("Initialization step {} failed", stage, e);
+                onInitChainFailed(stage + " parse error");
+            }
+        };
+    }
+
+    /**
+     * Resets all per-connection session state so disconnects and reconnects never leak stale
+     * handlers, partial packet fragments, timers, or encryption keys into the next session.
+     */
+    public void resetSessionState() {
+        cancelInitWatchdog();
         stopBatteryRunnerDelayed();
+        authInProgress = false;
         syncState.resetSyncState();
+        dualChannelHelper.reset();
         honorAppIconSyncManager.dispose();
         huaweiFileDownloadManager.dispose();
+        huaweiWeatherManager.reset();
         responseManager.dispose();
         huaweiP2PManager.unregisterAllService();
         huaweiDataSyncManager.unregisterAll();
         this.huaweiDataSyncTreeCircleGoals = null;
+        paramsProvider.resetSession();
+    }
+
+    public void onTransportDisconnected() {
+        LOG.debug("Transport disconnected, resetting Huawei session state");
+        resetSessionState();
+    }
+
+    /**
+     * Resets Huawei session state and drops the underlying BLE/BR transport so the regular
+     * auto-reconnect path can establish a clean session.
+     */
+    public void dropConnectionForReconnect() {
+        resetSessionState();
+        if (leSupport != null && leSupport.getQueue() != null) {
+            leSupport.dropConnection();
+            return;
+        }
+        if (brSupport != null && brSupport.isConnected()) {
+            brSupport.dropConnection();
+            return;
+        }
+        final GBDevice device = getDevice();
+        if (device != null && device.getState().equalsOrHigherThan(GBDevice.State.CONNECTING)) {
+            device.setUpdateState(GBDevice.State.WAITING_FOR_RECONNECT, getContext());
+        }
+    }
+
+    public void onInitChainFailed(String stage) {
+        LOG.warn("Huawei initialization failed at {}, dropping connection for clean reconnect", stage);
+        dropConnectionForReconnect();
+    }
+
+    public void dispose() {
+        resetSessionState();
     }
 
     public void deviceFileDownloadRequest(String filename, byte fileType, byte fileId, int fileSize, String srcPackage, String dstPackage, String srcFingerprint, String dstFingerprint) {

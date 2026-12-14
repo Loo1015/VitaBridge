@@ -192,12 +192,13 @@ class HuaweiSyncState {
 
     public void updateState(boolean needSync) {
         if (!isSyncActive()) {
-            if (supportProvider.getDevice().isBusy()) {
-                supportProvider.getDevice().unsetBusyTask();
-                supportProvider.getDevice().sendDeviceUpdateIntent(supportProvider.getContext());
+            final nodomain.freeyourgadget.gadgetbridge.impl.GBDevice device = supportProvider.getDevice();
+            if (device != null && device.isBusy()) {
+                device.unsetBusyTask();
+                device.sendDeviceUpdateIntent(supportProvider.getContext());
             }
-            if (needSync)
-                GB.signalActivityDataFinish(supportProvider.getDevice());
+            if (needSync && device != null)
+                GB.signalActivityDataFinish(device);
         }
     }
 }

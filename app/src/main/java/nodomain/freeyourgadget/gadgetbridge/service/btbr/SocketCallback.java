@@ -25,6 +25,11 @@ public interface SocketCallback {
     void onConnectionEstablished();
 
     /**
+     * Invoked when the primary RFCOMM socket exits its read loop (link loss or teardown).
+     */
+    default void onConnectionLost() {}
+
+    /**
      * Read data from InputStream of BluetoothSocket
      */
     void onSocketRead(byte[] data);

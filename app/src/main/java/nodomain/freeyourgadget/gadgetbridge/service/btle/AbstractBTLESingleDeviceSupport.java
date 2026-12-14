@@ -111,6 +111,19 @@ public abstract class AbstractBTLESingleDeviceSupport extends AbstractBTLEDevice
         }
     }
 
+    /**
+     * Drops the active BLE connection the way an unhealthy link loss does, closing the GATT client
+     * and letting the device enter the regular reconnect path. {@link #disconnect()} marks the
+     * device as {@link GBDevice.State#NOT_CONNECTED} instead.
+     */
+    public void dropConnection() {
+        synchronized (ConnectionMonitor) {
+            if (mQueue != null) {
+                mQueue.dropConnection();
+            }
+        }
+    }
+
     @Override
     public void onSendConfiguration(String config) {
         super.onSendConfiguration(config);

@@ -71,6 +71,8 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
     private static final byte[] EMPTY = new byte[0];
     private static final AtomicLong QUEUE_COUNTER = new AtomicLong(0L);
     private static final long SERVER_ACTION_RESULT_TIMEOUT_SECONDS = 30L;
+    private static final long CLIENT_ACTION_RESULT_TIMEOUT_SECONDS = 35L;
+    private static final long SERVICE_DISCOVERY_TIMEOUT_MS = 30000L;
     private final long mQueueIdx;
 
     private final Object mGattMonitor;
@@ -205,7 +207,14 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
                                 // check again, maybe due to some condition, action did not need to write, so we can't wait
                                 boolean waitForResult = action.expectsResult();
                                 if (waitForResult) {
-                                    mWaitForActionResultLatch.await();
+                                    if (!mWaitForActionResultLatch.await(CLIENT_ACTION_RESULT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                                        LOG.error("exec: #{} timed out waiting for action result in {} - {}",
+                                                actionIndex, transaction.getTaskName(), action);
+                                        mAbortTransaction = true;
+                                        synchronized (mGattMonitor) {
+                                            handleDisconnected(0x93 /* BluetoothGatt.GATT_CONNECTION_TIMEOUT */);
+                                        }
+                                    }
                                     mWaitForActionResultLatch = null;
                                     if (mAbortTransaction) {
                                         break;
@@ -355,7 +364,9 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
         // => wait a few more seconds for establishing a new connection
         mGattConnectTimeoutHandler.postDelayed(() -> {
             LOG.warn("connectImp: Timed out connecting to GATT for {} ({})", mGbDevice.getAddress(), mGbDevice.getName());
-            handleDisconnected(0x93 /* BluetoothGatt.GATT_CONNECTION_TIMEOUT */);
+            synchronized (mGattMonitor) {
+                handleDisconnected(0x93 /* BluetoothGatt.GATT_CONNECTION_TIMEOUT */);
+            }
         }, lowPower ? 45000L : 5000L);
 
         mBluetoothAdapter.cancelDiscovery();
@@ -419,6 +430,25 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
             if (mGbDevice.getState() != State.NOT_CONNECTED) {
                 setDeviceConnectionState(State.NOT_CONNECTED);
             }
+        }
+    }
+
+    /**
+     * Drops the active connection like an unhealthy link loss so GATT resources are closed and the
+     * device enters the regular auto-reconnect path when enabled.
+     */
+    void dropConnection() {
+        synchronized (mGattMonitor) {
+            if (mDisposed.get()) {
+                LOG.debug("dropConnection: already disposed");
+                return;
+            }
+            if (mBluetoothGatt == null && !mGbDevice.getState().equalsOrHigherThan(State.CONNECTING)) {
+                LOG.debug("dropConnection: already disconnected (state={})", mGbDevice.getState());
+                return;
+            }
+            LOG.info("dropConnection: forcing disconnect to trigger clean reconnect (state={})", mGbDevice.getState());
+            handleDisconnected(0x93 /* BluetoothGatt.GATT_CONNECTION_TIMEOUT */);
         }
     }
 
@@ -670,11 +700,13 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
 
                     // discover services in the main thread (appears to fix Samsung connection problems)
                     final long delayMillis = mDeviceSupport.getServiceDiscoveryDelay(bondState != BluetoothDevice.BOND_NONE);
-                    new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                    mGattConnectTimeoutHandler.postDelayed(new Runnable() {
                         @Override
                         public void run() {
-                            BluetoothGatt bluetoothGatt = mBluetoothGatt;
-                            if (bluetoothGatt == null) {
+                            final BluetoothGatt bluetoothGatt = mBluetoothGatt;
+                            if (bluetoothGatt == null || bluetoothGatt != gatt
+                                    || !mGbDevice.getState().equalsOrHigherThan(State.CONNECTED)) {
+                                LOG.debug("onConnectionStateChange: skipping service discovery for stale or disconnected GATT");
                                 return;
                             }
                             List<BluetoothGattService> services = bluetoothGatt.getServices();
@@ -683,7 +715,23 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
                                 onServicesDiscovered(bluetoothGatt, BluetoothGatt.GATT_SUCCESS);
                             } else {
                                 LOG.debug("onConnectionStateChange: discoverServices");
-                                bluetoothGatt.discoverServices();
+                                mGattConnectTimeoutHandler.postDelayed(() -> {
+                                    synchronized (mGattMonitor) {
+                                        if (mBluetoothGatt == bluetoothGatt && mGbDevice.getState() == State.CONNECTED) {
+                                            LOG.warn("onConnectionStateChange: Timed out waiting for onServicesDiscovered for {} ({})",
+                                                    mGbDevice.getAddress(), mGbDevice.getName());
+                                            handleDisconnected(0x93 /* BluetoothGatt.GATT_CONNECTION_TIMEOUT */);
+                                        }
+                                    }
+                                }, SERVICE_DISCOVERY_TIMEOUT_MS);
+                                if (!bluetoothGatt.discoverServices()) {
+                                    LOG.warn("onConnectionStateChange: discoverServices() returned false");
+                                    synchronized (mGattMonitor) {
+                                        if (mBluetoothGatt == bluetoothGatt) {
+                                            handleDisconnected(0x85 /* GATT_ERROR */);
+                                        }
+                                    }
+                                }
                             }
                         }
                     }, delayMillis);
@@ -709,6 +757,8 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
                 return;
             }
 
+            mGattConnectTimeoutHandler.removeCallbacksAndMessages(null);
+
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 final GattCallback callback = getCallbackToUse();
                 if (callback != null) {
@@ -725,6 +775,11 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
                 }
             } else {
                 LOG.warn("onServicesDiscovered with status: {}", BleNamesResolver.getStatusString(status));
+                synchronized (mGattMonitor) {
+                    if (mBluetoothGatt == gatt) {
+                        handleDisconnected(0x85 /* GATT_ERROR */);
+                    }
+                }
             }
         }
 

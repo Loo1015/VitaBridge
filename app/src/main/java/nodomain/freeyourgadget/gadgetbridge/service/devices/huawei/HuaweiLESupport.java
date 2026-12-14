@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.location.Location;
 import android.net.Uri;
@@ -86,6 +87,22 @@ public class HuaweiLESupport extends AbstractBTLESingleDeviceSupport {
     public boolean onCharacteristicChanged(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, byte[] data) {
         supportProvider.onCharacteristicChanged(characteristic, data);
         return true;
+    }
+
+    @Override
+    public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
+        super.onConnectionStateChange(gatt, status, newState);
+        if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+            supportProvider.onTransportDisconnected();
+        }
+    }
+
+    @Override
+    public void disconnect() {
+        synchronized (ConnectionMonitor) {
+            supportProvider.onTransportDisconnected();
+            super.disconnect();
+        }
     }
 
     @Override

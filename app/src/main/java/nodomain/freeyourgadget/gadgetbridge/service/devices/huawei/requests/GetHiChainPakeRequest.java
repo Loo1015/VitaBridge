@@ -507,6 +507,7 @@ public class GetHiChainPakeRequest extends Request {
     private void advance(int nextStep) {
         this.step = (byte) nextStep;
         GetHiChainPakeRequest nextRequest = new GetHiChainPakeRequest(this);
+        copyTimeoutTo(nextRequest);
         nextRequest.setFinalizeReq(this.finalizeReq);
         this.nextRequest(nextRequest);
     }

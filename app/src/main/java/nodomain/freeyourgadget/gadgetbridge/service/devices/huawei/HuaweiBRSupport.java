@@ -87,6 +87,19 @@ public class HuaweiBRSupport extends AbstractBTBRDeviceSupport {
     }
 
     @Override
+    public void onConnectionLost() {
+        supportProvider.onTransportDisconnected();
+    }
+
+    @Override
+    public void disconnect() {
+        synchronized (ConnectionMonitor) {
+            supportProvider.onTransportDisconnected();
+            super.disconnect();
+        }
+    }
+
+    @Override
     public boolean useAutoConnect() {
         return true;
     }

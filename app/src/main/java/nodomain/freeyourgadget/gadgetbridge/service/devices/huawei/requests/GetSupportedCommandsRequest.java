@@ -90,11 +90,27 @@ public class GetSupportedCommandsRequest extends Request {
 
         if (!activatedServices.isEmpty()) {
             GetSupportedCommandsRequest nextRequest = new GetSupportedCommandsRequest(supportProvider, activatedServices);
+            nextRequest.setupTimeoutUntilNext(HuaweiSupportProvider.CAPABILITY_STEP_TIMEOUT_MS);
+            nextRequest.setFinalizeReq(supportProvider.createInitStepFailCallback("GetSupportedCommands"));
             this.nextRequest(nextRequest);
         } else {
             supportProvider.getDeviceState().printCommandsPerService();
             if(supportProvider.getDeviceState().supportsExpandCapability()) {
                 GetExpandCapabilityRequest nextRequest = new GetExpandCapabilityRequest(supportProvider);
+                nextRequest.setupTimeoutUntilNext(HuaweiSupportProvider.CAPABILITY_STEP_TIMEOUT_MS);
+                nextRequest.setFinalizeReq(new RequestCallback() {
+                    @Override
+                    public void timeout(Request request) {
+                        LOG.warn("Timed out waiting for ExpandCapability response, proceeding with dynamic services");
+                        supportProvider.initializeDynamicServices();
+                    }
+
+                    @Override
+                    public void handleException(Request request, ResponseParseException e) {
+                        LOG.warn("Failed parsing ExpandCapability response, proceeding with dynamic services", e);
+                        supportProvider.initializeDynamicServices();
+                    }
+                });
                 this.nextRequest(nextRequest);
             } else {
                 dynamicServicesReq.call();
