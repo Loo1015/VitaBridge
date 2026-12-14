@@ -536,6 +536,7 @@ public class ControlCenterv2 extends AppCompatActivity
                 viewPager.setOffscreenPageLimit(1);
                 if (VitaBridgeUiMode.isEnabled()) {
                     VitaBridgeWorkoutCache.preload(getApplicationContext());
+                    VitaBridgeUpdateUi.maybeCheckOnLaunch(this);
                 }
             }
             return false;
@@ -601,8 +602,7 @@ public class ControlCenterv2 extends AppCompatActivity
             cl.skipLogDialog();
         } else if (prefs.getBoolean("show_changelog", true) && cl.isFirstRun() && cl.hasChanges(false)) {
             try {
-                clDialog = cl.getMaterialLogDialog();
-                clDialog.show();
+                cl.getMaterialLogDialog().show();
             } catch (Exception ex) {
                 GB.toast(this, getString(R.string.error_showing_changelog), Toast.LENGTH_LONG, GB.ERROR, ex);
             }
@@ -665,15 +665,6 @@ public class ControlCenterv2 extends AppCompatActivity
             outState.putBoolean("cl", clDialog.isShowing());
         }
         super.onSaveInstanceState(outState);
-    }
-
-    @Override
-    protected void onStart() {
-        super.onStart();
-        if (VitaBridgeUiMode.isEnabled() && !GBApplication.getPrefs().getBoolean("first_run", true)) {
-            // Fires on cold start, returning from background, or returning from child activities.
-            VitaBridgeUpdateUi.maybeCheckOnForeground(this);
-        }
     }
 
     @Override
@@ -787,6 +778,10 @@ public class ControlCenterv2 extends AppCompatActivity
             if (btDeviceAddress != null) {
                 GBDevice candidate = DeviceHelper.getInstance().findAvailableDevice(btDeviceAddress);
                 if (candidate != null && !candidate.isConnected()) {
+                    if (VitaBridgeUiMode.isEnabled()) {
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                                .clearYield(this, candidate.getAddress());
+                    }
                     GBApplication.deviceService(candidate).connect();
                 }
             }

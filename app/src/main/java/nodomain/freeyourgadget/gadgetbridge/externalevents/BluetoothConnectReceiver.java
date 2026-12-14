@@ -36,6 +36,8 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class BluetoothConnectReceiver extends BroadcastReceiver {
     private static final Logger LOG = LoggerFactory.getLogger(BluetoothConnectReceiver.class);
@@ -71,6 +73,10 @@ public class BluetoothConnectReceiver extends BroadcastReceiver {
             final DevicePrefs prefs = GBApplication.getDevicePrefs(d);
             final String triggerDevice =  prefs.getString(DEVICE_CONNECT_BY_TRIGGER, "none");
             if(triggerDevice.equals(address)) {
+                if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(d)) {
+                    LOG.debug("ignoring trigger connect for yielded device {}", d.getAddress());
+                    continue;
+                }
                 LOG.debug("device {} connect by trigger device: {}", d.getAliasOrName(), triggerDevice);
                 GBApplication.deviceService(d).connect();
             }
@@ -82,6 +88,10 @@ public class BluetoothConnectReceiver extends BroadcastReceiver {
         connectByTriggerDevice(address);
         if (gbDevice == null) {
             LOG.debug("observed non-GB device {}", address);
+            return;
+        }
+        if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(gbDevice)) {
+            LOG.debug("ignoring observed yielded device {}", address);
             return;
         }
 

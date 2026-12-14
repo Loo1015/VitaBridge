@@ -69,6 +69,11 @@ public class BluetoothStateChangeReceiver extends BroadcastReceiver {
                     return;
                 }
 
+                if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                            .processExpiredYields(context, System.currentTimeMillis(), false);
+                }
+
                 GBApplication.deviceService().connect();
             } else if (state == BluetoothAdapter.STATE_OFF) {
                 if (!DeviceCommunicationService.isRunning(context)) {

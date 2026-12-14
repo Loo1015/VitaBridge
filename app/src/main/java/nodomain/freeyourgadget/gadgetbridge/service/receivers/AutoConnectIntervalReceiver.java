@@ -37,7 +37,9 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class AutoConnectIntervalReceiver extends BroadcastReceiver {
 
@@ -71,6 +73,9 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
             boolean scheduleAutoConnect = false;
             boolean allDevicesInitialized = true;
             for (GBDevice device : devices) {
+                if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(device)) {
+                    continue;
+                }
                 if (VitaBridgeScalePowerManager.isManagedByHardwareScan(device)) {
                     // Dormant BLE scales covered by Android 8+ hardware-filtered BLE scan are woken
                     // directly by the BT controller on advertisement; skipping software polling
@@ -112,6 +117,9 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
                 return;
             }
             for (GBDevice device : devices) {
+                if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(device)) {
+                    continue;
+                }
                 if (VitaBridgeScalePowerManager.isManagedByHardwareScan(device)) {
                     continue;
                 }

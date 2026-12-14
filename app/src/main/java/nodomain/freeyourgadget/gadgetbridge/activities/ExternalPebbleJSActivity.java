@@ -93,6 +93,10 @@ public class ExternalPebbleJSActivity extends AbstractGBActivity {
                     Set<String> lastDeviceAddresses = GBApplication.getPrefs().getStringSet(GBPrefs.LAST_DEVICE_ADDRESSES, Collections.emptySet());
                     for (GBDevice device : deviceList) {
                         if (!device.isConnected() && device.getType() == DeviceType.PEBBLE && lastDeviceAddresses.contains(device.getAddress())) {
+                            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                                        .clearYield(this, device.getAddress());
+                            }
                             Intent intent = new Intent(this, DeviceCommunicationService.class)
                                     .setAction(ACTION_CONNECT)
                                     .putExtra(GBDevice.EXTRA_DEVICE, device);

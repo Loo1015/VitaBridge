@@ -58,6 +58,8 @@ import nodomain.freeyourgadget.gadgetbridge.model.Contact;
 import nodomain.freeyourgadget.gadgetbridge.model.MusicSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.MusicStateSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NavigationInfoSpec;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.model.NavigationRouteSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.Reminder;
@@ -164,7 +166,8 @@ public abstract class AbstractDeviceSupport implements DeviceSupport {
 
     @Override
     public boolean getAutoReconnect() {
-        return autoReconnect;
+        return this.autoReconnect
+                && !(VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(gbDevice));
     }
 
     @Override

@@ -82,6 +82,10 @@ object InstallManager {
 
         val current = currentDevice(device)
         if (!current.isConnected && !current.isConnecting) {
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                    .clearYield(context, current.address)
+            }
             GBApplication.deviceService(current).connect()
         }
         return session

@@ -250,6 +250,10 @@ class VitaBridgeStatusLampRulesTest {
 
     @Test
     fun wearableStatesArePriorityOrdered() {
+        assertEquals(
+            LampDecision(LampState.WARN, LampLabel.YIELDED_TO_VENDOR),
+            R.resolveWearable(true, true, true, true, isYielded = true),
+        )
         assertEquals(LampState.ACTIVE, R.resolveWearable(true, true, true, true).state)
         assertEquals(LampLabel.SYNCING, R.resolveWearable(true, false, false, false).label)
         assertEquals(LampState.OK, R.resolveWearable(false, true, true, false).state)
@@ -261,6 +265,17 @@ class VitaBridgeStatusLampRulesTest {
 
     @Test
     fun scaleStatesArePriorityOrdered() {
+        assertEquals(
+            LampDecision(LampState.WARN, LampLabel.YIELDED_TO_VENDOR),
+            R.resolveScale(
+                isBusy = true,
+                isConnecting = true,
+                isInitialized = true,
+                temporarilyAwake = true,
+                needsWake = true,
+                isYielded = true,
+            ),
+        )
         assertEquals(
             LampDecision(LampState.ACTIVE, LampLabel.MEASURING),
             R.resolveScale(isBusy = true, isConnecting = true, isInitialized = true, temporarilyAwake = true, needsWake = true),
@@ -361,6 +376,7 @@ class VitaBridgeStatusLampRulesTest {
             add(R.resolveHealthConnect(0, 7).label)
             add(R.resolveHealthConnect(3, 7).label)
             add(R.resolveHealthConnect(7, 7).label)
+            add(R.resolveWearable(false, false, false, false, isYielded = true).label)
             add(R.resolveWearable(true, false, false, false).label)
             add(R.resolveWearable(false, true, false, false).label)
             add(R.resolveWearable(false, false, true, false).label)

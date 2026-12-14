@@ -163,6 +163,10 @@ class NinebotScooterCoordinator : AbstractBLEDeviceCoordinator() {
                 GBApplication.deviceService(device).onSendConfiguration(DeviceSettingsPreferenceConst.PREF_NINEBOT_SEARCH)
             } else if (enable) {
                 // The support starts the search itself once it exists
+                if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                        .clearYield(context, device.address)
+                }
                 GBApplication.deviceService(device).connect()
             }
             device.sendDeviceUpdateIntent(context)
@@ -189,6 +193,10 @@ class NinebotScooterCoordinator : AbstractBLEDeviceCoordinator() {
                 GBApplication.getDeviceSpecificSharedPrefs(device.address).edit()
                     .putLong(NinebotScooterSupport.PREF_POWER_ON_PENDING, System.currentTimeMillis()).apply()
                 if (!device.isConnecting && !device.isConnected) {
+                    if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                            .clearYield(context, device.address)
+                    }
                     GBApplication.deviceService(device).connect()
                 }
             }

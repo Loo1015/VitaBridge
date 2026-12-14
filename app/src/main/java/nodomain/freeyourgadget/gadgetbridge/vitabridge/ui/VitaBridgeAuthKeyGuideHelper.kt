@@ -182,6 +182,14 @@ object VitaBridgeAuthKeyGuideHelper {
         else -> R.string.vb_auth_key_doc_body_wearable
     }
 
+    @StringRes
+    @JvmStatic
+    fun warningResFor(formatKind: KeyFormatKind): Int? = when (formatKind) {
+        KeyFormatKind.HEX_32_WEARABLE -> R.string.vb_auth_key_guide_warning_wearable
+        KeyFormatKind.HEX_32_SCALE -> R.string.vb_auth_key_guide_warning
+        else -> null
+    }
+
     @JvmStatic
     fun showInAppGuideDialog(
         context: Context,
@@ -238,9 +246,13 @@ object VitaBridgeAuthKeyGuideHelper {
                 KeyFormatKind.SPECIAL_UPSTREAM -> R.string.vb_auth_key_guide_steps_other
             }
         )
-        guideWarningView?.isVisible =
-            guidance.formatKind == KeyFormatKind.HEX_32_WEARABLE ||
-            guidance.formatKind == KeyFormatKind.HEX_32_SCALE
+        val warningRes = warningResFor(guidance.formatKind)
+        guideWarningView?.apply {
+            isVisible = warningRes != null
+            if (warningRes != null) {
+                setText(warningRes)
+            }
+        }
 
         val hasHelp = guidance.usesVitaBridgeDocs || !guidance.helpUrl.isNullOrBlank()
         helpButton?.apply {

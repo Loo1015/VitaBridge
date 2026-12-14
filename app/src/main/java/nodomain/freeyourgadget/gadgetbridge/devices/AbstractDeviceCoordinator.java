@@ -298,6 +298,10 @@ public abstract class AbstractDeviceCoordinator implements DeviceCoordinator {
                                    final boolean deleteFiles,
                                    @Nullable final DeviceDeletionProgress progress) throws GBException {
         LOG.info("Will try to delete device: {}", gbDevice.getName());
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                    .clearYield(GBApplication.appOrNull(), gbDevice.getAddress());
+        }
         if (gbDevice.isConnected() || gbDevice.isConnecting()) {
             prepareDeviceForDeletion(gbDevice);
             getDeviceService().forDevice(gbDevice).disconnect();

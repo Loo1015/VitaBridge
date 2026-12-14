@@ -36,6 +36,7 @@ import static nodomain.freeyourgadget.gadgetbridge.model.DeviceService.ACTION_DI
 import static nodomain.freeyourgadget.gadgetbridge.model.DeviceService.ACTION_NOTIFICATION;
 import static nodomain.freeyourgadget.gadgetbridge.model.DeviceService.ACTION_SLEEP_AS_ANDROID;
 import static nodomain.freeyourgadget.gadgetbridge.model.DeviceService.EXTRA_SLEEP_AS_ANDROID_ACTION;
+import static nodomain.freeyourgadget.gadgetbridge.model.DeviceService.EXTRA_CLEAR_YIELD;
 import static nodomain.freeyourgadget.gadgetbridge.model.DeviceService.EXTRA_CONNECT_FIRST_TIME;
 import static nodomain.freeyourgadget.gadgetbridge.model.DeviceService.EXTRA_NOTIFICATION_ID;
 
@@ -92,7 +93,9 @@ import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class DeviceCommunicationService extends Service implements SharedPreferences.OnSharedPreferenceChangeListener {
     public static class DeviceStruct {
@@ -153,6 +156,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private BluetoothConnectReceiver mBlueToothConnectReceiver = null;
     private AutoConnectIntervalReceiver mAutoConnectIntervalReceiver = null;
     private BroadcastReceiver mVbUserPresentReceiver = null;
+    private BroadcastReceiver mVbYieldExpiryReceiver = null;
 
     private final HashMap<String, Long> deviceLastScannedTimestamps = new HashMap<>();
 
@@ -301,8 +305,16 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 if (permissions != null) {
                     onPermissionsGranted(permissions);
                 }
+            } else if (VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED.equals(action)) {
+                if (VitaBridgeUiMode.isEnabled()) {
+                    GB.updateNotification(GBApplication.app().getDeviceManager().getSelectedDevices(), DeviceCommunicationService.this);
+                }
             } else if (BLEScanService.EVENT_DEVICE_FOUND.equals(action)) {
                 String deviceAddress = intent.getStringExtra(BLEScanService.EXTRA_DEVICE_ADDRESS);
+                if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(DeviceCommunicationService.this, deviceAddress)) {
+                    LOG.debug("ignoring scanned device {} because Bluetooth is temporarily yielded", deviceAddress);
+                    return;
+                }
 
                 GBDevice target = GBApplication
                         .app()
@@ -403,6 +415,9 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         localFilter.addAction(BLEScanService.EVENT_DEVICE_FOUND);
         localFilter.addAction(CatimaManager.ACTION_LOYALTY_CARDS_REFRESH_OBSERVER);
         localFilter.addAction(GBPermission.ACTION_PERMISSIONS_GRANTED);
+        if (VitaBridgeUiMode.isEnabled()) {
+            localFilter.addAction(VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED);
+        }
         //noinspection deprecation
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, localFilter);
     }
@@ -448,9 +463,25 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             Intent scanServiceIntent = new Intent(this, BLEScanService.class);
             startService(scanServiceIntent);
         }
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeBluetoothYieldManager.processExpiredYields(this);
             nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
                     .syncHardwareScanWatch(this);
+            mVbYieldExpiryReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent == null || !VitaBridgeBluetoothYieldManager.ACTION_YIELD_EXPIRY_ALARM.equals(intent.getAction())) {
+                        return;
+                    }
+                    VitaBridgeBluetoothYieldManager.processExpiredYields(context);
+                }
+            };
+            ContextCompat.registerReceiver(
+                    this,
+                    mVbYieldExpiryReceiver,
+                    new IntentFilter(VitaBridgeBluetoothYieldManager.ACTION_YIELD_EXPIRY_ALARM),
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+            );
             mVbUserPresentReceiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
@@ -461,6 +492,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     if (!Intent.ACTION_USER_PRESENT.equals(act) && !Intent.ACTION_SCREEN_ON.equals(act)) {
                         return;
                     }
+                    VitaBridgeBluetoothYieldManager.processExpiredYields(context);
                     nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
                             .onUserPresentCheck(context);
                     VitaBridgeNotificationWatchdog.requestRebindIfNeeded(context, "user_present");
@@ -609,6 +641,10 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
         for (final GBDevice gbDevice : gbDevs) {
             final String deviceAddress = gbDevice.getAddress();
+            if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(this, deviceAddress)) {
+                LOG.info("connectToDevice - {} skipped because Bluetooth is temporarily yielded to vendor app", deviceAddress);
+                continue;
+            }
 
             LOG.debug("Will attempt to connect to {}", gbDevice);
             final GBDevice.State stateBeforeConnect = gbDevice.getState();
@@ -777,7 +813,19 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
         switch (action) {
             case ACTION_CONNECT:
-                boolean firstTime = intent.getBooleanExtra(EXTRA_CONNECT_FIRST_TIME, false);
+                final boolean firstTime = intent.getBooleanExtra(EXTRA_CONNECT_FIRST_TIME, false);
+                final boolean clearYield = intent.getBooleanExtra(EXTRA_CLEAR_YIELD, false);
+                if (VitaBridgeUiMode.isEnabled()) {
+                    if (targetDevice != null && (firstTime || clearYield)) {
+                        VitaBridgeBluetoothYieldManager.clearYield(this, targetDevice.getAddress());
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+                                .syncHardwareScanWatch(this);
+                    } else if (targetDevice == null && clearYield) {
+                        VitaBridgeBluetoothYieldManager.clearAllYields(this);
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+                                .syncHardwareScanWatch(this);
+                    }
+                }
                 connectToDevice(targetDevice, firstTime);
                 break;
             default:
@@ -846,7 +894,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 LOG.error("Failed to find device in handleAction to disconnect: {}", device);
             }
             device.setState(GBDevice.State.NOT_CONNECTED);
-            device.sendDeviceUpdateIntent(this);
+            device.sendDeviceUpdateIntent(this, GBDevice.DeviceUpdateSubject.CONNECTION_STATE);
             updateReceiversState();
             return;
         }
@@ -1115,6 +1163,13 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         }
         GB.removeNotification(GB.NOTIFICATION_ID, this); // need to do this because the updated notification won't be cancelled when service stops
 
+        if (mVbYieldExpiryReceiver != null) {
+            try {
+                unregisterReceiver(mVbYieldExpiryReceiver);
+            } catch (Exception ignored) {
+            }
+            mVbYieldExpiryReceiver = null;
+        }
         if (mVbUserPresentReceiver != null) {
             try {
                 unregisterReceiver(mVbUserPresentReceiver);

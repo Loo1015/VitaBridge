@@ -964,6 +964,7 @@
     <string name="vb_auth_key_guide_steps_scale">1. 先在厂商官方 App 中添加体脂秤一次，生成 BLE Bindkey。\n2. 打开下方指南获取 32 位十六进制 Bindkey。\n3. 粘贴到上方输入框并点击「保存并连接」。</string>
     <string name="vb_auth_key_guide_steps_other">1. 打开下方文档，按指引获取该设备所需的密钥或云端 Token。\n2. 将获取到的密钥完整粘贴到上方输入框。\n3. 点击「保存并连接」继续配对。</string>
     <string name="vb_auth_key_guide_warning">重要提醒：千万不要在官方 App 里解绑或恢复出厂设置，否则密钥会失效！只需强行停止官方 App 即可。</string>
+    <string name="vb_auth_key_guide_warning_wearable">重要提醒：千万不要在官方 App 里解绑或恢复出厂设置，否则密钥会失效且可能清空 NFC 卡片！已开通的 NFC 交通卡 / 门禁卡可继续离线照常刷卡，日常只需强行停止官方 App；后续如需给 NFC 卡片充值、模拟门禁卡或升级固件，无需卸载官方 App，在「设备」页点「临时让出蓝牙给官方 App」即可共存操作。</string>
     <string name="vb_auth_key_save_connect">保存并连接</string>
     <string name="vb_auth_key_save_device_later">先保存设备，稍后填密钥</string>
     <string name="vb_auth_key_open_guide">查看配对密钥指南</string>
@@ -971,7 +972,7 @@
     <string name="vb_auth_key_doc_title_scale">体脂秤 Bindkey 获取指南</string>
     <string name="vb_auth_key_doc_open_online">浏览器打开</string>
     <string name="vb_auth_key_doc_dismiss">知道了</string>
-    <string name="vb_auth_key_doc_body_wearable">为什么需要配对密钥？\n加密款穿戴设备（如小米/Redmi 手环手表、华米 Amazfit / Zepp OS）会在首次绑定时由厂商服务端生成 32 位蓝牙密钥。只要不在官方 App 解绑，密钥长期有效。\n\n第一步 · 在官方 App 绑定同步一次\n先用厂商官方 App（小米运动健康 / Mi Fitness / Zepp）正常绑定并同步一次设备，让设备激活密钥。\n\n第二步 · 提取 32 位密钥（免 Root 优先）\n• 桌面开源脚本（免 Root）：华米 / Zepp 系运行 Huami-token 登录 Zepp 账号即可打印 AuthKey；小米 / Redmi 系运行 Xiaomi-cloud-tokens-extractor（选择中国大陆 cn 等对应分区）复制 32 位 TOKEN / BLE KEY（部分型号也支持纯数字账号 User ID）。\n• 已 Root 手机：可从官方 App 数据目录（com.mi.health 或 com.xiaomi.hm.health）的数据库/日志中检索 auth_key。\n\n第三步 · 切勿解绑，粘贴即可连接\n• 拿到密钥后千万不要在官方 App 点「解除绑定」或恢复出厂设置，否则密钥立即失效！只需强行停止或卸载官方 App（或撤销其附近设备权限）。\n• 回到本页粘贴即可（未带 0x、混入空格或冒号都会自动规范化）。若旧蓝牙记录卡住握手，先在系统蓝牙设置里「取消配对/忽略此设备」再连。\n• 若扫描不到设备，可先在官方 App 内开启「可被发现」再强停、在扫描页齿轮开启「发现未支持的设备」，或直接使用扫描页「按 MAC 手动添加」录入。</string>
+    <string name="vb_auth_key_doc_body_wearable">为什么需要配对密钥？\n加密款穿戴设备（如小米/Redmi 手环手表、华米 Amazfit / Zepp OS）会在首次绑定时由厂商服务端生成 32 位蓝牙密钥。只要不在官方 App 解绑，密钥长期有效。\n\n第一步 · 在官方 App 绑定同步一次\n先用厂商官方 App（小米运动健康 / Mi Fitness / Zepp）正常绑定并同步一次设备，让设备激活密钥。\n\n第二步 · 提取 32 位密钥（免 Root 优先）\n• 桌面开源脚本（免 Root）：华米 / Zepp 系运行 Huami-token 登录 Zepp 账号即可打印 AuthKey；小米 / Redmi 系运行 Xiaomi-cloud-tokens-extractor（选择中国大陆 cn 等对应分区）复制 32 位 TOKEN / BLE KEY（部分型号也支持纯数字账号 User ID）。\n• 已 Root 手机：可从官方 App 数据目录（com.mi.health 或 com.xiaomi.hm.health）的数据库/日志中检索 auth_key。\n\n第三步 · 切勿解绑，粘贴即可连接\n• 拿到密钥后千万不要在官方 App 点「解除绑定」或恢复出厂设置，否则密钥立即失效！手环/手表上已写入的 NFC 交通卡与门禁卡保存在硬件安全芯片中，换用 VitaBridge 后依然可以离线照常刷卡。\n• 日常只需强行停止官方 App（如需保留官方 App 以便偶发给 NFC 卡片充值、模拟门禁卡或升级固件，无需卸载，后续在 VitaBridge「设备」页点「临时让出蓝牙给官方 App」即可无冲突共存切换）。\n• 回到本页粘贴即可（未带 0x、混入空格或冒号都会自动规范化）。若旧蓝牙记录卡住握手，先在系统蓝牙设置里「取消配对/忽略此设备」再连。\n• 若扫描不到设备，可先在官方 App 内开启「可被发现」再强停、在扫描页齿轮开启「发现未支持的设备」，或直接使用扫描页「按 MAC 手动添加」录入。</string>
     <string name="vb_auth_key_doc_body_scale">为什么体脂秤需要 Bindkey？\n加密款体脂秤（如小米体脂秤 S400 / S400 Pro / S800 / S200）通过 MiBeacon v5 加密广播发送称重数据，填入一次 32 位 Bindkey 后 VitaBridge 即可在本地自动解密。\n\n第一步 · 在官方 App 添加一次\n先在米家或小米运动健康中正常添加一次体脂秤，确保服务端已生成 BLE Bindkey。\n\n第二步 · 提取 32 位 Bindkey\n• 桌面开源脚本（免 Root）：运行 Xiaomi-cloud-tokens-extractor，选择对应账号分区（如 cn）登录小米账号，在设备清单中复制该体脂秤的 32 位 BLE KEY。\n• 回到本页粘贴即可（大小写、空格、冒号或 0x 前缀都会自动清理）。\n\n第三步 · 切勿解绑，直接赤脚上秤\n• 不要在官方 App 解绑或长按重置体脂秤，否则 Bindkey 会变更。\n• 加密体脂秤采用零耗电被动广播，不会维持常驻蓝牙连接——保存 Bindkey 后直接赤脚上秤站稳至屏幕闪烁结束，VitaBridge 即会自动收数并入库。</string>
 
     <string name="discovery_requirements_bluetooth_only_text">请授予“附近设备”（蓝牙）权限，以便 %1$s 扫描并连接你的设备。</string>
@@ -989,4 +990,32 @@
     <string name="vb_devices_keepalive_banner_body">想收手环消息或防后台断连？可前往「设置 → 后台运行检查」检查通知使用权与自启动等高阶保活选项。</string>
     <string name="vb_devices_keepalive_banner_action">去检查</string>
     <string name="vb_devices_keepalive_banner_dismiss">知道了</string>
+
+    <!-- 临时让出蓝牙给官方 App（共存模式）与 NFC 问答 -->
+    <string name="vb_devices_yielded_short">已让出蓝牙</string>
+    <string name="vb_devices_yielded_countdown">已让出蓝牙 · %1$s</string>
+    <string name="vb_devices_yielded_notif_body">已让出蓝牙给官方 App</string>
+    <string name="vb_devices_yielded_notif_multi_title">%1$d 台设备已让出蓝牙</string>
+    <string name="vb_devices_yield_resume_short">恢复接管</string>
+    <string name="vb_devices_yield_resume_full">恢复 VitaBridge 接管</string>
+    <string name="vb_devices_yield_row_title">临时让出蓝牙给官方 App</string>
+    <string name="vb_devices_yield_row_subtitle">用于 NFC 公交卡充值、门禁卡、固件升级或官方专属设置</string>
+    <string name="vb_devices_yield_dialog_title">临时让出蓝牙给官方 App</string>
+    <string name="vb_devices_yield_dialog_subtitle">VitaBridge 将立即断开 %1$s 并暂停自动回连，方便你直接打开厂商官方 App 操作（无需解绑）。用完后若官方 App 仍占用蓝牙，请强行停止它再恢复。</string>
+    <string name="vb_devices_yield_opt_30m_title">30 分钟（推荐）</string>
+    <string name="vb_devices_yield_opt_30m_sub">适合 NFC 充值、模拟门禁卡或临时调整设备设置</string>
+    <string name="vb_devices_yield_opt_2h_title">2 小时</string>
+    <string name="vb_devices_yield_opt_2h_sub">适合固件升级或较长时间使用官方 App</string>
+    <string name="vb_devices_yield_opt_indefinite_title">直到我手动恢复</string>
+    <string name="vb_devices_yield_opt_indefinite_sub">保持暂停，直到你在 VitaBridge 或通知栏点击「恢复接管」</string>
+    <string name="vb_devices_yield_duration_30m">30 分钟</string>
+    <string name="vb_devices_yield_duration_2h">2 小时</string>
+    <string name="vb_devices_yield_banner_title">当前已临时让出蓝牙给官方 App</string>
+    <string name="vb_devices_yield_banner_body_timed">自动回连已暂停，剩余 %1$s 后自动恢复。现在可直接打开官方 App 办理 NFC 充值、门禁卡或固件升级；完成后随时点击「恢复 VitaBridge 接管」。</string>
+    <string name="vb_devices_yield_banner_body_indefinite">自动回连已暂停，将保持至你手动恢复。现在可直接打开官方 App 办理 NFC 充值、门禁卡或固件升级；完成后随时点击「恢复 VitaBridge 接管」。</string>
+    <string name="vb_devices_yield_started_timed_toast">已为 %1$s 让出蓝牙（%2$s），现在可打开官方 App 操作</string>
+    <string name="vb_devices_yield_started_indefinite_toast">已为 %1$s 让出蓝牙（手动恢复），现在可打开官方 App 操作</string>
+    <string name="vb_devices_yield_resumed_toast">已恢复 VitaBridge 对 %1$s 的接管</string>
+    <string name="vb_faq_nfc_coexistence_q">7. 换用 VitaBridge 会影响手环/手表的 NFC 公交卡、门禁卡吗？怎么和官方 App 共存？</string>
+    <string name="vb_faq_nfc_coexistence_a">不会影响。手环/手表里的 NFC 交通卡（公交卡）和门禁卡都保存在设备本地安全芯片中，换用 VitaBridge 后离线抬腕即可照常刷卡——唯一前提是切勿在官方 App 中「解绑」或恢复出厂设置，日常只需强行停止官方 App 防抢连即可。\n\n如果你偶尔需要回到厂商官方 App 给 NFC 公交卡充值、新开或模拟门禁卡、升级固件或修改官方专属设置，完全无需卸载或重新配对：进入 VitaBridge「设备」页点击对应设备，选择「临时让出蓝牙给官方 App」（支持 30 分钟、2 小时或手动恢复）。VitaBridge 会立刻断开并暂停自动回连，让官方 App 独占蓝牙；办完事后强行停止官方 App，再点 VitaBridge 或通知栏里的「恢复接管」（或等倒计时结束自动回连）即可无缝切回。</string>
 </resources>

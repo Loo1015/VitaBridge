@@ -43,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
@@ -116,6 +117,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             addAction(Faces.ACTION_UPDATED)
             addAction(GBDevice.ACTION_DEVICE_CHANGED)
             addAction(DeviceManager.ACTION_DEVICES_CHANGED)
+            addAction(VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED)
         })
         if (savedInstanceState == null) intent.data?.let(::importFile)
     }
@@ -1030,6 +1032,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
             device.state == GBDevice.State.CONNECTED || device.state == GBDevice.State.AUTHENTICATING,
         isWaitingReconnect = device.state == GBDevice.State.WAITING_FOR_RECONNECT ||
             device.state == GBDevice.State.WAITING_FOR_SCAN,
+        isYielded = VitaBridgeBluetoothYieldManager.isYielded(this, device.address),
     )
 
     companion object {

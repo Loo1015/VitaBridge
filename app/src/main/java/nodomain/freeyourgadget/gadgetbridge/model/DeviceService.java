@@ -132,6 +132,7 @@ public interface DeviceService extends EventHandler {
     String EXTRA_WORKOUT_TEMPLATE_ID = "workout_template_id";
     String EXTRA_CONTACTS = "contacts";
     String EXTRA_CONNECT_FIRST_TIME = "connect_first_time";
+    String EXTRA_CLEAR_YIELD = PREFIX + ".extra.clear_yield";
     String EXTRA_BOOLEAN_ENABLE = "enable_realtime_steps";
     String EXTRA_INTERVAL_SECONDS = "interval_seconds";
     String EXTRA_RECORDED_DATA_TYPES = "data_types";

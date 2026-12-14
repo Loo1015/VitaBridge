@@ -59,6 +59,7 @@ enum class LampLabel {
     WAITING_WEIGH_IN,
     LISTENING,
     SLEEPING,
+    YIELDED_TO_VENDOR,
 }
 
 /**
@@ -167,7 +168,9 @@ internal object VitaBridgeStatusLampRules {
         isInitialized: Boolean,
         isConnecting: Boolean,
         isWaitingReconnect: Boolean,
+        isYielded: Boolean = false,
     ): LampDecision = when {
+        isYielded -> LampDecision(LampState.WARN, LampLabel.YIELDED_TO_VENDOR)
         isBusy -> LampDecision(LampState.ACTIVE, LampLabel.SYNCING)
         isInitialized -> LampDecision(LampState.OK, LampLabel.ONLINE)
         isConnecting -> LampDecision(LampState.ACTIVE, LampLabel.CONNECTING)
@@ -181,7 +184,9 @@ internal object VitaBridgeStatusLampRules {
         isInitialized: Boolean,
         temporarilyAwake: Boolean,
         needsWake: Boolean,
+        isYielded: Boolean = false,
     ): LampDecision = when {
+        isYielded -> LampDecision(LampState.WARN, LampLabel.YIELDED_TO_VENDOR)
         isBusy -> LampDecision(LampState.ACTIVE, LampLabel.MEASURING)
         isConnecting -> LampDecision(LampState.ACTIVE, LampLabel.CONNECTING)
         isInitialized -> LampDecision(LampState.OK, LampLabel.WAITING_WEIGH_IN)

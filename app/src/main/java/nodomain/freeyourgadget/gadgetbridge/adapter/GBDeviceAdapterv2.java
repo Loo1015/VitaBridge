@@ -302,6 +302,10 @@ public class GBDeviceAdapterv2 extends ListAdapter<GBDevice, GBDeviceAdapterv2.V
             return;
         }
 
+        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                    .clearYield(GBApplication.appOrNull(), device.getAddress());
+        }
         GBApplication.deviceService(device).connect();
     }
 

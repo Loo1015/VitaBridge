@@ -385,6 +385,9 @@ public class GB {
             Intent deviceCommunicationServiceIntent = new Intent(context, DeviceCommunicationService.class);
             deviceCommunicationServiceIntent.setPackage(BuildConfig.APPLICATION_ID);
             deviceCommunicationServiceIntent.setAction(DeviceService.ACTION_CONNECT);
+            if (isVitaBridge) {
+                deviceCommunicationServiceIntent.putExtra(DeviceService.EXTRA_CLEAR_YIELD, true);
+            }
             PendingIntent reconnectPendingIntent = PendingIntent.getService(
                     context,
                     2,

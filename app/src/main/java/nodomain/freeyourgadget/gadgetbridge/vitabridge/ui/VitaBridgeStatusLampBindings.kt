@@ -60,6 +60,7 @@ internal fun LampDecision.text(context: Context): CharSequence = when (label) {
     LampLabel.WAITING_WEIGH_IN -> context.getString(R.string.vb_devices_scale_waiting)
     LampLabel.LISTENING -> context.getString(R.string.vb_lamp_listening)
     LampLabel.SLEEPING -> context.getString(R.string.vb_lamp_sleeping)
+    LampLabel.YIELDED_TO_VENDOR -> context.getString(R.string.vb_devices_yielded_short)
 }
 
 /** Applies a resolved lamp decision to a status lamp view in one call. */

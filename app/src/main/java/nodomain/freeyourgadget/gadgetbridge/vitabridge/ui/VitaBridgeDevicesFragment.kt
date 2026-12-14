@@ -71,6 +71,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.SinkErrorKind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerPolicy
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothBondHelper
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
@@ -122,6 +123,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var deviceTimeRefresh: Job? = null
     /** Per-address countdown jobs for scale temporary-wake pills; cancelled on destroy. */
     private val wakeCountdownJobs = mutableMapOf<String, Job>()
+    /** Per-address countdown jobs for timed Bluetooth yield lamps; cancelled on rebuild/destroy. */
+    private val yieldCountdownJobs = mutableMapOf<String, Job>()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -183,6 +186,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             addAction(GBDevice.ACTION_DEVICE_CHANGED)
             addAction(GBApplication.ACTION_NEW_DATA)
             addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED)
+            addAction(VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED)
         }
         LocalBroadcastManager.getInstance(requireContext()).registerReceiver(receiver, filter)
         receiverRegistered = true
@@ -201,6 +205,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     override fun onResume() {
         super.onResume()
+        context?.let { VitaBridgeBluetoothYieldManager.processExpiredYields(it) }
         _binding?.root?.let(::applyContrastingCardStrokes)
         renderAll()
         loadHcPermissionsCount()
@@ -222,6 +227,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         activeDeviceSheet?.dismiss()
         refreshDeviceSheet = null
         cancelWakeCountdowns()
+        cancelYieldCountdowns()
         if (receiverRegistered) {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
             receiverRegistered = false
@@ -647,13 +653,75 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         wakeCountdownJobs.clear()
     }
 
+    private fun startYieldCountdown(ctx: Context, address: String, lamp: VitaBridgeStatusLampView) {
+        if (address.isBlank()) return
+        yieldCountdownJobs[address]?.cancel()
+        yieldCountdownJobs[address] = launchYieldCountdown(
+            ctx = ctx,
+            address = address,
+            onTick = { remainingMs ->
+                val clock = VitaBridgeBluetoothYieldManager.formatCountdown(remainingMs)
+                lamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.WARN,
+                    ctx.getString(R.string.vb_devices_yielded_countdown, clock),
+                )
+            },
+            onEnd = {
+                yieldCountdownJobs.remove(address)
+                renderMyDevicesCard()
+                refreshDeviceSheet?.invoke()
+            },
+        )
+    }
+
+    private fun launchYieldCountdown(
+        ctx: Context,
+        address: String,
+        onTick: (Long) -> Unit,
+        onEnd: () -> Unit,
+    ): Job = viewLifecycleOwner.lifecycleScope.launch {
+        val appCtx = ctx.applicationContext ?: ctx
+        while (true) {
+            delay(1000L)
+            val remaining = VitaBridgeBluetoothYieldManager.remainingMs(appCtx, address)
+            if (remaining <= 0L) {
+                VitaBridgeBluetoothYieldManager.processExpiredYields(appCtx)
+                onEnd()
+                break
+            }
+            if (remaining == Long.MAX_VALUE) break
+            onTick(remaining)
+        }
+    }
+
+    private fun formatYieldLampText(
+        ctx: Context,
+        state: VitaBridgeBluetoothYieldManager.YieldState?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): String {
+        if (state == null || state.isIndefinite) {
+            return ctx.getString(R.string.vb_devices_yielded_short)
+        }
+        val rem = VitaBridgeBluetoothYieldManager.remainingMsForState(state, nowMs)
+        return ctx.getString(
+            R.string.vb_devices_yielded_countdown,
+            VitaBridgeBluetoothYieldManager.formatCountdown(rem),
+        )
+    }
+
+    private fun cancelYieldCountdowns() {
+        yieldCountdownJobs.values.forEach { it.cancel() }
+        yieldCountdownJobs.clear()
+    }
+
     private fun renderMyDevicesCard() {
         val binding = _binding ?: return
         val ctx = context ?: return
         val container = binding.vbDevicesCardContainer
         container.removeAllViews()
-        // Any wake pill from the previous render is detached; stop its ticker before rebuilding.
+        // Any wake/yield pill from the previous render is detached; stop its ticker before rebuilding.
         cancelWakeCountdowns()
+        cancelYieldCountdowns()
 
         val prefs = VitaBridgePrefs(ctx)
         val devices = GBApplication.app().deviceManager.devices
@@ -816,11 +884,26 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun buildAlwaysOnRow(ctx: Context, device: GBDevice): View {
+        val yieldState = VitaBridgeBluetoothYieldManager.getActiveState(ctx, device.address)
+        val isYielded = yieldState != null
         val (kind, status) = wearableStatus(device, ctx)
         val battery = device.getBatteryLevel(0)
-        val statusText = if (battery in 0..100) "$status · $battery%" else status
-        val (row, info) = deviceListRow(ctx, device, R.drawable.ic_vb_tab_devices, device.isBusy || isConnecting(device))
-        info.addView(deviceStatusLamp(ctx, kind, statusText))
+        val statusText = when {
+            isYielded -> formatYieldLampText(ctx, yieldState)
+            battery in 0..100 -> "$status · $battery%"
+            else -> status
+        }
+        val (row, info) = deviceListRow(
+            ctx,
+            device,
+            R.drawable.ic_vb_tab_devices,
+            !isYielded && (device.isBusy || isConnecting(device)),
+        )
+        val lamp = deviceStatusLamp(ctx, kind, statusText)
+        info.addView(lamp)
+        if (isYielded && !yieldState.isIndefinite) {
+            startYieldCountdown(ctx, device.address.orEmpty(), lamp)
+        }
 
         val lastSync = VitaBridgePrefs(ctx).lastDeviceSyncMs(device.address)
         if (lastSync > 0L) {
@@ -835,6 +918,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 else -> getString(R.string.vb_devices_synced_date, formatDeviceTimestamp(ctx, lastSync))
             }
             info.addView(deviceCaption(ctx, syncText))
+        }
+
+        if (isYielded) {
+            row.addView(VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_yield_resume_short),
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { resumeYieldedDevice(ctx, device) },
+                leadingIconRes = R.drawable.ic_vb_link,
+            ))
+            return row
         }
 
         val syncAction = device.isBusy || device.isInitialized
@@ -856,6 +950,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 if (current.isInitialized) {
                     service.onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
                 } else if (!isConnecting(current)) {
+                    VitaBridgeBluetoothYieldManager.clearYield(ctx, current.address)
                     maybeShowExperimentalConnectTip(ctx, current)
                     service.connect()
                 }
@@ -874,13 +969,20 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val address = device.address.orEmpty()
         val policy = VitaBridgeScalePowerManager.loadPolicy(ctx, address)
         val now = System.currentTimeMillis()
+        val yieldState = VitaBridgeBluetoothYieldManager.getActiveState(ctx, address, now)
+        val isYielded = yieldState != null
         val remaining = VitaBridgeScalePowerManager.temporaryWakeRemainingMs(address, now)
         val needsWake = VitaBridgeScalePowerManager.needsManualWakeAction(
             policy, now, LocalTime.now(), now + remaining,
         )
         val (kind, status) = scaleStatus(device, needsWake, remaining > 0L, ctx)
-        val (row, info) = deviceListRow(ctx, device, R.drawable.ic_vb_scale, isConnecting(device))
-        info.addView(deviceStatusLamp(ctx, kind, status))
+        val (row, info) = deviceListRow(ctx, device, R.drawable.ic_vb_scale, !isYielded && isConnecting(device))
+        val lampText = if (isYielded) formatYieldLampText(ctx, yieldState, now) else status
+        val lamp = deviceStatusLamp(ctx, kind, lampText)
+        info.addView(lamp)
+        if (isYielded && !yieldState.isIndefinite) {
+            startYieldCountdown(ctx, address, lamp)
+        }
         store.getScaleWeighIn(address)?.let { last ->
             if (last.timestampMs > 0L) {
                 val time = formatDeviceTimestamp(ctx, last.timestampMs)
@@ -892,7 +994,15 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 info.addView(deviceCaption(ctx, getString(R.string.vb_devices_last_weigh, details)))
             }
         }
-        if (needsWake) {
+        if (isYielded) {
+            row.addView(VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_yield_resume_short),
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { resumeYieldedDevice(ctx, device) },
+                leadingIconRes = R.drawable.ic_vb_link,
+            ))
+        } else if (needsWake) {
             if (remaining > 0L) {
                 val countdown = VitaBridgeStatusLampView(ctx).apply {
                     setLamp(VitaBridgeStatusLampView.Kind.ACTIVE, formatWakeCountdown(remaining), bold = true)
@@ -999,6 +1109,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             isConnecting = isConnecting(device),
             isWaitingReconnect = device.state == GBDevice.State.WAITING_FOR_RECONNECT ||
                 device.state == GBDevice.State.WAITING_FOR_SCAN,
+            isYielded = VitaBridgeBluetoothYieldManager.isYielded(ctx, device.address),
         )
         return decision.state.toViewKind() to decision.text(ctx).toString()
     }
@@ -1015,6 +1126,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             isInitialized = device.isInitialized,
             temporarilyAwake = temporarilyAwake,
             needsWake = needsWake,
+            isYielded = VitaBridgeBluetoothYieldManager.isYielded(ctx, device.address),
         )
         return decision.state.toViewKind() to decision.text(ctx).toString()
     }
@@ -1076,6 +1188,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val root = sheet.body
         val scroller = requireNotNull(sheet.scroller)
         var countdown: Job? = null
+        var yieldCountdown: Job? = null
         var previousState: List<Any?>? = null
         fun refresh() {
             val current = GBApplication.app().deviceManager.getDeviceByAddress(address)
@@ -1089,6 +1202,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 null
             }
             val now = System.currentTimeMillis()
+            val yieldState = VitaBridgeBluetoothYieldManager.getActiveState(ctx, address, now)
             val remaining = VitaBridgeScalePowerManager.temporaryWakeRemainingMs(address, now)
             val needsWake = policy?.let {
                 VitaBridgeScalePowerManager.needsManualWakeAction(it, now, LocalTime.now(), now + remaining)
@@ -1096,7 +1210,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             val canPair = policy == null && !VitaBridgeBluetoothBondHelper.isSystemBonded(ctx, address)
             val state = listOf(
                 current.aliasOrName, current.state, current.isBusy, current.getBatteryLevel(0),
-                current.firmwareVersion, policy, remaining > 0L, needsWake, canPair,
+                current.firmwareVersion, policy, remaining > 0L, needsWake, canPair, yieldState,
             )
             if (state == previousState) return
             previousState = state
@@ -1104,14 +1218,38 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             val scrollY = scroller.scrollY
             root.removeAllViews()
             // The drag handle belongs to the shared sheet shell and is not rebuilt on refresh.
-            root.addView(deviceSheetHeader(ctx, current, policy, needsWake, remaining > 0L) {
+            val (headerView, headerLamp) = deviceSheetHeader(ctx, current, policy, needsWake, remaining > 0L, yieldState, now) {
                 dialog.dismiss()
                 showDeviceRenameDialog(ctx, current)
-            })
+            }
+            root.addView(headerView)
             countdown?.cancel()
-            val wakeButton = addDevicePrimaryAction(root, current, policy != null, needsWake, remaining)
-            countdown = if (wakeButton != null && remaining > 0L) {
+            yieldCountdown?.cancel()
+            val yieldBannerBody = if (yieldState != null) {
+                addBluetoothYieldBanner(root, yieldState, now)
+            } else {
+                null
+            }
+            val wakeButton = addDevicePrimaryAction(root, current, policy != null, needsWake, remaining, yieldState)
+            countdown = if (yieldState == null && wakeButton != null && remaining > 0L) {
                 launchWakeCountdown(address, onTick = { wakeButton.text = it }, onEnd = ::refresh)
+            } else {
+                null
+            }
+            yieldCountdown = if (yieldState != null && !yieldState.isIndefinite) {
+                launchYieldCountdown(
+                    ctx = ctx,
+                    address = address,
+                    onTick = { rem ->
+                        val clock = VitaBridgeBluetoothYieldManager.formatCountdown(rem)
+                        headerLamp.setLamp(
+                            VitaBridgeStatusLampView.Kind.WARN,
+                            ctx.getString(R.string.vb_devices_yielded_countdown, clock),
+                        )
+                        yieldBannerBody?.text = ctx.getString(R.string.vb_devices_yield_banner_body_timed, clock)
+                    },
+                    onEnd = ::refresh,
+                )
             } else {
                 null
             }
@@ -1119,7 +1257,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 addExperimentalSupportBanner(root, dialog, current)
             }
             if (policy == null) {
-                addWearableFunctions(root, dialog, current)
+                addWearableFunctions(root, dialog, current, isYielded = yieldState != null)
             } else {
                 val rows = addSheetCard(root, R.string.vb_devices_drawer_functions)
                 addScalePolicy(rows, dialog.context, policy) { updated ->
@@ -1127,6 +1265,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                     renderAll()
                 }
                 addHardwareSettings(rows, dialog, current)
+                if (yieldState == null && isDeviceConnectable(current)) {
+                    addBluetoothYieldRow(rows, dialog, current)
+                }
             }
             addDeviceDisplayOptions(root, dialog, current, canPair)
             addDeviceRemoveAction(root, dialog, current)
@@ -1139,6 +1280,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         refreshDeviceSheet = ::refresh
         dialog.setOnDismissListener {
             countdown?.cancel()
+            yieldCountdown?.cancel()
             if (activeDeviceSheet === dialog) {
                 activeDeviceSheet = null
                 refreshDeviceSheet = null
@@ -1154,12 +1296,16 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         scalePolicy: ScalePowerPolicy?,
         needsWake: Boolean,
         temporarilyAwake: Boolean,
+        yieldState: VitaBridgeBluetoothYieldManager.YieldState?,
+        nowMs: Long,
         onEdit: () -> Unit,
-    ): View {
+    ): Pair<View, VitaBridgeStatusLampView> {
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val (kind, status) = if (scalePolicy == null) wearableStatus(device)
-        else scaleStatus(device, needsWake, temporarilyAwake)
-        return LinearLayout(ctx).apply {
+        val (kind, status) = if (scalePolicy == null) wearableStatus(device, ctx)
+        else scaleStatus(device, needsWake, temporarilyAwake, ctx)
+        val lampText = if (yieldState != null) formatYieldLampText(ctx, yieldState, nowMs) else status
+        val lampView = deviceStatusLamp(ctx, kind, lampText)
+        val header = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, dp(4))
             addView(buildDeviceIconTile(
@@ -1179,10 +1325,10 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                     setTypeface(null, Typeface.BOLD)
                     setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
                 })
-                addView(deviceStatusLamp(ctx, kind, status))
+                addView(lampView)
                 val details = if (scalePolicy == null) {
                     listOfNotNull(
-                        device.getBatteryLevel(0).takeIf { it in 0..100 }?.let {
+                        device.getBatteryLevel(0).takeIf { yieldState == null && it in 0..100 }?.let {
                             getString(R.string.vb_devices_battery, it)
                         },
                         device.firmwareVersion?.takeIf { it.isNotBlank() }?.let { "v$it" },
@@ -1203,6 +1349,49 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 20)
             })
         }
+        return header to lampView
+    }
+
+    private fun addBluetoothYieldBanner(
+        root: LinearLayout,
+        yieldState: VitaBridgeBluetoothYieldManager.YieldState,
+        nowMs: Long,
+    ): TextView {
+        val ctx = root.context
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val bodyText = if (yieldState.isIndefinite) {
+            getString(R.string.vb_devices_yield_banner_body_indefinite)
+        } else {
+            val rem = VitaBridgeBluetoothYieldManager.remainingMsForState(yieldState, nowMs)
+            getString(
+                R.string.vb_devices_yield_banner_body_timed,
+                VitaBridgeBluetoothYieldManager.formatCountdown(rem),
+            )
+        }
+        val bodyView = TextView(ctx).apply {
+            text = bodyText
+            textSize = 12.5f
+            setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+            setPadding(0, dp(4), 0, 0)
+        }
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.vb_bg_box_amber_tint_r12)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) }
+            addView(TextView(ctx).apply {
+                text = getString(R.string.vb_devices_yield_banner_title)
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
+            })
+            addView(bodyView)
+        }
+        root.addView(box)
+        return bodyView
     }
 
     private fun addDevicePrimaryAction(
@@ -1211,9 +1400,16 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         isScale: Boolean,
         needsWake: Boolean,
         remaining: Long,
+        yieldState: VitaBridgeBluetoothYieldManager.YieldState?,
     ): android.widget.Button? {
         val ctx = root.context
-        val button = if (!isScale) {
+        val button = if (yieldState != null) {
+            VitaBridgeButtons.full(
+                ctx,
+                getString(R.string.vb_devices_yield_resume_full),
+                tone = VitaBridgeButtons.Tone.PRIMARY,
+            ) { resumeYieldedDevice(ctx, device) }
+        } else if (!isScale) {
             val disconnect = device.isConnected || isConnecting(device)
             VitaBridgeButtons.full(
                 ctx,
@@ -1224,6 +1420,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 if (disconnect) {
                     service.disconnect()
                 } else {
+                    VitaBridgeBluetoothYieldManager.clearYield(ctx, device.address)
                     maybeShowExperimentalConnectTip(ctx, device)
                     service.connect()
                 }
@@ -1242,7 +1439,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { topMargin = VitaBridgeUiMode.dp(ctx, 10) }
         root.addView(button)
-        return button.takeIf { isScale }
+        return button.takeIf { yieldState == null && isScale }
     }
 
     private fun addExperimentalSupportBanner(
@@ -1312,13 +1509,19 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         root.addView(removeButton)
     }
 
-    private fun addWearableFunctions(root: LinearLayout, dialog: BottomSheetDialog, device: GBDevice) {
+    private fun addWearableFunctions(
+        root: LinearLayout,
+        dialog: BottomSheetDialog,
+        device: GBDevice,
+        isYielded: Boolean,
+    ) {
         val ctx = root.context
         val coordinator = device.deviceCoordinator
         val find = device.isInitialized && coordinator.supportsFindDevice(device)
         val alarms = coordinator.getAlarmSlotCount(device) > 0
         val watchfaces = VitaBridgeWatchfaces.supportsAnyWatchface(device)
-        if (!find && !alarms && !watchfaces && !hasDeviceSpecificSettings(device)) return
+        val canYield = !isYielded && isDeviceConnectable(device)
+        if (!find && !alarms && !watchfaces && !hasDeviceSpecificSettings(device) && !canYield) return
 
         val rows = addSheetCard(root, R.string.vb_devices_drawer_functions)
         if (find) {
@@ -1343,6 +1546,81 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             }
         }
         addHardwareSettings(rows, dialog, device)
+        if (canYield) {
+            addBluetoothYieldRow(rows, dialog, device)
+        }
+    }
+
+    private fun isDeviceConnectable(device: GBDevice): Boolean =
+        runCatching { device.deviceCoordinator.isConnectable }.getOrDefault(false)
+
+    private fun addBluetoothYieldRow(rows: LinearLayout, dialog: BottomSheetDialog, device: GBDevice) {
+        addSheetRow(
+            rows,
+            getString(R.string.vb_devices_yield_row_title),
+            getString(R.string.vb_devices_yield_row_subtitle),
+            chevron = true,
+        ) {
+            showBluetoothYieldDialog(dialog.context, device)
+        }
+    }
+
+    private fun showBluetoothYieldDialog(dialogContext: Context, device: GBDevice) {
+        val durations = listOf(
+            VitaBridgeBluetoothYieldManager.YieldDuration.MINUTES_30,
+            VitaBridgeBluetoothYieldManager.YieldDuration.HOURS_2,
+            VitaBridgeBluetoothYieldManager.YieldDuration.INDEFINITE,
+        )
+        val items = listOf(
+            VitaBridgeDialogs.ChoiceItem(
+                getText(R.string.vb_devices_yield_opt_30m_title),
+                getText(R.string.vb_devices_yield_opt_30m_sub),
+            ),
+            VitaBridgeDialogs.ChoiceItem(
+                getText(R.string.vb_devices_yield_opt_2h_title),
+                getText(R.string.vb_devices_yield_opt_2h_sub),
+            ),
+            VitaBridgeDialogs.ChoiceItem(
+                getText(R.string.vb_devices_yield_opt_indefinite_title),
+                getText(R.string.vb_devices_yield_opt_indefinite_sub),
+            ),
+        )
+        VitaBridgeDialogs.showSingleChoice(
+            context = dialogContext,
+            title = getText(R.string.vb_devices_yield_dialog_title),
+            items = items,
+            selectedIndex = 0,
+            subtitle = getString(R.string.vb_devices_yield_dialog_subtitle, device.aliasOrName),
+        ) { index ->
+            val duration = durations[index]
+            val ctx = context ?: dialogContext
+            VitaBridgeBluetoothYieldManager.yieldDevice(ctx, device, duration)
+            val toastMsg = when (duration) {
+                VitaBridgeBluetoothYieldManager.YieldDuration.MINUTES_30 ->
+                    getString(
+                        R.string.vb_devices_yield_started_timed_toast,
+                        device.aliasOrName,
+                        getString(R.string.vb_devices_yield_duration_30m),
+                    )
+                VitaBridgeBluetoothYieldManager.YieldDuration.HOURS_2 ->
+                    getString(
+                        R.string.vb_devices_yield_started_timed_toast,
+                        device.aliasOrName,
+                        getString(R.string.vb_devices_yield_duration_2h),
+                    )
+                VitaBridgeBluetoothYieldManager.YieldDuration.INDEFINITE ->
+                    getString(R.string.vb_devices_yield_started_indefinite_toast, device.aliasOrName)
+            }
+            GB.toast(ctx, toastMsg, Toast.LENGTH_LONG, GB.INFO)
+            renderAll()
+        }
+    }
+
+    private fun resumeYieldedDevice(ctx: Context, device: GBDevice) {
+        val current = GBApplication.app().deviceManager.getDeviceByAddress(device.address) ?: device
+        VitaBridgeBluetoothYieldManager.resumeDevice(ctx, current)
+        GB.toast(ctx, getString(R.string.vb_devices_yield_resumed_toast, current.aliasOrName), Toast.LENGTH_SHORT, GB.INFO)
+        renderAll()
     }
 
     private fun addHardwareSettings(rows: LinearLayout, dialog: BottomSheetDialog, device: GBDevice) {

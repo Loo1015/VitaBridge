@@ -158,13 +158,17 @@ object VitaBridgeScalePowerManager {
         }
     }
 
+    private fun normalizeAddress(address: String?): String =
+        address?.trim()?.uppercase(Locale.US).orEmpty()
+
     private fun addressSuffix(address: String?): String =
-        address?.trim()?.uppercase(Locale.US)?.takeIf { it.isNotEmpty() }?.let { "_$it" }.orEmpty()
+        normalizeAddress(address).takeIf { it.isNotEmpty() }?.let { "_$it" }.orEmpty()
 
     /** Applies a user edit to this scale's connection and the shared BLE scan filters. */
     fun updateDevicePolicy(context: Context, device: GBDevice, policy: ScalePowerPolicy) {
-        val address = device.address
-        val previous = loadPolicy(context, address)
+        val appCtx = context.applicationContext ?: context
+        val address = normalizeAddress(device.address)
+        val previous = loadPolicy(appCtx, address)
         if (previous == policy) return
         val now = System.currentTimeMillis()
         val localTime = LocalTime.now()
@@ -172,7 +176,11 @@ object VitaBridgeScalePowerManager {
         val wasListening = shouldAllowReconnectAt(previous, now, localTime, wakeUntil)
         if (previous.mode != policy.mode) clearTemporaryWake(address)
         val cancelledSleep = (previous.mode != policy.mode || !policy.sleepAfterWeigh) && cancelPendingSleep(address)
-        savePolicy(context, address, policy)
+        savePolicy(appCtx, address, policy)
+
+        if (VitaBridgeBluetoothYieldManager.isYielded(appCtx, address)) {
+            return
+        }
 
         val listening = shouldAllowReconnectAt(policy, now, localTime, tempWakeUntilMs[address] ?: 0L)
         val service = GBApplication.deviceService(device)
@@ -190,9 +198,10 @@ object VitaBridgeScalePowerManager {
     @JvmStatic
     fun shouldAllowAutoReconnect(device: GBDevice?): Boolean {
         if (device == null) return false
-        val ctx = runCatching { GBApplication.getContext() }.getOrNull() ?: return false
-        val policy = loadPolicy(ctx, device.address)
-        val addr = device.address.orEmpty()
+        val ctx = GBApplication.appOrNull() ?: return false
+        if (VitaBridgeBluetoothYieldManager.isYielded(ctx, device.address)) return false
+        val addr = normalizeAddress(device.address)
+        val policy = loadPolicy(ctx, addr)
         val wakeUntil = tempWakeUntilMs[addr] ?: 0L
         return shouldAllowReconnectAt(
             policy = policy,
@@ -211,7 +220,9 @@ object VitaBridgeScalePowerManager {
      * Read-only (does not clear an expired entry) so countdown UIs can poll it every second.
      */
     fun temporaryWakeRemainingMs(address: String, nowMillis: Long = System.currentTimeMillis()): Long {
-        val until = tempWakeUntilMs[address] ?: return 0L
+        val norm = normalizeAddress(address)
+        if (norm.isEmpty()) return 0L
+        val until = tempWakeUntilMs[norm] ?: return 0L
         return (until - nowMillis).coerceAtLeast(0L)
     }
 
@@ -220,10 +231,11 @@ object VitaBridgeScalePowerManager {
         device: GBDevice,
         durationMs: Long = DEFAULT_TEMP_WAKE_MS
     ) {
-        val appCtx = context.applicationContext
-        val addr = device.address.orEmpty()
+        val appCtx = context.applicationContext ?: context
+        val addr = normalizeAddress(device.address)
         val until = System.currentTimeMillis() + durationMs
         if (addr.isNotBlank()) {
+            VitaBridgeBluetoothYieldManager.clearYield(appCtx, addr)
             clearTemporaryWake(addr)
             tempWakeUntilMs[addr] = until
             cancelPendingSleep(addr)
@@ -256,11 +268,11 @@ object VitaBridgeScalePowerManager {
     @JvmStatic
     fun onScaleReadingRecorded(context: Context, device: GBDevice?) {
         if (device == null) return
-        val appCtx = context.applicationContext
-        val policy = loadPolicy(appCtx, device.address)
+        val appCtx = context.applicationContext ?: context
+        val addr = normalizeAddress(device.address)
+        val policy = loadPolicy(appCtx, addr)
         if (!policy.sleepAfterWeigh) return
 
-        val addr = device.address.orEmpty()
         if (addr.isBlank()) return
         cancelPendingSleep(addr)
 
@@ -289,15 +301,27 @@ object VitaBridgeScalePowerManager {
         mainHandler.postDelayed(sleepRunnable, delayMs)
     }
 
+    @JvmStatic
+    fun cancelPendingWakeAndSleep(address: String?) {
+        val norm = normalizeAddress(address)
+        if (norm.isEmpty()) return
+        clearTemporaryWake(norm)
+        cancelPendingSleep(norm)
+    }
+
     private fun cancelPendingSleep(address: String): Boolean {
-        val task = pendingSleepRunnables.remove(address) ?: return false
+        val norm = normalizeAddress(address)
+        if (norm.isEmpty()) return false
+        val task = pendingSleepRunnables.remove(norm) ?: return false
         mainHandler.removeCallbacks(task)
         return true
     }
 
     private fun clearTemporaryWake(address: String) {
-        tempWakeUntilMs.remove(address)
-        wakeTimeoutRunnables.remove(address)?.let { mainHandler.removeCallbacks(it) }
+        val norm = normalizeAddress(address)
+        if (norm.isEmpty()) return
+        tempWakeUntilMs.remove(norm)
+        wakeTimeoutRunnables.remove(norm)?.let { mainHandler.removeCallbacks(it) }
     }
 
     /**
@@ -308,10 +332,11 @@ object VitaBridgeScalePowerManager {
     @JvmStatic
     fun isManagedByHardwareScan(device: GBDevice?): Boolean {
         if (device == null || !isScaleDevice(device)) return false
-        val rawAddr = device.address?.trim() ?: return false
-        if (rawAddr.isEmpty()) return false
-        if (isTemporarilyAwake(rawAddr)) return false
-        return hardwareWatchedAddresses.contains(rawAddr.uppercase(Locale.US))
+        if (VitaBridgeBluetoothYieldManager.isYielded(device)) return false
+        val normAddr = normalizeAddress(device.address)
+        if (normAddr.isEmpty()) return false
+        if (isTemporarilyAwake(normAddr)) return false
+        return hardwareWatchedAddresses.contains(normAddr)
     }
 
     @JvmStatic
@@ -370,8 +395,10 @@ object VitaBridgeScalePowerManager {
             .filter { dev ->
                 val address = dev.address
                 if (!isScaleDevice(dev) || address.isNullOrBlank()) return@filter false
-                val policy = loadPolicy(appCtx, address)
-                shouldAllowReconnectAt(policy, nowMs, nowTime, tempWakeUntilMs[address] ?: 0L)
+                if (VitaBridgeBluetoothYieldManager.isYielded(appCtx, address)) return@filter false
+                val normAddr = normalizeAddress(address)
+                val policy = loadPolicy(appCtx, normAddr)
+                shouldAllowReconnectAt(policy, nowMs, nowTime, tempWakeUntilMs[normAddr] ?: 0L)
             }
 
         val pendingIntent = buildHardwareScanPendingIntent(appCtx)
@@ -412,16 +439,18 @@ object VitaBridgeScalePowerManager {
      */
     @JvmStatic
     fun onHardwareScanWake(context: Context, address: String) {
+        val normAddr = normalizeAddress(address)
+        if (normAddr.isEmpty()) return
         val nowMs = System.currentTimeMillis()
-        val prev = lastHardwareWakeMs[address] ?: 0L
+        val prev = lastHardwareWakeMs[normAddr] ?: 0L
         if (nowMs - prev < HARDWARE_WAKE_DEBOUNCE_MS) return
 
-        val device = runCatching { GBApplication.app().deviceManager.getDeviceByAddress(address) }.getOrNull()
+        val device = runCatching { GBApplication.app().deviceManager.getDeviceByAddress(normAddr) }.getOrNull()
             ?: return
         if (!isScaleDevice(device) || !shouldAllowAutoReconnect(device)) return
         if (device.isConnected || device.isConnecting || device.isInitializing) return
 
-        lastHardwareWakeMs[address] = nowMs
+        lastHardwareWakeMs[normAddr] = nowMs
         LOG.info("Hardware BLE filter detected scale {}, waking connection", device.aliasOrName)
         runCatching { GBApplication.deviceService(device).connect() }
             .onFailure { e -> LOG.warn("Scale hardware-wake connect failed: {}", e.message) }

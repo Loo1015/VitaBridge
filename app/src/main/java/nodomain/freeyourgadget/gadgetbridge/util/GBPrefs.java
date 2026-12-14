@@ -43,6 +43,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsHeartRateCol
 import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsRange;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.DistanceUnit;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLocationHelper;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
@@ -160,6 +161,9 @@ public class GBPrefs extends Prefs {
     }
 
     public boolean getAutoReconnect(GBDevice device) {
+        if (device != null && VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(device)) {
+            return false;
+        }
         if (VitaBridgeUiMode.isEnabled() && VitaBridgeScalePowerManager.isScaleDevice(device)) {
             return VitaBridgeScalePowerManager.shouldAllowAutoReconnect(device);
         }

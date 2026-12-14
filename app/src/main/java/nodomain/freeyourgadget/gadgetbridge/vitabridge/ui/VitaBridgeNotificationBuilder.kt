@@ -35,6 +35,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService
 import nodomain.freeyourgadget.gadgetbridge.util.GB
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 import java.time.LocalDate
 import java.time.LocalTime
@@ -116,12 +117,43 @@ object VitaBridgeNotificationBuilder {
     }
 
     private fun buildIdle(builder: NotificationCompat.Builder, context: Context) {
-        builder.setSmallIcon(R.drawable.ic_vb_notification_disconnected)
-            .setContentTitle(context.getString(R.string.vb_r2_hc_notif_idle_title))
-            .setContentText(context.getString(R.string.vb_r2_hc_notif_idle_text))
+        val yieldedWearables = runCatching {
+            val activeYielded = VitaBridgeBluetoothYieldManager.getActiveYieldedAddresses(context)
+            if (activeYielded.isEmpty()) {
+                emptyList()
+            } else {
+                GBApplication.appOrNull()?.deviceManager?.devices.orEmpty().filter { dev ->
+                    !VitaBridgeScalePowerManager.isScaleDevice(dev) &&
+                        VitaBridgeBluetoothYieldManager.normalizeAddress(dev.address) in activeYielded
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        when (yieldedWearables.size) {
+            1 -> buildSingle(builder, context, yieldedWearables[0])
+            0 -> {
+                builder.setSmallIcon(R.drawable.ic_vb_notification_disconnected)
+                    .setContentTitle(context.getString(R.string.vb_r2_hc_notif_idle_title))
+                    .setContentText(context.getString(R.string.vb_r2_hc_notif_idle_text))
+            }
+            else -> {
+                builder.setSmallIcon(R.drawable.ic_vb_notification_disconnected)
+                    .setContentTitle(
+                        context.getString(R.string.vb_devices_yielded_notif_multi_title, yieldedWearables.size)
+                    )
+                    .setContentText(context.getString(R.string.vb_devices_yielded_notif_body))
+                    .addAction(
+                        R.drawable.ic_notification,
+                        context.getString(R.string.vb_devices_yield_resume_short),
+                        connectPendingIntent(context, null)
+                    )
+            }
+        }
     }
 
     private fun stateLabel(device: GBDevice, context: Context): String = when {
+        VitaBridgeBluetoothYieldManager.isYielded(context, device.address) ->
+            context.getString(R.string.vb_devices_yielded_short)
         device.isBusy -> context.getString(R.string.vb_r2_hc_notif_state_syncing)
         device.isInitialized -> context.getString(R.string.vb_r2_hc_notif_state_connected)
         device.isConnecting ||
@@ -131,14 +163,22 @@ object VitaBridgeNotificationBuilder {
     }
 
     private fun buildSingle(builder: NotificationCompat.Builder, context: Context, device: GBDevice) {
-        val connected = device.isInitialized
+        val yielded = VitaBridgeBluetoothYieldManager.isYielded(context, device.address)
+        val connected = !yielded && device.isInitialized
         builder.setSmallIcon(
             if (connected) R.drawable.ic_vb_notification_connected
             else R.drawable.ic_vb_notification_disconnected
         )
         builder.setContentTitle("${device.aliasOrName} · ${stateLabel(device, context)}")
 
-        if (connected) {
+        if (yielded) {
+            builder.setContentText(context.getString(R.string.vb_devices_yielded_notif_body))
+            builder.addAction(
+                R.drawable.ic_notification,
+                context.getString(R.string.vb_devices_yield_resume_short),
+                connectPendingIntent(context, device)
+            )
+        } else if (connected) {
             val parts = mutableListOf<String>()
             val battery = device.getBatteryLevel(0)
             if (battery in 0..100) parts.add(context.getString(R.string.vb_r2_hc_notif_battery, battery))
@@ -183,7 +223,9 @@ object VitaBridgeNotificationBuilder {
         context: Context,
         displayDevices: List<GBDevice>
     ) {
-        val connectedCount = displayDevices.count { it.isInitialized }
+        val connectedCount = displayDevices.count {
+            it.isInitialized && !VitaBridgeBluetoothYieldManager.isYielded(context, it.address)
+        }
         builder.setSmallIcon(
             if (connectedCount > 0) R.drawable.ic_vb_notification_connected
             else R.drawable.ic_vb_notification_disconnected
@@ -219,20 +261,30 @@ object VitaBridgeNotificationBuilder {
             NotificationCompat.BigTextStyle().bigText(bigText).setBigContentTitle(title)
         )
 
-        if (displayDevices.any { it.isInitialized && it.deviceCoordinator.supportsDataFetching(it) }) {
+        if (displayDevices.any {
+                it.isInitialized &&
+                    !VitaBridgeBluetoothYieldManager.isYielded(context, it.address) &&
+                    it.deviceCoordinator.supportsDataFetching(it)
+            }
+        ) {
             builder.addAction(
                 R.drawable.ic_refresh,
                 context.getString(R.string.vb_r2_hc_notif_action_sync_all),
                 fetchPendingIntent(context, null),
             )
         } else if (displayDevices.any {
-                it.state == GBDevice.State.NOT_CONNECTED ||
+                VitaBridgeBluetoothYieldManager.isYielded(context, it.address) ||
+                    it.state == GBDevice.State.NOT_CONNECTED ||
                     it.state == GBDevice.State.WAITING_FOR_RECONNECT
             }
         ) {
+            val allYielded = displayDevices.all { VitaBridgeBluetoothYieldManager.isYielded(context, it.address) }
             builder.addAction(
                 R.drawable.ic_notification,
-                context.getString(R.string.vb_r2_hc_notif_action_reconnect),
+                context.getString(
+                    if (allYielded) R.string.vb_devices_yield_resume_short
+                    else R.string.vb_r2_hc_notif_action_reconnect
+                ),
                 connectPendingIntent(context, null)
             )
         }
@@ -259,11 +311,12 @@ object VitaBridgeNotificationBuilder {
         val intent = Intent(context, DeviceCommunicationService::class.java).apply {
             setPackage(context.packageName)
             action = DeviceService.ACTION_CONNECT
+            putExtra(DeviceService.EXTRA_CLEAR_YIELD, true)
             device?.let { putExtra(GBDevice.EXTRA_DEVICE, it) }
         }
         return PendingIntent.getService(
             context,
-            2,
+            if (device == null) 3 else 2,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

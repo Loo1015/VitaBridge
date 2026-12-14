@@ -183,6 +183,11 @@ public class Widget extends AppWidgetProvider {
             GB.toast(context,
                     context.getString(R.string.device_not_connected),
                     Toast.LENGTH_SHORT, GB.ERROR);
+            if (deviceForWidget != null
+                    && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                        .clearYield(context, deviceForWidget.getAddress());
+            }
             GBApplication.deviceService(deviceForWidget).connect();
             GB.toast(context,
                     context.getString(R.string.connecting),

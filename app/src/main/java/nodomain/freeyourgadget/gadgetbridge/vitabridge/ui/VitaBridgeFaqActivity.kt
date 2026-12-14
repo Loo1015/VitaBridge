@@ -106,7 +106,11 @@ class VitaBridgeFaqActivity : AppCompatActivity() {
                 question = this@VitaBridgeFaqActivity.getString(R.string.vb_ui_s_a49c6781),
                 answer = this@VitaBridgeFaqActivity.getString(R.string.vb_ui_s_cebd88d2),
                 actionLabel = this@VitaBridgeFaqActivity.getString(R.string.vb_ui_s_9480ca50)
-            ) { startActivity(Intent(this, VitaBridgeKeepAliveActivity::class.java)) }
+            ) { startActivity(Intent(this, VitaBridgeKeepAliveActivity::class.java)) },
+            FaqItem(
+                question = this@VitaBridgeFaqActivity.getString(R.string.vb_faq_nfc_coexistence_q),
+                answer = this@VitaBridgeFaqActivity.getString(R.string.vb_faq_nfc_coexistence_a),
+            ),
         )
 
         val search = VitaBridgeSearchBar.create(
