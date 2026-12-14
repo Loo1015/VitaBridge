@@ -172,6 +172,11 @@
             android:exported="false"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.DataManagementActivity" />
         <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.AuthKeyActivity" />
+        <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity"
             android:exported="false"
             android:label="@string/vitabridge_webhook_nav_title"

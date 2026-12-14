@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AuthKeyActivity 入口与回填提示 -->
+    <string name="vb_ak_fetch_entry_button">从官方账号一键获取配对密钥</string>
+    <string name="vb_ak_fetch_filled_toast">已自动填入配对密钥，请点击保存并连接。</string>
+
+    <!-- VitaBridgeVendorAuthKeyFetchActivity 页头与隐私说明 -->
+    <string name="vb_ak_fetch_title">获取配对密钥</string>
+    <string name="vb_ak_fetch_subtitle_target">目标设备：%1$s（%2$s）</string>
+    <string name="vb_ak_fetch_privacy_title">直连官方 · 零中转 · 阅后即焚</string>
+    <string name="vb_ak_fetch_privacy_body">登录请求仅直连小米或 Zepp 官方 HTTPS 接口，不经过任何第三方或 VitaBridge 服务器。密钥提取完成后会立即注销临时会话并清零内存凭据与 Cookie。</string>
+
+    <!-- 通道与登录方式分段 -->
+    <string name="vb_ak_fetch_provider_mi_fitness">小米运动健康</string>
+    <string name="vb_ak_fetch_provider_zepp">Zepp · 华米</string>
+    <string name="vb_ak_fetch_provider_mi_home">米家</string>
+    <string name="vb_ak_fetch_mode_qr">扫码登录（推荐）</string>
+    <string name="vb_ak_fetch_mode_password">账号密码</string>
+
+    <!-- 分区选择 -->
+    <string name="vb_ak_fetch_region_section">账号分区</string>
+    <string name="vb_ak_fetch_region_mi_fitness_label">小米运动健康服务器</string>
+    <string name="vb_ak_fetch_region_mi_fitness_auto">自动探测（默认 + 国际区）</string>
+    <string name="vb_ak_fetch_region_mi_home_label">米家服务器分区</string>
+    <string name="vb_ak_fetch_region_zepp_cn">中国大陆</string>
+    <string name="vb_ak_fetch_region_zepp_global">国际区</string>
+    <string name="vb_ak_fetch_region_cn">中国大陆 (cn)</string>
+    <string name="vb_ak_fetch_region_de">欧洲 (de)</string>
+    <string name="vb_ak_fetch_region_sg">新加坡 (sg)</string>
+    <string name="vb_ak_fetch_region_us">美国 (us)</string>
+    <string name="vb_ak_fetch_region_ru">俄罗斯 (ru)</string>
+    <string name="vb_ak_fetch_region_tw">中国台湾 (tw)</string>
+    <string name="vb_ak_fetch_region_in">印度 (in)</string>
+    <string name="vb_ak_fetch_region_i2">国际 (i2)</string>
+
+    <!-- 扫码登录 -->
+    <string name="vb_ak_fetch_qr_intro">生成小米官方登录二维码，可用另一台设备扫码确认，或直接在本机官方登录页打开授权。</string>
+    <string name="vb_ak_fetch_qr_generate">生成小米官方登录二维码</string>
+    <string name="vb_ak_fetch_qr_waiting">正在等待小米官方确认登录…</string>
+    <string name="vb_ak_fetch_qr_open_browser">在本机官方登录页打开</string>
+    <string name="vb_ak_fetch_qr_refresh">刷新二维码</string>
+    <string name="vb_ak_fetch_qr_cancel">取消</string>
+    <string name="vb_ak_fetch_qr_cd">小米官方登录二维码</string>
+    <string name="vb_ak_fetch_no_browser">未找到可用的浏览器应用，请改用其他设备扫码或账号密码登录。</string>
+
+    <!-- 账密表单 -->
+    <string name="vb_ak_fetch_account_label_xiaomi">小米账号</string>
+    <string name="vb_ak_fetch_account_hint_xiaomi">手机号、邮箱或小米 ID</string>
+    <string name="vb_ak_fetch_account_label_zepp">Zepp / Zepp Life 账号</string>
+    <string name="vb_ak_fetch_account_hint_zepp">邮箱或手机号</string>
+    <string name="vb_ak_fetch_password_label">密码</string>
+    <string name="vb_ak_fetch_password_hint">输入账号密码</string>
+    <string name="vb_ak_fetch_submit">登录并获取密钥</string>
+    <string name="vb_ak_fetch_account_required">请输入账号。</string>
+    <string name="vb_ak_fetch_password_required">请输入密码。</string>
+
+    <!-- 进行中提示 -->
+    <string name="vb_ak_fetch_status_signing_in">正在连接官方接口登录…</string>
+    <string name="vb_ak_fetch_status_fetching_devices">正在拉取设备配对密钥…</string>
+    <string name="vb_ak_fetch_status_completing_2fa">正在完成安全验证并拉取密钥…</string>
+
+    <!-- 官方图形验证码弹窗 -->
+    <string name="vb_ak_fetch_captcha_title">官方图形验证码</string>
+    <string name="vb_ak_fetch_captcha_subtitle">请手动输入下方官方图片中的验证码字符。</string>
+    <string name="vb_ak_fetch_captcha_label">验证码</string>
+    <string name="vb_ak_fetch_captcha_hint">输入验证码</string>
+    <string name="vb_ak_fetch_captcha_submit">继续验证</string>
+    <string name="vb_ak_fetch_captcha_empty">请输入验证码。</string>
+    <string name="vb_ak_fetch_captcha_cd">官方图形验证码图片</string>
+
+    <!-- 隔离 2FA 全屏覆盖层 -->
+    <string name="vb_ak_fetch_2fa_title">官方二次安全验证</string>
+    <string name="vb_ak_fetch_2fa_subtitle">隔离会话 · 关闭或完成后立即清零</string>
+    <string name="vb_ak_fetch_2fa_close">取消</string>
+
+    <!-- 设备结果列表 -->
+    <string name="vb_ak_fetch_results_section">已找到设备（%1$d 台）</string>
+    <string name="vb_ak_fetch_matched_badge">已自动匹配当前设备</string>
+    <string name="vb_ak_fetch_use_matched">使用此密钥并返回</string>
+    <string name="vb_ak_fetch_use_key">选用</string>
+    <string name="vb_ak_fetch_device_meta">%1$s · 密钥 %2$s</string>
+    <string name="vb_ak_fetch_device_key_only">密钥 %1$s</string>
+    <string name="vb_ak_fetch_fetch_again">重新登录拉取</string>
+
+    <!-- 错误提示 -->
+    <string name="vb_ak_fetch_err_invalid_credentials">账号或密码错误，请检查所选分区与凭据后重试。</string>
+    <string name="vb_ak_fetch_err_captcha_invalid">验证码错误，请重试。</string>
+    <string name="vb_ak_fetch_err_qr_expired">登录二维码已过期，请刷新后重试。</string>
+    <string name="vb_ak_fetch_err_qr_refused">登录授权已被取消或拒绝。</string>
+    <string name="vb_ak_fetch_err_network">网络请求失败，请检查网络连接后重试。</string>
+    <string name="vb_ak_fetch_err_rate_limited">请求过于频繁，请稍后再试。</string>
+    <string name="vb_ak_fetch_err_no_devices">当前账号与分区下未找到含配对密钥的设备，请尝试切换服务器分区或通道。</string>
+    <string name="vb_ak_fetch_err_untrusted_redirect">已拦截指向官方白名单域名之外的异常跳转。</string>
+    <string name="vb_ak_fetch_err_unexpected">官方接口返回异常，建议改用扫码登录或检查分区后重试。</string>
+</resources>

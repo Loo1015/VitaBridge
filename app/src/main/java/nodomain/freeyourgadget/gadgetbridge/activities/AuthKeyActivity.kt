@@ -8,8 +8,10 @@ import android.view.MenuItem
 import android.view.View
 import android.widget.Button
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
@@ -20,8 +22,10 @@ import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceHelper
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.AuthKeyProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchActivity
 import java.util.Locale
 
 class AuthKeyActivity : AbstractGBActivity() {
@@ -31,6 +35,23 @@ class AuthKeyActivity : AbstractGBActivity() {
     private var secondaryAuthKeyPref: String? = null
     private var resolvedHelpUrl: String? = null
     private var resolvedGuidance: VitaBridgeAuthKeyGuideHelper.AuthKeyGuidance? = null
+
+    private val vendorAuthKeyFetchLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            if (result.resultCode != RESULT_OK) return@registerForActivityResult
+            val fetchedKey = result.data
+                ?.getStringExtra(VitaBridgeVendorAuthKeyFetchActivity.EXTRA_FETCHED_AUTH_KEY)
+                ?.trim()
+                .orEmpty()
+            if (fetchedKey.isEmpty()) return@registerForActivityResult
+            val normalized = VitaBridgeAuthKeyGuideHelper.normalizeAuthKey(fetchedKey) { candidate ->
+                coordinator?.validateAuthKey(candidate) == true
+            }
+            binding.authKeyEditText.setText(normalized)
+            binding.authKeyEditText.setSelection(normalized.length)
+            binding.authKeyInputLayout.error = null
+            Toast.makeText(this, R.string.vb_ak_fetch_filled_toast, Toast.LENGTH_SHORT).show()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -158,6 +179,37 @@ class AuthKeyActivity : AbstractGBActivity() {
                 finish()
             } else {
                 binding.authKeyInputLayout.error = getString(R.string.invalid_auth_key_message)
+            }
+        }
+
+        binding.root.findViewById<Button>(R.id.vb_auth_key_cloud_fetch_button)?.apply {
+            val guidance = resolvedGuidance
+            val accepts32 = currentCoordinator.validateAuthKey("0123456789abcdef0123456789abcdef") ||
+                currentCoordinator.validateAuthKey("0x0123456789abcdef0123456789abcdef")
+            val showCloudFetch = VitaBridgeUiMode.isEnabled() &&
+                BuildConfig.INTERNET_ACCESS &&
+                guidance != null &&
+                guidance.formatKind in setOf(
+                    VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_WEARABLE,
+                    VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE,
+                ) &&
+                accepts32
+            visibility = if (showCloudFetch) View.VISIBLE else View.GONE
+            if (showCloudFetch) {
+                val defaultProvider = AuthKeyProvider.defaultForDevice(
+                    isScale = guidance.formatKind == VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE,
+                    manufacturer = currentCoordinator.manufacturer,
+                )
+                setOnClickListener {
+                    vendorAuthKeyFetchLauncher.launch(
+                        VitaBridgeVendorAuthKeyFetchActivity.newIntent(
+                            context = this@AuthKeyActivity,
+                            targetMac = currentCandidate.macAddress,
+                            targetName = currentCandidate.name,
+                            defaultProvider = defaultProvider,
+                        ),
+                    )
+                }
             }
         }
 
