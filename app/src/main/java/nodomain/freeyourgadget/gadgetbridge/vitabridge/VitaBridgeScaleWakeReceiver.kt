@@ -91,6 +91,8 @@ class VitaBridgeScaleWakeReceiver : BroadcastReceiver() {
                 val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
                 if (state == BluetoothAdapter.STATE_ON) {
                     VitaBridgeScalePowerManager.syncHardwareScanWatch(context.applicationContext)
+                } else if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
+                    VitaBridgeScalePowerManager.clearHardwareScanWatchState()
                 }
             }
             Intent.ACTION_BOOT_COMPLETED -> {

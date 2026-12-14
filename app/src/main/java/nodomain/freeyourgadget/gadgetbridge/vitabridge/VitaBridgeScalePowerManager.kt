@@ -92,6 +92,7 @@ object VitaBridgeScalePowerManager {
     private val wakeTimeoutRunnables = ConcurrentHashMap<String, Runnable>()
     private val pendingSleepRunnables = ConcurrentHashMap<String, Runnable>()
     private val lastHardwareWakeMs = ConcurrentHashMap<String, Long>()
+    private val hardwareWatchedAddresses = ConcurrentHashMap.newKeySet<String>()
     @Volatile
     private var lastUserPresentCheckMs: Long = 0L
 
@@ -300,21 +301,66 @@ object VitaBridgeScalePowerManager {
     }
 
     /**
+     * Returns true when this dormant BLE scale is actively monitored by the Android 8+
+     * hardware-filtered PendingIntent BLE scan (and not inside an explicit manual-wake window),
+     * so periodic software AlarmManager polling can safely skip it.
+     */
+    @JvmStatic
+    fun isManagedByHardwareScan(device: GBDevice?): Boolean {
+        if (device == null || !isScaleDevice(device)) return false
+        val rawAddr = device.address?.trim() ?: return false
+        if (rawAddr.isEmpty()) return false
+        if (isTemporarilyAwake(rawAddr)) return false
+        return hardwareWatchedAddresses.contains(rawAddr.uppercase(Locale.US))
+    }
+
+    @JvmStatic
+    fun clearHardwareScanWatchState() {
+        hardwareWatchedAddresses.clear()
+    }
+
+    internal fun setHardwareWatchedAddressesForTest(addresses: Collection<String>) {
+        hardwareWatchedAddresses.clear()
+        for (addr in addresses) {
+            val normalized = addr.trim().uppercase(Locale.US)
+            if (normalized.isNotEmpty()) {
+                hardwareWatchedAddresses.add(normalized)
+            }
+        }
+    }
+
+    /**
      * Registers (or stops) an Android 8+ hardware-filtered PendingIntent BLE scan for paired scales
      * so the Bluetooth controller wakes VitaBridge even across overnight Doze when the user steps on
      * the scale without opening the app.
      */
     @JvmStatic
     fun syncHardwareScanWatch(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            hardwareWatchedAddresses.clear()
+            return
+        }
+        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            hardwareWatchedAddresses.clear()
+            return
+        }
         val appCtx = context.applicationContext
-        if (!hasScanPermission(appCtx)) return
+        if (!hasScanPermission(appCtx)) {
+            hardwareWatchedAddresses.clear()
+            return
+        }
 
-        val btManager = appCtx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return
-        val adapter = btManager.adapter ?: return
-        if (adapter.state != BluetoothAdapter.STATE_ON) return
-        val scanner = adapter.bluetoothLeScanner ?: return
+        val btManager = appCtx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter = btManager?.adapter
+        if (adapter == null || adapter.state != BluetoothAdapter.STATE_ON) {
+            hardwareWatchedAddresses.clear()
+            return
+        }
+        val scanner = adapter.bluetoothLeScanner
+        if (scanner == null) {
+            hardwareWatchedAddresses.clear()
+            return
+        }
 
         val nowMs = System.currentTimeMillis()
         val nowTime = LocalTime.now()
@@ -332,6 +378,7 @@ object VitaBridgeScalePowerManager {
         runCatching {
             if (targetScales.isEmpty()) {
                 scanner.stopScan(pendingIntent)
+                hardwareWatchedAddresses.clear()
                 LOG.debug("Stopped hardware-filtered scale BLE scan (no active listening scales)")
             } else {
                 val filters = targetScales.map { dev ->
@@ -342,10 +389,19 @@ object VitaBridgeScalePowerManager {
                     .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
                     .build()
                 scanner.stopScan(pendingIntent)
-                scanner.startScan(filters, settings, pendingIntent)
-                LOG.info("Registered hardware-filtered PendingIntent BLE scan for {} scale(s)", filters.size)
+                val status = scanner.startScan(filters, settings, pendingIntent)
+                if (status == 0) {
+                    val watched = targetScales.mapNotNull { it.address?.trim()?.uppercase(Locale.US) }
+                    hardwareWatchedAddresses.clear()
+                    hardwareWatchedAddresses.addAll(watched)
+                    LOG.info("Registered hardware-filtered PendingIntent BLE scan for {} scale(s)", filters.size)
+                } else {
+                    hardwareWatchedAddresses.clear()
+                    LOG.warn("Hardware-filtered PendingIntent BLE scan failed with status={}", status)
+                }
             }
         }.onFailure { e ->
+            hardwareWatchedAddresses.clear()
             LOG.warn("Failed updating hardware-filtered scale BLE scan: {}", e.message)
         }
     }
@@ -390,6 +446,7 @@ object VitaBridgeScalePowerManager {
         for (dev in devices) {
             if (!isScaleDevice(dev)) continue
             if (!shouldAllowAutoReconnect(dev)) continue
+            if (isManagedByHardwareScan(dev)) continue
             if (dev.state == GBDevice.State.NOT_CONNECTED) {
                 LOG.info("User-present self-check recovering dormant scale {}", dev.aliasOrName)
                 runCatching { GBApplication.deviceService(dev).connect() }

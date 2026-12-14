@@ -37,6 +37,7 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
 
 public class AutoConnectIntervalReceiver extends BroadcastReceiver {
 
@@ -70,6 +71,12 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
             boolean scheduleAutoConnect = false;
             boolean allDevicesInitialized = true;
             for (GBDevice device : devices) {
+                if (VitaBridgeScalePowerManager.isManagedByHardwareScan(device)) {
+                    // Dormant BLE scales covered by Android 8+ hardware-filtered BLE scan are woken
+                    // directly by the BT controller on advertisement; skipping software polling
+                    // avoids 64s RTC_WAKEUP storms and keeps backoff fast for wearables.
+                    continue;
+                }
                 if (!device.isInitialized()) {
                     allDevicesInitialized = false;
                     if (device.getState() == GBDevice.State.WAITING_FOR_RECONNECT) {
@@ -87,10 +94,15 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
                 LOG.info("will reset connection delay, all devices are initialized!");
                 mDelay = Integer.MAX_VALUE;
                 mBackingOff = false;
+                if (mScheduled) {
+                    cancelScheduledReconnect();
+                }
                 return;
             }
             if (scheduleAutoConnect && !mScheduled) {
                 scheduleReconnect();
+            } else if (!scheduleAutoConnect && mScheduled) {
+                cancelScheduledReconnect();
             }
         } else if (action.equals("GB_RECONNECT")) {
             mScheduled = false;
@@ -100,6 +112,9 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
                 return;
             }
             for (GBDevice device : devices) {
+                if (VitaBridgeScalePowerManager.isManagedByHardwareScan(device)) {
+                    continue;
+                }
                 if (device.getState() == GBDevice.State.WAITING_FOR_RECONNECT) {
                     LOG.info("time based re-connect to {} ({})", device.getAddress(), device.getName());
                     GBApplication.deviceService(device).connect();
@@ -116,22 +131,34 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
         mDelay = Math.min(mDelay * 2, 64000);
     }
 
+    private PendingIntent buildReconnectPendingIntent() {
+        Intent intent = new Intent("GB_RECONNECT");
+        intent.setPackage(BuildConfig.APPLICATION_ID);
+        return PendingIntent.getBroadcast(GBApplication.getContext(), 0, intent, PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private void scheduleReconnect(int delay) {
         LOG.info("scheduling reconnect in {}ms", delay);
         AlarmManager am = (AlarmManager) (GBApplication.getContext().getSystemService(Context.ALARM_SERVICE));
-        Intent intent = new Intent("GB_RECONNECT");
-        intent.setPackage(BuildConfig.APPLICATION_ID);
-        PendingIntent pendingIntent = PendingIntent.getBroadcast(GBApplication.getContext(), 0, intent, PendingIntent.FLAG_IMMUTABLE);
         am.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 Calendar.getInstance().
                 getTimeInMillis() + delay,
-                pendingIntent
+                buildReconnectPendingIntent()
         );
         mScheduled = true;
     }
 
+    private void cancelScheduledReconnect() {
+        AlarmManager am = (AlarmManager) (GBApplication.getContext().getSystemService(Context.ALARM_SERVICE));
+        if (am != null) {
+            am.cancel(buildReconnectPendingIntent());
+        }
+        mScheduled = false;
+    }
+
     public void destroy() {
+        cancelScheduledReconnect();
         LocalBroadcastManager.getInstance(service).unregisterReceiver(this);
     }
 
