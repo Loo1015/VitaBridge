@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPLv3-0EA5E9.svg?style=flat-square" alt="License: AGPLv3" /></a>
   <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-16A34A.svg?style=flat-square" alt="Android 7.0+ (API 24)" /></a>
   <a href="#mcp-server-与-ai-接入"><img src="https://img.shields.io/badge/MCP_Server-Ready-0284C7.svg?style=flat-square" alt="MCP Server: Ready" /></a>
-  <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Release-v0.1.0--beta.4-EA580C.svg?style=flat-square" alt="Release: v0.1.0-beta.4" /></a>
+  <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Release-v0.2.0-16A34A.svg?style=flat-square" alt="Release: v0.2.0" /></a>
   <a href="https://codeberg.org/Freeyourgadget/Gadgetbridge/"><img src="https://img.shields.io/badge/Based%20on-Gadgetbridge-475569.svg?style=flat-square" alt="Based on Gadgetbridge" /></a>
 </p>
 
@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/a23810dc-6475-4337-b89a-a0da3465dab8
 </details>
 
 > [!NOTE]
-> **当前为公开 Beta 版（`v0.1.0-beta.4`）**：核心蓝牙同步（Android 12+ 免定位扫描、重连自愈与按 MAC 手动添加）、内置配对密钥指南与公共节点 `https://api.vitabridge.org`（含公开只读 Demo Key 体验）已上线公测，欢迎通过 App 内 **「报告设备问题」** 或 [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues) 反馈设备兼容与体验问题。
+> **最新版本（`v0.2.0` 正式版）**：支持免定位蓝牙直连（Android 12+）、App 内直登小米 / Zepp 拉配对密钥、官方导出包一键迁移历史数据、NFC 共存临时让出蓝牙，以及公共远程 MCP 节点 `https://api.vitabridge.org`（含公开只读 Demo Key）；欢迎通过 App 内 **「报告设备问题」** 或 [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues) 反馈。
 
 ---
 
@@ -108,12 +108,12 @@ https://github.com/user-attachments/assets/a23810dc-6475-4337-b89a-a0da3465dab8
 
 专注硬件连接与健康数据流转——默认全存本机、不强制注册，专业训练记录继续交给码表或你顺手的运动 App。
 
-- ⌚ **免厂商 App 蓝牙直连** — 基于 Gadgetbridge（600+ 设备）· 手环 / 手表 / 体脂秤 · 通知与天气
+- ⌚ **免厂商 App 蓝牙直连** — 基于 Gadgetbridge（600+ 设备）· 内置小米 / Zepp 密钥拉取 · 支持临时让出蓝牙与官方 App 共存办 NFC / 升固件
 - 🤖 **自带远程 MCP Server** — 注册后**复制一句话**即可接入 AI 助理 · 支持多把只读 API 密钥与 REST API
 - 🔗 **外部训练 App 自动导入** — 通过 **Health Connect** 自动接入 **Open Gym** 等外部 App，并补全手环连续心率
 - 🎨 **清爽纸张看板** — 中英双语 · 浅色 / 深色 / 纯黑主题 · 卡片排序 · 一键复制简报
 - 🔌 **多通道开放导出** — Health Connect 双向互通 · 本地导出（按天离线 JSONL，接 Obsidian）· Webhook 推送
-- 🧰 **实用辅助** — 本地表盘 · ZIP 备份迁移 · 后台运行检查 *（另支持 `.gpx`/`.fit` 导入与离线轨迹查看）*
+- 🧰 **迁移与实用工具** — 官方导出包一键迁移（Zepp Life / 小米 / 华为荣耀）· 本地表盘 · ZIP 整库备份 · 后台检查 *（另支持 `.gpx`/`.fit` 导入）*
 
 ---
 
@@ -170,7 +170,7 @@ VitaBridge 配套开源 **远程 MCP Server**（[`vitabridge-server`](https://gi
 
 ## 快速上手
 
-1. **下载安装**：前往 [Releases](https://github.com/Loo1015/VitaBridge/releases) 下载 `VitaBridge-v0.1.0-beta.4-release.apk`（独立包名 `nodomain.freeyourgadget.vitabridge`，**可与原版 Gadgetbridge 共存**，后续可在 **「设置 → 关于」** 直接检查更新）。
+1. **下载安装**：前往 [Releases](https://github.com/Loo1015/VitaBridge/releases) 下载 `VitaBridge-v0.2.0-release.apk`（独立包名 `nodomain.freeyourgadget.vitabridge`，**可与原版 Gadgetbridge 共存**，后续可在 **「设置 → 关于 VitaBridge」** 直接检查更新）。
 2. **授权并配对**：按引导授予蓝牙与通知权限 → 在 **「设备」** 页点 `+` 配对手环 / 手表 / 体脂秤 → 有外部训练 App（如 Open Gym）就顺手开启 **Health Connect**。
 3. **一句话接入 AI（可选，2 步搞定）**：打开 **「设置 → 导出与推送」**（或 **「设备 → 数据出口 → 一键接入 AI 助理」**）→ 在 **「一键配置」** 页完成邮箱注册登录（已默认官方节点，自动上传近 30 天摘要）→ 点 **「复制一句话接入指令」**，粘贴发给你的个人 Agent 就完了。
    - *需要进阶选项？* 折叠区支持切换自托管服务器、查看 `MCP JSON` / `仅 REST` 与管理多把只读 API 密钥；同页也可按需开启 **本地导出**（按天 JSONL）或 **Webhook 推送**（需自备 VPS）。
@@ -178,11 +178,11 @@ VitaBridge 配套开源 **远程 MCP Server**（[`vitabridge-server`](https://gi
 > [!TIP]
 > **首次上手避坑**（更多详见 [设备兼容性 FAQ](docs/VITABRIDGE_COMPATIBILITY_FAQ.md)）：
 > - **Android 13+ 通知权限开关灰掉**：侧载 APK 需先在系统「应用信息 → 右上角三点 → **允许受限设置**」解锁。
-> - **配对前先断开 / 关闭官方厂商 App**：避免后台抢连蓝牙导致配对失败或漏同步。
+> - **配对前先强停官方厂商 App（不要解绑）**：日常强停防止抢连，手环内已开的 NFC 公交卡 / 门禁卡可继续离线照常刷卡；偶发需要充值或升固件时，在 **「设备」** 页点 **「临时让出蓝牙给官方 App」** 即可共存操作。
 > - **国产手机防杀后台**：请在多任务界面给 VitaBridge 卡片**加锁**，并在 **「设置 → 后台运行检查」** 放行自启动与电池优化。
 > - **体脂秤免开 App 读数**：隔夜自动唤醒需等待蓝牙低功耗扫描窗口，上秤后请**站稳 5–10 秒**直至测量完成。
 > - **本地导出（JSONL）**：请选择**手机本地目录**（勿直选 Google 云盘，需要上云推荐配合 Syncthing / FolderSync）。
-> - **原版 Gadgetbridge 老用户**：可在 **「设置 → 备份与迁移」** 直接导入原版 `gadgetbridge_*.zip` 备份，一键迁移历史数据。
+> - **迁移历史数据**：在 **「设置 → 备份与迁移」** 支持一键导入 Zepp Life / 小米 / 华为荣耀官方导出 ZIP，也支持直接导入原版 `gadgetbridge_*.zip` 备份。
 
 <details>
 <summary><strong>校验官方 Release APK 签名指纹（SHA-256）</strong></summary>
@@ -223,7 +223,7 @@ F8:57:9E:EB:B8:69:68:EB:89:78:67:83:E5:35:67:04:90:9B:FF:AB:DC:E8:5C:56:E3:9D:AC
 
 ### 穿戴与体脂秤
 
-- **手环 / 手表**：覆盖 **荣耀、华为（含 Band 11 / 11 Pro）、小米 / Redmi、华米 Amazfit / ZeppOS、Garmin、Pebble、Fossil、CASIO** 等上游生态主流品牌（加密机型如小米 / 华米需填入 AuthKey，App 内自带离线图文步骤卡片，官网详见 [配对密钥指南](https://vitabridge.org/docs/pairing-key/)）。
+- **手环 / 手表**：覆盖 **荣耀、华为（含 Band 11 / 11 Pro）、小米 / Redmi、华米 Amazfit / ZeppOS、Garmin、Pebble、Fossil、CASIO** 等上游生态主流品牌（加密机型如小米 / 华米可在配对密钥页点 **「从官方账号一键获取配对密钥」** 直接拉取，也可按站内离线图文或官网 [配对密钥指南](https://vitabridge.org/docs/pairing-key/) 操作）。
   - 已知暂不支持：荣耀手表 5 / 6 等采用新版 PAKE 认证的机型。
 - **智能体脂秤**：支持 **小米体重秤 1 / 2**、**小米体脂秤 1 / 2**、OneByone、QN-Scale 芯海公版、通用蓝牙秤，以及实验性支持的 **小米体脂秤 S400 / S400 Pro**、**小米 S800 / S200**（*仅体重*）、**OKOK / 芯海广播秤**、**云麦好轻（SE / Mini / 3 代）** 与 **有品 PICOOC Mini Lite**；带原始阻抗上报的秤均支持本地围度校准。
 - 更多型号请查 [Gadgetbridge Supported Devices](https://gadgetbridge.org/gadgets/)、App 内 **「支持设备」** 页，或阅读：
