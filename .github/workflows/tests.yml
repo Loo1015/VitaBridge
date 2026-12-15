@@ -80,20 +80,22 @@ jobs:
 
       # The combined test invocation repeatedly canceled before Gradle could report results.
       # Run one flavor at a time and cap Gradle workers to reduce pressure on the runner.
+      # Use Google's Maven Central mirror first via CI-only init script to avoid Maven Central
+      # HTTP 429 rate limits on shared GitHub-hosted runner IPs.
       - name: Run VitaBridge unit tests
-        run: ./gradlew :app:testVitabridgeDebugUnitTest --max-workers=1 --console=plain --stacktrace
+        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:testVitabridgeDebugUnitTest --max-workers=1 --console=plain --stacktrace
 
       - name: Run Mainline unit tests
         if: github.event_name == 'pull_request' || github.ref_name == 'master'
-        run: ./gradlew :app:testMainlineDebugUnitTest --max-workers=1 --console=plain --stacktrace
+        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:testMainlineDebugUnitTest --max-workers=1 --console=plain --stacktrace
 
       - name: Run Bangle.js unit tests
         if: github.event_name == 'pull_request' || github.ref_name == 'master'
-        run: ./gradlew :app:testBanglejsDebugUnitTest --max-workers=1 --console=plain --stacktrace
+        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:testBanglejsDebugUnitTest --max-workers=1 --console=plain --stacktrace
 
       # vitabridge Debug APK，从 artifact 直接下载装机，不用本机编译
       - name: Assemble Vitabridge Debug APK
-        run: ./gradlew :app:assembleVitabridgeDebug --max-workers=1 --console=plain
+        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:assembleVitabridgeDebug --max-workers=1 --console=plain
 
       - name: Upload test results on failure
         if: failure()
