@@ -93,6 +93,7 @@
     <string name="vb_r2_tdy_hr_live_stop">停止</string>
     <string name="vb_r2_tdy_hr_live_lamp">实时监测</string>
     <string name="vb_r2_tdy_hr_live_waiting">等待采样…</string>
+    <string name="vb_r2_tdy_hr_live_timeout">15 秒内未收到读数 · 点按重试</string>
     <string name="vb_r2_tdy_hr_live_session">本次 %1$d–%2$d</string>
     <string name="vb_r2_tdy_hrv_sub">昨夜 %1$d ms</string>
     <string name="vb_r2_tdy_steps_sub_remaining">目标 %1$s · 还差 %2$s</string>

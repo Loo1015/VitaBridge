@@ -57,6 +57,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Earphones;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.FileDownloadService2C;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.FindPhone;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.GpsAndTime;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Menstrual;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.MusicControl;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.FileUpload;
@@ -155,6 +156,7 @@ public class AsynchronousResponse {
             handleOTA(response);
             handleFileDownload(response);
             handleExtraMediaVolume(response);
+            handleHrRriTest(response);
 
         } catch (Request.ResponseParseException e) {
             LOG.error("Response parse exception", e);
@@ -883,6 +885,33 @@ public class AsynchronousResponse {
             }
             FileDownloadService2C.IncomingInitRequest.Response resp = (FileDownloadService2C.IncomingInitRequest.Response) response;
             support.deviceFileDownloadRequest(resp.filename, resp.fileType, resp.fileId, resp.fileSize, resp.srcPackage, resp.dstPackage, resp.srcFingerprint, resp.dstFingerprint);
+        }
+    }
+
+    private void handleHrRriTest(HuaweiPacket response) throws Request.ResponseParseException {
+        if (response.serviceId != HrRriTest.id) {
+            return;
+        }
+        if (response.commandId == HrRriTest.OpenOrClose.id) {
+            if (!(response instanceof HrRriTest.OpenOrClose.Response)) {
+                throw new Request.ResponseTypeMismatchException(response, HrRriTest.OpenOrClose.Response.class);
+            }
+            HrRriTest.OpenOrClose.Response resp = (HrRriTest.OpenOrClose.Response) response;
+            if (resp.errorCode != null && resp.errorCode != HrRriTest.OpenOrClose.ERROR_CODE_SUCCESS) {
+                LOG.warn("HrRriTest OpenOrClose rejected with errorCode={}", resp.errorCode);
+            } else {
+                LOG.info("HrRriTest OpenOrClose ack errorCode={}", resp.errorCode);
+            }
+        } else if (response.commandId == HrRriTest.HeartRateData.id) {
+            if (!(response instanceof HrRriTest.HeartRateData.Response)) {
+                throw new Request.ResponseTypeMismatchException(response, HrRriTest.HeartRateData.Response.class);
+            }
+            support.onRealtimeHeartRateReport((HrRriTest.HeartRateData.Response) response);
+        } else if (response.commandId == HrRriTest.RriData.id) {
+            if (!(response instanceof HrRriTest.RriData.Response)) {
+                throw new Request.ResponseTypeMismatchException(response, HrRriTest.RriData.Response.class);
+            }
+            support.onRealtimeRriReport((HrRriTest.RriData.Response) response);
         }
     }
 }

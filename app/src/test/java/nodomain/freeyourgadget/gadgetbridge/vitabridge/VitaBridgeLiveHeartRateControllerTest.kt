@@ -220,4 +220,53 @@ class VitaBridgeLiveHeartRateControllerTest {
         assertTrue(f.controller.state is LiveHrState.DISCONNECTED)
         assertTrue(f.transport.enabled.isEmpty())
     }
+
+    @Test
+    fun throttledTransport_forwardsOneShotAndThrottlesRenewalTo10Seconds() {
+        var now = 500_000L
+        val realtimeCalls = mutableListOf<Boolean>()
+        var oneShotCount = 0
+        val throttled = VitaBridgeThrottledLiveHrTransport(
+            nowMs = { now },
+            onSetRealtimeEnabled = { realtimeCalls += it },
+            onRequestOneShot = { oneShotCount++ },
+        )
+
+        throttled.requestOneShotMeasurement()
+        assertEquals(1, oneShotCount)
+        assertTrue(realtimeCalls.isEmpty())
+
+        throttled.setRealtimeEnabled(true)
+        assertEquals(listOf(true), realtimeCalls)
+
+        // Ticks every 1s for 9 seconds must not send duplicate enable packets
+        repeat(9) {
+            now += 1_000L
+            throttled.renewContinuousStream()
+        }
+        assertEquals(listOf(true), realtimeCalls)
+
+        // At exactly 10s elapsed, renewal fires once
+        now += 1_000L
+        throttled.renewContinuousStream()
+        assertEquals(listOf(true, true), realtimeCalls)
+
+        // Next 9s remain throttled
+        repeat(9) {
+            now += 1_000L
+            throttled.renewContinuousStream()
+        }
+        assertEquals(listOf(true, true), realtimeCalls)
+
+        // Stop resets throttle state and sends false
+        throttled.setRealtimeEnabled(false)
+        assertEquals(listOf(true, true, false), realtimeCalls)
+
+        // Fresh start sets new baseline
+        now += 500L
+        throttled.setRealtimeEnabled(true)
+        now += 5_000L
+        throttled.renewContinuousStream()
+        assertEquals(listOf(true, true, false, true), realtimeCalls)
+    }
 }

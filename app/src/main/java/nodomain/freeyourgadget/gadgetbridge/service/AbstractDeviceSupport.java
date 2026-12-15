@@ -566,6 +566,16 @@ public abstract class AbstractDeviceSupport implements DeviceSupport {
     }
 
     /**
+     * If the device has the functionality to enable/disable realtime RR interval (RRI) measurement,
+     * this method can be overridden and implemented by the device support class.
+     * @param enable true to enable, false to disable realtime RRI measurement
+     */
+    @Override
+    public void onEnableRealtimeRriMeasurement(boolean enable) {
+
+    }
+
+    /**
      * If the device has the functionality to enable/disable realtime steps information,
      * this method can be overridden and implemented by the device support class.
      * @param enable true to enable, false to disable realtime steps

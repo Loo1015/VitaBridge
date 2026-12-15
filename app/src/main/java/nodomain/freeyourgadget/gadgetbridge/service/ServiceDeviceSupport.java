@@ -494,10 +494,18 @@ public class ServiceDeviceSupport implements DeviceSupport {
 
     @Override
     public void onEnableRealtimeHeartRateMeasurement(boolean enable) {
-        if (checkBusy("enable realtime heart rate measurement: " + enable)) {
+        if (enable && checkBusy("enable realtime heart rate measurement: true")) {
             return;
         }
         delegate.onEnableRealtimeHeartRateMeasurement(enable);
+    }
+
+    @Override
+    public void onEnableRealtimeRriMeasurement(boolean enable) {
+        if (enable && checkBusy("enable realtime rri measurement: true")) {
+            return;
+        }
+        delegate.onEnableRealtimeRriMeasurement(enable);
     }
 
     @Override

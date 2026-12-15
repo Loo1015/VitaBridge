@@ -931,6 +931,14 @@ public interface DeviceCoordinator {
     }
 
     /**
+     * Indicates whether the device supports streaming live beat-to-beat RR intervals (RRI)
+     * on request, e.g. for local 60-second HRV quick tests.
+     */
+    default boolean supportsRealtimeRri(@NonNull final GBDevice device) {
+        return false;
+    }
+
+    /**
      * Indicates whether this scale reports normalized single-frequency (50 kHz) foot-to-foot
      * bio-impedance in standard ohms on {@link nodomain.freeyourgadget.gadgetbridge.model.WeightSample#getImpedanceOhm()}
      * suitable for VitaBridge's personal circumference-anchored impedance calibration.

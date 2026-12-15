@@ -245,3 +245,38 @@ class VitaBridgeLiveHeartRateController(
         }
     }
 }
+
+/**
+ * Brand-neutral [VitaBridgeLiveHeartRateController.Transport] wrapper that forwards one-shot
+ * requests directly and throttles continuous-stream keep-alive renewals to [renewalIntervalMs]
+ * (default 10s) so 1-second UI ticks never flood BLE/BR transports with redundant start packets.
+ */
+class VitaBridgeThrottledLiveHrTransport(
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val renewalIntervalMs: Long = DEFAULT_RENEWAL_INTERVAL_MS,
+    private val onSetRealtimeEnabled: (Boolean) -> Unit,
+    private val onRequestOneShot: () -> Unit,
+) : VitaBridgeLiveHeartRateController.Transport {
+    companion object {
+        const val DEFAULT_RENEWAL_INTERVAL_MS = 10_000L
+    }
+
+    private var lastSentAtMs: Long = 0L
+
+    override fun setRealtimeEnabled(enabled: Boolean) {
+        lastSentAtMs = if (enabled) nowMs() else 0L
+        onSetRealtimeEnabled(enabled)
+    }
+
+    override fun requestOneShotMeasurement() {
+        onRequestOneShot()
+    }
+
+    override fun renewContinuousStream() {
+        val now = nowMs()
+        if (now - lastSentAtMs >= renewalIntervalMs) {
+            lastSentAtMs = now
+            onSetRealtimeEnabled(true)
+        }
+    }
+}

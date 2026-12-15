@@ -270,4 +270,19 @@ public class HuaweiLESupport extends AbstractBTLESingleDeviceSupport {
     public void onSetNavigationInfo(NavigationInfoSpec navigationInfoSpec) {
         supportProvider.onSetNavigationInfo(navigationInfoSpec);
     }
+
+    @Override
+    public void onHeartRateTest() {
+        supportProvider.onHeartRateTest();
+    }
+
+    @Override
+    public void onEnableRealtimeHeartRateMeasurement(boolean enable) {
+        supportProvider.onEnableRealtimeHeartRateMeasurement(enable);
+    }
+
+    @Override
+    public void onEnableRealtimeRriMeasurement(boolean enable) {
+        supportProvider.onEnableRealtimeRriMeasurement(enable);
+    }
 }

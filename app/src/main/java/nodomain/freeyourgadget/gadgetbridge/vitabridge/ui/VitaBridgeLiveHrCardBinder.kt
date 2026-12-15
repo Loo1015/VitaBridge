@@ -32,6 +32,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController.LiveHrState
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeThrottledLiveHrTransport
 import java.util.Locale
 
 /**
@@ -40,21 +41,25 @@ import java.util.Locale
  * The activity only decides *whether* to show the card; all view/state wiring stays here so the
  * protocol layer and the metric detail screen remain brand-neutral and slim.
  */
-class VitaBridgeLiveHrCardBinder(private val context: Context) {
+class VitaBridgeLiveHrCardBinder(
+    private val context: Context,
+    private val onOpenHrvQuickTest: (() -> Unit)? = null,
+) {
     private val controller = VitaBridgeLiveHeartRateController(
         nowMs = { System.currentTimeMillis() },
-        transport = object : VitaBridgeLiveHeartRateController.Transport {
-            override fun setRealtimeEnabled(enabled: Boolean) {
-                val target = device
-                val service = if (target != null) {
-                    GBApplication.deviceService(target)
-                } else {
-                    GBApplication.deviceService()
-                }
-                service.onEnableRealtimeHeartRateMeasurement(enabled)
-            }
-        },
+        transport = VitaBridgeThrottledLiveHrTransport(
+            nowMs = { System.currentTimeMillis() },
+            onSetRealtimeEnabled = { enabled ->
+                serviceForBoundDevice().onEnableRealtimeHeartRateMeasurement(enabled)
+            },
+            onRequestOneShot = {
+                serviceForBoundDevice().onHeartRateTest()
+            },
+        ),
     )
+
+    private fun serviceForBoundDevice() = device?.let { GBApplication.deviceService(it) }
+        ?: GBApplication.deviceService()
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() {
@@ -74,6 +79,7 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
     private lateinit var bpmText: TextView
     private lateinit var statsText: TextView
     private lateinit var action: FrameLayout
+    private lateinit var hrvAction: FrameLayout
     private var actionMode: ActionMode = ActionMode.START
 
     /** The card view to insert at the top of the metric detail cards column. */
@@ -82,6 +88,10 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
     /** Currently bound device, or null when the card is hidden. */
     var device: GBDevice? = null
         private set
+
+    /** True when the live HR card is currently in a disconnected state. */
+    val isDisconnected: Boolean
+        get() = controller.state is LiveHrState.DISCONNECTED
 
     companion object {
         private const val TICK_INTERVAL_MS = 1_000L
@@ -120,12 +130,19 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
         startTickerIfNeeded()
     }
 
-    /** Hides the card and tears down the active session. */
+    /** Hides the card and tears down the active session while [device] is still bound. */
     fun hide() {
-        root.visibility = View.GONE
-        device = null
         stopTicker()
         controller.stop()
+        root.visibility = View.GONE
+        device = null
+        renderState()
+    }
+
+    /** Transitions to disconnected state without sending BLE commands over a dropped link. */
+    fun onDeviceDisconnected() {
+        stopTicker()
+        controller.onConnectionChanged(false)
         renderState()
     }
 
@@ -214,12 +231,51 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
         rows.addView(statsText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = VitaBridgeUiMode.dp(context, 4)
         })
+        val actionsRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         action = VitaBridgeButtons.rowCapsule(
             context, context.getString(R.string.vb_r2_dtl_live_hr_start), onClick = { onActionClick() },
         )
-        rows.addView(action, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = VitaBridgeUiMode.dp(context, 12)
-        })
+        actionsRow.addView(
+            action,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        // Optional 60s HRV quick test shortcut strictly AFTER the Start/Stop capsule so
+        // root.findViewById<TextView?>(R.id.vb_button_pill) always resolves to Start/Stop.
+        hrvAction = VitaBridgeButtons.rowCapsule(
+            context,
+            context.getString(R.string.vb_r2_dtl_live_hr_open_hrv),
+            tone = VitaBridgeButtons.Tone.TONAL,
+            onClick = {
+                onPause()
+                onOpenHrvQuickTest?.invoke()
+            },
+        ).apply {
+            visibility = View.GONE
+        }
+        actionsRow.addView(
+            hrvAction,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = VitaBridgeUiMode.dp(context, 8)
+            },
+        )
+        rows.addView(
+            actionsRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = VitaBridgeUiMode.dp(context, 12)
+            },
+        )
         renderState()
         return rows
     }
@@ -265,6 +321,13 @@ class VitaBridgeLiveHrCardBinder(private val context: Context) {
         }
         actionMode = newActionMode
         renderAction()
+
+        if (::hrvAction.isInitialized) {
+            val showHrvShortcut = onOpenHrvQuickTest != null &&
+                state !is LiveHrState.DISCONNECTED &&
+                device?.let { it.deviceCoordinator.supportsRealtimeRri(it) } == true
+            hrvAction.visibility = if (showHrvShortcut) View.VISIBLE else View.GONE
+        }
 
         val stats = when (state) {
             is LiveHrState.STREAMING -> state.stats

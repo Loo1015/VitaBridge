@@ -33,6 +33,7 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.activities.CameraActivity;
 import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.AppManagerActivity;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.App;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications.NotificationConstraintsType;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Watchface;
@@ -359,6 +360,10 @@ public class HuaweiState {
 
     public boolean supportsRealtimeHeartRate() {
         return supportsCommandForService(0x07, 0x1c);
+    }
+
+    public boolean supportsHrRriRealtimeStream() {
+        return supportsCommandForService(HrRriTest.id, HrRriTest.OpenOrClose.id);
     }
 
     public boolean supportsHighHeartRateAlert() {

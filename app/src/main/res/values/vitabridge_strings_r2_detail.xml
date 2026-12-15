@@ -75,6 +75,8 @@
     <string name="vb_r2_dtl_sleep_score">%1$d pts</string>
     <string name="vb_r2_dtl_sleep_lamp">%1$s · Awake %2$d</string>
     <string name="vb_r2_dtl_hrv_last_night_lamp">%1$d ms · Last night</string>
+    <string name="vb_r2_dtl_hrv_spot_lamp">%1$d ms · Spot</string>
+    <string name="vb_r2_dtl_hrv_today_avg">Today avg</string>
     <string name="vb_r2_dtl_hrv_nights_recorded">%1$d nights · Recorded</string>
     <string name="vb_r2_dtl_days_ago">%1$dd ago</string>
     <string name="vb_r2_dtl_last_night">Last night</string>
@@ -103,6 +105,26 @@
     <string name="vb_r2_dtl_live_hr_timeout">15s timeout</string>
     <string name="vb_r2_dtl_live_hr_disconnected">Disconnected</string>
     <string name="vb_r2_dtl_live_hr_stats">Min %1$d · Max %2$d · Avg %3$d</string>
+    <string name="vb_r2_dtl_live_hr_open_hrv">60s HRV</string>
+
+    <!-- 60s HRV Quick Test card -->
+    <string name="vb_r2_dtl_hrv_test_title">60s HRV Quick Test</string>
+    <string name="vb_r2_dtl_hrv_test_idle_hint">Stay seated and relaxed. Measures 60s of beat-to-beat intervals (RMSSD).</string>
+    <string name="vb_r2_dtl_hrv_test_start">Start 60s Test</string>
+    <string name="vb_r2_dtl_hrv_test_stop">Stop</string>
+    <string name="vb_r2_dtl_hrv_test_retry">Test Again</string>
+    <string name="vb_r2_dtl_hrv_test_lamp_idle">60s RMSSD</string>
+    <string name="vb_r2_dtl_hrv_test_lamp_waiting">Waiting for signal…</string>
+    <string name="vb_r2_dtl_hrv_test_lamp_measuring">%1$ds left</string>
+    <string name="vb_r2_dtl_hrv_test_lamp_done">%1$d ms · RMSSD</string>
+    <string name="vb_r2_dtl_hrv_test_lamp_failed">Incomplete</string>
+    <string name="vb_r2_dtl_hrv_test_waiting_sub">Keep wearable snug on your wrist and stay still…</string>
+    <string name="vb_r2_dtl_hrv_test_measuring_sub">%1$d bpm · %2$d beats · %3$d%% signal</string>
+    <string name="vb_r2_dtl_hrv_test_result_sub">SDNN %1$d ms · pNN50 %2$d%% · Avg HR %3$d bpm</string>
+    <string name="vb_r2_dtl_hrv_test_saved_note">Saved to HRV history</string>
+    <string name="vb_r2_dtl_hrv_test_err_timeout">No beat-to-beat signal in 15s. Tighten the strap slightly and try again.</string>
+    <string name="vb_r2_dtl_hrv_test_err_insufficient">Too few valid heartbeats collected. Keep your wrist still and try again.</string>
+    <string name="vb_r2_dtl_hrv_test_err_disconnected">Device disconnected during the test. Reconnect to try again.</string>
 
     <!-- Weight & body composition detail -->
     <string name="vb_r2_dtl_weight_title">Weight &amp; body composition</string>

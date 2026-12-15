@@ -72,12 +72,14 @@ import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
+import nodomain.freeyourgadget.gadgetbridge.model.HeartRateSample
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.DailyBriefInput
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDailyBriefFormatter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController.LiveHrState
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeThrottledLiveHrTransport
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
@@ -133,15 +135,20 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
     private var inlineLiveHr: InlineLiveHrHolder? = null
     private val liveHrHandler = Handler(Looper.getMainLooper())
+    private fun serviceForInlineLiveHr() = inlineLiveHr?.device?.let { GBApplication.deviceService(it) }
+        ?: GBApplication.deviceService()
+
     private val liveHrController = VitaBridgeLiveHeartRateController(
         nowMs = { System.currentTimeMillis() },
-        transport = object : VitaBridgeLiveHeartRateController.Transport {
-            override fun setRealtimeEnabled(enabled: Boolean) {
-                val dev = inlineLiveHr?.device
-                val service = if (dev != null) GBApplication.deviceService(dev) else GBApplication.deviceService()
-                service.onEnableRealtimeHeartRateMeasurement(enabled)
-            }
-        },
+        transport = VitaBridgeThrottledLiveHrTransport(
+            nowMs = { System.currentTimeMillis() },
+            onSetRealtimeEnabled = { enabled ->
+                serviceForInlineLiveHr().onEnableRealtimeHeartRateMeasurement(enabled)
+            },
+            onRequestOneShot = {
+                serviceForInlineLiveHr().onHeartRateTest()
+            },
+        ),
     )
     private val liveHrTicker = object : Runnable {
         override fun run() {
@@ -177,21 +184,38 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     renderBridgeStatus()
                     val boundAddress = inlineLiveHr?.device?.address
                     val changed = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
-                    if (boundAddress != null && changed?.address == boundAddress &&
+                    val boundDisconnected = boundAddress != null && changed?.address == boundAddress &&
                         changed.state != GBDevice.State.INITIALIZED &&
                         changed.state != GBDevice.State.CONNECTED
-                    ) {
-                        stopInlineLiveHr()
+                    val boundReconnected = boundAddress != null && changed?.address == boundAddress &&
+                        (changed.state == GBDevice.State.INITIALIZED || changed.state == GBDevice.State.CONNECTED)
+                    if (boundDisconnected) {
+                        liveHrHandler.removeCallbacks(liveHrTicker)
+                        liveHrController.onConnectionChanged(false)
+                        renderInlineLiveHrState()
+                    } else if (boundReconnected && liveHrController.state is LiveHrState.DISCONNECTED) {
+                        inlineLiveHr?.let { liveHrController.bindDevice(it.mode, isConnected = true) }
+                        renderInlineLiveHrState()
                     }
-                    if (selectedDate == LocalDate.now()) {
+                    if (selectedDate == LocalDate.now() && liveHrController.state !is LiveHrState.DISCONNECTED) {
                         snapshot?.takeIf { it.day == selectedDate }?.let(::renderCards)
                     }
                 }
                 DeviceService.ACTION_REALTIME_SAMPLES -> {
                     if (inlineLiveHr != null) {
+                        val extraDev = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
+                        val boundAddress = inlineLiveHr?.device?.address
+                        if (extraDev != null && boundAddress != null && extraDev.address != boundAddress) {
+                            return
+                        }
                         val sample = intent.getSerializableExtra(DeviceService.EXTRA_REALTIME_SAMPLE)
-                        if (sample is ActivitySample && sample.heartRate > 0) {
-                            liveHrController.onHeartRateSample(sample.heartRate)
+                        val bpm = when (sample) {
+                            is ActivitySample -> sample.heartRate
+                            is HeartRateSample -> sample.heartRate
+                            else -> 0
+                        }
+                        if (bpm > 0) {
+                            liveHrController.onHeartRateSample(bpm)
                             renderInlineLiveHrState()
                         }
                     }
@@ -447,10 +471,15 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         if (st is LiveHrState.CONNECTING || st is LiveHrState.STREAMING) {
             stopInlineLiveHr()
         } else {
-            liveHrController.bindDevice(holder.mode, isConnected = true)
+            val liveConnected = holder.device.state == GBDevice.State.INITIALIZED ||
+                holder.device.state == GBDevice.State.CONNECTED
+            liveHrController.bindDevice(holder.mode, isConnected = liveConnected)
             liveHrController.start()
             liveHrHandler.removeCallbacks(liveHrTicker)
-            liveHrHandler.postDelayed(liveHrTicker, 1_000L)
+            val newState = liveHrController.state
+            if (newState is LiveHrState.CONNECTING || newState is LiveHrState.STREAMING) {
+                liveHrHandler.postDelayed(liveHrTicker, 1_000L)
+            }
             renderInlineLiveHrState()
         }
     }
@@ -496,13 +525,41 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             val defaultStroke = if (VitaBridgeUiMode.isContrastingSurfaces(ctx)) dp(1) else 0
             holder.card.strokeWidth = defaultStroke
             holder.card.strokeColor = ContextCompat.getColor(ctx, R.color.vb_hair)
-            holder.idleLampText?.let { holder.lampView?.setLamp(holder.idleLampKind, it) }
             holder.pillLabel.text = ctx.getString(R.string.vb_r2_tdy_hr_live_btn)
             holder.pillLabel.setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
             holder.pillLabel.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
-            val doneBpm = (st as? LiveHrState.ONE_SHOT_DONE)?.stats?.currentBpm?.takeIf { it > 0 }
-            holder.valueView.text = if (doneBpm != null) styledValueUnit(ctx, "$doneBpm", "bpm") else holder.idleValue
-            holder.subtitleView.text = holder.idleSubtitle
+            when (st) {
+                is LiveHrState.TIMED_OUT -> {
+                    holder.lampView?.setLamp(
+                        VitaBridgeStatusLampView.Kind.WARN,
+                        ctx.getString(R.string.vb_r2_dtl_live_hr_timeout),
+                    )
+                    holder.valueView.text = holder.idleValue
+                    holder.subtitleView.text = ctx.getString(R.string.vb_r2_tdy_hr_live_timeout)
+                }
+                is LiveHrState.DISCONNECTED -> {
+                    holder.lampView?.setLamp(
+                        VitaBridgeStatusLampView.Kind.OFF,
+                        ctx.getString(R.string.vb_r2_dtl_live_hr_disconnected),
+                    )
+                    holder.valueView.text = holder.idleValue
+                    holder.subtitleView.text = ctx.getString(R.string.vb_r2_dtl_live_hr_disconnected)
+                }
+                is LiveHrState.ONE_SHOT_DONE -> {
+                    val doneBpm = st.stats.currentBpm.takeIf { it > 0 }
+                    holder.lampView?.setLamp(
+                        VitaBridgeStatusLampView.Kind.OK,
+                        ctx.getString(R.string.vb_r2_dtl_live_hr_done),
+                    )
+                    holder.valueView.text = if (doneBpm != null) styledValueUnit(ctx, "$doneBpm", "bpm") else holder.idleValue
+                    holder.subtitleView.text = holder.idleSubtitle
+                }
+                else -> {
+                    holder.idleLampText?.let { holder.lampView?.setLamp(holder.idleLampKind, it) }
+                    holder.valueView.text = holder.idleValue
+                    holder.subtitleView.text = holder.idleSubtitle
+                }
+            }
             configureBar(TodayCardId.HR, holder.snapshot, holder.barView)
         }
     }

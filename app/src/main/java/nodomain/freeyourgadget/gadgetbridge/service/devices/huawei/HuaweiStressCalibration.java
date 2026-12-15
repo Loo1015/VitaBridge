@@ -219,5 +219,23 @@ public class HuaweiStressCalibration {
         }
     }
 
+    /**
+     * Aborts an in-flight calibration after a transport disconnect without writing a stop packet
+     * to a dead link. Must be invoked on the main looper so [CountDownTimer.cancel] is safe.
+     */
+    void abortOnDisconnect() {
+        CountDownTimer timer = this.measureTimer;
+        if (timer != null) {
+            timer.cancel();
+            this.measureTimer = null;
+        }
+        if (rriDataReceiver != null) {
+            this.supportProvider.removeInProgressRequests(rriDataReceiver);
+        }
+        if (callback != null) {
+            callback.onError();
+        }
+    }
+
 
 }

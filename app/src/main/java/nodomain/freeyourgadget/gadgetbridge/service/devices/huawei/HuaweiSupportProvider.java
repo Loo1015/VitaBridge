@@ -56,6 +56,7 @@ import de.greenrobot.dao.query.QueryBuilder;
 import kotlin.Triple;
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateUtils;
 import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity;
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
@@ -91,6 +92,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTruSleepParser;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTrueSleepSequenceDataParser;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.CameraRemote;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.GpsAndTime;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Weather;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.ui.HuaweiStressCalibrationFragment;
@@ -111,8 +113,10 @@ import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession;
 import nodomain.freeyourgadget.gadgetbridge.entities.Device;
 import nodomain.freeyourgadget.gadgetbridge.entities.User;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceApp;
+import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityPoint;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample;
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService;
 import nodomain.freeyourgadget.gadgetbridge.entities.HuaweiEcgSummarySample;
 import nodomain.freeyourgadget.gadgetbridge.model.EcgSample;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityTrack;
@@ -172,6 +176,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Send
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendGetDefaultSwitch;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendGpsDataRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendFileUploadInfo;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendHROpenCloseRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendHeartRateZonesConfig;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendOTASetAutoUpdate;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendReverseCapabilitiesRequest;
@@ -264,6 +269,7 @@ public class HuaweiSupportProvider {
     public static final long INIT_WATCHDOG_TIMEOUT_MS = 45000L;
     public static final long INIT_WATCHDOG_FIRST_CONNECT_TIMEOUT_MS = 120000L;
     public static final long INIT_WATCHDOG_DYNAMIC_SERVICES_TIMEOUT_MS = 60000L;
+    private static final long ONE_SHOT_HR_AUTO_STOP_MS = 15000L;
 
     private HuaweiBRSupport brSupport;
     private HuaweiLESupport leSupport;
@@ -360,7 +366,11 @@ public class HuaweiSupportProvider {
 
     protected HonorAppIconSyncManager honorAppIconSyncManager = new HonorAppIconSyncManager(this);
 
-    HuaweiStressCalibration stressCalibration = null;
+    private final Object hrRriLock = new Object();
+    private volatile boolean realtimeHrActive = false;
+    private volatile boolean realtimeRriActive = false;
+    private final Runnable oneShotHrAutoStopRunner = () -> onEnableRealtimeHeartRateMeasurement(false);
+    volatile HuaweiStressCalibration stressCalibration = null;
 
     public HuaweiCoordinator getCoordinator() {
         return ((HuaweiCoordinator) this.gbDevice.getDeviceCoordinator());
@@ -2517,11 +2527,17 @@ public class HuaweiSupportProvider {
             return;
         }
 
-        stressCalibration = new HuaweiStressCalibration(this);
-        boolean ret = stressCalibration.startMeasurements(new HuaweiStressCalibration.HuaweiStressCalibrateCallback() {
+        onEnableRealtimeHeartRateMeasurement(false);
+        onEnableRealtimeRriMeasurement(false);
+
+        final HuaweiStressCalibration calibration = new HuaweiStressCalibration(this);
+        stressCalibration = calibration;
+        boolean ret = calibration.startMeasurements(new HuaweiStressCalibration.HuaweiStressCalibrateCallback() {
             @Override
             public void onFinish(HuaweiStressParser.StressData stressData) {
-                stressCalibration = null;
+                if (stressCalibration == calibration) {
+                    stressCalibration = null;
+                }
                 GB.toast(context.getString(R.string.huawei_stress_calibrate_done), Toast.LENGTH_SHORT, GB.INFO);
                 final Intent intent = new Intent(HuaweiStressCalibrationFragment.ACTION_STRESS_RESULT);
                 String str = HuaweiStressParser.stressDataToJsonStr(stressData);
@@ -2543,7 +2559,9 @@ public class HuaweiSupportProvider {
 
             @Override
             public void onError() {
-                stressCalibration = null;
+                if (stressCalibration == calibration) {
+                    stressCalibration = null;
+                }
                 final Intent intent = new Intent(HuaweiStressCalibrationFragment.ACTION_STRESS_RESULT);
                 intent.putExtra(HuaweiStressCalibrationFragment.EXTRA_STRESS_ERROR, true);
                 LocalBroadcastManager.getInstance(getContext()).sendBroadcast(intent);
@@ -2553,8 +2571,179 @@ public class HuaweiSupportProvider {
         if (ret) {
             GB.toast(context.getString(R.string.huawei_stress_calibrate_started), Toast.LENGTH_SHORT, GB.INFO);
         } else {
+            if (stressCalibration == calibration) {
+                stressCalibration = null;
+            }
             GB.toast(context.getString(R.string.huawei_stress_calibrate_in_progress), Toast.LENGTH_SHORT, GB.INFO);
         }
+    }
+
+    public void onHeartRateTest() {
+        final boolean wasActive = realtimeHrActive;
+        onEnableRealtimeHeartRateMeasurement(true);
+        if (!wasActive && realtimeHrActive) {
+            handler.removeCallbacks(oneShotHrAutoStopRunner);
+            handler.postDelayed(oneShotHrAutoStopRunner, ONE_SHOT_HR_AUTO_STOP_MS);
+        }
+    }
+
+    public void onEnableRealtimeHeartRateMeasurement(boolean enable) {
+        handler.removeCallbacks(oneShotHrAutoStopRunner);
+        synchronized (hrRriLock) {
+            final GBDevice device = getDevice();
+            if (enable) {
+                if (stressCalibration != null) {
+                    LOG.info("Skipping realtime HR start because Huawei stress calibration is active");
+                    return;
+                }
+                if (realtimeHrActive) {
+                    return;
+                }
+                if (device == null || !device.isInitialized() || !getDeviceState().supportsHrRriRealtimeStream()) {
+                    LOG.debug("Device is not ready or does not support Service 0x19 realtime HR");
+                    return;
+                }
+                if (realtimeRriActive) {
+                    stopRealtimeRriLocked(device);
+                }
+                realtimeHrActive = true;
+                try {
+                    new SendHROpenCloseRequest(
+                            this,
+                            HrRriTest.OpenOrClose.STATE_START_HR,
+                            HrRriTest.OpenOrClose.SPEAKER_ON
+                    ).doPerform();
+                } catch (IOException e) {
+                    realtimeHrActive = false;
+                    LOG.error("Failed to start Huawei Service 0x19 realtime HR", e);
+                }
+            } else {
+                stopRealtimeHrLocked(device);
+            }
+        }
+    }
+
+    public void onEnableRealtimeRriMeasurement(boolean enable) {
+        synchronized (hrRriLock) {
+            final GBDevice device = getDevice();
+            if (enable) {
+                if (stressCalibration != null) {
+                    LOG.info("Skipping realtime RRI start because Huawei stress calibration is active");
+                    return;
+                }
+                if (realtimeRriActive) {
+                    return;
+                }
+                if (device == null || !device.isInitialized() || !getDeviceState().supportsHrRriRealtimeStream()) {
+                    LOG.debug("Device is not ready or does not support Service 0x19 realtime RRI");
+                    return;
+                }
+                if (realtimeHrActive) {
+                    handler.removeCallbacks(oneShotHrAutoStopRunner);
+                    stopRealtimeHrLocked(device);
+                }
+                realtimeRriActive = true;
+                try {
+                    new SendHROpenCloseRequest(
+                            this,
+                            HrRriTest.OpenOrClose.STATE_START_RRI,
+                            HrRriTest.OpenOrClose.SPEAKER_ON
+                    ).doPerform();
+                } catch (IOException e) {
+                    realtimeRriActive = false;
+                    LOG.error("Failed to start Huawei Service 0x19 realtime RRI", e);
+                }
+            } else {
+                stopRealtimeRriLocked(device);
+            }
+        }
+    }
+
+    private void stopRealtimeHrLocked(@Nullable GBDevice device) {
+        if (!realtimeHrActive) {
+            return;
+        }
+        realtimeHrActive = false;
+        if (device != null && device.isInitialized()) {
+            try {
+                new SendHROpenCloseRequest(
+                        this,
+                        HrRriTest.OpenOrClose.STATE_STOP_HR,
+                        HrRriTest.OpenOrClose.SPEAKER_OFF
+                ).doPerform();
+            } catch (IOException e) {
+                LOG.error("Failed to stop Huawei Service 0x19 realtime HR", e);
+            }
+        }
+    }
+
+    private void stopRealtimeRriLocked(@Nullable GBDevice device) {
+        if (!realtimeRriActive) {
+            return;
+        }
+        realtimeRriActive = false;
+        if (device != null && device.isInitialized()) {
+            try {
+                new SendHROpenCloseRequest(
+                        this,
+                        HrRriTest.OpenOrClose.STATE_STOP_RRI,
+                        HrRriTest.OpenOrClose.SPEAKER_OFF
+                ).doPerform();
+            } catch (IOException e) {
+                LOG.error("Failed to stop Huawei Service 0x19 realtime RRI", e);
+            }
+        }
+    }
+
+    void onRealtimeHeartRateReport(HrRriTest.HeartRateData.Response response) {
+        final GBDevice device = getDevice();
+        final Context ctx = getContext();
+        if (response == null || response.entries == null || response.entries.isEmpty()
+                || device == null || ctx == null) {
+            return;
+        }
+        final HeartRateUtils hrUtils = HeartRateUtils.getInstance();
+        for (HrRriTest.HeartRateData.Response.HeartRateEntry entry : response.entries) {
+            if (!hrUtils.isValidHeartRateValue(entry.rate)) {
+                continue;
+            }
+            final int timestampSec = entry.timeSeconds > 0
+                    ? entry.timeSeconds
+                    : (int) (System.currentTimeMillis() / 1000L);
+            final HuaweiActivitySample sample = new HuaweiActivitySample();
+            sample.setTimestamp(timestampSec);
+            sample.setHeartRate(entry.rate);
+            sample.setRawKind(ActivityKind.UNKNOWN.getCode());
+            sample.setRawIntensity(ActivitySample.NOT_MEASURED);
+            sample.setSteps(ActivitySample.NOT_MEASURED);
+            final Intent intent = new Intent(DeviceService.ACTION_REALTIME_SAMPLES)
+                    .putExtra(GBDevice.EXTRA_DEVICE, device)
+                    .putExtra(DeviceService.EXTRA_REALTIME_SAMPLE, sample);
+            LocalBroadcastManager.getInstance(ctx).sendBroadcast(intent);
+        }
+    }
+
+    void onRealtimeRriReport(HrRriTest.RriData.Response response) {
+        final GBDevice device = getDevice();
+        final Context ctx = getContext();
+        if (response == null || response.containers == null || response.containers.isEmpty()
+                || device == null || ctx == null) {
+            return;
+        }
+        final int count = response.containers.size();
+        final int[] rriMs = new int[count];
+        final int[] sqi = new int[count];
+        for (int i = 0; i < count; i++) {
+            final HrRriTest.RriData.Response.rriSqiData entry = response.containers.get(i);
+            rriMs[i] = entry.rriMs;
+            sqi[i] = entry.sqiValue;
+        }
+        final Intent intent = new Intent(DeviceService.ACTION_REALTIME_RRI_SAMPLES)
+                .putExtra(GBDevice.EXTRA_DEVICE, device)
+                .putExtra(DeviceService.EXTRA_RRI_MS_ARRAY, rriMs)
+                .putExtra(DeviceService.EXTRA_SQI_ARRAY, sqi)
+                .putExtra(DeviceService.EXTRA_TIMESTAMP, System.currentTimeMillis());
+        LocalBroadcastManager.getInstance(ctx).sendBroadcast(intent);
     }
 
     private void setECG() {
@@ -3034,6 +3223,17 @@ public class HuaweiSupportProvider {
     public void resetSessionState() {
         cancelInitWatchdog();
         stopBatteryRunnerDelayed();
+        handler.removeCallbacks(oneShotHrAutoStopRunner);
+        final HuaweiStressCalibration activeCalibration;
+        synchronized (hrRriLock) {
+            realtimeHrActive = false;
+            realtimeRriActive = false;
+            activeCalibration = stressCalibration;
+            stressCalibration = null;
+        }
+        if (activeCalibration != null) {
+            handler.post(activeCalibration::abortOnDisconnect);
+        }
         authInProgress = false;
         syncState.resetSyncState();
         dualChannelHelper.reset();

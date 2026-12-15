@@ -490,6 +490,13 @@ public class GBDeviceService implements DeviceService {
     }
 
     @Override
+    public void onEnableRealtimeRriMeasurement(boolean enable) {
+        Intent intent = createIntent().setAction(ACTION_ENABLE_REALTIME_RRI_MEASUREMENT)
+                .putExtra(EXTRA_BOOLEAN_ENABLE, enable);
+        invokeService(intent);
+    }
+
+    @Override
     public void onAddCalendarEvent(@NonNull CalendarEventSpec calendarEventSpec) {
         final CalendarEventSpec withRtlFix = calendarEventSpec.withRtlFix();
 

@@ -641,6 +641,10 @@ public class HuaweiPacket {
                 }
             case HrRriTest.id:
                 switch (this.commandId) {
+                    case HrRriTest.OpenOrClose.id:
+                        return new HrRriTest.OpenOrClose.Response(paramsProvider).fromPacket(this);
+                    case HrRriTest.HeartRateData.id:
+                        return new HrRriTest.HeartRateData.Response(paramsProvider).fromPacket(this);
                     case HrRriTest.RriData.id:
                         return new HrRriTest.RriData.Response(paramsProvider).fromPacket(this);
                     default:

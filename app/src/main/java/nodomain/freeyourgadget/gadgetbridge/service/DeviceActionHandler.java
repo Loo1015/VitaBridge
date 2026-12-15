@@ -326,6 +326,11 @@ public class DeviceActionHandler {
                 deviceSupport.onEnableRealtimeHeartRateMeasurement(enable);
                 break;
             }
+            case ACTION_ENABLE_REALTIME_RRI_MEASUREMENT: {
+                final boolean enable = intentCopy.getBooleanExtra(EXTRA_BOOLEAN_ENABLE, false);
+                deviceSupport.onEnableRealtimeRriMeasurement(enable);
+                break;
+            }
             case ACTION_SEND_CONFIGURATION: {
                 final String config = intentCopy.getStringExtra(EXTRA_CONFIG);
                 deviceSupport.onSendConfiguration(Objects.requireNonNull(config));

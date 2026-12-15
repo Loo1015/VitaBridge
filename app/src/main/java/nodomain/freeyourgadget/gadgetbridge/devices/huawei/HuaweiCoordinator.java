@@ -293,8 +293,14 @@ public abstract class HuaweiCoordinator extends AbstractDeviceCoordinator {
     @NonNull
     @Override
     public RealtimeHeartRateMode getRealtimeHeartRateMode(@NonNull final GBDevice device) {
-        // HuaweiSupportProvider does not implement phone-triggered onEnableRealtimeHeartRateMeasurement.
-        return RealtimeHeartRateMode.UNSUPPORTED;
+        return HuaweiDeviceStateManager.get(device).supportsHrRriRealtimeStream()
+                ? RealtimeHeartRateMode.CONTINUOUS_STREAM
+                : RealtimeHeartRateMode.UNSUPPORTED;
+    }
+
+    @Override
+    public boolean supportsRealtimeRri(@NonNull final GBDevice device) {
+        return HuaweiDeviceStateManager.get(device).supportsHrRriRealtimeStream();
     }
 
     @Override

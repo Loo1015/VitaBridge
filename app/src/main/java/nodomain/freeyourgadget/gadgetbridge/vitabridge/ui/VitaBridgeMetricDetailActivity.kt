@@ -31,9 +31,12 @@ import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
@@ -41,6 +44,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
+import nodomain.freeyourgadget.gadgetbridge.model.HeartRateSample
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDailyRow
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDayDetail
@@ -49,6 +53,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricDetailRange
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.MetricPeriodSummary
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.RowGoalState
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHrvQuickTestPersistence
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import org.slf4j.LoggerFactory
@@ -103,6 +108,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     private var range = MetricDetailRange.WEEK
     internal lateinit var cards: LinearLayout
     internal lateinit var liveHrContainer: LinearLayout
+    internal lateinit var hrvQuickTestContainer: LinearLayout
     internal lateinit var dayContainer: LinearLayout
     internal lateinit var periodControlView: View
     internal lateinit var periodContainer: LinearLayout
@@ -118,6 +124,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     }
     private val repository = VitaBridgeMetricDetailRepository
     internal var liveHrBinder: VitaBridgeLiveHrCardBinder? = null
+    internal var hrvQuickTestBinder: VitaBridgeHrvQuickTestCardBinder? = null
 
     private data class DayRenderKey(
         val dayDetail: MetricDayDetail,
@@ -126,28 +133,54 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
     )
     private val liveHrReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val binder = liveHrBinder ?: return
             when (intent.action) {
                 DeviceService.ACTION_REALTIME_SAMPLES -> {
+                    val binder = liveHrBinder ?: return
+                    val extraDev = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
+                    val boundAddress = binder.device?.address
+                    if (extraDev != null && boundAddress != null && extraDev.address != boundAddress) {
+                        return
+                    }
                     val sample = intent.getSerializableExtra(DeviceService.EXTRA_REALTIME_SAMPLE)
-                    if (sample is ActivitySample) {
-                        val bpm = sample.heartRate
-                        if (bpm > 0) binder.onHeartRateSample(bpm)
+                    val bpm = when (sample) {
+                        is ActivitySample -> sample.heartRate
+                        is HeartRateSample -> sample.heartRate
+                        else -> 0
+                    }
+                    if (bpm > 0) binder.onHeartRateSample(bpm)
+                }
+                DeviceService.ACTION_REALTIME_RRI_SAMPLES -> {
+                    val binder = hrvQuickTestBinder ?: return
+                    val extraDev = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
+                    val boundAddress = binder.device?.address
+                    if (extraDev != null && boundAddress != null && extraDev.address != boundAddress) {
+                        return
+                    }
+                    val rriMs = intent.getIntArrayExtra(DeviceService.EXTRA_RRI_MS_ARRAY) ?: return
+                    val sqi = intent.getIntArrayExtra(DeviceService.EXTRA_SQI_ARRAY)
+                    if (rriMs.isNotEmpty()) {
+                        binder.onRriSamples(rriMs, sqi)
                     }
                 }
                 GBDevice.ACTION_DEVICE_CHANGED -> {
-                    val device = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE)
-                    if (device != null && device.address == binder.device?.address) {
-                        if (
-                            device.state != GBDevice.State.INITIALIZED &&
-                            device.state != GBDevice.State.CONNECTED
-                        ) {
-                            binder.hide()
+                    val device = intent.getParcelableExtra<GBDevice>(GBDevice.EXTRA_DEVICE) ?: return
+                    val connected = device.state == GBDevice.State.INITIALIZED ||
+                        device.state == GBDevice.State.CONNECTED
+                    if (cardId == TodayCardId.HR) {
+                        val binder = liveHrBinder
+                        if (binder != null && device.address == binder.device?.address && !connected) {
+                            binder.onDeviceDisconnected()
+                        } else if (connected) {
+                            ensureLiveHrCardAttached()
                         }
-                    } else if (device != null &&
-                        (device.state == GBDevice.State.INITIALIZED || device.state == GBDevice.State.CONNECTED)
-                    ) {
-                        ensureLiveHrCardAttached()
+                    }
+                    if (cardId == TodayCardId.HRV) {
+                        val binder = hrvQuickTestBinder
+                        if (binder != null && device.address == binder.device?.address && !connected) {
+                            binder.onDeviceDisconnected()
+                        } else if (connected) {
+                            ensureHrvQuickTestCardAttached()
+                        }
                     }
                 }
             }
@@ -178,17 +211,23 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         scaffold.content.addView(controlBar(), params(top = 0, bottom = 12))
         cards = column()
         liveHrContainer = column()
+        hrvQuickTestContainer = column()
         dayContainer = column()
         val segmented = buildPeriodSegmentedControl()
         periodControl = segmented
         periodControlView = segmented.root
         periodContainer = column()
-        cards.addView(liveHrContainer, params())
+        if (cardId == TodayCardId.HRV) {
+            cards.addView(hrvQuickTestContainer, params())
+        } else {
+            cards.addView(liveHrContainer, params())
+        }
         cards.addView(dayContainer, params())
         cards.addView(periodControlView, params(top = 14, bottom = 2))
         cards.addView(periodContainer, params())
         scaffold.content.addView(cards, params())
         ensureLiveHrCardAttached()
+        ensureHrvQuickTestCardAttached()
         updateDateStepper()
 
         LocalBroadcastManager.getInstance(this).registerReceiver(refreshReceiver, IntentFilter().apply {
@@ -197,6 +236,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         })
         LocalBroadcastManager.getInstance(this).registerReceiver(liveHrReceiver, IntentFilter().apply {
             addAction(DeviceService.ACTION_REALTIME_SAMPLES)
+            addAction(DeviceService.ACTION_REALTIME_RRI_SAMPLES)
             addAction(GBDevice.ACTION_DEVICE_CHANGED)
         })
         reload()
@@ -206,6 +246,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         super.onResume()
         updateDateStepper()
         ensureLiveHrCardAttached()
+        ensureHrvQuickTestCardAttached()
         if (hasCompletedInitialResume) {
             val isToday = selectedDate == LocalDate.now()
             val cacheMissing = repository.peekCached(cardId, selectedDate, range, this) == null
@@ -219,6 +260,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
 
     override fun onPause() {
         liveHrBinder?.onPause()
+        hrvQuickTestBinder?.onPause()
         super.onPause()
     }
 
@@ -233,6 +275,8 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(liveHrReceiver)
         liveHrBinder?.dispose()
         liveHrBinder = null
+        hrvQuickTestBinder?.dispose()
+        hrvQuickTestBinder = null
         super.onDestroy()
     }
 
@@ -363,6 +407,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         periodContainer.removeAllViews()
         periodControlView.visibility = View.GONE
         ensureLiveHrCardAttached()
+        ensureHrvQuickTestCardAttached()
         val cardPad = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
         addCardPx(dayContainer, label(getText(message), 12f, R.color.vb_ink3), cardPad, cardPad)
     }
@@ -376,18 +421,30 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         val device = VitaBridgeLiveHrCardBinder.selectDevice(GBApplication.app().deviceManager.devices)
         val mode = device?.let { it.deviceCoordinator.getRealtimeHeartRateMode(it) } ?: RealtimeHeartRateMode.UNSUPPORTED
         if (device == null || mode == RealtimeHeartRateMode.UNSUPPORTED) {
-            liveHrBinder?.dispose()
+            val existing = liveHrBinder
+            if (existing != null && existing.isDisconnected) {
+                return
+            }
+            existing?.dispose()
             liveHrBinder = null
             liveHrContainer.removeAllViews()
             return
         }
         val existing = liveHrBinder
         if (existing != null && existing.device?.address == device.address && liveHrContainer.childCount > 0) {
+            if (existing.isDisconnected) {
+                existing.bind(device, mode)
+            }
             return
         }
         existing?.dispose()
         liveHrContainer.removeAllViews()
-        val binder = VitaBridgeLiveHrCardBinder(this)
+        val binder = VitaBridgeLiveHrCardBinder(
+            this,
+            onOpenHrvQuickTest = {
+                startActivity(createIntent(this, TodayCardId.HRV, LocalDate.now()))
+            },
+        )
         liveHrBinder = binder
         val cardPad = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
         liveHrContainer.addView(
@@ -400,9 +457,59 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         binder.bind(device, mode)
     }
 
+    /**
+     * Keeps the 60-second HRV Quick Test card pinned inside [hrvQuickTestContainer] when viewing
+     * [TodayCardId.HRV] with a connected device supporting realtime RRI streaming.
+     */
+    private fun ensureHrvQuickTestCardAttached() {
+        if (cardId != TodayCardId.HRV) return
+        val device = VitaBridgeHrvQuickTestCardBinder.selectDevice(GBApplication.app().deviceManager.devices)
+        if (device == null) {
+            val existing = hrvQuickTestBinder
+            if (existing != null && existing.isDisconnected) {
+                return
+            }
+            existing?.dispose()
+            hrvQuickTestBinder = null
+            hrvQuickTestContainer.removeAllViews()
+            return
+        }
+        val existing = hrvQuickTestBinder
+        if (existing != null && existing.device?.address == device.address && hrvQuickTestContainer.childCount > 0) {
+            if (existing.isDisconnected) {
+                existing.bind(device)
+            }
+            return
+        }
+        existing?.dispose()
+        hrvQuickTestContainer.removeAllViews()
+        val appCtx = applicationContext
+        val binder = VitaBridgeHrvQuickTestCardBinder(this) { completedDevice, result ->
+            lifecycleScope.launch {
+                val saved = withContext(Dispatchers.IO + NonCancellable) {
+                    VitaBridgeHrvQuickTestPersistence.persistResult(appCtx, completedDevice, result)
+                }
+                if (!isDestroyed && !isFinishing) {
+                    hrvQuickTestBinder?.markSaved(saved)
+                }
+            }
+        }
+        hrvQuickTestBinder = binder
+        val cardPad = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
+        hrvQuickTestContainer.addView(
+            VitaBridgeSurfaces.card(this).apply {
+                setContentPadding(cardPad, cardPad, cardPad, cardPad)
+                addView(binder.view)
+            },
+            params(bottom = 12),
+        )
+        binder.bind(device)
+    }
+
     internal fun render(payload: MetricDetailPayload) {
         rendered = payload
         ensureLiveHrCardAttached()
+        ensureHrvQuickTestCardAttached()
         val cardPad = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
         val latestWithData = if (payload.dayDetail.hasData) null else findLatestDayWithData(payload.selectedDate, payload.rows)
         val nextDayKey = DayRenderKey(payload.dayDetail, payload.sleepNaps, latestWithData)

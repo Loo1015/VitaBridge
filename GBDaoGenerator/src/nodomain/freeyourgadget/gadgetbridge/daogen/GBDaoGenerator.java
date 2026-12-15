@@ -2362,6 +2362,7 @@ public class GBDaoGenerator {
 
     private static Entity addHuaweiActivitySample(Schema schema, Entity user, Entity device) {
         Entity activitySample = addEntity(schema, "HuaweiActivitySample");
+        activitySample.implementsSerializable();
         addCommonActivitySampleProperties("AbstractActivitySample", activitySample, user, device);
         activitySample.addIntProperty("otherTimestamp").notNull().primaryKey();
         activitySample.addByteProperty("source").notNull().primaryKey();

@@ -93,6 +93,7 @@
     <string name="vb_r2_tdy_hr_live_stop">Stop</string>
     <string name="vb_r2_tdy_hr_live_lamp">Live</string>
     <string name="vb_r2_tdy_hr_live_waiting">Waiting…</string>
+    <string name="vb_r2_tdy_hr_live_timeout">No reading received · Tap to retry</string>
     <string name="vb_r2_tdy_hr_live_session">Session %1$d–%2$d</string>
     <string name="vb_r2_tdy_hrv_sub">Last night %1$d ms</string>
     <string name="vb_r2_tdy_steps_sub_remaining">Goal %1$s · %2$s left</string>

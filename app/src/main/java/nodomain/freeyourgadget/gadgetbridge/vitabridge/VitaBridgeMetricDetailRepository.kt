@@ -19,6 +19,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.HrvSummarySample
+import nodomain.freeyourgadget.gadgetbridge.model.HrvValueSample
 import nodomain.freeyourgadget.gadgetbridge.model.SleepSession
 import nodomain.freeyourgadget.gadgetbridge.model.SleepStage
 import nodomain.freeyourgadget.gadgetbridge.util.SleepRangeUtils
@@ -363,6 +364,8 @@ object VitaBridgeMetricDetailRepository {
         val localSleep = LocalSleepSessions()
         val vitals = mutableMapOf<LocalDate, Vitals>()
         val hrv = mutableMapOf<LocalDate, HrvSummarySample>()
+        val hrvValueDailyMean = mutableMapOf<LocalDate, Int>()
+        val hrvValueLatest = mutableMapOf<LocalDate, Pair<Long, Int>>()
         val observedExtrema = mutableMapOf<LocalDate, IntRange>()
         val dayReadings = mutableListOf<Reading>()
         val hourlySteps = FloatArray(24)
@@ -474,17 +477,45 @@ object VitaBridgeMetricDetailRepository {
         }
     }
 
+    internal fun aggregateHrvValues(
+        perDeviceReadings: List<List<HrvValueSample>>,
+        bounds: Bounds,
+        records: Records,
+    ) {
+        val valuesByDay = mutableMapOf<LocalDate, MutableList<Int>>()
+        val latestByDay = mutableMapOf<LocalDate, Pair<Long, Int>>()
+        for (readings in perDeviceReadings) {
+            for (sample in readings) {
+                val v = sample.value
+                if (v !in 1..200) continue
+                val date = bounds.date(sample.timestamp / 1000)
+                records.recordExtrema(date, v, v)
+                valuesByDay.getOrPut(date) { mutableListOf() }.add(v)
+                val existingLatest = latestByDay[date]
+                if (existingLatest == null || sample.timestamp >= existingLatest.first) {
+                    latestByDay[date] = sample.timestamp to v
+                }
+            }
+        }
+        for ((date, values) in valuesByDay) {
+            if (values.isNotEmpty()) {
+                records.hrvValueDailyMean[date] = values.average().roundToInt()
+            }
+        }
+        for ((date, latest) in latestByDay) {
+            records.hrvValueLatest[date] = latest
+        }
+    }
+
     private fun loadHrv(db: DBHandler, devices: List<GBDevice>, bounds: Bounds, records: Records) {
+        val perDeviceReadings = mutableListOf<List<HrvValueSample>>()
         for (device in devices) {
             val coordinator = device.deviceCoordinator
             val readings = readProvider("HRV readings") {
                 coordinator.getHrvValueSampleProvider(device, db.daoSession)
                     ?.getAllSamples(bounds.start * 1000, (bounds.end + 1) * 1000 - 1)
             }.orEmpty()
-            for (sample in readings) {
-                val v = sample.value
-                if (v in 1..200) records.recordExtrema(bounds.date(sample.timestamp / 1000), v, v)
-            }
+            perDeviceReadings.add(readings)
             if (!coordinator.supportsHrvMeasurement(device)) continue
             val samples = readProvider("HRV") {
                 coordinator.getHrvSummarySampleProvider(device, db.daoSession)
@@ -500,6 +531,7 @@ object VitaBridgeMetricDetailRepository {
                 }
             }
         }
+        aggregateHrvValues(perDeviceReadings, bounds, records)
     }
 
     private fun loadVitals(db: DBHandler, devices: List<GBDevice>, bounds: Bounds, records: Records, card: TodayCardId) {
@@ -936,7 +968,8 @@ object VitaBridgeMetricDetailRepository {
             TodayCardId.ACTIVE_TIME -> movement?.active?.toFloat()?.takeIf { it > 0 }
             TodayCardId.SLEEP -> records.sleep[date]?.total?.toFloat()
             TodayCardId.HR, TodayCardId.STRESS, TodayCardId.SPO2 -> records.vitals[date]?.mean
-            TodayCardId.HRV -> records.hrv[date]?.lastNightAverage?.takeIf { it in 1..200 }?.toFloat()
+            TodayCardId.HRV -> (records.hrv[date]?.lastNightAverage?.takeIf { it in 1..200 }
+                ?: records.hrvValueDailyMean[date]?.takeIf { it in 1..200 })?.toFloat()
             TodayCardId.GOALS -> goalProgress(date, targets, records).percent
             else -> null
         }
@@ -1059,7 +1092,7 @@ object VitaBridgeMetricDetailRepository {
             kind: Kind = Kind.OK, heroUnit: String = unit,
         ) = MetricDayDetail(day, metric, hero, heroUnit, delta, deltaPositive, kind, lamp, chart, cells, true)
 
-        if (current == null && (cardId != TodayCardId.HRV || hrv == null)) {
+        if (current == null && (cardId != TodayCardId.HRV || (hrv == null && records.hrvValueDailyMean[day] == null))) {
             return MetricDayDetail(day, metric, "--", unit, null, false, Kind.IDLE, noData,
                 MetricMiniChart.Empty(noData), emptyList(), false)
         }
@@ -1108,37 +1141,96 @@ object VitaBridgeMetricDetailRepository {
                 )
             }
             TodayCardId.HRV -> {
-                checkNotNull(hrv)
-                val nights = (6L downTo 0L).map {
-                    records.hrv[day.minusDays(it)]?.lastNightAverage?.takeIf { v -> v in 1..200 } ?: 0
+                val barValues = (6L downTo 0L).map {
+                    val d = day.minusDays(it)
+                    records.hrv[d]?.lastNightAverage?.takeIf { v -> v in 1..200 }
+                        ?: records.hrvValueDailyMean[d]?.takeIf { v -> v in 1..200 }
+                        ?: 0
                 }
-                val valid = nights.filter { it > 0 }
-                val lastNight = hrv.lastNightAverage?.takeIf { it in 1..200 }
-                val weekMean = hrv.weeklyAverage?.takeIf { it in 1..200 } ?: valid.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
-                val lastNightLabel = str(R.string.vb_r2_dtl_last_night, "昨夜")
-                val status = lastNight?.let {
-                    context?.getString(R.string.vb_r2_dtl_hrv_last_night_lamp, it) ?: "$it ms · 昨夜"
-                } ?: (context?.getString(R.string.vb_r2_dtl_hrv_nights_recorded, valid.size) ?: "${valid.size} 晚 · 有记录")
-                fun daysAgo(n: Int): String = if (n == 0) lastNightLabel else {
-                    context?.getString(R.string.vb_r2_dtl_days_ago, n) ?: "$n 日前"
+                val valid = barValues.filter { it > 0 }
+                val lastNight = hrv?.lastNightAverage?.takeIf { it in 1..200 }
+                val dailyMean = records.hrvValueDailyMean[day]?.takeIf { it in 1..200 }
+                val highLabel = str(R.string.vb_r2_dtl_hrv_7d_high, "7日最高")
+                val lowLabel = str(R.string.vb_r2_dtl_hrv_7d_low, "7日最低")
+                if (lastNight != null) {
+                    val weekMean = hrv.weeklyAverage?.takeIf { it in 1..200 }
+                        ?: valid.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                    val lastNightLabel = str(R.string.vb_r2_dtl_last_night, "昨夜")
+                    val status = context?.getString(R.string.vb_r2_dtl_hrv_last_night_lamp, lastNight)
+                        ?: "$lastNight ms · 昨夜"
+                    fun daysAgo(n: Int): String = if (n == 0) lastNightLabel else {
+                        context?.getString(R.string.vb_r2_dtl_days_ago, n) ?: "$n 日前"
+                    }
+                    detail(
+                        weekMean?.toString() ?: "--",
+                        status,
+                        bars(
+                            barValues.map(Int::toFloat),
+                            listOf(daysAgo(6), daysAgo(3), lastNightLabel),
+                            color,
+                            unit = unit,
+                            slotLabels = (6 downTo 0).map(::daysAgo),
+                            noDataText = noData,
+                        ),
+                        cells(
+                            lastNightLabel to lastNight,
+                            highLabel to valid.maxOrNull(),
+                            lowLabel to valid.minOrNull(),
+                        ),
+                    )
+                } else if (dailyMean != null) {
+                    val latestSpot = records.hrvValueLatest[day]?.second?.takeIf { it in 1..200 } ?: dailyMean
+                    val todayLabel = str(R.string.vb_r2_dtl_today, "今天")
+                    val status = context?.getString(R.string.vb_r2_dtl_hrv_spot_lamp, latestSpot)
+                        ?: "$latestSpot ms · 快测"
+                    fun daysAgo(n: Int): String = if (n == 0) todayLabel else {
+                        context?.getString(R.string.vb_r2_dtl_days_ago, n) ?: "$n 日前"
+                    }
+                    detail(
+                        latestSpot.toString(),
+                        status,
+                        bars(
+                            barValues.map(Int::toFloat),
+                            listOf(daysAgo(6), daysAgo(3), todayLabel),
+                            color,
+                            unit = unit,
+                            slotLabels = (6 downTo 0).map(::daysAgo),
+                            noDataText = noData,
+                        ),
+                        cells(
+                            str(R.string.vb_r2_dtl_hrv_today_avg, "今日均值") to dailyMean,
+                            highLabel to valid.maxOrNull(),
+                            lowLabel to valid.minOrNull(),
+                        ),
+                    )
+                } else {
+                    checkNotNull(hrv)
+                    val weekMean = hrv.weeklyAverage?.takeIf { it in 1..200 }
+                        ?: valid.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                    val lastNightLabel = str(R.string.vb_r2_dtl_last_night, "昨夜")
+                    val status = context?.getString(R.string.vb_r2_dtl_hrv_nights_recorded, valid.size)
+                        ?: "${valid.size} 晚 · 有记录"
+                    fun daysAgo(n: Int): String = if (n == 0) lastNightLabel else {
+                        context?.getString(R.string.vb_r2_dtl_days_ago, n) ?: "$n 日前"
+                    }
+                    detail(
+                        weekMean?.toString() ?: "--",
+                        status,
+                        bars(
+                            barValues.map(Int::toFloat),
+                            listOf(daysAgo(6), daysAgo(3), lastNightLabel),
+                            color,
+                            unit = unit,
+                            slotLabels = (6 downTo 0).map(::daysAgo),
+                            noDataText = noData,
+                        ),
+                        cells(
+                            lastNightLabel to null,
+                            highLabel to valid.maxOrNull(),
+                            lowLabel to valid.minOrNull(),
+                        ),
+                    )
                 }
-                detail(
-                    weekMean?.toString() ?: "--",
-                    status,
-                    bars(
-                        nights.map(Int::toFloat),
-                        listOf(daysAgo(6), daysAgo(3), lastNightLabel),
-                        color,
-                        unit = unit,
-                        slotLabels = (6 downTo 0).map(::daysAgo),
-                        noDataText = noData,
-                    ),
-                    cells(
-                        lastNightLabel to lastNight,
-                        str(R.string.vb_r2_dtl_hrv_7d_high, "7日最高") to valid.maxOrNull(),
-                        str(R.string.vb_r2_dtl_hrv_7d_low, "7日最低") to valid.minOrNull(),
-                    ),
-                )
             }
             TodayCardId.STEPS, TodayCardId.DISTANCE, TodayCardId.ACTIVE_TIME -> {
                 checkNotNull(current)

@@ -125,6 +125,9 @@ public interface EventHandler {
 
     void onEnableRealtimeHeartRateMeasurement(boolean enable);
 
+    default void onEnableRealtimeRriMeasurement(boolean enable) {
+    }
+
     void onFindDevice(boolean start);
 
     /**
