@@ -6,7 +6,7 @@
     <string name="vb_diagnostics_loading">Loading report…</string>
     <string name="vb_diagnostics_scope">Record up to two minutes of device events while you reproduce the problem. Open Report a device problem again to stop and review the recording.</string>
     <string name="vb_diagnostics_start">Start recording</string>
-    <string name="vb_diagnostics_started">Recording started. Reproduce the problem, then reopen Report a device problem.</string>
+    <string name="vb_diagnostics_started">Recording started (up to 2 min). Reproduce the problem, then return via the notification or Devices tab.</string>
     <string name="vb_diagnostics_describe">Continue without recording</string>
     <string name="vb_diagnostics_category">Problem category</string>
     <string name="vb_diagnostics_model">Device model</string>
@@ -47,4 +47,38 @@
         <item quantity="one">%d event</item>
         <item quantity="other">%d events</item>
     </plurals>
+    <string name="vb_diagnostics_notif_recording_title">Recording diagnostics</string>
+    <plurals name="vb_diagnostics_notif_recording_text">
+        <item quantity="one">%d event recorded · Tap to view</item>
+        <item quantity="other">%d events recorded · Tap to view</item>
+    </plurals>
+    <string name="vb_diagnostics_notif_stop_action">Stop &amp; edit</string>
+    <string name="vb_diagnostics_notif_ready_title">Diagnostic recording ready</string>
+    <plurals name="vb_diagnostics_notif_ready_text">
+        <item quantity="one">%d event captured · Tap to review and send</item>
+        <item quantity="other">%d events captured · Tap to review and send</item>
+    </plurals>
+    <string name="vb_diagnostics_recording_active">Recording in progress</string>
+    <string name="vb_diagnostics_recording_remaining">Time left</string>
+    <string name="vb_diagnostics_recording_target">Target</string>
+    <string name="vb_diagnostics_target_pairing">Device discovery &amp; pairing</string>
+    <string name="vb_diagnostics_recording_events_label">Captured events</string>
+    <string name="vb_diagnostics_recording_hint">Return to the app and reproduce the problem. Recording stops automatically after 2 minutes and stays saved until you send or discard it.</string>
+    <string name="vb_diagnostics_stop_and_edit">Stop recording &amp; fill report</string>
+    <string name="vb_diagnostics_continue_repro">Back to reproduce</string>
+    <string name="vb_diagnostics_cancel_recording">Cancel recording</string>
+    <string name="vb_diagnostics_cancel_confirm">Discard the events recorded so far?</string>
+    <string name="vb_diagnostics_summary_title">Captured diagnostics</string>
+    <string name="vb_diagnostics_summary_with_events">Recorded %1$s · %2$s</string>
+    <string name="vb_diagnostics_summary_zero_events">Recorded %1$s · No matching events captured. You can still describe the issue or record again.</string>
+    <string name="vb_diagnostics_rerecord">Record again</string>
+    <string name="vb_diagnostics_rerecord_confirm">Clear the current recording and start a new 2-minute window?</string>
+    <string name="vb_diagnostics_banner_recording_title">Recording diagnostics</string>
+    <string name="vb_diagnostics_banner_recording_sub">%1$s left · %2$s</string>
+    <string name="vb_diagnostics_banner_recording_action">View</string>
+    <string name="vb_diagnostics_banner_ready_title">Diagnostic recording ready</string>
+    <string name="vb_diagnostics_banner_ready_sub">%1$s captured</string>
+    <string name="vb_diagnostics_banner_ready_action">Fill report</string>
+    <string name="vb_diagnostics_sheet_recording">Recording in progress</string>
+    <string name="vb_diagnostics_sheet_ready">Recording ready to review</string>
 </resources>

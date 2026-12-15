@@ -1,53 +1,131 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
 import android.util.Patterns
+import android.view.Gravity
 import android.view.View
-import android.content.res.ColorStateList
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsPage
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
 class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
     private lateinit var upload: VitaBridgeDiagnosticsUpload
-    private val address get() = intent.getStringExtra("address")
-    private val pairing get() = intent.getBooleanExtra("pairing", false)
     private lateinit var page: VitaBridgeSettingsPage
     private var busy = false
     private var saveDraft: (() -> JSONObject)? = null
     private var previewedDraft: String? = null
+    private var countdownJob: Job? = null
+
+    private var targetPairing: Boolean = false
+    private var targetAddress: String? = null
+    private var targetModel: String? = null
+    private var targetFirmware: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            targetPairing = savedInstanceState.getBoolean(
+                STATE_TARGET_PAIRING,
+                intent.getBooleanExtra("pairing", false),
+            )
+            targetAddress = savedInstanceState.getString(STATE_TARGET_ADDRESS)
+                ?: intent.getStringExtra("address")?.takeIf { it.isNotBlank() }
+            targetModel = savedInstanceState.getString(STATE_TARGET_MODEL)
+                ?: intent.getStringExtra("model")?.takeIf { it.isNotBlank() }
+            targetFirmware = savedInstanceState.getString(STATE_TARGET_FIRMWARE)
+                ?: intent.getStringExtra("firmware")?.takeIf { it.isNotBlank() }
+        } else {
+            readTargetsFromIntent(intent)
+        }
         page = VitaBridgeSettingsPage(this, getString(R.string.vb_diagnostics_title), avoidKeyboard = true)
         upload = VitaBridgeDiagnosticsUpload(applicationContext)
         renderInitial(savedInstanceState?.getString("draft"), savedInstanceState?.getBoolean("preview") == true)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (busy) return
+        if (saveDraft != null || previewedDraft != null) return
+        readTargetsFromIntent(intent)
+        renderInitial()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("draft", previewedDraft ?: saveDraft?.invoke()?.toString())
         outState.putBoolean("preview", previewedDraft != null)
+        outState.putBoolean(STATE_TARGET_PAIRING, targetPairing)
+        outState.putString(STATE_TARGET_ADDRESS, targetAddress)
+        outState.putString(STATE_TARGET_MODEL, targetModel)
+        outState.putString(STATE_TARGET_FIRMWARE, targetFirmware)
     }
+
+    override fun onDestroy() {
+        countdownJob?.cancel()
+        countdownJob = null
+        super.onDestroy()
+    }
+
+    private fun readTargetsFromIntent(src: Intent) {
+        if (src.hasExtra("pairing") || src.hasExtra("address")) {
+            targetPairing = src.getBooleanExtra("pairing", false)
+            targetAddress = src.getStringExtra("address")?.takeIf { it.isNotBlank() }
+            targetModel = src.getStringExtra("model")?.takeIf { it.isNotBlank() }
+            targetFirmware = src.getStringExtra("firmware")?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    private fun absorbTargetFrom(snap: VitaBridgeDiagnostics.SessionSnapshot) {
+        if (snap.phase == VitaBridgeDiagnostics.Phase.IDLE) return
+        if (snap.pairing || !snap.address.isNullOrBlank()) {
+            targetPairing = snap.pairing
+            targetAddress = snap.address
+        }
+        snap.model?.takeIf { it.isNotBlank() }?.let { targetModel = it }
+        snap.firmware?.takeIf { it.isNotBlank() }?.let { targetFirmware = it }
+    }
+
+    private fun absorbTargetFrom(capture: VitaBridgeDiagnostics.Capture) {
+        if (capture.fromRecording && (capture.pairing || !capture.address.isNullOrBlank())) {
+            targetPairing = capture.pairing
+            targetAddress = capture.address
+        }
+        capture.model?.takeIf { it.isNotBlank() }?.let { targetModel = it }
+        capture.firmware?.takeIf { it.isNotBlank() }?.let { targetFirmware = it }
+    }
+
+    private fun canRecord(): Boolean = targetPairing || !targetAddress.isNullOrBlank()
 
     private fun renderInitial(savedDraft: String? = null, wasPreview: Boolean = false) {
         reset()
@@ -59,18 +137,54 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
                     pending != null -> preview(pending, pending = true)
                     savedDraft != null -> {
                         val draft = JSONObject(savedDraft)
-                        val capture = VitaBridgeDiagnostics.Capture(draft.getJSONArray("events"), null)
+                        val peeked = VitaBridgeDiagnostics.peekCapture(applicationContext)
+                        val capture = if (peeked != null) {
+                            absorbTargetFrom(peeked)
+                            peeked
+                        } else {
+                            VitaBridgeDiagnostics.Capture(
+                                events = draft.getJSONArray("events"),
+                                model = draft.optString("model").takeIf { it.isNotBlank() && it != "unknown" },
+                                firmware = draft.optString("firmware").takeIf { it.isNotBlank() && it != "unknown" },
+                                fromRecording = false,
+                                pairing = targetPairing,
+                                address = targetAddress,
+                            )
+                        }
                         if (wasPreview) preview(savedDraft, pending = false) { edit(capture, draft) }
                         else edit(capture, draft)
                     }
-                    VitaBridgeDiagnostics.current(pairing, address) -> edit(VitaBridgeDiagnostics.finish(pairing, address))
-                    else -> startPage()
+                    else -> {
+                        val snap = VitaBridgeDiagnostics.snapshot(applicationContext)
+                        when (snap.phase) {
+                            VitaBridgeDiagnostics.Phase.RECORDING -> {
+                                absorbTargetFrom(snap)
+                                if (intent.getBooleanExtra(EXTRA_STOP_AND_EDIT, false)) {
+                                    intent.removeExtra(EXTRA_STOP_AND_EDIT)
+                                    edit(VitaBridgeDiagnostics.stopRecording(applicationContext))
+                                } else {
+                                    recordingPage(snap)
+                                }
+                            }
+                            VitaBridgeDiagnostics.Phase.READY -> {
+                                absorbTargetFrom(snap)
+                                intent.removeExtra(EXTRA_STOP_AND_EDIT)
+                                edit(
+                                    VitaBridgeDiagnostics.peekCapture(applicationContext)
+                                        ?: VitaBridgeDiagnostics.Capture(JSONArray(), targetModel, targetFirmware)
+                                )
+                            }
+                            VitaBridgeDiagnostics.Phase.IDLE -> startPage()
+                        }
+                    }
                 }
             }
         }
     }
 
     private fun reset() {
+        countdownJob?.cancel()
+        countdownJob = null
         previewedDraft = null
         saveDraft = null
         page.content.removeAllViews()
@@ -85,23 +199,165 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         })
     }
 
-    private fun button(label: Int, primary: Boolean = true, action: () -> Unit): View {
-        return page.pill(getString(label), primary) { if (!busy) action() }.also {
+    private fun button(
+        label: Int,
+        primary: Boolean = true,
+        tone: VitaBridgeButtons.Tone? = null,
+        action: () -> Unit,
+    ): View {
+        val resolvedTone = tone ?: if (primary) VitaBridgeButtons.Tone.PRIMARY else VitaBridgeButtons.Tone.SECONDARY
+        return VitaBridgeButtons.full(this, getString(label), tone = resolvedTone, heightDp = 48) {
+            if (!busy) action()
+        }.also {
             page.content.addView(it, LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = page.dp(if (primary) 16 else 8)
+                topMargin = page.dp(if (resolvedTone == VitaBridgeButtons.Tone.PRIMARY) 16 else 8)
             })
+        }
+    }
+
+    private fun formatEventCount(count: Int): String =
+        resources.getQuantityString(R.plurals.vb_diagnostics_event_count, count, count)
+
+    private fun resolveTargetLabel(snap: VitaBridgeDiagnostics.SessionSnapshot): String =
+        snap.model?.takeIf { it.isNotBlank() }
+            ?: targetModel?.takeIf { it.isNotBlank() }
+            ?: if (snap.pairing) getString(R.string.vb_diagnostics_target_pairing) else getString(R.string.unknown)
+
+    private fun recordingPage(initial: VitaBridgeDiagnostics.SessionSnapshot) {
+        reset()
+        absorbTargetFrom(initial)
+
+        val card = page.section(getString(R.string.vb_diagnostics_recording))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(page.dp(16), page.dp(16), page.dp(16), page.dp(14))
+        }
+        val statusRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dot = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(page.dp(8), page.dp(8))
+            background = ContextCompat.getDrawable(this@VitaBridgeDiagnosticsActivity, R.drawable.vb_bg_dot)?.mutate()?.apply {
+                setTint(page.color(R.color.vb_amber))
+            }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val statusTitle = page.label(getString(R.string.vb_diagnostics_recording_active), 14f, R.color.vb_ink, bold = true).apply {
+            setPadding(page.dp(8), 0, 0, 0)
+        }
+        statusRow.addView(dot)
+        statusRow.addView(statusTitle)
+        header.addView(statusRow)
+
+        val countdownView = TextView(this).apply {
+            text = VitaBridgeDiagnostics.formatCountdown(initial.remainingMs())
+            textSize = 36f
+            setTextColor(page.color(R.color.vb_ink))
+            setTypeface(ResourcesCompat.getFont(this@VitaBridgeDiagnosticsActivity, R.font.vb_num), Typeface.BOLD)
+            fontFeatureSettings = "tnum"
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply {
+                topMargin = page.dp(8)
+            }
+        }
+        header.addView(countdownView)
+        header.addView(page.label(getString(R.string.vb_diagnostics_recording_remaining), 12f, R.color.vb_ink2))
+        card.addView(header)
+
+        page.divider(card)
+        val targetSub = page.row(
+            card,
+            getString(R.string.vb_diagnostics_recording_target),
+            subtitle = resolveTargetLabel(initial),
+        )
+        page.divider(card)
+        val eventsSub = page.row(
+            card,
+            getString(R.string.vb_diagnostics_recording_events_label),
+            subtitle = formatEventCount(initial.eventCount),
+        )
+        page.divider(card)
+        text(getString(R.string.vb_diagnostics_recording_hint), card, subtle = true)
+
+        button(R.string.vb_diagnostics_stop_and_edit, primary = true) {
+            edit(VitaBridgeDiagnostics.stopRecording(applicationContext))
+        }
+        button(R.string.vb_diagnostics_continue_repro, primary = false) {
+            finish()
+        }
+        button(R.string.vb_diagnostics_cancel_recording, tone = VitaBridgeButtons.Tone.DANGER_TONAL) {
+            VitaBridgeDialogs.showConfirm(
+                context = this,
+                title = getString(R.string.vb_diagnostics_cancel_recording),
+                message = getString(R.string.vb_diagnostics_cancel_confirm),
+                positiveLabel = getString(R.string.vb_diagnostics_cancel_recording),
+                negativeLabel = getString(R.string.cancel),
+                destructive = true,
+            ) {
+                absorbTargetFrom(VitaBridgeDiagnostics.snapshot(applicationContext))
+                VitaBridgeDiagnostics.clearSession(applicationContext)
+                if (canRecord()) startPage() else finish()
+            }
+        }
+
+        countdownJob = lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    val current = VitaBridgeDiagnostics.snapshot(applicationContext)
+                    when (current.phase) {
+                        VitaBridgeDiagnostics.Phase.READY -> {
+                            absorbTargetFrom(current)
+                            edit(
+                                VitaBridgeDiagnostics.peekCapture(applicationContext)
+                                    ?: VitaBridgeDiagnostics.Capture(JSONArray(), targetModel, targetFirmware)
+                            )
+                            return@repeatOnLifecycle
+                        }
+                        VitaBridgeDiagnostics.Phase.IDLE -> {
+                            if (canRecord()) startPage() else finish()
+                            return@repeatOnLifecycle
+                        }
+                        VitaBridgeDiagnostics.Phase.RECORDING -> {
+                            absorbTargetFrom(current)
+                            countdownView.text = VitaBridgeDiagnostics.formatCountdown(current.remainingMs())
+                            targetSub?.text = resolveTargetLabel(current)
+                            eventsSub?.text = formatEventCount(current.eventCount)
+                        }
+                    }
+                    delay(1_000L)
+                }
+            }
         }
     }
 
     private fun startPage() {
         reset()
         text(getString(R.string.vb_diagnostics_scope), page.section(getString(R.string.vb_diagnostics_recording)))
-        button(R.string.vb_diagnostics_start) {
-            VitaBridgeDiagnostics.begin(pairing, address)
-            Toast.makeText(this, R.string.vb_diagnostics_started, Toast.LENGTH_LONG).show()
-            finish()
+        if (canRecord()) {
+            button(R.string.vb_diagnostics_start, primary = true) {
+                VitaBridgeDiagnostics.begin(
+                    applicationContext,
+                    pairing = targetPairing,
+                    address = targetAddress,
+                    model = targetModel,
+                    firmware = targetFirmware,
+                )
+                Toast.makeText(this, R.string.vb_diagnostics_started, Toast.LENGTH_LONG).show()
+                finish()
+            }
         }
-        button(R.string.vb_diagnostics_describe, primary = false) { edit(VitaBridgeDiagnostics.finish(pairing, address)) }
+        button(R.string.vb_diagnostics_describe, primary = !canRecord()) {
+            edit(
+                VitaBridgeDiagnostics.Capture(
+                    events = JSONArray(),
+                    model = targetModel,
+                    firmware = targetFirmware,
+                    fromRecording = false,
+                    pairing = targetPairing,
+                    address = targetAddress,
+                )
+            )
+        }
     }
 
     private fun input(parent: LinearLayout, label: Int, value: String, type: Int, limit: Int): EditText {
@@ -118,7 +374,7 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
             filters = arrayOf(InputFilter.LengthFilter(limit))
             if (type and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0) {
                 minLines = 3
-                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                gravity = Gravity.TOP or Gravity.START
             }
             setText(value)
         }
@@ -132,9 +388,51 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
 
     private fun edit(capture: VitaBridgeDiagnostics.Capture, draft: JSONObject? = null) {
         reset()
+        absorbTargetFrom(capture)
+
+        if (capture.fromRecording) {
+            val summaryCard = page.section(getString(R.string.vb_diagnostics_recording))
+            val durationText = VitaBridgeDiagnostics.formatDuration(capture.durationMs)
+            val count = capture.events.length()
+            val summarySub = if (count > 0) {
+                getString(R.string.vb_diagnostics_summary_with_events, durationText, formatEventCount(count))
+            } else {
+                getString(R.string.vb_diagnostics_summary_zero_events, durationText)
+            }
+            if (canRecord()) {
+                page.actionRow(
+                    summaryCard,
+                    title = getString(R.string.vb_diagnostics_summary_title),
+                    actionLabel = getString(R.string.vb_diagnostics_rerecord),
+                    subtitle = summarySub,
+                ) {
+                    if (busy) return@actionRow
+                    VitaBridgeDialogs.showConfirm(
+                        context = this,
+                        title = getString(R.string.vb_diagnostics_rerecord),
+                        message = getString(R.string.vb_diagnostics_rerecord_confirm),
+                        positiveLabel = getString(R.string.vb_diagnostics_rerecord),
+                        negativeLabel = getString(R.string.cancel),
+                        destructive = true,
+                    ) {
+                        absorbTargetFrom(VitaBridgeDiagnostics.snapshot(applicationContext))
+                        VitaBridgeDiagnostics.clearSession(applicationContext)
+                        startPage()
+                    }
+                }
+            } else {
+                page.row(
+                    summaryCard,
+                    title = getString(R.string.vb_diagnostics_summary_title),
+                    subtitle = summarySub,
+                )
+            }
+        }
+
         val device = page.section(getString(R.string.vb_diagnostics_device))
         val draftCategory = draft?.optString("category")?.let(categories::indexOf)
-        var selected = draftCategory?.takeIf { it >= 0 } ?: if (pairing) 0 else 1
+        val isPairingCapture = if (capture.fromRecording) capture.pairing else targetPairing
+        var selected = draftCategory?.takeIf { it >= 0 } ?: if (isPairingCapture) 0 else 1
         val choices = categoryLabels.map { VitaBridgeDialogs.ChoiceItem(getString(it)) }
         lateinit var categoryValue: TextView
         categoryValue = page.choiceRow(
@@ -148,8 +446,17 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
             }
         }
         page.divider(device)
-        val model = input(device, R.string.vb_diagnostics_model, draft?.optString("model")
-            ?: capture.model ?: intent.getStringExtra("model").orEmpty(), InputType.TYPE_CLASS_TEXT, 120)
+        val effectiveModel = draft?.optString("model")?.takeIf { it.isNotBlank() }
+            ?: capture.model
+            ?: targetModel.orEmpty()
+        val effectiveFirmware = (draft?.optString("firmware")?.takeIf { it.isNotBlank() }
+            ?: capture.firmware
+            ?: targetFirmware)
+            ?.trim()
+            ?.take(120)
+            ?.ifEmpty { "unknown" }
+            ?: "unknown"
+        val model = input(device, R.string.vb_diagnostics_model, effectiveModel, InputType.TYPE_CLASS_TEXT, 120)
         val problem = page.section(getString(R.string.vb_diagnostics_problem))
         val description = input(problem, R.string.vb_diagnostics_description, draft?.optString("description").orEmpty(),
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE, 2000)
@@ -161,10 +468,10 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         saveDraft = {
             JSONObject()
                 .put("report_id", id)
-                .put("model", model.text.toString().trim())
-                .put("firmware", intent.getStringExtra("firmware")?.takeIf { it.isNotBlank() } ?: "unknown")
-                .put("app_version", BuildConfig.VERSION_NAME)
-                .put("android_version", Build.VERSION.RELEASE)
+                .put("model", model.text.toString().trim().take(120))
+                .put("firmware", effectiveFirmware)
+                .put("app_version", BuildConfig.VERSION_NAME.trim().take(120))
+                .put("android_version", Build.VERSION.RELEASE.orEmpty().trim().take(120).ifEmpty { "unknown" })
                 .put("category", categories[selected])
                 .put("description", description.text.toString().trim())
                 .put("contact_email", email.text.toString().trim())
@@ -219,7 +526,7 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         lateinit var detailToggle: TextView
         detailToggle = page.choiceRow(
             diagnostics, getString(R.string.vb_diagnostics_report_details), getString(R.string.vb_diagnostics_expand),
-            subtitle = resources.getQuantityString(R.plurals.vb_diagnostics_event_count, events.length(), events.length()),
+            subtitle = formatEventCount(events.length()),
         ) {
             val expanded = details.visibility != View.VISIBLE
             details.visibility = if (expanded) View.VISIBLE else View.GONE
@@ -234,13 +541,14 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
                 contentDescription = getString(R.string.vb_diagnostics_sending)
             }
             page.content.addView(progress, page.content.indexOfChild(send), LinearLayout.LayoutParams(page.dp(24), page.dp(24)).apply {
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                gravity = Gravity.CENTER_HORIZONTAL
             })
             busy = true
             lifecycleScope.launch {
                 try {
                     handleFailure {
                         val id = withContext(Dispatchers.IO) { upload.send(report) }
+                        VitaBridgeDiagnostics.clearSession(applicationContext)
                         reset()
                         text(getString(R.string.vb_diagnostics_sent, id))
                         button(R.string.ok) { finish() }
@@ -267,6 +575,7 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
                     try {
                         handleFailure {
                             withContext(Dispatchers.IO) { upload.discard(report) }
+                            VitaBridgeDiagnostics.clearSession(applicationContext)
                             startPage()
                         }
                     } finally {
@@ -299,6 +608,12 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
     }
 
     companion object {
+        const val EXTRA_STOP_AND_EDIT = "stop_and_edit"
+        private const val STATE_TARGET_PAIRING = "target_pairing"
+        private const val STATE_TARGET_ADDRESS = "target_address"
+        private const val STATE_TARGET_MODEL = "target_model"
+        private const val STATE_TARGET_FIRMWARE = "target_firmware"
+
         private val categories = listOf("pairing", "connection", "sync", "feature", "other")
         private val categoryLabels = listOf(R.string.vb_diagnostics_pair, R.string.vb_diagnostics_connection,
             R.string.vb_diagnostics_sync, R.string.vb_diagnostics_feature, R.string.vb_diagnostics_other)
@@ -311,11 +626,30 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
 
         @JvmStatic
         fun open(context: Context, pairing: Boolean, address: String?, model: String?, firmware: String?) {
-            context.startActivity(Intent(context, VitaBridgeDiagnosticsActivity::class.java)
-                .putExtra("pairing", pairing)
-                .putExtra("address", address)
-                .putExtra("model", model)
-                .putExtra("firmware", firmware))
+            context.startActivity(Intent(context, VitaBridgeDiagnosticsActivity::class.java).apply {
+                if (context !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra("pairing", pairing)
+                putExtra("address", address)
+                putExtra("model", model)
+                putExtra("firmware", firmware)
+            })
+        }
+
+        @JvmStatic
+        @JvmOverloads
+        fun intentForActiveSession(context: Context, stopAndEdit: Boolean = false): Intent =
+            Intent(context, VitaBridgeDiagnosticsActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                putExtra(EXTRA_STOP_AND_EDIT, stopAndEdit)
+            }
+
+        @JvmStatic
+        @JvmOverloads
+        fun openActive(context: Context, stopAndEdit: Boolean = false) {
+            context.startActivity(intentForActiveSession(context, stopAndEdit))
         }
     }
 }

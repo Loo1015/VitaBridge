@@ -62,6 +62,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.State;
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.actions.WriteAction;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics;
 
 /**
  * One queue/thread per connectable device.
@@ -414,8 +415,16 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
     }
 
     private void setDeviceConnectionState(final State newState) {
-        LOG.debug("setDeviceConnectionState: from {} to {}", mGbDevice.getState(), newState);
+        final State previousState = mGbDevice.getState();
+        LOG.debug("setDeviceConnectionState: from {} to {}", previousState, newState);
         mGbDevice.setState(newState);
+        if (previousState != newState
+                && (newState == State.WAITING_FOR_RECONNECT || newState == State.WAITING_FOR_SCAN)) {
+            VitaBridgeDiagnostics.record(
+                    VitaBridgeDiagnostics.Stage.CONNECTION,
+                    VitaBridgeDiagnostics.Outcome.OBSERVED,
+                    mGbDevice.getAddress());
+        }
         mGbDevice.sendDeviceUpdateIntent(mContext, GBDevice.DeviceUpdateSubject.CONNECTION_STATE);
     }
 
@@ -480,6 +489,10 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
             mConsecutiveWriteFailures.set(0);
             LOG.warn("{}: {} consecutive GATT write failures on initialized device {} (status={}), forcing clean reconnect",
                     reason, count, mGbDevice.getAddress(), BleNamesResolver.getStatusString(rawStatus));
+            VitaBridgeDiagnostics.record(
+                    VitaBridgeDiagnostics.Stage.CONNECTION,
+                    VitaBridgeDiagnostics.Outcome.FAILED,
+                    mGbDevice.getAddress());
             handleDisconnected(0x85 /* BluetoothGatt.GATT_ERROR -> forceDisconnect=true */);
             return true;
         }

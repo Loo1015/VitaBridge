@@ -4,7 +4,7 @@
     <string name="vb_diagnostics_loading">正在加载报告…</string>
     <string name="vb_diagnostics_scope">复现问题时最多记录两分钟设备事件。再次打开「报告设备问题」即可结束记录并查看。</string>
     <string name="vb_diagnostics_start">开始记录</string>
-    <string name="vb_diagnostics_started">已开始记录。复现问题后，再次打开「报告设备问题」。</string>
+    <string name="vb_diagnostics_started">已开始记录（最多 2 分钟）。复现问题后，可从通知栏或设备页返回结束。</string>
     <string name="vb_diagnostics_describe">直接描述问题</string>
     <string name="vb_diagnostics_category">问题类别</string>
     <string name="vb_diagnostics_model">设备型号</string>
@@ -44,4 +44,36 @@
     <plurals name="vb_diagnostics_event_count">
         <item quantity="other">%d 条事件</item>
     </plurals>
+    <string name="vb_diagnostics_notif_recording_title">正在记录设备诊断</string>
+    <plurals name="vb_diagnostics_notif_recording_text">
+        <item quantity="other">已记录 %d 条事件 · 点按查看</item>
+    </plurals>
+    <string name="vb_diagnostics_notif_stop_action">结束并填写</string>
+    <string name="vb_diagnostics_notif_ready_title">诊断记录已完成</string>
+    <plurals name="vb_diagnostics_notif_ready_text">
+        <item quantity="other">已捕获 %d 条事件 · 点按查看并发送</item>
+    </plurals>
+    <string name="vb_diagnostics_recording_active">正在记录设备事件</string>
+    <string name="vb_diagnostics_recording_remaining">剩余时间</string>
+    <string name="vb_diagnostics_recording_target">记录目标</string>
+    <string name="vb_diagnostics_target_pairing">设备扫描与配对</string>
+    <string name="vb_diagnostics_recording_events_label">已记录事件</string>
+    <string name="vb_diagnostics_recording_hint">现在可以返回复现问题。记录会在 2 分钟后自动结束，并保留数据直到你发送或放弃。</string>
+    <string name="vb_diagnostics_stop_and_edit">结束记录并填写报告</string>
+    <string name="vb_diagnostics_continue_repro">返回继续复现</string>
+    <string name="vb_diagnostics_cancel_recording">取消本次记录</string>
+    <string name="vb_diagnostics_cancel_confirm">要放弃目前已记录的事件吗？</string>
+    <string name="vb_diagnostics_summary_title">已捕获诊断数据</string>
+    <string name="vb_diagnostics_summary_with_events">已记录 %1$s · %2$s</string>
+    <string name="vb_diagnostics_summary_zero_events">已记录 %1$s · 未捕获到匹配事件。你仍可直接描述问题，或重新记录。</string>
+    <string name="vb_diagnostics_rerecord">重新记录</string>
+    <string name="vb_diagnostics_rerecord_confirm">要清除当前诊断记录并重新开始 2 分钟录制吗？</string>
+    <string name="vb_diagnostics_banner_recording_title">正在记录设备诊断</string>
+    <string name="vb_diagnostics_banner_recording_sub">剩余 %1$s · %2$s</string>
+    <string name="vb_diagnostics_banner_recording_action">查看</string>
+    <string name="vb_diagnostics_banner_ready_title">诊断记录已就绪</string>
+    <string name="vb_diagnostics_banner_ready_sub">已捕获 %1$s</string>
+    <string name="vb_diagnostics_banner_ready_action">填写报告</string>
+    <string name="vb_diagnostics_sheet_recording">正在记录中</string>
+    <string name="vb_diagnostics_sheet_ready">有待提交的诊断记录</string>
 </resources>

@@ -101,6 +101,7 @@ public class GB {
     public static final int NOTIFICATION_ID_GALLERY_DOWNLOAD = 12;
     public static final int NOTIFICATION_ID_VENDOR_IMPORT = 13;
     public static final int NOTIFICATION_ID_VENDOR_IMPORT_RESULT = 14;
+    public static final int NOTIFICATION_ID_DIAGNOSTICS = 15;
     public static final int NOTIFICATION_ID_ERROR = 42;
 
     private static final Logger LOG = LoggerFactory.getLogger(GB.class);

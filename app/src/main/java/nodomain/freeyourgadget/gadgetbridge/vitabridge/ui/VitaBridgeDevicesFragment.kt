@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
 
 import android.content.BroadcastReceiver
@@ -45,6 +46,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -122,6 +124,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var refreshDeviceSheet: (() -> Unit)? = null
     private val experimentalTipShownAddresses = LinkedHashSet<String>()
     private var deviceTimeRefresh: Job? = null
+    private var diagnosticsCountdownJob: Job? = null
     /** Per-address countdown jobs for scale temporary-wake pills; cancelled on destroy. */
     private val wakeCountdownJobs = mutableMapOf<String, Job>()
     /** Per-address countdown jobs for timed Bluetooth yield lamps; cancelled on rebuild/destroy. */
@@ -188,6 +191,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             addAction(GBApplication.ACTION_NEW_DATA)
             addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED)
             addAction(VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED)
+            addAction(VitaBridgeDiagnostics.ACTION_STATE_CHANGED)
         }
         LocalBroadcastManager.getInstance(requireContext()).registerReceiver(receiver, filter)
         receiverRegistered = true
@@ -221,12 +225,16 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     override fun onPause() {
         deviceTimeRefresh?.cancel()
+        diagnosticsCountdownJob?.cancel()
+        diagnosticsCountdownJob = null
         super.onPause()
     }
 
     override fun onDestroyView() {
         activeDeviceSheet?.dismiss()
         refreshDeviceSheet = null
+        diagnosticsCountdownJob?.cancel()
+        diagnosticsCountdownJob = null
         cancelWakeCountdowns()
         cancelYieldCountdowns()
         if (receiverRegistered) {
@@ -262,12 +270,96 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun renderAll() {
         if (_binding == null || context == null) return
+        renderDiagnosticsBanner()
         renderPipelineCard()
         renderKeepAliveOptInBanner()
         renderMyDevicesCard()
         renderOutletsCard()
         refreshDeviceSheet?.invoke()
         (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
+    }
+
+    private fun renderDiagnosticsBanner() {
+        diagnosticsCountdownJob?.cancel()
+        diagnosticsCountdownJob = null
+        val binding = _binding ?: return
+        val ctx = context ?: return
+        val banner = binding.vbDiagnosticsBanner
+        val snap = VitaBridgeDiagnostics.snapshot(ctx)
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val openActive: (View) -> Unit = { VitaBridgeDiagnosticsActivity.openActive(ctx) }
+
+        when (snap.phase) {
+            VitaBridgeDiagnostics.Phase.IDLE -> {
+                banner.isVisible = false
+            }
+            VitaBridgeDiagnostics.Phase.RECORDING -> {
+                banner.isVisible = true
+                banner.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_amber_wash))
+                banner.cardElevation = 0f
+                banner.strokeWidth = dp(1)
+                banner.strokeColor = ContextCompat.getColor(ctx, R.color.vb_amber_border)
+                binding.vbDiagnosticsBannerDot.background?.mutate()?.setTint(
+                    ContextCompat.getColor(ctx, R.color.vb_amber),
+                )
+                binding.vbDiagnosticsBannerTitle.setText(R.string.vb_diagnostics_banner_recording_title)
+                binding.vbDiagnosticsBannerSubtitle.text = getString(
+                    R.string.vb_diagnostics_banner_recording_sub,
+                    VitaBridgeDiagnostics.formatCountdown(snap.remainingMs()),
+                    resources.getQuantityString(R.plurals.vb_diagnostics_event_count, snap.eventCount, snap.eventCount),
+                )
+                binding.vbDiagnosticsBannerAction.setText(R.string.vb_diagnostics_banner_recording_action)
+                binding.vbDiagnosticsBannerAction.setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
+                binding.vbDiagnosticsBannerAction.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
+                banner.setOnClickListener(openActive)
+                binding.vbDiagnosticsBannerAction.setOnClickListener(openActive)
+
+                if (viewLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    diagnosticsCountdownJob = viewLifecycleOwner.lifecycleScope.launch {
+                        while (true) {
+                            delay(1_000L)
+                            val activeBinding = _binding ?: return@launch
+                            val activeCtx = context ?: return@launch
+                            val current = VitaBridgeDiagnostics.snapshot(activeCtx)
+                            if (current.phase != VitaBridgeDiagnostics.Phase.RECORDING || current.remainingMs() <= 0L) {
+                                renderDiagnosticsBanner()
+                                return@launch
+                            }
+                            activeBinding.vbDiagnosticsBannerSubtitle.text = getString(
+                                R.string.vb_diagnostics_banner_recording_sub,
+                                VitaBridgeDiagnostics.formatCountdown(current.remainingMs()),
+                                resources.getQuantityString(
+                                    R.plurals.vb_diagnostics_event_count,
+                                    current.eventCount,
+                                    current.eventCount,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            VitaBridgeDiagnostics.Phase.READY -> {
+                banner.isVisible = true
+                banner.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
+                banner.cardElevation = dp(2).toFloat()
+                val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)
+                banner.strokeWidth = if (contrasting) dp(1) else 0
+                banner.strokeColor = ContextCompat.getColor(ctx, R.color.vb_hair)
+                binding.vbDiagnosticsBannerDot.background?.mutate()?.setTint(
+                    ContextCompat.getColor(ctx, R.color.vb_teal),
+                )
+                binding.vbDiagnosticsBannerTitle.setText(R.string.vb_diagnostics_banner_ready_title)
+                binding.vbDiagnosticsBannerSubtitle.text = getString(
+                    R.string.vb_diagnostics_banner_ready_sub,
+                    resources.getQuantityString(R.plurals.vb_diagnostics_event_count, snap.eventCount, snap.eventCount),
+                )
+                binding.vbDiagnosticsBannerAction.setText(R.string.vb_diagnostics_banner_ready_action)
+                binding.vbDiagnosticsBannerAction.setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
+                binding.vbDiagnosticsBannerAction.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                banner.setOnClickListener(openActive)
+                binding.vbDiagnosticsBannerAction.setOnClickListener(openActive)
+            }
+        }
     }
 
     private fun renderKeepAliveOptInBanner() {
@@ -1209,9 +1301,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 VitaBridgeScalePowerManager.needsManualWakeAction(it, now, LocalTime.now(), now + remaining)
             } == true
             val canPair = policy == null && !VitaBridgeBluetoothBondHelper.isSystemBonded(ctx, address)
+            val diagnosticsPhase = VitaBridgeDiagnostics.snapshot(ctx).phase
             val state = listOf(
                 current.aliasOrName, current.state, current.isBusy, current.getBatteryLevel(0),
                 current.firmwareVersion, policy, remaining > 0L, needsWake, canPair, yieldState,
+                diagnosticsPhase,
             )
             if (state == previousState) return
             previousState = state
@@ -1270,7 +1364,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                     addBluetoothYieldRow(rows, dialog, current)
                 }
             }
-            addDeviceDisplayOptions(root, dialog, current, canPair)
+            addDeviceDisplayOptions(root, dialog, current, canPair, diagnosticsPhase)
             addDeviceRemoveAction(root, dialog, current)
             if (scrollY > 0) scroller.post { scroller.scrollTo(0, scrollY) }
         }
@@ -1764,6 +1858,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         dialog: BottomSheetDialog,
         device: GBDevice,
         canPair: Boolean,
+        diagnosticsPhase: VitaBridgeDiagnostics.Phase,
     ) {
         val ctx = root.context
         val prefs = VitaBridgePrefs(ctx)
@@ -1791,7 +1886,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             if (hidden) prefs.unhideDevice(device.address) else prefs.hideDevice(device.address)
             renderAll()
         }
-        addSheetRow(rows, ctx.getString(R.string.vb_diagnostics_title), chevron = true) {
+        val diagnosticsSubtitle = when (diagnosticsPhase) {
+            VitaBridgeDiagnostics.Phase.RECORDING -> ctx.getString(R.string.vb_diagnostics_sheet_recording)
+            VitaBridgeDiagnostics.Phase.READY -> ctx.getString(R.string.vb_diagnostics_sheet_ready)
+            VitaBridgeDiagnostics.Phase.IDLE -> null
+        }
+        addSheetRow(
+            rows,
+            ctx.getString(R.string.vb_diagnostics_title),
+            subtitle = diagnosticsSubtitle,
+            chevron = true,
+        ) {
             dialog.dismiss()
             VitaBridgeDiagnosticsActivity.open(
                 ctx,

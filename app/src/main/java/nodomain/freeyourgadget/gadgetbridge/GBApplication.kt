@@ -276,6 +276,9 @@ open class GBApplication : Application() {
         // Let every external service schedule its own upkeep, such as renewing a token
         if (!GBEnvironment.env().isTest) {
             ExternalServiceRegistry.scheduleBackgroundWork(this)
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.restoreIfPresent(this)
+            }
         }
     }
 
