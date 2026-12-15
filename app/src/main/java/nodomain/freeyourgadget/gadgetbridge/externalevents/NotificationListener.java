@@ -28,6 +28,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Person;
+import android.bluetooth.BluetoothAdapter;
 import android.content.BroadcastReceiver;
 import android.content.ContentResolver;
 import android.content.Context;
@@ -67,6 +68,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -96,7 +98,11 @@ import nodomain.freeyourgadget.gadgetbridge.util.LimitedQueue;
 import nodomain.freeyourgadget.gadgetbridge.util.MediaManager;
 import nodomain.freeyourgadget.gadgetbridge.util.NotificationUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
+import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class NotificationListener extends NotificationListenerService {
 
@@ -328,28 +334,66 @@ public class NotificationListener extends NotificationListenerService {
         ));
     }
 
+    private int safeGetCurrentInterruptionFilter() {
+        try {
+            return getCurrentInterruptionFilter();
+        } catch (final RuntimeException e) {
+            LOG.warn("Failed to query current interruption filter: {}", e.getMessage());
+            return NotificationManager.INTERRUPTION_FILTER_UNKNOWN;
+        }
+    }
+
+    private void reviveDisconnectedWearables(final String reason) {
+        if (!VitaBridgeUiMode.isEnabled()) {
+            return;
+        }
+        try {
+            final GBPrefs prefs = GBApplication.getPrefs();
+            if (prefs == null || prefs.getPreferences() == null) {
+                return;
+            }
+            final BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null || !adapter.isEnabled()) {
+                return;
+            }
+            if (!GBPermission.BLUETOOTH.isGranted(this)) {
+                return;
+            }
+            final boolean reconnectOnlyToConnected = prefs.getBoolean(GBPrefs.RECONNECT_ONLY_TO_CONNECTED, true);
+            final Set<String> lastDeviceAddresses = prefs.getStringSet(GBPrefs.LAST_DEVICE_ADDRESSES, Collections.emptySet());
+            final List<GBDevice> devices = GBApplication.app().getDeviceManager().getDevices();
+            for (final GBDevice dev : devices) {
+                final boolean eligible = VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                        dev.getDeviceCoordinator().isConnectable(),
+                        VitaBridgeScalePowerManager.isScaleDevice(dev),
+                        VitaBridgeBluetoothYieldManager.isYielded(this, dev.getAddress()),
+                        prefs.getAutoReconnect(dev),
+                        reconnectOnlyToConnected,
+                        lastDeviceAddresses != null && lastDeviceAddresses.contains(dev.getAddress()),
+                        dev.getState()
+                );
+                if (eligible && VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(dev.getAddress())) {
+                    LOG.info("VitaBridge NotificationListener ({}); reviving wearable {} (state={})",
+                            reason, dev.getAliasOrName(), dev.getState());
+                    GBApplication.deviceService(dev).connect();
+                }
+            }
+        } catch (final Exception e) {
+            LOG.warn("VitaBridge NotificationListener wearable revive ({}) skipped: {}", reason, e.getMessage());
+        }
+    }
+
+    @Override
+    public void onInterruptionFilterChanged(int interruptionFilter) {
+        super.onInterruptionFilterChanged(interruptionFilter);
+        VitaBridgeNotificationWatchdog.onInterruptionFilterChanged(interruptionFilter);
+    }
+
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
-        VitaBridgeNotificationWatchdog.onListenerConnected();
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            try {
-                final java.util.List<nodomain.freeyourgadget.gadgetbridge.impl.GBDevice> devices =
-                        GBApplication.app().getDeviceManager().getDevices();
-                for (final nodomain.freeyourgadget.gadgetbridge.impl.GBDevice dev : devices) {
-                    if (nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager.isScaleDevice(dev)) {
-                        continue;
-                    }
-                    if (dev.getState() == nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.State.NOT_CONNECTED
-                            && GBApplication.getPrefs().getAutoReconnect(dev)) {
-                        LOG.info("VitaBridge NotificationListener reconnected; reviving band {}", dev.getAliasOrName());
-                        GBApplication.deviceService(dev).connect();
-                    }
-                }
-            } catch (Exception e) {
-                LOG.warn("VitaBridge NotificationListener band revive skipped: {}", e.getMessage());
-            }
-        }
+        VitaBridgeNotificationWatchdog.onListenerConnected(safeGetCurrentInterruptionFilter());
+        reviveDisconnectedWearables("listener_connected");
     }
 
     @Override
@@ -425,7 +469,12 @@ public class NotificationListener extends NotificationListenerService {
         );
 
         if (isOutsideNotificationTimes(prefs, settings)) {
+            VitaBridgeNotificationWatchdog.onBlockedByQuietHours();
             return;
+        }
+        if ((settings.getBlockIfOutOfNotificationTimes() || !prefs.getNotificationTimesEnabled())
+                && VitaBridgeNotificationWatchdog.consumeQuietHoursEnded(this)) {
+            reviveDisconnectedWearables("quiet_hours_ended");
         }
 
         final boolean ignoreWorkProfile = prefs.getBoolean("notifications_ignore_work_profile", false);
@@ -447,32 +496,42 @@ public class NotificationListener extends NotificationListenerService {
         // If media notifications do NOT ignore app list, check them after
         if (!mediaIgnoresAppList && handleMediaSessionNotification(sbn)) return;
 
-        int dndSuppressed = 0;
+        Boolean rankingMatchesFilter = null;
         if (rankingMap != null) {
             // Handle priority notifications for Do Not Disturb
             Ranking ranking = new Ranking();
             if (rankingMap.getRanking(sbn.getKey(), ranking)) {
-                if (!ranking.matchesInterruptionFilter()) dndSuppressed = 1;
-            }
+                rankingMatchesFilter = ranking.matchesInterruptionFilter();
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                // Digital Wellbeing app pause and similar restrictions can suppress notifications
-                // changing the interruption filter, but the app will be marked as suspended
-                if (ranking.isSuspended()) {
-                    LOG.debug("Ignoring notification - app is suspended");
-                    return;
-                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    // Digital Wellbeing app pause and similar restrictions can suppress notifications
+                    // changing the interruption filter, but the app will be marked as suspended
+                    if (ranking.isSuspended()) {
+                        LOG.debug("Ignoring notification - app is suspended");
+                        return;
+                    }
 
-                // If importance is none, it should also not even show up
-                if (ranking.getImportance() == NotificationManager.IMPORTANCE_NONE) {
-                    LOG.debug("Ignoring notification - importance is NONE");
-                    return;
+                    // If importance is none, it should also not even show up
+                    if (ranking.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                        LOG.debug("Ignoring notification - importance is NONE");
+                        return;
+                    }
                 }
             }
         }
 
+        final int effectiveFilter = VitaBridgeNotificationWatchdog.resolveCurrentInterruptionFilter(
+                this,
+                safeGetCurrentInterruptionFilter()
+        );
+        final int dndSuppressed = VitaBridgeNotificationWatchdog.isNotificationDndSuppressed(
+                rankingMatchesFilter,
+                effectiveFilter
+        ) ? 1 : 0;
+
         if (prefs.getBoolean("notification_filter", false) && dndSuppressed == 1) {
-            LOG.debug("Ignoring notification because of do not disturb");
+            LOG.info("Ignoring notification from {} because of do not disturb (effectiveFilter={}, rankingMatchesFilter={})",
+                    sbn.getPackageName(), effectiveFilter, rankingMatchesFilter);
             return;
         }
 

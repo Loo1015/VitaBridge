@@ -176,6 +176,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         val pushWhenScreenOn = prefs.getBoolean("notifications_generic_whenscreenon", false)
         val callsEnabled = prefs.getString("notification_mode_calls", "always") != "never"
         val voipCalls = prefs.getBoolean("notification_support_voip_calls", false)
+        val phoneDndEnabled = prefs.getBoolean("notification_filter", false)
         val notifCard = page.section(getString(R.string.vb_settings_notification_controls))
         val screenOn = page.toggle(
             notifCard, settingsTitle(Entry.SCREEN_ON), !pushWhenScreenOn, getString(R.string.vb_settings_notification_screen_hint),
@@ -197,6 +198,16 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             prefs.edit { putBoolean("notification_support_voip_calls", checked) }
         }
         anchorRows[Entry.VOIP] = voip.parent as View
+        page.divider(notifCard)
+        val phoneDnd = page.toggle(
+            notifCard,
+            settingsTitle(Entry.PHONE_DND),
+            phoneDndEnabled,
+            getString(R.string.vb_settings_notification_phone_dnd_hint),
+        ) { checked ->
+            prefs.edit { putBoolean("notification_filter", checked) }
+        }
+        anchorRows[Entry.PHONE_DND] = phoneDnd.parent as View
         page.divider(notifCard)
         anchorRows[Entry.PUSH_HOURS] = page.notificationSchedule(notifCard, prefs)
 
@@ -906,7 +917,12 @@ private fun VitaBridgeSettingsPage.notificationSchedule(card: LinearLayout, pref
         setPadding(dp(16), 0, dp(16), dp(12))
         isVisible = prefs.getBoolean(enabledKey, false)
     }
-    val control = toggle(card, ctx.settingsTitle(Entry.PUSH_HOURS), times.isVisible) {
+    val control = toggle(
+        card,
+        ctx.settingsTitle(Entry.PUSH_HOURS),
+        times.isVisible,
+        ctx.getString(R.string.vb_settings_notification_hours_hint),
+    ) {
         prefs.edit { putBoolean(enabledKey, it) }
         times.isVisible = it
     }

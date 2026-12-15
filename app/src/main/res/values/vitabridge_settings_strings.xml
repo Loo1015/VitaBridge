@@ -64,6 +64,8 @@
     <string name="vb_settings_notification_screen_hint">Pause forwarding while you use your phone</string>
     <string name="vb_settings_notification_calls_hint">Send phone call alerts to your wearable</string>
     <string name="vb_settings_notification_voip_hint">Forward voice and video call alerts from apps</string>
+    <string name="vb_settings_notification_phone_dnd_hint">Silence wearable alerts during manual or scheduled phone Do Not Disturb</string>
+    <string name="vb_settings_notification_hours_hint">Only forward notifications during the selected daily hours</string>
     <string name="vb_settings_hc_hint">Read &amp; write steps, sleep, heart rate and workouts</string>
     <string name="vb_settings_bluetooth_reconnect_hint">Automatically reconnect devices when Bluetooth turns on</string>
     <string name="vb_settings_keep_alive_hint">Notification access, battery &amp; background protection</string>

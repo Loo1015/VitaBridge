@@ -15,6 +15,10 @@ class VitaBridgeSettingsSearchIndexTest {
             "通知" to Entry.PUSH_HOURS,
             "勿扰" to Entry.PUSH_HOURS,
             "  DO-NOT-DISTURB " to Entry.PUSH_HOURS,
+            "手机勿扰" to Entry.PHONE_DND,
+            "定时勿扰" to Entry.PHONE_DND,
+            "zen mode" to Entry.PHONE_DND,
+            "do not disturb" to Entry.PHONE_DND,
             "incoming calls" to Entry.CALLS,
             "微信语音" to Entry.VOIP,
             "亮屏不推" to Entry.SCREEN_ON,
@@ -77,7 +81,7 @@ class VitaBridgeSettingsSearchIndexTest {
             Entry.WEATHER_AUTO, Entry.WEATHER_LOCATION, Entry.WEATHER_INTERVAL, Entry.WEATHER_REFRESH,
             Entry.THEME, Entry.LANGUAGE, Entry.UNITS, Entry.SCREENSHOTS,
         )
-        val notifications = setOf(Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PUSH_HOURS)
+        val notifications = setOf(Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PHONE_DND, Entry.PUSH_HOURS)
         val advanced = setOf(Entry.BOOT, Entry.SYNC_TIME, Entry.AMOLED, Entry.CONTRAST)
         val pages = setOf(
             Entry.PROFILE, Entry.NOTIFICATIONS, Entry.FORWARDED_APPS, Entry.HEALTH_CONNECT, Entry.OUTLETS, Entry.JSONL, Entry.WEBHOOK,
@@ -105,6 +109,7 @@ class VitaBridgeSettingsSearchIndexTest {
             "notification_mode_calls" to Entry.CALLS,
             "notification_support_voip_calls" to Entry.VOIP,
             "notifications_generic_whenscreenon" to Entry.SCREEN_ON,
+            "notification_filter" to Entry.PHONE_DND,
             "notification_times_enabled" to Entry.PUSH_HOURS,
             "notification_times_start" to Entry.PUSH_HOURS,
             "notification_times_end" to Entry.PUSH_HOURS,

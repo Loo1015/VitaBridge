@@ -95,6 +95,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class DeviceCommunicationService extends Service implements SharedPreferences.OnSharedPreferenceChangeListener {
@@ -496,6 +497,9 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
                             .onUserPresentCheck(context);
                     VitaBridgeNotificationWatchdog.requestRebindIfNeeded(context, "user_present");
+                    if (Intent.ACTION_USER_PRESENT.equals(act)) {
+                        reviveDisconnectedWearablesIfNeeded("user_present");
+                    }
                 }
             };
             IntentFilter upFilter = new IntentFilter();
@@ -872,6 +876,30 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                         }
                     }
                 }
+                if (targetDevice == null && ACTION_NOTIFICATION.equals(action) && targetedDevices.isEmpty()) {
+                    final StringBuilder summary = new StringBuilder();
+                    final List<GBDevice> allDevices = GBApplication.app().getDeviceManager().getDevices();
+                    if (allDevices != null) {
+                        for (final GBDevice dev : allDevices) {
+                            final GBDevice effective = resolveEffectiveDevice(dev);
+                            if (VitaBridgeScalePowerManager.isScaleDevice(effective)) {
+                                continue;
+                            }
+                            if (summary.length() > 0) {
+                                summary.append(", ");
+                            }
+                            summary.append(effective.getAliasOrName())
+                                    .append("(")
+                                    .append(effective.getType())
+                                    .append(":")
+                                    .append(effective.getState())
+                                    .append(")");
+                        }
+                    }
+                    LOG.info("Dropping ACTION_NOTIFICATION: no initialized wearable devices (states={})",
+                            summary.length() > 0 ? summary.toString() : "none");
+                    reviveDisconnectedWearablesIfNeeded("notification_dropped");
+                }
                 for (GBDevice device1 : targetedDevices) {
                     try {
                         handleAction(intent, action, device1);
@@ -919,6 +947,48 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             }
         }
         struct.setDeviceSupport(null);
+    }
+
+    private GBDevice resolveEffectiveDevice(@NonNull final GBDevice device) {
+        final DeviceStruct cached = getDeviceStructOrNull(device);
+        return cached != null ? cached.getDevice() : device;
+    }
+
+    private void reviveDisconnectedWearablesIfNeeded(@NonNull final String reason) {
+        if (!VitaBridgeUiMode.isEnabled() || !hasPrefs()) {
+            return;
+        }
+        final BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+        if (adapter == null || !adapter.isEnabled()) {
+            return;
+        }
+        if (!GBPermission.BLUETOOTH.isGranted(this)) {
+            return;
+        }
+        final GBPrefs prefs = getPrefs();
+        final boolean reconnectOnlyToConnected = prefs.getBoolean(GBPrefs.RECONNECT_ONLY_TO_CONNECTED, true);
+        final Set<String> lastDeviceAddresses = prefs.getStringSet(GBPrefs.LAST_DEVICE_ADDRESSES, Collections.emptySet());
+        final List<GBDevice> devices = GBApplication.app().getDeviceManager().getDevices();
+        if (devices == null) {
+            return;
+        }
+        for (final GBDevice device : devices) {
+            final GBDevice effective = resolveEffectiveDevice(device);
+            final boolean eligible = VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                    effective.getDeviceCoordinator().isConnectable(),
+                    VitaBridgeScalePowerManager.isScaleDevice(effective),
+                    VitaBridgeBluetoothYieldManager.isYielded(this, effective.getAddress()),
+                    prefs.getAutoReconnect(effective),
+                    reconnectOnlyToConnected,
+                    lastDeviceAddresses != null && lastDeviceAddresses.contains(effective.getAddress()),
+                    effective.getState()
+            );
+            if (eligible && VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(effective.getAddress())) {
+                LOG.info("VitaBridge auto-revive ({}); reconnecting wearable {} (state={})",
+                        reason, effective.getAliasOrName(), effective.getState());
+                connectToDevice(effective, false);
+            }
+        }
     }
 
     private DeviceStruct getDeviceStructOrNull(@NonNull final GBDevice device) {

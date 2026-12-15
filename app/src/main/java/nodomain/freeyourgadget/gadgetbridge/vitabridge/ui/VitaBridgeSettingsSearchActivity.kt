@@ -335,7 +335,7 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
                 }
                 Entry.NOTIFICATIONS -> VitaBridgeSettingsGroupActivity.createIntent(context, MODE_NOTIFICATIONS)
                 Entry.FORWARDED_APPS -> Intent(context, NotificationAppListActivity::class.java)
-                Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PUSH_HOURS ->
+                Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PHONE_DND, Entry.PUSH_HOURS ->
                     VitaBridgeSettingsGroupActivity.createIntent(context, MODE_NOTIFICATIONS).putExtra(EXTRA_ENTRY, entry.id)
                 Entry.HEALTH_CONNECT -> Intent(context, VitaBridgeHealthConnectActivity::class.java)
                 Entry.OUTLETS -> VitaBridgeDataOutletsActivity.createIntent(context)

@@ -51,6 +51,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
@@ -73,17 +74,19 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
     private static final long SERVER_ACTION_RESULT_TIMEOUT_SECONDS = 30L;
     private static final long CLIENT_ACTION_RESULT_TIMEOUT_SECONDS = 35L;
     private static final long SERVICE_DISCOVERY_TIMEOUT_MS = 30000L;
+    private static final int MAX_CONSECUTIVE_WRITE_FAILURES = 3;
     private final long mQueueIdx;
 
     private final Object mGattMonitor;
     private final GBDevice mGbDevice;
     private final BluetoothAdapter mBluetoothAdapter;
-    private BluetoothGatt mBluetoothGatt;
+    private volatile BluetoothGatt mBluetoothGatt;
     private BluetoothGattServer mBluetoothGattServer;
     private final Set<? extends BluetoothGattService> mSupportedServerServices;
 
     private final BlockingDeque<AbstractTransaction> mTransactions;
     private final AtomicBoolean mDisposed;
+    private final AtomicInteger mConsecutiveWriteFailures = new AtomicInteger(0);
     private volatile boolean mAbortTransaction;
     private volatile boolean mAbortServerTransaction;
     private volatile boolean mPauseTransaction;
@@ -203,7 +206,13 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
                                 // always be the last action in the transaction
                                 internalGattCallback.Delegate.setTransactionGattCallback(listenerAction.getGattCallback());
                             }
-                            if (action.run(mBluetoothGatt)) {
+                            final BluetoothGatt currentGatt = mBluetoothGatt;
+                            if (currentGatt == null || mAbortTransaction) {
+                                LOG.debug("exec: #{} skipped (gatt={} abort={}) in {}",
+                                        actionIndex, currentGatt != null, mAbortTransaction, transaction.getTaskName());
+                                break;
+                            }
+                            if (action.run(currentGatt)) {
                                 // check again, maybe due to some condition, action did not need to write, so we can't wait
                                 boolean waitForResult = action.expectsResult();
                                 if (waitForResult) {
@@ -222,6 +231,9 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
                                 }
                             } else {
                                 LOG.error("exec: #{} returned false, cancelling further actions in transaction - {}", actionIndex, action);
+                                if (action instanceof WriteAction && !mAbortTransaction) {
+                                    recordInitializedWriteFailure(currentGatt, "exec WriteAction returned false", 0x85);
+                                }
                                 break; // abort the transaction
                             }
                         }
@@ -410,6 +422,7 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
     void disconnect() {
         synchronized (mGattMonitor) {
             LOG.debug("disconnect: BtLEQueue_{}", mQueueIdx);
+            mConsecutiveWriteFailures.set(0);
             mGattConnectTimeoutHandler.removeCallbacksAndMessages(null);
             BluetoothGatt gatt = mBluetoothGatt;
             if (gatt != null) {
@@ -452,8 +465,29 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
         }
     }
 
+    private boolean recordInitializedWriteFailure(@Nullable BluetoothGatt gatt, @NonNull String reason, int rawStatus) {
+        if (gatt == null || mDisposed.get() || !mGbDevice.isInitialized()) {
+            return false;
+        }
+        final int count = mConsecutiveWriteFailures.incrementAndGet();
+        if (count < MAX_CONSECUTIVE_WRITE_FAILURES) {
+            return false;
+        }
+        synchronized (mGattMonitor) {
+            if (mDisposed.get() || !mGbDevice.isInitialized() || mBluetoothGatt != gatt) {
+                return false;
+            }
+            mConsecutiveWriteFailures.set(0);
+            LOG.warn("{}: {} consecutive GATT write failures on initialized device {} (status={}), forcing clean reconnect",
+                    reason, count, mGbDevice.getAddress(), BleNamesResolver.getStatusString(rawStatus));
+            handleDisconnected(0x85 /* BluetoothGatt.GATT_ERROR -> forceDisconnect=true */);
+            return true;
+        }
+    }
+
     private void handleDisconnected(int status) {
         LOG.debug("handleDisconnected: {}", BleNamesResolver.getConnectionStatusString(status));
+        mConsecutiveWriteFailures.set(0);
         internalGattCallback.Delegate.reset();
         mTransactions.clear();
         mPauseTransaction = false;
@@ -695,6 +729,7 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
             switch (newState) {
                 case BluetoothProfile.STATE_CONNECTED:
                     LOG.info("onConnectionStateChange: Connected to {}", gatt.getDevice().getAddress());
+                    mConsecutiveWriteFailures.set(0);
                     mGattConnectTimeoutHandler.removeCallbacksAndMessages(null);
                     setDeviceConnectionState(State.CONNECTED);
 
@@ -798,7 +833,12 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
                     LOG.error("onCharacteristicWrite: GattCallback failed", ex);
                 }
             }
-            checkWaitingCharacteristic(characteristic, status);
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                mConsecutiveWriteFailures.set(0);
+                checkWaitingCharacteristic(characteristic, status);
+            } else if (!recordInitializedWriteFailure(gatt, "onCharacteristicWrite", status)) {
+                checkWaitingCharacteristic(characteristic, status);
+            }
         }
 
         @Override
@@ -924,6 +964,7 @@ public final class BtLEQueue implements Thread.UncaughtExceptionHandler {
             if (!checkCorrectGattInstance(gatt, "onCharacteristicChanged check")) {
                 return;
             }
+            mConsecutiveWriteFailures.set(0);
 
             final GattCallback callback = getCallbackToUse();
             if (callback != null) {

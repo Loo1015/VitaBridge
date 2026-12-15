@@ -25,6 +25,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -33,11 +34,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.CompiledNotificationAppConfig
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationType
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 import java.util.ArrayDeque
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -51,6 +57,7 @@ object VitaBridgeNotificationWatchdog {
 
     private const val REBIND_COOLDOWN_MS = 15_000L
     private const val DISCONNECT_REBIND_DELAY_MS = 3_000L
+    private const val AUTO_REVIVE_COOLDOWN_MS = 60_000L
     private const val MAX_INBOX_LINES = 5
 
     private val listenerConnected = MutableStateFlow(false)
@@ -58,6 +65,9 @@ object VitaBridgeNotificationWatchdog {
     private val lastConnectedAtMs = AtomicLong(0L)
     private val lastDisconnectedAtMs = AtomicLong(0L)
     private val lastRebindRequestAtMs = AtomicLong(0L)
+    private val lastKnownInterruptionFilter = AtomicInteger(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+    private val blockedByQuietHours = AtomicBoolean(false)
+    private val lastAutoReviveAtMs = ConcurrentHashMap<String, Long>()
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private var pendingDisconnectRebind: Runnable? = null
@@ -107,16 +117,31 @@ object VitaBridgeNotificationWatchdog {
 
     @JvmStatic
     fun onListenerConnected() {
+        onListenerConnected(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+    }
+
+    @JvmStatic
+    fun onListenerConnected(interruptionFilter: Int) {
         listenerConnected.value = true
         lastConnectedAtMs.set(System.currentTimeMillis())
         cancelPendingDisconnectRebind()
-        LOG.info("NotificationListener connected (live binding active)")
+        if (filterRestrictivenessRank(interruptionFilter) >= 0) {
+            lastKnownInterruptionFilter.set(interruptionFilter)
+        }
+        LOG.info("NotificationListener connected (live binding active, interruptionFilter={})", interruptionFilter)
+    }
+
+    @JvmStatic
+    fun onInterruptionFilterChanged(interruptionFilter: Int) {
+        lastKnownInterruptionFilter.set(interruptionFilter)
+        LOG.info("NotificationListener interruption filter changed: {}", interruptionFilter)
     }
 
     @JvmStatic
     fun onListenerDisconnected(context: Context?) {
         listenerConnected.value = false
         lastDisconnectedAtMs.set(System.currentTimeMillis())
+        lastKnownInterruptionFilter.set(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
         LOG.warn("NotificationListener disconnected from system NotificationManagerService")
         val appContext = context?.applicationContext ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && hasNotificationListenerPermission(appContext)) {
@@ -134,7 +159,143 @@ object VitaBridgeNotificationWatchdog {
     @JvmStatic
     fun onListenerDestroyed() {
         listenerConnected.value = false
+        lastKnownInterruptionFilter.set(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
         cancelPendingDisconnectRebind()
+    }
+
+    @JvmStatic
+    fun zenModeToInterruptionFilter(zenMode: Int): Int = when (zenMode) {
+        0 -> NotificationManager.INTERRUPTION_FILTER_ALL
+        1 -> NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        2 -> NotificationManager.INTERRUPTION_FILTER_NONE
+        3 -> NotificationManager.INTERRUPTION_FILTER_ALARMS
+        else -> NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+    }
+
+    @JvmStatic
+    fun isDndActiveFilter(filter: Int): Boolean =
+        filter == NotificationManager.INTERRUPTION_FILTER_PRIORITY ||
+            filter == NotificationManager.INTERRUPTION_FILTER_NONE ||
+            filter == NotificationManager.INTERRUPTION_FILTER_ALARMS
+
+    private fun filterRestrictivenessRank(filter: Int): Int = when (filter) {
+        NotificationManager.INTERRUPTION_FILTER_NONE -> 3
+        NotificationManager.INTERRUPTION_FILTER_ALARMS -> 2
+        NotificationManager.INTERRUPTION_FILTER_PRIORITY -> 1
+        NotificationManager.INTERRUPTION_FILTER_ALL -> 0
+        else -> -1
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun resolveEffectiveInterruptionFilter(
+        liveListenerFilter: Int,
+        managerFilter: Int,
+        zenMode: Int,
+        cachedListenerFilter: Int = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+    ): Int {
+        var bestLive = NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        var bestRank = -1
+        val zenFilter = zenModeToInterruptionFilter(zenMode)
+        for (candidate in intArrayOf(liveListenerFilter, managerFilter, zenFilter)) {
+            val rank = filterRestrictivenessRank(candidate)
+            if (rank > bestRank) {
+                bestRank = rank
+                bestLive = candidate
+            }
+        }
+        if (bestRank >= 0) {
+            return bestLive
+        }
+        return if (filterRestrictivenessRank(cachedListenerFilter) >= 0) {
+            cachedListenerFilter
+        } else {
+            NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        }
+    }
+
+    @JvmStatic
+    fun isNotificationDndSuppressed(
+        rankingMatchesFilter: Boolean?,
+        effectiveFilter: Int,
+    ): Boolean = rankingMatchesFilter == false || isDndActiveFilter(effectiveFilter)
+
+    @JvmStatic
+    @JvmOverloads
+    fun resolveCurrentInterruptionFilter(
+        context: Context,
+        liveListenerFilter: Int = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+        notificationManager: NotificationManager? = null,
+    ): Int {
+        val nm = notificationManager
+            ?: runCatching { context.getSystemService(NotificationManager::class.java) }.getOrNull()
+        val managerFilter = runCatching {
+            nm?.currentInterruptionFilter ?: NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        }.getOrDefault(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+        val zenMode = runCatching {
+            Settings.Global.getInt(context.contentResolver, "zen_mode", -1)
+        }.getOrDefault(-1)
+        return resolveEffectiveInterruptionFilter(
+            liveListenerFilter = liveListenerFilter,
+            managerFilter = managerFilter,
+            zenMode = zenMode,
+            cachedListenerFilter = lastKnownInterruptionFilter.get(),
+        )
+    }
+
+    @JvmStatic
+    fun onBlockedByQuietHours() {
+        blockedByQuietHours.set(true)
+    }
+
+    @JvmStatic
+    fun consumeQuietHoursEnded(context: Context): Boolean {
+        if (blockedByQuietHours.compareAndSet(true, false)) {
+            LOG.info("Quiet hours ended; triggering NotificationListener recovery check")
+            requestRebindIfNeeded(context, "quiet_hours_ended")
+            return true
+        }
+        return false
+    }
+
+    @JvmStatic
+    fun isEligibleForAutoRevive(
+        isConnectable: Boolean,
+        isScale: Boolean,
+        isYielded: Boolean,
+        autoReconnect: Boolean,
+        reconnectOnlyToConnected: Boolean,
+        inLastDeviceAddresses: Boolean,
+        state: GBDevice.State,
+    ): Boolean {
+        return isConnectable &&
+            !isScale &&
+            !isYielded &&
+            autoReconnect &&
+            (!reconnectOnlyToConnected || inLastDeviceAddresses) &&
+            (state == GBDevice.State.NOT_CONNECTED || state == GBDevice.State.WAITING_FOR_RECONNECT)
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun shouldAttemptAutoRevive(
+        address: String?,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val normalized = address?.trim()?.uppercase(Locale.ROOT).orEmpty()
+        if (normalized.isEmpty()) {
+            return false
+        }
+        var allowed = false
+        lastAutoReviveAtMs.compute(normalized) { _, prev ->
+            if (prev == null || nowMs < prev || nowMs - prev >= AUTO_REVIVE_COOLDOWN_MS) {
+                allowed = true
+                nowMs
+            } else {
+                prev
+            }
+        }
+        return allowed
     }
 
     private fun cancelPendingDisconnectRebind() {
@@ -526,6 +687,9 @@ object VitaBridgeNotificationWatchdog {
         lastConnectedAtMs.set(0L)
         lastDisconnectedAtMs.set(0L)
         lastRebindRequestAtMs.set(0L)
+        lastKnownInterruptionFilter.set(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+        blockedByQuietHours.set(false)
+        lastAutoReviveAtMs.clear()
         pendingDisconnectRebind = null
     }
 }

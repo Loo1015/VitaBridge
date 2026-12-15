@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.ContactsContract.PhoneLookup
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import org.slf4j.LoggerFactory
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -27,7 +28,12 @@ class DoNotDisturbPolicy @Inject constructor(
      * [NotificationManager.Policy.PRIORITY_CATEGORY_CALLS]).
      */
     fun isPriorityNumber(priorityType: Int, number: String?): Boolean {
-        val notificationPolicy = notificationManager.notificationPolicy
+        if (!notificationManager.isNotificationPolicyAccessGranted) {
+            return false
+        }
+        val notificationPolicy = runCatching { notificationManager.notificationPolicy }
+            .onFailure { LOG.warn("Unable to read notification policy: {}", it.message) }
+            .getOrNull() ?: return false
         if (priorityType == NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES) {
             if ((notificationPolicy.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES) == NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES) {
                 return isPrioritySender(notificationPolicy.priorityMessageSenders, number)
@@ -41,14 +47,20 @@ class DoNotDisturbPolicy @Inject constructor(
     }
 
     /**
-     * Returns the current interruption filter, or [NotificationManager.INTERRUPTION_FILTER_ALL] if
-     * Gadgetbridge has no access to the notification policy.
+     * Returns the current interruption filter, resolving across NotificationManager, system
+     * zen_mode, and cached NotificationListener state so Do Not Disturb works even without
+     * explicit notification policy access. Falls back to [NotificationManager.INTERRUPTION_FILTER_ALL]
+     * when the state cannot be determined.
      */
     fun getGrantedInterruptionFilter(): Int {
-        return if (notificationManager.isNotificationPolicyAccessGranted) {
-            notificationManager.currentInterruptionFilter
-        } else {
+        val resolved = VitaBridgeNotificationWatchdog.resolveCurrentInterruptionFilter(
+            context = context,
+            notificationManager = notificationManager,
+        )
+        return if (resolved == NotificationManager.INTERRUPTION_FILTER_UNKNOWN) {
             NotificationManager.INTERRUPTION_FILTER_ALL
+        } else {
+            resolved
         }
     }
 

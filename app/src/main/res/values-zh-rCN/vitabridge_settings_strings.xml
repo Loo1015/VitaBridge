@@ -64,6 +64,8 @@
     <string name="vb_settings_notification_screen_hint">使用手机时暂停转发</string>
     <string name="vb_settings_notification_calls_hint">在穿戴设备上提醒手机来电</string>
     <string name="vb_settings_notification_voip_hint">转发应用语音和视频通话提醒</string>
+    <string name="vb_settings_notification_phone_dnd_hint">手机开启手动或定时勿扰时，不向穿戴设备推送通知</string>
+    <string name="vb_settings_notification_hours_hint">仅在设定的每日时段内向穿戴设备转发通知</string>
     <string name="vb_settings_hc_hint">读写步数、睡眠、心率与运动记录</string>
     <string name="vb_settings_bluetooth_reconnect_hint">系统开启蓝牙时自动恢复设备连接</string>
     <string name="vb_settings_keep_alive_hint">通知监听、电池优化与厂商保活状态</string>

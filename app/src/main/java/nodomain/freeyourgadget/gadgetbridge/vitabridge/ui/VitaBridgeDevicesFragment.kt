@@ -66,6 +66,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.util.GB
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.SinkErrorKind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
@@ -1418,6 +1419,13 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             ) {
                 val service = GBApplication.deviceService(device)
                 if (disconnect) {
+                    val prefs = GBApplication.getPrefs()
+                    val stored = prefs.getStringSet(GBPrefs.LAST_DEVICE_ADDRESSES, emptySet())
+                    if (stored != null && stored.contains(device.address)) {
+                        val updated = HashSet(stored)
+                        updated.remove(device.address)
+                        prefs.preferences?.edit()?.putStringSet(GBPrefs.LAST_DEVICE_ADDRESSES, updated)?.apply()
+                    }
                     service.disconnect()
                 } else {
                     VitaBridgeBluetoothYieldManager.clearYield(ctx, device.address)

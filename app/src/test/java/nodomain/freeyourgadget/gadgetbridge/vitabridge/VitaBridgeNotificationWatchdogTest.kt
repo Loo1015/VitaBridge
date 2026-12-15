@@ -16,13 +16,29 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.app.NotificationManager
+import android.content.Context
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationType
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito.mock
 
 class VitaBridgeNotificationWatchdogTest {
+
+    @Before
+    fun setUp() {
+        VitaBridgeNotificationWatchdog.resetForTesting()
+    }
+
+    @After
+    fun tearDown() {
+        VitaBridgeNotificationWatchdog.resetForTesting()
+    }
 
     @Test
     fun localOnly_forwardedInVitaBridgeUiModeForDomesticApps() {
@@ -225,5 +241,253 @@ class VitaBridgeNotificationWatchdogTest {
 
         assertTrue(VitaBridgeNotificationWatchdog.DOMESTIC_SMS_APPS.contains("com.hihonor.mms"))
         assertTrue(VitaBridgeNotificationWatchdog.DOMESTIC_SMS_APPS.contains("com.huawei.mms"))
+    }
+
+    @Test
+    fun resolveEffectiveInterruptionFilter_handlesManualScheduledOrderingAndStaleCache() {
+        // Manual DND: listener and zen_mode both report PRIORITY while manager lags at ALL
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            VitaBridgeNotificationWatchdog.resolveEffectiveInterruptionFilter(
+                liveListenerFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+                managerFilter = NotificationManager.INTERRUPTION_FILTER_ALL,
+                zenMode = 1,
+            ),
+        )
+
+        // Scheduled DND: zen_mode=1 activates PRIORITY even when listener is UNKNOWN and manager is ALL
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            VitaBridgeNotificationWatchdog.resolveEffectiveInterruptionFilter(
+                liveListenerFilter = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+                managerFilter = NotificationManager.INTERRUPTION_FILTER_ALL,
+                zenMode = 1,
+            ),
+        )
+
+        // Explicit restrictiveness order: NONE (3) > ALARMS (4) > PRIORITY (2) > ALL (1)
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_NONE,
+            VitaBridgeNotificationWatchdog.resolveEffectiveInterruptionFilter(
+                liveListenerFilter = NotificationManager.INTERRUPTION_FILTER_ALARMS,
+                managerFilter = NotificationManager.INTERRUPTION_FILTER_NONE,
+                zenMode = 1,
+            ),
+        )
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_ALARMS,
+            VitaBridgeNotificationWatchdog.resolveEffectiveInterruptionFilter(
+                liveListenerFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+                managerFilter = NotificationManager.INTERRUPTION_FILTER_ALL,
+                zenMode = 3,
+            ),
+        )
+
+        // Live ALL overrides stale cached PRIORITY so scheduled DND turning off does not stick ON
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_ALL,
+            VitaBridgeNotificationWatchdog.resolveEffectiveInterruptionFilter(
+                liveListenerFilter = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+                managerFilter = NotificationManager.INTERRUPTION_FILTER_ALL,
+                zenMode = 0,
+                cachedListenerFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            ),
+        )
+
+        // Falls back to cachedListenerFilter only when all live signals are UNKNOWN
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            VitaBridgeNotificationWatchdog.resolveEffectiveInterruptionFilter(
+                liveListenerFilter = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+                managerFilter = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+                zenMode = -1,
+                cachedListenerFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            ),
+        )
+
+        // All unknown returns UNKNOWN
+        assertEquals(
+            NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+            VitaBridgeNotificationWatchdog.resolveEffectiveInterruptionFilter(
+                liveListenerFilter = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+                managerFilter = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+                zenMode = -1,
+                cachedListenerFilter = NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+            ),
+        )
+    }
+
+    @Test
+    fun isNotificationDndSuppressed_coversRankingAndFilterMatrix() {
+        val activeFilters = listOf(
+            NotificationManager.INTERRUPTION_FILTER_PRIORITY,
+            NotificationManager.INTERRUPTION_FILTER_NONE,
+            NotificationManager.INTERRUPTION_FILTER_ALARMS,
+        )
+        val inactiveFilters = listOf(
+            NotificationManager.INTERRUPTION_FILTER_ALL,
+            NotificationManager.INTERRUPTION_FILTER_UNKNOWN,
+        )
+
+        for (filter in activeFilters) {
+            assertTrue(VitaBridgeNotificationWatchdog.isNotificationDndSuppressed(true, filter))
+            assertTrue(VitaBridgeNotificationWatchdog.isNotificationDndSuppressed(false, filter))
+            assertTrue(VitaBridgeNotificationWatchdog.isNotificationDndSuppressed(null, filter))
+        }
+        for (filter in inactiveFilters) {
+            assertFalse(VitaBridgeNotificationWatchdog.isNotificationDndSuppressed(true, filter))
+            assertFalse(VitaBridgeNotificationWatchdog.isNotificationDndSuppressed(null, filter))
+            assertTrue(VitaBridgeNotificationWatchdog.isNotificationDndSuppressed(false, filter))
+        }
+    }
+
+    @Test
+    fun quietHoursTransition_isOneShotAfterBlocked() {
+        val ctx = mock(Context::class.java)
+        assertFalse(VitaBridgeNotificationWatchdog.consumeQuietHoursEnded(ctx))
+
+        VitaBridgeNotificationWatchdog.onBlockedByQuietHours()
+        assertTrue(VitaBridgeNotificationWatchdog.consumeQuietHoursEnded(ctx))
+        assertFalse(VitaBridgeNotificationWatchdog.consumeQuietHoursEnded(ctx))
+
+        VitaBridgeNotificationWatchdog.onBlockedByQuietHours()
+        assertTrue(VitaBridgeNotificationWatchdog.consumeQuietHoursEnded(ctx))
+    }
+
+    @Test
+    fun isEligibleForAutoRevive_enforcesAllGuardsAndStates() {
+        assertTrue(
+            VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                isConnectable = true,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = true,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.NOT_CONNECTED,
+            ),
+        )
+        assertTrue(
+            VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                isConnectable = true,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = true,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.WAITING_FOR_RECONNECT,
+            ),
+        )
+        // Non-connectable, scale, yielded, autoReconnect off, manually disconnected
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                isConnectable = false,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.NOT_CONNECTED,
+            ),
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                isConnectable = true,
+                isScale = true,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.NOT_CONNECTED,
+            ),
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                isConnectable = true,
+                isScale = false,
+                isYielded = true,
+                autoReconnect = true,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.NOT_CONNECTED,
+            ),
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                isConnectable = true,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = false,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.NOT_CONNECTED,
+            ),
+        )
+        // Respects manual disconnect when reconnectOnlyToConnected=true
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                isConnectable = true,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = true,
+                inLastDeviceAddresses = false,
+                state = GBDevice.State.NOT_CONNECTED,
+            ),
+        )
+        // Allowed when reconnectOnlyToConnected=false even if not in lastDeviceAddresses
+        assertTrue(
+            VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                isConnectable = true,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = false,
+                state = GBDevice.State.NOT_CONNECTED,
+            ),
+        )
+        // Active/in-progress states are skipped
+        val excludedStates = listOf(
+            GBDevice.State.CONNECTING,
+            GBDevice.State.CONNECTED,
+            GBDevice.State.INITIALIZING,
+            GBDevice.State.INITIALIZED,
+            GBDevice.State.AUTHENTICATING,
+            GBDevice.State.WAITING_FOR_SCAN,
+        )
+        for (state in excludedStates) {
+            assertFalse(
+                "state=$state should not be eligible",
+                VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
+                    isConnectable = true,
+                    isScale = false,
+                    isYielded = false,
+                    autoReconnect = true,
+                    reconnectOnlyToConnected = false,
+                    inLastDeviceAddresses = true,
+                    state = state,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun shouldAttemptAutoRevive_enforcesCooldownIsolationCaseAndClockRollback() {
+        assertFalse(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(null, 100_000L))
+        assertFalse(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive("   ", 100_000L))
+
+        val macA = "70:A7:03:CA:33:D5"
+        val macB = "11:22:33:44:55:66"
+
+        assertTrue(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(macA, 100_000L))
+        // Within 60s cooldown (case-insensitive + trimmed)
+        assertFalse(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(" 70:a7:03:ca:33:d5 ", 159_999L))
+        // Different device is isolated
+        assertTrue(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(macB, 100_500L))
+        // At/after 60s cooldown -> allowed again
+        assertTrue(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(macA, 160_000L))
+        // Clock rollback -> allowed instead of wedging
+        assertTrue(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(macA, 50_000L))
     }
 }
