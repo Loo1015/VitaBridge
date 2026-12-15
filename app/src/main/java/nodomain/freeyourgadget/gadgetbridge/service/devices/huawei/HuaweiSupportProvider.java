@@ -2599,7 +2599,7 @@ public class HuaweiSupportProvider {
                 if (realtimeHrActive) {
                     return;
                 }
-                if (device == null || !device.isInitialized() || !getDeviceState().supportsHrRriRealtimeStream()) {
+                if (device == null || !device.isInitialized() || !getDeviceState().supportsHrRriRealtimeStream(device)) {
                     LOG.debug("Device is not ready or does not support Service 0x19 realtime HR");
                     return;
                 }
@@ -2608,10 +2608,10 @@ public class HuaweiSupportProvider {
                 }
                 realtimeHrActive = true;
                 try {
+                    // Match official RealtimeHeartRateSdkProxy.realRegister: omit speakerState tag (0x02).
                     new SendHROpenCloseRequest(
                             this,
-                            HrRriTest.OpenOrClose.STATE_START_HR,
-                            HrRriTest.OpenOrClose.SPEAKER_ON
+                            HrRriTest.OpenOrClose.STATE_START_HR
                     ).doPerform();
                 } catch (IOException e) {
                     realtimeHrActive = false;
@@ -2634,7 +2634,7 @@ public class HuaweiSupportProvider {
                 if (realtimeRriActive) {
                     return;
                 }
-                if (device == null || !device.isInitialized() || !getDeviceState().supportsHrRriRealtimeStream()) {
+                if (device == null || !device.isInitialized() || !getDeviceState().supportsHrRriRealtimeStream(device)) {
                     LOG.debug("Device is not ready or does not support Service 0x19 realtime RRI");
                     return;
                 }
@@ -2666,10 +2666,10 @@ public class HuaweiSupportProvider {
         realtimeHrActive = false;
         if (device != null && device.isInitialized()) {
             try {
+                // Match official RealtimeHeartRateSdkProxy.closeHeartRate: omit speakerState tag (0x02).
                 new SendHROpenCloseRequest(
                         this,
-                        HrRriTest.OpenOrClose.STATE_STOP_HR,
-                        HrRriTest.OpenOrClose.SPEAKER_OFF
+                        HrRriTest.OpenOrClose.STATE_STOP_HR
                 ).doPerform();
             } catch (IOException e) {
                 LOG.error("Failed to stop Huawei Service 0x19 realtime HR", e);

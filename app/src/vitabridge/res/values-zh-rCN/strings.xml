@@ -36,4 +36,8 @@
     <string name="location_permission_required">此功能需要位置权限。若希望 VitaBridge 在后台运行时持续更新，请在下一页打开“权限”&gt;“位置”，然后选择“始终允许”。</string>
     <string name="usb_connect_permission_needed">VitaBridge 需要权限才能访问该 USB 设备。</string>
     <string name="discovery_connected_devices_hint">请让设备靠近手机并保持在可发现状态；若正连着厂商官方 App，请先强行停止官方 App（切勿解绑）。</string>
+
+    <!-- 区分「启用自动心率测量」与「连续/智能监测模式」开关文案 -->
+    <string name="pref_heart_rate_realtime_mode">连续心率模式（实时监测）</string>
+    <string name="pref_heart_rate_realtime_mode_summary">开启后使用连续实时监测，关闭则使用智能间隔模式（更省电）。</string>
 </resources>

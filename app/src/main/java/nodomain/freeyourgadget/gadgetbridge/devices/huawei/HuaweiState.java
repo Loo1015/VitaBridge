@@ -366,6 +366,15 @@ public class HuaweiState {
         return supportsCommandForService(HrRriTest.id, HrRriTest.OpenOrClose.id);
     }
 
+    public boolean supportsHrRriRealtimeStream(@Nullable GBDevice device) {
+        if (device != null && device.getType() == DeviceType.HONORBAND10) {
+            // Real-device probes on Honor Band 10 (Venice-B39S, firmware 19.0.0.96, 2026-12-08 & 2026-12-15)
+            // confirmed 0x19/0x01 returns 100000 (SUCCESS) as a stub while emitting 0 frames of 0x19/0x03 or 0x19/0x05.
+            return false;
+        }
+        return supportsHrRriRealtimeStream();
+    }
+
     public boolean supportsHighHeartRateAlert() {
         return supportsCommandForService(0x07, 0x1d);
     }

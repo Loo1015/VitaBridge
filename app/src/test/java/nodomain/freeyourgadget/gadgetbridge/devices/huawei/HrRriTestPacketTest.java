@@ -21,7 +21,10 @@ import org.junit.Test;
 
 import java.util.List;
 
+import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest;
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase;
 
 public class HrRriTestPacketTest extends TestBase {
@@ -83,6 +86,16 @@ public class HrRriTestPacketTest extends TestBase {
                 unencryptedParams, HrRriTest.OpenOrClose.STATE_START_HR, HrRriTest.OpenOrClose.SPEAKER_ON);
         Assert.assertEquals(Integer.valueOf(1), withSpeaker.getTlv().getAsInteger(0x01, -1));
         Assert.assertEquals(Integer.valueOf(2), withSpeaker.getTlv().getAsInteger(0x02, -1));
+
+        HrRriTest.OpenOrClose.Request startHrNoSpeaker = new HrRriTest.OpenOrClose.Request(
+                unencryptedParams, HrRriTest.OpenOrClose.STATE_START_HR);
+        Assert.assertEquals(Integer.valueOf(1), startHrNoSpeaker.getTlv().getAsInteger(0x01, -1));
+        Assert.assertFalse(startHrNoSpeaker.getTlv().contains(0x02));
+
+        HrRriTest.OpenOrClose.Request stopHrNoSpeaker = new HrRriTest.OpenOrClose.Request(
+                unencryptedParams, HrRriTest.OpenOrClose.STATE_STOP_HR);
+        Assert.assertEquals(Integer.valueOf(2), stopHrNoSpeaker.getTlv().getAsInteger(0x01, -1));
+        Assert.assertFalse(stopHrNoSpeaker.getTlv().contains(0x02));
     }
 
     @Test
@@ -186,5 +199,34 @@ public class HrRriTestPacketTest extends TestBase {
         state.addCommandsForService(HrRriTest.id, new byte[]{HrRriTest.OpenOrClose.id});
         Assert.assertTrue(state.supportsHrRriRealtimeStream());
         Assert.assertTrue(state.supportsRealtimeHeartRate());
+    }
+
+    @Test
+    public void huaweiStateAndCoordinator_excludeHonorBand10FromStubbedService19Stream() {
+        final GBDevice honorBand10 = new GBDevice(
+                "70:A7:03:CA:33:D5", "HONOR Band 10-3D5", "Honor Band 10", null, DeviceType.HONORBAND10);
+        final GBDevice watchGt = new GBDevice(
+                "AA:BB:CC:DD:EE:20", "HUAWEI WATCH GT", "Watch GT", null, DeviceType.HUAWEIWATCHGT);
+
+        final HuaweiState honorState = HuaweiDeviceStateManager.get(honorBand10);
+        final HuaweiState watchState = HuaweiDeviceStateManager.get(watchGt);
+        honorState.addCommandsForService(HrRriTest.id, new byte[]{HrRriTest.OpenOrClose.id});
+        watchState.addCommandsForService(HrRriTest.id, new byte[]{HrRriTest.OpenOrClose.id});
+
+        Assert.assertTrue(honorState.supportsHrRriRealtimeStream());
+        Assert.assertFalse(honorState.supportsHrRriRealtimeStream(honorBand10));
+        Assert.assertTrue(watchState.supportsHrRriRealtimeStream(watchGt));
+        Assert.assertTrue(watchState.supportsHrRriRealtimeStream(null));
+
+        Assert.assertEquals(
+                RealtimeHeartRateMode.UNSUPPORTED,
+                honorBand10.getDeviceCoordinator().getRealtimeHeartRateMode(honorBand10)
+        );
+        Assert.assertFalse(honorBand10.getDeviceCoordinator().supportsRealtimeRri(honorBand10));
+        Assert.assertEquals(
+                RealtimeHeartRateMode.CONTINUOUS_STREAM,
+                watchGt.getDeviceCoordinator().getRealtimeHeartRateMode(watchGt)
+        );
+        Assert.assertTrue(watchGt.getDeviceCoordinator().supportsRealtimeRri(watchGt));
     }
 }

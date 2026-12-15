@@ -23,4 +23,8 @@
     <string name="health_connect_all_denied">All Health Connect permissions for VitaBridge\'s data types were denied or revoked.</string>
     <string name="health_connect_prompt_full_dao_reset">All Health Connect permissions for VitaBridge have been revoked. Did you also delete the data? If yes, resetting sync history lets you re-sync past data if you grant permissions again.</string>
 
+    <!-- Clarify continuous vs smart HR mode setting copy -->
+    <string name="pref_heart_rate_realtime_mode">Continuous heart rate mode (real-time)</string>
+    <string name="pref_heart_rate_realtime_mode_summary">Uses continuous real-time monitoring instead of smart interval mode. Consumes more battery.</string>
+
 </resources>
