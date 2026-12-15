@@ -58,7 +58,7 @@ object VitaBridgePrivacyTransparencyCard {
                 }, policyParams)
             })
         }
-        return context.column().apply { addView(context.card(content)) }
+        return VitaBridgeSurfaces.cardColumn(context).apply { addView(context.card(content)) }
     }
 
     fun showPrivacyPolicy(context: Context) {

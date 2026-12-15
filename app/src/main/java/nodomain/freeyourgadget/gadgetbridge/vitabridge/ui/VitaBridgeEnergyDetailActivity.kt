@@ -111,7 +111,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         selectedDate = end
         val dayLabel = getString(if (end == today) R.string.vb_r2_dtl_today else R.string.vb_r2_dtl_energy_day)
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        dayContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dayContainer = VitaBridgeSurfaces.cardColumn(this)
         periodControlView = VitaBridgeSegmentedControl.build(
             this, listOf(dayLabel) + vitaBridgePeriodLabels(this), tab,
             allowVerticalOnLargeFont = true, fillWidth = true,
@@ -121,7 +121,7 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
                 loadPeriod(end, zone)
             }
         }.root
-        periodContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        periodContainer = VitaBridgeSurfaces.cardColumn(this)
         page.addView(dayContainer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         ))

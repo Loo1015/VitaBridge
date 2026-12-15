@@ -25,8 +25,18 @@ class DeviceCoordinatorRealtimeHrModeTest {
     }
 
     @Test
-    fun heartRateOnly_returnsOneShot() {
+    fun heartRateOnlyWithoutRealtimeData_returnsUnsupported() {
         val coordinator = coordinator(supportsRealtimeData = false, supportsHeartRate = true)
+
+        assertEquals(RealtimeHeartRateMode.UNSUPPORTED, coordinator.getRealtimeHeartRateMode(device))
+    }
+
+    @Test
+    fun customCoordinatorCanOverrideOneShot() {
+        val coordinator = object : DeviceCoordinator by coordinator(supportsRealtimeData = false, supportsHeartRate = true) {
+            override fun getRealtimeHeartRateMode(device: GBDevice): RealtimeHeartRateMode =
+                RealtimeHeartRateMode.ONE_SHOT
+        }
 
         assertEquals(RealtimeHeartRateMode.ONE_SHOT, coordinator.getRealtimeHeartRateMode(device))
     }

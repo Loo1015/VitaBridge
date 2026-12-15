@@ -203,7 +203,7 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         renderAccountEntry()
         renderTopStatusCard()
         renderOutletSelector()
-        outletPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        outletPanel = VitaBridgeSurfaces.cardColumn(this)
         contentBox.addView(outletPanel)
         renderOutletPanel()
         addSectionTitle(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_d7723063), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_c8d43d05))

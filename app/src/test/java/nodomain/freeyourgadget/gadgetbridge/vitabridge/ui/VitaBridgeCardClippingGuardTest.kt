@@ -80,4 +80,12 @@ class VitaBridgeCardClippingGuardTest {
             scaffold.content.paddingBottom >= VitaBridgeUiMode.dp(ctx, 16),
         )
     }
+
+    @Test
+    fun cardColumnSlotAllowsCardShadowsInsideClippedScaffold() {
+        val ctx = context()
+        val slot = VitaBridgeSurfaces.cardColumn(ctx)
+        assertFalse("Intermediate card slot must not clip card shadows", slot.clipChildren)
+        assertFalse("Intermediate card slot must not clip card padding", slot.clipToPadding)
+    }
 }

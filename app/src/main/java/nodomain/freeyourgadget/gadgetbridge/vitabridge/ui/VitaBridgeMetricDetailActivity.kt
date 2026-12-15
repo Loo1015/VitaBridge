@@ -209,20 +209,22 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
 
         val scaffold = VitaBridgePageScaffold.attach(this, repository.pageTitleFor(cardId, this), trailing = null)
         scaffold.content.addView(controlBar(), params(top = 0, bottom = 12))
-        cards = column()
-        liveHrContainer = column()
-        hrvQuickTestContainer = column()
-        dayContainer = column()
+        cards = VitaBridgeSurfaces.cardColumn(this)
+        liveHrContainer = VitaBridgeSurfaces.cardColumn(this)
+        hrvQuickTestContainer = VitaBridgeSurfaces.cardColumn(this)
+        dayContainer = VitaBridgeSurfaces.cardColumn(this)
         val segmented = buildPeriodSegmentedControl()
         periodControl = segmented
         periodControlView = segmented.root
-        periodContainer = column()
+        periodContainer = VitaBridgeSurfaces.cardColumn(this)
+        // Golden layout rule: Today / selected-day preview card ALWAYS stays on top;
+        // compact live HR or 60s HRV sampling strip sits directly below the day card.
+        cards.addView(dayContainer, params())
         if (cardId == TodayCardId.HRV) {
             cards.addView(hrvQuickTestContainer, params())
         } else {
             cards.addView(liveHrContainer, params())
         }
-        cards.addView(dayContainer, params())
         cards.addView(periodControlView, params(top = 14, bottom = 2))
         cards.addView(periodContainer, params())
         scaffold.content.addView(cards, params())
@@ -449,10 +451,10 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
         val cardPad = resources.getDimensionPixelSize(R.dimen.vb_detail_card_padding)
         liveHrContainer.addView(
             VitaBridgeSurfaces.card(this).apply {
-                setContentPadding(cardPad, cardPad, cardPad, cardPad)
+                setContentPadding(cardPad, dp(12), cardPad, dp(12))
                 addView(binder.view)
             },
-            params(bottom = 12),
+            params(top = 12),
         )
         binder.bind(device, mode)
     }
@@ -501,7 +503,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                 setContentPadding(cardPad, cardPad, cardPad, cardPad)
                 addView(binder.view)
             },
-            params(bottom = 12),
+            params(top = 12),
         )
         binder.bind(device)
     }

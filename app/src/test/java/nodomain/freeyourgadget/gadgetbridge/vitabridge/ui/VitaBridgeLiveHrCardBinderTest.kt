@@ -148,6 +148,48 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
     }
 
     @Test
+    fun unsupportedDevicesNeverExposeLiveHrCardOrSelection() {
+        val honorBand10 = nodomain.freeyourgadget.gadgetbridge.impl.GBDevice(
+            "70:A7:03:CA:33:D5",
+            "HONOR Band 10-3D5",
+            "Honor Band 10",
+            null,
+            nodomain.freeyourgadget.gadgetbridge.model.DeviceType.HONORBAND10,
+        ).apply {
+            setState(nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.State.INITIALIZED)
+        }
+        nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiDeviceStateManager.get(honorBand10)
+            .addCommandsForService(
+                nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest.id.toInt(),
+                byteArrayOf(nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest.OpenOrClose.id),
+            )
+        // Mi Watch Lite has historical HR but explicitly sets supportsRealtimeData = false.
+        val miWatchLite = nodomain.freeyourgadget.gadgetbridge.impl.GBDevice(
+            "11:22:33:44:55:66",
+            "Mi Watch Lite",
+            "Mi Watch Lite",
+            null,
+            nodomain.freeyourgadget.gadgetbridge.model.DeviceType.MIWATCHLITE,
+        ).apply {
+            setState(nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.State.INITIALIZED)
+        }
+
+        assertNull(VitaBridgeLiveHrCardBinder.selectDevice(listOf(honorBand10, miWatchLite)))
+        registerDeviceWithManager(honorBand10)
+        registerDeviceWithManager(miWatchLite)
+
+        val intent = VitaBridgeMetricDetailActivity.createIntent(app, TodayCardId.HR, java.time.LocalDate.now())
+        val controller = org.robolectric.Robolectric.buildActivity(VitaBridgeMetricDetailActivity::class.java, intent).setup()
+        try {
+            val activity = controller.get()
+            assertNull(activity.liveHrBinder)
+            assertEquals(0, activity.liveHrContainer.childCount)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
     @Config(qualifiers = "en")
     fun englishLocaleRendersEnglishLiveHrStrings() {
         val binder = VitaBridgeLiveHrCardBinder(app)
@@ -184,7 +226,7 @@ class VitaBridgeLiveHrCardBinderTest : TestBase() {
     }
 
     private fun findBpm(root: View): String? {
-        if (root is TextView && root.textSize >= 36f) return root.text?.toString()
+        if (root is TextView && root.tag == VitaBridgeLiveHrCardBinder.BPM_VIEW_TAG) return root.text?.toString()
         if (root is android.view.ViewGroup) {
             for (i in 0 until root.childCount) {
                 val found = findBpm(root.getChildAt(i))

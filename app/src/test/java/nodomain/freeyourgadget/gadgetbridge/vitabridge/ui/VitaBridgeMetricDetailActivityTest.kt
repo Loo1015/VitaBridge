@@ -4,6 +4,7 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.TextView
@@ -11,6 +12,7 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.AppBarLayout
+import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
@@ -223,8 +225,9 @@ class VitaBridgeMetricDetailActivityTest : TestBase() {
     fun periodControlSitsBelowDayCardAndPeriodSwitchDoesNotRebuildDayCard() {
         val today = LocalDate.now()
         withActivity(TodayCardId.HR, today) { activity ->
-            assertEquals(activity.liveHrContainer, activity.cards.getChildAt(0))
-            assertEquals(activity.dayContainer, activity.cards.getChildAt(1))
+            // Day preview card ALWAYS sits at index 0; compact live HR strip sits directly below it.
+            assertEquals(activity.dayContainer, activity.cards.getChildAt(0))
+            assertEquals(activity.liveHrContainer, activity.cards.getChildAt(1))
             assertEquals(activity.periodControlView, activity.cards.getChildAt(2))
             assertEquals(activity.periodContainer, activity.cards.getChildAt(3))
 
@@ -277,6 +280,66 @@ class VitaBridgeMetricDetailActivityTest : TestBase() {
     }
 
     @Test
+    fun everyCardInDetailScreensHasUnclippedAncestorsUpToClippedScrollViewport() {
+        val today = LocalDate.now()
+        val liveDevice = createDummyGDevice("00:11:22:33:44:55").apply {
+            setState(nodomain.freeyourgadget.gadgetbridge.impl.GBDevice.State.INITIALIZED)
+        }
+        registerDeviceWithManager(liveDevice)
+
+        withActivity(TodayCardId.HR, today) { activity ->
+            val payload = MetricDetailPayload(
+                cardId = TodayCardId.HR,
+                pageTitle = "Heart rate",
+                selectedDate = today,
+                range = MetricDetailRange.WEEK,
+                dayDetail = MetricDayDetail(
+                    day = today,
+                    metricLabel = "Heart rate",
+                    heroValue = "72",
+                    heroUnit = "bpm",
+                    deltaText = null,
+                    deltaPositive = true,
+                    lampKind = VitaBridgeStatusLampView.Kind.OK,
+                    lampText = "58 bpm · Resting",
+                    miniChart = MetricMiniChart.Empty("No records"),
+                    stats = listOf(MetricStatCell("58", "Rest")),
+                    hasData = true,
+                ),
+                periodSummary = MetricPeriodSummary("Weekly", "7d", listOf(MetricKpiCell("Avg", "70", "bpm")), "", "", ""),
+                rowsSectionTitle = "Daily",
+                rows = listOf(row(today, hasData = true)),
+                upstreamChartTab = null,
+                upstreamTitleRes = 0,
+            )
+            activity.render(payload)
+
+            val cards = collectCards(activity.window.decorView)
+            assertTrue("Expected Day + Live HR + Period Summary + Daily Breakdown cards (>= 4), found ${cards.size}", cards.size >= 4)
+            assertEveryCardHasUnclippedAncestorsToClippedScrollView("VitaBridgeMetricDetailActivity(HR)", cards)
+        }
+
+        // Verify Weight & Energy detail screens never re-introduce clipping card slots either.
+        val weightCtrl = Robolectric.buildActivity(VitaBridgeWeightDetailActivity::class.java).setup()
+        try {
+            assertFalse("Weight contentRoot must not clip cards", weightCtrl.get().contentRoot.clipChildren)
+            assertFalse("Weight latestContainer must not clip cards", weightCtrl.get().latestContainer.clipChildren)
+            assertFalse("Weight calibrationContainer must not clip cards", weightCtrl.get().calibrationContainer.clipChildren)
+            assertFalse("Weight periodContainer must not clip cards", weightCtrl.get().periodContainer.clipChildren)
+        } finally {
+            weightCtrl.pause().stop().destroy()
+        }
+
+        val energyCtrl = Robolectric.buildActivity(VitaBridgeEnergyDetailActivity::class.java).setup()
+        try {
+            assertFalse("Energy dayContainer must not clip cards", energyCtrl.get().dayContainer.clipChildren)
+            assertFalse("Energy periodContainer must not clip cards", energyCtrl.get().periodContainer.clipChildren)
+        } finally {
+            energyCtrl.pause().stop().destroy()
+        }
+    }
+
+    @Test
     fun deviceSyncTrackerInvalidatesMetricDetailCacheOnNewDataBroadcast() {
         val tracker = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceSyncTracker(app)
         tracker.onReceive(app, android.content.Intent(nodomain.freeyourgadget.gadgetbridge.GBApplication.ACTION_NEW_DATA))
@@ -310,6 +373,42 @@ class VitaBridgeMetricDetailActivityTest : TestBase() {
             View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
         )
         return matches.single() as ImageButton
+    }
+
+    private fun collectCards(root: View): List<MaterialCardView> {
+        val result = mutableListOf<MaterialCardView>()
+        if (root is MaterialCardView) result += root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                result += collectCards(root.getChildAt(i))
+            }
+        }
+        return result
+    }
+
+    private fun assertEveryCardHasUnclippedAncestorsToClippedScrollView(screen: String, cards: List<MaterialCardView>) {
+        for (card in cards) {
+            var parent = card.parent as? ViewGroup
+            var reachedScroll = false
+            while (parent != null) {
+                if (parent is NestedScrollView) {
+                    assertTrue("$screen scroll viewport must keep clipChildren=true", parent.clipChildren)
+                    assertTrue("$screen scroll viewport must keep clipToPadding=true", parent.clipToPadding)
+                    reachedScroll = true
+                    break
+                }
+                assertFalse(
+                    "$screen card ancestor ${parent.javaClass.simpleName} clips children and would slice card shadows/strokes",
+                    parent.clipChildren,
+                )
+                assertFalse(
+                    "$screen card ancestor ${parent.javaClass.simpleName} clips padding and would slice card shadows/strokes",
+                    parent.clipToPadding,
+                )
+                parent = parent.parent as? ViewGroup
+            }
+            assertTrue("$screen card must live inside a clipped NestedScrollView", reachedScroll)
+        }
     }
 
     private fun withActivity(cardId: TodayCardId, date: LocalDate, check: (VitaBridgeMetricDetailActivity) -> Unit) {

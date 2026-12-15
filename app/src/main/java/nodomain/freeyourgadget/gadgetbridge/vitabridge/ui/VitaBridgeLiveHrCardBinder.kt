@@ -82,7 +82,7 @@ class VitaBridgeLiveHrCardBinder(
     private lateinit var hrvAction: FrameLayout
     private var actionMode: ActionMode = ActionMode.START
 
-    /** The card view to insert at the top of the metric detail cards column. */
+    /** The compact live-sampling strip view placed below the day preview card. */
     val view: View get() = root
 
     /** Currently bound device, or null when the card is hidden. */
@@ -95,6 +95,7 @@ class VitaBridgeLiveHrCardBinder(
 
     companion object {
         private const val TICK_INTERVAL_MS = 1_000L
+        internal const val BPM_VIEW_TAG = "vb_live_hr_bpm"
 
         /** Picks the first connected/initialized device that supports live heart rate, by mode priority. */
         @JvmStatic
@@ -197,6 +198,7 @@ class VitaBridgeLiveHrCardBinder(
     }
 
     private fun buildView(): LinearLayout {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
         val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
@@ -211,26 +213,49 @@ class VitaBridgeLiveHrCardBinder(
                 setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
             }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = VitaBridgeUiMode.dp(context, 8)
+                marginStart = dp(8)
             })
         })
+
+        // Compact single-band body: live BPM on the left, Start/Stop (+ optional 60s HRV)
+        // capsules right-aligned on the same row. Session min/max/avg appears full-width below
+        // only once samples arrive (GONE when idle/waiting so no blank line wastes height).
+        val bodyRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val bpmRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+        }
         bpmText = TextView(context).apply {
+            tag = BPM_VIEW_TAG
             text = "--"
-            textSize = 36f
+            textSize = 30f
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
             typeface = numberFont
+            fontFeatureSettings = "tnum"
             includeFontPadding = false
         }
-        rows.addView(bpmText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = VitaBridgeUiMode.dp(context, 10)
-        })
-        statsText = TextView(context).apply {
+        bpmRow.addView(bpmText)
+        bpmRow.addView(TextView(context).apply {
+            text = "bpm"
             textSize = 12f
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
-        }
-        rows.addView(statsText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = VitaBridgeUiMode.dp(context, 4)
+            includeFontPadding = false
+            setPadding(0, 0, 0, dp(3))
+        }, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            marginStart = dp(4)
         })
+        bodyRow.addView(bpmRow, LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            1f,
+        ))
+
         val actionsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -264,16 +289,36 @@ class VitaBridgeLiveHrCardBinder(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                marginStart = VitaBridgeUiMode.dp(context, 8)
+                marginStart = dp(6)
             },
         )
+        bodyRow.addView(actionsRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            marginStart = dp(10)
+        })
         rows.addView(
-            actionsRow,
+            bodyRow,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                topMargin = VitaBridgeUiMode.dp(context, 12)
+                topMargin = dp(8)
+            },
+        )
+        statsText = TextView(context).apply {
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
+            visibility = View.GONE
+        }
+        rows.addView(
+            statsText,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(4)
             },
         )
         renderState()
@@ -336,13 +381,15 @@ class VitaBridgeLiveHrCardBinder(
             else -> null
         }
         bpmText.text = stats?.currentBpm?.takeIf { it > 0 }?.toString() ?: "--"
-        statsText.text = if (stats != null && stats.sampleCount > 0) {
-            context.getString(
+        if (stats != null && stats.sampleCount > 0) {
+            statsText.text = context.getString(
                 R.string.vb_r2_dtl_live_hr_stats,
                 stats.minBpm, stats.maxBpm, stats.avgBpm,
             )
+            statsText.visibility = View.VISIBLE
         } else {
-            ""
+            statsText.text = ""
+            statsText.visibility = View.GONE
         }
     }
 }

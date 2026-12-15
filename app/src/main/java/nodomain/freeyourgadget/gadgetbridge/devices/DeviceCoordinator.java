@@ -917,15 +917,14 @@ public interface DeviceCoordinator {
 
     /**
      * Returns how the device delivers heart rate readings when live data is requested.
-     * Coordinators with a device-specific delivery mechanism may override this.
+     * Only devices that explicitly declare {@link #supportsRealtimeData(GBDevice)} (or override
+     * this method) expose live/on-demand HR controls; historical HR support alone must NOT expose
+     * a triggerable HR button.
      */
     @NonNull
     default RealtimeHeartRateMode getRealtimeHeartRateMode(@NonNull final GBDevice device) {
         if (supportsRealtimeData(device) && supportsHeartRateMeasurement(device)) {
             return RealtimeHeartRateMode.CONTINUOUS_STREAM;
-        }
-        if (supportsHeartRateMeasurement(device)) {
-            return RealtimeHeartRateMode.ONE_SHOT;
         }
         return RealtimeHeartRateMode.UNSUPPORTED;
     }

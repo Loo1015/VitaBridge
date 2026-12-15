@@ -87,6 +87,19 @@ object VitaBridgeSurfaces {
         return card to rows
     }
 
+    /**
+     * Non-scrolling vertical slot inside a clipped scroll viewport's content column
+     * (e.g. [VitaBridgePageScaffold.newContent]) for dynamically swapped [card] views.
+     * Disables child clipping on this wrapper alone so 2dp card shadows and 1dp strokes are
+     * never sliced off while the enclosing scroll viewport stays strictly clipped.
+     */
+    @JvmStatic
+    fun cardColumn(context: Context): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        clipChildren = false
+        clipToPadding = false
+    }
+
     /** Unified section label: 13sp bold `vb_ink2`, 2dp start inset, accessibility heading. */
     @JvmStatic
     @JvmOverloads

@@ -114,9 +114,9 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
         ) ?: range
         val page = VitaBridgePageScaffold.attach(this, getString(R.string.vb_r2_dtl_weight_title)).content
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
-        contentRoot = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        latestContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        calibrationContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        contentRoot = VitaBridgeSurfaces.cardColumn(this)
+        latestContainer = VitaBridgeSurfaces.cardColumn(this)
+        calibrationContainer = VitaBridgeSurfaces.cardColumn(this)
         periodControlView = VitaBridgeSegmentedControl.build(
             this, vitaBridgePeriodLabels(this), range.ordinal,
             allowVerticalOnLargeFont = true, fillWidth = true,
@@ -127,7 +127,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                 renderPeriodContent()
             }
         }.root
-        periodContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        periodContainer = VitaBridgeSurfaces.cardColumn(this)
 
         contentRoot.addView(latestContainer, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
