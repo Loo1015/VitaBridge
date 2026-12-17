@@ -6,7 +6,7 @@
     <string name="vb_update_check_sub_available">Update available: %1$s</string>
     <string name="vb_update_check_checking">Checking GitHub Releases…</string>
     <string name="vb_update_auto_title">Check automatically</string>
-    <string name="vb_update_auto_sub">Silently checks GitHub Releases once a day on launch</string>
+    <string name="vb_update_auto_sub">Silently checks GitHub Releases once a day when opening the app</string>
     <string name="vb_update_beta_title">Include beta pre-releases</string>
     <string name="vb_update_beta_sub">Get early beta builds before stable releases</string>
     <string name="vb_update_up_to_date">You are already on the latest version (%1$s)</string>
