@@ -16,7 +16,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.migration
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Pure arbitration logic resolving hardware records vs. multi-batch imported history records.
@@ -37,6 +40,7 @@ import kotlin.math.abs
  */
 object VitaBridgeImportedHistoryArbiter {
     const val WEIGHT_DEDUP_WINDOW_MS: Long = 120_000L
+    const val WORKOUT_OVERLAP_THRESHOLD: Double = 0.60
 
     sealed class ArbitratedWeight<out H> {
         abstract val timestampMs: Long
@@ -266,6 +270,51 @@ object VitaBridgeImportedHistoryArbiter {
             }
         }
         return out
+    }
+
+    /**
+     * Deduplicates imported workouts across overlapping batches (`importedAtMs DESC`, tie-broken by
+     * `batchId DESC`). A candidate from an older batch is dropped when it overlaps an already-kept
+     * workout from a newer batch by at least 60% of the shorter session with a compatible category.
+     * Returned records are sorted reverse-chronologically (`startMs DESC`).
+     */
+    fun arbitrateImportedWorkouts(
+        importedRecords: List<ImportedWorkoutRecord>,
+        overlapThreshold: Double = WORKOUT_OVERLAP_THRESHOLD
+    ): List<ImportedWorkoutRecord> {
+        if (importedRecords.isEmpty()) return emptyList()
+        val sortedByPriority = importedRecords.sortedWith(
+            compareByDescending<ImportedWorkoutRecord> { it.importedAtMs }
+                .thenByDescending { it.batchId }
+                .thenByDescending { it.startMs }
+        )
+        val kept = ArrayList<ImportedWorkoutRecord>(sortedByPriority.size)
+        for (cand in sortedByPriority) {
+            val shadowed = kept.any { existing ->
+                existing.batchId != cand.batchId &&
+                    workoutOverlapRatio(existing.startMs, existing.endMs, cand.startMs, cand.endMs) >= overlapThreshold &&
+                    workoutCategoriesCompatible(existing.category, cand.category)
+            }
+            if (!shadowed) {
+                kept.add(cand)
+            }
+        }
+        return kept.sortedByDescending { it.startMs }
+    }
+
+    internal fun workoutOverlapRatio(startA: Long, endA: Long, startB: Long, endB: Long): Double {
+        val durA = (endA - startA).coerceAtLeast(1L)
+        val durB = (endB - startB).coerceAtLeast(1L)
+        val interStart = max(startA, startB)
+        val interEnd = min(endA, endB)
+        val overlap = (interEnd - interStart).coerceAtLeast(0L)
+        val minDur = min(durA, durB).coerceAtLeast(1L)
+        return overlap.toDouble() / minDur.toDouble()
+    }
+
+    internal fun workoutCategoriesCompatible(a: WorkoutCategory, b: WorkoutCategory): Boolean {
+        if (a == b) return true
+        return a == WorkoutCategory.OTHER || b == WorkoutCategory.OTHER
     }
 
     private fun pickWinningSleepBatch(dayRecords: List<ImportedSleepRecord>): String? {

@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.migration
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import org.json.JSONArray
 import java.time.Instant
 import java.time.ZoneId
@@ -191,6 +192,25 @@ data class ImportedVitalPointRecord(
     val sourceVendor: ExportVendor
 )
 
+data class ImportedWorkoutRecord(
+    val batchId: String = "",
+    val importedAtMs: Long = 0L,
+    val localDate: String,
+    val startMs: Long,
+    val endMs: Long,
+    val durationSec: Int,
+    val category: WorkoutCategory,
+    val sportTypeKey: String? = null,
+    val distanceMeters: Double? = null,
+    val activeKcal: Int? = null,
+    val avgHeartRate: Int? = null,
+    val maxHeartRate: Int? = null,
+    val avgSpeedMps: Double? = null,
+    val elevationGainMeters: Double? = null,
+    val avgCadenceSpm: Int? = null,
+    val sourceVendor: ExportVendor
+)
+
 data class ImportBatchSummary(
     val batchId: String,
     val vendor: ExportVendor,
@@ -203,10 +223,11 @@ data class ImportBatchSummary(
     val dailyActivityCount: Int,
     val sleepCount: Int,
     val vitalDailyCount: Int,
-    val vitalPointCount: Int
+    val vitalPointCount: Int,
+    val workoutCount: Int = 0
 ) {
     val totalRecordCount: Int
-        get() = weightCount + dailyActivityCount + sleepCount + vitalDailyCount + vitalPointCount
+        get() = weightCount + dailyActivityCount + sleepCount + vitalDailyCount + vitalPointCount + workoutCount
 }
 
 data class VendorParseReport(
@@ -227,13 +248,15 @@ data class VendorExportPreview(
     val sleepCount: Int,
     val vitalDailyCount: Int,
     val vitalPointCount: Int,
+    val workoutCount: Int = 0,
     val warnings: List<String>,
     val alreadyImportedBatchId: String? = null,
+    val existingBatchCanUpgrade: Boolean = false,
     val overlappingBatches: List<ImportBatchSummary> = emptyList(),
     val skippedSubUserWeights: Int = 0
 ) {
     val totalRecordCount: Int
-        get() = weightCount + dailyActivityCount + sleepCount + vitalDailyCount + vitalPointCount
+        get() = weightCount + dailyActivityCount + sleepCount + vitalDailyCount + vitalPointCount + workoutCount
 }
 
 /**
@@ -245,6 +268,7 @@ interface ParsedRecordSink {
     fun onSleep(record: ImportedSleepRecord)
     fun onVitalDaily(record: ImportedVitalDailyRecord)
     fun onVitalPoint(record: ImportedVitalPointRecord)
+    fun onWorkout(record: ImportedWorkoutRecord) = Unit
 }
 
 /**
@@ -263,13 +287,15 @@ class CountingPreviewSink(
         private set
     var vitalPointCount: Int = 0
         private set
+    var workoutCount: Int = 0
+        private set
     var dateMin: String? = null
         private set
     var dateMax: String? = null
         private set
 
     val totalCount: Int
-        get() = weightCount + dailyActivityCount + sleepCount + vitalDailyCount + vitalPointCount
+        get() = weightCount + dailyActivityCount + sleepCount + vitalDailyCount + vitalPointCount + workoutCount
 
     override fun onWeight(record: ImportedWeightRecord) {
         weightCount++
@@ -297,6 +323,11 @@ class CountingPreviewSink(
         recordDate(record.localDate)
     }
 
+    override fun onWorkout(record: ImportedWorkoutRecord) {
+        workoutCount++
+        recordDate(record.localDate)
+    }
+
     private fun recordDate(localDate: String) {
         if (localDate.length != 10) return
         val curMin = dateMin
@@ -315,6 +346,7 @@ class CollectingRecordSink : ParsedRecordSink {
     val sleeps = mutableListOf<ImportedSleepRecord>()
     val vitalDailies = mutableListOf<ImportedVitalDailyRecord>()
     val vitalPoints = mutableListOf<ImportedVitalPointRecord>()
+    val workouts = mutableListOf<ImportedWorkoutRecord>()
 
     override fun onWeight(record: ImportedWeightRecord) {
         weights.add(record)
@@ -334,5 +366,9 @@ class CollectingRecordSink : ParsedRecordSink {
 
     override fun onVitalPoint(record: ImportedVitalPointRecord) {
         vitalPoints.add(record)
+    }
+
+    override fun onWorkout(record: ImportedWorkoutRecord) {
+        workouts.add(record)
     }
 }

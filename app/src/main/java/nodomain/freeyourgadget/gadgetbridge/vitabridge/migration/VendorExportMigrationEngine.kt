@@ -50,6 +50,10 @@ object VendorExportMigrationEngine {
             val sink = CountingPreviewSink(zoneId)
             val report = parser.parse(archive, sink, zoneId)
             val existingBatch = db.findBatchBySha256(fileSha256)
+            val existingBatchCanUpgrade = existingBatch != null && (
+                sink.workoutCount > existingBatch.workoutCount ||
+                    sink.totalCount > existingBatch.totalRecordCount
+                )
             val overlapping = db.findOverlappingBatches(vendor, sink.dateMin, sink.dateMax)
                 .filter { it.batchId != existingBatch?.batchId }
             VendorExportPreview(
@@ -62,8 +66,10 @@ object VendorExportMigrationEngine {
                 sleepCount = sink.sleepCount,
                 vitalDailyCount = sink.vitalDailyCount,
                 vitalPointCount = sink.vitalPointCount,
+                workoutCount = sink.workoutCount,
                 warnings = report.warnings,
                 alreadyImportedBatchId = existingBatch?.batchId,
+                existingBatchCanUpgrade = existingBatchCanUpgrade,
                 overlappingBatches = overlapping,
                 skippedSubUserWeights = report.skippedSubUserWeights
             )
@@ -84,7 +90,8 @@ object VendorExportMigrationEngine {
         limits: ArchiveLimits = ArchiveLimits(),
         batchId: String = UUID.randomUUID().toString(),
         importedAtMs: Long = System.currentTimeMillis(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        replaceBatchId: String? = null
     ): ImportBatchSummary {
         return VendorExportArchiveOpener.openForMigration(
             zipFile = zipFile,
@@ -101,7 +108,8 @@ object VendorExportMigrationEngine {
                 fileName = fileName,
                 fileSha256 = fileSha256,
                 importedAtMs = importedAtMs,
-                zoneId = zoneId
+                zoneId = zoneId,
+                replaceBatchId = replaceBatchId
             ) { sink ->
                 parser.parse(archive, sink, zoneId)
             }

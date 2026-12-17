@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.migration
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -227,5 +228,51 @@ class ZeppLifeExportParserTest {
         assertEquals(76, sink.vitalPoints[1].value)
         assertNotNull(sink.vitalPoints[0].timestampMs)
         assertFalse(sink.vitalPoints[0].timestampMs == sink.vitalPoints[1].timestampMs)
+    }
+
+    @Test
+    fun `sport csv detects workout-only archive, parses parenthesized headers, maps type codes, and derives speed`() {
+        val csv = """
+            type,startTime,sportTime(s),maxPace(/meter),minPace(/meter),distance(m),avgPace(/meter),calories(kcal)
+            1,2026-06-05 07:00:00+0800,1800,0.28,0.42,5000,0.36,340
+            9,2026-06-06 18:00:00+0800,3600,0.12,0.25,21600,0.166,520
+            14,2026-06-07 09:00:00+0800,1500,0,0,1000,0,280
+            6,2026-06-07 12:00:00+0800,5,0,0,10,0,1
+        """.trimIndent()
+        val archive = InMemoryArchiveSource(
+            mapOf("SPORT/SPORT_20260607.csv" to csv.toByteArray(StandardCharsets.UTF_8))
+        )
+        assertEquals(ExportVendor.ZEPP_LIFE, VendorExportDetector.detect(archive.listEntries()))
+
+        val sink = CollectingRecordSink()
+        val report = ZeppLifeExportParser.parse(archive, sink, defaultZone = shanghai)
+
+        assertEquals(1, report.detectedFiles.size)
+        // 5-second walk noise rejected -> 3 workouts sorted reverse-chronologically
+        assertEquals(3, sink.workouts.size)
+
+        val swim = sink.workouts[0]
+        assertEquals("2026-06-07", swim.localDate)
+        assertEquals(WorkoutCategory.SWIMMING, swim.category)
+        assertEquals("pool_swim", swim.sportTypeKey)
+        assertEquals(1500, swim.durationSec)
+        assertEquals(1000.0, swim.distanceMeters!!, 0.1)
+        assertEquals(280, swim.activeKcal)
+
+        val cycle = sink.workouts[1]
+        assertEquals("2026-06-06", cycle.localDate)
+        assertEquals(WorkoutCategory.CYCLING, cycle.category)
+        assertEquals("outdoor_cycling", cycle.sportTypeKey)
+        assertEquals(21600.0, cycle.distanceMeters!!, 0.1)
+        assertEquals(6.0, cycle.avgSpeedMps!!, 0.01)
+        assertEquals(520, cycle.activeKcal)
+
+        val run = sink.workouts[2]
+        assertEquals("2026-06-05", run.localDate)
+        assertEquals(WorkoutCategory.RUNNING, run.category)
+        assertEquals("outdoor_running", run.sportTypeKey)
+        assertEquals(5000.0, run.distanceMeters!!, 0.1)
+        assertEquals(340, run.activeKcal)
+        assertEquals(5000.0 / 1800.0, run.avgSpeedMps!!, 0.01)
     }
 }

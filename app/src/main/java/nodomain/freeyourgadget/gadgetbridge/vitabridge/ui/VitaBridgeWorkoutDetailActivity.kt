@@ -532,12 +532,19 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         row.removeAllViews()
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
 
+        val isVendorMigration = workout.sourcePackage?.startsWith(
+            VitaBridgeWorkoutAssembler.VENDOR_MIGRATION_SOURCE_PREFIX
+        ) == true
         row.addView(
             buildPlate(
-                if (workout.isLocalDb) R.drawable.ic_vb_tab_devices else R.drawable.ic_vb_cloud,
+                when {
+                    workout.isLocalDb -> R.drawable.ic_vb_tab_devices
+                    isVendorMigration -> R.drawable.ic_vb_file
+                    else -> R.drawable.ic_vb_cloud
+                },
                 if (workout.isLocalDb) workout.sourceLabel else getString(R.string.vb_workouts_from_source, workout.sourceLabel),
-                if (workout.isLocalDb) R.color.vb_teal_ink else R.color.vb_cloud,
-                if (workout.isLocalDb) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_cloud_tint
+                if (workout.isLocalDb || isVendorMigration) R.color.vb_teal_ink else R.color.vb_cloud,
+                if (workout.isLocalDb || isVendorMigration) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_cloud_tint
             )
         )
 

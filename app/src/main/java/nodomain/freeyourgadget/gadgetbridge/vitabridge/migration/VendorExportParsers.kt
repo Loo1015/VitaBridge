@@ -92,7 +92,8 @@ object VendorExportDetector {
 
     internal fun isMiFitnessFile(lowerBase: String): Boolean =
         lowerBase.endsWith("hlth_center_fitness_data.csv") ||
-            lowerBase.endsWith("hlth_center_aggregated_fitness_data.csv")
+            lowerBase.endsWith("hlth_center_aggregated_fitness_data.csv") ||
+            (lowerBase.endsWith(".csv") && lowerBase.contains("hlth_center_sport_record"))
 
     internal fun isZeppLifeFile(lowerBase: String): Boolean =
         lowerBase.endsWith(".csv") && (
@@ -100,13 +101,15 @@ object VendorExportDetector {
                 lowerBase.startsWith("sleep_") ||
                 lowerBase.startsWith("activity_") ||
                 lowerBase.startsWith("heartrate_auto_") ||
-                lowerBase.startsWith("heartrate_")
+                lowerBase.startsWith("heartrate_") ||
+                lowerBase.startsWith("sport_")
             )
 
     internal fun isHuaweiHealthFile(lowerBase: String): Boolean =
         lowerBase.endsWith(".json") && (
             lowerBase.startsWith("health detail data") ||
-                lowerBase.startsWith("sport per minute merged data")
+                lowerBase.startsWith("sport per minute merged data") ||
+                lowerBase.startsWith("motion path detail data")
             )
 }
 
@@ -507,6 +510,7 @@ object ZeppLifeExportParser : VendorExportParser {
         val weightsByTs = LinkedHashMap<Long, ImportedWeightRecord>()
         val activityByDate = LinkedHashMap<String, ImportedDailyActivityRecord>()
         val sleepsBySpan = LinkedHashMap<Pair<Long, Long>, ImportedSleepRecord>()
+        val workoutsBySpan = LinkedHashMap<Pair<Long, Long>, ImportedWorkoutRecord>()
         val vitalAggregator = StreamingVitalAggregator()
 
         for (entry in entries) {
@@ -529,6 +533,10 @@ object ZeppLifeExportParser : VendorExportParser {
                     detectedFiles.add(entry.normalizedPath)
                     skippedMalformed += parseHeartRateCsv(archive, entry.normalizedPath, defaultZone, vitalAggregator)
                 }
+                lowerBase.startsWith("sport_") -> {
+                    detectedFiles.add(entry.normalizedPath)
+                    skippedMalformed += parseSportCsv(archive, entry.normalizedPath, defaultZone, workoutsBySpan)
+                }
             }
         }
 
@@ -537,6 +545,7 @@ object ZeppLifeExportParser : VendorExportParser {
         sleepsBySpan.values.sortedWith(compareBy<ImportedSleepRecord> { it.localDate }.thenBy { it.startMs })
             .forEach { sink.onSleep(it) }
         vitalAggregator.flushTo(sink, vendor)
+        workoutsBySpan.values.sortedByDescending { it.startMs }.forEach { sink.onWorkout(it) }
 
         return VendorParseReport(
             vendor = vendor,
@@ -894,6 +903,97 @@ object ZeppLifeExportParser : VendorExportParser {
         return skipped
     }
 
+    private fun parseSportCsv(
+        archive: ExportArchiveSource,
+        path: String,
+        zoneId: ZoneId,
+        out: MutableMap<Pair<Long, Long>, ImportedWorkoutRecord>
+    ): Int {
+        var skipped = 0
+        forEachCsvRow(archive, path, onMalformed = { skipped++ }) { headers, fields ->
+            val startMs = parseTimestampMs(
+                headers.getField(fields, "starttime", "start", "timestamp", "time", "datetime"),
+                zoneId
+            )
+            if (startMs == null) {
+                skipped++
+                return@forEachCsvRow
+            }
+            val rawDuration = parseNullableDouble(
+                headers.getField(fields, "sporttime(s)", "sporttime", "duration(s)", "duration", "totaltime")
+            )?.roundToInt()
+            val parsedEnd = parseTimestampMs(
+                headers.getField(fields, "endtime", "end", "stoptime", "stop"),
+                zoneId
+            )
+            val durationSec = resolveWorkoutDurationSec(startMs, parsedEnd, rawDuration)
+            if (durationSec == null) {
+                skipped++
+                return@forEachCsvRow
+            }
+            val endMs = if (parsedEnd != null && parsedEnd > startMs && (parsedEnd - startMs) / 1_000L <= VendorSanityBounds.MAX_WORKOUT_DURATION_SEC) {
+                parsedEnd
+            } else {
+                startMs + durationSec * 1_000L
+            }
+
+            val resolved = VendorWorkoutSportResolver.resolveZeppLife(
+                headers.getField(fields, "type", "sporttype", "activitytype")
+            )
+            val distanceMeters = VendorSanityBounds.validWorkoutDistanceMetersOrNull(
+                parseNullableDouble(headers.getField(fields, "distance(m)", "distance", "totaldistance"))
+            )
+            val activeKcal = VendorSanityBounds.validWorkoutKcalOrNull(
+                parseNullableDouble(headers.getField(fields, "calories(kcal)", "calories", "calorie", "activecalories"))
+                    ?.roundToInt()
+            )
+            val avgHr = VendorSanityBounds.validWorkoutHrOrNull(
+                parseNullableInt(headers.getField(fields, "avghr", "avgheartrate", "heartrateavg", "avghrm"))
+            )
+            val maxHr = VendorSanityBounds.validWorkoutHrOrNull(
+                parseNullableInt(headers.getField(fields, "maxhr", "maxheartrate", "heartratemax", "maxhrm"))
+            )?.takeIf { avgHr == null || it >= avgHr }
+            val avgPaceSecPerMeter = parseNullableDouble(
+                headers.getField(fields, "avgpace(/meter)", "avgpace")
+            )
+            val avgSpeedMps = distanceMeters?.let {
+                VendorSanityBounds.validWorkoutSpeedMpsOrNull(it / durationSec.toDouble())
+            } ?: avgPaceSecPerMeter?.takeIf { it in 0.02..20.0 }?.let {
+                VendorSanityBounds.validWorkoutSpeedMpsOrNull(1.0 / it)
+            }
+            val elevationGainMeters = VendorSanityBounds.validWorkoutElevationMetersOrNull(
+                parseNullableDouble(headers.getField(fields, "elevationgain", "ascent", "totalascent", "climb"))
+            )
+            val avgCadenceSpm = VendorSanityBounds.validWorkoutCadenceSpmOrNull(
+                parseNullableInt(headers.getField(fields, "avgcadence", "cadence", "avgstepfreq"))
+            )
+
+            val localDate = Instant.ofEpochMilli(startMs).atZone(zoneId).toLocalDate().toString()
+            val candidate = ImportedWorkoutRecord(
+                localDate = localDate,
+                startMs = startMs,
+                endMs = endMs,
+                durationSec = durationSec,
+                category = resolved.category,
+                sportTypeKey = resolved.sportTypeKey,
+                distanceMeters = distanceMeters,
+                activeKcal = activeKcal,
+                avgHeartRate = avgHr,
+                maxHeartRate = maxHr,
+                avgSpeedMps = avgSpeedMps,
+                elevationGainMeters = elevationGainMeters,
+                avgCadenceSpm = avgCadenceSpm,
+                sourceVendor = vendor
+            )
+            val spanKey = startMs to endMs
+            val existing = out[spanKey]
+            if (existing == null || countWorkoutNonNullFields(candidate) >= countWorkoutNonNullFields(existing)) {
+                out[spanKey] = candidate
+            }
+        }
+        return skipped
+    }
+
     private fun isClockTimeOnly(token: String): Boolean {
         if (token.length !in 4..8) return false
         return token.contains(':') && !token.contains('-') && !token.contains('/')
@@ -978,6 +1078,54 @@ private fun countWeightNonNullFields(r: ImportedWeightRecord): Int {
     return count
 }
 
+private fun countWorkoutNonNullFields(r: ImportedWorkoutRecord): Int {
+    var count = 0
+    if (!r.sportTypeKey.isNullOrBlank()) count++
+    if (r.distanceMeters != null) count++
+    if (r.activeKcal != null) count++
+    if (r.avgHeartRate != null) count++
+    if (r.maxHeartRate != null) count++
+    if (r.avgSpeedMps != null) count++
+    if (r.elevationGainMeters != null) count++
+    if (r.avgCadenceSpm != null) count++
+    return count
+}
+
+private fun resolveWorkoutDurationSec(startMs: Long, endMs: Long?, rawDuration: Int?): Int? {
+    val spanSec = if (endMs != null && endMs > startMs) {
+        val diff = (endMs - startMs) / 1_000L
+        if (diff in VendorSanityBounds.MIN_WORKOUT_DURATION_SEC.toLong()..VendorSanityBounds.MAX_WORKOUT_DURATION_SEC.toLong()) {
+            diff.toInt()
+        } else {
+            null
+        }
+    } else {
+        null
+    }
+    val normalizedRawSec = rawDuration?.let { raw ->
+        when {
+            raw in VendorSanityBounds.MIN_WORKOUT_DURATION_SEC..VendorSanityBounds.MAX_WORKOUT_DURATION_SEC -> {
+                if (spanSec != null && raw > spanSec * 100 && raw / 1000 in VendorSanityBounds.MIN_WORKOUT_DURATION_SEC..(spanSec + 60)) {
+                    raw / 1000
+                } else {
+                    raw
+                }
+            }
+            raw > VendorSanityBounds.MAX_WORKOUT_DURATION_SEC &&
+                (raw / 1000) in VendorSanityBounds.MIN_WORKOUT_DURATION_SEC..VendorSanityBounds.MAX_WORKOUT_DURATION_SEC -> raw / 1000
+            else -> null
+        }
+    }
+    return when {
+        normalizedRawSec != null && spanSec != null -> {
+            if (normalizedRawSec <= spanSec + 60) normalizedRawSec else spanSec
+        }
+        normalizedRawSec != null -> normalizedRawSec
+        spanSec != null -> spanSec
+        else -> null
+    }
+}
+
 // =================================================================================================
 // 2. Mi Fitness (Xiaomi Health) Export Parser
 // =================================================================================================
@@ -994,6 +1142,15 @@ object MiFitnessExportParser : VendorExportParser {
     private data class TimestampedJsonRow(
         val sid: String,
         val key: String,
+        val rowTimeSec: Long,
+        val updateTime: Long,
+        val valueJson: JSONObject
+    )
+
+    private data class SportJsonRow(
+        val sid: String,
+        val key: String,
+        val category: String,
         val rowTimeSec: Long,
         val updateTime: Long,
         val valueJson: JSONObject
@@ -1073,6 +1230,10 @@ object MiFitnessExportParser : VendorExportParser {
             it.normalizedPath.substringAfterLast('/').lowercase(Locale.ROOT)
                 .endsWith("hlth_center_aggregated_fitness_data.csv")
         }
+        val sportFiles = entries.filter {
+            val base = it.normalizedPath.substringAfterLast('/').lowercase(Locale.ROOT)
+            base.endsWith(".csv") && base.contains("hlth_center_sport_record")
+        }
 
         val detectedFiles = mutableListOf<String>()
         val warnings = mutableListOf<String>()
@@ -1081,11 +1242,12 @@ object MiFitnessExportParser : VendorExportParser {
         val vitalAggregator = StreamingVitalAggregator()
         val fineActivityByDay = HashMap<String, DayActivityAcc>()
 
-        // Scoped UpdateTime deduplication ONLY for low-frequency records (weight, sleep, resting_heart_rate).
+        // Scoped UpdateTime deduplication ONLY for low-frequency records (weight, sleep, resting_heart_rate, workouts).
         // High-frequency streams (heart_rate / spo2 / stress) stream directly into StreamingVitalAggregator's BitSet(1440).
         val dedupWeights = HashMap<LowFreqDedupKey, TimestampedJsonRow>()
         val dedupRhr = HashMap<LowFreqDedupKey, TimestampedJsonRow>()
         val dedupSleeps = HashMap<LowFreqDedupKey, TimestampedJsonRow>()
+        val dedupWorkouts = HashMap<LowFreqDedupKey, SportJsonRow>()
 
         for (entry in fitnessFiles) {
             detectedFiles.add(entry.normalizedPath)
@@ -1098,6 +1260,15 @@ object MiFitnessExportParser : VendorExportParser {
                 dedupWeights = dedupWeights,
                 dedupRhr = dedupRhr,
                 dedupSleeps = dedupSleeps
+            )
+        }
+
+        for (entry in sportFiles) {
+            detectedFiles.add(entry.normalizedPath)
+            skippedMalformed += parseSportRecordCsv(
+                archive = archive,
+                path = entry.normalizedPath,
+                dedupWorkouts = dedupWorkouts
             )
         }
 
@@ -1192,6 +1363,10 @@ object MiFitnessExportParser : VendorExportParser {
         // Process deduplicated sleep rows with state 2/3 self-calibration + overlap deduplication.
         val sleepRecords = buildMiSleepRecords(dedupSleeps.values, defaultZone)
         sleepRecords.forEach { sink.onSleep(it) }
+
+        // Process deduplicated sport records with multi-Sid overlap deduplication.
+        val workoutRecords = buildMiWorkoutRecords(dedupWorkouts.values, defaultZone)
+        workoutRecords.forEach { sink.onWorkout(it) }
 
         return VendorParseReport(
             vendor = vendor,
@@ -1354,6 +1529,212 @@ object MiFitnessExportParser : VendorExportParser {
         if (existing == null || candidate.updateTime >= existing.updateTime) {
             map[dedupKey] = candidate
         }
+    }
+
+    private fun parseSportRecordCsv(
+        archive: ExportArchiveSource,
+        path: String,
+        dedupWorkouts: MutableMap<LowFreqDedupKey, SportJsonRow>
+    ): Int {
+        var skipped = 0
+        archive.openEntry(path).use { stream ->
+            BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 64 * 1024).use { reader ->
+                var colSid = -1
+                var colKey = -1
+                var colCategory = -1
+                var colTime = -1
+                var colValue = -1
+                var colUpdateTime = -1
+                var hasHeader = false
+                var lineNum = 0
+
+                while (true) {
+                    val rawLine = reader.readLine() ?: break
+                    lineNum++
+                    val line = if (lineNum == 1) VendorCsvReader.stripBom(rawLine) else rawLine
+                    if (line.isBlank()) continue
+                    val fields = VendorCsvReader.parseLineWithNaiveUnwrap(line)
+                    if (fields == null) {
+                        if (hasHeader) skipped++
+                        continue
+                    }
+                    if (!hasHeader) {
+                        fields.forEachIndexed { idx, col ->
+                            when (VendorCsvReader.normalizeHeaderName(col)) {
+                                "sid" -> colSid = idx
+                                "key" -> colKey = idx
+                                "category", "categroy" -> if (colCategory < 0) colCategory = idx
+                                "time" -> colTime = idx
+                                "value" -> colValue = idx
+                                "updatetime", "uptimedata" -> if (colUpdateTime < 0) colUpdateTime = idx
+                            }
+                        }
+                        hasHeader = true
+                        continue
+                    }
+
+                    val key = if (colKey in fields.indices) fields[colKey].trim().lowercase(Locale.ROOT) else ""
+                    val category = if (colCategory in fields.indices) fields[colCategory].trim().lowercase(Locale.ROOT) else ""
+                    val rowTimeSec = if (colTime in fields.indices) parseNullableLong(fields[colTime]) else null
+                    val rawVal = if (colValue in fields.indices) fields[colValue] else null
+                    val valueJson = parseLenientJsonObject(rawVal)
+                    if (valueJson == null) {
+                        skipped++
+                        continue
+                    }
+                    val dedupTime = rowTimeSec
+                        ?: valueJson.firstFlexLong("start_time", "time", "date_time")
+                        ?: run {
+                            skipped++
+                            continue
+                        }
+                    val sid = if (colSid in fields.indices) fields[colSid].trim() else ""
+                    val updateTime = if (colUpdateTime in fields.indices) {
+                        parseNullableLong(fields[colUpdateTime]) ?: 0L
+                    } else {
+                        0L
+                    }
+                    val dedupKey = LowFreqDedupKey(sid, key.ifEmpty { category }, dedupTime)
+                    val candidate = SportJsonRow(
+                        sid = sid,
+                        key = key,
+                        category = category,
+                        rowTimeSec = dedupTime,
+                        updateTime = updateTime,
+                        valueJson = valueJson
+                    )
+                    val existing = dedupWorkouts[dedupKey]
+                    if (existing == null || candidate.updateTime >= existing.updateTime) {
+                        dedupWorkouts[dedupKey] = candidate
+                    }
+                }
+            }
+        }
+        return skipped
+    }
+
+    private fun buildMiWorkoutRecords(
+        rows: Collection<SportJsonRow>,
+        defaultZone: ZoneId
+    ): List<ImportedWorkoutRecord> {
+        if (rows.isEmpty()) return emptyList()
+
+        data class ScoredWorkout(
+            val updateTime: Long,
+            val record: ImportedWorkoutRecord
+        )
+
+        val candidates = ArrayList<ScoredWorkout>(rows.size)
+        for (row in rows) {
+            val v = row.valueJson
+            val startMs = VendorSanityBounds.normalizeEpochToMs(
+                v.firstFlexLong("start_time", "time", "date_time") ?: row.rowTimeSec
+            ) ?: continue
+            val rawEndMs = VendorSanityBounds.normalizeEpochToMs(v.firstFlexLong("end_time"))
+            val rawDuration = v.firstFlexDouble("duration", "valid_duration", "sport_time", "total_time")?.roundToInt()
+            val durationSec = resolveWorkoutDurationSec(startMs, rawEndMs, rawDuration) ?: continue
+            val endMs = if (
+                rawEndMs != null &&
+                rawEndMs > startMs &&
+                (rawEndMs - startMs) / 1_000L <= VendorSanityBounds.MAX_WORKOUT_DURATION_SEC
+            ) {
+                rawEndMs
+            } else {
+                startMs + durationSec * 1_000L
+            }
+
+            val zone = resolveQuarterHourZone(v.optFlexInt("timezone"), defaultZone)
+            val localDate = Instant.ofEpochMilli(startMs).atZone(zone).toLocalDate().toString()
+
+            val rawSportTypeObj = v.opt("sport_type")?.takeIf { it != JSONObject.NULL }
+            val sportTypeCode = v.optFlexInt("sport_type")
+                ?: v.optFlexInt("proto_type")
+                ?: v.optFlexInt("type")
+            val sportTypeStr = (rawSportTypeObj as? String)?.takeIf { it.trim().toIntOrNull() == null }
+                ?: v.opt("sport_name")?.takeIf { it != JSONObject.NULL }?.toString()
+            val resolved = VendorWorkoutSportResolver.resolveMiFitness(
+                key = row.key,
+                category = row.category,
+                sportTypeCode = sportTypeCode,
+                sportTypeStr = sportTypeStr
+            )
+
+            val distanceMeters = VendorSanityBounds.validWorkoutDistanceMetersOrNull(
+                v.firstFlexDouble("distance", "total_distance")
+            )
+            val activeKcal = VendorSanityBounds.validWorkoutKcalOrNull(
+                v.firstFlexDouble("calories", "active_calories", "active_cal")?.roundToInt()
+                    ?.takeIf { it > 0 }
+                    ?: v.firstFlexDouble("total_cal", "cal")?.roundToInt()
+            )
+            val avgHr = VendorSanityBounds.validWorkoutHrOrNull(
+                v.firstFlexDouble("avg_hrm", "avg_hr", "avg_heart_rate", "heart_rate_avg")?.roundToInt()
+            )
+            val maxHr = VendorSanityBounds.validWorkoutHrOrNull(
+                v.firstFlexDouble("max_hrm", "max_hr", "max_heart_rate", "heart_rate_max")?.roundToInt()
+            )?.takeIf { avgHr == null || it >= avgHr }
+
+            val avgSpeedMps = distanceMeters?.let {
+                VendorSanityBounds.validWorkoutSpeedMpsOrNull(it / durationSec.toDouble())
+            } ?: v.firstFlexDouble("avg_pace", "pace_avg")?.takeIf { it in 60.0..3600.0 }?.let {
+                VendorSanityBounds.validWorkoutSpeedMpsOrNull(1000.0 / it)
+            } ?: v.firstFlexDouble("avg_speed", "speed_avg")?.let {
+                VendorSanityBounds.validWorkoutSpeedMpsOrNull(it)
+            }
+
+            val elevationGainMeters = VendorSanityBounds.validWorkoutElevationMetersOrNull(
+                v.firstFlexDouble("rise_height", "elevation_gain", "total_ascent", "climb_height", "ascent", "uphill")
+            )
+            val avgCadenceSpm = VendorSanityBounds.validWorkoutCadenceSpmOrNull(
+                v.firstFlexDouble("avg_step_freq", "avg_cadence", "cadence_avg", "step_freq_avg", "avg_spm")?.roundToInt()
+            )
+
+            candidates.add(
+                ScoredWorkout(
+                    updateTime = row.updateTime,
+                    record = ImportedWorkoutRecord(
+                        localDate = localDate,
+                        startMs = startMs,
+                        endMs = endMs,
+                        durationSec = durationSec,
+                        category = resolved.category,
+                        sportTypeKey = resolved.sportTypeKey,
+                        distanceMeters = distanceMeters,
+                        activeKcal = activeKcal,
+                        avgHeartRate = avgHr,
+                        maxHeartRate = maxHr,
+                        avgSpeedMps = avgSpeedMps,
+                        elevationGainMeters = elevationGainMeters,
+                        avgCadenceSpm = avgCadenceSpm,
+                        sourceVendor = vendor
+                    )
+                )
+            )
+        }
+
+        // Deduplicate overlapping multi-Sid workouts (e.g. phone + band syncing the same run),
+        // keeping the richest record first, then newer UpdateTime.
+        candidates.sortWith(
+            compareByDescending<ScoredWorkout> { countWorkoutNonNullFields(it.record) }
+                .thenByDescending { it.updateTime }
+                .thenByDescending { it.record.startMs }
+        )
+        val kept = ArrayList<ImportedWorkoutRecord>(candidates.size)
+        for (cand in candidates) {
+            val duplicate = kept.any { existing ->
+                VitaBridgeImportedHistoryArbiter.workoutOverlapRatio(
+                    existing.startMs,
+                    existing.endMs,
+                    cand.record.startMs,
+                    cand.record.endMs
+                ) >= VitaBridgeImportedHistoryArbiter.WORKOUT_OVERLAP_THRESHOLD &&
+                    VitaBridgeImportedHistoryArbiter.workoutCategoriesCompatible(existing.category, cand.record.category)
+            }
+            if (!duplicate) {
+                kept.add(cand.record)
+            }
+        }
+        return kept.sortedByDescending { it.startMs }
     }
 
     private fun parseAggregatedCsv(
@@ -1839,6 +2220,10 @@ object HuaweiHealthExportParser : VendorExportParser {
             val base = it.normalizedPath.substringAfterLast('/').lowercase(Locale.ROOT)
             base.startsWith("health detail data") && base.endsWith(".json")
         }
+        val motionPathFiles = entries.filter {
+            val base = it.normalizedPath.substringAfterLast('/').lowercase(Locale.ROOT)
+            base.startsWith("motion path detail data") && base.endsWith(".json")
+        }
 
         val detectedFiles = mutableListOf<String>()
         val warnings = mutableListOf<String>()
@@ -1907,6 +2292,21 @@ object HuaweiHealthExportParser : VendorExportParser {
         vitalAggregator.flushTo(sink, vendor)
         weightsByTs.values.sortedBy { it.timestampMs }.forEach { sink.onWeight(it) }
         buildHuaweiSleepSessions(sleepBuffer).forEach { sink.onSleep(it) }
+
+        // 3. Stream motion path workout summaries (skipping heavy GPS track blobs for low heap usage).
+        if (motionPathFiles.isNotEmpty()) {
+            val workoutsBySpan = LinkedHashMap<Pair<Long, Long>, ImportedWorkoutRecord>()
+            for (entry in motionPathFiles) {
+                detectedFiles.add(entry.normalizedPath)
+                skippedMalformed += streamMotionPathFile(
+                    archive = archive,
+                    path = entry.normalizedPath,
+                    defaultZone = defaultZone,
+                    out = workoutsBySpan
+                )
+            }
+            workoutsBySpan.values.sortedByDescending { it.startMs }.forEach { sink.onWorkout(it) }
+        }
 
         return VendorParseReport(
             vendor = vendor,
@@ -2578,6 +2978,160 @@ object HuaweiHealthExportParser : VendorExportParser {
         return buffer.codes[a].compareTo(buffer.codes[b])
     }
 
+    private fun streamMotionPathFile(
+        archive: ExportArchiveSource,
+        path: String,
+        defaultZone: ZoneId,
+        out: MutableMap<Pair<Long, Long>, ImportedWorkoutRecord>
+    ): Int {
+        var skipped = 0
+        archive.openEntry(path).use { stream ->
+            JsonReader(BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8), 64 * 1024)).use { reader ->
+                reader.strictness = Strictness.LENIENT
+                when (reader.peek()) {
+                    JsonToken.BEGIN_ARRAY -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                                skipped += readMotionPathRecord(reader, defaultZone, out)
+                            } else {
+                                reader.skipValue()
+                                skipped++
+                            }
+                        }
+                        reader.endArray()
+                    }
+                    JsonToken.BEGIN_OBJECT -> {
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            reader.nextName()
+                            if (reader.peek() == JsonToken.BEGIN_ARRAY) {
+                                reader.beginArray()
+                                while (reader.hasNext()) {
+                                    if (reader.peek() == JsonToken.BEGIN_OBJECT) {
+                                        skipped += readMotionPathRecord(reader, defaultZone, out)
+                                    } else {
+                                        reader.skipValue()
+                                        skipped++
+                                    }
+                                }
+                                reader.endArray()
+                            } else {
+                                reader.skipValue()
+                            }
+                        }
+                        reader.endObject()
+                    }
+                    else -> Unit
+                }
+            }
+        }
+        return skipped
+    }
+
+    private fun readMotionPathRecord(
+        reader: JsonReader,
+        defaultZone: ZoneId,
+        out: MutableMap<Pair<Long, Long>, ImportedWorkoutRecord>
+    ): Int {
+        var startMs: Long? = null
+        var endMs: Long? = null
+        var rawTotalTime: Long? = null
+        var rawDistance: Double? = null
+        var rawCalories: Double? = null
+        var rawSportType: String? = null
+        var rawTimeZone: String? = null
+        var avgHr: Int? = null
+        var maxHr: Int? = null
+        var elevationGain: Double? = null
+        var avgCadence: Int? = null
+
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "startTime", "start_time" -> startMs = VendorSanityBounds.normalizeEpochToMs(readScalarAsLong(reader))
+                "endTime", "end_time" -> endMs = VendorSanityBounds.normalizeEpochToMs(readScalarAsLong(reader))
+                "totalTime", "total_time", "duration" -> rawTotalTime = readScalarAsLong(reader)
+                "totalDistance", "total_distance", "distance" -> rawDistance = readScalarAsDouble(reader)
+                "totalCalories", "total_calories", "calories" -> rawCalories = readScalarAsDouble(reader)
+                "sportType", "sport_type" -> rawSportType = readScalarAsString(reader)
+                "timeZone", "timezone" -> rawTimeZone = readScalarAsString(reader)
+                "avgHeartRate", "avg_heart_rate", "heartRateAvg" -> avgHr = readScalarAsDouble(reader)?.roundToInt()
+                "maxHeartRate", "max_heart_rate", "heartRateMax" -> maxHr = readScalarAsDouble(reader)?.roundToInt()
+                "totalAscend", "elevationGain", "totalCreep", "ascent" -> {
+                    val v = readScalarAsDouble(reader)
+                    if (elevationGain == null && v != null && v > 0.0) elevationGain = v
+                }
+                "avgStepRate", "avgCadence", "stepRate" -> avgCadence = readScalarAsDouble(reader)?.roundToInt()
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+
+        val validStart = startMs ?: return 1
+        val rawDurInt = rawTotalTime?.let { t ->
+            when {
+                t > VendorSanityBounds.MAX_WORKOUT_DURATION_SEC.toLong() -> (t / 1_000L).toInt()
+                endMs == null && (t >= 43_200L || (t >= 10_000L && t % 1_000L == 0L)) -> (t / 1_000L).toInt()
+                else -> t.toInt()
+            }
+        }
+        val durationSec = resolveWorkoutDurationSec(validStart, endMs, rawDurInt) ?: return 1
+        val resolvedEnd = if (
+            endMs != null &&
+            endMs > validStart &&
+            (endMs - validStart) / 1_000L <= VendorSanityBounds.MAX_WORKOUT_DURATION_SEC
+        ) {
+            endMs
+        } else {
+            validStart + durationSec * 1_000L
+        }
+
+        val zone = parseHuaweiTimeZone(rawTimeZone, defaultZone)
+        val localDate = Instant.ofEpochMilli(validStart).atZone(zone).toLocalDate().toString()
+        val sportTypeCode = rawSportType?.trim()?.toIntOrNull()
+        val resolved = VendorWorkoutSportResolver.resolveHuawei(sportTypeCode, rawSportType)
+
+        val distanceMeters = VendorSanityBounds.validWorkoutDistanceMetersOrNull(rawDistance)
+        val durationMin = (durationSec / 60.0).coerceAtLeast(1.0)
+        // Huawei Motion Path JSON stores `totalCalories` in calories (milli-kcal, e.g. 925000 = 925 kcal),
+        // while some exports store kcal directly. Normalize safely against physiological burn rate.
+        val activeKcal = rawCalories?.takeIf { it.isFinite() && it > 0.0 }?.let { raw ->
+            val normalizedKcal = if (raw > durationMin * 40.0 || raw >= 15_000.0) raw / 1000.0 else raw
+            VendorSanityBounds.validWorkoutKcalOrNull(normalizedKcal.roundToInt())
+        }
+        val validAvgHr = VendorSanityBounds.validWorkoutHrOrNull(avgHr)
+        val validMaxHr = VendorSanityBounds.validWorkoutHrOrNull(maxHr)?.takeIf { validAvgHr == null || it >= validAvgHr }
+        val avgSpeedMps = distanceMeters?.let {
+            VendorSanityBounds.validWorkoutSpeedMpsOrNull(it / durationSec.toDouble())
+        }
+        val validElev = VendorSanityBounds.validWorkoutElevationMetersOrNull(elevationGain)
+        val validCadence = VendorSanityBounds.validWorkoutCadenceSpmOrNull(avgCadence)
+
+        val candidate = ImportedWorkoutRecord(
+            localDate = localDate,
+            startMs = validStart,
+            endMs = resolvedEnd,
+            durationSec = durationSec,
+            category = resolved.category,
+            sportTypeKey = resolved.sportTypeKey,
+            distanceMeters = distanceMeters,
+            activeKcal = activeKcal,
+            avgHeartRate = validAvgHr,
+            maxHeartRate = validMaxHr,
+            avgSpeedMps = avgSpeedMps,
+            elevationGainMeters = validElev,
+            avgCadenceSpm = validCadence,
+            sourceVendor = vendor
+        )
+        val spanKey = validStart to resolvedEnd
+        val existing = out[spanKey]
+        if (existing == null || countWorkoutNonNullFields(candidate) >= countWorkoutNonNullFields(existing)) {
+            out[spanKey] = candidate
+        }
+        return 0
+    }
+
     internal fun parseHuaweiTimeZone(raw: String?, defaultZone: ZoneId): ZoneId {
         val token = cleanNullableToken(raw) ?: return defaultZone
         val cleaned = when {
@@ -2587,6 +3141,18 @@ object HuaweiHealthExportParser : VendorExportParser {
         }
         if (cleaned.isEmpty() || cleaned.equals("Z", ignoreCase = true)) {
             return ZoneOffset.UTC
+        }
+        // Compact 4-digit unsigned offset like "0800" used in Huawei Motion Path JSON
+        if (cleaned.length == 4 && cleaned.all { it.isDigit() }) {
+            val hours = cleaned.substring(0, 2).toIntOrNull()
+            val mins = cleaned.substring(2, 4).toIntOrNull()
+            if (hours != null && mins != null && hours in 0..18 && mins in 0..59) {
+                return try {
+                    ZoneOffset.ofHoursMinutes(hours, mins)
+                } catch (_: Exception) {
+                    defaultZone
+                }
+            }
         }
         // Compact offset like +0800 or -0530
         if (cleaned.length == 5 && (cleaned[0] == '+' || cleaned[0] == '-') && cleaned.substring(1).all { it.isDigit() }) {
@@ -2605,6 +3171,18 @@ object HuaweiHealthExportParser : VendorExportParser {
             ZoneId.of(cleaned)
         } catch (_: Exception) {
             defaultZone
+        }
+    }
+
+    private fun readScalarAsDouble(reader: JsonReader): Double? = when (reader.peek()) {
+        JsonToken.NUMBER, JsonToken.STRING -> parseNullableDouble(reader.nextString())
+        JsonToken.NULL -> {
+            reader.nextNull()
+            null
+        }
+        else -> {
+            reader.skipValue()
+            null
         }
     }
 

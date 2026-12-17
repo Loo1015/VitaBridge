@@ -194,8 +194,14 @@ class VitaBridgeVendorMigrationViewModel(
 
     fun confirmImport() {
         val ready = _uiState.value as? UiState.PreviewReady ?: return
-        if (ready.preview.totalRecordCount <= 0 || ready.preview.alreadyImportedBatchId != null) {
+        val isBlockedDuplicate = ready.preview.alreadyImportedBatchId != null && !ready.preview.existingBatchCanUpgrade
+        if (ready.preview.totalRecordCount <= 0 || isBlockedDuplicate) {
             return
+        }
+        val replaceBatchId = if (ready.preview.existingBatchCanUpgrade) {
+            ready.preview.alreadyImportedBatchId
+        } else {
+            null
         }
         val staged = stagedZip ?: return
         if (!staged.file.isFile) {
@@ -217,6 +223,7 @@ class VitaBridgeVendorMigrationViewModel(
                         db = db,
                         password = passwordCopy,
                         tempRoot = tempRoot,
+                        replaceBatchId = replaceBatchId,
                     )
                 }
                 succeeded = true

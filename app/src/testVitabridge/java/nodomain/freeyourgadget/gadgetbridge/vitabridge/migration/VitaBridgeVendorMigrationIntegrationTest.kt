@@ -31,6 +31,9 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudBackfillWo
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudCollector
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCloudPayloadBuilder
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutRawItem
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeCalendarSheet
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodaySnapshotLoader
@@ -712,6 +715,156 @@ class VitaBridgeVendorMigrationIntegrationTest : TestBase() {
             threwEmpty = true
         }
         assertTrue("Importing zero-record archive must throw EmptyImportException", threwEmpty)
+    }
+
+    @Test
+    fun miFitnessZipWorkoutsIntegrateWithAssemblerCloudAndBatchUpgradeAndUndo() = runBlocking {
+        val db = VitaBridgeImportedHistoryDb.getInstance(app)
+        val day = LocalDate.now(zone).minusDays(2)
+        val runStartSec = day.atTime(7, 30).atZone(zone).toEpochSecond()
+        val runEndSec = runStartSec + 1800L
+        val zipFile = File(tempFolder.root, "mi_fitness_with_workouts.zip")
+
+        val fitnessCsv = """
+            Uid,Sid,Key,Time,Value,UpdateTime
+            1,watch1,steps,$runStartSec,"{""time"":$runStartSec,""steps"":6200,""distance"":4600,""calories"":230,""timezone"":0}",100
+        """.trimIndent().toByteArray(StandardCharsets.UTF_8)
+        val sportCsv = """
+            Uid,Sid,Key,Time,Category,Value,UpdateTime
+            1,watch1,outdoor_running,$runStartSec,running,"{""start_time"":$runStartSec,""end_time"":$runEndSec,""duration"":1800,""distance"":5200,""calories"":340,""avg_hrm"":151,""max_hrm"":176,""rise_height"":38.0,""avg_step_freq"":174}",200
+        """.trimIndent().toByteArray(StandardCharsets.UTF_8)
+
+        Zip4jFile(zipFile).use { zf ->
+            zf.addStream(
+                ByteArrayInputStream(fitnessCsv),
+                ZipParameters().apply { fileNameInZip = "20261215_1_MiFitness_hlth_center_fitness_data.csv" },
+            )
+            zf.addStream(
+                ByteArrayInputStream(sportCsv),
+                ZipParameters().apply { fileNameInZip = "20261215_1_MiFitness_hlth_center_sport_record.csv" },
+            )
+        }
+        val sha = VendorExportTempStaging.computeSha256(zipFile)
+
+        // 1. Simulate a pre-v0.2.1 batch with the SAME sha256 and 0 workouts -> preview must offer upgrade!
+        db.commitImport(
+            batchId = "legacy-v020-batch",
+            vendor = ExportVendor.MI_FITNESS,
+            fileName = zipFile.name,
+            fileSha256 = sha,
+            importedAtMs = System.currentTimeMillis() - 60_000L,
+            zoneId = zone,
+        ) { sink ->
+            sink.onDailyActivity(
+                ImportedDailyActivityRecord(
+                    localDate = day.toString(),
+                    steps = 6200,
+                    sourceVendor = ExportVendor.MI_FITNESS,
+                ),
+            )
+            VendorParseReport(ExportVendor.MI_FITNESS, listOf("20261215_1_MiFitness_hlth_center_fitness_data.csv"))
+        }
+
+        val upgradePreview = VendorExportMigrationEngine.preview(zipFile, sha, db, zoneId = zone)
+        assertEquals(1, upgradePreview.workoutCount)
+        assertEquals("legacy-v020-batch", upgradePreview.alreadyImportedBatchId)
+        assertTrue("Existing batch with 0 workouts must be marked upgradable", upgradePreview.existingBatchCanUpgrade)
+
+        // 2. Upgrade atomically via replaceBatchId -> workouts appear in VitaBridgeWorkoutAssembler & CloudCollector
+        val upgraded = VendorExportMigrationEngine.import(
+            zipFile = zipFile,
+            fileName = zipFile.name,
+            fileSha256 = sha,
+            db = db,
+            zoneId = zone,
+            replaceBatchId = upgradePreview.alreadyImportedBatchId,
+        )
+        assertEquals(1, upgraded.workoutCount)
+
+        val previewAfterUpgrade = VendorExportMigrationEngine.preview(zipFile, sha, db, zoneId = zone)
+        assertFalse("Already-upgraded identical batch must not re-trigger upgrade", previewAfterUpgrade.existingBatchCanUpgrade)
+
+        val loaded = VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
+            context = app,
+            zoneId = zone,
+            dateRange = day..day,
+        )
+        assertEquals(1, loaded.workouts.size)
+        val wo = loaded.workouts.single()
+        assertEquals(WorkoutCategory.RUNNING, wo.category)
+        assertEquals(5200.0, wo.distanceMeters!!, 0.1)
+        assertEquals(340, wo.activeCaloriesKcal)
+        assertEquals(151, wo.avgHeartRate)
+        assertEquals(176, wo.maxHeartRate)
+        assertEquals(174, wo.avgCadenceSpm)
+        assertEquals(38.0, wo.elevationGainMeters!!, 0.1)
+        assertNull(wo.importedTrackPath)
+        assertTrue(wo.sourcePackage!!.startsWith(VitaBridgeWorkoutAssembler.VENDOR_MIGRATION_SOURCE_PREFIX))
+
+        // 3. Hardware priority check: overlapping local DB workout suppresses vendor-migrated duplicate
+        val localRaw = WorkoutRawItem(
+            id = "local_99",
+            title = "Outdoor Running",
+            category = WorkoutCategory.RUNNING,
+            startTimeMs = runStartSec * 1000L,
+            endTimeMs = runEndSec * 1000L,
+            sourcePackage = app.packageName,
+            sourceLabel = "Xiaomi Band",
+            isLocalDb = true,
+            localSummaryId = 99L,
+            activeCaloriesKcal = 350,
+            distanceMeters = 5250.0,
+        )
+        val migratedRaw = WorkoutRawItem(
+            id = wo.id,
+            title = wo.title,
+            category = wo.category,
+            startTimeMs = wo.startTimeMs,
+            endTimeMs = wo.endTimeMs,
+            sourcePackage = wo.sourcePackage,
+            sourceLabel = wo.sourceLabel,
+            isLocalDb = false,
+            activeCaloriesKcal = wo.activeCaloriesKcal,
+            distanceMeters = wo.distanceMeters,
+        )
+        val deduped = VitaBridgeWorkoutAssembler.assemble(
+            localItems = listOf(localRaw),
+            hcItems = emptyList(),
+            hrPoints = emptyList(),
+            zoneId = zone,
+            weekReferenceDate = day,
+            vendorMigratedItems = listOf(migratedRaw),
+        )
+        assertEquals(1, deduped.workouts.size)
+        assertTrue(deduped.workouts.single().isLocalDb)
+        assertEquals(1, deduped.workouts.single().mergedSourceCount)
+
+        // 4. Cloud collector serializes imported workout into standard /v1/ exercise_session payload
+        val cloudRecords = VitaBridgeCloudCollector.collectSlice(
+            context = app,
+            startDate = day,
+            endDate = day,
+            zoneId = zone,
+            user = VitaBridgeCloudPayloadBuilder.UserContext(ageYears = 30),
+            includeHealthConnect = false,
+            includeHighResSeries = false,
+            includeTrackDetails = false,
+        )
+        val cloudWorkout = cloudRecords.firstOrNull { it.recordType == VitaBridgeCloudPayloadBuilder.TYPE_EXERCISE_SESSION }
+        assertNotNull("Cloud collector must include migrated workouts", cloudWorkout)
+        assertEquals("running", cloudWorkout!!.payload.getString("category"))
+        assertEquals(340, cloudWorkout.payload.getInt("active_calories_kcal"))
+        assertEquals(151, cloudWorkout.payload.getInt("avg_heart_rate"))
+        assertFalse(cloudWorkout.payload.getBoolean("has_gps_route_locally"))
+
+        // 5. Batch undo cleanly removes migrated workouts
+        assertNotNull(db.deleteBatch(upgraded.batchId))
+        val afterUndo = VitaBridgeWorkoutAssembler.loadUnifiedWorkouts(
+            context = app,
+            zoneId = zone,
+            dateRange = day..day,
+        )
+        assertTrue(afterUndo.workouts.isEmpty())
     }
 
     private fun readStrings(xmlFile: File): Map<String, String> {

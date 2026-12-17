@@ -21,6 +21,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
@@ -120,6 +121,7 @@ class VitaBridgeImportedHistoryDb(
         fileSha256: String,
         importedAtMs: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        replaceBatchId: String? = null,
         parseBlock: (ParsedRecordSink) -> VendorParseReport
     ): ImportBatchSummary = rwLock.write {
         val db = getOrCreateHelperLocked().writableDatabase
@@ -128,6 +130,7 @@ class VitaBridgeImportedHistoryDb(
         var sleepStmt: SQLiteStatement? = null
         var vitalDailyStmt: SQLiteStatement? = null
         var vitalPointStmt: SQLiteStatement? = null
+        var workoutStmt: SQLiteStatement? = null
 
         var dateMin: String? = null
         var dateMax: String? = null
@@ -139,8 +142,12 @@ class VitaBridgeImportedHistoryDb(
 
         db.beginTransaction()
         try {
-            findBatchBySha256Locked(db, fileSha256)?.let { existing ->
-                throw DuplicateImportException(existing.batchId)
+            val existingBySha = findBatchBySha256Locked(db, fileSha256)
+            if (existingBySha != null && existingBySha.batchId != replaceBatchId) {
+                throw DuplicateImportException(existingBySha.batchId)
+            }
+            if (replaceBatchId != null) {
+                db.execSQL("DELETE FROM $TABLE_BATCHES WHERE batch_id = ?", arrayOf(replaceBatchId))
             }
 
             // Insert placeholder batch row first to satisfy foreign key constraints during streaming.
@@ -149,8 +156,9 @@ class VitaBridgeImportedHistoryDb(
                 INSERT INTO $TABLE_BATCHES (
                     batch_id, vendor, file_name, file_sha256, imported_at_ms,
                     date_min, date_max,
-                    weight_count, daily_activity_count, sleep_count, vital_daily_count, vital_point_count
-                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, 0, 0, 0, 0, 0)
+                    weight_count, daily_activity_count, sleep_count, vital_daily_count, vital_point_count,
+                    workout_count
+                ) VALUES (?, ?, ?, ?, ?, NULL, NULL, 0, 0, 0, 0, 0, 0)
                 """.trimIndent(),
                 arrayOf<Any?>(batchId, vendor.id, fileName, fileSha256, importedAtMs)
             )
@@ -192,6 +200,15 @@ class VitaBridgeImportedHistoryDb(
                 INSERT OR REPLACE INTO $TABLE_VITAL_POINTS (
                     batch_id, local_date, metric_type, timestamp_ms, value, source_vendor
                 ) VALUES (?, ?, ?, ?, ?, ?)
+                """.trimIndent()
+            )
+            workoutStmt = db.compileStatement(
+                """
+                INSERT OR REPLACE INTO $TABLE_WORKOUTS (
+                    batch_id, local_date, start_ms, end_ms, duration_sec, category,
+                    sport_type_key, distance_m, active_kcal, avg_hr, max_hr,
+                    avg_speed_mps, elevation_gain_m, avg_cadence_spm, source_vendor
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent()
             )
 
@@ -279,6 +296,28 @@ class VitaBridgeImportedHistoryDb(
                     s.executeInsert()
                     trackDate(record.localDate)
                 }
+
+                override fun onWorkout(record: ImportedWorkoutRecord) {
+                    val s = workoutStmt!!
+                    s.clearBindings()
+                    s.bindString(1, batchId)
+                    s.bindString(2, record.localDate)
+                    s.bindLong(3, record.startMs)
+                    s.bindLong(4, record.endMs)
+                    s.bindLong(5, record.durationSec.toLong())
+                    s.bindString(6, record.category.name)
+                    s.bindNullableString(7, record.sportTypeKey)
+                    s.bindNullableDouble(8, record.distanceMeters)
+                    s.bindNullableInt(9, record.activeKcal)
+                    s.bindNullableInt(10, record.avgHeartRate)
+                    s.bindNullableInt(11, record.maxHeartRate)
+                    s.bindNullableDouble(12, record.avgSpeedMps)
+                    s.bindNullableDouble(13, record.elevationGainMeters)
+                    s.bindNullableInt(14, record.avgCadenceSpm)
+                    s.bindString(15, record.sourceVendor.id)
+                    s.executeInsert()
+                    trackDate(record.localDate)
+                }
             }
 
             parseBlock(streamingSink)
@@ -289,7 +328,8 @@ class VitaBridgeImportedHistoryDb(
             val sleepCount = countRowsForBatchLocked(db, TABLE_SLEEP, batchId)
             val vitalDailyCount = countRowsForBatchLocked(db, TABLE_VITAL_DAILY, batchId)
             val vitalPointCount = countRowsForBatchLocked(db, TABLE_VITAL_POINTS, batchId)
-            val totalCount = weightCount + activityCount + sleepCount + vitalDailyCount + vitalPointCount
+            val workoutCount = countRowsForBatchLocked(db, TABLE_WORKOUTS, batchId)
+            val totalCount = weightCount + activityCount + sleepCount + vitalDailyCount + vitalPointCount + workoutCount
 
             if (totalCount == 0) {
                 throw EmptyImportException()
@@ -300,7 +340,7 @@ class VitaBridgeImportedHistoryDb(
                 UPDATE $TABLE_BATCHES
                 SET date_min = ?, date_max = ?,
                     weight_count = ?, daily_activity_count = ?, sleep_count = ?,
-                    vital_daily_count = ?, vital_point_count = ?
+                    vital_daily_count = ?, vital_point_count = ?, workout_count = ?
                 WHERE batch_id = ?
                 """.trimIndent(),
                 arrayOf<Any?>(
@@ -311,6 +351,7 @@ class VitaBridgeImportedHistoryDb(
                     sleepCount,
                     vitalDailyCount,
                     vitalPointCount,
+                    workoutCount,
                     batchId
                 )
             )
@@ -330,7 +371,8 @@ class VitaBridgeImportedHistoryDb(
                 dailyActivityCount = activityCount,
                 sleepCount = sleepCount,
                 vitalDailyCount = vitalDailyCount,
-                vitalPointCount = vitalPointCount
+                vitalPointCount = vitalPointCount,
+                workoutCount = workoutCount
             )
         } finally {
             runCatching { weightStmt?.close() }
@@ -338,6 +380,7 @@ class VitaBridgeImportedHistoryDb(
             runCatching { sleepStmt?.close() }
             runCatching { vitalDailyStmt?.close() }
             runCatching { vitalPointStmt?.close() }
+            runCatching { workoutStmt?.close() }
             db.endTransaction()
         }
     }
@@ -730,6 +773,57 @@ class VitaBridgeImportedHistoryDb(
         }
     }
 
+    fun queryWorkouts(
+        fromMs: Long,
+        toMs: Long,
+        includeOverlappingStart: Boolean = false
+    ): List<ImportedWorkoutRecord> = rwLock.read {
+        if (!dbFile.exists() || dbFile.length() == 0L) return@read emptyList()
+        val db = getOrCreateHelperLocked().readableDatabase
+        val whereClause = if (includeOverlappingStart) {
+            "w.end_ms > ? AND w.start_ms < ?"
+        } else {
+            "w.start_ms >= ? AND w.start_ms < ?"
+        }
+        db.rawQuery(
+            """
+            SELECT w.batch_id, b.imported_at_ms, w.local_date, w.start_ms, w.end_ms, w.duration_sec,
+                   w.category, w.sport_type_key, w.distance_m, w.active_kcal, w.avg_hr, w.max_hr,
+                   w.avg_speed_mps, w.elevation_gain_m, w.avg_cadence_spm, w.source_vendor
+            FROM $TABLE_WORKOUTS w
+            INNER JOIN $TABLE_BATCHES b ON w.batch_id = b.batch_id
+            WHERE $whereClause
+            ORDER BY w.start_ms DESC, b.imported_at_ms DESC
+            """.trimIndent(),
+            arrayOf(fromMs.toString(), toMs.toString())
+        ).use { cursor ->
+            val list = ArrayList<ImportedWorkoutRecord>(cursor.count)
+            while (cursor.moveToNext()) {
+                readWorkoutRecord(cursor)?.let { list.add(it) }
+            }
+            list
+        }
+    }
+
+    fun queryLatestWorkout(): ImportedWorkoutRecord? = rwLock.read {
+        if (!dbFile.exists() || dbFile.length() == 0L) return@read null
+        val db = getOrCreateHelperLocked().readableDatabase
+        db.rawQuery(
+            """
+            SELECT w.batch_id, b.imported_at_ms, w.local_date, w.start_ms, w.end_ms, w.duration_sec,
+                   w.category, w.sport_type_key, w.distance_m, w.active_kcal, w.avg_hr, w.max_hr,
+                   w.avg_speed_mps, w.elevation_gain_m, w.avg_cadence_spm, w.source_vendor
+            FROM $TABLE_WORKOUTS w
+            INNER JOIN $TABLE_BATCHES b ON w.batch_id = b.batch_id
+            ORDER BY w.start_ms DESC, b.imported_at_ms DESC
+            LIMIT 1
+            """.trimIndent(),
+            null
+        ).use { cursor ->
+            if (cursor.moveToFirst()) readWorkoutRecord(cursor) else null
+        }
+    }
+
     fun earliestLocalDate(zoneId: ZoneId = ZoneId.systemDefault()): String? = rwLock.read {
         if (!dbFile.exists() || dbFile.length() == 0L) return@read null
         val db = getOrCreateHelperLocked().readableDatabase
@@ -853,6 +947,7 @@ class VitaBridgeImportedHistoryDb(
 
     private fun readBatchSummary(cursor: Cursor): ImportBatchSummary? {
         val vendor = ExportVendor.fromId(cursor.getString(cursor.getColumnIndexOrThrow("vendor"))) ?: return null
+        val workoutIdx = cursor.getColumnIndex("workout_count")
         return ImportBatchSummary(
             batchId = cursor.getString(cursor.getColumnIndexOrThrow("batch_id")),
             vendor = vendor,
@@ -865,7 +960,31 @@ class VitaBridgeImportedHistoryDb(
             dailyActivityCount = cursor.getInt(cursor.getColumnIndexOrThrow("daily_activity_count")),
             sleepCount = cursor.getInt(cursor.getColumnIndexOrThrow("sleep_count")),
             vitalDailyCount = cursor.getInt(cursor.getColumnIndexOrThrow("vital_daily_count")),
-            vitalPointCount = cursor.getInt(cursor.getColumnIndexOrThrow("vital_point_count"))
+            vitalPointCount = cursor.getInt(cursor.getColumnIndexOrThrow("vital_point_count")),
+            workoutCount = if (workoutIdx >= 0 && !cursor.isNull(workoutIdx)) cursor.getInt(workoutIdx) else 0
+        )
+    }
+
+    private fun readWorkoutRecord(cursor: Cursor): ImportedWorkoutRecord? {
+        val vendor = ExportVendor.fromId(cursor.getString(15)) ?: return null
+        val category = runCatching { WorkoutCategory.valueOf(cursor.getString(6)) }.getOrDefault(WorkoutCategory.OTHER)
+        return ImportedWorkoutRecord(
+            batchId = cursor.getString(0),
+            importedAtMs = cursor.getLong(1),
+            localDate = cursor.getString(2),
+            startMs = cursor.getLong(3),
+            endMs = cursor.getLong(4),
+            durationSec = cursor.getInt(5),
+            category = category,
+            sportTypeKey = cursor.getNullableString(7),
+            distanceMeters = cursor.getNullableDouble(8),
+            activeKcal = cursor.getNullableInt(9),
+            avgHeartRate = cursor.getNullableInt(10),
+            maxHeartRate = cursor.getNullableInt(11),
+            avgSpeedMps = cursor.getNullableDouble(12),
+            elevationGainMeters = cursor.getNullableDouble(13),
+            avgCadenceSpm = cursor.getNullableInt(14),
+            sourceVendor = vendor
         )
     }
 
@@ -934,7 +1053,8 @@ class VitaBridgeImportedHistoryDb(
                     daily_activity_count INTEGER NOT NULL,
                     sleep_count INTEGER NOT NULL,
                     vital_daily_count INTEGER NOT NULL,
-                    vital_point_count INTEGER NOT NULL
+                    vital_point_count INTEGER NOT NULL,
+                    workout_count INTEGER NOT NULL DEFAULT 0
                 )
                 """.trimIndent()
             )
@@ -1038,14 +1158,62 @@ class VitaBridgeImportedHistoryDb(
                 "CREATE INDEX IF NOT EXISTS idx_imported_vital_points_date_metric ON $TABLE_VITAL_POINTS(local_date, metric_type)"
             )
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_imported_vital_points_batch ON $TABLE_VITAL_POINTS(batch_id)")
+
+            createWorkoutsTable(db)
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                if (!hasColumn(db, TABLE_BATCHES, "workout_count")) {
+                    db.execSQL("ALTER TABLE $TABLE_BATCHES ADD COLUMN workout_count INTEGER NOT NULL DEFAULT 0")
+                }
+                createWorkoutsTable(db)
+            }
+        }
+
+        private fun createWorkoutsTable(db: SQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS $TABLE_WORKOUTS (
+                    batch_id TEXT NOT NULL REFERENCES $TABLE_BATCHES(batch_id) ON DELETE CASCADE,
+                    local_date TEXT NOT NULL,
+                    start_ms INTEGER NOT NULL,
+                    end_ms INTEGER NOT NULL,
+                    duration_sec INTEGER NOT NULL,
+                    category TEXT NOT NULL,
+                    sport_type_key TEXT,
+                    distance_m REAL,
+                    active_kcal INTEGER,
+                    avg_hr INTEGER,
+                    max_hr INTEGER,
+                    avg_speed_mps REAL,
+                    elevation_gain_m REAL,
+                    avg_cadence_spm INTEGER,
+                    source_vendor TEXT NOT NULL,
+                    UNIQUE(batch_id, start_ms, end_ms)
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_imported_workouts_start ON $TABLE_WORKOUTS(start_ms)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_imported_workouts_date ON $TABLE_WORKOUTS(local_date)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_imported_workouts_batch ON $TABLE_WORKOUTS(batch_id)")
+        }
+
+        private fun hasColumn(db: SQLiteDatabase, table: String, column: String): Boolean =
+            db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+                val nameIdx = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIdx >= 0 && cursor.getString(nameIdx).equals(column, ignoreCase = true)) {
+                        return true
+                    }
+                }
+                false
+            }
     }
 
     companion object {
         const val DEFAULT_DB_NAME: String = "vb_imported_history.db"
-        const val SCHEMA_VERSION: Int = 1
+        const val SCHEMA_VERSION: Int = 2
 
         private const val TABLE_BATCHES = "import_batches"
         private const val TABLE_WEIGHT = "imported_weight"
@@ -1053,6 +1221,7 @@ class VitaBridgeImportedHistoryDb(
         private const val TABLE_SLEEP = "imported_sleep"
         private const val TABLE_VITAL_DAILY = "imported_vital_daily"
         private const val TABLE_VITAL_POINTS = "imported_vital_points"
+        private const val TABLE_WORKOUTS = "imported_workouts"
 
         private val instances = ConcurrentHashMap<String, VitaBridgeImportedHistoryDb>()
 
@@ -1068,12 +1237,22 @@ private fun SQLiteStatement.bindNullableFloat(index: Int, value: Float?) {
     if (value != null && value.isFinite()) bindDouble(index, value.toDouble()) else bindNull(index)
 }
 
+private fun SQLiteStatement.bindNullableDouble(index: Int, value: Double?) {
+    if (value != null && value.isFinite()) bindDouble(index, value) else bindNull(index)
+}
+
 private fun SQLiteStatement.bindNullableInt(index: Int, value: Int?) {
     if (value != null) bindLong(index, value.toLong()) else bindNull(index)
+}
+
+private fun SQLiteStatement.bindNullableString(index: Int, value: String?) {
+    if (value != null) bindString(index, value) else bindNull(index)
 }
 
 private fun Cursor.getNullableInt(index: Int): Int? = if (isNull(index)) null else getInt(index)
 
 private fun Cursor.getNullableFloat(index: Int): Float? = if (isNull(index)) null else getFloat(index)
+
+private fun Cursor.getNullableDouble(index: Int): Double? = if (isNull(index)) null else getDouble(index)
 
 private fun Cursor.getNullableString(index: Int): String? = if (isNull(index)) null else getString(index)

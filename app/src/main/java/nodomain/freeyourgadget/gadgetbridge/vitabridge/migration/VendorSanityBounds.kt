@@ -49,6 +49,15 @@ object VendorSanityBounds {
     /** Mi Fitness quarter-hour timezone offsets: UTC-12:00 (-48) to UTC+14:00 (+56). */
     val QUARTER_HOUR_TZ_RANGE: IntRange = -48..56
 
+    const val MIN_WORKOUT_DURATION_SEC: Int = 10
+    const val MAX_WORKOUT_DURATION_SEC: Int = 48 * 3600
+    const val MAX_WORKOUT_DISTANCE_M: Double = 500_000.0
+    const val MAX_WORKOUT_KCAL: Int = 15_000
+    const val MAX_WORKOUT_ELEVATION_M: Double = 20_000.0
+    val WORKOUT_HR_BPM: IntRange = 30..240
+    val WORKOUT_CADENCE_SPM: IntRange = 30..260
+    val WORKOUT_SPEED_MPS: ClosedFloatingPointRange<Double> = 0.05..45.0
+
     fun isValidWeightKg(value: Float): Boolean = value.isFinite() && value in WEIGHT_KG
 
     fun validWeightKgOrNull(value: Float?): Float? =
@@ -140,7 +149,26 @@ object VendorSanityBounds {
         return when {
             raw in MIN_EPOCH_SEC..MAX_EPOCH_SEC -> raw * 1_000L
             raw in MIN_EPOCH_MS..MAX_EPOCH_MS -> raw
+            raw / 1_000_000L in MIN_EPOCH_MS..MAX_EPOCH_MS -> raw / 1_000_000L
             else -> null
         }
     }
+
+    fun validWorkoutDistanceMetersOrNull(value: Double?): Double? =
+        value?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_WORKOUT_DISTANCE_M }
+
+    fun validWorkoutKcalOrNull(value: Int?): Int? =
+        value?.takeIf { it in 1..MAX_WORKOUT_KCAL }
+
+    fun validWorkoutHrOrNull(value: Int?): Int? =
+        value?.takeIf { it in WORKOUT_HR_BPM }
+
+    fun validWorkoutSpeedMpsOrNull(value: Double?): Double? =
+        value?.takeIf { it.isFinite() && it in WORKOUT_SPEED_MPS }
+
+    fun validWorkoutElevationMetersOrNull(value: Double?): Double? =
+        value?.takeIf { it.isFinite() && it > 0.0 && it <= MAX_WORKOUT_ELEVATION_M }
+
+    fun validWorkoutCadenceSpmOrNull(value: Int?): Int? =
+        value?.takeIf { it in WORKOUT_CADENCE_SPM }
 }

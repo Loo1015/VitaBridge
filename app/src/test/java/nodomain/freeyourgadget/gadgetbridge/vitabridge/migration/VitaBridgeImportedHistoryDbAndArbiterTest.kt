@@ -21,6 +21,7 @@ import android.database.sqlite.SQLiteDatabase
 import net.lingala.zip4j.ZipFile
 import net.lingala.zip4j.model.ZipParameters
 import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -729,5 +730,251 @@ class VitaBridgeImportedHistoryDbAndArbiterTest {
         assertEquals(ExportVendor.HUAWEI_HEALTH, preview.vendor)
         assertEquals(1, preview.weightCount)
         assertEquals(1, preview.skippedSubUserWeights)
+    }
+
+    @Test
+    fun `schema upgrades cleanly from v1 to v2, supports atomic replaceBatchId upgrade with rollback safety, and arbitrates cross-batch workouts`() {
+        val dbName = "test_vb_v1_upgrade_${UUID.randomUUID().toString().take(8)}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        // 1. Seed a genuine v0.2.0 schema v1 SQLite database (no workout_count column, no imported_workouts table)
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { raw ->
+            raw.version = 1
+            raw.execSQL(
+                """
+                CREATE TABLE import_batches (
+                    batch_id TEXT PRIMARY KEY,
+                    vendor TEXT NOT NULL,
+                    file_name TEXT NOT NULL,
+                    file_sha256 TEXT NOT NULL UNIQUE,
+                    imported_at_ms INTEGER NOT NULL,
+                    date_min TEXT,
+                    date_max TEXT,
+                    weight_count INTEGER NOT NULL,
+                    daily_activity_count INTEGER NOT NULL,
+                    sleep_count INTEGER NOT NULL,
+                    vital_daily_count INTEGER NOT NULL,
+                    vital_point_count INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            raw.execSQL(
+                """
+                CREATE TABLE imported_weight (
+                    row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    batch_id TEXT NOT NULL REFERENCES import_batches(batch_id) ON DELETE CASCADE,
+                    timestamp_ms INTEGER NOT NULL,
+                    weight_kg REAL NOT NULL,
+                    body_fat_pct REAL,
+                    muscle_mass_kg REAL,
+                    water_pct REAL,
+                    bone_mass_kg REAL,
+                    visceral_fat REAL,
+                    bmr_kcal INTEGER,
+                    bmi REAL,
+                    source_vendor TEXT NOT NULL,
+                    UNIQUE(batch_id, timestamp_ms)
+                )
+                """.trimIndent()
+            )
+            raw.execSQL(
+                """
+                CREATE TABLE imported_daily_activity (
+                    batch_id TEXT NOT NULL REFERENCES import_batches(batch_id) ON DELETE CASCADE,
+                    local_date TEXT NOT NULL,
+                    steps INTEGER NOT NULL,
+                    distance_m INTEGER,
+                    active_kcal INTEGER,
+                    active_minutes INTEGER,
+                    source_vendor TEXT NOT NULL,
+                    PRIMARY KEY(batch_id, local_date)
+                )
+                """.trimIndent()
+            )
+            raw.execSQL(
+                """
+                CREATE TABLE imported_sleep (
+                    batch_id TEXT NOT NULL REFERENCES import_batches(batch_id) ON DELETE CASCADE,
+                    local_date TEXT NOT NULL,
+                    start_ms INTEGER NOT NULL,
+                    end_ms INTEGER NOT NULL,
+                    is_nap INTEGER NOT NULL,
+                    total_min INTEGER NOT NULL,
+                    deep_min INTEGER NOT NULL,
+                    light_min INTEGER NOT NULL,
+                    rem_min INTEGER NOT NULL,
+                    awake_min INTEGER NOT NULL,
+                    awake_count INTEGER,
+                    score INTEGER,
+                    stages_json TEXT,
+                    source_vendor TEXT NOT NULL,
+                    UNIQUE(batch_id, start_ms, end_ms)
+                )
+                """.trimIndent()
+            )
+            raw.execSQL(
+                """
+                CREATE TABLE imported_vital_daily (
+                    batch_id TEXT NOT NULL REFERENCES import_batches(batch_id) ON DELETE CASCADE,
+                    local_date TEXT NOT NULL,
+                    metric_type TEXT NOT NULL,
+                    avg_val REAL NOT NULL,
+                    min_val INTEGER NOT NULL,
+                    max_val INTEGER NOT NULL,
+                    latest_val INTEGER NOT NULL,
+                    latest_ts_ms INTEGER NOT NULL,
+                    sample_count INTEGER NOT NULL,
+                    source_vendor TEXT NOT NULL,
+                    PRIMARY KEY(batch_id, local_date, metric_type)
+                )
+                """.trimIndent()
+            )
+            raw.execSQL(
+                """
+                CREATE TABLE imported_vital_points (
+                    batch_id TEXT NOT NULL REFERENCES import_batches(batch_id) ON DELETE CASCADE,
+                    local_date TEXT NOT NULL,
+                    metric_type TEXT NOT NULL,
+                    timestamp_ms INTEGER NOT NULL,
+                    value INTEGER NOT NULL,
+                    source_vendor TEXT NOT NULL,
+                    UNIQUE(batch_id, metric_type, timestamp_ms)
+                )
+                """.trimIndent()
+            )
+            raw.execSQL(
+                """
+                INSERT INTO import_batches VALUES (
+                    'v1-batch', 'mi_fitness', 'mi.zip', 'sha-v1-same', 10000,
+                    '2026-06-01', '2026-06-01', 0, 1, 0, 0, 0
+                )
+                """.trimIndent()
+            )
+            raw.execSQL(
+                """
+                INSERT INTO imported_daily_activity VALUES (
+                    'v1-batch', '2026-06-01', 7777, 5200, 280, 45, 'mi_fitness'
+                )
+                """.trimIndent()
+            )
+        }
+
+        val db = VitaBridgeImportedHistoryDb(context, dbName).also { openedDbs.add(it) }
+        val existing = db.listBatches().single()
+        assertEquals("v1-batch", existing.batchId)
+        assertEquals(0, existing.workoutCount)
+        assertEquals(7777, db.queryDailyActivity("2026-06-01", "2026-06-01").single().steps)
+
+        // 2. Failed replaceBatchId must roll back and preserve the original v1 batch intact!
+        try {
+            db.commitImport(
+                batchId = "v2-failed",
+                vendor = ExportVendor.MI_FITNESS,
+                fileName = "mi.zip",
+                fileSha256 = "sha-v1-same",
+                importedAtMs = 20_000L,
+                zoneId = utc,
+                replaceBatchId = "v1-batch"
+            ) { _ ->
+                throw IllegalStateException("simulated failure during upgrade")
+            }
+            fail("Expected IllegalStateException")
+        } catch (_: IllegalStateException) {
+            // expected
+        }
+        assertEquals("v1-batch", db.listBatches().single().batchId)
+        assertEquals(7777, db.queryDailyActivity("2026-06-01", "2026-06-01").single().steps)
+
+        // 3. Successful atomic replaceBatchId upgrades the batch with workouts
+        val wStart = Instant.parse("2026-06-01T07:00:00Z").toEpochMilli()
+        val wEnd = wStart + 1800_000L
+        val upgraded = db.commitImport(
+            batchId = "v2-upgraded",
+            vendor = ExportVendor.MI_FITNESS,
+            fileName = "mi.zip",
+            fileSha256 = "sha-v1-same",
+            importedAtMs = 30_000L,
+            zoneId = utc,
+            replaceBatchId = "v1-batch"
+        ) { sink ->
+            sink.onDailyActivity(
+                ImportedDailyActivityRecord(localDate = "2026-06-01", steps = 7777, sourceVendor = ExportVendor.MI_FITNESS)
+            )
+            sink.onWorkout(
+                ImportedWorkoutRecord(
+                    localDate = "2026-06-01",
+                    startMs = wStart,
+                    endMs = wEnd,
+                    durationSec = 1800,
+                    category = WorkoutCategory.RUNNING,
+                    sportTypeKey = "outdoor_running",
+                    distanceMeters = 5000.0,
+                    activeKcal = 320,
+                    avgHeartRate = 152,
+                    maxHeartRate = 176,
+                    sourceVendor = ExportVendor.MI_FITNESS
+                )
+            )
+            VendorParseReport(ExportVendor.MI_FITNESS, listOf("hlth_center_sport_record.csv"))
+        }
+        assertEquals(1, upgraded.workoutCount)
+        assertEquals(2, upgraded.totalRecordCount)
+        assertEquals(1, db.listBatches().size)
+        assertEquals("v2-upgraded", db.listBatches().single().batchId)
+        assertEquals(wStart, db.queryLatestWorkout()!!.startMs)
+
+        // 4. Cross-batch workout arbitration keeps newer batch on >=60% overlap & preserves distinct workouts
+        val w2Start = Instant.parse("2026-06-02T07:00:00Z").toEpochMilli()
+        val w2End = w2Start + 2400_000L
+        db.commitImport(
+            batchId = "v2-newer",
+            vendor = ExportVendor.MI_FITNESS,
+            fileName = "mi_newer.zip",
+            fileSha256 = "sha-v2-newer",
+            importedAtMs = 40_000L,
+            zoneId = utc
+        ) { sink ->
+            // Overlaps v2-upgraded run by 100% with updated calories (340 vs 320)
+            sink.onWorkout(
+                ImportedWorkoutRecord(
+                    localDate = "2026-06-01",
+                    startMs = wStart,
+                    endMs = wEnd,
+                    durationSec = 1800,
+                    category = WorkoutCategory.RUNNING,
+                    sportTypeKey = "outdoor_running",
+                    distanceMeters = 5100.0,
+                    activeKcal = 340,
+                    sourceVendor = ExportVendor.MI_FITNESS
+                )
+            )
+            sink.onWorkout(
+                ImportedWorkoutRecord(
+                    localDate = "2026-06-02",
+                    startMs = w2Start,
+                    endMs = w2End,
+                    durationSec = 2400,
+                    category = WorkoutCategory.STRENGTH,
+                    sportTypeKey = "strength_training",
+                    activeKcal = 250,
+                    sourceVendor = ExportVendor.MI_FITNESS
+                )
+            )
+            VendorParseReport(ExportVendor.MI_FITNESS, listOf("hlth_center_sport_record.csv"))
+        }
+
+        val rawWorkouts = db.queryWorkouts(wStart - 1000L, w2End + 1000L)
+        assertEquals(3, rawWorkouts.size)
+        val arbitrated = VitaBridgeImportedHistoryArbiter.arbitrateImportedWorkouts(rawWorkouts)
+        assertEquals(2, arbitrated.size)
+        assertEquals(w2Start, arbitrated[0].startMs)
+        assertEquals(340, arbitrated[1].activeKcal) // newer batch won overlap
+
+        // 5. Cascade delete removes only deleted batch workouts
+        assertNotNull(db.deleteBatch("v2-newer"))
+        val remaining = db.queryWorkouts(wStart - 1000L, w2End + 1000L)
+        assertEquals(1, remaining.size)
+        assertEquals(320, remaining.single().activeKcal)
     }
 }

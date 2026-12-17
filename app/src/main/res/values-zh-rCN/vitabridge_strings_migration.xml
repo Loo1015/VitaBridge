@@ -2,7 +2,7 @@
 <resources>
     <!-- DataManagementActivity permanent entry card -->
     <string name="vb_migration_entry_section">历史健康数据迁移</string>
-    <string name="vb_migration_entry_summary">从 Zepp Life、小米运动健康或华为 / 荣耀运动健康官方导出包一键导入历史体重、步数、睡眠、心率、血氧与压力记录。本地硬件数据始终优先，且随时可按批次完整撤销。</string>
+    <string name="vb_migration_entry_summary">从 Zepp Life、小米运动健康或华为 / 荣耀运动健康官方导出包一键导入历史体重、步数、睡眠、锻炼、心率、血氧与压力记录。本地硬件数据始终优先，且随时可按批次完整撤销。</string>
     <string name="vb_migration_entry_button">官方导出包一键迁移</string>
 
     <!-- VitaBridgeVendorMigrationActivity -->
@@ -12,6 +12,9 @@
     <string name="vb_migration_vendor_zepp_life">Zepp Life（原小米运动）</string>
     <string name="vb_migration_vendor_mi_fitness">小米运动健康（Mi Fitness）</string>
     <string name="vb_migration_vendor_huawei_health">华为 / 荣耀运动健康</string>
+    <string name="vb_migration_vendor_short_zepp_life">Zepp Life</string>
+    <string name="vb_migration_vendor_short_mi_fitness">小米运动健康</string>
+    <string name="vb_migration_vendor_short_huawei_health">华为运动健康</string>
     <string name="vb_migration_vendor_experimental_badge">实验性</string>
     <string name="vb_migration_guide_zepp_life">Zepp Life App → 设置 → 账号与安全 → 导出数据 → 选择下载的 ZIP 压缩包。</string>
     <string name="vb_migration_guide_mi_fitness">小米运动健康 App → 我的 → 隐私中心 → 导出数据 → 选择下载的 ZIP 压缩包。</string>
@@ -44,19 +47,22 @@
     <string name="vb_migration_preview_activity">每日活动汇总</string>
     <string name="vb_migration_preview_sleep">睡眠与午睡片段</string>
     <string name="vb_migration_preview_vitals">心率 / 血氧 / 压力</string>
+    <string name="vb_migration_preview_workouts">锻炼记录</string>
     <string name="vb_migration_preview_count_fmt">%1$d 条</string>
     <string name="vb_migration_preview_vitals_fmt">%1$d 天汇总 · %2$d 曲线点</string>
     <string name="vb_migration_preview_subuser_filtered">已自动过滤 %1$d 条家庭子成员称重记录，仅保留主用户数据。</string>
     <string name="vb_migration_preview_overlap_notice">与已导入的 %1$d 个批次存在日期重叠；重叠部分将按较新批次生效，且本地硬件数据始终最高优先。</string>
     <string name="vb_migration_preview_empty_notice">该压缩包中未检测到可导入的健康记录。</string>
+    <string name="vb_migration_preview_upgrade_notice">该导出包此前导入时暂未包含新支持的数据（如锻炼记录）。更新此批次将安全刷新导入结果，不会影响本地硬件数据。</string>
     <string name="vb_migration_preview_duplicate_notice">该导出包已导入，无需重复导入。如需重新导入，请先在下方撤销对应批次。</string>
     <string name="vb_migration_confirm_import">确认导入</string>
+    <string name="vb_migration_confirm_update">更新导入</string>
     <string name="vb_migration_cancel_preview">取消</string>
 
     <!-- Success & optional cloud backfill prompt -->
     <string name="vb_migration_success_section">导入完成</string>
     <string name="vb_migration_success_title">已成功导入 %1$d 条历史记录</string>
-    <string name="vb_migration_success_subtitle">今日页、日历月视图、指标详情与体重历史已自动融合更新。</string>
+    <string name="vb_migration_success_subtitle">今日页、运动页、日历月视图、指标详情与体重历史已自动融合更新。</string>
     <string name="vb_migration_cloud_prompt">已检测到云端同步已开启。历史导入不会自动批量上传，如需补推可前往「导出与推送」按需发起历史回填。</string>
     <string name="vb_migration_cloud_open_button">前往云端同步按需补推历史</string>
 
@@ -93,4 +99,7 @@
     <string name="vb_migration_weight_delete_title">隐藏这条导入体重？</string>
     <string name="vb_migration_weight_delete_msg">仅在本地隐藏这条单次导入记录。如需撤销整批导入数据，请前往「备份与迁移 → 官方导出包一键迁移」。</string>
     <string name="vb_migration_weight_delete_confirm">隐藏</string>
+
+    <!-- Workouts empty-state navigation to imported history -->
+    <string name="vb_workouts_jump_latest_imported">跳转到最近记录 (%1$s)</string>
 </resources>

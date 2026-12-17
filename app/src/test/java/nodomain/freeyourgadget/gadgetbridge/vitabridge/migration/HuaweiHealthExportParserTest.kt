@@ -16,6 +16,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.migration
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -293,5 +294,88 @@ class HuaweiHealthExportParserTest {
         assertTrue(nap.isNap)
         assertEquals(35, nap.totalMinutes)
         assertEquals(35, nap.lightMinutes)
+    }
+
+    @Test
+    fun `motion path detail data streams workouts while skipping heavy GPS attributes and normalizes cal vs kcal and ms totalTime`() {
+        val runStart = Instant.parse("2026-07-03T00:00:00Z").toEpochMilli() // 08:00 +0800
+        val runEnd = runStart + 4546_000L
+        val strengthStart = Instant.parse("2026-07-04T09:00:00Z").toEpochMilli() // 17:00 +0800
+        val strengthEnd = strengthStart + 2400_000L
+        val bigAttributeBlob = "HW_EXT_TRACK_DETAIL@is" + "tp=lbs;k=1;lat=31.2;lon=121.5;".repeat(200)
+
+        // File 1: Wrapper object {"motionPathData":[...]} with cal (925000 -> 925 kcal), ms totalTime, unsigned "0800" timezone, sportType=258
+        val motionJson1 = """
+            {
+              "motionPathData": [
+                {
+                  "sportType": 258,
+                  "startTime": $runStart,
+                  "endTime": $runEnd,
+                  "totalTime": 4546000,
+                  "totalDistance": 12400,
+                  "totalCalories": 925000,
+                  "avgHeartRate": 156,
+                  "maxHeartRate": 182,
+                  "totalAscend": 85.5,
+                  "avgStepRate": 178,
+                  "timeZone": "0800",
+                  "attribute": "$bigAttributeBlob",
+                  "pathList": [{"lat": 31.2, "lon": 121.5}]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        // File 2: Top-level JSON array [...] with HuaweiActivityType=140 (STRENGTH_TRAINING) and kcal-unit totalCalories=290
+        val motionJson2 = """
+            [
+              {
+                "sportType": 140,
+                "startTime": $strengthStart,
+                "endTime": $strengthEnd,
+                "totalTime": 2400000,
+                "totalCalories": 290,
+                "avg_heart_rate": 122,
+                "max_heart_rate": 154,
+                "timeZone": "+0800"
+              }
+            ]
+        """.trimIndent()
+
+        val archive = InMemoryArchiveSource(
+            mapOf(
+                "Motion path detail data & description/motion path detail data_1.json" to motionJson1.toByteArray(StandardCharsets.UTF_8),
+                "Motion path detail data & description/motion path detail data_2.json" to motionJson2.toByteArray(StandardCharsets.UTF_8)
+            )
+        )
+        assertEquals(ExportVendor.HUAWEI_HEALTH, VendorExportDetector.detect(archive.listEntries()))
+
+        val sink = CollectingRecordSink()
+        val report = HuaweiHealthExportParser.parse(archive, sink, defaultZone = shanghai)
+
+        assertEquals(2, report.detectedFiles.size)
+        assertEquals(2, sink.workouts.size)
+
+        val strength = sink.workouts[0]
+        assertEquals("2026-07-04", strength.localDate)
+        assertEquals(WorkoutCategory.STRENGTH, strength.category)
+        assertEquals("strength_training", strength.sportTypeKey)
+        assertEquals(2400, strength.durationSec)
+        assertEquals(290, strength.activeKcal)
+        assertEquals(122, strength.avgHeartRate)
+        assertEquals(154, strength.maxHeartRate)
+
+        val run = sink.workouts[1]
+        assertEquals("2026-07-03", run.localDate)
+        assertEquals(WorkoutCategory.RUNNING, run.category)
+        assertEquals("outdoor_running", run.sportTypeKey)
+        assertEquals(4546, run.durationSec)
+        assertEquals(12400.0, run.distanceMeters!!, 0.1)
+        assertEquals(925, run.activeKcal) // 925000 cal -> 925 kcal
+        assertEquals(156, run.avgHeartRate)
+        assertEquals(182, run.maxHeartRate)
+        assertEquals(85.5, run.elevationGainMeters!!, 0.1)
+        assertEquals(178, run.avgCadenceSpm)
     }
 }

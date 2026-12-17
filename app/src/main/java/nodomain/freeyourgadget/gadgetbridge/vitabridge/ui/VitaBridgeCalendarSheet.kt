@@ -50,6 +50,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.VitaBridgeImportedWorkoutStore
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -478,26 +479,25 @@ object VitaBridgeCalendarSheet {
                 }
             }
 
-            if (goal > 0) {
-                val historyDb = VitaBridgeImportedHistoryDb.getInstance(context)
-                if (runCatching { historyDb.hasAnyData() }.getOrDefault(false)) {
-                    val firstDay = month.atDay(1)
-                    val lastDay = minOf(month.atEndOfMonth(), today)
-                    if (!lastDay.isBefore(firstDay)) {
-                        val hwDates = stepsByDay.entries
-                            .filter { it.value > 0 }
-                            .mapTo(HashSet()) { it.key.toString() }
-                        val fallback = VitaBridgeImportedHistoryArbiter.selectDailyActivityFallback(
-                            hwDates,
-                            runCatching {
-                                historyDb.queryDailyActivity(firstDay.toString(), lastDay.toString())
-                            }.getOrDefault(emptyList()),
-                        )
-                        for ((dateStr, rec) in fallback) {
-                            val day = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
-                            if ((stepsByDay[day] ?: 0) <= 0 && rec.steps > 0) {
-                                stepsByDay[day] = rec.steps
-                            }
+            val historyDb = VitaBridgeImportedHistoryDb.getInstance(context)
+            val hasImportedHistory = runCatching { historyDb.hasAnyData() }.getOrDefault(false)
+            if (goal > 0 && hasImportedHistory) {
+                val firstDay = month.atDay(1)
+                val lastDay = minOf(month.atEndOfMonth(), today)
+                if (!lastDay.isBefore(firstDay)) {
+                    val hwDates = stepsByDay.entries
+                        .filter { it.value > 0 }
+                        .mapTo(HashSet()) { it.key.toString() }
+                    val fallback = VitaBridgeImportedHistoryArbiter.selectDailyActivityFallback(
+                        hwDates,
+                        runCatching {
+                            historyDb.queryDailyActivity(firstDay.toString(), lastDay.toString())
+                        }.getOrDefault(emptyList()),
+                    )
+                    for ((dateStr, rec) in fallback) {
+                        val day = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+                        if ((stepsByDay[day] ?: 0) <= 0 && rec.steps > 0) {
+                            stepsByDay[day] = rec.steps
                         }
                     }
                 }
@@ -507,11 +507,24 @@ object VitaBridgeCalendarSheet {
             // runBlocking): large datasets no longer block the caller or monopolize the HC client.
             // Results are merged back into the same day-count map with the original 15-minute
             // duplicate suppression against local workouts, then the caller re-renders on main.
+            val gpxImportedStarts = runCatching {
+                VitaBridgeImportedWorkoutStore.listInRange(context, startMs, endMs + 1L)
+                    .map { it.startTimeMs }
+            }.getOrDefault(emptyList())
             val hcStarts = readHealthConnectWorkoutStarts(context, startMs, endMs)
+            val migratedWorkoutStarts = if (hasImportedHistory) {
+                runCatching {
+                    VitaBridgeImportedHistoryArbiter.arbitrateImportedWorkouts(
+                        historyDb.queryWorkouts(startMs, endMs + 1L)
+                    ).map { it.startMs }
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
             val counts = VitaBridgeCalendarHcMerge.merge(
                 localCounts = workoutCounts,
                 localStarts = localWorkoutStartTimes,
-                healthConnectStarts = hcStarts,
+                healthConnectStarts = gpxImportedStarts + hcStarts + migratedWorkoutStarts,
                 zone = zone,
             )
 

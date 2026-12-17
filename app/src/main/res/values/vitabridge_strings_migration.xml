@@ -2,7 +2,7 @@
 <resources>
     <!-- DataManagementActivity permanent entry card -->
     <string name="vb_migration_entry_section">Official Export History Migration</string>
-    <string name="vb_migration_entry_summary">Import historical weight, steps, sleep, heart rate, SpO2, and stress from Zepp Life, Mi Fitness, or Huawei / Honor Health official export ZIPs. Local hardware data always takes priority and any import can be undone cleanly.</string>
+    <string name="vb_migration_entry_summary">Import historical weight, steps, sleep, workouts, heart rate, SpO2, and stress from Zepp Life, Mi Fitness, or Huawei / Honor Health official export ZIPs. Local hardware data always takes priority and any import can be undone cleanly.</string>
     <string name="vb_migration_entry_button">Import Official Export Package</string>
 
     <!-- VitaBridgeVendorMigrationActivity -->
@@ -12,6 +12,9 @@
     <string name="vb_migration_vendor_zepp_life">Zepp Life</string>
     <string name="vb_migration_vendor_mi_fitness">Mi Fitness</string>
     <string name="vb_migration_vendor_huawei_health">Huawei / Honor Health</string>
+    <string name="vb_migration_vendor_short_zepp_life">Zepp Life</string>
+    <string name="vb_migration_vendor_short_mi_fitness">Mi Fitness</string>
+    <string name="vb_migration_vendor_short_huawei_health">Huawei Health</string>
     <string name="vb_migration_vendor_experimental_badge">Experimental</string>
     <string name="vb_migration_guide_zepp_life">Zepp Life App → Settings → Account &amp; Security → Export Data → select the downloaded ZIP.</string>
     <string name="vb_migration_guide_mi_fitness">Mi Fitness App → Profile → Privacy → Export Data → select the downloaded ZIP.</string>
@@ -44,19 +47,22 @@
     <string name="vb_migration_preview_activity">Daily steps &amp; activity</string>
     <string name="vb_migration_preview_sleep">Sleep &amp; nap sessions</string>
     <string name="vb_migration_preview_vitals">Heart rate, SpO2 &amp; stress</string>
+    <string name="vb_migration_preview_workouts">Workouts</string>
     <string name="vb_migration_preview_count_fmt">%1$d</string>
     <string name="vb_migration_preview_vitals_fmt">%1$d daily · %2$d curve points</string>
     <string name="vb_migration_preview_subuser_filtered">%1$d family/sub-user weight records were filtered out to keep only primary-user records.</string>
     <string name="vb_migration_preview_overlap_notice">Overlaps with %1$d existing import batch(es). Newer imports take priority while local hardware data always stays first.</string>
     <string name="vb_migration_preview_empty_notice">No supported health records were found in this archive.</string>
+    <string name="vb_migration_preview_upgrade_notice">This archive was imported earlier before some newly supported data (such as workouts) was available. Updating this batch refreshes it cleanly without affecting local hardware data.</string>
     <string name="vb_migration_preview_duplicate_notice">This export archive has already been imported. Undo the existing batch below if you want to import it again.</string>
     <string name="vb_migration_confirm_import">Confirm Import</string>
+    <string name="vb_migration_confirm_update">Update Import</string>
     <string name="vb_migration_cancel_preview">Cancel</string>
 
     <!-- Success & optional cloud backfill prompt -->
     <string name="vb_migration_success_section">Import Complete</string>
     <string name="vb_migration_success_title">Imported %1$d records</string>
-    <string name="vb_migration_success_subtitle">Today, Calendar, Detail charts, and Weight views have been refreshed with your imported history.</string>
+    <string name="vb_migration_success_subtitle">Today, Workouts, Calendar, Detail charts, and Weight views have been refreshed with your imported history.</string>
     <string name="vb_migration_cloud_prompt">Cloud sync is active. Historical imports are never auto-uploaded; you can push selected history on demand from Export &amp; Push.</string>
     <string name="vb_migration_cloud_open_button">Open Cloud Sync Backfill</string>
 
@@ -93,4 +99,7 @@
     <string name="vb_migration_weight_delete_title">Hide Imported Record?</string>
     <string name="vb_migration_weight_delete_msg">This hides only this single imported weigh-in locally. To undo the entire import batch, go to Backup &amp; Migration → Import Official Export Package.</string>
     <string name="vb_migration_weight_delete_confirm">Hide</string>
+
+    <!-- Workouts empty-state navigation to imported history -->
+    <string name="vb_workouts_jump_latest_imported">Jump to latest (%1$s)</string>
 </resources>

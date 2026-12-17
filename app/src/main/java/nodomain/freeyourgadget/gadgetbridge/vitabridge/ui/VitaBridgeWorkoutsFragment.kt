@@ -70,8 +70,10 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.AssembledWorkoutsResult
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExporter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WeeklyWorkoutStats
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.ImportResult
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.ScanStatus
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.ScanSummary
@@ -225,6 +227,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private var loadJob: Job? = null
     private var inboxScanJob: Job? = null
     private var importJob: Job? = null
+    private var latestImportedJumpJob: Job? = null
     private var filterSnackbar: Snackbar? = null
 
     private val openDocumentsLauncher = registerForActivityResult(
@@ -308,6 +311,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     override fun onPause() {
         loadJob?.cancel()
         inboxScanJob?.cancel()
+        latestImportedJumpJob?.cancel()
         dismissFilterSnackbar()
         super.onPause()
     }
@@ -319,6 +323,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         inboxScanJob = null
         importJob?.cancel()
         importJob = null
+        latestImportedJumpJob?.cancel()
+        latestImportedJumpJob = null
         dismissFilterSnackbar()
         dayHeaderViews.clear()
         weeklyDeltaBadges = null
@@ -375,6 +381,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val container = binding.vbWorkoutsListContainer
         container.removeAllViews()
         dayHeaderViews.clear()
+        latestImportedJumpJob?.cancel()
 
         binding.vbWorkoutsEmptyContainer.isVisible = filtered.isEmpty()
         binding.vbWorkoutsEmptyActions.removeAllViews()
@@ -440,6 +447,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 addEmptyAction(actions, R.string.vb_devices_stage_hc, primary = false) {
                     startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
                 }
+                maybeAppendLatestImportedWorkoutAction(binding)
             }
             else -> {
                 binding.vbWorkoutsEmptyTitle.setText(R.string.vb_workouts_empty_period_title)
@@ -447,6 +455,36 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 addEmptyAction(actions, R.string.vb_workouts_sync_device) {
                     (activity as? VitaBridgeTabHost)?.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_DEVICES)
                 }
+                maybeAppendLatestImportedWorkoutAction(binding)
+            }
+        }
+    }
+
+    private fun maybeAppendLatestImportedWorkoutAction(binding: FragmentVbWorkoutsBinding) {
+        val appCtx = binding.root.context.applicationContext ?: binding.root.context
+        val displayedWeek = weekReferenceDate
+        latestImportedJumpJob?.cancel()
+        latestImportedJumpJob = viewLifecycleOwner.lifecycleScope.launch {
+            val latestDate = withContext(Dispatchers.IO) {
+                runCatching {
+                    val historyDb = VitaBridgeImportedHistoryDb.getInstance(appCtx)
+                    if (!historyDb.hasAnyData()) return@runCatching null
+                    val latest = historyDb.queryLatestWorkout() ?: return@runCatching null
+                    runCatching { LocalDate.parse(latest.localDate) }.getOrElse {
+                        Instant.ofEpochMilli(latest.startMs).atZone(ZoneId.systemDefault()).toLocalDate()
+                    }
+                }.getOrNull()
+            } ?: return@launch
+            if (_binding !== binding || weekReferenceDate != displayedWeek || !binding.vbWorkoutsEmptyContainer.isVisible) {
+                return@launch
+            }
+            addEmptyAction(
+                binding.vbWorkoutsEmptyActions,
+                getString(R.string.vb_workouts_jump_latest_imported, latestDate.toString()),
+                primary = true,
+            ) {
+                weekReferenceDate = latestDate
+                reloadData()
             }
         }
     }
@@ -840,13 +878,16 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 )
             }
             !workout.isLocalDb && !workout.hrLinkedByTimeWindow -> {
+                val isVendorMigration = workout.sourcePackage?.startsWith(
+                    VitaBridgeWorkoutAssembler.VENDOR_MIGRATION_SOURCE_PREFIX
+                ) == true
                 header.addView(
                     buildSourcePlate(
                         ctx,
-                        R.drawable.ic_vb_cloud,
+                        if (isVendorMigration) R.drawable.ic_vb_file else R.drawable.ic_vb_cloud,
                         getString(R.string.vb_workouts_from_source, workout.sourceLabel),
-                        R.color.vb_cloud,
-                        R.drawable.vb_bg_pill_cloud_tint
+                        if (isVendorMigration) R.color.vb_teal_ink else R.color.vb_cloud,
+                        if (isVendorMigration) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_cloud_tint
                     )
                 )
             }
@@ -1050,6 +1091,9 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 TextView(ctx).apply {
                     text = label
                     textSize = 12f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    maxWidth = dp(148)
                     gravity = Gravity.CENTER_VERTICAL
                     includeFontPadding = false
                     setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))

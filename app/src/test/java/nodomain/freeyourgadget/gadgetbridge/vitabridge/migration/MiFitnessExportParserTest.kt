@@ -16,8 +16,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.migration
 
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.charset.StandardCharsets
@@ -229,5 +231,62 @@ class MiFitnessExportParserTest {
         assertEquals("2026-03-09", sink.dailyActivities[1].localDate)
         assertEquals(8200, sink.dailyActivities[1].steps)
         assertEquals(310, sink.dailyActivities[1].activeKcal)
+    }
+
+    @Test
+    fun `parses Mi Fitness hlth_center_sport_record csv with outer quotes, UpdateTime and multi-Sid dedup, quarter-hour timezone, and Xiaomi sport_type codes`() {
+        val tRunStart = Instant.parse("2026-03-08T23:30:00Z").epochSecond // at timezone=4 (+01:00) -> 2026-03-09 00:30
+        val tRunEnd = tRunStart + 1800L // 30 min
+        val tStrengthStart = Instant.parse("2026-03-09T10:00:00Z").epochSecond
+        val tStrengthEnd = tStrengthStart + 2400L // 40 min
+        val tShortNoise = Instant.parse("2026-03-09T12:00:00Z").epochSecond
+
+        val sportCsv = "\uFEFF" + """
+            "Uid,Sid,Key,Time,Category,Value,UpTimeData"
+            "1000000001,watch1,outdoor_running,$tRunStart,running,"{""start_time"":$tRunStart,""end_time"":$tRunEnd,""duration"":1800,""distance"":5000,""calories"":320,""total_cal"":380,""avg_hrm"":148,""max_hrm"":172,""rise_height"":42.5,""avg_step_freq"":174,""timezone"":4}",100"
+            "1000000001,watch1,outdoor_running,$tRunStart,running,"{""start_time"":$tRunStart,""end_time"":$tRunEnd,""duration"":1800,""distance"":5100,""calories"":335,""total_cal"":395,""avg_hrm"":150,""max_hrm"":175,""rise_height"":45.0,""avg_step_freq"":176,""timezone"":4}",200"
+            "1000000001,phone1,outdoor_running,${tRunStart + 30},running,"{""start_time"":${tRunStart + 30},""end_time"":$tRunEnd,""duration"":1770,""distance"":5050,""calories"":330,""timezone"":4}",250"
+            "1000000001,watch1,sport_record,$tStrengthStart,fitness,"{""start_time"":$tStrengthStart,""end_time"":$tStrengthEnd,""duration"":2400,""sport_type"":308,""total_cal"":260,""avg_hrm"":124,""max_hrm"":152,""timezone"":0}",300"
+            "1000000001,watch1,walking,$tShortNoise,walking,"{""start_time"":$tShortNoise,""duration"":5,""calories"":1,""timezone"":0}",300"
+            "1000000001,watch1,walking,${tShortNoise + 60},walking,not-json,300"
+        """.trimIndent()
+
+        val archive = InMemoryArchiveSource(
+            mapOf("20260310_1000000001_MiFitness_hlth_center_sport_record.csv" to sportCsv.toByteArray(StandardCharsets.UTF_8))
+        )
+        // Workout-only Mi Fitness archive must still be detected!
+        assertEquals(ExportVendor.MI_FITNESS, VendorExportDetector.detect(archive.listEntries()))
+
+        val sink = CollectingRecordSink()
+        val report = MiFitnessExportParser.parse(archive, sink, defaultZone = utc)
+
+        assertEquals(1, report.detectedFiles.size)
+        assertEquals(1, report.skippedMalformedRows)
+        // Multi-Sid phone duplicate & 5-second noise dropped -> 2 workouts (strength newer, run older)
+        assertEquals(2, sink.workouts.size)
+
+        val strength = sink.workouts[0]
+        assertEquals("2026-03-09", strength.localDate)
+        assertEquals(WorkoutCategory.STRENGTH, strength.category)
+        assertEquals("strength_training", strength.sportTypeKey)
+        assertEquals(2400, strength.durationSec)
+        assertEquals(260, strength.activeKcal) // fallback to total_cal when calories absent
+        assertEquals(124, strength.avgHeartRate)
+        assertEquals(152, strength.maxHeartRate)
+        assertNull(strength.distanceMeters)
+
+        val run = sink.workouts[1]
+        assertEquals("2026-03-09", run.localDate) // shifted by quarter-hour timezone=+4 (+01:00)
+        assertEquals(WorkoutCategory.RUNNING, run.category)
+        assertEquals("outdoor_running", run.sportTypeKey)
+        assertEquals(tRunStart * 1000L, run.startMs)
+        assertEquals(tRunEnd * 1000L, run.endMs)
+        assertEquals(5100.0, run.distanceMeters!!, 0.1) // newer UpdateTime=200 & richer watch1 won over phone1
+        assertEquals(335, run.activeKcal) // active calories preferred over total_cal
+        assertEquals(150, run.avgHeartRate)
+        assertEquals(175, run.maxHeartRate)
+        assertEquals(45.0, run.elevationGainMeters!!, 0.1)
+        assertEquals(176, run.avgCadenceSpm)
+        assertEquals(5100.0 / 1800.0, run.avgSpeedMps!!, 0.01)
     }
 }

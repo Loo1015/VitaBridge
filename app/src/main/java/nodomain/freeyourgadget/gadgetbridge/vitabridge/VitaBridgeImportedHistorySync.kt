@@ -18,6 +18,8 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -25,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ExportVendor
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeCalendarSheet
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayFragment
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodaySnapshotLoader
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWorkoutCache
 
 /**
  * Shared helpers for keeping all UI caches and vendor display labels synchronized whenever
@@ -37,6 +40,16 @@ internal object VitaBridgeImportedHistorySync {
         VitaBridgeMetricDetailRepository.invalidateCache()
         VitaBridgeCalendarSheet.invalidateCache()
         VitaBridgeTodayFragment.invalidateWeekGoalCache()
+        runCatching {
+            val mainLooper = Looper.getMainLooper()
+            if (mainLooper != null) {
+                if (Looper.myLooper() == mainLooper) {
+                    VitaBridgeWorkoutCache.invalidate()
+                } else {
+                    Handler(mainLooper).post { VitaBridgeWorkoutCache.invalidate() }
+                }
+            }
+        }
         val appCtx = context?.applicationContext ?: context
         if (appCtx != null) {
             runCatching {
@@ -54,6 +67,21 @@ internal object VitaBridgeImportedHistorySync {
 
     fun importedSourceLabel(context: Context?, vendor: ExportVendor): String = if (context != null) {
         vendorDisplayName(context, vendor)
+    } else {
+        when (vendor) {
+            ExportVendor.ZEPP_LIFE -> "Zepp Life"
+            ExportVendor.MI_FITNESS -> "Mi Fitness"
+            ExportVendor.HUAWEI_HEALTH -> "Huawei Health"
+        }
+    }
+
+    /** Compact source name without parenthetical notes for narrow card badges. */
+    fun importedShortSourceLabel(context: Context?, vendor: ExportVendor): String = if (context != null) {
+        when (vendor) {
+            ExportVendor.ZEPP_LIFE -> context.getString(R.string.vb_migration_vendor_short_zepp_life)
+            ExportVendor.MI_FITNESS -> context.getString(R.string.vb_migration_vendor_short_mi_fitness)
+            ExportVendor.HUAWEI_HEALTH -> context.getString(R.string.vb_migration_vendor_short_huawei_health)
+        }
     } else {
         when (vendor) {
             ExportVendor.ZEPP_LIFE -> "Zepp Life"

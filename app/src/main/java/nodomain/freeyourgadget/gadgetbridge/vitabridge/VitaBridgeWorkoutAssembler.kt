@@ -39,6 +39,9 @@ import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummaryDao
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySummaryEntries
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VendorWorkoutSportResolver
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.workout.ingest.VitaBridgeImportedWorkoutStore
 import org.slf4j.LoggerFactory
 import java.time.DayOfWeek
@@ -174,6 +177,7 @@ data class AssembledWorkoutsResult(
  */
 object VitaBridgeWorkoutAssembler {
     private val LOG = LoggerFactory.getLogger(VitaBridgeWorkoutAssembler::class.java)
+    const val VENDOR_MIGRATION_SOURCE_PREFIX = "vitabridge.migration."
     internal const val MERGE_OVERLAP_THRESHOLD = 0.60
     private const val SELF_DEDUP_OVERLAP_THRESHOLD = 0.50
     private const val MAX_SERIES_POINTS = 48
@@ -189,6 +193,7 @@ object VitaBridgeWorkoutAssembler {
         weekReferenceDate: LocalDate = LocalDate.now(zoneId),
         loadLocalHeartRates: (List<LongRange>) -> List<WorkoutHrPoint> = { emptyList() },
         importedItems: List<WorkoutRawItem> = emptyList(),
+        vendorMigratedItems: List<WorkoutRawItem> = emptyList(),
     ): AssembledWorkoutsResult {
         val merged = mutableListOf<MutableUnified>()
 
@@ -232,6 +237,18 @@ object VitaBridgeWorkoutAssembler {
                 mergeWorkoutInto(match, hc, isSelfOrigin = isSelfOrigin)
             } else {
                 merged.add(MutableUnified.from(hc))
+            }
+        }
+
+        // 2c. Vendor-migrated historical workouts (fallback when not already covered by local DB, GPX/FIT, or HC)
+        for (item in vendorMigratedItems.sortedByDescending { it.startTimeMs }) {
+            val migrated = withoutIncidentalStrengthDistance(item)
+            val alreadyCovered = merged.any { existing ->
+                val overlap = overlapRatio(existing.startTimeMs, existing.endTimeMs, migrated.startTimeMs, migrated.endTimeMs)
+                overlap >= MERGE_OVERLAP_THRESHOLD && categoriesCompatible(existing.category, migrated.category)
+            }
+            if (!alreadyCovered) {
+                merged.add(MutableUnified.from(migrated))
             }
         }
 
@@ -585,6 +602,10 @@ object VitaBridgeWorkoutAssembler {
             }
         } else emptyList()
         ensureActive()
+        val vendorMigratedItems = if (since < end) {
+            loadVendorMigratedWorkouts(context, since, end, includeOverlappingStart)
+        } else emptyList()
+        ensureActive()
         val healthConnect = if (since < end) {
             loadHealthConnectWorkouts(context, since, end, localItems, now, zoneId, includeOverlappingStart)
         } else {
@@ -604,7 +625,8 @@ object VitaBridgeWorkoutAssembler {
             zoneId = zoneId,
             weekReferenceDate = statsReferenceDate,
             loadLocalHeartRates = ::readLocalHeartRates,
-            importedItems = importedItems
+            importedItems = importedItems,
+            vendorMigratedItems = vendorMigratedItems
         )
         val profile = VitaBridgeCalorieEstimator.loadUserProfile(context)
         fillMissingCalories(assembled, profile, zoneId, statsReferenceDate)
@@ -676,6 +698,48 @@ object VitaBridgeWorkoutAssembler {
             }
         } catch (e: Exception) {
             LOG.warn("Failed loading imported workouts", e)
+            emptyList()
+        }
+    }
+
+    private fun loadVendorMigratedWorkouts(
+        context: Context,
+        start: Instant,
+        end: Instant,
+        includeOverlappingStart: Boolean,
+    ): List<WorkoutRawItem> {
+        return try {
+            val historyDb = VitaBridgeImportedHistoryDb.getInstance(context)
+            if (!historyDb.hasAnyData()) return emptyList()
+            val raw = historyDb.queryWorkouts(
+                fromMs = start.toEpochMilli(),
+                toMs = end.toEpochMilli(),
+                includeOverlappingStart = includeOverlappingStart
+            )
+            if (raw.isEmpty()) return emptyList()
+            VitaBridgeImportedHistoryArbiter.arbitrateImportedWorkouts(raw).map { rec ->
+                WorkoutRawItem(
+                    id = "vendor_${rec.sourceVendor.id}_${rec.startMs}_${rec.endMs}",
+                    title = VendorWorkoutSportResolver.displayTitle(context, rec.sportTypeKey, rec.category),
+                    category = rec.category,
+                    startTimeMs = rec.startMs,
+                    endTimeMs = rec.endMs,
+                    sourcePackage = "$VENDOR_MIGRATION_SOURCE_PREFIX${rec.sourceVendor.id}",
+                    sourceLabel = VitaBridgeImportedHistorySync.importedShortSourceLabel(context, rec.sourceVendor),
+                    isLocalDb = false,
+                    avgHeartRate = rec.avgHeartRate,
+                    maxHeartRate = rec.maxHeartRate,
+                    activeCaloriesKcal = rec.activeKcal,
+                    distanceMeters = rec.distanceMeters,
+                    avgSpeedMps = rec.avgSpeedMps,
+                    elevationGainMeters = rec.elevationGainMeters,
+                    importedTrackPath = null,
+                    avgCadenceSpm = rec.avgCadenceSpm,
+                    hrSampleCount = 0
+                )
+            }
+        } catch (e: Exception) {
+            LOG.warn("Failed loading vendor-migrated workouts", e)
             emptyList()
         }
     }

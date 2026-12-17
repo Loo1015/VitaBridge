@@ -281,6 +281,12 @@ class VitaBridgeVendorMigrationActivity : AppCompatActivity() {
             getString(R.string.vb_migration_preview_vitals_fmt, preview.vitalDailyCount, preview.vitalPointCount),
             dp,
         )
+        addPreviewStatLine(
+            statsBlock,
+            getString(R.string.vb_migration_preview_workouts),
+            getString(R.string.vb_migration_preview_count_fmt, preview.workoutCount),
+            dp,
+        )
 
         if (preview.skippedSubUserWeights > 0) {
             statsBlock.addView(
@@ -316,7 +322,8 @@ class VitaBridgeVendorMigrationActivity : AppCompatActivity() {
         }
 
         val isEmpty = preview.totalRecordCount <= 0
-        val isDuplicate = preview.alreadyImportedBatchId != null
+        val isUpgrade = preview.alreadyImportedBatchId != null && preview.existingBatchCanUpgrade
+        val isBlockedDuplicate = preview.alreadyImportedBatchId != null && !preview.existingBatchCanUpgrade
         if (isEmpty) {
             statsBlock.addView(
                 VitaBridgeSurfaces.noticeBox(
@@ -325,7 +332,15 @@ class VitaBridgeVendorMigrationActivity : AppCompatActivity() {
                     topMarginDp = 10,
                 )
             )
-        } else if (isDuplicate) {
+        } else if (isUpgrade) {
+            statsBlock.addView(
+                VitaBridgeSurfaces.noticeBox(
+                    this,
+                    getString(R.string.vb_migration_preview_upgrade_notice),
+                    topMarginDp = 10,
+                )
+            )
+        } else if (isBlockedDuplicate) {
             statsBlock.addView(
                 VitaBridgeSurfaces.noticeBox(
                     this,
@@ -342,6 +357,7 @@ class VitaBridgeVendorMigrationActivity : AppCompatActivity() {
                 topMargin = dp(12)
             }
         }
+        val canProceed = !isEmpty && !isBlockedDuplicate
         btnRow.addView(
             VitaBridgeButtons.full(
                 this,
@@ -351,14 +367,14 @@ class VitaBridgeVendorMigrationActivity : AppCompatActivity() {
                 viewModel.cancelPreview()
             },
             LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
-                if (!isEmpty && !isDuplicate) marginEnd = dp(8)
+                if (canProceed) marginEnd = dp(8)
             },
         )
-        if (!isEmpty && !isDuplicate) {
+        if (canProceed) {
             btnRow.addView(
                 VitaBridgeButtons.full(
                     this,
-                    getString(R.string.vb_migration_confirm_import),
+                    getString(if (isUpgrade) R.string.vb_migration_confirm_update else R.string.vb_migration_confirm_import),
                     tone = VitaBridgeButtons.Tone.PRIMARY,
                 ) {
                     viewModel.confirmImport()
@@ -709,6 +725,7 @@ class VitaBridgeVendorMigrationActivity : AppCompatActivity() {
         if (batch.sleepCount > 0) parts.add("${getString(R.string.vb_migration_preview_sleep)} ${batch.sleepCount}")
         val vitals = batch.vitalDailyCount + batch.vitalPointCount
         if (vitals > 0) parts.add("${getString(R.string.vb_migration_preview_vitals)} $vitals")
+        if (batch.workoutCount > 0) parts.add("${getString(R.string.vb_migration_preview_workouts)} ${batch.workoutCount}")
         return parts.joinToString(" · ")
     }
 
