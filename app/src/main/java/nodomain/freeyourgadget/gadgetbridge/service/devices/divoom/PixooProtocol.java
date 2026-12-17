@@ -17,7 +17,6 @@
 
 package nodomain.freeyourgadget.gadgetbridge.service.devices.divoom;
 
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -28,7 +27,6 @@ import android.os.Bundle;
 import android.provider.MediaStore;
 
 import androidx.annotation.Nullable;
-import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import org.apache.commons.lang3.ArrayUtils;
 import org.slf4j.Logger;
@@ -47,19 +45,18 @@ import java.util.Map;
 import lineageos.weather.util.TemperatureUtils;
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
-import nodomain.freeyourgadget.gadgetbridge.database.DBHelper;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventVersionInfo;
 import nodomain.freeyourgadget.gadgetbridge.entities.Alarm;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.CallSpec;
-import nodomain.freeyourgadget.gadgetbridge.model.DeviceService;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.TemperatureUnit;
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.weather.Weather;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.BLETypeConversions;
 import nodomain.freeyourgadget.gadgetbridge.service.serial.GBDeviceProtocol;
+import nodomain.freeyourgadget.gadgetbridge.util.AlarmSyncHelper;
 import nodomain.freeyourgadget.gadgetbridge.util.BitmapUtil;
 import nodomain.freeyourgadget.gadgetbridge.util.NotificationUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.StringUtils;
@@ -128,40 +125,12 @@ public class PixooProtocol extends GBDeviceProtocol {
             alarm.setUnused(unknown3 == 0x32 && !enabled);
             payloadAlarms.put(position, alarm);
         }
-        final List<nodomain.freeyourgadget.gadgetbridge.entities.Alarm> dbAlarms = DBHelper.getAlarms(getDevice());
-        int numUpdatedAlarms = 0;
-
-        for (nodomain.freeyourgadget.gadgetbridge.entities.Alarm alarm : dbAlarms) {
-            final int pos = alarm.getPosition();
-            final nodomain.freeyourgadget.gadgetbridge.model.Alarm updatedAlarm = payloadAlarms.get(pos);
-            final boolean alarmNeedsUpdate = updatedAlarm == null ||
-                    alarm.getUnused() != updatedAlarm.getUnused() ||
-                    alarm.getEnabled() != updatedAlarm.getEnabled() ||
-                    alarm.getSmartWakeup() != updatedAlarm.getSmartWakeup() ||
-                    alarm.getHour() != updatedAlarm.getHour() ||
-                    alarm.getMinute() != updatedAlarm.getMinute() ||
-                    alarm.getRepetition() != updatedAlarm.getRepetition();
-
-            if (alarmNeedsUpdate) {
-                numUpdatedAlarms++;
-                LOG.info("Updating alarm index={}, unused={}", pos, updatedAlarm == null);
-                alarm.setUnused(updatedAlarm == null);
-                if (updatedAlarm != null) {
-                    alarm.setEnabled(updatedAlarm.getEnabled());
-                    alarm.setUnused(updatedAlarm.getUnused());
-                    alarm.setSmartWakeup(updatedAlarm.getSmartWakeup());
-                    alarm.setHour(updatedAlarm.getHour());
-                    alarm.setMinute(updatedAlarm.getMinute());
-                    alarm.setRepetition(updatedAlarm.getRepetition());
-                }
-                DBHelper.store(alarm);
-            }
-        }
-
-        if (numUpdatedAlarms > 0) {
-            final Intent intent = new Intent(DeviceService.ACTION_SAVE_ALARMS);
-            LocalBroadcastManager.getInstance(GBApplication.getContext()).sendBroadcast(intent);
-        }
+        // The Pixoo reply is the complete list with explicit positions; slots not present are
+        // unused on the device. The shared helper also creates the rows on a fresh pairing.
+        final int slotCount = getDevice().getDeviceCoordinator().getAlarmSlotCount(getDevice());
+        final int changed = AlarmSyncHelper.syncAlarmsFromDevice(
+                getDevice(), slotCount, payloadAlarms, true);
+        LOG.info("Updated {} alarms from Pixoo", changed);
     }
 
     @Override

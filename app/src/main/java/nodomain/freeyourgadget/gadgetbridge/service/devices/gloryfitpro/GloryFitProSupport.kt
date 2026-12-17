@@ -37,6 +37,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.Contact
 import nodomain.freeyourgadget.gadgetbridge.model.MusicSpec
 import nodomain.freeyourgadget.gadgetbridge.model.MusicStateSpec
+import nodomain.freeyourgadget.gadgetbridge.util.AlarmSyncHelper
 import nodomain.freeyourgadget.gadgetbridge.util.MediaManager
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec
 import nodomain.freeyourgadget.gadgetbridge.model.WeatherSpec
@@ -437,20 +438,23 @@ class GloryFitProSupport : AbstractBTLESingleDeviceSupport(LOG) {
 
     private fun storeAlarmsFromWatch(parsed: Map<Int, IntArray>) {
         // Update Gadgetbridge's alarm DB only; do NOT re-send to the watch (avoids a sync loop that
-        // could overwrite alarms just edited on the watch).
-        val dbAlarms = DBHelper.getAlarms(device)
-        for (dbAlarm in dbAlarms) {
-            val a = parsed[dbAlarm.position] ?: continue
-            dbAlarm.unused = false
-            dbAlarm.enabled = a[3] != 0
-            dbAlarm.hour = a[0]
-            dbAlarm.minute = a[1]
-            dbAlarm.repetition = maskToRepetition(a[2])
-            DBHelper.store(dbAlarm)
+        // could overwrite alarms just edited on the watch). The reply lists only alarms present on
+        // the watch, so unreported slots are left as they are (fullList = false), but rows for them
+        // are still created on a fresh pairing.
+        val fromWatch = HashMap<Int, nodomain.freeyourgadget.gadgetbridge.model.Alarm>()
+        for ((position, a) in parsed) {
+            val alarm = nodomain.freeyourgadget.gadgetbridge.entities.Alarm()
+            alarm.position = position
+            alarm.unused = false
+            alarm.enabled = a[3] != 0
+            alarm.hour = a[0]
+            alarm.minute = a[1]
+            alarm.repetition = maskToRepetition(a[2])
+            fromWatch[position] = alarm
         }
-        LOG.info("DM58 loaded {} alarms from watch", parsed.size)
-        // Refresh the alarm UI from the DB (does not re-send to the watch).
-        LocalBroadcastManager.getInstance(context).sendBroadcast(Intent(DeviceService.ACTION_SAVE_ALARMS))
+        val slotCount = device.deviceCoordinator.getAlarmSlotCount(device)
+        val changed = AlarmSyncHelper.syncAlarmsFromDevice(device, slotCount, fromWatch, false)
+        LOG.info("DM58 loaded {} alarms from watch, changed {} slots", parsed.size, changed)
     }
 
     private fun maskToRepetition(mask: Int): Int {
