@@ -16,24 +16,17 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.util;
 
-import android.content.ComponentName;
 import android.content.Context;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
-import android.media.session.MediaSession;
-import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
-import android.os.Build;
 
 import androidx.annotation.Nullable;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.List;
-
-import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener;
 import nodomain.freeyourgadget.gadgetbridge.model.MusicSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.MusicStateSpec;
 
@@ -78,7 +71,9 @@ public class MediaManager {
         if (musicSpec != null && !musicSpec.equals(bufferMusicSpec)) {
             bufferMusicSpec = musicSpec;
             if (bufferMusicStateSpec != null) {
-                bufferMusicStateSpec.setState((byte) 0);
+                // A new track must reset the position, but must NOT silently flip a paused state
+                // back to STATE_PLAYING (which is (byte) 0 in MusicStateSpec).
+                bufferMusicStateSpec = new MusicStateSpec(bufferMusicStateSpec);
                 bufferMusicStateSpec.setPosition(0);
             }
             return true;
@@ -89,37 +84,16 @@ public class MediaManager {
     public void refresh() {
         LOG.info("Refreshing media state");
 
-        final MediaSessionManager mediaSessionManager =
-                (MediaSessionManager) context.getSystemService(Context.MEDIA_SESSION_SERVICE);
-
         try {
-            final List<MediaController> controllers = mediaSessionManager.getActiveSessions(
-                    new ComponentName(context, NotificationListener.class)
-            );
-            final MediaController controller;
-            if (controllers.isEmpty()) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Fallback to the one that would handle the media key event, if any
-                    final MediaSession.Token mediaKeyEventSession = mediaSessionManager.getMediaKeyEventSession();
-                    if (mediaKeyEventSession != null) {
-                        LOG.debug("Got media key event session controller");
-                        controller = new MediaController(context, mediaKeyEventSession);
-                    } else {
-                        LOG.debug("No fallback media controller available");
-                        bufferMusicSpec = null;
-                        bufferMusicStateSpec = null;
-                        return;
-                    }
-                } else {
-                    LOG.debug("No active media controller available");
-                    bufferMusicSpec = null;
-                    bufferMusicStateSpec = null;
-                    return;
-                }
-            } else {
-                controller = controllers.get(0);
+            final MediaController controller = MediaSessionSelector.resolveController(context);
+            if (controller == null) {
+                LOG.debug("No active media controller available");
+                bufferMusicSpec = null;
+                bufferMusicStateSpec = null;
+                return;
             }
 
+            LOG.debug("Selected media controller for {}", controller.getPackageName());
             bufferMusicSpec = extractMusicSpec(controller.getMetadata());
             bufferMusicStateSpec = extractMusicStateSpec(controller.getPlaybackState());
         } catch (final SecurityException e) {
@@ -172,6 +146,9 @@ public class MediaManager {
             stateSpec.setShuffle((byte) MusicStateSpec.STATE_UNKNOWN);
             switch (s.getState()) {
                 case PlaybackState.STATE_PLAYING:
+                case PlaybackState.STATE_BUFFERING:
+                    // Buffering is still "playing" from the watch's point of view. Treating it as
+                    // unknown makes Huawei/Honor watches show "no music" mid-track.
                     stateSpec.setState((byte) MusicStateSpec.STATE_PLAYING);
                     break;
                 case PlaybackState.STATE_STOPPED:

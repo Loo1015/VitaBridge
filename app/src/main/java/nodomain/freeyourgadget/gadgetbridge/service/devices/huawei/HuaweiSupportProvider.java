@@ -31,6 +31,7 @@ import android.os.AsyncTask;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.widget.Toast;
 
@@ -91,6 +92,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiStressParser;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTruSleepParser;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTrueSleepSequenceDataParser;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.CameraRemote;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.MusicControl;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.GpsAndTime;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications;
@@ -168,6 +170,8 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetO
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetSmartAlarmList;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetWatchfaceParams;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetWorkoutCapability;
+import nodomain.freeyourgadget.gadgetbridge.model.MusicSpec;
+import nodomain.freeyourgadget.gadgetbridge.model.MusicStateSpec;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendCameraRemoteSetupEvent;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendCountryCodeRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendDeviceReportThreshold;
@@ -206,6 +210,8 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetS
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetStepDataCountRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendNotificationRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SetMusicRequest;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SetMusicStatusRequest;
+import nodomain.freeyourgadget.gadgetbridge.util.MediaSessionSelector;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.AlarmsRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.DebugRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetActivityTypeRequest;
@@ -308,6 +314,19 @@ public class HuaweiSupportProvider {
     protected short msgId = 0;
 
     private MediaManager mediaManager = null;
+
+    /**
+     * Music control session state. Kept per-provider so a disconnect/reconnect never leaks a stale
+     * "music available" state or a pending delayed refresh into the next session.
+     */
+    private Boolean lastReportedMusicAvailable = null;
+    private long lastWatchVolumeSetElapsedMs = 0L;
+    private static final long WATCH_VOLUME_ECHO_SUPPRESS_MS = 250L;
+    private static final long UNSOLICITED_MUSIC_COALESCE_MS = 50L;
+
+    private final Runnable coalescedMusicSendRunner = () -> sendSetMusic(false, null);
+    private Runnable delayedMusicRefreshFirstRunner = null;
+    private Runnable delayedMusicRefreshSecondRunner = null;
 
     private GpsAndTime.GpsParameters.Response gpsParametersResponse = null;
     private boolean gpsEnabled = false;
@@ -2144,37 +2163,139 @@ public class HuaweiSupportProvider {
         }
     }
 
+    /**
+     * Music is only "valid" when there is a non-blank track; this also guarantees we never emit a
+     * playing/buffering packet with an empty title (which the watch interprets as "no music").
+     */
+    public static boolean hasValidMusicInfo(@Nullable final MusicSpec spec, @Nullable final MusicStateSpec stateSpec) {
+        return MediaSessionSelector.hasNonBlankTrack(spec);
+    }
+
+    public boolean hasValidBufferedMusic() {
+        return mediaManager != null
+                && hasValidMusicInfo(mediaManager.getBufferMusicSpec(), mediaManager.getBufferMusicStateSpec());
+    }
+
+    public void noteWatchVolumeSet() {
+        lastWatchVolumeSetElapsedMs = SystemClock.elapsedRealtime();
+    }
+
+    private boolean shouldSuppressVolumeEcho() {
+        return lastWatchVolumeSetElapsedMs != 0L
+                && SystemClock.elapsedRealtime() - lastWatchVolumeSetElapsedMs < WATCH_VOLUME_ECHO_SUPPRESS_MS;
+    }
+
     public void onSetMusicState(MusicStateSpec stateSpec) {
         if (mediaManager.onSetMusicState(stateSpec))
-            sendSetMusic();
+            scheduleCoalescedMusicSend();
     }
 
     public void onSetMusicInfo(MusicSpec musicSpec) {
         if (mediaManager.onSetMusicInfo(musicSpec))
-            sendSetMusic();
+            scheduleCoalescedMusicSend();
+    }
+
+    private void scheduleCoalescedMusicSend() {
+        handler.removeCallbacks(coalescedMusicSendRunner);
+        handler.postDelayed(coalescedMusicSendRunner, UNSOLICITED_MUSIC_COALESCE_MS);
     }
 
     public void onSetPhoneVolume() {
-        sendSetMusic();
+        if (shouldSuppressVolumeEcho()) {
+            LOG.debug("Suppressing phone volume echo from watch volume change");
+            return;
+        }
+        if (hasValidBufferedMusic()) {
+            sendSetMusic(false, null);
+        }
     }
 
     public void refreshMediaManager() {
         mediaManager.refresh();
     }
 
+    /**
+     * Sends the 0x25/0x01 availability packet followed (when music is valid) by the 0x25/0x02 info
+     * packet. Kept for compatibility with test overrides and callers that do not need custom state.
+     */
     public void sendSetMusic() {
-        // This often gets called twice in a row because of onSetMusicState and onSetMusicInfo
-        // Maybe we can consolidate that into just one request?
-        SetMusicRequest setMusicRequest = new SetMusicRequest(
-                this,
-                mediaManager.getBufferMusicStateSpec(),
-                mediaManager.getBufferMusicSpec()
-        );
+        sendSetMusic(true, null);
+    }
+
+    public void sendSetMusic(final boolean notifyWhenUnavailable, @Nullable final Byte forcedPlayState) {
+        if (mediaManager == null || (gbDevice != null && !gbDevice.isConnected())) {
+            return;
+        }
+
+        final MusicSpec spec = mediaManager.getBufferMusicSpec();
+        final MusicStateSpec stateSpec = mediaManager.getBufferMusicStateSpec();
+
         try {
-            setMusicRequest.doPerform();
-        } catch (IOException e) {
+            if (hasValidMusicInfo(spec, stateSpec)) {
+                new SetMusicStatusRequest(this, MusicControl.MusicStatusResponse.id, MusicControl.successValue).doPerform();
+                lastReportedMusicAvailable = Boolean.TRUE;
+
+                MusicStateSpec effectiveStateSpec = stateSpec;
+                if (forcedPlayState != null) {
+                    effectiveStateSpec = stateSpec == null ? new MusicStateSpec() : new MusicStateSpec(stateSpec);
+                    effectiveStateSpec.setState(forcedPlayState);
+                }
+                new SetMusicRequest(this, effectiveStateSpec, spec).doPerform();
+            } else {
+                if (notifyWhenUnavailable || Boolean.TRUE.equals(lastReportedMusicAvailable)) {
+                    new SetMusicStatusRequest(this, MusicControl.MusicStatusResponse.id, MusicControl.noMusicValue).doPerform();
+                }
+                lastReportedMusicAvailable = Boolean.FALSE;
+                // Never send an empty 0x25/0x02 packet: Honor Health does not either.
+            }
+        } catch (final IOException e) {
             LOG.error("Failed to send set music request", e);
         }
+    }
+
+    /**
+     * Refreshes the media manager after a watch button press and re-sends the music state. Delayed
+     * refresh runnables are lifecycle-safe and cancelled by {@link #resetSessionState()}.
+     */
+    public void scheduleDelayedMusicRefresh(final long firstDelayMs, final long secondDelayMs,
+                                            final boolean notifyUnavailableOnSecond) {
+        cancelDelayedMusicRefresh();
+
+        delayedMusicRefreshFirstRunner = () -> {
+            if (gbDevice != null && !gbDevice.isConnected()) {
+                return;
+            }
+            refreshMediaManager();
+            sendSetMusic(secondDelayMs <= 0 && notifyUnavailableOnSecond, null);
+        };
+        handler.postDelayed(delayedMusicRefreshFirstRunner, firstDelayMs);
+
+        if (secondDelayMs > 0) {
+            delayedMusicRefreshSecondRunner = () -> {
+                if (gbDevice != null && !gbDevice.isConnected()) {
+                    return;
+                }
+                refreshMediaManager();
+                sendSetMusic(notifyUnavailableOnSecond, null);
+            };
+            handler.postDelayed(delayedMusicRefreshSecondRunner, secondDelayMs);
+        }
+    }
+
+    private void cancelDelayedMusicRefresh() {
+        if (delayedMusicRefreshFirstRunner != null) {
+            handler.removeCallbacks(delayedMusicRefreshFirstRunner);
+            delayedMusicRefreshFirstRunner = null;
+        }
+        if (delayedMusicRefreshSecondRunner != null) {
+            handler.removeCallbacks(delayedMusicRefreshSecondRunner);
+            delayedMusicRefreshSecondRunner = null;
+        }
+    }
+
+    private void cancelPendingMusicTasks() {
+        handler.removeCallbacks(coalescedMusicSendRunner);
+        cancelDelayedMusicRefresh();
     }
 
     public void addInProgressRequest(Request request) {
@@ -3223,6 +3344,9 @@ public class HuaweiSupportProvider {
     public void resetSessionState() {
         cancelInitWatchdog();
         stopBatteryRunnerDelayed();
+        cancelPendingMusicTasks();
+        lastReportedMusicAvailable = null;
+        lastWatchVolumeSetElapsedMs = 0L;
         handler.removeCallbacks(oneShotHrAutoStopRunner);
         final HuaweiStressCalibration activeCalibration;
         synchronized (hrRriLock) {

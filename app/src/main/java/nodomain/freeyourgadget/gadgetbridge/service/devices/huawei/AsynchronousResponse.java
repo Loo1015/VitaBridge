@@ -22,7 +22,6 @@ import android.content.SharedPreferences;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
-import android.os.Looper;
 import android.widget.Toast;
 
 import org.slf4j.Logger;
@@ -60,6 +59,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.GpsAndTime;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Menstrual;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.MusicControl;
+import nodomain.freeyourgadget.gadgetbridge.model.MusicStateSpec;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.FileUpload;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.OTA;
@@ -294,21 +294,14 @@ public class AsynchronousResponse {
                     throw new Request.ResponseTypeMismatchException(response, MusicControl.MusicStatusResponse.class);
 
                 MusicControl.MusicStatusResponse resp = (MusicControl.MusicStatusResponse) response;
-                if (resp.status != -1 && resp.status != 0x000186A0) {
+                if (resp.status != -1 && resp.status != MusicControl.successValue) {
                     LOG.warn("Music information error, will stop here: {}", Integer.toHexString(resp.status));
                     return;
                 }
 
-                LOG.debug("Music information requested, sending acknowledgement and music info.");
-                SetMusicStatusRequest setMusicStatusRequest = new SetMusicStatusRequest(this.support, MusicControl.MusicStatusResponse.id, MusicControl.successValue);
-                try {
-                    setMusicStatusRequest.doPerform();
-                } catch (IOException e) {
-                    GB.toast("Failed to send music status request", Toast.LENGTH_SHORT, GB.ERROR, e);
-                    LOG.error("Failed to send music status request (1)", e);
-                }
-
-                // Update and send Music Info
+                LOG.debug("Music information requested, refreshing and sending current state.");
+                // sendSetMusic() sends 0x000186A0 + 0x25/0x02 when music is available, or 0x00021342
+                // alone when there is none. Never blindly ack successValue against an empty track.
                 this.support.refreshMediaManager();
                 this.support.sendSetMusic();
             } else if (response.commandId == MusicControl.Control.id) {
@@ -369,6 +362,7 @@ public class AsynchronousResponse {
                         }
                     }
                     LOG.debug("Music - Setting volume to: 0x{}", Integer.toHexString(volume));
+                    this.support.noteWatchVolumeSet();
                     audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0);
                 }
 
@@ -381,12 +375,36 @@ public class AsynchronousResponse {
                         LOG.error("Failed to send music status request (2)", e);
                     }
 
-                    // Delay so the media app has a moment to change state
-                    new Handler(Looper.getMainLooper()).postDelayed(() -> {
-                        // Update and send Music Info
-                        this.support.refreshMediaManager();
-                        this.support.sendSetMusic();
-                    }, 100);
+                    // Give the media app a moment to react, then refresh. All runnables are
+                    // lifecycle-safe (cancelled by HuaweiSupportProvider.resetSessionState()).
+                    switch (resp.buttonPresent ? resp.button : MusicControl.Control.Response.Button.Unknown) {
+                        case Play:
+                            if (this.support.hasValidBufferedMusic()) {
+                                this.support.sendSetMusic(false, (byte) MusicStateSpec.STATE_PLAYING);
+                            }
+                            this.support.scheduleDelayedMusicRefresh(500L, 1800L, true);
+                            break;
+                        case Pause:
+                            if (this.support.hasValidBufferedMusic()) {
+                                this.support.sendSetMusic(false, (byte) MusicStateSpec.STATE_PAUSED);
+                            }
+                            this.support.scheduleDelayedMusicRefresh(500L, 1800L, false);
+                            break;
+                        case Next:
+                        case Previous:
+                            this.support.scheduleDelayedMusicRefresh(600L, 1800L, true);
+                            break;
+                        case Volume_up:
+                        case Volume_down:
+                            this.support.scheduleDelayedMusicRefresh(300L, 0L, false);
+                            break;
+                        default:
+                            if (resp.volumePresent) {
+                                this.support.refreshMediaManager();
+                                this.support.sendSetMusic(false, null);
+                            }
+                            break;
+                    }
                 }
             } else if (response.commandId == MusicControl.UploadMusicFileInfo.id) {
                 if (!(response instanceof MusicControl.UploadMusicFileInfo.UploadMusicFileInfoRequest))

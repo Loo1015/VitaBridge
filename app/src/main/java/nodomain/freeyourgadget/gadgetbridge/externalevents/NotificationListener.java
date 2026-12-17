@@ -30,6 +30,7 @@ import android.app.PendingIntent;
 import android.app.Person;
 import android.bluetooth.BluetoothAdapter;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -41,6 +42,7 @@ import android.graphics.drawable.Icon;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
+import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.Bundle;
@@ -96,6 +98,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.util.LimitedQueue;
 import nodomain.freeyourgadget.gadgetbridge.util.MediaManager;
+import nodomain.freeyourgadget.gadgetbridge.util.MediaSessionSelector;
 import nodomain.freeyourgadget.gadgetbridge.util.NotificationUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission;
@@ -118,6 +121,10 @@ public class NotificationListener extends NotificationListenerService {
             = "nodomain.freeyourgadget.gadgetbridge.notificationlistener.action.mute";
     public static final String ACTION_REPLY
             = "nodomain.freeyourgadget.gadgetbridge.notificationlistener.action.reply";
+
+    /** When true, media notifications bypass the message-notification app allow/block list. */
+    public static final String PREF_MEDIA_IGNORES_APP_LIST = "notification_media_ignores_application_list";
+    public static final boolean DEFAULT_MEDIA_IGNORES_APP_LIST = true;
 
     private final LimitedQueue<Integer, NotificationAction> mActionLookup = new LimitedQueue<>(128);
     private final LimitedQueue<Integer, String> mPackageLookup = new LimitedQueue<>(64);
@@ -184,6 +191,13 @@ public class NotificationListener extends NotificationListenerService {
     private Runnable mSetMusicStateRunnable = null;
 
     private boolean isDreaming = false;
+
+    private final MediaSessionObserver mediaSessionObserver = new MediaSessionObserver(this,
+            (musicSpec, stateSpec) -> {
+                if (!isServiceNotRunningAndShouldIgnoreNotifications()) {
+                    scheduleMusicUpdate(musicSpec, stateSpec);
+                }
+            });
 
     private final GoogleMapsNotificationHandler googleMapsNotificationHandler = new GoogleMapsNotificationHandler();
 
@@ -393,12 +407,14 @@ public class NotificationListener extends NotificationListenerService {
     public void onListenerConnected() {
         super.onListenerConnected();
         VitaBridgeNotificationWatchdog.onListenerConnected(safeGetCurrentInterruptionFilter());
+        mediaSessionObserver.start();
         reviveDisconnectedWearables("listener_connected");
     }
 
     @Override
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
+        mediaSessionObserver.stop();
         VitaBridgeNotificationWatchdog.onListenerDisconnected(this);
     }
 
@@ -426,6 +442,7 @@ public class NotificationListener extends NotificationListenerService {
 
     @Override
     public void onDestroy() {
+        mediaSessionObserver.stop();
         //noinspection deprecation
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mReceiver);
         unregisterReceiver(mExportedReceiver);
@@ -483,7 +500,7 @@ public class NotificationListener extends NotificationListenerService {
             return;
         }
 
-        final boolean mediaIgnoresAppList = prefs.getBoolean("notification_media_ignores_application_list", false);
+        final boolean mediaIgnoresAppList = prefs.getBoolean(PREF_MEDIA_IGNORES_APP_LIST, DEFAULT_MEDIA_IGNORES_APP_LIST);
 
         // If media notifications ignore app list, check them before
         if (mediaIgnoresAppList && handleMediaSessionNotification(sbn)) return;
@@ -1104,6 +1121,30 @@ public class NotificationListener extends NotificationListenerService {
                 return false;
             }
 
+            // A paused background notification must not overwrite a genuinely playing session.
+            // Still return true so it is never forwarded as a plain text alert.
+            if (!MediaSessionSelector.isPlayingOrBuffering(playbackState)) {
+                try {
+                    final MediaSessionManager mediaSessionManager =
+                            (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+                    if (mediaSessionManager != null) {
+                        final List<MediaController> active = mediaSessionManager.getActiveSessions(
+                                new ComponentName(this, NotificationListener.class));
+                        for (final MediaController candidate : active) {
+                            if (candidate != null && MediaSessionSelector.isPlayingOrBuffering(candidate.getPlaybackState())) {
+                                LOG.debug("Ignoring paused media notification from {} - {} is playing",
+                                        c.getPackageName(), candidate.getPackageName());
+                                return true;
+                            }
+                        }
+                    }
+                } catch (final SecurityException e) {
+                    LOG.debug("Cannot inspect active sessions while handling media notification", e);
+                }
+            } else {
+                MediaSessionSelector.rememberPackage(c.getPackageName());
+            }
+
             final MusicStateSpec stateSpec = MediaManager.extractMusicStateSpec(playbackState);
             final MusicSpec musicSpec = MediaManager.extractMusicSpec(metadata);
 
@@ -1119,9 +1160,12 @@ public class NotificationListener extends NotificationListenerService {
     void scheduleMusicUpdate(final MusicSpec musicSpec, final MusicStateSpec stateSpec) {
         if (mSetMusicInfoRunnable != null) {
             mHandler.removeCallbacks(mSetMusicInfoRunnable);
+            mSetMusicInfoRunnable = null;
         }
-        mSetMusicInfoRunnable = () -> GBApplication.deviceService().onSetMusicInfo(musicSpec);
-        mHandler.postDelayed(mSetMusicInfoRunnable, 100);
+        if (musicSpec != null) {
+            mSetMusicInfoRunnable = () -> GBApplication.deviceService().onSetMusicInfo(musicSpec);
+            mHandler.postDelayed(mSetMusicInfoRunnable, 100);
+        }
 
         if (mSetMusicStateRunnable != null) {
             mHandler.removeCallbacks(mSetMusicStateRunnable);
@@ -1158,7 +1202,7 @@ public class NotificationListener extends NotificationListenerService {
             return;
         }
 
-        final boolean mediaIgnoresAppList = prefs.getBoolean("notification_media_ignores_application_list", false);
+        final boolean mediaIgnoresAppList = prefs.getBoolean(PREF_MEDIA_IGNORES_APP_LIST, DEFAULT_MEDIA_IGNORES_APP_LIST);
 
         // If media notifications ignore app list, check them before
         if (mediaIgnoresAppList && handleMediaSessionNotification(sbn)) return;

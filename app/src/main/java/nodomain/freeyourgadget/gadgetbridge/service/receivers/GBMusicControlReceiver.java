@@ -30,6 +30,8 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.view.KeyEvent;
 
+import androidx.annotation.Nullable;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,6 +41,7 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventMusicControl;
 import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
+import nodomain.freeyourgadget.gadgetbridge.util.MediaSessionSelector;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 
 public class GBMusicControlReceiver extends BroadcastReceiver {
@@ -124,84 +127,145 @@ public class GBMusicControlReceiver extends BroadcastReceiver {
             }
         } else {
             try {
-                final MediaSessionManager mediaSessionManager = (MediaSessionManager) context.getSystemService(Context.MEDIA_SESSION_SERVICE);
-                final List<MediaController> controllers = mediaSessionManager.getActiveSessions(
-                        new ComponentName(context, NotificationListener.class)
-                );
-
-                final MediaController controller;
-
-                if (controllers.isEmpty()) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        // Fallback to the one that would handle the media key event, if any
-                        final MediaSession.Token mediaKeyEventSession = mediaSessionManager.getMediaKeyEventSession();
-                        if (mediaKeyEventSession != null) {
-                            LOG.debug("Got media key event session controller");
-                            controller = new MediaController(context, mediaKeyEventSession);
-                        } else {
-                            LOG.warn("No fallback media controller found to handle {}, dispatching media key event", musicCmd);
-                            broadcastMediaKeyEvent(eventTime, keyCode, audioManager);
-                            return;
-                        }
-                    } else {
-                        LOG.warn("No media controller found to handle {}, dispatching media key event", musicCmd);
-                        broadcastMediaKeyEvent(eventTime, keyCode, audioManager);
-                        return;
-                    }
-                } else {
-                    controller = controllers.get(0);
+                final MediaController controller = MediaSessionSelector.resolveController(context);
+                if (controller == null) {
+                    LOG.warn("No media controller found to handle {}, dispatching media key event", musicCmd);
+                    broadcastMediaKeyEvent(eventTime, keyCode, audioManager);
+                    return;
                 }
 
+                MediaSessionSelector.rememberPackage(controller.getPackageName());
                 LOG.debug("Will send {} to media controller for {}", musicCmd, controller.getPackageName());
 
-                switch (musicCmd) {
-                    case NEXT:
-                        controller.getTransportControls().skipToNext();
-                        return;
-                    case PREVIOUS:
-                        controller.getTransportControls().skipToPrevious();
-                        return;
-                    case PLAY:
-                        controller.getTransportControls().play();
-                        return;
-                    case PAUSE:
-                        controller.getTransportControls().pause();
-                        return;
-                    case PLAYPAUSE:
-                        final PlaybackState playbackState = controller.getPlaybackState();
-                        if (playbackState != null) {
-                            LOG.debug("Current playback state for media controller: {}", playbackState);
-                            switch (playbackState.getState()) {
-                                case PlaybackState.STATE_NONE:
-                                case PlaybackState.STATE_STOPPED:
-                                case PlaybackState.STATE_PAUSED:
-                                case PlaybackState.STATE_FAST_FORWARDING:
-                                case PlaybackState.STATE_REWINDING:
-                                    controller.getTransportControls().play();
-                                    return;
-                                case PlaybackState.STATE_PLAYING:
-                                    controller.getTransportControls().pause();
-                                    return;
-                                default:
-                                    LOG.error("Unknown playback state {}", playbackState);
-                                    return;
-                            }
-                        } else {
-                            LOG.warn("Failed to determine playback state, attempting to play");
-                            controller.getTransportControls().play();
-                        }
-                        return;
-                    case REWIND:
-                        controller.getTransportControls().rewind();
-                        return;
-                    case FORWARD:
-                        controller.getTransportControls().fastForward();
-                }
+                dispatchToController(controller, musicCmd);
             } catch (final SecurityException e) {
                 LOG.warn("Failed to get media controller - did not grant notification access?", e);
             } catch (final Exception e) {
                 LOG.error("Failed to get media controller", e);
             }
+        }
+    }
+
+    /**
+     * Testable PLAYPAUSE toggle resolution: buffering counts as playing, all other states play.
+     */
+    static GBDeviceEventMusicControl.Event resolvePlayPauseCommand(@Nullable final PlaybackState playbackState) {
+        return MediaSessionSelector.isPlayingOrBuffering(playbackState)
+                ? GBDeviceEventMusicControl.Event.PAUSE
+                : GBDeviceEventMusicControl.Event.PLAY;
+    }
+
+    /**
+     * Decides whether a command should be delivered via {@link MediaController#dispatchMediaButtonEvent(KeyEvent)}.
+     * Media-button events can wake a background/frozen music app that TransportControls cannot, but
+     * we only use them when the playback state declares the matching action, so we never
+     * double-trigger a command that the app would also handle through TransportControls.
+     */
+    static boolean shouldDispatchViaMediaButton(final int sdkInt, final long controllerFlags,
+                                                  @Nullable final PlaybackState playbackState,
+                                                  final long requiredAction) {
+        if (playbackState == null || (playbackState.getActions() & requiredAction) == 0) {
+            return false;
+        }
+        return sdkInt >= Build.VERSION_CODES.O
+                || (controllerFlags & MediaSession.FLAG_HANDLES_MEDIA_BUTTONS) != 0;
+    }
+
+    /**
+     * Dispatches one command to the controller, using media-button events when the session declares
+     * support for the matching action. Returns immediately when a media-button event was handled,
+     * so TransportControls is never invoked as well.
+     */
+    private static void dispatchToController(final MediaController controller,
+                                             final GBDeviceEventMusicControl.Event musicCmd) {
+        final PlaybackState playbackState = controller.getPlaybackState();
+
+        // PLAYPAUSE is a toggle: buffering counts as playing, everything else means play.
+        final GBDeviceEventMusicControl.Event resolvedCmd =
+                musicCmd == GBDeviceEventMusicControl.Event.PLAYPAUSE
+                        ? resolvePlayPauseCommand(playbackState)
+                        : musicCmd;
+
+        final long requiredAction;
+        final int keyCode;
+        switch (resolvedCmd) {
+            case PLAY:
+                requiredAction = PlaybackState.ACTION_PLAY;
+                keyCode = KeyEvent.KEYCODE_MEDIA_PLAY;
+                break;
+            case PAUSE:
+                requiredAction = PlaybackState.ACTION_PAUSE;
+                keyCode = KeyEvent.KEYCODE_MEDIA_PAUSE;
+                break;
+            case NEXT:
+                requiredAction = PlaybackState.ACTION_SKIP_TO_NEXT;
+                keyCode = KeyEvent.KEYCODE_MEDIA_NEXT;
+                break;
+            case PREVIOUS:
+                requiredAction = PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+                keyCode = KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+                break;
+            case REWIND:
+                requiredAction = PlaybackState.ACTION_REWIND;
+                keyCode = KeyEvent.KEYCODE_MEDIA_REWIND;
+                break;
+            case FORWARD:
+                requiredAction = PlaybackState.ACTION_FAST_FORWARD;
+                keyCode = KeyEvent.KEYCODE_MEDIA_FAST_FORWARD;
+                break;
+            default:
+                requiredAction = 0;
+                keyCode = 0;
+                break;
+        }
+
+        final long controllerFlags = getControllerFlags(controller);
+        if (shouldDispatchViaMediaButton(Build.VERSION.SDK_INT, controllerFlags, playbackState, requiredAction)) {
+            final long eventTime = SystemClock.uptimeMillis();
+            final boolean downHandled = controller.dispatchMediaButtonEvent(
+                    new KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, keyCode, 0));
+            final boolean upHandled = controller.dispatchMediaButtonEvent(
+                    new KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, keyCode, 0));
+            LOG.debug("Media button {} for {}: down={}, up={}", resolvedCmd, controller.getPackageName(),
+                    downHandled, upHandled);
+            if (downHandled || upHandled) {
+                // Never invoke TransportControls as well: that would double-trigger the command.
+                return;
+            }
+        }
+
+        invokeTransportControl(controller, resolvedCmd);
+    }
+
+    private static long getControllerFlags(final MediaController controller) {
+        return controller.getFlags();
+    }
+
+    private static void invokeTransportControl(final MediaController controller,
+                                               final GBDeviceEventMusicControl.Event cmd) {
+        final MediaController.TransportControls controls = controller.getTransportControls();
+        switch (cmd) {
+            case NEXT:
+                controls.skipToNext();
+                break;
+            case PREVIOUS:
+                controls.skipToPrevious();
+                break;
+            case PLAY:
+                controls.play();
+                break;
+            case PAUSE:
+                controls.pause();
+                break;
+            case REWIND:
+                controls.rewind();
+                break;
+            case FORWARD:
+                controls.fastForward();
+                break;
+            default:
+                LOG.error("Unknown event {}", cmd);
+                break;
         }
     }
 
@@ -238,7 +302,13 @@ public class GBMusicControlReceiver extends BroadcastReceiver {
                 return audioPlayer;
             }
 
-            return controllers.get(0).getPackageName();
+            final MediaController controller = MediaSessionSelector.selectBestController(
+                    controllers, MediaSessionSelector.getLastActivePackageName());
+            if (controller != null) {
+                MediaSessionSelector.rememberPackage(controller.getPackageName());
+                return controller.getPackageName();
+            }
+            return audioPlayer;
         } catch (final SecurityException e) {
             LOG.warn("No permission to get media sessions - did not grant notification access?", e);
         } catch (final Exception e) {
