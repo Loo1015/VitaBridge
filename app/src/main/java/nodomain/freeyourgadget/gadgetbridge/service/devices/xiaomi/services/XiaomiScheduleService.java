@@ -60,6 +60,7 @@ import nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.WorldClocks;
 import nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.XiaomiProto;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiPreferences;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiSupport;
+import nodomain.freeyourgadget.gadgetbridge.util.AlarmSyncHelper;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 
 public class XiaomiScheduleService extends AbstractXiaomiService {
@@ -679,67 +680,13 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
     }
 
     /**
-     * The watch is the source of truth: create a DB row for every slot, import the alarms the watch
-     * holds and mark every other slot unused. This is intentionally a Xiaomi-local placeholder
-     * (unused/disabled/06:30) rather than AlarmUtils.createDefaultAlarm(), which marks rows as
-     * used and would resurface as ghost alarms in the UI.
+     * The watch is the source of truth. The slot <-> watch-ID mapping, stashing and trailing
+     * refresh stay Xiaomi-specific; the generic DB reconciliation is shared with other read-back
+     * drivers via {@link AlarmSyncHelper}.
      */
     private void reconcileAlarmsWithWatch() {
-        int numUpdatedAlarms = 0;
-
-        try (DBHandler db = GBApplication.acquireDB()) {
-            final DaoSession daoSession = db.getDaoSession();
-            final Device device = DBHelper.getDevice(getSupport().getDevice(), daoSession);
-            final User user = DBHelper.getUser(daoSession);
-
-            // Query the DAO directly instead of DBHelper.getAlarms(): the latter limits by the
-            // coordinator's cached slot count, which may still be stale while we are importing a
-            // new, larger alarm list from the watch.
-            final Map<Integer, nodomain.freeyourgadget.gadgetbridge.entities.Alarm> dbBySlot = new HashMap<>();
-            for (final nodomain.freeyourgadget.gadgetbridge.entities.Alarm alarm
-                    : daoSession.getAlarmDao().queryBuilder()
-                            .where(
-                                    nodomain.freeyourgadget.gadgetbridge.entities.AlarmDao.Properties.DeviceId.eq(device.getId()),
-                                    nodomain.freeyourgadget.gadgetbridge.entities.AlarmDao.Properties.UserId.eq(user.getId()))
-                            .build().list()) {
-                dbBySlot.put(alarm.getPosition(), alarm);
-            }
-
-            for (int slot = 0; slot < maxAlarms; slot++) {
-                final Alarm fromWatch = watchAlarms.get(slot);
-                nodomain.freeyourgadget.gadgetbridge.entities.Alarm dbAlarm = dbBySlot.get(slot);
-
-                if (dbAlarm == null) {
-                    dbAlarm = new nodomain.freeyourgadget.gadgetbridge.entities.Alarm(
-                            device.getId(), user.getId(), slot, false, false, null, false,
-                            Alarm.ALARM_ONCE, 6, 30, true, null, null, 0, false);
-                    numUpdatedAlarms++;
-                    LOG.info("Adding missing alarm slot {}", slot);
-                } else if (fromWatch == null ? dbAlarm.getUnused() : alarmsEqual(dbAlarm, fromWatch)) {
-                    continue;
-                } else {
-                    numUpdatedAlarms++;
-                    LOG.info("Updating alarm slot {}, unused={}", slot, fromWatch == null);
-                }
-
-                dbAlarm.setUnused(fromWatch == null);
-                if (fromWatch != null) {
-                    dbAlarm.setEnabled(fromWatch.getEnabled());
-                    dbAlarm.setSmartWakeup(fromWatch.getSmartWakeup());
-                    dbAlarm.setHour(fromWatch.getHour());
-                    dbAlarm.setMinute(fromWatch.getMinute());
-                    dbAlarm.setRepetition(fromWatch.getRepetition());
-                }
-                daoSession.insertOrReplace(dbAlarm);
-            }
-        } catch (final Exception e) {
-            LOG.error("Error accessing database while syncing alarms", e);
-        }
-
-        if (numUpdatedAlarms > 0) {
-            final Intent intent = new Intent(DeviceService.ACTION_SAVE_ALARMS);
-            LocalBroadcastManager.getInstance(getSupport().getContext()).sendBroadcast(intent);
-        }
+        AlarmSyncHelper.syncAlarmsFromDevice(
+                getSupport().getDevice(), maxAlarms, watchAlarms, true);
     }
 
     private boolean alarmsEqual(final Alarm alarm1, final Alarm alarm2) {
