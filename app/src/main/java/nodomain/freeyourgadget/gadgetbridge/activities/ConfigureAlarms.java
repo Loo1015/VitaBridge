@@ -41,6 +41,7 @@ import java.util.List;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
 import nodomain.freeyourgadget.gadgetbridge.adapter.GBAlarmListAdapter;
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper;
 import nodomain.freeyourgadget.gadgetbridge.entities.Alarm;
@@ -58,6 +59,7 @@ public class ConfigureAlarms extends AbstractGBActivity {
     private boolean avoidSendAlarmsToDevice;
     private GBDevice gbDevice;
     private ArrayList<Alarm> fullAlarmList;
+    private final AlarmRefreshGate alarmRefreshGate = new AlarmRefreshGate();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,6 +84,36 @@ public class ConfigureAlarms extends AbstractGBActivity {
         fab.setOnClickListener(v -> addAlarm());
 
         updateAlarmsFromDB();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Ask only on the first open. Returning from AlarmDetails must not re-read the watch:
+        // AlarmDetails already stored the edit in the DB, but it is sent in onPause(), so a reply
+        // to a refresh requested here would overwrite the unsent edit with the watch's old state.
+        // The capability check stays brand-neutral via DeviceCoordinator.
+        if (alarmRefreshGate.requestIfNeeded(gbDevice)) {
+            GBApplication.deviceService(gbDevice).onSendConfiguration(
+                    DeviceSettingsPreferenceConst.PREF_REFRESH_ALARMS_FROM_DEVICE);
+        }
+    }
+
+    /**
+     * One-shot guard for the device alarm refresh. Package-private so the lifecycle rule can be
+     * unit tested without launching the activity.
+     */
+    static final class AlarmRefreshGate {
+        private boolean requested;
+
+        boolean requestIfNeeded(final GBDevice device) {
+            if (requested || device == null || !device.isInitialized()
+                    || !device.getDeviceCoordinator().supportsAlarmRefreshFromDevice(device)) {
+                return false;
+            }
+            requested = true;
+            return true;
+        }
     }
 
     @Override

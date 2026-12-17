@@ -805,4 +805,9 @@ public abstract class XiaomiCoordinator extends AbstractBLEDeviceCoordinator {
     public boolean supportsAlarms() {
         return true;
     }
+
+    @Override
+    public boolean supportsAlarmRefreshFromDevice(@NonNull final GBDevice device) {
+        return supportsAlarms();
+    }
 }

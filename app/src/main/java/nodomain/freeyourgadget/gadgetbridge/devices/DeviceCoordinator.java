@@ -698,6 +698,15 @@ public interface DeviceCoordinator {
     int getAlarmSlotCount(@NonNull final GBDevice device);
 
     /**
+     * Whether the device can push its current alarms to the app on request. Coordinators that support
+     * this let the alarm settings screen ask for a fresh list while connected, so alarms added or
+     * edited on the device itself become visible without a reconnect. Defaults to false.
+     */
+    default boolean supportsAlarmRefreshFromDevice(@NonNull final GBDevice device) {
+        return false;
+    }
+
+    /**
      * Returns true if this device/coordinator supports an alarm with smart wakeup for the current position
      * @param alarmPosition Position of the alarm
      */
