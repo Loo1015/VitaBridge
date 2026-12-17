@@ -98,10 +98,18 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
         // TODO map everything
     }};
 
-    // Map of alarm position to Alarm/Reminder, as returned by the watch, indexed by GB position (0-indexed),
-    // does NOT match the ID returned by the watch, but should be offset by 1
+    // Map of GB alarm slot (0-indexed) to the Alarm returned by the watch. The slot does NOT
+    // necessarily match the watch ID: after band-side churn the watch may reuse high IDs, so the
+    // mapping is rebuilt from each watch list using watchAlarmIds below.
     private final Map<Integer, Alarm> watchAlarms = new HashMap<>();
+    // Map of GB alarm slot to the real watch alarm ID, so edits/deletes can address the right alarm.
+    private final Map<Integer, Integer> watchAlarmIds = new HashMap<>();
     private final Map<String, Reminder> watchReminders = new HashMap<>();
+
+    private int maxAlarms = 0;
+    private boolean alarmsSynced = false;
+    // Latest user save that arrived before the first watch list of this connection.
+    private ArrayList<? extends Alarm> stashedAlarms = null;
 
     private int pendingAlarmAcks = 0;
     private int pendingReminderAcks = 0;
@@ -150,13 +158,17 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
                 return;
         }
 
-        LOG.warn("Unknown schedule command {}", cmd.getSubtype());
+        LOG.warn("Unknown schedule command subtype {} (type={})", cmd.getSubtype(), cmd.getType());
     }
 
     @Override
     public void initialize() {
         watchAlarms.clear();
+        watchAlarmIds.clear();
         watchReminders.clear();
+        maxAlarms = 0;
+        alarmsSynced = false;
+        stashedAlarms = null;
         pendingAlarmAcks = 0;
         pendingReminderAcks = 0;
 
@@ -171,6 +183,9 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
     @Override
     public boolean onSendConfiguration(final String config, final Prefs prefs) {
         switch (config) {
+            case DeviceSettingsPreferenceConst.PREF_REFRESH_ALARMS_FROM_DEVICE:
+                requestAlarms();
+                return true;
             case DeviceSettingsPreferenceConst.PREF_SLEEP_MODE_SCHEDULE_ENABLED:
             case DeviceSettingsPreferenceConst.PREF_SLEEP_MODE_SCHEDULE_START:
             case DeviceSettingsPreferenceConst.PREF_SLEEP_MODE_SCHEDULE_END:
@@ -437,29 +452,53 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
     }
 
     public void onSetAlarms(final ArrayList<? extends Alarm> alarms) {
+        if (!alarmsSynced) {
+            // The list the app holds may still be the legacy/default one. Editing or deleting the
+            // watch from it before we know the real alarm IDs would destroy alarms set on the band.
+            // Keep the user's latest choice and apply it once the watch list arrives.
+            LOG.info("Alarms saved before the first sync - stashing {} alarms and requesting the watch list", alarms.size());
+            stashedAlarms = new ArrayList<>(alarms);
+            requestAlarms();
+            return;
+        }
+
+        applyAlarms(alarms);
+    }
+
+    /**
+     * Reconciles the app's alarm list to the watch, addressing existing alarms by their real watch
+     * ID from {@link #watchAlarmIds} rather than by slot + 1.
+     */
+    private void applyAlarms(final ArrayList<? extends Alarm> alarms) {
         final List<Integer> alarmsToDelete = new ArrayList<>();
+        boolean sentWrite = false;
 
         pendingAlarmAcks = 0;
 
         for (final Alarm alarm : alarms) {
-            final Alarm watchAlarm = watchAlarms.get(alarm.getPosition());
+            final int slot = alarm.getPosition();
+            final Alarm watchAlarm = watchAlarms.get(slot);
 
             if (alarm.getUnused() && watchAlarm == null) {
-                // Disabled on both
-                //LOG.debug("Alarm {} is unused on both", alarm.getPosition());
+                // Unused on both - nothing to do (this is the common case for free slots).
                 continue;
             }
 
             if (alarm.getUnused() && watchAlarm != null) {
-                // Delete from watch
-                alarmsToDelete.add(watchAlarm.getPosition() + 1); // watch positions, not GB
-                watchAlarms.remove(alarm.getPosition());
-                LOG.debug("Delete alarm {} from watch", alarm.getPosition());
+                final Integer watchId = watchAlarmIds.get(slot);
+                if (watchId == null) {
+                    LOG.warn("Not deleting alarm at slot {} - no watch ID is known", slot);
+                    continue;
+                }
+                alarmsToDelete.add(watchId);
+                watchAlarms.remove(slot);
+                watchAlarmIds.remove(slot);
+                LOG.debug("Delete alarm {} from watch", watchId);
                 continue;
             }
 
             if (watchAlarm != null && alarmsEqual(alarm, watchAlarm)) {
-                //LOG.debug("Alarm {} is already up-to-date on watch", alarm.getPosition());
+                // Already up-to-date on the watch.
                 continue;
             }
 
@@ -488,31 +527,37 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
 
             final var schedule = Schedule.newBuilder();
 
-            if (watchAlarm != null) {
-                // update existing alarm
-                LOG.debug("Update alarm {}", alarm.getPosition());
-                watchAlarms.put(alarm.getPosition(), alarm);
+            final boolean isEdit = watchAlarm != null;
+            if (isEdit) {
+                final Integer watchId = watchAlarmIds.get(slot);
+                if (watchId == null) {
+                    LOG.warn("Not updating alarm at slot {} - no watch ID is known", slot);
+                    continue;
+                }
+                LOG.debug("Update alarm {} on watch (slot {})", watchId, slot);
+                watchAlarms.put(slot, alarm);
                 schedule.setEditAlarm(
                     AlarmInfo.newBuilder()
-                        .setId(alarm.getPosition() + 1)
+                        .setId(watchId)
                         .setAlarmDetails(alarmDetails)
                         .build()
                 );
             } else {
-                LOG.debug("Create alarm {}", alarm.getPosition());
+                LOG.debug("Create alarm in slot {}", slot);
                 // watchAlarms will be updated later, since we don't know the correct ID here
                 pendingAlarmAcks++;
                 schedule.setCreateAlarm(alarmDetails);
             }
 
             getSupport().sendCommand(
-                    (watchAlarm == null ? "create" : "update") + " alarm " + alarm.getPosition(),
+                    (isEdit ? "update" : "create") + " alarm " + slot,
                     XiaomiProto.Command.newBuilder()
                             .setType(COMMAND_TYPE)
-                            .setSubtype(watchAlarm == null ? CMD_ALARMS_CREATE : CMD_ALARMS_EDIT)
+                            .setSubtype(isEdit ? CMD_ALARMS_EDIT : CMD_ALARMS_CREATE)
                             .setSchedule(schedule)
                             .build()
             );
+            sentWrite = true;
         }
 
         if (!alarmsToDelete.isEmpty()) {
@@ -532,6 +577,15 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
                             .setSchedule(schedule)
                             .build()
             );
+            sentWrite = true;
+        }
+
+        if (sentWrite && pendingAlarmAcks == 0) {
+            // A GET reply that was requested before these writes may still be in flight. Without a
+            // fresh request, its pre-edit state would be reconciled into the DB and undo the user's
+            // edit. Creates already trigger requestAlarms() on their acks, so do not double-request.
+            LOG.debug("Requesting alarms after edit/delete writes");
+            requestAlarms();
         }
     }
 
@@ -540,63 +594,146 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
     }
 
     public void handleAlarms(final nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.Alarms alarms) {
-        LOG.debug("Got {} alarms from the watch", alarms.getAlarmCount());
+        LOG.debug("Got {} alarms from the watch (max {})", alarms.getAlarmCount(), alarms.getMaxAlarms());
+
+        final int reportedMaxAlarms = alarms.getMaxAlarms();
+        if (reportedMaxAlarms > 0) {
+            maxAlarms = reportedMaxAlarms;
+        } else {
+            // Some firmware omits the slot count; fall back to the coordinator's cached value.
+            maxAlarms = getCoordinator().getAlarmSlotCount(getSupport().getDevice());
+        }
 
         final GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences()
-                .withPreference(XiaomiPreferences.PREF_ALARM_SLOTS, alarms.getMaxAlarms());
+                .withPreference(XiaomiPreferences.PREF_ALARM_SLOTS, maxAlarms);
 
         getSupport().evaluateGBDeviceEvent(eventUpdatePreferences);
 
+        // Map watch alarms to GB slots: keep id-1 where that slot is in range and still free,
+        // then place leftovers (e.g. high IDs left by band-side churn) into the lowest free slots.
         watchAlarms.clear();
-        for (final var alarm : alarms.getAlarmList()) {
-            final nodomain.freeyourgadget.gadgetbridge.entities.Alarm gbAlarm = new nodomain.freeyourgadget.gadgetbridge.entities.Alarm();
-            gbAlarm.setUnused(false); // If the band sent it, it's not unused
-            gbAlarm.setPosition(alarm.getId() - 1); // band id starts at 1
-            gbAlarm.setEnabled(alarm.getAlarmDetails().getEnabled());
-            gbAlarm.setSmartWakeup(alarm.getAlarmDetails().getSmart() == ALARM_SMART);
-            gbAlarm.setHour(alarm.getAlarmDetails().getTime().getHour());
-            gbAlarm.setMinute(alarm.getAlarmDetails().getTime().getMinute());
-            switch (alarm.getAlarmDetails().getRepeatMode()) {
-                case REPETITION_ONCE:
-                    gbAlarm.setRepetition(Alarm.ALARM_ONCE);
-                    break;
-                case REPETITION_DAILY:
-                    gbAlarm.setRepetition(Alarm.ALARM_DAILY);
-                    break;
-                case REPETITION_WEEKLY:
-                    gbAlarm.setRepetition(alarm.getAlarmDetails().getRepeatFlags());
-                    break;
-            }
+        watchAlarmIds.clear();
+        final Set<Integer> usedSlots = new HashSet<>();
+        final List<nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.AlarmInfo> unplaced = new ArrayList<>();
 
-            watchAlarms.put(gbAlarm.getPosition(), gbAlarm);
+        for (final var alarm : alarms.getAlarmList()) {
+            final int slot = alarm.getId() - 1;
+            if (slot >= 0 && slot < maxAlarms && usedSlots.add(slot)) {
+                putWatchAlarm(slot, alarm);
+            } else {
+                unplaced.add(alarm);
+            }
         }
 
-        final List<nodomain.freeyourgadget.gadgetbridge.entities.Alarm> dbAlarms = DBHelper.getAlarms(getSupport().getDevice());
+        for (final var alarm : unplaced) {
+            int freeSlot = -1;
+            for (int slot = 0; slot < maxAlarms; slot++) {
+                if (!usedSlots.contains(slot)) {
+                    freeSlot = slot;
+                    break;
+                }
+            }
+            if (freeSlot < 0) {
+                LOG.warn("No free alarm slot for watch alarm id={} (max={})", alarm.getId(), maxAlarms);
+                continue;
+            }
+            usedSlots.add(freeSlot);
+            putWatchAlarm(freeSlot, alarm);
+        }
+
+        reconcileAlarmsWithWatch();
+
+        alarmsSynced = true;
+        if (stashedAlarms != null) {
+            // The user saved during connect. Their explicit intent is newest, so apply it now that
+            // the real watch IDs are known. applyAlarms() requests a fresh list when it writes.
+            final ArrayList<? extends Alarm> stashed = stashedAlarms;
+            stashedAlarms = null;
+            LOG.info("Applying alarm list stashed before the first sync");
+            applyAlarms(stashed);
+        }
+    }
+
+    private void putWatchAlarm(final int slot, final nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.AlarmInfo alarm) {
+        final nodomain.freeyourgadget.gadgetbridge.entities.Alarm gbAlarm = new nodomain.freeyourgadget.gadgetbridge.entities.Alarm();
+        gbAlarm.setUnused(false); // If the band sent it, it's not unused
+        gbAlarm.setPosition(slot);
+        gbAlarm.setEnabled(alarm.getAlarmDetails().getEnabled());
+        gbAlarm.setSmartWakeup(alarm.getAlarmDetails().getSmart() == ALARM_SMART);
+        gbAlarm.setHour(alarm.getAlarmDetails().getTime().getHour());
+        gbAlarm.setMinute(alarm.getAlarmDetails().getTime().getMinute());
+        switch (alarm.getAlarmDetails().getRepeatMode()) {
+            case REPETITION_ONCE:
+                gbAlarm.setRepetition(Alarm.ALARM_ONCE);
+                break;
+            case REPETITION_DAILY:
+                gbAlarm.setRepetition(Alarm.ALARM_DAILY);
+                break;
+            case REPETITION_WEEKLY:
+                gbAlarm.setRepetition(alarm.getAlarmDetails().getRepeatFlags());
+                break;
+        }
+
+        watchAlarms.put(slot, gbAlarm);
+        watchAlarmIds.put(slot, alarm.getId());
+    }
+
+    /**
+     * The watch is the source of truth: create a DB row for every slot, import the alarms the watch
+     * holds and mark every other slot unused. This is intentionally a Xiaomi-local placeholder
+     * (unused/disabled/06:30) rather than AlarmUtils.createDefaultAlarm(), which marks rows as
+     * used and would resurface as ghost alarms in the UI.
+     */
+    private void reconcileAlarmsWithWatch() {
         int numUpdatedAlarms = 0;
 
-        for (nodomain.freeyourgadget.gadgetbridge.entities.Alarm alarm : dbAlarms) {
-            final int pos = alarm.getPosition();
-            final Alarm updatedAlarm = watchAlarms.get(pos);
+        try (DBHandler db = GBApplication.acquireDB()) {
+            final DaoSession daoSession = db.getDaoSession();
+            final Device device = DBHelper.getDevice(getSupport().getDevice(), daoSession);
+            final User user = DBHelper.getUser(daoSession);
 
-            final boolean alarmNeedsUpdate;
-            if (updatedAlarm == null) {
-                alarmNeedsUpdate = !alarm.getUnused();
-            } else {
-                alarmNeedsUpdate = !alarmsEqual(alarm, updatedAlarm);
+            // Query the DAO directly instead of DBHelper.getAlarms(): the latter limits by the
+            // coordinator's cached slot count, which may still be stale while we are importing a
+            // new, larger alarm list from the watch.
+            final Map<Integer, nodomain.freeyourgadget.gadgetbridge.entities.Alarm> dbBySlot = new HashMap<>();
+            for (final nodomain.freeyourgadget.gadgetbridge.entities.Alarm alarm
+                    : daoSession.getAlarmDao().queryBuilder()
+                            .where(
+                                    nodomain.freeyourgadget.gadgetbridge.entities.AlarmDao.Properties.DeviceId.eq(device.getId()),
+                                    nodomain.freeyourgadget.gadgetbridge.entities.AlarmDao.Properties.UserId.eq(user.getId()))
+                            .build().list()) {
+                dbBySlot.put(alarm.getPosition(), alarm);
             }
-            if (alarmNeedsUpdate) {
-                numUpdatedAlarms++;
-                LOG.info("Updating alarm index={}, unused={}", pos, updatedAlarm == null);
-                alarm.setUnused(updatedAlarm == null);
-                if (updatedAlarm != null) {
-                    alarm.setEnabled(updatedAlarm.getEnabled());
-                    alarm.setSmartWakeup(updatedAlarm.getSmartWakeup());
-                    alarm.setHour(updatedAlarm.getHour());
-                    alarm.setMinute(updatedAlarm.getMinute());
-                    alarm.setRepetition(updatedAlarm.getRepetition());
+
+            for (int slot = 0; slot < maxAlarms; slot++) {
+                final Alarm fromWatch = watchAlarms.get(slot);
+                nodomain.freeyourgadget.gadgetbridge.entities.Alarm dbAlarm = dbBySlot.get(slot);
+
+                if (dbAlarm == null) {
+                    dbAlarm = new nodomain.freeyourgadget.gadgetbridge.entities.Alarm(
+                            device.getId(), user.getId(), slot, false, false, null, false,
+                            Alarm.ALARM_ONCE, 6, 30, true, null, null, 0, false);
+                    numUpdatedAlarms++;
+                    LOG.info("Adding missing alarm slot {}", slot);
+                } else if (fromWatch == null ? dbAlarm.getUnused() : alarmsEqual(dbAlarm, fromWatch)) {
+                    continue;
+                } else {
+                    numUpdatedAlarms++;
+                    LOG.info("Updating alarm slot {}, unused={}", slot, fromWatch == null);
                 }
-                DBHelper.store(alarm);
+
+                dbAlarm.setUnused(fromWatch == null);
+                if (fromWatch != null) {
+                    dbAlarm.setEnabled(fromWatch.getEnabled());
+                    dbAlarm.setSmartWakeup(fromWatch.getSmartWakeup());
+                    dbAlarm.setHour(fromWatch.getHour());
+                    dbAlarm.setMinute(fromWatch.getMinute());
+                    dbAlarm.setRepetition(fromWatch.getRepetition());
+                }
+                daoSession.insertOrReplace(dbAlarm);
             }
+        } catch (final Exception e) {
+            LOG.error("Error accessing database while syncing alarms", e);
         }
 
         if (numUpdatedAlarms > 0) {
