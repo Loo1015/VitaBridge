@@ -1121,28 +1121,35 @@ public class NotificationListener extends NotificationListenerService {
                 return false;
             }
 
-            // A paused background notification must not overwrite a genuinely playing session.
-            // Still return true so it is never forwarded as a plain text alert.
-            if (!MediaSessionSelector.isPlayingOrBuffering(playbackState)) {
-                try {
-                    final MediaSessionManager mediaSessionManager =
-                            (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
-                    if (mediaSessionManager != null) {
-                        final List<MediaController> active = mediaSessionManager.getActiveSessions(
-                                new ComponentName(this, NotificationListener.class));
-                        for (final MediaController candidate : active) {
-                            if (candidate != null && MediaSessionSelector.isPlayingOrBuffering(candidate.getPlaybackState())) {
-                                LOG.debug("Ignoring paused media notification from {} - {} is playing",
-                                        c.getPackageName(), candidate.getPackageName());
-                                return true;
-                            }
-                        }
-                    }
-                } catch (final SecurityException e) {
-                    LOG.debug("Cannot inspect active sessions while handling media notification", e);
+            // Defer to the active-session selection when sessions can be enumerated, so paused
+            // background notifications and untitled shell sessions never overwrite the active or
+            // remembered player. Still return true so they are never forwarded as plain alerts.
+            List<MediaController> active = null;
+            try {
+                final MediaSessionManager mediaSessionManager =
+                        (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
+                if (mediaSessionManager != null) {
+                    active = mediaSessionManager.getActiveSessions(
+                            new ComponentName(this, NotificationListener.class));
+                }
+            } catch (final SecurityException e) {
+                LOG.debug("Cannot inspect active sessions while handling media notification", e);
+            }
+
+            if (active != null && !active.isEmpty()) {
+                final MediaController winner = MediaSessionSelector.selectAndTrackController(active);
+                if (winner != null && !java.util.Objects.equals(c.getPackageName(), winner.getPackageName())) {
+                    LOG.debug("Ignoring media notification from {} - active selection is {}",
+                            c.getPackageName(), winner.getPackageName());
+                    return true;
                 }
             } else {
-                MediaSessionSelector.rememberPackage(c.getPackageName());
+                if (!MediaSessionSelector.hasNonBlankTitle(metadata)
+                        && MediaSessionSelector.getLastActivePackageName() != null) {
+                    LOG.debug("Ignoring untitled media notification from {}", c.getPackageName());
+                    return true;
+                }
+                MediaSessionSelector.observeSingleSession(c.getPackageName(), playbackState, metadata);
             }
 
             final MusicStateSpec stateSpec = MediaManager.extractMusicStateSpec(playbackState);
