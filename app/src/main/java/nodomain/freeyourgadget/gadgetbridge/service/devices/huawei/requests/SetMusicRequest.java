@@ -45,17 +45,21 @@ public class SetMusicRequest extends Request {
         this.musicSpec = musicSpec;
     }
 
-    private byte convertMusicState(int in) {
+    /**
+     * Maps a {@link MusicStateSpec} state onto the 0x25/0x02 playState byte.  Honor/Honor Health
+     * uses 1=STOPPED, 2=PAUSED, 3=PLAYING and never sends 0 (STATE_NONE) during track switches,
+     * which is what triggers the "play music on your phone first" popup.
+     */
+    public static byte convertMusicState(int in) {
         switch (in) {
             case MusicStateSpec.STATE_PLAYING:
-                return PlaybackState.STATE_PLAYING;
+                return (byte) PlaybackState.STATE_PLAYING;
             case MusicStateSpec.STATE_PAUSED:
-                return PlaybackState.STATE_PAUSED;
+                return (byte) PlaybackState.STATE_PAUSED;
             case MusicStateSpec.STATE_STOPPED:
-                return PlaybackState.STATE_STOPPED;
             case MusicStateSpec.STATE_UNKNOWN:
             default:
-                return PlaybackState.STATE_NONE;
+                return (byte) PlaybackState.STATE_STOPPED;
         }
     }
 
@@ -65,14 +69,23 @@ public class SetMusicRequest extends Request {
         String songName = "";
         byte playState = convertMusicState(MusicStateSpec.STATE_UNKNOWN);
         if (this.musicSpec != null) {
-            artistName = this.musicSpec.getArtist();
-            songName = this.musicSpec.getTrack();
+            // HuaweiTLV.put(tag, null) silently omits the tag. Always send both 0x01 and 0x02.
+            if (this.musicSpec.getArtist() != null) {
+                artistName = this.musicSpec.getArtist();
+            }
+            if (this.musicSpec.getTrack() != null) {
+                songName = this.musicSpec.getTrack();
+            }
         }
         if (this.musicStateSpec != null)
             playState = convertMusicState(this.musicStateSpec.getState());
-        AudioManager audioManager = (AudioManager) this.supportProvider.getContext().getSystemService(Context.AUDIO_SERVICE);
-        byte maxVolume = (byte) audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-        byte currentVolume = (byte) audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+        byte maxVolume = 15;
+        byte currentVolume = 0;
+        final AudioManager audioManager = (AudioManager) this.supportProvider.getContext().getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager != null) {
+            maxVolume = (byte) audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            currentVolume = (byte) audioManager.getStreamVolume(AudioManager.STREAM_MUSIC);
+        }
 
         try {
             return new MusicControl.MusicInfo.Request(

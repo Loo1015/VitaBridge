@@ -34,6 +34,9 @@ public class MusicControl {
     // TODO: should this be in HuaweiConstants?
     public static final int successValue = 0x000186A0;
 
+    /** 0x7F value used by Honor Health's setPlayMusicAbility when no playable music is available. */
+    public static final int noMusicValue = 0x00021342;
+
     public static class MusicStatusRequest extends HuaweiPacket {
         public MusicStatusRequest(ParamsProvider paramsProvider, byte commandId, int returnValue) {
             super(paramsProvider);

@@ -34,6 +34,13 @@ import static org.junit.Assert.assertTrue;
 public class NotificationListenerTest extends TestBase {
 
     @Test
+    public void mediaIgnoresAppList_defaultsToTrue() {
+        assertEquals("notification_media_ignores_application_list",
+                NotificationListener.PREF_MEDIA_IGNORES_APP_LIST);
+        assertTrue(NotificationListener.DEFAULT_MEDIA_IGNORES_APP_LIST);
+    }
+
+    @Test
     public void isOutsideNotificationTimes_samedayWindow_tooEarly_MustReturnTrue() {
         assertTrue(NotificationListener.isOutsideNotificationTimes(
             /* now= */ LocalTime.of(6, 0),
@@ -222,6 +229,33 @@ public class NotificationListenerTest extends TestBase {
             assertEquals(3, posted.size());
             assertNull(ReflectionHelpers.getField(listener, "mSetMusicStateRunnable"));
             assertFalse(handler.hasCallbacks(previousState));
+        } finally {
+            handler.removeCallbacksAndMessages(null);
+        }
+    }
+
+    @Test
+    public void scheduleMusicUpdate_nullMusicSpec_onlyPostsPlaybackState() {
+        final NotificationListener listener = Robolectric.buildService(NotificationListener.class).create().get();
+        final List<Runnable> posted = new ArrayList<>();
+        final Handler handler = recordingHandler(posted);
+        ReflectionHelpers.setField(listener, "mHandler", handler);
+
+        try {
+            listener.scheduleMusicUpdate(new MusicSpec(), new MusicStateSpec());
+            assertEquals(2, posted.size());
+            final Runnable previousInfo = ReflectionHelpers.getField(listener, "mSetMusicInfoRunnable");
+            assertNotNull(previousInfo);
+            assertTrue(handler.hasCallbacks(previousInfo));
+
+            final MusicStateSpec stopped = new MusicStateSpec();
+            stopped.setState((byte) MusicStateSpec.STATE_STOPPED);
+            listener.scheduleMusicUpdate(null, stopped);
+
+            assertEquals(3, posted.size());
+            assertNull(ReflectionHelpers.getField(listener, "mSetMusicInfoRunnable"));
+            assertFalse(handler.hasCallbacks(previousInfo));
+            assertNotNull(ReflectionHelpers.getField(listener, "mSetMusicStateRunnable"));
         } finally {
             handler.removeCallbacksAndMessages(null);
         }

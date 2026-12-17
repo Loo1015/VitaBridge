@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppConfig
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRepository
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationDefaultAction
@@ -235,7 +236,10 @@ class NotificationAppListViewModel(application: Application) : AndroidViewModel(
             defaults.value = withContext(Dispatchers.IO) {
                 NotificationAppListItem.Defaults(
                     NotificationAppRepository.getDefaultAction(),
-                    GBApplication.getPrefs().getBoolean(PREF_MEDIA_IGNORES_LIST, false),
+                    GBApplication.getPrefs().getBoolean(
+                        NotificationListener.PREF_MEDIA_IGNORES_APP_LIST,
+                        NotificationListener.DEFAULT_MEDIA_IGNORES_APP_LIST,
+                    ),
                     GBApplication.getPrefs().getBoolean(PREF_CALLS_IGNORE_LIST, true),
                 )
             }
@@ -264,8 +268,8 @@ class NotificationAppListViewModel(application: Application) : AndroidViewModel(
     }
 
     fun setMediaIgnoresList(enabled: Boolean) {
-        LOG.debug("Storing {} = {}", PREF_MEDIA_IGNORES_LIST, enabled)
-        GBApplication.getPrefs().preferences.edit { putBoolean(PREF_MEDIA_IGNORES_LIST, enabled) }
+        LOG.debug("Storing {} = {}", NotificationListener.PREF_MEDIA_IGNORES_APP_LIST, enabled)
+        GBApplication.getPrefs().preferences.edit { putBoolean(NotificationListener.PREF_MEDIA_IGNORES_APP_LIST, enabled) }
         defaults.update { it?.copy(mediaIgnoresList = enabled) }
     }
 
@@ -392,7 +396,6 @@ class NotificationAppListViewModel(application: Application) : AndroidViewModel(
     companion object {
         private val LOG = LoggerFactory.getLogger(NotificationAppListViewModel::class.java)
 
-        private const val PREF_MEDIA_IGNORES_LIST = "notification_media_ignores_application_list"
         private const val PREF_CALLS_IGNORE_LIST = "notification_calls_ignore_application_list"
         private const val LABEL_BATCH_SIZE = 50
     }
