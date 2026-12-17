@@ -6,7 +6,7 @@
     <string name="vb_update_check_sub_available">发现新版本：%1$s</string>
     <string name="vb_update_check_checking">正在从 GitHub Releases 检查更新…</string>
     <string name="vb_update_auto_title">自动检查更新</string>
-    <string name="vb_update_auto_sub">每天启动时静默检查一次 GitHub Releases</string>
+    <string name="vb_update_auto_sub">每天打开应用时静默检查一次 GitHub Releases</string>
     <string name="vb_update_beta_title">接收测试版（Beta）更新</string>
     <string name="vb_update_beta_sub">抢先获取正式版之前的公开测试版本</string>
     <string name="vb_update_up_to_date">当前已是最新版本（%1$s）</string>
