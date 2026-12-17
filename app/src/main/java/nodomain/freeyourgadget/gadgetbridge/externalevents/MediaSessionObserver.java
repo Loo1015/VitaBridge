@@ -273,8 +273,7 @@ public class MediaSessionObserver {
 
     @Nullable
     private PendingUpdate computePendingUpdateLocked(final List<MediaController> active) {
-        final MediaController best = MediaSessionSelector.selectBestController(
-                active, MediaSessionSelector.getLastActivePackageName());
+        final MediaController best = MediaSessionSelector.selectAndTrackController(active);
         if (best == null) {
             if (hadActiveSession) {
                 hadActiveSession = false;
@@ -290,9 +289,6 @@ public class MediaSessionObserver {
         }
 
         hadActiveSession = true;
-        if (MediaSessionSelector.isPlayingOrBuffering(best.getPlaybackState())) {
-            MediaSessionSelector.rememberPackage(best.getPackageName());
-        }
 
         final MusicSpec musicSpec = MediaManager.extractMusicSpec(best.getMetadata());
         final MusicStateSpec stateSpec = MediaManager.extractMusicStateSpec(best.getPlaybackState());

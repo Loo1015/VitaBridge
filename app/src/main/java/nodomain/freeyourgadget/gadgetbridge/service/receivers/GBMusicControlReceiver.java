@@ -134,7 +134,6 @@ public class GBMusicControlReceiver extends BroadcastReceiver {
                     return;
                 }
 
-                MediaSessionSelector.rememberPackage(controller.getPackageName());
                 LOG.debug("Will send {} to media controller for {}", musicCmd, controller.getPackageName());
 
                 dispatchToController(controller, musicCmd);
@@ -302,10 +301,8 @@ public class GBMusicControlReceiver extends BroadcastReceiver {
                 return audioPlayer;
             }
 
-            final MediaController controller = MediaSessionSelector.selectBestController(
-                    controllers, MediaSessionSelector.getLastActivePackageName());
+            final MediaController controller = MediaSessionSelector.selectAndTrackController(controllers);
             if (controller != null) {
-                MediaSessionSelector.rememberPackage(controller.getPackageName());
                 return controller.getPackageName();
             }
             return audioPlayer;
