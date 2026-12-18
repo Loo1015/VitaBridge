@@ -150,6 +150,13 @@ public class CalendarManager {
         return calendarEventList;
     }
 
+    static boolean isLocalReminder(final int method, final int minutes) {
+        // METHOD_DEFAULT may carry an explicit lead time. MINUTES_DEFAULT has no usable offset.
+        return (method == CalendarContract.Reminders.METHOD_ALERT ||
+                method == CalendarContract.Reminders.METHOD_DEFAULT) &&
+                minutes != CalendarContract.Reminders.MINUTES_DEFAULT;
+    }
+
     private List<CalendarEvent> getCalendarEvents(final int lookaheadDays) {
         final List<CalendarEvent> calendarEventList = new ArrayList<>();
 
@@ -267,16 +274,18 @@ public class CalendarManager {
                 )) {
                     if (reminderCursor != null && reminderCursor.getCount() > 0) {
                         final List<Long> reminders = new ArrayList<>();
+                        final int minutesColumn = reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.MINUTES);
+                        final int methodColumn = reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.METHOD);
                         while (reminderCursor.moveToNext()) {
-                            int minutes = reminderCursor.getInt(reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.MINUTES));
-                            int method = reminderCursor.getInt(reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.METHOD));
-                            LOG.trace("Reminder Method: {}, Minutes: {}", method, minutes);
-
-                            if (method == 1) //METHOD_ALERT
-                                reminders.add(calEvent.getBegin() - minutes * 60 * 1000L);
-
+                            if (reminderCursor.isNull(minutesColumn) || reminderCursor.isNull(methodColumn)) {
+                                continue;
+                            }
+                            final int minutes = reminderCursor.getInt(minutesColumn);
+                            final int method = reminderCursor.getInt(methodColumn);
+                            if (isLocalReminder(method, minutes)) {
+                                reminders.add(calEvent.getBegin() - minutes * 60_000L);
+                            }
                         }
-                        reminderCursor.close();
 
                         calEvent.setRemindersAbsoluteTs(reminders);
                     }

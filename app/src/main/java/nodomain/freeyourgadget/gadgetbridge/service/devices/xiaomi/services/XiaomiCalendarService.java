@@ -21,9 +21,8 @@ import static nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.Dev
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
@@ -46,7 +45,7 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
 
     private static final int MAX_EVENTS = 50; // TODO confirm actual limit
 
-    private final Set<CalendarEvent> lastSync = new HashSet<>();
+    private CalendarInfo.List lastSync;
 
     public XiaomiCalendarService(final XiaomiSupport support) {
         super(support);
@@ -59,7 +58,7 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
 
     @Override
     public void initialize() {
-        lastSync.clear();
+        lastSync = null;
         syncCalendar();
     }
 
@@ -92,13 +91,12 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
 
         if (!syncEnabled) {
             LOG.debug("Calendar sync is disabled");
-            lastSync.clear();
             calendarSync.setDisabled(true);
         } else {
             final CalendarManager upcomingEvents = new CalendarManager(getSupport().getContext(), getSupport().getDevice().getAddress());
             final List<CalendarEvent> calendarEvents = upcomingEvents.getCalendarEventList();
 
-            final Set<CalendarEvent> thisSync = new HashSet<>();
+            final long now = System.currentTimeMillis();
             int nEvents = 0;
 
             for (final CalendarEvent calendarEvent : calendarEvents) {
@@ -107,44 +105,49 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
                     break;
                 }
 
-                thisSync.add(calendarEvent);
-
-                int notifyMinutesBefore = 0;
-                if (!calendarEvent.getRemindersAbsoluteTs().isEmpty()) {
-                    notifyMinutesBefore = (int) ((calendarEvent.getBeginSeconds() * 1000L - calendarEvent.getRemindersAbsoluteTs().get(0)) / (1000 * 60));
-                }
-
-                final var xiaomiCalendarEvent = CalendarInfo.newBuilder()
-                        .setTitle(calendarEvent.getTitle())
-                        .setDescription(StringUtils.ensureNotNull(calendarEvent.getDescription()))
-                        .setLocation(StringUtils.ensureNotNull(calendarEvent.getLocation()))
-                        .setStart(calendarEvent.getBeginSeconds())
-                        .setEnd((int) (calendarEvent.getEnd() / 1000))
-                        .setAllDay(calendarEvent.isAllDay())
-                        .setNotifyMinutesBefore(notifyMinutesBefore)
-                        .build();
-
-                calendarSync.addEvent(xiaomiCalendarEvent);
+                calendarSync.addEvent(buildEvent(calendarEvent, now));
             }
-
-            if (thisSync.equals(lastSync)) {
-                LOG.debug("Already synced this set of events, won't send to device");
-                return;
-            }
-
-            lastSync.clear();
-            lastSync.addAll(thisSync);
         }
 
-        LOG.debug("Syncing {} calendar events", lastSync.size());
+        // The next reminder may change between syncs even when the source event is identical.
+        final CalendarInfo.List payload = calendarSync.build();
+        if (syncEnabled && payload.equals(lastSync)) {
+            LOG.debug("Already synced this set of events, won't send to device");
+            return;
+        }
 
+        LOG.debug("Syncing {} calendar events", payload.getEventCount());
         getSupport().sendCommand(
                 "sync calendar",
                 XiaomiProto.Command.newBuilder()
                         .setType(COMMAND_TYPE)
                         .setSubtype(CMD_CALENDAR_SET)
-                        .setCalendar(Calendar.newBuilder().setCalendarSync(calendarSync))
+                        .setCalendar(Calendar.newBuilder().setCalendarSync(payload))
                         .build()
         );
+        lastSync = payload;
+    }
+
+    static CalendarInfo buildEvent(final CalendarEvent event, final long now) {
+        final CalendarInfo.Builder builder = CalendarInfo.newBuilder()
+                .setTitle(StringUtils.ensureNotNull(event.getTitle()))
+                .setDescription(StringUtils.ensureNotNull(event.getDescription()))
+                .setLocation(StringUtils.ensureNotNull(event.getLocation()))
+                .setStart(event.getBeginSeconds())
+                .setEnd((int) (event.getEnd() / 1000))
+                .setAllDay(event.isAllDay());
+
+        // Xiaomi has one optional offset. Absence and an explicit zero (at start) are distinct.
+        // Reminder rows are unordered. Pick the next one, never an expired alarm.
+        long next = Long.MAX_VALUE;
+        for (final long reminder : event.getRemindersAbsoluteTs()) {
+            if (reminder >= now && reminder <= event.getBegin() && reminder < next) {
+                next = reminder;
+            }
+        }
+        if (next != Long.MAX_VALUE) {
+            builder.setNotifyMinutesBefore((int) TimeUnit.MILLISECONDS.toMinutes(event.getBegin() - next));
+        }
+        return builder.build();
     }
 }
