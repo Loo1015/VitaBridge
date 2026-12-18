@@ -17,43 +17,16 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.annotation.DrawableRes
-import androidx.core.content.ContextCompat
-import nodomain.freeyourgadget.gadgetbridge.R
 
-/**
- * Direction A single source of truth for programmatic filter chip strips.
- *
- * Mirrors `Widget.VitaBridge.NotificationFilter`: a 32dp full-pill visual inside a 48dp touch
- * target, 13sp Bold, 14dp horizontal padding and 8dp spacing. Selection is expressed only through
- * semantic tokens — selected is `vb_bg_pill_teal_solid` + `vb_on_accent`, unselected is
- * `vb_bg_pill_white_outline` + `vb_ink2` — so no call site ever hard-codes white on brand teal.
- *
- * Used by the supported-devices category strip; XML chip groups keep using the matching
- * `Widget.VitaBridge.NotificationFilter` style.
- */
+/** A single-select strip using the same row capsules as standalone actions. */
 object VitaBridgeFilterChips {
-    const val PILL_RADIUS_DP = 99
-    const val VISUAL_HEIGHT_DP = 32
-    const val TOUCH_TARGET_DP = 48
     const val SPACING_DP = 8
-    const val PADDING_HORIZONTAL_DP = 14
-    const val TEXT_SP = 13f
-
-    // Resource ids are not compile-time constants under non-transitive R classes, so these stay
-    // `val` (a `const val` would fold to 0 and throw NotFoundException at runtime).
-    @DrawableRes
-    private val SELECTED_BG = R.drawable.vb_bg_pill_teal_solid
-    @DrawableRes
-    private val UNSELECTED_BG = R.drawable.vb_bg_pill_white_outline
 
     /**
      * A horizontal strip of filter chips.
@@ -84,14 +57,9 @@ object VitaBridgeFilterChips {
             chipRows.forEachIndexed { i, chip ->
                 val selected = i == index
                 chip.isSelected = selected
-                // Paint the pill background on the 32dp visual pill, NOT the 48dp touch wrapper.
-                val pill = labelViews[i]
-                pill.setBackgroundResource(if (selected) SELECTED_BG else UNSELECTED_BG)
-                pill.setTextColor(
-                    ContextCompat.getColor(
-                        context,
-                        if (selected) R.color.vb_on_accent else R.color.vb_ink2,
-                    ),
+                VitaBridgeButtons.applyTone(
+                    labelViews[i],
+                    if (selected) VitaBridgeButtons.Tone.PRIMARY else VitaBridgeButtons.Tone.SECONDARY,
                 )
             }
         }
@@ -106,54 +74,20 @@ object VitaBridgeFilterChips {
         }
 
         labels.forEachIndexed { index, label ->
-            val pill = TextView(context).apply {
-                text = label
-                textSize = TEXT_SP
-                setTypeface(null, android.graphics.Typeface.BOLD)
-                maxLines = 1
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                minWidth = 0
-                minimumWidth = 0
-                minHeight = dp(context, VISUAL_HEIGHT_DP)
-                minimumHeight = dp(context, VISUAL_HEIGHT_DP)
-                setPadding(dp(context, PADDING_HORIZONTAL_DP), 0, dp(context, PADDING_HORIZONTAL_DP), 0)
-                isClickable = false
-                isFocusable = false
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            val chip = object : FrameLayout(context) {
-                override fun getAccessibilityClassName(): CharSequence = Button::class.java.name
-            }.apply {
-                minimumHeight = dp(context, TOUCH_TARGET_DP)
-                minimumWidth = dp(context, TOUCH_TARGET_DP)
-                isClickable = true
-                isFocusable = true
-                isEnabled = true
-                contentDescription = label
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    dp(context, TOUCH_TARGET_DP),
-                ).apply {
-                    if (chipRows.isNotEmpty()) marginStart = dp(context, spacingDp)
-                }
-                addView(
-                    pill,
-                    FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        dp(context, VISUAL_HEIGHT_DP),
-                        Gravity.CENTER,
-                    ),
-                )
-                VitaBridgeUiMode.applyRippleForeground(this, PILL_RADIUS_DP)
-                setOnClickListener {
+            val chip = VitaBridgeButtons.rowCapsule(
+                context, label, VitaBridgeButtons.Tone.SECONDARY,
+                onClick = {
                     applySelection(index)
                     onSelected(index)
-                }
+                },
+            )
+            chip.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                if (index > 0) marginStart = VitaBridgeUiMode.dp(context, spacingDp)
             }
             chipRows += chip
-            labelViews += pill
+            labelViews += pillOf(chip)
             root.addView(chip)
         }
         applySelection(if (selectedIndex in labels.indices) selectedIndex else -1)
@@ -163,9 +97,5 @@ object VitaBridgeFilterChips {
 
     /** Resolves the visual pill of a chip produced by [build]. */
     @JvmStatic
-    fun pillOf(chip: View): TextView = requireNotNull(chip as? ViewGroup) {
-        "View is not a VitaBridgeFilterChips chip"
-    }.getChildAt(0) as TextView
-
-    private fun dp(context: Context, value: Int): Int = VitaBridgeUiMode.dp(context, value)
+    fun pillOf(chip: View): TextView = VitaBridgeButtons.pillOf(chip)
 }

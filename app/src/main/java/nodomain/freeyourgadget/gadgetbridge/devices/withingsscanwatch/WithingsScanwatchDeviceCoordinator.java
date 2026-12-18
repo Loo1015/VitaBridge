@@ -46,6 +46,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.Spo2Sample;
 import nodomain.freeyourgadget.gadgetbridge.service.DeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.ServiceDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.withingssteelhr.activity.WithingsActivitySummaryParser;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.withingssteelhr.WithingsBaseDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.withingsscanwatch.WithingsScanwatchDeviceSupport;
 
 public class WithingsScanwatchDeviceCoordinator extends AbstractBLEDeviceCoordinator {
@@ -185,6 +186,11 @@ public class WithingsScanwatchDeviceCoordinator extends AbstractBLEDeviceCoordin
     @Override
     public int getSmartWakeupMaxInterval(@NonNull GBDevice device) {
         return 60;
+    }
+
+    @Override
+    public Integer resolveSmartWakeupInterval(@NonNull GBDevice device, Integer minutes) {
+        return (int) WithingsBaseDeviceSupport.clampSmartWakeupInterval(minutes, getSmartWakeupMaxInterval(device));
     }
 
     @Override

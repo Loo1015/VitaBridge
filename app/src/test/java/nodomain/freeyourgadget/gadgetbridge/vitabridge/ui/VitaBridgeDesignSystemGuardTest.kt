@@ -170,7 +170,7 @@ class VitaBridgeDesignSystemGuardTest {
     private val fragmentRoundButtonCaps = mapOf(
         "fragment_vb_devices.xml" to 1,
         "fragment_vb_today.xml" to 2,
-        // Workouts header calendar + import are now aligned on the secondary white-outline pill.
+        // The calendar and import actions share a raised capsule.
         "fragment_vb_workouts.xml" to 0,
     )
 

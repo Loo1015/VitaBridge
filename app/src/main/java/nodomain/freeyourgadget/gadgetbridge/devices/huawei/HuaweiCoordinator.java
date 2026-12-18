@@ -43,6 +43,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.ComputedHrvSummarySampleProv
 import nodomain.freeyourgadget.gadgetbridge.devices.DefaultSleepSessionProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.FallbackSleepSessionProvider;
 import nodomain.freeyourgadget.gadgetbridge.devices.HuaweiStressSampleProvider;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Alarms;
 import nodomain.freeyourgadget.gadgetbridge.devices.InstallHandler;
 import nodomain.freeyourgadget.gadgetbridge.devices.RealtimeHeartRateMode;
 import nodomain.freeyourgadget.gadgetbridge.devices.SampleProvider;
@@ -182,6 +183,11 @@ public abstract class HuaweiCoordinator extends AbstractDeviceCoordinator {
     @Override
     public boolean supportsSmartWakeupInterval(@NonNull final GBDevice device, final int alarmPosition) {
         return supportsSmartWakeup(device, alarmPosition);
+    }
+
+    @Override
+    public Integer resolveSmartWakeupInterval(@NonNull GBDevice device, Integer minutes) {
+        return minutes == null ? Alarms.SmartAlarm.DEFAULT_AHEAD_MINUTES : minutes;
     }
 
     @Override

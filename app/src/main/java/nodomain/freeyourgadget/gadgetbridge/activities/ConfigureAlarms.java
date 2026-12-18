@@ -23,6 +23,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.ColorStateList;
+
+import androidx.fragment.app.FragmentActivity;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -39,6 +41,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 
@@ -55,6 +58,8 @@ import nodomain.freeyourgadget.gadgetbridge.entities.Alarm;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService;
 import nodomain.freeyourgadget.gadgetbridge.util.AlarmUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAlarmEditorSheet;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 
 public class ConfigureAlarms extends AbstractGBActivity {
@@ -80,6 +85,7 @@ public class ConfigureAlarms extends AbstractGBActivity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable stopRefreshSpinnerRunnable = this::stopRefreshIndicator;
     private AlarmSyncCoordinator syncCoordinator;
+    private BottomSheetDialog activeEditorDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -205,6 +211,19 @@ public class ConfigureAlarms extends AbstractGBActivity {
             flushIfDirty();
         }
 
+        /**
+         * The editor was cancelled (back / "up") without saving. Do not mark dirty for the
+         * cancellation itself, but preserve and re-schedule any pending inline edit that was
+         * already queued before the editor opened so it is not silently dropped.
+         */
+        void onEditorCancelled() {
+            inEditor = false;
+            if (dirty) {
+                scheduler.cancel(flushTask);
+                scheduler.schedule(flushTask, INLINE_SYNC_DEBOUNCE_MS);
+            }
+        }
+
         void onBeforeRefresh() {
             scheduler.cancel(flushTask);
             flushIfDirty();
@@ -244,8 +263,13 @@ public class ConfigureAlarms extends AbstractGBActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_CONFIGURE_ALARM) {
-            updateAlarmsFromDB();
-            syncCoordinator.onEditorReturned();
+            if (resultCode == RESULT_OK) {
+                updateAlarmsFromDB();
+                syncCoordinator.onEditorReturned();
+            } else {
+                // Cancelled: AlarmDetails did not write anything, so do not push a stale list.
+                syncCoordinator.onEditorCancelled();
+            }
         }
     }
 
@@ -327,16 +351,18 @@ public class ConfigureAlarms extends AbstractGBActivity {
     }
 
     /**
-     * Opens the editor on the first free (unused) alarm slot, or informs the user that
+     * Prefers a regular alarm over a dedicated smart alarm, or informs the user that
      * the device has reached its alarm limit.
      */
     private void addAlarm() {
-        for (Alarm alarm : fullAlarmList) {
-            if (alarm.getUnused()) {
-                prepareUnusedSlotForCreate(alarm, resolveCurrentDevice());
-                configureAlarm(alarm);
-                return;
-            }
+        final GBDevice current = resolveCurrentDevice();
+        final Alarm slot = current != null && VitaBridgeUiMode.isEnabled()
+                ? AlarmSlots.firstFree(current, fullAlarmList)
+                : fullAlarmList.stream().filter(Alarm::getUnused).findFirst().orElse(null);
+        if (slot != null) {
+            prepareUnusedSlotForCreate(slot, current);
+            configureAlarm(slot);
+            return;
         }
         if (!fullAlarmList.isEmpty()) {
             Toast.makeText(
@@ -433,10 +459,36 @@ public class ConfigureAlarms extends AbstractGBActivity {
     }
 
     public void configureAlarm(Alarm alarm) {
+        final GBDevice current = resolveCurrentDevice();
+        if (VitaBridgeUiMode.isEnabled() && current != null) {
+            if (activeEditorDialog != null && activeEditorDialog.isShowing()) {
+                activeEditorDialog.dismiss();
+            }
+            syncCoordinator.onEditorOpening();
+            activeEditorDialog = VitaBridgeAlarmEditorSheet.show(
+                    (FragmentActivity) this, current, alarm, alarm.getUnused(),
+                    () -> {
+                        activeEditorDialog = null;
+                        updateAlarmsFromDB();
+                        syncCoordinator.onEditorReturned();
+                    },
+                    () -> {
+                        activeEditorDialog = null;
+                        updateAlarmsFromDB();
+                        syncCoordinator.onEditorReturned();
+                    },
+                    () -> {
+                        activeEditorDialog = null;
+                        syncCoordinator.onEditorCancelled();
+                    },
+                    fullAlarmList
+            );
+            return;
+        }
         syncCoordinator.onEditorOpening();
         Intent startIntent = new Intent(getApplicationContext(), AlarmDetails.class);
         startIntent.putExtra(Alarm.EXTRA_ALARM, alarm);
-        startIntent.putExtra(GBDevice.EXTRA_DEVICE, resolveCurrentDevice());
+        startIntent.putExtra(GBDevice.EXTRA_DEVICE, current);
         startActivityForResult(startIntent, REQ_CONFIGURE_ALARM);
     }
 
@@ -471,6 +523,10 @@ public class ConfigureAlarms extends AbstractGBActivity {
 
     @Override
     protected void onDestroy() {
+        if (activeEditorDialog != null && activeEditorDialog.isShowing()) {
+            activeEditorDialog.dismiss();
+        }
+        activeEditorDialog = null;
         syncCoordinator.onDestroy();
         mainHandler.removeCallbacks(stopRefreshSpinnerRunnable);
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mReceiver);

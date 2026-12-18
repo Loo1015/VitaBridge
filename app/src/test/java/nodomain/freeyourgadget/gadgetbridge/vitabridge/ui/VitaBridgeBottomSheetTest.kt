@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Typeface
 import android.view.ContextThemeWrapper
 import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -111,7 +112,7 @@ class VitaBridgeBottomSheetTest {
     }
 
     @Test
-    fun rootAppliesCanonicalTopBottomPaddingAndNeverClips() {
+    fun nonScrollingRootAppliesCanonicalPaddingAndPreservesShadows() {
         val ctx = context()
         val sheet = VitaBridgeBottomSheet.create(ctx)
         assertEquals(VitaBridgeUiMode.dp(ctx, VitaBridgeBottomSheet.ROOT_TOP_PADDING_DP), sheet.root.paddingTop)
@@ -126,6 +127,7 @@ class VitaBridgeBottomSheetTest {
         val ctx = context()
         val sheet = VitaBridgeBottomSheet.create(ctx, title = "选择主题强调色", scrollable = true)
         val scroller = requireNotNull(sheet.scroller)
+        assertTrue("The shell must keep scrolled content below the pinned header", sheet.root.clipChildren)
         assertTrue("Scroll viewport must be a NestedScrollView", scroller is NestedScrollView)
         assertTrue("A scroll viewport always clips", scroller.clipChildren)
         assertTrue(scroller.clipToPadding)
@@ -172,6 +174,61 @@ class VitaBridgeBottomSheetTest {
         assertSame(sheet.dialog, shown)
         assertTrue(shown.isShowing)
         shown.dismiss()
+    }
+
+    @Test
+    fun materialHostLeavesBottomInsetsToSheetContent() {
+        for (intercept in listOf<(() -> Boolean)?>(null, { false })) {
+            val sheet = VitaBridgeBottomSheet.create(context(), scrollable = true, onCancelIntercept = intercept)
+            val style = sheet.dialog.context.obtainStyledAttributes(
+                null, intArrayOf(com.google.android.material.R.attr.paddingBottomSystemWindowInsets),
+                com.google.android.material.R.attr.bottomSheetStyle, 0,
+            )
+            try {
+                assertFalse("Material must not reserve the IME a second time", style.getBoolean(0, true))
+            } finally {
+                style.recycle()
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "mdpi")
+    fun scrollableEditorKeepsHeaderAndFocusedFieldAboveKeyboard() {
+        val ctx = context()
+        val sheet = VitaBridgeBottomSheet.create(ctx, title = "New alarm", subtitle = "Tomorrow", scrollable = true)
+        val viewport = requireNotNull(sheet.scroller)
+        sheet.body.addView(View(ctx), 280, 400)
+        val edit = EditText(ctx)
+        sheet.body.addView(edit, 280, 48)
+        val root = sheet.root
+        val modal = requireNotNull(sheet.dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet))
+        fun layout(ime: Int) {
+            ViewCompat.dispatchApplyWindowInsets(modal, WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, ime))
+                .build())
+            modal.measure(
+                View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(688, View.MeasureSpec.AT_MOST),
+            )
+            modal.layout(0, 0, modal.measuredWidth, modal.measuredHeight)
+        }
+        layout(0)
+        assertTrue(edit.requestFocus())
+        val initialHeight = viewport.height
+        layout(317)
+        assertEquals(0, modal.paddingBottom)
+        assertEquals(317 + VitaBridgeBottomSheet.ROOT_BOTTOM_PADDING_DP, root.paddingBottom)
+        assertTrue(requireNotNull(sheet.header).height > 0)
+        assertTrue(root.clipChildren)
+        assertTrue(viewport.top >= requireNotNull(sheet.header).bottom)
+        assertTrue(viewport.height in edit.height until initialHeight)
+        assertTrue(viewport.bottom <= root.height - 317)
+        assertTrue(edit.top >= viewport.scrollY)
+        assertTrue(edit.bottom <= viewport.scrollY + viewport.height)
+        layout(0)
+        assertEquals(initialHeight, viewport.height)
+        assertEquals(0, viewport.scrollY)
     }
 
     @Test

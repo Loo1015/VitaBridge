@@ -1059,7 +1059,7 @@ public abstract class WithingsBaseDeviceSupport extends AbstractBTLESingleDevice
         }
     }
 
-    static short clampSmartWakeupInterval(final Integer interval, final int maxInterval) {
+    public static short clampSmartWakeupInterval(final Integer interval, final int maxInterval) {
         if (interval != null && interval > 0) {
             return (short) Math.min(interval, maxInterval);
         }

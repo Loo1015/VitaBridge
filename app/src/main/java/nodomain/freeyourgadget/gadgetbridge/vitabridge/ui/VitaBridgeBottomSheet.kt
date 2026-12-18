@@ -17,10 +17,12 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
 import android.view.Gravity
 import android.view.View
+import android.widget.EditText
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -48,8 +50,8 @@ import nodomain.freeyourgadget.gadgetbridge.R
  * - [create] with `scrollable = true`: the body sits inside a strictly clipped [NestedScrollView],
  *   so tall sheets scroll while the handle and heading stay pinned.
  *
- * AGENTS.md red line: the scroll viewport always clips (`clipChildren = true`); only the
- * non-scrolling root/body columns disable clipping so nested `MaterialCardView` shadows render.
+ * The shell clips the scrolling viewport to its own bounds. The body keeps its gutters
+ * unclipped so nested `MaterialCardView` shadows render inside the viewport.
  */
 object VitaBridgeBottomSheet {
     const val HANDLE_WIDTH_DP = 38
@@ -98,10 +100,11 @@ object VitaBridgeBottomSheet {
         scrollable: Boolean = false,
         onCancelIntercept: (() -> Boolean)? = null,
     ): SheetHandle {
+        val theme = R.style.ThemeOverlay_VitaBridge_BottomSheetDialog
         val dialog = if (onCancelIntercept == null) {
-            BottomSheetDialog(context)
+            BottomSheetDialog(context, theme)
         } else {
-            object : BottomSheetDialog(context) {
+            object : BottomSheetDialog(context, theme) {
                 override fun cancel() {
                     if (onCancelIntercept.invoke()) {
                         if (behavior.state == BottomSheetBehavior.STATE_HIDDEN) {
@@ -115,7 +118,9 @@ object VitaBridgeBottomSheet {
         }
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            clipChildren = false
+            // The parent bounds the scroller itself. Clipping only the scroller's children
+            // still lets the tall body paint over the pinned header when the IME opens.
+            clipChildren = scrollable
             clipToPadding = false
             setPadding(0, dp(context, ROOT_TOP_PADDING_DP), 0, dp(context, ROOT_BOTTOM_PADDING_DP))
         }
@@ -163,6 +168,16 @@ object VitaBridgeBottomSheet {
             }
             root.addView(viewport, MATCH_PARENT, WRAP_CONTENT)
             scroller = viewport
+            // Focus may arrive before the keyboard. Reveal the whole field once the
+            // viewport has its new bounds, including when the IME changes height.
+            viewport.addOnLayoutChangeListener { view, _, top, _, bottom, _, oldTop, _, oldBottom ->
+                if (bottom - top < oldBottom - oldTop) {
+                    val editor = view.findFocus() as? EditText ?: return@addOnLayoutChangeListener
+                    val rect = Rect()
+                    editor.getDrawingRect(rect)
+                    editor.requestRectangleOnScreen(rect, true)
+                }
+            }
             // The shared shell hands the sheet a plain LinearLayout, so the NestedScrollView height
             // cap that applyVitaBridgeBottomSheet normally derives cannot trigger; apply it here.
             dialog.behavior.maxHeight = scrollMaxHeight(dialog)

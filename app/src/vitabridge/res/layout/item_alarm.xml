@@ -33,6 +33,30 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <ImageView
+                android:id="@+id/alarm_snooze"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/vb_bg_circle_tint"
+                android:padding="6dp"
+                android:contentDescription="@string/alarm_snooze"
+                android:src="@drawable/ic_activity_sleep"
+                android:visibility="gone"
+                app:tint="@color/vb_teal_ink" />
+
+            <ImageView
+                android:id="@+id/alarm_smart_wakeup"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/vb_bg_circle_tint"
+                android:padding="6dp"
+                android:contentDescription="@string/alarm_smart_wakeup"
+                android:src="@drawable/ic_alarm_smart_wake"
+                android:visibility="gone"
+                app:tint="@color/vb_teal_ink" />
+
             <TextView
                 android:id="@+id/alarm_item_time"
                 android:layout_width="wrap_content"
@@ -43,26 +67,6 @@
                 android:textColor="@color/vb_ink"
                 android:textSize="32sp"
                 android:textStyle="bold" />
-
-            <ImageView
-                android:id="@+id/alarm_snooze"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginStart="8dp"
-                android:contentDescription="@string/alarm_snooze"
-                android:src="@drawable/ic_activity_sleep"
-                android:visibility="gone"
-                app:tint="@color/vb_ink3" />
-
-            <ImageView
-                android:id="@+id/alarm_smart_wakeup"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:layout_marginStart="8dp"
-                android:contentDescription="@string/alarm_smart_wakeup"
-                android:src="@drawable/ic_alarm_smart_wake"
-                android:visibility="gone"
-                app:tint="@color/vb_ink3" />
 
             <View
                 android:layout_width="0dp"
@@ -95,73 +99,38 @@
 
             <androidx.appcompat.widget.AppCompatCheckedTextView
                 android:id="@+id/alarm_item_monday"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/alarm_mon_short"
-                android:textColor="@color/alarm_dow"
-                android:textSize="12sp" />
+                style="@style/Widget.VitaBridge.AlarmDay"
+                android:text="@string/alarm_mon_short" />
 
             <androidx.appcompat.widget.AppCompatCheckedTextView
                 android:id="@+id/alarm_item_tuesday"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/alarm_tue_short"
-                android:textColor="@color/alarm_dow"
-                android:textSize="12sp" />
+                style="@style/Widget.VitaBridge.AlarmDay"
+                android:text="@string/alarm_tue_short" />
 
             <androidx.appcompat.widget.AppCompatCheckedTextView
                 android:id="@+id/alarm_item_wednesday"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/alarm_wed_short"
-                android:textColor="@color/alarm_dow"
-                android:textSize="12sp" />
+                style="@style/Widget.VitaBridge.AlarmDay"
+                android:text="@string/alarm_wed_short" />
 
             <androidx.appcompat.widget.AppCompatCheckedTextView
                 android:id="@+id/alarm_item_thursday"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/alarm_thu_short"
-                android:textColor="@color/alarm_dow"
-                android:textSize="12sp" />
+                style="@style/Widget.VitaBridge.AlarmDay"
+                android:text="@string/alarm_thu_short" />
 
             <androidx.appcompat.widget.AppCompatCheckedTextView
                 android:id="@+id/alarm_item_friday"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/alarm_fri_short"
-                android:textColor="@color/alarm_dow"
-                android:textSize="12sp" />
+                style="@style/Widget.VitaBridge.AlarmDay"
+                android:text="@string/alarm_fri_short" />
 
             <androidx.appcompat.widget.AppCompatCheckedTextView
                 android:id="@+id/alarm_item_saturday"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/alarm_sat_short"
-                android:textColor="@color/alarm_dow"
-                android:textSize="12sp" />
+                style="@style/Widget.VitaBridge.AlarmDay"
+                android:text="@string/alarm_sat_short" />
 
             <androidx.appcompat.widget.AppCompatCheckedTextView
                 android:id="@+id/alarm_item_sunday"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/alarm_sun_short"
-                android:textColor="@color/alarm_dow"
-                android:textSize="12sp" />
+                style="@style/Widget.VitaBridge.AlarmDay"
+                android:text="@string/alarm_sun_short" />
         </LinearLayout>
     </LinearLayout>
 

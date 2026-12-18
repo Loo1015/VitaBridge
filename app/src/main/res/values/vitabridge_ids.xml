@@ -68,4 +68,12 @@
     <item name="vb_picker_search" type="id" />
     <item name="vb_picker_card" type="id" />
     <item name="vb_picker_chev" type="id" />
+    <item type="id" name="vb_alarm_save" />
+    <item type="id" name="vb_alarm_delete" />
+    <item type="id" name="vb_alarm_label" />
+    <item type="id" name="vb_alarm_smart" />
+    <item type="id" name="vb_alarm_advance" />
+    <item type="id" name="vb_alarm_presets" />
+    <item type="id" name="vb_alarm_weekdays" />
+    <item type="id" name="vb_alarm_repeat_summary" />
 </resources>

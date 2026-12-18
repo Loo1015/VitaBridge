@@ -1,8 +1,27 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- VitaBridgeBottomSheet already reserves max(navigation bars, IME) on its root.
+         Material's default modal also pads design_bottom_sheet by the full IME height. -->
+    <style name="ThemeOverlay.VitaBridge.BottomSheetDialog" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.VitaBridge.BottomSheet.Modal</item>
+    </style>
+
+    <style name="Widget.VitaBridge.BottomSheet.Modal" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="paddingBottomSystemWindowInsets">false</item>
+    </style>
+
     <style name="ThemeOverlay.VitaBridge.DialogWheel" parent="">
         <item name="android:textColorPrimary">@color/vb_ink</item>
         <item name="android:colorControlNormal">@color/vb_teal</item>
+    </style>
+
+    <style name="ThemeOverlay.VitaBridge.AlarmWheel" parent="ThemeOverlay.VitaBridge.DialogWheel">
+        <item name="android:textAppearanceMedium">@style/TextAppearance.VitaBridge.Num.Wheel</item>
+    </style>
+
+    <style name="TextAppearance.VitaBridge.Num.Wheel" parent="TextAppearance.VitaBridge.Num">
+        <!-- The framework wheel reads Android font attributes without AppCompat. -->
+        <item name="android:fontFamily">@font/vb_num_regular</item>
     </style>
 
     <!-- light theme -->

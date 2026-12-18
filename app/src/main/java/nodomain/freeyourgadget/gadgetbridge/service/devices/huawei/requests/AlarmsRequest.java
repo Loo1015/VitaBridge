@@ -68,7 +68,7 @@ public class AlarmsRequest extends Request {
                         (byte) alarm.getHour(),
                         (byte) alarm.getMinute(),
                         (byte) alarm.getRepetition(),
-                        smartWakeupInterval == null ? 5 : smartWakeupInterval.byteValue()
+                        smartWakeupInterval == null ? Alarms.SmartAlarm.DEFAULT_AHEAD_MINUTES : smartWakeupInterval.byteValue()
                 )
         );
     }

@@ -21,6 +21,7 @@
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginHorizontal="4dp"
         app:cardBackgroundColor="@color/vb_sheet"
         app:cardCornerRadius="0dp"
         app:cardElevation="4dp"

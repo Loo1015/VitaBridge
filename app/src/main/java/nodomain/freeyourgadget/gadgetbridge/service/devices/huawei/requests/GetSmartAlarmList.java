@@ -62,7 +62,7 @@ public class GetSmartAlarmList extends Request {
                             0,
                             smartAlarm.status,
                             true,
-                            (int) smartAlarm.aheadTime,
+                            smartAlarm.aheadTime & 0xff,
                             false,
                             smartAlarm.repeat,
                             smartAlarm.startHour,

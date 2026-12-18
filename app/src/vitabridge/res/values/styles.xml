@@ -1,5 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <style name="Widget.VitaBridge.AlarmDay" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">2dp</item>
+        <item name="android:minHeight">26dp</item>
+        <item name="android:checkMark">@null</item>
+        <item name="checkMarkCompat">@null</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:textAlignment">center</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/vb_alarm_day_text</item>
+        <item name="android:background">@drawable/vb_bg_alarm_day</item>
+    </style>
+
     <style name="Widget.App.MaterialSwitch" parent="Widget.VitaBridge.SlimSwitch">
         <item name="trackDecoration">@null</item>
         <item name="thumbIcon">@null</item>

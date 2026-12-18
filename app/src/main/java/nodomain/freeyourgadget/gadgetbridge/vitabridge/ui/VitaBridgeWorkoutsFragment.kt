@@ -1464,8 +1464,9 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbWorkoutsFilterText.text = label
         binding.vbWorkoutsFilterText.setTextColor(color)
         binding.vbWorkoutsFilterChevron.setColorFilter(color)
-        binding.vbWorkoutsFilterVisual.setBackgroundResource(
-            if (category == null) R.drawable.vb_bg_pill_white_outline else R.drawable.vb_bg_pill_teal_tint
+        VitaBridgeButtons.applySurface(
+            binding.vbWorkoutsFilterVisual,
+            if (category == null) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
         )
         binding.vbWorkoutsFilterPill.contentDescription = getString(R.string.vb_workouts_filter_current, label)
     }

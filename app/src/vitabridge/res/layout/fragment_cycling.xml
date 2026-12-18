@@ -4,6 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@android:color/transparent"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:padding="16dp"
     app:columnCount="2">
 
@@ -11,6 +13,8 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         app:layout_columnSpan="2"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical">
 
         <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeConclusionView

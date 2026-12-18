@@ -105,6 +105,20 @@ class VitaBridgeButtonsTest {
     }
 
     @Test
+    fun raisedActionsCastOneShadowAndClearItOnSelection() {
+        for (icon in listOf(null, R.drawable.ic_vb_plus)) {
+            val wrapper = VitaBridgeButtons.rowCapsule(context(), "Add", Tone.SECONDARY, leadingIconRes = icon)
+            measureAndLayout(wrapper)
+            val visual = wrapper.getChildAt(0)
+            assertEquals(48, wrapper.measuredHeight)
+            assertEquals(2f, visual.elevation, 0f)
+            if (icon != null) assertEquals(0f, VitaBridgeButtons.pillOf(wrapper).elevation, 0f)
+            VitaBridgeButtons.updateRowCapsule(wrapper, "Selected", Tone.TONAL)
+            assertEquals(0f, visual.elevation, 0f)
+        }
+    }
+
+    @Test
     fun fullUsesAFullPillBackgroundForEveryTone() {
         val ctx = context()
         for (tone in Tone.entries) {

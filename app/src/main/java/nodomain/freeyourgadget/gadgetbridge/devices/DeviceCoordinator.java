@@ -724,6 +724,12 @@ public interface DeviceCoordinator {
      */
     int getSmartWakeupMaxInterval(@NonNull GBDevice device);
 
+    /** Effective minutes before the alarm, including any fallback applied by the device writer. */
+    @Nullable
+    default Integer resolveSmartWakeupInterval(@NonNull GBDevice device, @Nullable Integer minutes) {
+        return minutes;
+    }
+
     /**
      * Returns an optional human-readable description explaining how smart wakeup works on this
      * device, or {@code null} if no description should be shown.

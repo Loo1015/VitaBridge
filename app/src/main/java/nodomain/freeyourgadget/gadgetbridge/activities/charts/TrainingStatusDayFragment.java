@@ -53,6 +53,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.workouts.StatTileGridUtil
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.TrainingStatus;
+import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 
 public class TrainingStatusDayFragment extends AbstractChartFragment<TrainingStatusDayFragment.TrainingStatusDayData> {
     private static final int WEEK_DAYS = 7;
@@ -159,7 +160,7 @@ public class TrainingStatusDayFragment extends AbstractChartFragment<TrainingSta
             column.addView(block, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(selected ? 26 : 18)));
 
             final TextView letter = new TextView(requireContext());
-            letter.setText(dayOfWeek.getDisplayName(TextStyle.NARROW, locale));
+            letter.setText(DateTimeUtils.getNarrowDayOfWeekLabel(dayOfWeek, locale));
             letter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             letter.setTextColor(MaterialColors.getColor(letter, selected ? R.attr.textColorPrimary : R.attr.textColorSecondary));
             letter.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);

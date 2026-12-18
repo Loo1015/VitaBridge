@@ -164,6 +164,48 @@ public class ConfigureAlarmsRefreshGateTest extends TestBase {
     }
 
     @Test
+    public void editorCancelledWhenCleanDoesNotFlush() {
+        final FakeScheduler scheduler = new FakeScheduler();
+        final int[] flushes = {0};
+        final ConfigureAlarms.AlarmSyncCoordinator coordinator =
+                new ConfigureAlarms.AlarmSyncCoordinator(scheduler, () -> flushes[0]++);
+
+        coordinator.onEditorOpening();
+        coordinator.onEditorCancelled();
+
+        assertEquals("cancelling a clean editor must never write to the device", 0, flushes[0]);
+        assertFalse(coordinator.hasPendingSync());
+        assertNull(scheduler.pending);
+    }
+
+    @Test
+    public void editorCancelledPreservesAndReschedulesPriorInlineEdit() {
+        final FakeScheduler scheduler = new FakeScheduler();
+        final int[] flushes = {0};
+        final ConfigureAlarms.AlarmSyncCoordinator coordinator =
+                new ConfigureAlarms.AlarmSyncCoordinator(scheduler, () -> flushes[0]++);
+
+        // An inline toggle before opening the editor was already pending.
+        coordinator.onInlineEdit();
+        coordinator.onEditorOpening();
+        assertNull("editor opening pauses the inline debounce", scheduler.pending);
+
+        coordinator.onEditorCancelled();
+
+        assertEquals("cancellation itself must not flush", 0, flushes[0]);
+        assertTrue("the earlier inline edit must remain dirty", coordinator.hasPendingSync());
+        assertEquals("prior inline edit is re-scheduled with the debounce delay",
+                ConfigureAlarms.INLINE_SYNC_DEBOUNCE_MS, scheduler.lastDelayMs);
+        assertEquals("one initial inline debounce plus one re-schedule on cancel",
+                2, scheduler.scheduleCount);
+
+        scheduler.runScheduled();
+
+        assertEquals("deferred inline edit flushes once", 1, flushes[0]);
+        assertFalse(coordinator.hasPendingSync());
+    }
+
+    @Test
     public void manualRefreshFlushesPendingLocalEditFirst() {
         final FakeScheduler scheduler = new FakeScheduler();
         final int[] flushes = {0};

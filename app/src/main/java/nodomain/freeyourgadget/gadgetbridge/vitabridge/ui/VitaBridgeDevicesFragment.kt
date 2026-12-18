@@ -1348,9 +1348,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             } else {
                 null
             }
-            if (isExperimentalDevice(current)) {
-                addExperimentalSupportBanner(root, dialog, current)
-            }
             if (policy == null) {
                 addWearableFunctions(root, dialog, current, isYielded = yieldState != null)
             } else {
@@ -1365,6 +1362,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 }
             }
             addDeviceDisplayOptions(root, dialog, current, canPair, diagnosticsPhase)
+            if (isExperimentalDevice(current)) {
+                addExperimentalSupportBanner(root, dialog, current)
+            }
             addDeviceRemoveAction(root, dialog, current)
             if (scrollY > 0) scroller.post { scroller.scrollTo(0, scrollY) }
         }

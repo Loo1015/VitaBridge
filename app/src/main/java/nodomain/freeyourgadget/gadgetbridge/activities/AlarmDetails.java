@@ -18,13 +18,18 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.activities;
 
+import android.annotation.SuppressLint;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.format.DateFormat;
+import android.view.Menu;
+import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.NumberPicker;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.TooltipCompat;
@@ -34,6 +39,7 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.timepicker.MaterialTimePicker;
 import com.google.android.material.timepicker.TimeFormat;
 
+import java.text.DateFormatSymbols;
 import java.text.NumberFormat;
 import java.time.DayOfWeek;
 import java.time.format.TextStyle;
@@ -58,6 +64,10 @@ import nodomain.freeyourgadget.gadgetbridge.util.StringUtils;
 
 public class AlarmDetails extends AbstractGBActivity {
     private static final String TAG_TIME_PICKER = "ALARM_TIME_PICKER";
+    private static final int[] WEEKDAY_REPETITION_BITS = {
+        Alarm.ALARM_MON, Alarm.ALARM_TUE, Alarm.ALARM_WED, Alarm.ALARM_THU,
+        Alarm.ALARM_FRI, Alarm.ALARM_SAT, Alarm.ALARM_SUN,
+    };
 
     private ActivityAlarmDetailsBinding binding;
 
@@ -87,8 +97,9 @@ public class AlarmDetails extends AbstractGBActivity {
             binding.smartWakeupIntervalLayout.setEnabled(isChecked);
         });
 
-        updateTimeText();
-        binding.cardTime.setOnClickListener(v -> showTimePicker());
+        setupTimeWheels();
+
+        binding.alarmTime.setOnClickListener(v -> showTimePicker());
         // The picker is restored by the fragment manager, without its listener
         final Fragment restoredTimePicker = getSupportFragmentManager().findFragmentByTag(TAG_TIME_PICKER);
         if (restoredTimePicker instanceof MaterialTimePicker) {
@@ -177,9 +188,14 @@ public class AlarmDetails extends AbstractGBActivity {
         }
 
         binding.titleLayout.setVisibility(shouldShowTitle() ? View.VISIBLE : View.GONE);
-        binding.title.setText(alarm.getTitle());
-
         final int titleLimit = getAlarmTitleLimit();
+        if (shouldShowTitle() && !supportsAlarmTitlePresets() && alarm.getUnused()
+                && StringUtils.isEmpty(alarm.getTitle())) {
+            binding.title.setText(resolveDefaultTitle(smartAlarmForced,
+                    getString(R.string.menuitem_alarm), getString(R.string.alarm_smart_wakeup), titleLimit));
+        } else {
+            binding.title.setText(alarm.getTitle());
+        }
         if (titleLimit > 0) {
             binding.title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(titleLimit)});
         }
@@ -217,12 +233,59 @@ public class AlarmDetails extends AbstractGBActivity {
         binding.cbSaturday.setChecked(alarm.getRepetition(Alarm.ALARM_SAT));
         binding.cbSunday.setChecked(alarm.getRepetition(Alarm.ALARM_SUN));
 
+        // Live repeat summary: reflect the initial selection and every subsequent chip toggle.
+        updateRepeatSummary();
+        final Chip[] weekdayChips = {
+            binding.cbMonday, binding.cbTuesday, binding.cbWednesday, binding.cbThursday,
+            binding.cbFriday, binding.cbSaturday, binding.cbSunday,
+        };
+        for (final Chip chip : weekdayChips) {
+            chip.setOnCheckedChangeListener((buttonView, isChecked) -> updateRepeatSummary());
+        }
+
         binding.cardLabel.setVisibility(hasVisibleChild(binding.cardLabelContent) ? View.VISIBLE : View.GONE);
         binding.cardOptions.setVisibility(hasVisibleChild(binding.cardOptionsContent) ? View.VISIBLE : View.GONE);
     }
 
     @Override
+    public boolean onCreateOptionsMenu(final Menu menu) {
+        getMenuInflater().inflate(R.menu.alarm_details, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(final MenuItem item) {
+        final int itemId = item.getItemId();
+        if (itemId == R.id.alarm_action_save) {
+            saveAndFinish();
+            return true;
+        }
+        if (itemId == android.R.id.home) {
+            // Back / Up cancels: never commit UI state to the DB.
+            setResult(RESULT_CANCELED);
+            finish();
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
+    }
+
+    @Override
+    public void onBackPressed() {
+        setResult(RESULT_CANCELED);
+        finish();
+    }
+
+    private void saveAndFinish() {
+        updateAlarm();
+        setResult(RESULT_OK);
+        finish();
+    }
+
+    @Override
     protected void onSaveInstanceState(@NonNull final Bundle outState) {
+        // Preserve unsaved edits across configuration changes / backgrounding without marking
+        // the slot as used or writing a partial alarm to the DB.
+        applyUiToAlarm();
         super.onSaveInstanceState(outState);
         outState.putSerializable(nodomain.freeyourgadget.gadgetbridge.model.Alarm.EXTRA_ALARM, alarm);
     }
@@ -239,9 +302,196 @@ public class AlarmDetails extends AbstractGBActivity {
     private static void setDayOfWeekLabel(final Chip chip, final DayOfWeek dayOfWeek) {
         final Locale locale = Locale.getDefault();
         final String fullName = dayOfWeek.getDisplayName(TextStyle.FULL_STANDALONE, locale);
-        chip.setText(dayOfWeek.getDisplayName(TextStyle.NARROW_STANDALONE, locale));
+        chip.setText(DateTimeUtils.getNarrowDayOfWeekLabel(dayOfWeek, locale));
         chip.setContentDescription(fullName);
         TooltipCompat.setTooltipText(chip, fullName);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Testable pure helpers
+    // ---------------------------------------------------------------------------------------
+
+    public static String resolveDefaultTitle(final boolean forcedSmartWakeup, final String normalDefault,
+                                      final String smartDefault, final int titleLimit) {
+        String candidate = forcedSmartWakeup ? smartDefault : normalDefault;
+        if (titleLimit > 0 && candidate.length() > titleLimit) {
+            candidate = candidate.substring(0, titleLimit);
+        }
+        return candidate;
+    }
+
+    public static String resolveTitleForSave(final String rawInput, final boolean shouldShowTitle,
+                                      final boolean forcedSmartWakeup, final String normalDefault,
+                                      final String smartDefault, final int titleLimit) {
+        if (!shouldShowTitle) {
+            return rawInput != null ? rawInput : "";
+        }
+        String candidate = rawInput == null ? "" : rawInput.trim();
+        if (candidate.isEmpty()) {
+            return resolveDefaultTitle(forcedSmartWakeup, normalDefault, smartDefault, titleLimit);
+        }
+        if (titleLimit > 0 && candidate.length() > titleLimit) {
+            candidate = candidate.substring(0, titleLimit);
+        }
+        return candidate;
+    }
+
+    public static String formatRepeatSummary(final android.content.Context context, final int repetitionMask) {
+        if (repetitionMask == nodomain.freeyourgadget.gadgetbridge.model.Alarm.ALARM_ONCE) {
+            return context.getString(R.string.vb_alarms_repeat_once);
+        }
+        if (repetitionMask == Alarm.ALARM_DAILY) {
+            return context.getString(R.string.vb_alarms_repeat_daily);
+        }
+        final int weekdays = Alarm.ALARM_MON | Alarm.ALARM_TUE | Alarm.ALARM_WED | Alarm.ALARM_THU | Alarm.ALARM_FRI;
+        if (repetitionMask == weekdays) {
+            return context.getString(R.string.vb_alarms_repeat_weekdays);
+        }
+        final int weekends = Alarm.ALARM_SAT | Alarm.ALARM_SUN;
+        if (repetitionMask == weekends) {
+            return context.getString(R.string.vb_alarms_repeat_weekends);
+        }
+        final int[] shortLabels = {
+            R.string.alarm_mon_short, R.string.alarm_tue_short, R.string.alarm_wed_short,
+            R.string.alarm_thu_short, R.string.alarm_fri_short, R.string.alarm_sat_short,
+            R.string.alarm_sun_short,
+        };
+        String separator = context.getString(R.string.vb_alarms_repeat_separator);
+        // Some resource loaders (including Robolectric's) trim trailing whitespace from a
+        // <string>, turning ", " into ",". Restore the visible spacing for a readable summary.
+        if (!separator.isEmpty() && !Character.isWhitespace(separator.charAt(separator.length() - 1))
+                && !"、".equals(separator)) {
+            separator = separator + " ";
+        }
+        final StringBuilder sb = new StringBuilder();
+        for (final int bit : AlarmUtils.orderByFirstDayOfWeek(asList(WEEKDAY_REPETITION_BITS))) {
+            if ((repetitionMask & bit) == 0) {
+                continue;
+            }
+            final int index = indexOf(WEEKDAY_REPETITION_BITS, bit);
+            if (sb.length() > 0) {
+                sb.append(separator);
+            }
+            sb.append(context.getString(shortLabels[index]));
+        }
+        return sb.toString();
+    }
+
+    private static int indexOf(final int[] values, final int value) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == value) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static List<Integer> asList(final int[] values) {
+        final List<Integer> list = new java.util.ArrayList<>(values.length);
+        for (final int value : values) {
+            list.add(value);
+        }
+        return list;
+    }
+
+    private void updateRepeatSummary() {
+        final int repetitionMask = AlarmUtils.createRepetitionMask(
+            binding.cbMonday.isChecked(), binding.cbTuesday.isChecked(), binding.cbWednesday.isChecked(),
+            binding.cbThursday.isChecked(), binding.cbFriday.isChecked(), binding.cbSaturday.isChecked(),
+            binding.cbSunday.isChecked()
+        );
+        binding.alarmRepeatSummary.setText(formatRepeatSummary(this, repetitionMask));
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Inline circular-scrolling time wheels
+    // ---------------------------------------------------------------------------------------
+
+    private void setupTimeWheels() {
+        final boolean is24Hour = DateFormat.is24HourFormat(this);
+
+        if (is24Hour) {
+            configureWheel(binding.alarmHourPicker, 0, 23, "%02d", R.string.vb_dialog_hour, true);
+            configureWheel(binding.alarmMinutePicker, 0, 59, "%02d", R.string.vb_dialog_minute, true);
+            binding.alarmPeriodPicker.setVisibility(View.GONE);
+        } else {
+            configureWheel(binding.alarmHourPicker, 1, 12, "%d", R.string.vb_dialog_hour, true);
+            configureWheel(binding.alarmMinutePicker, 0, 59, "%02d", R.string.vb_dialog_minute, true);
+            final String[] amPm = DateFormatSymbols.getInstance(Locale.getDefault()).getAmPmStrings();
+            binding.alarmPeriodPicker.setMinValue(0);
+            binding.alarmPeriodPicker.setMaxValue(1);
+            binding.alarmPeriodPicker.setDisplayedValues(amPm);
+            binding.alarmPeriodPicker.setWrapSelectorWheel(false);
+            binding.alarmPeriodPicker.setContentDescription(getString(R.string.vb_dialog_day_period));
+            binding.alarmPeriodPicker.setVisibility(View.VISIBLE);
+            installWheelTouchGuard(binding.alarmPeriodPicker);
+        }
+
+        // The scrolling parent must not steal the wheel's vertical drag gestures.
+        installWheelTouchGuard(binding.alarmHourPicker);
+        installWheelTouchGuard(binding.alarmMinutePicker);
+
+        final NumberPicker.OnValueChangeListener onWheelChanged = (picker, oldVal, newVal) -> {
+            final int hour = binding.alarmHourPicker.getValue();
+            final int minute = binding.alarmMinutePicker.getValue();
+            if (is24Hour) {
+                alarm.setHour(hour);
+            } else {
+                final int hour12 = hour % 12;
+                alarm.setHour(binding.alarmPeriodPicker.getValue() == 1 ? hour12 + 12 : hour12);
+            }
+            alarm.setMinute(minute);
+            updateTimeText();
+        };
+        binding.alarmHourPicker.setOnValueChangedListener(onWheelChanged);
+        binding.alarmMinutePicker.setOnValueChangedListener(onWheelChanged);
+        binding.alarmPeriodPicker.setOnValueChangedListener(onWheelChanged);
+
+        restoreWheelsFromAlarm();
+        updateTimeText();
+    }
+
+    private void configureWheel(final NumberPicker picker, final int min, final int max,
+                                final String format, final int contentDescriptionRes,
+                                final boolean wrap) {
+        picker.setMinValue(min);
+        picker.setMaxValue(max);
+        picker.setWrapSelectorWheel(wrap);
+        final String[] displayed = new String[max - min + 1];
+        for (int i = min; i <= max; i++) {
+            displayed[i - min] = String.format(Locale.US, format, i);
+        }
+        picker.setDisplayedValues(displayed);
+        picker.setContentDescription(getString(contentDescriptionRes));
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private static void installWheelTouchGuard(final NumberPicker picker) {
+        picker.setOnTouchListener((v, event) -> {
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+                v.getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                v.getParent().requestDisallowInterceptTouchEvent(false);
+            }
+            return false; // let NumberPicker handle the drag normally
+        });
+    }
+
+    private void restoreWheelsFromAlarm() {
+        if (DateFormat.is24HourFormat(this)) {
+            binding.alarmHourPicker.setValue(clamp(alarm.getHour(), 0, 23));
+        } else {
+            final int hour = alarm.getHour();
+            final int hour12 = hour % 12;
+            binding.alarmHourPicker.setValue(hour12 == 0 ? 12 : hour12);
+            binding.alarmPeriodPicker.setValue(hour >= 12 ? 1 : 0);
+        }
+        binding.alarmMinutePicker.setValue(clamp(alarm.getMinute(), 0, 59));
+    }
+
+    private static int clamp(final int value, final int min, final int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private void updateTimeText() {
@@ -251,7 +501,7 @@ public class AlarmDetails extends AbstractGBActivity {
     private void showTimePicker() {
         final MaterialTimePicker timePicker = new MaterialTimePicker.Builder()
             .setTimeFormat(DateFormat.is24HourFormat(this) ? TimeFormat.CLOCK_24H : TimeFormat.CLOCK_12H)
-            .setInputMode(MaterialTimePicker.INPUT_MODE_CLOCK)
+            .setInputMode(MaterialTimePicker.INPUT_MODE_KEYBOARD)
             .setHour(alarm.getHour())
             .setMinute(alarm.getMinute())
             .build();
@@ -263,6 +513,7 @@ public class AlarmDetails extends AbstractGBActivity {
         timePicker.addOnPositiveButtonClickListener(v -> {
             alarm.setHour(timePicker.getHour());
             alarm.setMinute(timePicker.getMinute());
+            restoreWheelsFromAlarm();
             updateTimeText();
         });
     }
@@ -324,28 +575,13 @@ public class AlarmDetails extends AbstractGBActivity {
         return device.getDeviceCoordinator().getAlarmTitlePresets(device);
     }
 
-    @Override
-    public boolean onOptionsItemSelected(final MenuItem item) {
-        final int itemId = item.getItemId();
-        if (itemId == android.R.id.home) {
-            // back button
-            finish();
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
-
-    private void updateAlarm() {
-        // Saving a previously-unused (empty) slot always marks it as used and enabled
-        if (alarm.getUnused()) {
-            alarm.setUnused(false);
-            alarm.setEnabled(true);
-        }
-        alarm.setSmartWakeup(supportsSmartWakeup(alarm.getPosition()) && binding.cbSmartWakeup.isChecked());
-        String interval = binding.cbSmartWakeupInterval.getText().toString();
-        alarm.setSmartWakeupInterval(interval.isEmpty() ? null : Integer.parseInt(interval));
-        alarm.setSnooze(supportsSnoozing() && binding.cbSnooze.isChecked());
-        int repetitionMask = AlarmUtils.createRepetitionMask(
+    /**
+     * Copies the current UI selections into the in-memory alarm without flipping {@code unused}
+     * and without writing to the DB. Used by {@link #onSaveInstanceState(Bundle)} so unsaved
+     * edits survive configuration changes / backgrounding.
+     */
+    private void applyUiToAlarm() {
+        final int repetitionMask = AlarmUtils.createRepetitionMask(
             binding.cbMonday.isChecked(),
             binding.cbTuesday.isChecked(),
             binding.cbWednesday.isChecked(),
@@ -355,26 +591,38 @@ public class AlarmDetails extends AbstractGBActivity {
             binding.cbSunday.isChecked()
         );
         alarm.setRepetition(repetitionMask);
+        alarm.setSmartWakeup(supportsSmartWakeup(alarm.getPosition()) && binding.cbSmartWakeup.isChecked());
+        final String interval = binding.cbSmartWakeupInterval.getText().toString();
+        alarm.setSmartWakeupInterval(interval.isEmpty() ? null : Integer.parseInt(interval));
+        alarm.setSnooze(supportsSnoozing() && binding.cbSnooze.isChecked());
         alarm.setBacklight(binding.cbBacklight.isChecked());
         if (supportsAlarmTitlePresets()) {
             final ALARM_LABEL alarmLabel = textToAlarmLabel.get(binding.presetLabelSpinner.getText().toString());
-            if (alarmLabel != null) {
-                alarm.setTitle(alarmLabel.name());
-            } else {
-                alarm.setTitle("");
-            }
+            alarm.setTitle(alarmLabel != null ? alarmLabel.name() : "");
         } else {
-            alarm.setTitle(binding.title.getText().toString());
+            alarm.setTitle(resolveTitleForSave(
+                binding.title.getText().toString(),
+                shouldShowTitle(),
+                forcedSmartWakeup(alarm.getPosition()),
+                getString(R.string.menuitem_alarm),
+                getString(R.string.alarm_smart_wakeup),
+                getAlarmTitleLimit()
+            ));
         }
         final ALARM_SOUND alarmSound = textToAlarmSound.get(binding.soundModeSpinner.getText().toString());
         alarm.setSoundCode(Objects.requireNonNullElse(alarmSound, ALARM_SOUND.UNSET).ordinal());
         alarm.setDescription(binding.description.getText().toString());
-        DBHelper.store(alarm);
+        // Time is already kept in sync by the wheel/keyboard listeners.
     }
 
-    @Override
-    protected void onPause() {
-        updateAlarm();
-        super.onPause();
+    private void updateAlarm() {
+        // Saving a previously-unused (empty) slot always marks it as used and enabled.
+        final boolean wasUnused = alarm.getUnused();
+        applyUiToAlarm();
+        if (wasUnused) {
+            alarm.setUnused(false);
+            alarm.setEnabled(true);
+        }
+        DBHelper.store(alarm);
     }
 }

@@ -52,7 +52,7 @@ class VitaBridgeFilterChipsTest {
         assertEquals(ctx.getColor(R.color.vb_ink2), chips.labels[1].currentTextColor)
         assertTrue(chips.labels[1].currentTextColor != ctx.getColor(android.R.color.white))
         assertNull("48dp touch wrapper must stay transparent", unselected.background)
-        assertNotNull("32dp visual pill must carry the sunk outline pill", chips.labels[1].background)
+        assertEquals(ctx.resources.getDimension(R.dimen.vb_button_secondary_elevation), chips.labels[1].elevation, 0f)
     }
 
     @Test
@@ -66,8 +66,8 @@ class VitaBridgeFilterChipsTest {
         val pill = VitaBridgeFilterChips.pillOf(chip)
         assertEquals(VitaBridgeUiMode.dp(ctx, 32), pill.minimumHeight)
         assertEquals(
-            VitaBridgeFilterChips.TEXT_SP,
-            pill.textSize / ctx.resources.displayMetrics.scaledDensity,
+            ctx.resources.getDimension(R.dimen.vb_button_capsule_text),
+            pill.textSize,
             0.01f,
         )
         assertEquals(VitaBridgeUiMode.dp(ctx, 14), pill.paddingLeft)

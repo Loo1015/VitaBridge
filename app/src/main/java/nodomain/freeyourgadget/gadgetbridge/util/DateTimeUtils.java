@@ -29,9 +29,11 @@ import java.text.FieldPosition;
 import java.text.ParseException;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.TextStyle;
 import java.time.ZoneOffset;
 import java.util.Calendar;
 import java.util.Date;
@@ -240,6 +242,58 @@ public class DateTimeUtils {
 
     public static String formatTime(int hours, int minutes) {
         return String.format(Locale.US, "%02d", hours) + ":" + String.format(Locale.US, "%02d", minutes);
+    }
+
+    /**
+     * Narrow (single-character) standalone weekday label that is safe on all locales.
+     *
+     * <p>Android's desugared {@code DateTimeTextProviderHelper} compares the default locale to
+     * {@link Locale#SIMPLIFIED_CHINESE} / {@link Locale#TRADITIONAL_CHINESE} by reference identity,
+     * which is false for the usual {@code zh-Hans-CN} / {@code zh-Hant-TW} locales. It then falls
+     * back to the first code point of the full weekday name, producing "星" for all seven Chinese
+     * days. Reading ICU's narrow weekday table directly avoids that fallback. For Chinese we also
+     * hard-code the canonical labels as a guard against broken ROMs and JVM unit tests where the
+     * {@code android.icu} stubs throw or return empty values.
+     */
+    @NonNull
+    public static String getNarrowDayOfWeekLabel(@NonNull final DayOfWeek dayOfWeek, @NonNull final Locale locale) {
+        // Index 1 = Sunday ... 7 = Saturday (Calendar day-of-week numbering).
+        final int calendarDay = dayOfWeek.getValue() % 7 + 1;
+
+        if ("zh".equals(locale.getLanguage())) {
+            // On Android, ICU gives the correct narrow label. Under JVM unit tests the
+            // android.icu stubs throw, so we catch broadly and fall back to the fixed table.
+            try {
+                final android.icu.text.DateFormatSymbols symbols =
+                        android.icu.text.DateFormatSymbols.getInstance(locale);
+                final String[] narrow = symbols.getWeekdays(
+                        android.icu.text.DateFormatSymbols.STANDALONE,
+                        android.icu.text.DateFormatSymbols.NARROW);
+                final String label = narrow != null && calendarDay < narrow.length ? narrow[calendarDay] : null;
+                if (label != null && !label.isEmpty() && !"星".equals(label)) {
+                    return label;
+                }
+            } catch (final Throwable ignored) {
+                // android.icu is a stub in JVM unit tests (or a broken ROM implementation).
+            }
+            final String[] chinese = {"一", "二", "三", "四", "五", "六", "日"};
+            return chinese[dayOfWeek.getValue() - 1];
+        }
+
+        try {
+            final android.icu.text.DateFormatSymbols symbols =
+                    android.icu.text.DateFormatSymbols.getInstance(locale);
+            final String[] narrow = symbols.getWeekdays(
+                    android.icu.text.DateFormatSymbols.STANDALONE,
+                    android.icu.text.DateFormatSymbols.NARROW);
+            final String label = narrow != null && calendarDay < narrow.length ? narrow[calendarDay] : null;
+            if (label != null && !label.isEmpty()) {
+                return label;
+            }
+        } catch (final Throwable ignored) {
+            // fall through to java.time below
+        }
+        return dayOfWeek.getDisplayName(TextStyle.NARROW_STANDALONE, locale);
     }
 
     /**

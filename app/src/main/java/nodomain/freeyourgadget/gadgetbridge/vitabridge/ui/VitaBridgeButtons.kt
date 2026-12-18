@@ -23,6 +23,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.StateListDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -46,7 +47,7 @@ import nodomain.freeyourgadget.gadgetbridge.R
  * - [rowCapsule]  Tier 2, row / card inline action. 32dp visual pill inside a 48dp touch wrapper.
  * - [inline]      Tier 3, compact micro-pill. 28dp visual pill inside a 48dp touch wrapper.
  *
- * All tiers use full-pill 999dp corners, bold weight, allCaps = false and elevation 0.
+ * All tiers use full-pill 999dp corners, bold weight and allCaps = false.
  * [Tone] maps 1:1 onto the semantic colour tokens, so call sites never pick raw
  * colours: [Tone.PRIMARY] is `vb_on_accent` on `vb_teal`, [Tone.DANGER_SOLID] is `vb_on_danger` on
  * `vb_coral`, and so on.
@@ -54,8 +55,9 @@ import nodomain.freeyourgadget.gadgetbridge.R
 object VitaBridgeButtons {
     enum class Tone {
         PRIMARY,        // vb_bg_pill_teal_solid + vb_on_accent
+        SELECTED,       // vb_bg_pill_selected + vb_on_teal_deep
         TONAL,          // vb_bg_pill_teal_tint  + vb_teal_ink
-        SECONDARY,      // vb_bg_pill_white_outline + vb_ink2
+        SECONDARY,      // vb_sheet + vb_ink2, with the same shadow as Today's actions
         DANGER_SOLID,   // vb_bg_pill_coral_solid + vb_on_danger
         DANGER_TONAL,   // vb_bg_pill_coral_tint + vb_coral
     }
@@ -71,8 +73,9 @@ object VitaBridgeButtons {
     @DrawableRes
     private fun backgroundRes(tone: Tone): Int = when (tone) {
         Tone.PRIMARY -> R.drawable.vb_bg_pill_teal_solid
+        Tone.SELECTED -> R.drawable.vb_bg_pill_selected
         Tone.TONAL -> R.drawable.vb_bg_pill_teal_tint
-        Tone.SECONDARY -> R.drawable.vb_bg_pill_white_outline
+        Tone.SECONDARY -> R.drawable.vb_bg_pill_secondary
         Tone.DANGER_SOLID -> R.drawable.vb_bg_pill_coral_solid
         Tone.DANGER_TONAL -> R.drawable.vb_bg_pill_coral_tint
     }
@@ -80,6 +83,7 @@ object VitaBridgeButtons {
     @ColorRes
     private fun inkRes(tone: Tone): Int = when (tone) {
         Tone.PRIMARY -> R.color.vb_on_accent
+        Tone.SELECTED -> R.color.vb_on_teal_deep
         Tone.TONAL -> R.color.vb_teal_ink
         Tone.SECONDARY -> R.color.vb_ink2
         Tone.DANGER_SOLID -> R.color.vb_on_danger
@@ -151,7 +155,7 @@ object VitaBridgeButtons {
         text = text,
         tone = tone,
         visualHeightDp = ROW_CAPSULE_VISUAL_HEIGHT_DP,
-        textSizeSp = 12.5f,
+        textSizePx = context.resources.getDimension(R.dimen.vb_button_capsule_text),
         horizontalPaddingDp = horizontalPaddingDp,
         onClick = onClick,
         leadingIconRes = leadingIconRes,
@@ -175,7 +179,7 @@ object VitaBridgeButtons {
         val visualParent = pill.parent
         val ink = ContextCompat.getColor(wrapper.context, inkRes(tone))
         if (visualParent is LinearLayout) {
-            visualParent.setBackgroundResource(backgroundRes(tone))
+            applySurface(visualParent, tone)
             pill.setTextColor(ink)
             pill.setBackgroundColor(Color.TRANSPARENT)
         } else {
@@ -208,7 +212,7 @@ object VitaBridgeButtons {
         text = text,
         tone = tone,
         visualHeightDp = INLINE_VISUAL_HEIGHT_DP,
-        textSizeSp = 12f,
+        textSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, context.resources.displayMetrics),
         horizontalPaddingDp = horizontalPaddingDp,
         onClick = onClick,
         enabled = enabled,
@@ -219,7 +223,12 @@ object VitaBridgeButtons {
     fun applyTone(view: TextView, tone: Tone) {
         val ctx = view.context
         view.setTextColor(ContextCompat.getColor(ctx, inkRes(tone)))
+        applySurface(view, tone)
+    }
+
+    internal fun applySurface(view: View, tone: Tone) {
         view.setBackgroundResource(backgroundRes(tone))
+        view.elevation = if (tone == Tone.SECONDARY) view.resources.getDimension(R.dimen.vb_button_secondary_elevation) else 0f
     }
 
     /** Resolves the inner visual pill of a [rowCapsule] / [inline] wrapper. */
@@ -233,7 +242,7 @@ object VitaBridgeButtons {
         text: CharSequence,
         tone: Tone,
         visualHeightDp: Int,
-        textSizeSp: Float,
+        textSizePx: Float,
         horizontalPaddingDp: Int,
         onClick: (() -> Unit)?,
         @DrawableRes leadingIconRes: Int? = null,
@@ -246,7 +255,7 @@ object VitaBridgeButtons {
         val pill = TextView(context).apply {
             id = R.id.vb_button_pill
             this.text = text
-            textSize = textSizeSp
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setTypeface(null, Typeface.BOLD)
@@ -257,7 +266,8 @@ object VitaBridgeButtons {
             minHeight = visualHeight
             minimumHeight = visualHeight
             setPadding(padH, padV, padH, padV)
-            applyTone(this, tone)
+            setTextColor(ink)
+            if (leadingIconRes == null) applySurface(this, tone)
         }
         val visual: View = if (leadingIconRes == null) {
             pill
@@ -267,7 +277,7 @@ object VitaBridgeButtons {
                 gravity = Gravity.CENTER
                 minimumHeight = visualHeight
                 setPadding(padH, padV, padH, padV)
-                setBackgroundResource(backgroundRes(tone))
+                applySurface(this, tone)
                 addView(ImageView(context).apply {
                     id = R.id.vb_button_icon
                     layoutParams = LinearLayout.LayoutParams(
@@ -290,6 +300,7 @@ object VitaBridgeButtons {
         }.apply {
             minimumHeight = VitaBridgeUiMode.dp(context, TOUCH_TARGET_DP)
             minimumWidth = VitaBridgeUiMode.dp(context, TOUCH_TARGET_DP)
+            clipChildren = false
             contentDescription = text
             addView(
                 visual,

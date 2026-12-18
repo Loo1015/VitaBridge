@@ -83,6 +83,7 @@ public class Alarms {
     }
 
     public static class SmartAlarm {
+        public static final int DEFAULT_AHEAD_MINUTES = 5;
         public byte index;
         public boolean status;
         public byte startHour;

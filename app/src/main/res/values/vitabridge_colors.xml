@@ -18,7 +18,9 @@
     <color name="vb_on_danger">#FFFFFF</color>   <!-- 4.28:1 on vb_coral -->
     <!-- Dark lettering maintains contrast on the onboarding CTA's bright teal in both palettes. -->
     <color name="vb_welcome_on_teal">@color/vb_on_accent</color>
-    <color name="vb_teal_ink">#07706A</color>
+    <color name="vb_teal_deep">#07706A</color>
+    <color name="vb_on_teal_deep">#FFFFFF</color>
+    <color name="vb_teal_ink">@color/vb_teal_deep</color>
     <color name="vb_teal_tint">#DDF5F1</color>
     <color name="vb_button_tonal_bg">#EBF6F4</color>
     <color name="vb_button_tonal_stroke">#C7E5E0</color>

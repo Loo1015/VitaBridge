@@ -87,7 +87,9 @@
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
         <ListView
             android:id="@+id/discovery_device_candidates_list"
@@ -106,12 +108,15 @@
             android:layout_height="match_parent"
             android:clipChildren="true"
             android:clipToPadding="false"
+            android:paddingHorizontal="4dp"
             android:fillViewport="true"
             android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="top"
                 android:orientation="vertical"
                 android:paddingVertical="4dp">

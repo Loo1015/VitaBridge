@@ -55,19 +55,20 @@
 
             <FrameLayout
                 android:id="@+id/vb_workouts_btn_calendar"
+                android:clipChildren="false"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:clickable="true"
                 android:contentDescription="@string/vb_cd_show_calendar"
                 android:focusable="true">
 
-                <!-- White secondary pill matching the inline import capsule: same
-                     vb_bg_pill_white_outline, 32dp visual height in a 48dp touch target. -->
+                <!-- Match the import capsule, with a separate 48dp touch target. -->
                 <FrameLayout
                     android:layout_width="44dp"
                     android:layout_height="32dp"
                     android:layout_gravity="center"
-                    android:background="@drawable/vb_bg_pill_white_outline"
+                    android:background="@drawable/vb_bg_pill_secondary"
+                    android:elevation="@dimen/vb_button_secondary_elevation"
                     android:importantForAccessibility="no">
 
                     <ImageView
@@ -358,6 +359,7 @@
 
             <LinearLayout
                 android:id="@+id/vb_workouts_filter_pill"
+                android:clipChildren="false"
                 android:layout_width="wrap_content"
                 android:layout_height="48dp"
                 android:clickable="true"
@@ -369,8 +371,10 @@
                 <LinearLayout
                     android:id="@+id/vb_workouts_filter_visual"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:background="@drawable/vb_bg_pill_white_outline"
+                    android:layout_height="wrap_content"
+                    android:minHeight="32dp"
+                    android:background="@drawable/vb_bg_pill_secondary"
+                    android:elevation="@dimen/vb_button_secondary_elevation"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="12dp"
@@ -384,7 +388,7 @@
                         android:includeFontPadding="false"
                         android:text="@string/vb_workouts_filter_all"
                         android:textColor="@color/vb_ink2"
-                        android:textSize="14sp"
+                        android:textSize="@dimen/vb_button_capsule_text"
                         android:textStyle="bold" />
 
                     <ImageView

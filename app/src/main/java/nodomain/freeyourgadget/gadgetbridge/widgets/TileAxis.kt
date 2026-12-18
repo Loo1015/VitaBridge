@@ -9,6 +9,8 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.util.Locale
 
+import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils
+
 /**
  * Labels under the tall and wide tiles' charts.
  */
@@ -24,7 +26,7 @@ object TileAxis {
      * Narrow weekday names of the [days] days ending on [lastDay], oldest first.
      */
     fun weekdays(lastDay: LocalDate, days: Int, locale: Locale = Locale.getDefault()): List<String> =
-        (days - 1 downTo 0).map { lastDay.minusDays(it.toLong()).dayOfWeek.getDisplayName(TextStyle.NARROW, locale) }
+        (days - 1 downTo 0).map { DateTimeUtils.getNarrowDayOfWeekLabel(lastDay.minusDays(it.toLong()).dayOfWeek, locale) }
 
     /**
      * Short month names at the start, middle and end of the [weeks] weeks ending on [lastDay].
