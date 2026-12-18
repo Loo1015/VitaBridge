@@ -29,6 +29,7 @@ import android.provider.ContactsContract;
 import android.text.format.Time;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -81,6 +82,31 @@ public class CalendarManager {
         }
     }
 
+    record EventFilterSettings(
+            boolean filterCanceled,
+            boolean filterDeclined,
+            boolean filterAllDay,
+            boolean filterFocusTime,
+            boolean filterWorkingLocations
+    ) {
+    }
+
+    @VisibleForTesting
+    static boolean isCalendarSyncEnabled(final Prefs prefs) {
+        return prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR, false);
+    }
+
+    @VisibleForTesting
+    static EventFilterSettings resolveEventFilterSettings(final Prefs prefs) {
+        return new EventFilterSettings(
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_CANCELED, false),
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_DECLINED, false),
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_ALL_DAY, true),
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_FOCUS_TIME, true),
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_WORKING_LOCATION, true)
+        );
+    }
+
     public CalendarManager(final Context context, final String deviceAddress) {
         this.mContext = context;
         this.deviceAddress = deviceAddress;
@@ -103,7 +129,7 @@ public class CalendarManager {
         final List<CalendarEvent> calendarEventList = new ArrayList<>();
 
         // Calendar events
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR, false)) {
+        if (isCalendarSyncEnabled(prefs)) {
             if (mContext.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
                 calendarEventList.addAll(getCalendarEvents(lookaheadDays));
             } else {
@@ -122,6 +148,13 @@ public class CalendarManager {
         }
 
         return calendarEventList;
+    }
+
+    static boolean isLocalReminder(final int method, final int minutes) {
+        // METHOD_DEFAULT may carry an explicit lead time. MINUTES_DEFAULT has no usable offset.
+        return (method == CalendarContract.Reminders.METHOD_ALERT ||
+                method == CalendarContract.Reminders.METHOD_DEFAULT) &&
+                minutes != CalendarContract.Reminders.MINUTES_DEFAULT;
     }
 
     private List<CalendarEvent> getCalendarEvents(final int lookaheadDays) {
@@ -161,9 +194,10 @@ public class CalendarManager {
         };
 
         final Prefs prefs = new Prefs(GBApplication.getDeviceSpecificSharedPrefs(deviceAddress));
-        boolean filterCanceled = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_CANCELED, true);
-        boolean filterDeclined = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_DECLINED, true);
-        boolean filterAllDay = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_ALL_DAY, true);
+        final EventFilterSettings filters = resolveEventFilterSettings(prefs);
+        boolean filterCanceled = filters.filterCanceled();
+        boolean filterDeclined = filters.filterDeclined();
+        boolean filterAllDay = filters.filterAllDay();
 
         ArrayList<String> selectionArgsList = new ArrayList<>();
         StringJoiner selection = new StringJoiner(" AND ");
@@ -240,16 +274,18 @@ public class CalendarManager {
                 )) {
                     if (reminderCursor != null && reminderCursor.getCount() > 0) {
                         final List<Long> reminders = new ArrayList<>();
+                        final int minutesColumn = reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.MINUTES);
+                        final int methodColumn = reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.METHOD);
                         while (reminderCursor.moveToNext()) {
-                            int minutes = reminderCursor.getInt(reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.MINUTES));
-                            int method = reminderCursor.getInt(reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.METHOD));
-                            LOG.trace("Reminder Method: {}, Minutes: {}", method, minutes);
-
-                            if (method == 1) //METHOD_ALERT
-                                reminders.add(calEvent.getBegin() - minutes * 60 * 1000L);
-
+                            if (reminderCursor.isNull(minutesColumn) || reminderCursor.isNull(methodColumn)) {
+                                continue;
+                            }
+                            final int minutes = reminderCursor.getInt(minutesColumn);
+                            final int method = reminderCursor.getInt(methodColumn);
+                            if (isLocalReminder(method, minutes)) {
+                                reminders.add(calEvent.getBegin() - minutes * 60_000L);
+                            }
                         }
-                        reminderCursor.close();
 
                         calEvent.setRemindersAbsoluteTs(reminders);
                     }
@@ -397,8 +433,9 @@ public class CalendarManager {
 
     private boolean isExtendedPropertyBlacklisted(long eventId) {
         final Prefs prefs = new Prefs(GBApplication.getDeviceSpecificSharedPrefs(deviceAddress));
-        boolean filterFocusTime = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_FOCUS_TIME, true);
-        boolean filterWorkingLocations = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_WORKING_LOCATION, true);
+        final EventFilterSettings filters = resolveEventFilterSettings(prefs);
+        boolean filterFocusTime = filters.filterFocusTime();
+        boolean filterWorkingLocations = filters.filterWorkingLocations();
 
         // If both filters are disabled, or the API level is not high enough, no need to even try
         // querying the properties table.

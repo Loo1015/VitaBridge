@@ -39,13 +39,13 @@ import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.No
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRules;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationType;
-import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 
 public class SMSReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        Prefs prefs = GBApplication.getPrefs();
+        final GBPrefs prefs = GBApplication.getPrefs();
         if ("never".equals(prefs.getString("notification_mode_sms", "when_screen_off"))) {
             return;
         }
@@ -115,7 +115,7 @@ public class SMSReceiver extends BroadcastReceiver {
                                 }
                                 dndSuppressed = 1;
                         }
-                        if (prefs.getBoolean("notification_filter", false) && dndSuppressed == 1) {
+                        if (prefs.isNotificationFilterEnabled() && dndSuppressed == 1) {
                             return;
                         }
                         notificationSpec.setDndSuppressed(dndSuppressed);

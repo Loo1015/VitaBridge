@@ -48,6 +48,7 @@
     <string name="vb_permissions_privacy_policy_body">默认本机处理\nVitaBridge 使用权限连接并同步穿戴设备与体脂秤、转发选定通知、提供来电与运动功能，并读取你通过 Health Connect 授权的健康记录。核心同步与健康看板默认完全在本机运行。\n\n可选及主动触发的联网功能\n1. 天气自动推送：向 Open-Meteo 发送预报坐标，系统也可能将坐标解析为地名。\n2. Webhook 推送：将你启用的记录或事件发往你自己填写的地址。\n3. 可选云同步：仅在你登录并开启后，在 api.vitabridge.org（或你自托管的服务端）保留 30 天滚动热缓存，支持服务端静态加密存储；绝不上传设备 MAC 地址，运动 GPS 轨迹默认关闭（仅主动开启时上传）。\n4. 设备诊断报告：仅在你预览报告内容并点击发送后上传，只包含连接阶段与耗时等摘要，不含原始日志、健康记录或 MAC 地址。\n5. 应用更新检查：可选检查 GitHub 或官方镜像以获取新版本。\n6. 外部链接：仅在你点击源码或教程链接时由系统浏览器打开。\n\n设备兼容与导出\n继承自 Gadgetbridge 的第三方表盘/应用商店会在使用时连接其对应服务。SAF 本地导出仅写入你选择的目录。\n\n你的控制权\n你可随时在设置中关闭任何联网或导出功能、在系统与 Health Connect 中撤销权限，或一键删除云端数据。</string>
     <string name="vb_perm_action_open_settings">去设置</string>
     <string name="vb_perm_action_open_app_info">打开应用信息</string>
+    <string name="vb_perm_action_choose_apps">选择转发应用（可跳过）</string>
     <string name="vb_perm_action_continue">继续</string>
     <string name="vb_perm_action_cancel">取消</string>
     <string name="vb_perm_title_notify_listener">开启通知读取权限</string>

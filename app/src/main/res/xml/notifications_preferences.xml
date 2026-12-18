@@ -120,7 +120,7 @@
             app:iconSpaceReserved="false" />
 
         <ListPreference
-            android:defaultValue="0"
+            android:defaultValue="5"
             android:entries="@array/notifications_timeout"
             android:entryValues="@array/notifications_timeout_values"
             android:key="notifications_timeout"
@@ -129,7 +129,7 @@
             app:useSimpleSummaryProvider="true" />
 
         <SwitchPreferenceCompat
-            android:defaultValue="false"
+            android:defaultValue="true"
             android:key="notification_filter"
             android:layout="@layout/preference_checkbox"
             android:summary="@string/pref_summary_notification_filter"

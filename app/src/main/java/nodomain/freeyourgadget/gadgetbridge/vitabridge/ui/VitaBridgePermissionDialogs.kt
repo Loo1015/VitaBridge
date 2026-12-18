@@ -17,6 +17,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.view.children
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity
 
 /**
  * Brand-neutral Direction A permission guide dialogs backing [nodomain.freeyourgadget.gadgetbridge.util.PermissionsUtils].
@@ -40,10 +41,19 @@ object VitaBridgePermissionDialogs {
         } else {
             context.getString(R.string.vb_perm_body_notify_listener, positiveLabel)
         }
-        val auxiliaryLabel = if (needsRestrictedSettingsGuide) {
-            context.getString(R.string.vb_perm_action_open_app_info)
-        } else {
-            null
+        val auxiliaryActions = buildList {
+            if (needsRestrictedSettingsGuide) {
+                add(
+                    context.getString(R.string.vb_perm_action_open_app_info) to {
+                        openAppDetailsSettings(context)
+                    },
+                )
+            }
+            add(
+                context.getString(R.string.vb_perm_action_choose_apps) to {
+                    openNotificationAppList(context)
+                },
+            )
         }
         return showPermissionDialog(
             context = context,
@@ -51,12 +61,7 @@ object VitaBridgePermissionDialogs {
             message = message,
             positiveLabel = positiveLabel,
             badgeIcon = R.drawable.ic_vb_bell,
-            auxiliaryLabel = auxiliaryLabel,
-            onAuxiliary = if (needsRestrictedSettingsGuide) {
-                { openAppDetailsSettings(context) }
-            } else {
-                null
-            },
+            auxiliaryActions = auxiliaryActions,
             onAbandon = onAbandon,
             onConfirm = onConfirm,
         )
@@ -137,8 +142,7 @@ object VitaBridgePermissionDialogs {
         message: CharSequence,
         positiveLabel: CharSequence,
         @DrawableRes badgeIcon: Int,
-        auxiliaryLabel: CharSequence? = null,
-        onAuxiliary: (() -> Unit)? = null,
+        auxiliaryActions: List<Pair<CharSequence, () -> Unit>> = emptyList(),
         onAbandon: Runnable?,
         onConfirm: Runnable,
     ): AlertDialog {
@@ -157,11 +161,10 @@ object VitaBridgePermissionDialogs {
             negativeLabel = context.getText(R.string.vb_perm_action_cancel),
             badgeIcon = badgeIcon,
             onCancel = ::abandonOnce,
-            auxiliaryLabel = auxiliaryLabel,
-            onAuxiliary = onAuxiliary?.let { action ->
-                {
-                    // Navigating to App Info leaves the permission flow; settle once so
-                    // PermissionRequestQueue cancels cleanly instead of popping queued steps on return.
+            auxiliaryActions = auxiliaryActions.map { (label, action) ->
+                // Navigating away leaves the permission flow; settle once so
+                // PermissionRequestQueue cancels cleanly instead of popping queued steps on return.
+                label to {
                     abandonOnce()
                     action()
                 }
@@ -178,6 +181,20 @@ object VitaBridgePermissionDialogs {
             setColorFilter(ContextCompat.getColor(context, R.color.vb_teal_ink))
         }
         return dialog
+    }
+
+    private fun openNotificationAppList(context: Context) {
+        val intent = Intent(context, NotificationAppListActivity::class.java)
+        if (context !is Activity) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            context.startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, R.string.vb_permissions_settings_unavailable, Toast.LENGTH_LONG).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(context, R.string.vb_permissions_settings_unavailable, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun openAppDetailsSettings(context: Context) {

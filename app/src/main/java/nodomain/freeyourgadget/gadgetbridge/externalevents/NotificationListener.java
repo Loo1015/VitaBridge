@@ -546,7 +546,7 @@ public class NotificationListener extends NotificationListenerService {
                 effectiveFilter
         ) ? 1 : 0;
 
-        if (prefs.getBoolean("notification_filter", false) && dndSuppressed == 1) {
+        if (prefs.isNotificationFilterEnabled() && dndSuppressed == 1) {
             LOG.info("Ignoring notification from {} because of do not disturb (effectiveFilter={}, rankingMatchesFilter={})",
                     sbn.getPackageName(), effectiveFilter, rankingMatchesFilter);
             return;
@@ -630,7 +630,7 @@ public class NotificationListener extends NotificationListenerService {
         }
 
         // Ignore too frequent notifications, according to user preference
-        final int notificationsTimeoutSeconds = prefs.getInt("notifications_timeout", 0);
+        final int notificationsTimeoutSeconds = prefs.getNotificationsTimeoutSeconds();
         long curTime = System.nanoTime();
         Long notificationBurstPreventionValue = notificationBurstPrevention.get(source);
 
@@ -639,16 +639,14 @@ public class NotificationListener extends NotificationListenerService {
         final boolean newPicture = hasPicture &&
                 notification.when - lastPictureNotificationTime > TimeUnit.SECONDS.toMillis(notificationsTimeoutSeconds);
 
-        if (notificationBurstPreventionValue != null) {
+        if (isNotificationWithinTimeout(notificationBurstPrevention, source, curTime, notificationsTimeoutSeconds)) {
             long diff = curTime - notificationBurstPreventionValue;
-            if (diff < TimeUnit.SECONDS.toNanos(notificationsTimeoutSeconds)) {
-                if (!newPicture) {
-                    LOG.info("Ignoring frequent notification, last one was {} ms ago", TimeUnit.NANOSECONDS.toMillis(diff));
-                    deleteNotificationPicture(notificationSpec.getId());
-                    return;
-                } else {
-                    LOG.info("Allowing frequent notification, last one was {} ms ago", TimeUnit.NANOSECONDS.toMillis(diff));
-                }
+            if (!newPicture) {
+                LOG.info("Ignoring frequent notification, last one was {} ms ago", TimeUnit.NANOSECONDS.toMillis(diff));
+                deleteNotificationPicture(notificationSpec.getId());
+                return;
+            } else {
+                LOG.info("Allowing frequent notification, last one was {} ms ago", TimeUnit.NANOSECONDS.toMillis(diff));
             }
         }
 
@@ -784,6 +782,27 @@ public class NotificationListener extends NotificationListenerService {
         // NOTE for future developers: this call goes to implementations of DeviceService.onNotification(NotificationSpec), like in GBDeviceService
         // this does NOT directly go to implementations of DeviceSupport.onNotification(NotificationSpec)!
         GBApplication.deviceService().onNotification(notificationSpec);
+    }
+
+    /**
+     * True when the previous notification from the same source is still within the configured
+     * per-source timeout. Different sources never suppress each other, and a timeout of 0 disables
+     * rate limiting.
+     */
+    static boolean isNotificationWithinTimeout(
+            final java.util.Map<String, Long> burstPrevention,
+            final String source,
+            final long nowNanos,
+            final int timeoutSeconds
+    ) {
+        if (timeoutSeconds <= 0) {
+            return false;
+        }
+        final Long last = burstPrevention.get(source);
+        if (last == null) {
+            return false;
+        }
+        return nowNanos - last < TimeUnit.SECONDS.toNanos(timeoutSeconds);
     }
 
     static boolean isOutsideNotificationTimes(final LocalTime now, final LocalTime start, final LocalTime end) {

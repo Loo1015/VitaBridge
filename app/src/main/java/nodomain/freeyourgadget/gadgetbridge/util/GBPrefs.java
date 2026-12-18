@@ -62,6 +62,12 @@ public class GBPrefs extends Prefs {
     private static final String AUTO_START = "general_autostartonboot";
     public static final String AUTO_CONNECT_BLUETOOTH = "general_autoconnectonbluetooth";
     public static final String PING_TONE = "ping_tone";
+    public static final String PREF_NOTIFICATION_FILTER = "notification_filter";
+    public static final boolean PREF_NOTIFICATION_FILTER_DEFAULT = true;
+    public static final String PREF_NOTIFICATIONS_TIMEOUT = "notifications_timeout";
+    public static final int PREF_NOTIFICATIONS_TIMEOUT_DEFAULT = 5;
+    public static final boolean PREF_NOTIFICATION_FILTER_LEGACY_DEFAULT = false;
+    public static final int PREF_NOTIFICATIONS_TIMEOUT_LEGACY_DEFAULT = 0;
     private static final boolean AUTO_START_DEFAULT = true;
     public static final String RTL_SUPPORT = "rtl";
     public static final String RTL_CONTEXTUAL_ARABIC = "contextualArabic";
@@ -228,6 +234,14 @@ public class GBPrefs extends Prefs {
 
     public boolean getNotificationTimesEnabled() {
         return getBoolean("notification_times_enabled", false);
+    }
+
+    public boolean isNotificationFilterEnabled() {
+        return getBoolean(PREF_NOTIFICATION_FILTER, PREF_NOTIFICATION_FILTER_DEFAULT);
+    }
+
+    public int getNotificationsTimeoutSeconds() {
+        return getInt(PREF_NOTIFICATIONS_TIMEOUT, PREF_NOTIFICATIONS_TIMEOUT_DEFAULT);
     }
 
     public LocalTime getNotificationTimesStart() {

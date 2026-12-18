@@ -176,7 +176,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         val pushWhenScreenOn = prefs.getBoolean("notifications_generic_whenscreenon", false)
         val callsEnabled = prefs.getString("notification_mode_calls", "always") != "never"
         val voipCalls = prefs.getBoolean("notification_support_voip_calls", false)
-        val phoneDndEnabled = prefs.getBoolean("notification_filter", false)
+        val phoneDndEnabled = prefs.getBoolean(
+            GBPrefs.PREF_NOTIFICATION_FILTER,
+            GBPrefs.PREF_NOTIFICATION_FILTER_DEFAULT,
+        )
         val notifCard = page.section(getString(R.string.vb_settings_notification_controls))
         val screenOn = page.toggle(
             notifCard, settingsTitle(Entry.SCREEN_ON), !pushWhenScreenOn, getString(R.string.vb_settings_notification_screen_hint),
@@ -205,7 +208,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             phoneDndEnabled,
             getString(R.string.vb_settings_notification_phone_dnd_hint),
         ) { checked ->
-            prefs.edit { putBoolean("notification_filter", checked) }
+            prefs.edit { putBoolean(GBPrefs.PREF_NOTIFICATION_FILTER, checked) }
         }
         anchorRows[Entry.PHONE_DND] = phoneDnd.parent as View
         page.divider(notifCard)
