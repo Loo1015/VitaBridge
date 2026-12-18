@@ -258,8 +258,9 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         // Main shell (main_content) draws the full-bleed paper/glow canvas from y=0 behind the status bar.
         binding.vbWorkoutsScroll.background = null
         VitaBridgeUiMode.applySystemTopPadding(binding.vbWorkoutsContent, extraTopDp = 8)
-        VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsBtnCalendar)
-        VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsFilterPill, cornerRadiusDp = 24)
+        VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsBtnCalendar, cornerRadiusDp = 16)
+        binding.vbWorkoutsFilterVisual.isDuplicateParentStateEnabled = true
+        VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsFilterVisual, cornerRadiusDp = 16)
         VitaBridgeUiMode.applyRippleForeground(binding.vbWkBtnPrevWeek)
         VitaBridgeUiMode.applyRippleForeground(binding.vbWkBtnNextWeek)
 
@@ -1463,8 +1464,8 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbWorkoutsFilterText.text = label
         binding.vbWorkoutsFilterText.setTextColor(color)
         binding.vbWorkoutsFilterChevron.setColorFilter(color)
-        binding.vbWorkoutsFilterPill.setBackgroundResource(
-            if (category == null) R.drawable.vb_bg_pill_sunk_outline else R.drawable.vb_bg_pill_teal_tint
+        binding.vbWorkoutsFilterVisual.setBackgroundResource(
+            if (category == null) R.drawable.vb_bg_pill_white_outline else R.drawable.vb_bg_pill_teal_tint
         )
         binding.vbWorkoutsFilterPill.contentDescription = getString(R.string.vb_workouts_filter_current, label)
     }

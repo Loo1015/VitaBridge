@@ -35,7 +35,7 @@ import nodomain.freeyourgadget.gadgetbridge.R
  * Mirrors `Widget.VitaBridge.NotificationFilter`: a 32dp full-pill visual inside a 48dp touch
  * target, 13sp Bold, 14dp horizontal padding and 8dp spacing. Selection is expressed only through
  * semantic tokens — selected is `vb_bg_pill_teal_solid` + `vb_on_accent`, unselected is
- * `vb_bg_pill_sunk_outline` + `vb_ink2` — so no call site ever hard-codes white on brand teal.
+ * `vb_bg_pill_white_outline` + `vb_ink2` — so no call site ever hard-codes white on brand teal.
  *
  * Used by the supported-devices category strip; XML chip groups keep using the matching
  * `Widget.VitaBridge.NotificationFilter` style.
@@ -53,7 +53,7 @@ object VitaBridgeFilterChips {
     @DrawableRes
     private val SELECTED_BG = R.drawable.vb_bg_pill_teal_solid
     @DrawableRes
-    private val UNSELECTED_BG = R.drawable.vb_bg_pill_sunk_outline
+    private val UNSELECTED_BG = R.drawable.vb_bg_pill_white_outline
 
     /**
      * A horizontal strip of filter chips.

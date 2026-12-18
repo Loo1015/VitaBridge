@@ -55,7 +55,7 @@ object VitaBridgeButtons {
     enum class Tone {
         PRIMARY,        // vb_bg_pill_teal_solid + vb_on_accent
         TONAL,          // vb_bg_pill_teal_tint  + vb_teal_ink
-        SECONDARY,      // vb_bg_pill_sunk_outline + vb_ink2
+        SECONDARY,      // vb_bg_pill_white_outline + vb_ink2
         DANGER_SOLID,   // vb_bg_pill_coral_solid + vb_on_danger
         DANGER_TONAL,   // vb_bg_pill_coral_tint + vb_coral
     }
@@ -72,7 +72,7 @@ object VitaBridgeButtons {
     private fun backgroundRes(tone: Tone): Int = when (tone) {
         Tone.PRIMARY -> R.drawable.vb_bg_pill_teal_solid
         Tone.TONAL -> R.drawable.vb_bg_pill_teal_tint
-        Tone.SECONDARY -> R.drawable.vb_bg_pill_sunk_outline
+        Tone.SECONDARY -> R.drawable.vb_bg_pill_white_outline
         Tone.DANGER_SOLID -> R.drawable.vb_bg_pill_coral_solid
         Tone.DANGER_TONAL -> R.drawable.vb_bg_pill_coral_tint
     }
