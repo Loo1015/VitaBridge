@@ -85,6 +85,11 @@ public class PixooCoordinator extends AbstractBLEDeviceCoordinator {
     }
 
     @Override
+    public boolean supportsAlarmRefreshFromDevice(@NonNull final GBDevice device) {
+        return true;
+    }
+
+    @Override
     public int getDefaultIconResource() {
         return R.drawable.ic_device_lovetoy;
     }

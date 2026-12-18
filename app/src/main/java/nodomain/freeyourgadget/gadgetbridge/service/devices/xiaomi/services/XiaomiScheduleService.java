@@ -71,7 +71,9 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
     private static final int CMD_ALARMS_GET = 0;
     private static final int CMD_ALARMS_CREATE = 1;
     private static final int CMD_ALARMS_EDIT = 2;
+    private static final int CMD_ALARMS_DELETE_SINGLE = 3;
     private static final int CMD_ALARMS_DELETE = 4;
+    private static final int CMD_ALARMS_ENABLE_OR_DISABLE = 5;
     private static final int CMD_SLEEP_MODE_GET = 8;
     private static final int CMD_SLEEP_MODE_SET = 9;
     private static final int CMD_WORLD_CLOCKS_GET = 10;
@@ -113,6 +115,7 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
     private ArrayList<? extends Alarm> stashedAlarms = null;
 
     private int pendingAlarmAcks = 0;
+    private int pendingEditDeleteAcks = 0;
     private int pendingReminderAcks = 0;
 
     public XiaomiScheduleService(final XiaomiSupport support) {
@@ -134,6 +137,12 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
                     LOG.debug("Requesting alarms after all acks");
                     requestAlarms();
                 }
+                return;
+            case CMD_ALARMS_EDIT:
+            case CMD_ALARMS_DELETE_SINGLE:
+            case CMD_ALARMS_DELETE:
+            case CMD_ALARMS_ENABLE_OR_DISABLE:
+                handleAlarmMutationNotification(cmd);
                 return;
             case CMD_SLEEP_MODE_SET:
                 LOG.debug("Got sleep mode set ack, status={}", cmd.getStatus());
@@ -171,6 +180,7 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
         alarmsSynced = false;
         stashedAlarms = null;
         pendingAlarmAcks = 0;
+        pendingEditDeleteAcks = 0;
         pendingReminderAcks = 0;
 
         if (getCoordinator().supportsAlarms()) {
@@ -537,6 +547,7 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
                 }
                 LOG.debug("Update alarm {} on watch (slot {})", watchId, slot);
                 watchAlarms.put(slot, alarm);
+                pendingEditDeleteAcks++;
                 schedule.setEditAlarm(
                     AlarmInfo.newBuilder()
                         .setId(watchId)
@@ -578,6 +589,7 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
                             .setSchedule(schedule)
                             .build()
             );
+            pendingEditDeleteAcks++;
             sentWrite = true;
         }
 
@@ -588,6 +600,22 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
             LOG.debug("Requesting alarms after edit/delete writes");
             requestAlarms();
         }
+    }
+
+    private void handleAlarmMutationNotification(final XiaomiProto.Command cmd) {
+        if (pendingEditDeleteAcks > 0) {
+            pendingEditDeleteAcks--;
+            LOG.debug("Got alarm mutation ack (subtype={}, status={}), remaining {}",
+                    cmd.getSubtype(), cmd.getStatus(), pendingEditDeleteAcks);
+            return;
+        }
+        if (cmd.hasStatus() && !cmd.hasSchedule()) {
+            LOG.debug("Ignoring trailing alarm mutation status ack (subtype={}, status={})",
+                    cmd.getSubtype(), cmd.getStatus());
+            return;
+        }
+        LOG.debug("Watch reported alarm mutation (subtype={}), requesting full alarm list", cmd.getSubtype());
+        requestAlarms();
     }
 
     public void requestAlarms() {
@@ -644,6 +672,7 @@ public class XiaomiScheduleService extends AbstractXiaomiService {
 
         reconcileAlarmsWithWatch();
 
+        pendingEditDeleteAcks = 0;
         alarmsSynced = true;
         if (stashedAlarms != null) {
             // The user saved during connect. Their explicit intent is newest, so apply it now that

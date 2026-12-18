@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_alarms_refresh">从设备刷新</string>
+    <string name="vb_alarms_slots_title">设备闹钟容量</string>
+    <string name="vb_alarms_slots_count">%1$d / %2$d</string>
+    <string name="vb_alarms_slots_limit_reached">已达设备上限，删除旧闹钟后可继续添加</string>
+    <string name="vb_alarms_slots_limit_toast">该设备最多支持 %1$d 个闹钟，请先删除已有闹钟</string>
+    <string name="vb_alarms_empty_title">暂无闹钟</string>
+    <string name="vb_alarms_empty_hint">点击右下角 + 添加设备闹钟</string>
+    <string name="vb_alarms_empty_hint_refreshable">点击右下角 + 添加闹钟，或下拉从设备同步</string>
+    <string name="vb_alarms_refresh_disconnected">设备未连接</string>
+</resources>

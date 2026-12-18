@@ -138,6 +138,8 @@ public class PixooProtocol extends GBDeviceProtocol {
         SharedPreferences prefs = GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress());
 
         switch (config) {
+            case DeviceSettingsPreferenceConst.PREF_REFRESH_ALARMS_FROM_DEVICE:
+                return encodeReqestAlarms();
             case DeviceSettingsPreferenceConst.PREF_DEVICE_NAME:
                 final byte[] deviceName = StringUtils.truncateToBytes(prefs.getString(DeviceSettingsPreferenceConst.PREF_DEVICE_NAME, ""), 26);
                 return encodeProtocol(ByteBuffer.allocate(2 + deviceName.length)

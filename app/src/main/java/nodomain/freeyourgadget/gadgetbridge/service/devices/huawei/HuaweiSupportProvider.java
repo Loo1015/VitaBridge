@@ -1460,6 +1460,9 @@ public class HuaweiSupportProvider {
                 alarm.setUserId(user.getId());
                 DBHelper.store(alarm);
             }
+            if (alarms.length > 0) {
+                LocalBroadcastManager.getInstance(context).sendBroadcast(new Intent(DeviceService.ACTION_SAVE_ALARMS));
+            }
         } catch (Exception e) {
             GB.toast(context, "Error saving alarms", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Error saving alarms", e);
@@ -1489,6 +1492,10 @@ public class HuaweiSupportProvider {
     public void onSendConfiguration(String config) {
         try {
             switch (config) {
+                case DeviceSettingsPreferenceConst.PREF_REFRESH_ALARMS_FROM_DEVICE: {
+                    getAlarms();
+                    break;
+                }
                 case DeviceSettingsPreferenceConst.PREF_DATEFORMAT:
                 case DeviceSettingsPreferenceConst.PREF_TIMEFORMAT: {
                     setDateFormat();

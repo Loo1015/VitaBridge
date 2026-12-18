@@ -19,17 +19,24 @@ package nodomain.freeyourgadget.gadgetbridge.service.devices.huami.zeppos.servic
 import static nodomain.freeyourgadget.gadgetbridge.model.Alarm.ALARM_DAILY;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.AdditionalMatchers.aryEq;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import org.junit.Test;
 
 import java.util.List;
 
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
 import nodomain.freeyourgadget.gadgetbridge.devices.huami.zeppos.ZeppOsCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.zeppos.ZeppOsSupport;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.zeppos.ZeppOsTransactionBuilder;
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase;
 
 /**
@@ -38,6 +45,7 @@ import nodomain.freeyourgadget.gadgetbridge.test.TestBase;
  */
 public class ZeppOsAlarmsServiceTest extends TestBase {
     private GBDevice device;
+    private ZeppOsSupport support;
     private ZeppOsAlarmsService service;
 
     @Override
@@ -48,7 +56,7 @@ public class ZeppOsAlarmsServiceTest extends TestBase {
         device.setFirmwareVersion("1.2.3");
         device.setModel("4.0");
 
-        final ZeppOsSupport support = mock(ZeppOsSupport.class);
+        support = mock(ZeppOsSupport.class);
         when(support.getDevice()).thenReturn(device);
         when(support.getCoordinator()).thenReturn((ZeppOsCoordinator) device.getDeviceCoordinator());
         when(support.getContext()).thenReturn(getContext());
@@ -87,6 +95,22 @@ public class ZeppOsAlarmsServiceTest extends TestBase {
             assertEquals(6, unused.getHour());
             assertEquals(30, unused.getMinute());
         }
+    }
+
+    @Test
+    public void refreshConfigKeyRequestsAlarmsFromWatch() {
+        final ZeppOsTransactionBuilder builder = mock(ZeppOsTransactionBuilder.class);
+        when(support.createZeppOsTransactionBuilder(anyString())).thenReturn(builder);
+
+        assertTrue(device.getDeviceCoordinator().supportsAlarmRefreshFromDevice(device));
+        assertTrue(service.onSendConfiguration(
+                DeviceSettingsPreferenceConst.PREF_REFRESH_ALARMS_FROM_DEVICE, null));
+        verify(support).writeToChunked2021(
+                eq(builder),
+                eq(ZeppOsAlarmsService.ENDPOINT),
+                aryEq(new byte[]{ZeppOsAlarmsService.CMD_REQUEST}),
+                eq(false));
+        verify(builder).queue();
     }
 
     private static byte[] response(final byte[]... records) {

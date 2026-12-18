@@ -72,6 +72,10 @@ abstract class GloryFitProCoordinator : AbstractBLEDeviceCoordinator() {
         return 5
     }
 
+    override fun supportsAlarmRefreshFromDevice(device: GBDevice): Boolean {
+        return true
+    }
+
     override fun supportsWeather(device: GBDevice): Boolean {
         return true
     }

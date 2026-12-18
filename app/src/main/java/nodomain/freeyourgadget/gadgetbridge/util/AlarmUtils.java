@@ -87,6 +87,16 @@ public class AlarmUtils {
     }
 
     /**
+     * Creates an unused placeholder alarm slot for unoccupied device slots so drivers expecting
+     * a full slot array receive every index without surfacing ghost 06:30 alarms in the UI.
+     */
+    public static Alarm createUnusedAlarm(DaoSession daoSession, GBDevice gbDevice, int position) {
+        Device device = DBHelper.getDevice(gbDevice, daoSession);
+        User user = DBHelper.getUser(daoSession);
+        return new Alarm(device.getId(), user.getId(), position, false, false, null, false, 0, 6, 30, true, null, null, 0, true);
+    }
+
+    /**
      * Creates  a Calendar object representing the time of the given alarm (not taking the
      * day/date into account).
      * @param alarm

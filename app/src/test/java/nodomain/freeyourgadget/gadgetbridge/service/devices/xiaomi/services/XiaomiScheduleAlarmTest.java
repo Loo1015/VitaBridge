@@ -322,6 +322,66 @@ public class XiaomiScheduleAlarmTest extends TestBase {
         assertEquals(1, countAlarmRequests());
     }
 
+    @Test
+    public void unsolicitedWatchEditDeleteAndToggleTriggerRefresh() {
+        receiveWatchList(alarms(10, watchAlarm(1, 8, 0, ALARM_DAILY, true)));
+        requestsByTypeAndSubtype.clear();
+
+        // Watch-initiated update (2), single remove (3), batch remove (4), toggle (5)
+        for (final int subtype : new int[]{2, 3, 4, 5}) {
+            service.handleCommand(XiaomiProto.Command.newBuilder()
+                    .setType(COMMAND_TYPE)
+                    .setSubtype(subtype)
+                    .setSchedule(Schedule.newBuilder().setAckId(1))
+                    .build());
+        }
+
+        assertEquals("each unsolicited mutation must trigger a full alarm refresh",
+                4, countAlarmRequests());
+    }
+
+    @Test
+    public void ownEditAndDeleteAcksDoNotDoubleRequestAlarms() {
+        receiveWatchList(alarms(10,
+                watchAlarm(1, 8, 0, ALARM_DAILY, true),
+                watchAlarm(2, 9, 0, ALARM_DAILY, true)));
+        sent.clear();
+        requestsByTypeAndSubtype.clear();
+
+        final ArrayList<nodomain.freeyourgadget.gadgetbridge.entities.Alarm> appList =
+                new ArrayList<>(loadAlarms());
+        appList.get(0).setHour(11);
+        appList.get(1).setUnused(true);
+        service.onSetAlarms(appList);
+        assertEquals("trailing refresh sent once", 1, countAlarmRequests());
+
+        // Watch sends edit ACK (subtype 2) and delete ACK (subtype 4)
+        service.handleCommand(XiaomiProto.Command.newBuilder()
+                .setType(COMMAND_TYPE)
+                .setSubtype(CMD_ALARMS_EDIT)
+                .setStatus(0)
+                .build());
+        service.handleCommand(XiaomiProto.Command.newBuilder()
+                .setType(COMMAND_TYPE)
+                .setSubtype(CMD_ALARMS_DELETE)
+                .setStatus(0)
+                .build());
+
+        assertEquals("own write ACKs must not trigger extra GET requests",
+                1, countAlarmRequests());
+
+        // A late status-only ACK arriving after handleAlarms must also be ignored
+        receiveWatchList(alarms(10, watchAlarm(1, 11, 0, ALARM_DAILY, true)));
+        requestsByTypeAndSubtype.clear();
+        service.handleCommand(XiaomiProto.Command.newBuilder()
+                .setType(COMMAND_TYPE)
+                .setSubtype(CMD_ALARMS_EDIT)
+                .setStatus(0)
+                .build());
+        assertEquals("status-only ACK without schedule must not re-request",
+                0, countAlarmRequests());
+    }
+
     // --- helpers -----------------------------------------------------------------------------
 
     private void receiveWatchList(final Alarms alarms) {

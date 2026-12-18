@@ -103,9 +103,14 @@ public class GBAlarmListAdapter extends RecyclerView.Adapter<GBAlarmListAdapter.
                 }
                 alarm.setEnabled(isChecked);
                 updateInDB(alarm);
-                if (wasUnused != alarm.getUnused()) {
-                    // Slot usage changed: let the activity re-filter/re-sort the list if needed
-                    ((ConfigureAlarms) mContext).updateAlarmsFromDB();
+                if (mContext instanceof ConfigureAlarms) {
+                    final ConfigureAlarms activity = (ConfigureAlarms) mContext;
+                    if (wasUnused != alarm.getUnused()) {
+                        activity.updateAlarmsFromDB();
+                    } else {
+                        holder.container.setAlpha(alarm.getUnused() ? 0.5f : 1.0f);
+                    }
+                    activity.onAlarmToggled();
                 } else {
                     holder.container.setAlpha(alarm.getUnused() ? 0.5f : 1.0f);
                 }
@@ -124,10 +129,9 @@ public class GBAlarmListAdapter extends RecyclerView.Adapter<GBAlarmListAdapter.
                 alarm.setUnused(true);
                 alarm.setEnabled(false);
                 updateInDB(alarm);
-                // Let the activity re-filter/re-sort the list - the row may disappear
-                // entirely, or turn into a dimmed empty slot, depending on the current
-                // "show unused alarms" setting.
-                ((ConfigureAlarms) mContext).updateAlarmsFromDB();
+                if (mContext instanceof ConfigureAlarms) {
+                    ((ConfigureAlarms) mContext).onAlarmDeleted();
+                }
             }
         });
 

@@ -223,6 +223,9 @@ public class DeviceAlarmReceiver extends BroadcastReceiver {
         alarm.setRepetition(repetition);
         alarm.setTitle(title);
         alarm.setEnabled(enable);
+        if (enable) {
+            alarm.setUnused(false);
+        }
     }
 
     public IntentFilter buildFilter() {

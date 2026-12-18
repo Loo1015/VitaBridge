@@ -195,6 +195,11 @@ public abstract class HuaweiCoordinator extends AbstractDeviceCoordinator {
     }
 
     @Override
+    public boolean supportsAlarmRefreshFromDevice(@NonNull final GBDevice device) {
+        return HuaweiDeviceStateManager.get(device).supportsChangingAlarm();
+    }
+
+    @Override
     public boolean supportsWeather(@NonNull final GBDevice device) {
         return HuaweiDeviceStateManager.get(device).supportsWeather();
     }

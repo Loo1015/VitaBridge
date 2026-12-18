@@ -3,9 +3,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
-        android:id="@+id/alarms_action_show_unused"
-        android:checkable="true"
-        android:title="@string/alarm_show_unused"
-        app:showAsAction="never" />
+        android:id="@+id/alarms_action_refresh"
+        android:icon="@drawable/ic_refresh"
+        android:title="@string/vb_alarms_refresh"
+        app:showAsAction="ifRoom" />
 
 </menu>

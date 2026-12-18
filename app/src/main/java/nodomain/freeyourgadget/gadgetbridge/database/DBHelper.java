@@ -29,6 +29,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
@@ -625,7 +626,7 @@ public class DBHelper {
         } catch (Exception e) {
             LOG.warn("Error reading alarms from db", e);
         }
-        return Collections.emptyList();
+        return new ArrayList<>();
     }
 
     /**
@@ -663,8 +664,8 @@ public class DBHelper {
                         }
                     }
                     if (!found) {
-                        LOG.info("adding missing alarm at position {}", position);
-                        alarms.add(position, AlarmUtils.createDefaultAlarm(daoSession, gbDevice, position));
+                        LOG.info("adding missing unused alarm slot at position {}", position);
+                        alarms.add(position, AlarmUtils.createUnusedAlarm(daoSession, gbDevice, position));
                     }
                 }
             } catch (Exception e) {

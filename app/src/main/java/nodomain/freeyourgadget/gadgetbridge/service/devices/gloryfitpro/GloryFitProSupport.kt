@@ -23,6 +23,7 @@ import android.content.Intent
 import android.media.AudioManager
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventBatteryInfo
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventFindPhone
@@ -219,6 +220,16 @@ class GloryFitProSupport : AbstractBTLESingleDeviceSupport(LOG) {
         val builder = createTransactionBuilder("fetch steps")
         builder.write(UUID_CHARACTERISTIC_DATA_WRITE, *cmdGetAll(CMD_ACTIVITY_DAY))
         builder.queue()
+    }
+
+    override fun onSendConfiguration(config: String) {
+        if (DeviceSettingsPreferenceConst.PREF_REFRESH_ALARMS_FROM_DEVICE == config) {
+            val builder = createTransactionBuilder("refresh alarms")
+            builder.write(UUID_CHARACTERISTIC_DATA_WRITE, *cmdGetAll(CMD_ALARM))
+            builder.queue()
+            return
+        }
+        super.onSendConfiguration(config)
     }
 
     /** Day summary reply "01 c3 aaaa 00 ... aa 0c <len> <inner sub-TLV>"; steps = inner subfield 0x05. */

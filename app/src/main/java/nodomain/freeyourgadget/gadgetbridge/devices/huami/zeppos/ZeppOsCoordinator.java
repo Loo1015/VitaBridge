@@ -328,6 +328,11 @@ public abstract class ZeppOsCoordinator extends HuamiCoordinator {
     }
 
     @Override
+    public boolean supportsAlarmRefreshFromDevice(@NonNull final GBDevice device) {
+        return getAlarmSlotCount(device) > 0;
+    }
+
+    @Override
     public int getReminderSlotCount(final GBDevice device) {
         return ZeppOsRemindersService.getSlotCount(getPrefs(device));
     }
