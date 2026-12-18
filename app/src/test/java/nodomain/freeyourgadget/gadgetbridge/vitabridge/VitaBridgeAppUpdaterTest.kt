@@ -124,10 +124,47 @@ class VitaBridgeAppUpdaterTest {
         assertTrue(VitaBridgeAppUpdater.isTrustedUrl("https://github.com/Loo1015/VitaBridge/releases/download/v0.1.0/app.apk"))
         assertTrue(VitaBridgeAppUpdater.isTrustedUrl("https://objects.githubusercontent.com/github-production-release-asset/123"))
         assertTrue(VitaBridgeAppUpdater.isTrustedUrl("https://release-assets.githubusercontent.com/a/b"))
+        assertTrue(VitaBridgeAppUpdater.isTrustedUrl("https://api.vitabridge.org/v1/app/download/v0.2.3/VitaBridge-v0.2.3-release.apk"))
+        assertTrue(VitaBridgeAppUpdater.isTrustedUrl("https://dl.vitabridge.org/v0.2.3/VitaBridge-v0.2.3-release.apk"))
+        assertFalse(VitaBridgeAppUpdater.isTrustedUrl("https://api.vitabridge.org.evil.example/v1/app/download/x"))
+        assertFalse(VitaBridgeAppUpdater.isTrustedUrl("https://dl.vitabridge.org.evil.example/x"))
         assertFalse(VitaBridgeAppUpdater.isTrustedUrl("http://github.com/Loo1015/VitaBridge/app.apk"))
         assertFalse(VitaBridgeAppUpdater.isTrustedUrl("https://github.com.evil.example/app.apk"))
         assertFalse(VitaBridgeAppUpdater.isTrustedUrl("https://evil.example/app.apk"))
         assertFalse(VitaBridgeAppUpdater.isTrustedUrl(""))
+    }
+
+    @Test
+    fun trackedApkUrlUsesOfficialEndpointWithAppChannelAndRejectsUntrustedReleases() {
+        val trusted = VitaBridgeAppUpdater.UpdateRelease(
+            tagName = "v0.2.3",
+            version = VitaBridgeAppUpdater.AppVersion.parse("0.2.3")!!,
+            title = "VitaBridge v0.2.3",
+            notes = "",
+            htmlUrl = "https://github.com/Loo1015/VitaBridge/releases/tag/v0.2.3",
+            apkUrl = "https://github.com/Loo1015/VitaBridge/releases/download/v0.2.3/VitaBridge-v0.2.3-release.apk",
+            apkName = "VitaBridge-v0.2.3-release.apk",
+            apkSizeBytes = 1000L,
+            sha256Url = null,
+            isPrerelease = false,
+            publishedAt = null,
+        )
+        assertEquals(
+            "https://api.vitabridge.org/v1/app/download/v0.2.3/VitaBridge-v0.2.3-release.apk?channel=app&from=0.2.2",
+            VitaBridgeAppUpdater.trackedApkUrl(trusted, currentVersionName = "0.2.2"),
+        )
+        assertNull(
+            VitaBridgeAppUpdater.trackedApkUrl(
+                trusted.copy(apkUrl = "https://evil.example/VitaBridge-v0.2.3-release.apk"),
+                currentVersionName = "0.2.2",
+            ),
+        )
+        assertNull(
+            VitaBridgeAppUpdater.trackedApkUrl(
+                trusted.copy(apkName = "VitaBridge-v0.2.3-debug.apk"),
+                currentVersionName = "0.2.2",
+            ),
+        )
     }
 
     @Test

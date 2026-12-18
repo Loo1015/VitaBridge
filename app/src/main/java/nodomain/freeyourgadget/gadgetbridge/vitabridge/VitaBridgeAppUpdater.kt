@@ -53,6 +53,7 @@ object VitaBridgeAppUpdater {
     private val LOG = LoggerFactory.getLogger(VitaBridgeAppUpdater::class.java)
 
     const val MIRROR_RELEASES_API_URL = "https://api.vitabridge.org/v1/app/releases"
+    const val MIRROR_DOWNLOAD_API_URL = "https://api.vitabridge.org/v1/app/download"
     const val RELEASES_API_URL = "https://api.github.com/repos/Loo1015/VitaBridge/releases?per_page=10"
     const val RELEASES_ATOM_URL = "https://github.com/Loo1015/VitaBridge/releases.atom"
     const val RELEASES_WEB_URL = "https://github.com/Loo1015/VitaBridge/releases"
@@ -188,7 +189,26 @@ object VitaBridgeAppUpdater {
             host == "api.github.com" ||
             host == "objects.githubusercontent.com" ||
             host == "release-assets.githubusercontent.com" ||
+            host == "api.vitabridge.org" ||
+            host == "dl.vitabridge.org" ||
             host.endsWith(".githubusercontent.com")
+    }
+
+    /** Builds the official download-tracking URL with app/channel attribution for this update. */
+    fun trackedApkUrl(
+        release: UpdateRelease,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ): String? {
+        val apkName = release.apkName ?: return null
+        if (!isTrustedUrl(release.apkUrl)) return null
+        if (!apkName.equals("VitaBridge-${release.tagName}-release.apk", ignoreCase = true)) return null
+        val safeFrom = currentVersionName.takeIf { Regex("^[0-9A-Za-z._-]{1,32}$").matches(it) }
+        val query = if (safeFrom != null) {
+            "channel=app&from=${java.net.URLEncoder.encode(safeFrom, "UTF-8")}"
+        } else {
+            "channel=app"
+        }
+        return "$MIRROR_DOWNLOAD_API_URL/${release.tagName}/$apkName?$query"
     }
 
     fun parseExpectedSha256(raw: String?): String? {
@@ -496,8 +516,10 @@ object VitaBridgeAppUpdater {
         onProgress: (bytesRead: Long, totalBytes: Long) -> Unit,
         onVerifying: () -> Unit,
     ): File {
-        val apkUrl = release.apkUrl?.takeIf { isTrustedUrl(it) }
-            ?: throw IOException("No trusted APK download URL")
+        val trackedUrl = trackedApkUrl(release)
+        val fallbackUrl = release.apkUrl?.takeIf { isTrustedUrl(it) }
+        val candidates = listOfNotNull(trackedUrl, fallbackUrl).distinct()
+        if (candidates.isEmpty()) throw IOException("No trusted APK download URL")
         val cacheDir = File(context.cacheDir, UPDATES_CACHE_DIR).apply { mkdirs() }
         cacheDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
 
@@ -508,25 +530,20 @@ object VitaBridgeAppUpdater {
         val targetFile = File(cacheDir, safeName)
 
         try {
-            executeTrustedGet(apkUrl, downloadClient()).use { resp ->
-                if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                val body = resp.body ?: throw IOException("Empty APK body")
-                val total = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
-                var downloaded = 0L
-                val buf = ByteArray(16 * 1024)
-                body.byteStream().use { input ->
-                    FileOutputStream(partFile).use { output ->
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            output.write(buf, 0, n)
-                            downloaded += n
-                            onProgress(downloaded, total)
-                        }
-                        output.flush()
-                    }
+            var lastFailure: IOException? = null
+            var downloaded = false
+            for (url in candidates) {
+                try {
+                    downloadApkPart(url, release, partFile, onProgress)
+                    downloaded = true
+                    break
+                } catch (e: IOException) {
+                    lastFailure = e
+                    runCatching { partFile.delete() }
                 }
+            }
+            if (!downloaded) {
+                throw lastFailure ?: IOException("Download failed")
             }
 
             if (!hasZipMagic(partFile)) {
@@ -559,6 +576,34 @@ object VitaBridgeAppUpdater {
             runCatching { partFile.delete() }
             runCatching { targetFile.delete() }
             throw t
+        }
+    }
+
+    private suspend fun downloadApkPart(
+        url: String,
+        release: UpdateRelease,
+        partFile: File,
+        onProgress: (bytesRead: Long, totalBytes: Long) -> Unit,
+    ) {
+        executeTrustedGet(url, downloadClient()).use { resp ->
+            if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
+            val body = resp.body ?: throw IOException("Empty APK body")
+            val total = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
+            var downloaded = 0L
+            val buf = ByteArray(16 * 1024)
+            body.byteStream().use { input ->
+                FileOutputStream(partFile).use { output ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                        downloaded += n
+                        onProgress(downloaded, total)
+                    }
+                    output.flush()
+                }
+            }
         }
     }
 
