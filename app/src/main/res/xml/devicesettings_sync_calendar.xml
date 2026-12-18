@@ -32,7 +32,7 @@
         android:summary="@string/pref_summary_sync_birthdays"
         android:title="@string/pref_title_sync_birthdays" />
     <SwitchPreferenceCompat
-        android:defaultValue="true"
+        android:defaultValue="false"
         android:dependency="sync_calendar"
         android:icon="@drawable/ic_calendar_cancel"
         android:key="calendar_sync_canceled"
@@ -40,7 +40,7 @@
         android:summary="@string/pref_summary_calendar_sync_canceled"
         android:title="@string/pref_title_calendar_sync_canceled" />
     <SwitchPreferenceCompat
-        android:defaultValue="true"
+        android:defaultValue="false"
         android:dependency="sync_calendar"
         android:icon="@drawable/ic_calendar_cancel"
         android:key="calendar_sync_declined"

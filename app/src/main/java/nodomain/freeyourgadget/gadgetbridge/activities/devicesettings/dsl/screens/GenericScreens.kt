@@ -64,7 +64,7 @@ fun DeviceSettingsScope.syncCalendar() {
         title = R.string.pref_title_calendar_sync_canceled,
         summary = R.string.pref_summary_calendar_sync_canceled,
         icon = R.drawable.ic_calendar_cancel,
-        defaultValue = true,
+        defaultValue = false,
         dependency = "sync_calendar",
     )
     switchSetting(
@@ -72,7 +72,7 @@ fun DeviceSettingsScope.syncCalendar() {
         title = R.string.pref_title_calendar_sync_declined,
         summary = R.string.pref_summary_calendar_sync_declined,
         icon = R.drawable.ic_calendar_cancel,
-        defaultValue = true,
+        defaultValue = false,
         dependency = "sync_calendar",
     )
     switchSetting(

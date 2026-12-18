@@ -105,7 +105,7 @@ class NotificationPreferenceMigrationTest {
 
         GBPrefsMigrator.migratePrefsIfNeeded(prefs)
 
-        assertEquals("77", prefs.getString(GBPrefsMigrator.PREFS_VERSION, null))
+        assertEquals("78", prefs.getString(GBPrefsMigrator.PREFS_VERSION, null))
         assertFalse(prefs.getBoolean(GBPrefs.PREF_NOTIFICATION_FILTER, true))
         assertEquals("0", prefs.getString(GBPrefs.PREF_NOTIFICATIONS_TIMEOUT, null))
 

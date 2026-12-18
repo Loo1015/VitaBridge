@@ -29,6 +29,7 @@ import android.provider.ContactsContract;
 import android.text.format.Time;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -81,6 +82,31 @@ public class CalendarManager {
         }
     }
 
+    record EventFilterSettings(
+            boolean filterCanceled,
+            boolean filterDeclined,
+            boolean filterAllDay,
+            boolean filterFocusTime,
+            boolean filterWorkingLocations
+    ) {
+    }
+
+    @VisibleForTesting
+    static boolean isCalendarSyncEnabled(final Prefs prefs) {
+        return prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR, false);
+    }
+
+    @VisibleForTesting
+    static EventFilterSettings resolveEventFilterSettings(final Prefs prefs) {
+        return new EventFilterSettings(
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_CANCELED, false),
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_DECLINED, false),
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_ALL_DAY, true),
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_FOCUS_TIME, true),
+                !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_WORKING_LOCATION, true)
+        );
+    }
+
     public CalendarManager(final Context context, final String deviceAddress) {
         this.mContext = context;
         this.deviceAddress = deviceAddress;
@@ -103,7 +129,7 @@ public class CalendarManager {
         final List<CalendarEvent> calendarEventList = new ArrayList<>();
 
         // Calendar events
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR, false)) {
+        if (isCalendarSyncEnabled(prefs)) {
             if (mContext.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
                 calendarEventList.addAll(getCalendarEvents(lookaheadDays));
             } else {
@@ -161,9 +187,10 @@ public class CalendarManager {
         };
 
         final Prefs prefs = new Prefs(GBApplication.getDeviceSpecificSharedPrefs(deviceAddress));
-        boolean filterCanceled = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_CANCELED, true);
-        boolean filterDeclined = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_DECLINED, true);
-        boolean filterAllDay = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_ALL_DAY, true);
+        final EventFilterSettings filters = resolveEventFilterSettings(prefs);
+        boolean filterCanceled = filters.filterCanceled();
+        boolean filterDeclined = filters.filterDeclined();
+        boolean filterAllDay = filters.filterAllDay();
 
         ArrayList<String> selectionArgsList = new ArrayList<>();
         StringJoiner selection = new StringJoiner(" AND ");
@@ -397,8 +424,9 @@ public class CalendarManager {
 
     private boolean isExtendedPropertyBlacklisted(long eventId) {
         final Prefs prefs = new Prefs(GBApplication.getDeviceSpecificSharedPrefs(deviceAddress));
-        boolean filterFocusTime = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_FOCUS_TIME, true);
-        boolean filterWorkingLocations = !prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_WORKING_LOCATION, true);
+        final EventFilterSettings filters = resolveEventFilterSettings(prefs);
+        boolean filterFocusTime = filters.filterFocusTime();
+        boolean filterWorkingLocations = filters.filterWorkingLocations();
 
         // If both filters are disabled, or the API level is not high enough, no need to even try
         // querying the properties table.
