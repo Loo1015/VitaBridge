@@ -51,7 +51,7 @@ https://github.com/user-attachments/assets/df9dd0a8-3a61-42a8-9121-c90f08bdeba3
 > **中文简介：**VitaBridge 是开源、支持多品牌的 Android 穿戴硬件伴侣与健康数据桥梁（基于 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge/)，AGPLv3），免厂商 App 蓝牙直连手环、手表与体脂秤，通过 **Health Connect** 汇总外部训练 App（如 Open Gym）并自动补全手环心率，配套开源远程 **MCP Server + 只读 REST API**（[`vitabridge-server`](https://github.com/Loo1015/vitabridge-server)，默认公共节点 `https://api.vitabridge.org`）。**[阅读完整中文文档 →](README_ZH.md)**
 
 > [!NOTE]
-> **Latest Release (`v0.2.3`)**: Direct Bluetooth sync (no Location needed on Android 12+), built-in Xiaomi / Zepp login for pairing keys, one-tap official export migration (including workouts), reliable alarm sync & media controls, Xiaomi calendar reminder fixes, cleaner notification & calendar-sync defaults for new installs, temporary Bluetooth yield for NFC/firmware coexistence, and the public remote MCP Server (`https://api.vitabridge.org`, with a read-only Demo Key) are live. Feedback is welcome via **Report a device problem** or [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues).
+> **Latest Release (`v0.2.3`)**: Direct Bluetooth sync (no Location needed on Android 12+), built-in Xiaomi / Zepp login for pairing keys, one-tap official export migration (including workouts), relaunched alarm editor, smart-wake slot management, reliable alarm sync & media controls, Xiaomi calendar reminder fixes, cleaner notification & calendar-sync defaults for new installs, temporary Bluetooth yield for NFC/firmware coexistence, and the public remote MCP Server (`https://api.vitabridge.org`, with a read-only Demo Key) are live. Feedback is welcome via **Report a device problem** or [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues).
 
 ---
 

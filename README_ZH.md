@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/a23810dc-6475-4337-b89a-a0da3465dab8
 </details>
 
 > [!NOTE]
-> **最新版本（`v0.2.3`）**：支持免定位蓝牙直连（Android 12+）、App 内直登小米 / Zepp 拉配对密钥、官方导出包一键迁移历史数据（含锻炼记录）、更稳的闹钟同步与媒体控制、小米设备日历提醒修复、新安装更合理的通知与日历同步默认值、NFC 共存临时让出蓝牙，以及公共远程 MCP 节点 `https://api.vitabridge.org`（含公开只读 Demo Key）；欢迎通过 App 内 **「报告设备问题」** 或 [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues) 反馈。
+> **最新版本（`v0.2.3`）**：支持免定位蓝牙直连（Android 12+）、App 内直登小米 / Zepp 拉配对密钥、官方导出包一键迁移历史数据（含锻炼记录）、全新闹钟编辑抽屉、智能唤醒槽位管理与多品牌闹钟刷新、更稳的闹钟同步与媒体控制、小米设备日历提醒修复、新安装更合理的通知与日历同步默认值、NFC 共存临时让出蓝牙，以及公共远程 MCP 节点 `https://api.vitabridge.org`（含公开只读 Demo Key）；欢迎通过 App 内 **「报告设备问题」** 或 [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues) 反馈。
 
 ---
 
