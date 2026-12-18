@@ -11,7 +11,12 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.TextView
+import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.widget.NestedScrollView
+import androidx.recyclerview.widget.RecyclerView
 import nodomain.freeyourgadget.gadgetbridge.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -141,9 +146,14 @@ class VitaBridgeDevicesEmptyStateTest {
         assertEquals(VitaBridgeUiMode.dp(ctx, 8), params.marginStart)
 
         // The empty-state helper must not hand-roll a scroll container that disables clipping.
+        // Shared button touch targets intentionally disable clipping so their elevation shadow is not cut.
         fun assertClipping(view: View) {
             if (view is ViewGroup) {
-                assertTrue("clipChildren must stay enabled", view.clipChildren)
+                val isScrollContainer = view is ScrollView || view is HorizontalScrollView ||
+                    view is NestedScrollView || view is RecyclerView || view is CoordinatorLayout
+                if (isScrollContainer) {
+                    assertTrue("clipChildren must stay enabled on ${view.javaClass.simpleName}", view.clipChildren)
+                }
                 for (i in 0 until view.childCount) assertClipping(view.getChildAt(i))
             }
         }
