@@ -366,6 +366,7 @@ object VitaBridgeDialogs {
         onCancel: (() -> Unit)? = null,
         auxiliaryLabel: CharSequence? = null,
         onAuxiliary: (() -> Unit)? = null,
+        auxiliaryActions: List<Pair<CharSequence, () -> Unit>> = emptyList(),
         onConfirm: () -> Unit,
     ): AlertDialog {
         val card = Card(
@@ -376,6 +377,7 @@ object VitaBridgeDialogs {
         if (!auxiliaryLabel.isNullOrEmpty() && onAuxiliary != null) {
             card.addAuxiliaryAction(auxiliaryLabel, onAuxiliary)
         }
+        auxiliaryActions.forEach { (label, action) -> card.addAuxiliaryAction(label, action) }
         card.addActions(negativeLabel, positiveLabel, onCancel = onCancel) {
             onConfirm()
             true

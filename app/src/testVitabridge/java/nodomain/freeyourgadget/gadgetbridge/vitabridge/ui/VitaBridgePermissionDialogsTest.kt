@@ -18,6 +18,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.children
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity
 import nodomain.freeyourgadget.gadgetbridge.util.PermissionsUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,6 +162,38 @@ class VitaBridgePermissionDialogsTest {
     }
 
     @Test
+    fun notifyListenerDialogOffersSkippableAppFilterEntryAndOpensExistingPage() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val context = ContextThemeWrapper(activity, R.style.GadgetbridgeTheme)
+        val chooseAppsLabel = context.getString(R.string.vb_perm_action_choose_apps)
+        var confirms = 0
+        var abandons = 0
+        val dialog = VitaBridgePermissionDialogs.showNotifyListenerPermissionsDialog(
+            context = context,
+            onConfirm = { confirms++ },
+            onAbandon = { abandons++ },
+            sdkInt = Build.VERSION_CODES.Q,
+        )
+
+        val chooseAppsButton = dialog.window!!.decorView.descendants()
+            .filterIsInstance<Button>()
+            .firstOrNull { it.text.toString() == chooseAppsLabel }
+        assertNotNull("Expected optional forwarded-app filter button", chooseAppsButton)
+        assertTrue(chooseAppsButton!!.isShown)
+
+        chooseAppsButton.performClick()
+        dialog.cancel()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertFalse(dialog.isShowing)
+        assertEquals(0, confirms)
+        assertEquals(1, abandons)
+        val launched = shadowOf(activity).nextStartedActivity
+        assertNotNull("Expected existing notification app list page", launched)
+        assertEquals(NotificationAppListActivity::class.java.name, launched.component?.className)
+    }
+
+    @Test
     @Config(sdk = [33], application = Application::class)
     fun notifyListenerDialogOnApi33PlusShowsRestrictedSettingsGuideAndOpensAppInfoOnce() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
@@ -181,10 +214,14 @@ class VitaBridgePermissionDialogsTest {
         val texts = dialog.visibleTexts()
         assertTrue("Expected API 33+ restricted settings instructions in $texts", expectedBody in texts)
 
-        val appInfoButton = dialog.window!!.decorView.descendants()
-            .filterIsInstance<Button>()
-            .firstOrNull { it.text.toString() == appInfoLabel }
+        val buttons = dialog.window!!.decorView.descendants().filterIsInstance<Button>().toList()
+        val appInfoButton = buttons.firstOrNull { it.text.toString() == appInfoLabel }
         assertNotNull("Expected Open App Info auxiliary button", appInfoButton)
+        val chooseAppsLabel = context.getString(R.string.vb_perm_action_choose_apps)
+        assertTrue(
+            "Expected optional forwarded-app filter button on API 33+ too",
+            buttons.any { it.text.toString() == chooseAppsLabel },
+        )
 
         appInfoButton!!.performClick()
         dialog.cancel()
