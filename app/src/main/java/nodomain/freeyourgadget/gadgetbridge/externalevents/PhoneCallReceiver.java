@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.model.CallSpec;
-import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 
 
 public class PhoneCallReceiver extends BroadcastReceiver {
@@ -115,7 +115,7 @@ public class PhoneCallReceiver extends BroadcastReceiver {
                 break;
         }
         if (callCommand != CallSpec.CALL_UNDEFINED) {
-            Prefs prefs = GBApplication.getPrefs();
+            final GBPrefs prefs = GBApplication.getPrefs();
             if ("never".equals(prefs.getString("notification_mode_calls", "always"))) {
                 return;
             }
@@ -134,7 +134,7 @@ public class PhoneCallReceiver extends BroadcastReceiver {
                     // FIXME: Handle Repeat callers if it is enabled in Do Not Disturb
                     dndSuppressed = 1;
             }
-            if (prefs.getBoolean("notification_filter", false) && dndSuppressed == 1) {
+            if (prefs.isNotificationFilterEnabled() && dndSuppressed == 1) {
                 return;
             }
             CallSpec callSpec = new CallSpec();

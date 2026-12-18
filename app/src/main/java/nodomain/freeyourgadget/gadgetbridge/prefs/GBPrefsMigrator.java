@@ -27,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.prefs.migrators.PreferenceMigrator73
 import nodomain.freeyourgadget.gadgetbridge.prefs.migrators.PreferenceMigrator74;
 import nodomain.freeyourgadget.gadgetbridge.prefs.migrators.PreferenceMigrator75;
 import nodomain.freeyourgadget.gadgetbridge.prefs.migrators.PreferenceMigrator76;
+import nodomain.freeyourgadget.gadgetbridge.prefs.migrators.PreferenceMigrator77;
 
 public class GBPrefsMigrator {
     private static final Logger LOG = LoggerFactory.getLogger(GBPrefsMigrator.class);
@@ -34,7 +35,7 @@ public class GBPrefsMigrator {
     public static final String PREFS_VERSION = "shared_preferences_version";
     //if preferences have to be migrated, increment the following and add the migration logic in migratePrefs below
     // see http://stackoverflow.com/questions/16397848/how-can-i-migrate-android-preferences-with-a-new-version
-    private static final int CURRENT_PREFS_VERSION = 76;
+    private static final int CURRENT_PREFS_VERSION = 77;
 
     public static void migratePrefsIfNeeded(final SharedPreferences sharedPrefs) {
         final int oldVersion = getPrefsFileVersion(sharedPrefs);
@@ -66,6 +67,7 @@ public class GBPrefsMigrator {
             if (oldVersion < 74) new PreferenceMigrator74().migrate(oldVersion, sharedPrefs, editor);
             if (oldVersion < 75) new PreferenceMigrator75().migrate(oldVersion, sharedPrefs, editor);
             if (oldVersion < 76) new PreferenceMigrator76().migrate(oldVersion, sharedPrefs, editor);
+            if (oldVersion < 77) new PreferenceMigrator77().migrate(oldVersion, sharedPrefs, editor);
 
             editor.putString(PREFS_VERSION, Integer.toString(CURRENT_PREFS_VERSION));
             editor.apply();
