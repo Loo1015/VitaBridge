@@ -56,6 +56,7 @@ enum class ZeppRegion(val id: String) {
 }
 
 enum class MiHomeRegion(val id: String) {
+    AUTO("auto"),
     CN("cn"),
     DE("de"),
     US("us"),

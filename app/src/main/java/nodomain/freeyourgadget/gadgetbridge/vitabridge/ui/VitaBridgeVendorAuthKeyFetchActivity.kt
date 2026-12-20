@@ -24,6 +24,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -39,6 +40,7 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -126,12 +128,8 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         viewModel = ViewModelProvider(this)[VitaBridgeVendorAuthKeyFetchViewModel::class.java]
         viewModel.initialize(defaultProvider, targetMac, targetName, defaultZeppRegion)
 
-        val subtitle = when {
-            targetName.isNotEmpty() && targetMac.isNotEmpty() ->
-                getString(R.string.vb_ak_fetch_subtitle_target, targetName, targetMac)
-            targetMac.isNotEmpty() -> targetMac
-            targetName.isNotEmpty() -> targetName
-            else -> null
+        val subtitle = targetName.takeUnless { it.isEmpty() }?.let {
+            getString(R.string.vb_ak_fetch_subtitle_target, it)
         }
 
         scaffold = VitaBridgePageScaffold.attach(
@@ -328,6 +326,20 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
 
         cardOuter.addView(inner, MATCH_PARENT, WRAP_CONTENT)
         bodyContainer.addView(card)
+        if (!isBusy) {
+            bodyContainer.addView(
+                VitaBridgeButtons.full(
+                    context = this,
+                    text = getString(R.string.vb_ak_fetch_manual_button),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                    onClick = { showManualKeyDialog() },
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
+                    }
+                },
+            )
+        }
     }
 
     private fun renderXiaomiRegionCard(opts: SelectionOptions, enabled: Boolean) {
@@ -1008,6 +1020,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun miHomeRegionLabel(region: MiHomeRegion): String = when (region) {
+        MiHomeRegion.AUTO -> getString(R.string.vb_ak_fetch_region_mi_home_auto)
         MiHomeRegion.CN -> getString(R.string.vb_ak_fetch_region_cn)
         MiHomeRegion.DE -> getString(R.string.vb_ak_fetch_region_de)
         MiHomeRegion.US -> getString(R.string.vb_ak_fetch_region_us)
@@ -1043,17 +1056,41 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun formatDeviceSubtitle(device: FetchedDeviceKey): String {
-        val masked = device.maskedKey()
-        return if (device.mac.isNotBlank()) {
-            getString(R.string.vb_ak_fetch_device_meta, device.mac, masked)
-        } else {
-            getString(R.string.vb_ak_fetch_device_key_only, masked)
-        }
+        return device.model?.takeIf { it.isNotBlank() } ?: ""
     }
 
     private fun returnKeyAndFinish(authKey: String) {
         setResult(RESULT_OK, Intent().putExtra(EXTRA_FETCHED_AUTH_KEY, authKey))
         finish()
+    }
+
+    private fun showManualKeyDialog() {
+        val input = EditText(this).apply {
+            hint = getString(R.string.vb_ak_fetch_manual_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            filters = arrayOf(InputFilter.LengthFilter(32))
+            setSingleLine(true)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.vb_ak_fetch_manual_title)
+            .setMessage(R.string.vb_ak_fetch_manual_body)
+            .setView(input)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.vb_ak_fetch_manual_save, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val key = input.text?.toString()?.trim().orEmpty()
+                if (!key.matches(Regex("[0-9a-fA-F]{32}"))) {
+                    input.error = getString(R.string.vb_ak_fetch_manual_invalid)
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                returnKeyAndFinish(key)
+            }
+        }
+        dialog.show()
     }
 
     private fun currentXiaomiLocale(): String =

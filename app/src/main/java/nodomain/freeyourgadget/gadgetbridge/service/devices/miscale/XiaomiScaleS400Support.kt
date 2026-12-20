@@ -39,6 +39,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.service.AbstractBluetoothDeviceSupport
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleBindkeyState
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
@@ -188,6 +189,9 @@ class XiaomiScaleS400Support : AbstractBluetoothDeviceSupport() {
             val bindkey = readBindkey(address)
             when (val parsed = XiaomiScaleS400Protocol.parseAdvertisement(serviceData, address, bindkey)) {
                 is XiaomiScaleS400Protocol.ParseResult.Parsed -> {
+                    if (VitaBridgeScaleBindkeyState.markParsed(context, address)) {
+                        device.sendDeviceUpdateIntent(context)
+                    }
                     val key = address.uppercase(Locale.US)
                     val aggregator = aggregators.getOrPut(key) { XiaomiScaleS400Aggregator() }
                     val nowMs = System.currentTimeMillis()
@@ -201,6 +205,9 @@ class XiaomiScaleS400Support : AbstractBluetoothDeviceSupport() {
                 }
                 XiaomiScaleS400Protocol.ParseResult.InvalidBindkey -> {
                     LOG.warn("Xiaomi S400 decryption failed for {} (check 32-char Mi Home bindkey)", address)
+                    if (VitaBridgeScaleBindkeyState.markDecryptFailure(context, address)) {
+                        device.sendDeviceUpdateIntent(context)
+                    }
                     fromSupport?.onDecryptError()
                 }
                 XiaomiScaleS400Protocol.ParseResult.MissingBindkey -> {

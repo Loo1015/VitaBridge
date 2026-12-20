@@ -783,6 +783,10 @@
     <string name="vb_devices_rename_failed">更新设备名称失败</string>
     <string name="vb_devices_hardware_hint">屏幕、监测、语言等设备内置选项</string>
     <string name="vb_devices_scale_hardware_hint">体脂秤内置选项</string>
+    <string name="vb_devices_scale_bindkey_missing">需要配置密钥</string>
+    <string name="vb_devices_scale_bindkey_invalid">密钥无法使用</string>
+    <string name="vb_devices_scale_bindkey_unverified">首次称重后验证</string>
+    <string name="vb_devices_scale_bindkey_action">配置密钥</string>
     <string name="vb_devices_hide_hint">仅从列表隐藏，不断开连接</string>
     <string name="vb_devices_connect_now">立即连接</string>
     <string name="vb_devices_disconnect">断开连接</string>
@@ -961,7 +965,7 @@
     <string name="vb_auth_key_format_upstream">请查阅该设备对应的配对文档获取所需密钥格式。</string>
     <string name="vb_auth_key_guide_title">3 步获取配对密钥</string>
     <string name="vb_auth_key_guide_steps_wearable">1. 先在厂商官方 App 中完成一次配对，让设备生成密钥。\n2. 打开下方指南导出 32 位十六进制密钥（或纯数字账号 ID）。\n3. 粘贴到上方输入框，点击「保存并连接」，并强行停止官方 App。</string>
-    <string name="vb_auth_key_guide_steps_scale">1. 先在米家添加体脂秤并完成一次称重，让云端生成 Bindkey。\n2. 点击上方「从米家获取 S400 Bindkey」，登录后选择自动匹配的体脂秤。无法自动获取时，也可手动粘贴。\n3. VitaBridge 会保存密钥并继续配置。以后每次站上体脂秤都会自动记录，不需要重复提取或点同步。</string>
+    <string name="vb_auth_key_guide_steps_scale">1. 先在米家添加体脂秤并完成一次称重。\n2. 点击「从米家获取 S400 Bindkey」并登录，VitaBridge 会自动查找这台体脂秤。找不到时也可以手动填写。\n3. 配置完成后正常站上体脂秤，之后的称重会自动记录。</string>
     <string name="vb_auth_key_guide_steps_other">1. 打开下方文档，按指引获取该设备所需的密钥或云端 Token。\n2. 将获取到的密钥完整粘贴到上方输入框。\n3. 点击「保存并连接」继续配对。</string>
     <string name="vb_auth_key_guide_warning">重要提醒：千万不要在官方 App 里解绑或恢复出厂设置，否则密钥会失效！只需强行停止官方 App 即可。</string>
     <string name="vb_auth_key_guide_warning_wearable">重要提醒：千万不要在官方 App 里解绑或恢复出厂设置，否则密钥会失效且可能清空 NFC 卡片！已开通的 NFC 交通卡 / 门禁卡可继续离线照常刷卡，日常只需强行停止官方 App；后续如需给 NFC 卡片充值、模拟门禁卡或升级固件，无需卸载官方 App，在「设备」页点「临时让出蓝牙给官方 App」即可共存操作。</string>
@@ -973,7 +977,7 @@
     <string name="vb_auth_key_doc_open_online">浏览器打开</string>
     <string name="vb_auth_key_doc_dismiss">知道了</string>
     <string name="vb_auth_key_doc_body_wearable">为什么需要配对密钥？\n加密款穿戴设备（如小米/Redmi 手环手表、华米 Amazfit / Zepp OS）会在首次绑定时由厂商服务端生成 32 位蓝牙密钥。只要不在官方 App 解绑，密钥长期有效。\n\n第一步 · 在官方 App 绑定同步一次\n先用厂商官方 App（小米运动健康 / Mi Fitness / Zepp）正常绑定并同步一次设备，让设备激活密钥。\n\n第二步 · 提取 32 位密钥（免 Root 优先）\n• 桌面开源脚本（免 Root）：华米 / Zepp 系运行 Huami-token 登录 Zepp 账号即可打印 AuthKey；小米 / Redmi 系运行 Xiaomi-cloud-tokens-extractor（选择中国大陆 cn 等对应分区）复制 32 位 TOKEN / BLE KEY（部分型号也支持纯数字账号 User ID）。\n• 已 Root 手机：可从官方 App 数据目录（com.mi.health 或 com.xiaomi.hm.health）的数据库/日志中检索 auth_key。\n\n第三步 · 切勿解绑，粘贴即可连接\n• 拿到密钥后千万不要在官方 App 点「解除绑定」或恢复出厂设置，否则密钥立即失效！手环/手表上已写入的 NFC 交通卡与门禁卡保存在硬件安全芯片中，换用 VitaBridge 后依然可以离线照常刷卡。\n• 日常只需强行停止官方 App（如需保留官方 App 以便偶发给 NFC 卡片充值、模拟门禁卡或升级固件，无需卸载，后续在 VitaBridge「设备」页点「临时让出蓝牙给官方 App」即可无冲突共存切换）。\n• 回到本页粘贴即可（未带 0x、混入空格或冒号都会自动规范化）。若旧蓝牙记录卡住握手，先在系统蓝牙设置里「取消配对/忽略此设备」再连。\n• 若扫描不到设备，可先在官方 App 内开启「可被发现」再强停、在扫描页齿轮开启「发现未支持的设备」，或直接使用扫描页「按 MAC 手动添加」录入。</string>
-    <string name="vb_auth_key_doc_body_scale">为什么体脂秤需要 Bindkey？\n加密款体脂秤（如小米体脂秤 S400 / S400 Pro / S800 / S200）通过 MiBeacon v5 加密广播发送称重数据，填入一次 32 位 Bindkey 后 VitaBridge 即可在本地自动解密。\n\n第一步 · 在米家添加一次\n在米家添加体脂秤并完成一次称重，让小米服务端生成 BLE Bindkey。\n\n第二步 · 在 VitaBridge 内获取\n点击上方「从米家获取 S400 Bindkey」，通过小米官方 HTTPS 服务登录并选择自动匹配的体脂秤。自动获取不可用时，可手动粘贴 32 位 Bindkey。\n\n第三步 · 以后正常称重\nVitaBridge 会保存 Bindkey，并在后台自动接收体脂秤的被动广播。以后不需要再次提取密钥、打开监听页面或每次点「同步」，直接站上秤即可自动记录。不要在官方 App 解绑或恢复出厂设置，否则 Bindkey 可能变化。</string>
+    <string name="vb_auth_key_doc_body_scale">为什么体脂秤需要 Bindkey？\n有些体脂秤会保护称重数据，需要配置一次 Bindkey 后才能读取。\n\n第一步 · 在米家添加体脂秤\n在米家添加体脂秤并完成一次称重。\n\n第二步 · 在 VitaBridge 内获取\n点击「从米家获取 S400 Bindkey」并登录，VitaBridge 会自动查找这台体脂秤。找不到时，可以手动填写 32 位 Bindkey。\n\n第三步 · 正常称重\n配置完成后正常站上体脂秤，VitaBridge 会自动记录结果。不要在官方 App 中解绑或恢复出厂设置，否则 Bindkey 可能变化。</string>
 
     <string name="discovery_requirements_bluetooth_only_text">请授予“附近设备”（蓝牙）权限，以便 %1$s 扫描并连接你的设备。</string>
     <string name="vb_discovery_empty_title">还没搜到你的设备？</string>
@@ -983,7 +987,7 @@
     <string name="vb_discovery_add_manual_cta">已有 MAC？手动添加设备</string>
     <string name="vb_discovery_open_scan_settings">扫描设置（发现未支持设备）</string>
     <string name="vb_manual_device_already_exists">%1$s 已在你的设备列表中。</string>
-    <string name="vb_manual_device_saved_for_later">已保存 %1$s。准备好密钥后，在「设备」中点按它 → 硬件参数设置 → 认证密钥填入即可。</string>
+    <string name="vb_manual_device_saved_for_later">已保存 %1$s。准备好密钥后，回到「设备」页按提示配置即可。</string>
     <string name="vb_manual_device_save_failed">保存设备失败，请重试。</string>
 
     <string name="vb_devices_keepalive_banner_title">想在手环上收手机通知？</string>

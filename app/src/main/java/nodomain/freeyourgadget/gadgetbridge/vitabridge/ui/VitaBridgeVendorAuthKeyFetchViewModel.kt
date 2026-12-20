@@ -72,7 +72,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         val provider: AuthKeyProvider = AuthKeyProvider.MI_FITNESS,
         val subMode: AuthSubMode = AuthSubMode.QR,
         val zeppRegion: ZeppRegion = ZeppRegion.CHINA,
-        val miHomeRegion: MiHomeRegion = MiHomeRegion.CN,
+        val miHomeRegion: MiHomeRegion = MiHomeRegion.AUTO,
         val miFitnessRegion: MiFitnessRegion? = null, // null = Auto (default + international fallback)
     )
 
@@ -127,9 +127,15 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         this.targetName = targetName
         _options.value = SelectionOptions(
             provider = defaultProvider,
-            subMode = AuthSubMode.QR,
+            // S400 is entered from the Mi Home settings page on the same phone.
+            // Start with the in-app account form so users do not need a second device.
+            subMode = if (defaultProvider == AuthKeyProvider.MI_HOME) {
+                AuthSubMode.PASSWORD
+            } else {
+                AuthSubMode.QR
+            },
             zeppRegion = defaultZeppRegion,
-            miHomeRegion = MiHomeRegion.CN,
+            miHomeRegion = MiHomeRegion.AUTO,
             miFitnessRegion = null,
         )
     }

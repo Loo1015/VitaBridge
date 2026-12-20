@@ -661,6 +661,9 @@ class XiaomiCloudKeyFetcher(
         region: MiHomeRegion = MiHomeRegion.CN,
         targetMac: String? = null,
     ): List<FetchedDeviceKey> {
+        if (region == MiHomeRegion.AUTO) {
+            return fetchMiHomeDevicesAuto(session, targetMac)
+        }
         val host = if (region == MiHomeRegion.CN) "api.io.mi.com" else "${region.id}.api.io.mi.com"
         val homes = linkedSetOf<Pair<Long, Long>>() // (homeId, homeOwner)
 
@@ -796,6 +799,42 @@ class XiaomiCloudKeyFetcher(
             }
         }
         return results
+    }
+
+    private suspend fun fetchMiHomeDevicesAuto(
+        session: XiaomiAuthSession,
+        targetMac: String?,
+    ): List<FetchedDeviceKey> {
+        val regions = listOf(
+            MiHomeRegion.CN,
+            MiHomeRegion.I2,
+            MiHomeRegion.SG,
+            MiHomeRegion.DE,
+            MiHomeRegion.US,
+            MiHomeRegion.RU,
+            MiHomeRegion.TW,
+            MiHomeRegion.IN,
+        )
+        val normalizedTarget = VendorAuthKeyMatcher.normalizeMac(targetMac)
+        val all = mutableListOf<FetchedDeviceKey>()
+        for (candidate in regions) {
+            currentCoroutineContext().ensureActive()
+            val result = try {
+                fetchMiHomeDevices(session, candidate, targetMac)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            if (normalizedTarget.isNotEmpty() && result.any {
+                    VendorAuthKeyMatcher.normalizeMac(it.mac) == normalizedTarget
+                }) {
+                return result
+            }
+            all += result
+        }
+        if (normalizedTarget.isNotEmpty()) return emptyList()
+        return all.distinctBy { "${VendorAuthKeyMatcher.normalizeMac(it.mac)}:${it.authKey}" }
     }
 
     private suspend fun callMiHomeApi(
