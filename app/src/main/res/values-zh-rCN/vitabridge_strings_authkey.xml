@@ -2,7 +2,9 @@
 <resources>
     <!-- AuthKeyActivity 入口与回填提示 -->
     <string name="vb_ak_fetch_entry_button">从官方账号一键获取配对密钥</string>
+    <string name="vb_ak_fetch_entry_button_scale">从米家获取 S400 Bindkey</string>
     <string name="vb_ak_fetch_filled_toast">已自动填入配对密钥，请点击保存并连接。</string>
+    <string name="vb_ak_fetch_saved_toast">Bindkey 已保存，正在继续配置设备。</string>
 
     <!-- VitaBridgeVendorAuthKeyFetchActivity 页头与隐私说明 -->
     <string name="vb_ak_fetch_title">获取配对密钥</string>

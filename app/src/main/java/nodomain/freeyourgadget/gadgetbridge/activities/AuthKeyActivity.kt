@@ -35,6 +35,7 @@ class AuthKeyActivity : AbstractGBActivity() {
     private var secondaryAuthKeyPref: String? = null
     private var resolvedHelpUrl: String? = null
     private var resolvedGuidance: VitaBridgeAuthKeyGuideHelper.AuthKeyGuidance? = null
+    private var forcedDeviceTypeName: String? = null
 
     private val vendorAuthKeyFetchLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -47,6 +48,19 @@ class AuthKeyActivity : AbstractGBActivity() {
             val normalized = VitaBridgeAuthKeyGuideHelper.normalizeAuthKey(fetchedKey) { candidate ->
                 coordinator?.validateAuthKey(candidate) == true
             }
+            if (coordinator?.validateAuthKey(normalized) != true) {
+                binding.authKeyEditText.setText(normalized)
+                binding.authKeyEditText.setSelection(normalized.length)
+                binding.authKeyInputLayout.error = getString(R.string.invalid_auth_key_message)
+                return@registerForActivityResult
+            }
+            if (resolvedGuidance?.formatKind == VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE &&
+                secondaryAuthKeyPref == null
+            ) {
+                saveAuthKeyAndFinish(normalized)
+                Toast.makeText(this, R.string.vb_ak_fetch_saved_toast, Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
             binding.authKeyEditText.setText(normalized)
             binding.authKeyEditText.setSelection(normalized.length)
             binding.authKeyInputLayout.error = null
@@ -58,7 +72,7 @@ class AuthKeyActivity : AbstractGBActivity() {
         binding = ActivityAuthKeyBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val forcedDeviceTypeName = intent.getStringExtra(EXTRA_FORCED_DEVICE_TYPE)
+        forcedDeviceTypeName = intent.getStringExtra(EXTRA_FORCED_DEVICE_TYPE)
         val forcedDeviceType = forcedDeviceTypeName?.let { name ->
             runCatching { DeviceType.valueOf(name) }.getOrNull()
         }
@@ -157,26 +171,7 @@ class AuthKeyActivity : AbstractGBActivity() {
             }
 
             if (coordinator?.validateAuthKey(authKey) == true) {
-                // Save the normalized auth key (including auto-prepended 0x when needed by InitOperation)
-                deviceCandidate?.macAddress?.let { macAddress ->
-                    val sharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(macAddress)
-                    sharedPrefs.edit { putString(DeviceSettingsPreferenceConst.PREF_AUTH_KEY, authKey) }
-                    secondaryAuthKeyPref?.let { pref ->
-                        sharedPrefs.edit { putString(pref, secondaryAuthKey) }
-                    }
-                }
-
-                // Return the auth key and candidate to the calling activity
-                val resultIntent = Intent().apply {
-                    putExtra(EXTRA_AUTH_KEY_RESULT, authKey)
-                    putExtra(EXTRA_DEVICE_CANDIDATE_RESULT, deviceCandidate)
-                    if (forcedDeviceTypeName != null) {
-                        putExtra(EXTRA_FORCED_DEVICE_TYPE, forcedDeviceTypeName)
-                    }
-                    putExtra(EXTRA_SAVED_FOR_LATER, false)
-                }
-                setResult(RESULT_OK, resultIntent)
-                finish()
+                saveAuthKeyAndFinish(authKey, secondaryAuthKey)
             } else {
                 binding.authKeyInputLayout.error = getString(R.string.invalid_auth_key_message)
             }
@@ -196,6 +191,11 @@ class AuthKeyActivity : AbstractGBActivity() {
                 accepts32
             visibility = if (showCloudFetch) View.VISIBLE else View.GONE
             if (showCloudFetch) {
+                text = if (guidance.formatKind == VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE) {
+                    getString(R.string.vb_ak_fetch_entry_button_scale)
+                } else {
+                    getString(R.string.vb_ak_fetch_entry_button)
+                }
                 val defaultProvider = AuthKeyProvider.defaultForDevice(
                     isScale = guidance.formatKind == VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE,
                     manufacturer = currentCoordinator.manufacturer,
@@ -269,6 +269,27 @@ class AuthKeyActivity : AbstractGBActivity() {
         } catch (e: Exception) {
             GB.toast(this, getString(R.string.cannot_open_help_url), Toast.LENGTH_SHORT, GB.ERROR, e)
         }
+    }
+
+    private fun saveAuthKeyAndFinish(authKey: String, secondaryAuthKey: String? = null) {
+        deviceCandidate?.macAddress?.let { macAddress ->
+            val sharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(macAddress)
+            sharedPrefs.edit { putString(DeviceSettingsPreferenceConst.PREF_AUTH_KEY, authKey) }
+            if (secondaryAuthKey != null) {
+                secondaryAuthKeyPref?.let { pref ->
+                    sharedPrefs.edit { putString(pref, secondaryAuthKey) }
+                }
+            }
+        }
+
+        val resultIntent = Intent().apply {
+            putExtra(EXTRA_AUTH_KEY_RESULT, authKey)
+            putExtra(EXTRA_DEVICE_CANDIDATE_RESULT, deviceCandidate)
+            forcedDeviceTypeName?.let { putExtra(EXTRA_FORCED_DEVICE_TYPE, it) }
+            putExtra(EXTRA_SAVED_FOR_LATER, false)
+        }
+        setResult(RESULT_OK, resultIntent)
+        finish()
     }
 
     companion object {

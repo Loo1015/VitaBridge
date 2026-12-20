@@ -2,7 +2,9 @@
 <resources>
     <!-- AuthKeyActivity entry & feedback -->
     <string name="vb_ak_fetch_entry_button">Fetch from Official Account</string>
+    <string name="vb_ak_fetch_entry_button_scale">Fetch S400 Bindkey from Mi Home</string>
     <string name="vb_ak_fetch_filled_toast">Pairing key filled in. Tap Save &amp; Connect to continue.</string>
+    <string name="vb_ak_fetch_saved_toast">Bindkey saved. Continuing device setup.</string>
 
     <!-- VitaBridgeVendorAuthKeyFetchActivity header & privacy notice -->
     <string name="vb_ak_fetch_title">Fetch Pairing Key</string>

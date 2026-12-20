@@ -76,6 +76,7 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         val scaleActivity = Robolectric.buildActivity(AuthKeyActivity::class.java, scaleIntent).setup().get()
         val scaleBtn = scaleActivity.findViewById<Button>(R.id.vb_auth_key_cloud_fetch_button)
         assertEquals(View.VISIBLE, scaleBtn.visibility)
+        assertEquals(app.getString(R.string.vb_ak_fetch_entry_button_scale), scaleBtn.text.toString())
         scaleBtn.performClick()
         val scaleLaunched = Shadows.shadowOf(scaleActivity).nextStartedActivity
         assertEquals(AuthKeyProvider.MI_HOME.id, scaleLaunched.getStringExtra(VitaBridgeVendorAuthKeyFetchActivity.EXTRA_DEFAULT_PROVIDER))
