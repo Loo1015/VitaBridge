@@ -131,10 +131,10 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         this.targetName = targetName
         _options.value = SelectionOptions(
             provider = defaultProvider,
-            // S400 is entered from the Mi Home settings page on the same phone.
-            // Start with the in-app account form so users do not need a second device.
+            // Mi Home uses Xiaomi's official sign-in page. The native QR poll then receives
+            // the session material required by the encrypted Mi Home API calls.
             subMode = if (defaultProvider == AuthKeyProvider.MI_HOME) {
-                AuthSubMode.PASSWORD
+                AuthSubMode.QR
             } else {
                 AuthSubMode.QR
             },

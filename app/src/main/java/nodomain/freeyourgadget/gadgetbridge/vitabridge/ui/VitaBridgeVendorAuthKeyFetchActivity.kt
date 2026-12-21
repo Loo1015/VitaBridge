@@ -103,6 +103,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     private var twoFactorIntercepted: Boolean = false
     private var officialLoginOverlay: FrameLayout? = null
     private var activeOfficialLoginWebView: WebView? = null
+    private var shownOfficialLoginRequestId: Long = -1L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -162,6 +163,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                         renderBody(opts, state)
                     }
             }
+        }
+
+        if (defaultProvider == AuthKeyProvider.MI_HOME) {
+            viewModel.startXiaomiQrFlow(currentXiaomiLocale())
         }
     }
 
@@ -267,6 +272,17 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 return
             }
 
+            is UiState.QrReady -> {
+                renderAuthControls(opts, state)
+                if (shownOfficialLoginRequestId != state.requestId &&
+                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                ) {
+                    shownOfficialLoginRequestId = state.requestId
+                    showOfficialLoginOverlay(state.challenge.loginUrl)
+                }
+                return
+            }
+
             is UiState.TwoFactorRequired -> {
                 renderAuthControls(opts, state)
                 if (shownTwoFactorRequestId != state.requestId) {
@@ -284,25 +300,27 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         val isBusy = state is UiState.Working
 
         if (opts.provider != AuthKeyProvider.ZEPP) {
-            val modeSwitcher = VitaBridgeSegmentedControl.build(
-                context = this,
-                labels = listOf(
-                    getText(R.string.vb_ak_fetch_mode_qr),
-                    getText(R.string.vb_ak_fetch_mode_password),
-                ),
-                selectedIndex = if (opts.subMode == AuthSubMode.QR) 0 else 1,
-                minSegmentHeightDp = 40,
-                allowVerticalOnLargeFont = true,
-                fillWidth = true,
-                slideSelection = true,
-            ) { idx ->
-                captureTypedAccount()
-                viewModel.selectSubMode(if (idx == 0) AuthSubMode.QR else AuthSubMode.PASSWORD)
+            if (opts.provider != AuthKeyProvider.MI_HOME) {
+                val modeSwitcher = VitaBridgeSegmentedControl.build(
+                    context = this,
+                    labels = listOf(
+                        getText(R.string.vb_ak_fetch_mode_qr),
+                        getText(R.string.vb_ak_fetch_mode_password),
+                    ),
+                    selectedIndex = if (opts.subMode == AuthSubMode.QR) 0 else 1,
+                    minSegmentHeightDp = 40,
+                    allowVerticalOnLargeFont = true,
+                    fillWidth = true,
+                    slideSelection = true,
+                ) { idx ->
+                    captureTypedAccount()
+                    viewModel.selectSubMode(if (idx == 0) AuthSubMode.QR else AuthSubMode.PASSWORD)
+                }
+                modeSwitcher.root.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    bottomMargin = dp(10)
+                }
+                bodyContainer.addView(modeSwitcher.root)
             }
-            modeSwitcher.root.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                bottomMargin = dp(10)
-            }
-            bodyContainer.addView(modeSwitcher.root)
 
             renderXiaomiRegionCard(opts, enabled = !isBusy)
         } else {
