@@ -131,6 +131,15 @@ object VendorAuthKeySecurity {
         false
     }
 
+    // Xiaomi's mobile safety-phone page may signal the host by changing only its fragment.
+    // It does this even on a failed confirmation. Only the approval response authenticates.
+    fun isPhoneConfirmationClosed(url: String): Boolean {
+        if (!isAllowedUrl(url, UrlScope.XIAOMI_AUTH)) return false
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        return parsed.host == "account.xiaomi.com" && parsed.fragment == "closewebview" &&
+            parsed.encodedPath.trimEnd('/').substringAfterLast('/') in setOf("verifyPhone", "verifyPhoneComplete")
+    }
+
     /**
      * Validates a bare hostname against [scope]. Supports multi-level subdomains
      * (`host.endsWith(".$suffix")`) while rejecting empty hosts, trailing dots,

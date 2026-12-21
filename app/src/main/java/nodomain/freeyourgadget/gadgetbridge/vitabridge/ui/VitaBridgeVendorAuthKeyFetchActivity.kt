@@ -32,6 +32,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -182,7 +183,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             cancelTwoFactorOverlay()
             return
         }
-        if (officialLoginOverlay != null) {
+        if (officialLoginOverlay?.visibility == View.VISIBLE) {
             cancelOfficialLogin()
             return
         }
@@ -250,6 +251,9 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         }
         if (state is UiState.DevicesReady || state is UiState.Error || state is UiState.Idle) {
             destroyOfficialLoginOverlay()
+        } else if (state is UiState.Working && state.stage != WorkingStage.SIGNING_IN) {
+            // Keep the session until lookup finishes, but don't leave the phone prompt on screen.
+            officialLoginOverlay?.visibility = View.GONE
         }
 
         captureTypedAccount()
@@ -325,6 +329,11 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         }
 
         if (state is UiState.Error) {
+            if (state.kind == VendorAuthException.ErrorKind.RATE_LIMITED && opts.provider != AuthKeyProvider.ZEPP) {
+                bodyContainer.addView(buildErrorBanner(R.string.vb_ak_fetch_err_xiaomi_limit))
+                renderManualKeyButton()
+                return
+            }
             bodyContainer.addView(buildErrorBanner(errorMessageRes(state.kind)))
         }
 
@@ -363,20 +372,22 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
 
         cardOuter.addView(inner, MATCH_PARENT, WRAP_CONTENT)
         bodyContainer.addView(card)
-        if (!isBusy) {
-            bodyContainer.addView(
-                VitaBridgeButtons.full(
-                    context = this,
-                    text = getString(R.string.vb_ak_fetch_manual_button),
-                    tone = VitaBridgeButtons.Tone.SECONDARY,
-                    onClick = { showManualKeyDialog() },
-                ).apply {
-                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                        bottomMargin = dp(8)
-                    }
-                },
-            )
-        }
+        if (!isBusy) renderManualKeyButton()
+    }
+
+    private fun renderManualKeyButton() {
+        bodyContainer.addView(
+            VitaBridgeButtons.full(
+                context = this,
+                text = getString(R.string.vb_ak_fetch_manual_button),
+                tone = VitaBridgeButtons.Tone.SECONDARY,
+                onClick = { showManualKeyDialog() },
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                }
+            },
+        )
     }
 
     private fun renderXiaomiRegionCard(opts: SelectionOptions, enabled: Boolean) {
@@ -441,6 +452,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     private fun renderWorkingContent(container: LinearLayout, stage: WorkingStage) {
         val statusRes = when (stage) {
             WorkingStage.SIGNING_IN -> R.string.vb_ak_fetch_status_signing_in
+            WorkingStage.WAITING_FOR_APPROVAL -> R.string.vb_ak_fetch_status_waiting_approval
             WorkingStage.FETCHING_DEVICES -> R.string.vb_ak_fetch_status_fetching_devices
             WorkingStage.COMPLETING_TWO_FACTOR -> R.string.vb_ak_fetch_status_completing_2fa
         }
@@ -1096,8 +1108,38 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                         return !uri.scheme.equals("https", ignoreCase = true)
                     }
                     val url = uri.toString()
-                    return !(VendorAuthKeySecurity.isAllowedUrl(url, UrlScope.XIAOMI_AUTH) ||
-                        VendorAuthKeySecurity.isAllowedUrl(url, UrlScope.XIAOMI_STS))
+                    if (VendorAuthKeySecurity.isAllowedUrl(url, UrlScope.XIAOMI_AUTH) ||
+                        VendorAuthKeySecurity.isAllowedUrl(url, UrlScope.XIAOMI_STS)
+                    ) return false
+                    reportFailure(view, VendorAuthException.ErrorKind.UNTRUSTED_REDIRECT)
+                    return true
+                }
+
+                override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                    if (view === activeOfficialLoginWebView && VendorAuthKeySecurity.isPhoneConfirmationClosed(url.orEmpty())) {
+                        viewModel.onLoginPageClosed()
+                    }
+                }
+
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (response.statusCode == 429 &&
+                        VendorAuthKeySecurity.isAllowedUrl(request.url.toString(), UrlScope.XIAOMI_AUTH)
+                    ) {
+                        reportFailure(view, VendorAuthException.ErrorKind.RATE_LIMITED)
+                    } else if (request.isForMainFrame) {
+                        reportFailure(view, VendorAuthException.ErrorKind.NETWORK_ERROR)
+                    }
+                }
+
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) reportFailure(view, VendorAuthException.ErrorKind.NETWORK_ERROR)
+                }
+
+                private fun reportFailure(view: WebView, kind: VendorAuthException.ErrorKind) {
+                    // Avoid destroying WebView while Chromium is still dispatching a navigation callback.
+                    view.post {
+                        if (view === activeOfficialLoginWebView) viewModel.onLoginPageError(kind)
+                    }
                 }
 
                 override fun shouldInterceptRequest(

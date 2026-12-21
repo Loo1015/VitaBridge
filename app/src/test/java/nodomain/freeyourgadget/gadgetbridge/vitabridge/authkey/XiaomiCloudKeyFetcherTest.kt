@@ -222,6 +222,33 @@ class XiaomiCloudKeyFetcherTest {
     }
 
     @Test
+    fun emptyApprovalResponsesBackOffAndRateLimitStopsPolling() = runTest {
+        val challenge = QrChallenge("https://account.xiaomi.com/", "https://lp.account.xiaomi.com/lp/s", 120)
+        for (limit in listOf(
+            VendorHttpResponse(429, emptyMap(), ByteArray(0)),
+            VendorHttpResponse(200, emptyMap(), """{"code":70022}""".toByteArray()),
+        )) {
+            val started = testScheduler.currentTime
+            val attempts = mutableListOf<Long>()
+            val fake = FakeTransport {
+                attempts.add(testScheduler.currentTime - started)
+                when (attempts.size) {
+                    1 -> VendorHttpResponse(200, emptyMap(), ByteArray(0))
+                    2 -> VendorHttpResponse(504, emptyMap(), ByteArray(0))
+                    3 -> limit
+                    else -> error("Poll restarted after a rate limit")
+                }
+            }
+            try {
+                XiaomiCloudKeyFetcher(fake).awaitQrApproval(challenge, XiaomiCloudKeyFetcher.TargetService.MI_HOME)
+                error("Expected rate limit")
+            } catch (_: VendorAuthException.RateLimited) {
+                assertEquals(listOf(0L, 1_000L, 3_000L), attempts)
+            }
+        }
+    }
+
+    @Test
     fun qrPollingCancellationPropagatesImmediatelyToTransport() = runTest {
         var underlyingCancelled = false
         val transport = FakeTransport {

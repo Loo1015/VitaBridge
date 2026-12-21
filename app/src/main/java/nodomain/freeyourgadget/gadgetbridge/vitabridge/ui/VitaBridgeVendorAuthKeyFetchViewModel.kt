@@ -64,6 +64,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
 
     enum class WorkingStage {
         SIGNING_IN,
+        WAITING_FOR_APPROVAL,
         FETCHING_DEVICES,
         COMPLETING_TWO_FACTOR,
     }
@@ -180,7 +181,28 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         resetSession(UiState.Idle)
     }
 
+    fun onLoginPageClosed() {
+        if (_uiState.value is UiState.WebLogin || _uiState.value is UiState.QrReady) {
+            _uiState.value = UiState.Working(WorkingStage.WAITING_FOR_APPROVAL)
+        }
+    }
+
+    fun onLoginPageError(kind: VendorAuthException.ErrorKind) {
+        val state = _uiState.value
+        // Chromium may deliver a posted HTTP 429 after the page asks to close.
+        if (state is UiState.WebLogin || state is UiState.QrReady ||
+            (state is UiState.Working && state.stage == WorkingStage.WAITING_FOR_APPROVAL &&
+                kind == VendorAuthException.ErrorKind.RATE_LIMITED)
+        ) {
+            resetSession(UiState.Error(kind))
+        }
+    }
+
     fun startXiaomiLogin(locale: String, showQr: Boolean = false) {
+        val state = _uiState.value
+        if (state is UiState.Working || state is UiState.WebLogin ||
+            (state is UiState.Error && state.kind == VendorAuthException.ErrorKind.RATE_LIMITED)
+        ) return
         val opts = _options.value
         val service = targetServiceFor(opts.provider) ?: return
         resetSession(UiState.Working(WorkingStage.SIGNING_IN))

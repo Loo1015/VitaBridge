@@ -68,6 +68,7 @@
 
     <!-- Working states -->
     <string name="vb_ak_fetch_status_signing_in">Signing in…</string>
+    <string name="vb_ak_fetch_status_waiting_approval">Waiting for Xiaomi to confirm sign-in…</string>
     <string name="vb_ak_fetch_status_fetching_devices">Looking for your device…</string>
     <string name="vb_ak_fetch_status_completing_2fa">Finishing verification…</string>
 
@@ -104,7 +105,8 @@
     <string name="vb_ak_fetch_err_qr_refused">Sign-in was cancelled or declined.</string>
     <string name="vb_ak_fetch_err_network">Network request failed. Check your internet connection and try again.</string>
     <string name="vb_ak_fetch_err_rate_limited">Too many attempts. Please wait a moment before trying again.</string>
+    <string name="vb_ak_fetch_err_xiaomi_limit">Xiaomi has temporarily limited requests. Wait before requesting another code.</string>
     <string name="vb_ak_fetch_err_no_devices">This scale was not found in this account. Check that it is bound to this account and try again.</string>
     <string name="vb_ak_fetch_err_untrusted_redirect">The sign-in page could not be opened safely. Try again.</string>
-    <string name="vb_ak_fetch_err_unexpected">Something went wrong while looking for the device. Try again.</string>
+    <string name="vb_ak_fetch_err_unexpected">Couldn’t get the device key. Try again later.</string>
 </resources>

@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
@@ -109,6 +110,7 @@ class XiaomiCloudKeyFetcher(
                 headers = defaultHeaders(),
             ),
         )
+        if (resp.code == 429) throw VendorAuthException.RateLimited()
         val json = parseXiaomiJson(resp.bodyText)
         val code = json.optInt("code", -1)
         if (code != 0) {
@@ -135,6 +137,13 @@ class XiaomiCloudKeyFetcher(
     ): XiaomiAuthSession {
         val validatedPollUrl = VendorAuthKeySecurity.requireAllowedUrl(challenge.pollUrl, UrlScope.XIAOMI_AUTH)
         val deadlineMs = clockMs() + challenge.timeoutSec.coerceIn(30, 600) * 1000L
+        var retryDelayMs = 1_000L
+
+        suspend fun waitBeforePollingAgain() {
+            if (clockMs() + retryDelayMs >= deadlineMs) throw VendorAuthException.QrExpired()
+            delay(retryDelayMs)
+            retryDelayMs = (retryDelayMs * 2).coerceAtMost(8_000L)
+        }
 
         while (clockMs() < deadlineMs) {
             currentCoroutineContext().ensureActive()
@@ -151,26 +160,28 @@ class XiaomiCloudKeyFetcher(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: SocketTimeoutException) {
-                if (clockMs() >= deadlineMs) throw VendorAuthException.QrExpired()
+                waitBeforePollingAgain()
                 continue
             } catch (io: IOException) {
                 throw VendorAuthException.NetworkError("Network error while waiting for QR approval", io)
             }
 
             if (resp.code == 408 || resp.code == 504) {
-                if (clockMs() >= deadlineMs) throw VendorAuthException.QrExpired()
+                waitBeforePollingAgain()
                 continue
             }
             if (resp.code == 429) {
                 throw VendorAuthException.RateLimited()
             }
-            if (resp.bodyText.isBlank()) {
-                if (clockMs() >= deadlineMs) throw VendorAuthException.QrExpired()
+            if (resp.bodyText.isBlank() && resp.code in 200..299) {
+                waitBeforePollingAgain()
                 continue
             }
+            if (resp.bodyText.isBlank()) throw VendorAuthException.NetworkError()
 
             val json = parseXiaomiJson(resp.bodyText)
             val code = json.optInt("code", -1)
+            if (code == 70022) throw VendorAuthException.RateLimited()
             if (code == 0) {
                 val nonce = extractExactIntegerString(json, "nonce")
                 val userId = extractExactIntegerString(json, "userId")
@@ -199,7 +210,7 @@ class XiaomiCloudKeyFetcher(
                     throw VendorAuthException.QrRefused()
                 desc.contains("timeout") || desc.contains("expir") || code in setOf(70016, 87001, 20003) ->
                     throw VendorAuthException.QrExpired()
-                else -> throw VendorAuthException.QrExpired()
+                else -> throw VendorAuthException.UnexpectedResponse()
             }
         }
         throw VendorAuthException.QrExpired()

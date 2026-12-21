@@ -17,10 +17,17 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import android.bluetooth.BluetoothManager
+import android.net.Uri
 import android.os.Looper
 import android.view.View
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
 import android.widget.Button
+import android.widget.TextView
 import androidx.core.view.allViews
+import androidx.lifecycle.ViewModelProvider
+import kotlinx.coroutines.flow.MutableStateFlow
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AuthKeyActivity
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate
@@ -28,7 +35,9 @@ import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.AuthSubMode
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.UiState
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +47,7 @@ import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.nio.charset.StandardCharsets
 
@@ -152,6 +162,51 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         assertFalse(activity.isFinishing)
 
         activity.finish()
+    }
+
+    @Test
+    fun phoneConfirmationWaitsForApprovalAndHonorsALateRateLimit() {
+        // Switch to Mi Home without auto-starting a network login, then supply a local challenge.
+        val intent = VitaBridgeVendorAuthKeyFetchActivity.newIntent(
+            app, "AA:BB:CC:DD:EE:FF", "S400", AuthKeyProvider.MI_FITNESS,
+        )
+        val controller = Robolectric.buildActivity(VitaBridgeVendorAuthKeyFetchActivity::class.java, intent).setup()
+        val activity = controller.get()
+        activity.selectProviderForTest(AuthKeyProvider.MI_HOME)
+        val vm = ViewModelProvider(activity)[VitaBridgeVendorAuthKeyFetchViewModel::class.java]
+        val state = ReflectionHelpers.getField<MutableStateFlow<UiState>>(vm, "_uiState")
+        val page = "https://account.xiaomi.com/fe/service/verifyPhone"
+        state.value = UiState.WebLogin(QrChallenge(page, "https://lp.account.xiaomi.com/lp/s", 120), 1)
+        val main = Shadows.shadowOf(Looper.getMainLooper())
+        main.idle()
+        val root = activity.window.decorView
+        fun visible(id: Int) = root.allViews.filterIsInstance<TextView>().any {
+            it.isShown && it.text.toString() == activity.getString(id)
+        }
+        val web = root.allViews.filterIsInstance<WebView>().single()
+        val client = Shadows.shadowOf(web).webViewClient
+        assertTrue(web.isShown)
+        client.doUpdateVisitedHistory(web, "$page#closewebview", false)
+        main.idle()
+        assertFalse(web.isShown)
+        assertTrue(visible(R.string.vb_ak_fetch_status_waiting_approval))
+
+        val request = object : WebResourceRequest {
+            override fun getUrl() = Uri.parse(page)
+            override fun isForMainFrame() = false
+            override fun isRedirect() = false
+            override fun hasGesture() = false
+            override fun getMethod() = "POST"
+            override fun getRequestHeaders() = mutableMapOf<String, String>()
+        }
+        client.onReceivedHttpError(web, request, WebResourceResponse("text/plain", "utf-8", 429, "Too Many Requests", null, null))
+        main.idle()
+        assertFalse(activity.isFinishing)
+        assertTrue(root.allViews.none { it is WebView })
+        assertTrue(visible(R.string.vb_ak_fetch_err_xiaomi_limit))
+        assertFalse(visible(R.string.vb_ak_fetch_qr_open_browser))
+        assertTrue(visible(R.string.vb_ak_fetch_manual_button))
+        controller.pause().stop().destroy()
     }
 
     @Test
