@@ -17,7 +17,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
@@ -49,10 +48,8 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -104,6 +101,8 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     private var activeTwoFactorWebView: WebView? = null
     private var shownTwoFactorRequestId: Long = -1L
     private var twoFactorIntercepted: Boolean = false
+    private var officialLoginOverlay: FrameLayout? = null
+    private var activeOfficialLoginWebView: WebView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -169,12 +168,17 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     override fun onDestroy() {
         dismissCaptchaDialog()
         destroyTwoFactorOverlay()
+        destroyOfficialLoginOverlay()
         super.onDestroy()
     }
 
     private fun handleBackPress() {
         if (twoFactorOverlay != null) {
             cancelTwoFactorOverlay()
+            return
+        }
+        if (officialLoginOverlay != null) {
+            destroyOfficialLoginOverlay()
             return
         }
         finish()
@@ -239,6 +243,9 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         if (state !is UiState.TwoFactorRequired) {
             destroyTwoFactorOverlay()
         }
+        if (state is UiState.DevicesReady || state is UiState.Error || state is UiState.Idle) {
+            destroyOfficialLoginOverlay()
+        }
 
         captureTypedAccount()
         bodyContainer.removeAllViews()
@@ -253,7 +260,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
 
             is UiState.CaptchaRequired -> {
                 renderAuthControls(opts, state)
-                if (shownCaptchaRequestId != state.requestId) {
+                if (shownCaptchaRequestId != state.requestId && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     shownCaptchaRequestId = state.requestId
                     showCaptchaDialog(state)
                 }
@@ -752,9 +759,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun showCaptchaDialog(state: UiState.CaptchaRequired) {
+        if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         dismissCaptchaDialog()
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val bmp = BitmapFactory.decodeByteArray(state.imageBytes, 0, state.imageBytes.size)
+        val bmp = decodeCaptchaBitmap(state.imageBytes)
         if (bmp != null) {
             form.addView(
                 ImageView(this).apply {
@@ -764,6 +772,30 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 },
                 LinearLayout.LayoutParams(MATCH_PARENT, dp(72)).apply {
                     bottomMargin = dp(12)
+                },
+            )
+        } else {
+            form.addView(
+                TextView(this).apply {
+                    text = getString(R.string.vb_ak_fetch_captcha_unavailable)
+                    textSize = 14f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeVendorAuthKeyFetchActivity, R.color.vb_ink2))
+                    setPadding(0, 0, 0, dp(12))
+                },
+            )
+            form.addView(
+                VitaBridgeButtons.full(
+                    context = this,
+                    text = getString(R.string.vb_ak_fetch_captcha_reload),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                    onClick = {
+                        dismissCaptchaDialog()
+                        viewModel.retryCaptcha()
+                    },
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        bottomMargin = dp(12)
+                    }
                 },
             )
         }
@@ -784,7 +816,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         val dialog = VitaBridgeDialogs.showCustomForm(
             context = this,
             title = getString(R.string.vb_ak_fetch_captcha_title),
-            subtitle = getString(R.string.vb_ak_fetch_captcha_subtitle),
+            subtitle = getString(
+                if (state.isRetry) R.string.vb_ak_fetch_captcha_retry_subtitle
+                else R.string.vb_ak_fetch_captcha_subtitle,
+            ),
             bodyView = form,
             positiveLabel = getString(R.string.vb_ak_fetch_captcha_submit),
             onCancel = {
@@ -805,6 +840,25 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             if (!submitted) viewModel.onCaptchaCancelled()
         }
         captchaDialog = dialog
+    }
+
+    private fun decodeCaptchaBitmap(bytes: ByteArray): android.graphics.Bitmap? {
+        if (bytes.isEmpty() || bytes.size > MAX_CAPTCHA_BYTES) return null
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            val sample = maxOf(
+                1,
+                Integer.highestOneBit(maxOf(bounds.outWidth, bounds.outHeight) / MAX_CAPTCHA_EDGE)
+                    .coerceAtLeast(1),
+            )
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }.getOrNull()
     }
 
     private fun dismissCaptchaDialog() {
@@ -969,14 +1023,98 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             Toast.makeText(this, R.string.vb_ak_fetch_err_untrusted_redirect, Toast.LENGTH_LONG).show()
             return
         }
-        val uri = validated.toString().toUri()
-        try {
-            CustomTabsIntent.Builder().build().launchUrl(this, uri)
-        } catch (_: ActivityNotFoundException) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, uri))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this, R.string.vb_ak_fetch_no_browser, Toast.LENGTH_LONG).show()
+        showOfficialLoginOverlay(validated.toString())
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showOfficialLoginOverlay(loginUrl: String) {
+        destroyOfficialLoginOverlay()
+        val closeButton = VitaBridgeButtons.inline(
+            context = this,
+            text = getString(R.string.vb_ak_fetch_qr_close_login),
+            tone = VitaBridgeButtons.Tone.SECONDARY,
+        ) { destroyOfficialLoginOverlay() }
+        val headerHandle = VitaBridgePageScaffold.buildHeader(
+            context = this,
+            title = getString(R.string.vb_ak_fetch_qr_login_title),
+            subtitle = getString(R.string.vb_ak_fetch_qr_login_subtitle),
+            trailing = closeButton,
+            onBack = { destroyOfficialLoginOverlay() },
+        )
+        val webView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            @Suppress("DEPRECATION")
+            settings.saveFormData = false
+            @Suppress("DEPRECATION")
+            settings.databaseEnabled = false
+            settings.setSupportMultipleWindows(false)
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val uri = request.url ?: return true
+                    if (!request.isForMainFrame) {
+                        return !uri.scheme.equals("https", ignoreCase = true)
+                    }
+                    val url = uri.toString()
+                    return !(VendorAuthKeySecurity.isAllowedUrl(url, UrlScope.XIAOMI_AUTH) ||
+                        VendorAuthKeySecurity.isAllowedUrl(url, UrlScope.XIAOMI_STS))
+                }
+
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: WebResourceRequest,
+                ): WebResourceResponse? {
+                    val scheme = request.url?.scheme?.lowercase().orEmpty()
+                    return if (scheme == "https" || scheme == "data" || scheme == "blob") {
+                        null
+                    } else {
+                        WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                    }
+                }
+            }
+        }
+        activeOfficialLoginWebView = webView
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(headerHandle.header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(VitaBridgeSurfaces.divider(this@VitaBridgeVendorAuthKeyFetchActivity, horizontalInsetDp = 0))
+            addView(webView, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(VitaBridgeUiMode.canvasColor(this@VitaBridgeVendorAuthKeyFetchActivity))
+            isClickable = true
+            isFocusable = true
+            clipChildren = true
+            clipToPadding = true
+            addView(column, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        officialLoginOverlay = overlay
+        scaffold.root.addView(overlay, CoordinatorLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        webView.loadUrl(loginUrl)
+    }
+
+    private fun destroyOfficialLoginOverlay() {
+        val webView = activeOfficialLoginWebView
+        activeOfficialLoginWebView = null
+        officialLoginOverlay?.let { scaffold.root.removeView(it) }
+        officialLoginOverlay = null
+        if (webView != null) {
+            runCatching {
+                webView.stopLoading()
+                webView.webViewClient = WebViewClient()
+                webView.clearCache(true)
+                webView.clearHistory()
+                webView.removeAllViews()
+                webView.destroy()
+            }
+            runCatching {
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                WebStorage.getInstance().deleteAllData()
             }
         }
     }
@@ -1105,6 +1243,8 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = VitaBridgeUiMode.dp(this, value)
 
     companion object {
+        private const val MAX_CAPTCHA_BYTES = 512 * 1024
+        private const val MAX_CAPTCHA_EDGE = 512
         const val EXTRA_TARGET_MAC = "EXTRA_VB_AK_TARGET_MAC"
         const val EXTRA_TARGET_NAME = "EXTRA_VB_AK_TARGET_NAME"
         const val EXTRA_DEFAULT_PROVIDER = "EXTRA_VB_AK_DEFAULT_PROVIDER"

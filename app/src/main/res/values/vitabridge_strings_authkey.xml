@@ -47,6 +47,9 @@
     <string name="vb_ak_fetch_qr_generate">Generate sign-in QR code</string>
     <string name="vb_ak_fetch_qr_waiting">Waiting for sign-in approval…</string>
     <string name="vb_ak_fetch_qr_open_browser">Open sign-in page</string>
+    <string name="vb_ak_fetch_qr_login_title">Xiaomi account sign-in</string>
+    <string name="vb_ak_fetch_qr_login_subtitle">Finish sign-in on Xiaomi’s official page. VitaBridge will continue fetching the device key.</string>
+    <string name="vb_ak_fetch_qr_close_login">Back</string>
     <string name="vb_ak_fetch_qr_refresh">Refresh QR Code</string>
     <string name="vb_ak_fetch_qr_cancel">Cancel</string>
     <string name="vb_ak_fetch_qr_cd">Xiaomi sign-in QR code</string>
@@ -71,11 +74,14 @@
     <!-- Official Captcha dialog -->
     <string name="vb_ak_fetch_captcha_title">Verification code</string>
     <string name="vb_ak_fetch_captcha_subtitle">Enter the characters shown in the image below.</string>
+    <string name="vb_ak_fetch_captcha_retry_subtitle">Xiaomi did not accept the previous code. Enter it again.</string>
     <string name="vb_ak_fetch_captcha_label">Verification code</string>
     <string name="vb_ak_fetch_captcha_hint">Enter code</string>
     <string name="vb_ak_fetch_captcha_submit">Continue</string>
     <string name="vb_ak_fetch_captcha_empty">Please enter the verification code.</string>
     <string name="vb_ak_fetch_captcha_cd">Verification code image</string>
+    <string name="vb_ak_fetch_captcha_unavailable">The verification image is not available.</string>
+    <string name="vb_ak_fetch_captcha_reload">Reload verification image</string>
 
     <!-- Isolated 2FA overlay -->
     <string name="vb_ak_fetch_2fa_title">Security check</string>

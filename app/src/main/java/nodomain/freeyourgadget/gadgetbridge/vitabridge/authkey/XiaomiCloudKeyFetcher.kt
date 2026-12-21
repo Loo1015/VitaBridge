@@ -17,8 +17,11 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withTimeoutOrNull
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.VendorAuthKeySecurity.UrlScope
 import okhttp3.Cookie
 import okhttp3.HttpUrl
@@ -300,9 +303,11 @@ class XiaomiCloudKeyFetcher(
             throw t
         }
 
-        // Branching order: check verification challenges BEFORE non-zero error codes.
+        // Xiaomi may return both captchaUrl and a credential error. Credential errors must win,
+        // otherwise an incorrect password is presented as an endless captcha loop.
+        val code = json.optInt("code", -1)
         val captchaUrl = json.optString("captchaUrl", "").trim()
-        if (captchaUrl.isNotEmpty()) {
+        if (captchaUrl.isNotEmpty() && code !in setOf(70016, 70002, 20003)) {
             val resolvedCaptcha = try {
                 VendorAuthKeySecurity.resolveRedirectUrl(ACCOUNT_BASE_URL, captchaUrl, UrlScope.XIAOMI_AUTH)
             } catch (t: Throwable) {
@@ -325,6 +330,7 @@ class XiaomiCloudKeyFetcher(
             return XiaomiLoginStepResult.CaptchaRequired(
                 imageBytes = imgResp.bodyBytes,
                 pending = activePending,
+                isRetry = !captchaCode.isNullOrBlank(),
             )
         }
 
@@ -365,7 +371,6 @@ class XiaomiCloudKeyFetcher(
             return XiaomiLoginStepResult.Success(session)
         }
 
-        val code = json.optInt("code", -1)
         activePending.wipe()
         throw mapXiaomiError(step2Resp.code, code)
     }
@@ -816,25 +821,25 @@ class XiaomiCloudKeyFetcher(
             MiHomeRegion.IN,
         )
         val normalizedTarget = VendorAuthKeyMatcher.normalizeMac(targetMac)
-        val all = mutableListOf<FetchedDeviceKey>()
-        for (candidate in regions) {
-            currentCoroutineContext().ensureActive()
-            val result = try {
-                fetchMiHomeDevices(session, candidate, targetMac)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (_: Throwable) {
-                emptyList()
-            }
-            if (normalizedTarget.isNotEmpty() && result.any {
-                    VendorAuthKeyMatcher.normalizeMac(it.mac) == normalizedTarget
-                }) {
-                return result
-            }
-            all += result
+        val results = supervisorScope {
+            regions.map { candidate ->
+                async {
+                    val result = withTimeoutOrNull(MI_HOME_AUTO_REGION_TIMEOUT_MS) {
+                        fetchMiHomeDevices(session, candidate, targetMac)
+                    }
+                    candidate to (result ?: emptyList())
+                }
+            }.map { it.await() }
         }
+        val matching = results.firstOrNull { (_, devices) ->
+            normalizedTarget.isNotEmpty() && devices.any {
+                VendorAuthKeyMatcher.normalizeMac(it.mac) == normalizedTarget
+            }
+        }
+        if (matching != null) return matching.second
         if (normalizedTarget.isNotEmpty()) return emptyList()
-        return all.distinctBy { "${VendorAuthKeyMatcher.normalizeMac(it.mac)}:${it.authKey}" }
+        return results.flatMap { it.second }
+            .distinctBy { "${VendorAuthKeyMatcher.normalizeMac(it.mac)}:${it.authKey}" }
     }
 
     private suspend fun callMiHomeApi(
@@ -1066,6 +1071,7 @@ class XiaomiCloudKeyFetcher(
     )
 
     companion object {
+        private const val MI_HOME_AUTO_REGION_TIMEOUT_MS = 4_000L
         private const val ACCOUNT_BASE = "https://account.xiaomi.com/"
         private val ACCOUNT_BASE_URL = ACCOUNT_BASE.toHttpUrl()
         private const val QR_POLL_READ_TIMEOUT_MS = 35_000L

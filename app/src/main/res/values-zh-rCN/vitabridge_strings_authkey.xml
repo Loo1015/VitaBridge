@@ -47,6 +47,9 @@
     <string name="vb_ak_fetch_qr_generate">生成登录二维码</string>
     <string name="vb_ak_fetch_qr_waiting">正在等待确认登录…</string>
     <string name="vb_ak_fetch_qr_open_browser">打开登录页</string>
+    <string name="vb_ak_fetch_qr_login_title">小米账号登录</string>
+    <string name="vb_ak_fetch_qr_login_subtitle">在小米官方页面完成登录，VitaBridge会继续获取设备密钥。</string>
+    <string name="vb_ak_fetch_qr_close_login">返回</string>
     <string name="vb_ak_fetch_qr_refresh">刷新二维码</string>
     <string name="vb_ak_fetch_qr_cancel">取消</string>
     <string name="vb_ak_fetch_qr_cd">小米登录二维码</string>
@@ -71,11 +74,14 @@
     <!-- 官方图形验证码弹窗 -->
     <string name="vb_ak_fetch_captcha_title">图形验证码</string>
     <string name="vb_ak_fetch_captcha_subtitle">请输入图片中的验证码字符。</string>
+    <string name="vb_ak_fetch_captcha_retry_subtitle">小米未接受上一次验证码，请重新输入。</string>
     <string name="vb_ak_fetch_captcha_label">验证码</string>
     <string name="vb_ak_fetch_captcha_hint">输入验证码</string>
     <string name="vb_ak_fetch_captcha_submit">继续验证</string>
     <string name="vb_ak_fetch_captcha_empty">请输入验证码。</string>
     <string name="vb_ak_fetch_captcha_cd">图形验证码图片</string>
+    <string name="vb_ak_fetch_captcha_unavailable">验证码图片没有显示。</string>
+    <string name="vb_ak_fetch_captcha_reload">重新加载验证码</string>
 
     <!-- 安全验证覆盖层 -->
     <string name="vb_ak_fetch_2fa_title">安全验证</string>

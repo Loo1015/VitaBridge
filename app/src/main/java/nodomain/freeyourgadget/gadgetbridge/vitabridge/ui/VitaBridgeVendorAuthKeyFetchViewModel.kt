@@ -80,7 +80,11 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         data object Idle : UiState()
         data class Working(val stage: WorkingStage) : UiState()
         data class QrReady(val challenge: QrChallenge, val qrBitmap: Bitmap, val requestId: Long) : UiState()
-        data class CaptchaRequired(val imageBytes: ByteArray, val requestId: Long) : UiState()
+        data class CaptchaRequired(
+            val imageBytes: ByteArray,
+            val requestId: Long,
+            val isRetry: Boolean = false,
+        ) : UiState()
         data class TwoFactorRequired(
             val notificationUrl: String,
             val prefillCookies: List<VendorCookie>,
@@ -332,6 +336,61 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         }
     }
 
+    fun retryCaptcha() {
+        val pending = pendingPassword ?: run {
+            resetSession(UiState.Idle)
+            return
+        }
+        val transport = activeTransport ?: run {
+            resetSession(UiState.Idle)
+            return
+        }
+        val service = activeXiaomiService ?: run {
+            resetSession(UiState.Idle)
+            return
+        }
+        val opts = _options.value
+        sessionGeneration++
+        val gen = sessionGeneration
+        activeJob?.cancel()
+        pendingPassword = null
+        _uiState.value = UiState.Working(WorkingStage.SIGNING_IN)
+        activeJob = viewModelScope.launch {
+            var keepSessionAlive = false
+            try {
+                val fetcher = XiaomiCloudKeyFetcher(transport)
+                val stepResult = withContext(ioDispatcher) {
+                    fetcher.startPasswordLogin(
+                        service = service,
+                        username = pending.username,
+                        passwordChars = CharArray(0),
+                        locale = pending.locale,
+                        pending = pending,
+                    )
+                }
+                if (gen != sessionGeneration) {
+                    if (stepResult is XiaomiLoginStepResult.CaptchaRequired) stepResult.pending.wipe()
+                    if (stepResult is XiaomiLoginStepResult.TwoFactorRequired) stepResult.pending.wipe()
+                    return@launch
+                }
+                keepSessionAlive = handleXiaomiStepResult(gen, fetcher, stepResult, opts)
+            } catch (cancel: CancellationException) {
+                pending.wipe()
+                throw cancel
+            } catch (auth: VendorAuthException) {
+                pending.wipe()
+                emitIfCurrent(gen, UiState.Error(auth.kind))
+            } catch (_: Throwable) {
+                pending.wipe()
+                emitIfCurrent(gen, UiState.Error(VendorAuthException.ErrorKind.UNEXPECTED_RESPONSE))
+            } finally {
+                if (!keepSessionAlive) {
+                    wipePendingAndTransportIfMatches(transport)
+                }
+            }
+        }
+    }
+
     fun onTwoFactorIntercepted(
         interceptedUrl: String,
         mergedCookiesByUrl: List<Pair<String, String>>,
@@ -434,7 +493,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
     ): Boolean = when (stepResult) {
         is XiaomiLoginStepResult.CaptchaRequired -> {
             pendingPassword = stepResult.pending
-            emitIfCurrent(gen, UiState.CaptchaRequired(stepResult.imageBytes, ++requestCounter))
+            emitIfCurrent(gen, UiState.CaptchaRequired(stepResult.imageBytes, ++requestCounter, stepResult.isRetry))
             true
         }
 

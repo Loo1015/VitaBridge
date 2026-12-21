@@ -197,8 +197,9 @@ sealed class XiaomiLoginStepResult {
     data class CaptchaRequired(
         val imageBytes: ByteArray,
         val pending: XiaomiPendingPasswordState,
+        val isRetry: Boolean = false,
     ) : XiaomiLoginStepResult() {
-        override fun toString(): String = "XiaomiLoginStepResult.CaptchaRequired(imageSize=${imageBytes.size}, pending=$pending)"
+        override fun toString(): String = "XiaomiLoginStepResult.CaptchaRequired(imageSize=${imageBytes.size}, isRetry=$isRetry, pending=$pending)"
     }
 
     data class TwoFactorRequired(
