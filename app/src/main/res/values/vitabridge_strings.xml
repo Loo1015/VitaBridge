@@ -807,6 +807,7 @@
     <string name="vb_devices_scale_bindkey_invalid">Key not accepted</string>
     <string name="vb_devices_scale_bindkey_unverified">Step on the scale to verify</string>
     <string name="vb_devices_scale_bindkey_action">Set up key</string>
+    <string name="vb_devices_scale_bindkey_action_change">Change key</string>
     <string name="vb_devices_hide_hint">Hide from the list while keeping the connection</string>
     <string name="vb_devices_connect_now">Connect now</string>
     <string name="vb_devices_disconnect">Disconnect</string>

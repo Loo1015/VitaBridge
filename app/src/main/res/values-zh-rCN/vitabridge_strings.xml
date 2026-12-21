@@ -787,6 +787,7 @@
     <string name="vb_devices_scale_bindkey_invalid">密钥无法使用</string>
     <string name="vb_devices_scale_bindkey_unverified">首次称重后验证</string>
     <string name="vb_devices_scale_bindkey_action">配置密钥</string>
+    <string name="vb_devices_scale_bindkey_action_change">修改密钥</string>
     <string name="vb_devices_hide_hint">仅从列表隐藏，不断开连接</string>
     <string name="vb_devices_connect_now">立即连接</string>
     <string name="vb_devices_disconnect">断开连接</string>

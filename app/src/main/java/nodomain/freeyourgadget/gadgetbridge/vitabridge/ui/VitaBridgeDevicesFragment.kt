@@ -1135,11 +1135,20 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 info.addView(deviceCaption(ctx, getString(R.string.vb_devices_last_weigh, details)))
             }
         }
-        if (bindkeyStatus == VitaBridgeScaleBindkeyStatus.MISSING || bindkeyStatus == VitaBridgeScaleBindkeyStatus.INVALID) {
+        if (bindkeyStatus != null) {
+            val bindkeyAction = if (bindkeyStatus == VitaBridgeScaleBindkeyStatus.VALID) {
+                R.string.vb_devices_scale_bindkey_action_change
+            } else {
+                R.string.vb_devices_scale_bindkey_action
+            }
             row.addView(VitaBridgeButtons.rowCapsule(
                 ctx,
-                getString(R.string.vb_devices_scale_bindkey_action),
-                tone = VitaBridgeButtons.Tone.DANGER_TONAL,
+                getString(bindkeyAction),
+                tone = if (bindkeyStatus == VitaBridgeScaleBindkeyStatus.VALID) {
+                    VitaBridgeButtons.Tone.SECONDARY
+                } else {
+                    VitaBridgeButtons.Tone.DANGER_TONAL
+                },
                 onClick = { openBindkeyFetch(device) },
                 leadingIconRes = R.drawable.ic_vpn_key,
             ))
