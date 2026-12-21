@@ -50,6 +50,41 @@ class VitaBridgeVendorAuthKeyFetchViewModelTest {
     }
 
     @Test
+    fun miHomeWebLoginDoesNotQueryDeviceRegionsBeforeApproval() = runTest(testDispatcher) {
+        val hosts = mutableListOf<String>()
+        var cleared = false
+        val fake = object : VendorHttpTransport {
+            override suspend fun execute(request: VendorHttpRequest): VendorHttpResponse {
+                val url = request.url.toHttpUrl()
+                hosts += url.host
+                if (url.encodedPath == "/longPolling/loginUrl") {
+                    assertEquals("xiaomiio", url.queryParameter("sid"))
+                    assertEquals("zh_CN", url.queryParameter("_locale"))
+                    assertEquals(null, url.queryParameter("region"))
+                    val body = """{"code":0,"loginUrl":"https://account.xiaomi.com/longPolling/login","lp":"https://lp.account.xiaomi.com/lp/s"}"""
+                    return VendorHttpResponse(200, emptyMap(), body.toByteArray())
+                }
+                kotlinx.coroutines.awaitCancellation()
+            }
+
+            override fun exportCookiesForUrl(url: String): List<VendorCookie> = emptyList()
+            override fun importCookieHeader(url: String, cookieHeader: String) = Unit
+            override fun setCookie(url: String, name: String, value: String, path: String) = Unit
+            override fun clearCookies() { cleared = true }
+        }
+        val vm = VitaBridgeVendorAuthKeyFetchViewModel({ fake }, testDispatcher, testDispatcher)
+        vm.initialize(AuthKeyProvider.MI_HOME, "AA:BB:CC:DD:EE:FF", "S400", ZeppRegion.CHINA)
+        vm.startXiaomiLogin("zh_CN")
+        testScheduler.runCurrent()
+        assertTrue(vm.uiState.value is UiState.WebLogin)
+        assertEquals(listOf("account.xiaomi.com", "lp.account.xiaomi.com"), hosts)
+        vm.cancelFlow()
+        testScheduler.runCurrent()
+        assertTrue(cleared)
+        assertTrue(vm.uiState.value is UiState.Idle)
+    }
+
+    @Test
     fun switchingProviderCancelsInFlightRequestAndClearsCookies() = runTest(testDispatcher) {
         var cancelled = false
         var cleared = false

@@ -78,6 +78,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
 
     sealed class UiState {
         data object Idle : UiState()
+        data class WebLogin(val challenge: QrChallenge, val requestId: Long) : UiState()
         data class Working(val stage: WorkingStage) : UiState()
         data class QrReady(val challenge: QrChallenge, val qrBitmap: Bitmap, val requestId: Long) : UiState()
         data class CaptchaRequired(
@@ -131,13 +132,6 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         this.targetName = targetName
         _options.value = SelectionOptions(
             provider = defaultProvider,
-            // Mi Home uses Xiaomi's official sign-in page. The native QR poll then receives
-            // the session material required by the encrypted Mi Home API calls.
-            subMode = if (defaultProvider == AuthKeyProvider.MI_HOME) {
-                AuthSubMode.QR
-            } else {
-                AuthSubMode.QR
-            },
             zeppRegion = defaultZeppRegion,
             miHomeRegion = MiHomeRegion.AUTO,
             miFitnessRegion = null,
@@ -186,7 +180,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         resetSession(UiState.Idle)
     }
 
-    fun startXiaomiQrFlow(locale: String) {
+    fun startXiaomiLogin(locale: String, showQr: Boolean = false) {
         val opts = _options.value
         val service = targetServiceFor(opts.provider) ?: return
         resetSession(UiState.Working(WorkingStage.SIGNING_IN))
@@ -203,12 +197,16 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
                 }
                 if (gen != sessionGeneration) return@launch
 
-                val bitmap = withContext(renderDispatcher) {
-                    VendorQrCodeRenderer.render(challenge.loginUrl, 512)
+                // Both flows use Xiaomi's approval endpoint. Only explicit scan mode needs a bitmap.
+                if (showQr) {
+                    val bitmap = withContext(renderDispatcher) {
+                        VendorQrCodeRenderer.render(challenge.loginUrl, 512)
+                    }
+                    if (gen != sessionGeneration) return@launch
+                    emitIfCurrent(gen, UiState.QrReady(challenge, bitmap, ++requestCounter))
+                } else {
+                    emitIfCurrent(gen, UiState.WebLogin(challenge, ++requestCounter))
                 }
-                if (gen != sessionGeneration) return@launch
-
-                emitIfCurrent(gen, UiState.QrReady(challenge, bitmap, ++requestCounter))
 
                 val session = withContext(ioDispatcher) {
                     fetcher.awaitQrApproval(challenge, service)
@@ -234,11 +232,11 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
 
     fun submitXiaomiPassword(username: String, passwordChars: CharArray, locale: String) {
         val opts = _options.value
-        val service = targetServiceFor(opts.provider)
-        if (service == null) {
+        if (opts.provider != AuthKeyProvider.MI_FITNESS) {
             VendorAuthKeySecurity.zeroChars(passwordChars)
             return
         }
+        val service = XiaomiCloudKeyFetcher.TargetService.MI_FITNESS
         resetSession(UiState.Working(WorkingStage.SIGNING_IN))
         val gen = sessionGeneration
         val transport = transportFactory()

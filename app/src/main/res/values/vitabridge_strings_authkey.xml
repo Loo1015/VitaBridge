@@ -48,7 +48,7 @@
     <string name="vb_ak_fetch_qr_waiting">Waiting for sign-in approval…</string>
     <string name="vb_ak_fetch_qr_open_browser">Open sign-in page</string>
     <string name="vb_ak_fetch_qr_login_title">Xiaomi account sign-in</string>
-    <string name="vb_ak_fetch_qr_login_subtitle">Finish sign-in on Xiaomi’s official page. VitaBridge will continue fetching the device key.</string>
+    <string name="vb_ak_fetch_qr_login_subtitle">VitaBridge will look for your device after you sign in.</string>
     <string name="vb_ak_fetch_qr_close_login">Back</string>
     <string name="vb_ak_fetch_qr_refresh">Refresh QR Code</string>
     <string name="vb_ak_fetch_qr_cancel">Cancel</string>
@@ -100,11 +100,11 @@
     <!-- Error messages -->
     <string name="vb_ak_fetch_err_invalid_credentials">Invalid account or password. Check them and try again.</string>
     <string name="vb_ak_fetch_err_captcha_invalid">Incorrect verification code. Please try again.</string>
-    <string name="vb_ak_fetch_err_qr_expired">The QR code has expired. Tap Refresh to generate a new one.</string>
+    <string name="vb_ak_fetch_err_qr_expired">Your session expired. Sign in again.</string>
     <string name="vb_ak_fetch_err_qr_refused">Sign-in was cancelled or declined.</string>
     <string name="vb_ak_fetch_err_network">Network request failed. Check your internet connection and try again.</string>
     <string name="vb_ak_fetch_err_rate_limited">Too many attempts. Please wait a moment before trying again.</string>
     <string name="vb_ak_fetch_err_no_devices">This scale was not found in this account. Check that it is bound to this account and try again.</string>
-    <string name="vb_ak_fetch_err_untrusted_redirect">The sign-in page could not be opened safely. Try again or use account and password.</string>
+    <string name="vb_ak_fetch_err_untrusted_redirect">The sign-in page could not be opened safely. Try again.</string>
     <string name="vb_ak_fetch_err_unexpected">Something went wrong while looking for the device. Try again.</string>
 </resources>

@@ -17,8 +17,10 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import android.bluetooth.BluetoothManager
+import android.os.Looper
 import android.view.View
 import android.widget.Button
+import androidx.core.view.allViews
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AuthKeyActivity
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate
@@ -127,18 +129,25 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
 
         // Switch to Xiaomi password mode and verify password EditText disables state saving.
         activity.selectSubModeForTest(AuthSubMode.PASSWORD)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         val xiaomiPwd = activity.passwordField
         assertNotNull("Password field must exist in Xiaomi password mode", xiaomiPwd)
         assertFalse("Password EditText must set isSaveEnabled=false", xiaomiPwd!!.edit.isSaveEnabled)
 
         // Switch to Zepp channel and verify password EditText disables state saving.
         activity.selectProviderForTest(AuthKeyProvider.ZEPP)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         val zeppPwd = activity.passwordField
         assertNotNull("Password field must exist in Zepp mode", zeppPwd)
         assertFalse("Zepp password EditText must set isSaveEnabled=false", zeppPwd!!.edit.isSaveEnabled)
 
-        // Switch to Mi Home channel and back to QR mode without crash.
+        // Mi Home always offers the official page, even after switching from password mode.
         activity.selectProviderForTest(AuthKeyProvider.MI_HOME)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(activity.passwordField == null)
+        val labels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in labels)
+        assertFalse(activity.getString(R.string.vb_ak_fetch_qr_generate) in labels)
         activity.selectSubModeForTest(AuthSubMode.QR)
         assertFalse(activity.isFinishing)
 

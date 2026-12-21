@@ -156,7 +156,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         scaffold.content.addView(bodyContainer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 combine(viewModel.options, viewModel.uiState) { opts, state -> opts to state }
                     .collect { (opts, state) ->
                         providerSwitcher.setSelectedIndex(providerIndex(opts.provider))
@@ -165,8 +165,8 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             }
         }
 
-        if (defaultProvider == AuthKeyProvider.MI_HOME) {
-            viewModel.startXiaomiQrFlow(currentXiaomiLocale())
+        if (savedInstanceState == null && defaultProvider == AuthKeyProvider.MI_HOME) {
+            viewModel.startXiaomiLogin(currentXiaomiLocale())
         }
     }
 
@@ -183,7 +183,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             return
         }
         if (officialLoginOverlay != null) {
-            destroyOfficialLoginOverlay()
+            cancelOfficialLogin()
             return
         }
         finish()
@@ -272,13 +272,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 return
             }
 
-            is UiState.QrReady -> {
-                renderAuthControls(opts, state)
-                if (shownOfficialLoginRequestId != state.requestId &&
-                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                ) {
+            is UiState.WebLogin -> {
+                if (shownOfficialLoginRequestId != state.requestId) {
                     shownOfficialLoginRequestId = state.requestId
-                    showOfficialLoginOverlay(state.challenge.loginUrl)
+                    openOfficialLoginUrl(state.challenge.loginUrl)
                 }
                 return
             }
@@ -344,8 +341,23 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
 
         when {
             state is UiState.Working -> renderWorkingContent(inner, state.stage)
-            opts.provider != AuthKeyProvider.ZEPP && opts.subMode == AuthSubMode.QR ->
-                renderQrContent(inner, state as? UiState.QrReady)
+            state is UiState.QrReady -> renderQrContent(inner, state)
+            opts.provider == AuthKeyProvider.MI_HOME -> {
+                inner.addView(
+                    VitaBridgeButtons.full(this, getString(R.string.vb_ak_fetch_qr_open_browser)) {
+                        viewModel.startXiaomiLogin(currentXiaomiLocale())
+                    },
+                )
+                if (state is UiState.Error) {
+                    inner.addView(
+                        VitaBridgeButtons.full(
+                            this, getString(R.string.vb_ak_fetch_mode_qr), tone = VitaBridgeButtons.Tone.SECONDARY,
+                        ) { viewModel.startXiaomiLogin(currentXiaomiLocale(), showQr = true) },
+                    )
+                }
+            }
+            opts.provider == AuthKeyProvider.MI_FITNESS && opts.subMode == AuthSubMode.QR ->
+                renderQrContent(inner, null)
             else -> renderPasswordContent(inner, opts)
         }
 
@@ -485,7 +497,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                     text = getString(R.string.vb_ak_fetch_qr_generate),
                     tone = VitaBridgeButtons.Tone.PRIMARY,
                 ) {
-                    viewModel.startXiaomiQrFlow(currentXiaomiLocale())
+                    viewModel.startXiaomiLogin(currentXiaomiLocale(), showQr = true)
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                         topMargin = dp(14)
@@ -560,7 +572,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                     tone = VitaBridgeButtons.Tone.TONAL,
                     horizontalPaddingDp = 12,
                 ) {
-                    viewModel.startXiaomiQrFlow(currentXiaomiLocale())
+                    viewModel.startXiaomiLogin(currentXiaomiLocale(), showQr = true)
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                         marginEnd = dp(6)
@@ -1034,10 +1046,16 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         }
     }
 
+    private fun cancelOfficialLogin() {
+        destroyOfficialLoginOverlay()
+        viewModel.cancelFlow()
+    }
+
     private fun openOfficialLoginUrl(loginUrl: String) {
         val validated = try {
             VendorAuthKeySecurity.requireAllowedUrl(loginUrl, UrlScope.XIAOMI_AUTH)
         } catch (_: VendorAuthException) {
+            viewModel.cancelFlow()
             Toast.makeText(this, R.string.vb_ak_fetch_err_untrusted_redirect, Toast.LENGTH_LONG).show()
             return
         }
@@ -1051,13 +1069,13 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             context = this,
             text = getString(R.string.vb_ak_fetch_qr_close_login),
             tone = VitaBridgeButtons.Tone.SECONDARY,
-        ) { destroyOfficialLoginOverlay() }
+        ) { cancelOfficialLogin() }
         val headerHandle = VitaBridgePageScaffold.buildHeader(
             context = this,
             title = getString(R.string.vb_ak_fetch_qr_login_title),
             subtitle = getString(R.string.vb_ak_fetch_qr_login_subtitle),
             trailing = closeButton,
-            onBack = { destroyOfficialLoginOverlay() },
+            onBack = { cancelOfficialLogin() },
         )
         val webView = WebView(this).apply {
             settings.javaScriptEnabled = true
@@ -1112,7 +1130,13 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         }
         officialLoginOverlay = overlay
         scaffold.root.addView(overlay, CoordinatorLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        webView.loadUrl(loginUrl)
+        val cookies = CookieManager.getInstance()
+        cookies.setAcceptThirdPartyCookies(webView, false)
+        cookies.removeAllCookies {
+            if (!isFinishing && !isDestroyed && activeOfficialLoginWebView === webView) {
+                webView.loadUrl(loginUrl)
+            }
+        }
     }
 
     private fun destroyOfficialLoginOverlay() {
@@ -1130,8 +1154,8 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 webView.destroy()
             }
             runCatching {
-                CookieManager.getInstance().removeAllCookies(null)
-                CookieManager.getInstance().flush()
+                val cookies = CookieManager.getInstance()
+                cookies.removeAllCookies { cookies.flush() }
                 WebStorage.getInstance().deleteAllData()
             }
         }
