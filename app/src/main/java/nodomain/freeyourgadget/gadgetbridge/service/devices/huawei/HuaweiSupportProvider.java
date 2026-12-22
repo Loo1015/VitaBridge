@@ -212,6 +212,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.Send
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SetMusicRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SetMusicStatusRequest;
 import nodomain.freeyourgadget.gadgetbridge.util.MediaSessionSelector;
+import nodomain.freeyourgadget.gadgetbridge.util.calendar.CalendarManager;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.AlarmsRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.DebugRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetActivityTypeRequest;
@@ -1490,6 +1491,15 @@ public class HuaweiSupportProvider {
     }
 
     public void onSendConfiguration(String config) {
+        if (CalendarManager.isCalendarSyncPreference(config)) {
+            final HuaweiP2PCalendarService calendarService = huaweiP2PManager != null
+                    ? HuaweiP2PCalendarService.getRegisteredInstance(huaweiP2PManager)
+                    : null;
+            if (calendarService != null) {
+                calendarService.restartSynchronization();
+            }
+            return;
+        }
         try {
             switch (config) {
                 case DeviceSettingsPreferenceConst.PREF_REFRESH_ALARMS_FROM_DEVICE: {
@@ -1673,10 +1683,6 @@ public class HuaweiSupportProvider {
                 case ActivityUser.PREF_USER_GENDER:
                 case ActivityUser.PREF_USER_DATE_OF_BIRTH:
                     sendUserInfo();
-                    break;
-                case DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR:
-                case DeviceSettingsPreferenceConst.PREF_CALENDAR_LOOKAHEAD_DAYS:
-                    HuaweiP2PCalendarService.getRegisteredInstance(huaweiP2PManager).restartSynchronization();
                     break;
                 case DeviceSettingsPreferenceConst.PREF_UPLOAD_NOTIFICATIONS_APP_ICON:
                     startUploadNotificationsAppIcons();

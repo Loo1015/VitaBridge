@@ -1227,6 +1227,9 @@ public abstract class HuamiSupport extends AbstractBTLESingleDeviceSupport
     private void scheduleCalendarSync() {
         calendarSyncHandler.removeCallbacksAndMessages(null);
         calendarSyncHandler.postDelayed(() -> {
+            if (!isInitialized()) {
+                return;
+            }
             LOG.debug("Syncing calendar events");
             final TransactionBuilder builder = createTransactionBuilder("sync calendar");
             sendCalendarEvents(builder);
@@ -2564,31 +2567,47 @@ public abstract class HuamiSupport extends AbstractBTLESingleDeviceSupport
             return;
         }
 
-        CalendarManager upcomingEvents = new CalendarManager(getContext(), getDevice().getAddress());
-        List<CalendarEvent> mEvents = upcomingEvents.getCalendarEventList();
-
+        boolean syncCalendar = prefs.getBoolean(PREF_SYNC_CALENDAR, false);
         int iteration = 0;
 
-        for (CalendarEvent mEvt : mEvents) {
-            if (mEvt.isAllDay()) {
-                continue;
+        if (syncCalendar) {
+            CalendarManager upcomingEvents = new CalendarManager(getContext(), getDevice().getAddress());
+            List<CalendarEvent> mEvents = upcomingEvents.getCalendarEventList();
+
+            for (CalendarEvent mEvt : mEvents) {
+                if (mEvt.isAllDay()) {
+                    continue;
+                }
+                if (iteration >= availableSlots) {
+                    break;
+                }
+                int slotToUse = 2 - iteration;
+                if (slotToUse < 0) {
+                    break;
+                }
+                Calendar calendar = Calendar.getInstance();
+                calendar.setTimeInMillis(mEvt.getBegin());
+                Alarm alarm = AlarmUtils.createSingleShot(slotToUse, false, true, calendar);
+                queueAlarm(alarm, builder);
+                iteration++;
             }
-            if (iteration >= availableSlots) {
-                break;
-            }
-            int slotToUse = 2 - iteration;
-            Calendar calendar = Calendar.getInstance();
-            calendar.setTimeInMillis(mEvt.getBegin());
-            Alarm alarm = AlarmUtils.createSingleShot(slotToUse, false, true, calendar);
-            queueAlarm(alarm, builder);
-            iteration++;
         }
 
+        // Disable remaining reserved alarm slots so removed/disabled calendar events are cleared.
+        for (; iteration < availableSlots; iteration++) {
+            int slotToUse = 2 - iteration;
+            if (slotToUse < 0) {
+                break;
+            }
+            queueAlarm(AlarmUtils.createUnusedSingleShot(slotToUse), builder);
+        }
     }
 
     private void sendCalendarEventsAsReminders(TransactionBuilder builder) {
         boolean syncCalendar = GBApplication.getDeviceSpecificSharedPrefs(gbDevice.getAddress()).getBoolean(PREF_SYNC_CALENDAR, false);
         if (!syncCalendar) {
+            // Reclaim reserved slots for normal reminders and clear any stale calendar reminders.
+            sendReminders(builder);
             return;
         }
         final DeviceCoordinator coordinator = gbDevice.getDeviceCoordinator();
@@ -2654,6 +2673,13 @@ public abstract class HuamiSupport extends AbstractBTLESingleDeviceSupport
 
     @Override
     public void onSendConfiguration(String config) {
+        if (CalendarManager.isCalendarSyncPreference(config)) {
+            final GBDevice device = getDevice();
+            if (device != null && device.getDeviceCoordinator().supportsCalendarEvents(device)) {
+                scheduleCalendarSync();
+            }
+            return;
+        }
         TransactionBuilder builder;
         try {
             builder = performInitialized("Sending configuration for option: " + config);

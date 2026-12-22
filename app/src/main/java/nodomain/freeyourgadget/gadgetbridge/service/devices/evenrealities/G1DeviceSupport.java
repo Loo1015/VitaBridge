@@ -59,7 +59,6 @@ import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLEMultiDevice
 import nodomain.freeyourgadget.gadgetbridge.service.btle.BtLEQueue;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
-import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.util.calendar.CalendarEvent;
 import nodomain.freeyourgadget.gadgetbridge.util.calendar.CalendarManager;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs;
@@ -723,6 +722,10 @@ public class G1DeviceSupport extends AbstractBTLEMultiDeviceSupport {
      */
     @Override
     public void onSendConfiguration(String config) {
+        if (CalendarManager.isCalendarSyncPreference(config)) {
+            refreshCalendarAfterConfigChange();
+            return;
+        }
         switch (config) {
             case DeviceSettingsPreferenceConst.PREF_EVEN_REALITIES_SCREEN_ACTIVATION_ANGLE:
                 // This setting is only sent to the right arm.
@@ -738,20 +741,8 @@ public class G1DeviceSupport extends AbstractBTLEMultiDeviceSupport {
                 // Units or time format updated, update the time and weather on the glasses to match
                 onSetTimeOrWeather();
                 // Fall through to update the calendar with the new format.
-            case GBPrefs.CALENDAR_BLACKLIST:
             case DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_EVENTS_AMOUNT:
-            case DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_CANCELED:
-            case DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_DECLINED:
-            case DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_FOCUS_TIME:
-            case DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_ALL_DAY:
-            case DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_WORKING_LOCATION:
-            case DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_COLOR_BLACKLIST:
-            case DeviceSettingsPreferenceConst.PREF_CALENDAR_LOOKAHEAD_DAYS:
-            case DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR:
-            case DeviceSettingsPreferenceConst.PREF_SYNC_BIRTHDAYS:
-                onSetDashboardMode();
-                forceNextCalendarSync();
-                syncCalendar();
+                refreshCalendarAfterConfigChange();
                 break;
             case SettingsActivity.PREF_LANGUAGE:
                 onLanguageChange();
@@ -768,6 +759,12 @@ public class G1DeviceSupport extends AbstractBTLEMultiDeviceSupport {
                     rightSide.onSendConfiguration(config);
                 break;
         }
+    }
+
+    private void refreshCalendarAfterConfigChange() {
+        onSetDashboardMode();
+        forceNextCalendarSync();
+        syncCalendar();
     }
 
     private void onSetTimeOrWeather() {

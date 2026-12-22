@@ -154,7 +154,7 @@ public class MoyoungDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private long lastHeartRateStreamSampleTimestamp = 0;
     private boolean findMyPhoneActive = false;
     private boolean takePhotoActive = false;
-    private final Set<CalendarEvent> lastSync = new HashSet<>();
+    private Set<CalendarEvent> lastSync = null;
 
     public int getMtu() {
         return calcMaxWriteChunk(super.getMTU());
@@ -193,6 +193,7 @@ public class MoyoungDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
     @Override
     protected TransactionBuilder initializeDevice(TransactionBuilder builder) {
+        lastSync = null;
         final AbstractMoyoungDeviceCoordinator coordinator = getDeviceCoordinator();
         final int mtu = coordinator.getMtu();
         builder.requestMtu(mtu + 3);  // Add 3 bytes for the BLE overhead
@@ -1099,7 +1100,10 @@ public class MoyoungDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void syncCalendar() {
-        if (!getDevicePrefs().getBoolean("sync_calendar", false)) {
+        if (!getDeviceCoordinator().supportsCalendarEvents(getDevice())) {
+            return;
+        }
+        if (!getDevicePrefs().getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR, false)) {
             LOG.debug("Ignoring calendar sync request, sync is disabled");
             return;
         }
@@ -1123,8 +1127,7 @@ public class MoyoungDeviceSupport extends AbstractBTLESingleDeviceSupport {
             return;
         }
 
-        lastSync.clear();
-        lastSync.addAll(thisSync);
+        lastSync = new HashSet<>(thisSync);
 
         List<CalendarEvent> sortedEventList = new ArrayList<>(thisSync);
         Collections.sort(sortedEventList, Comparator.comparingLong(CalendarEvent::getBegin));
@@ -1140,7 +1143,7 @@ public class MoyoungDeviceSupport extends AbstractBTLESingleDeviceSupport {
             sendPacket(builder, MoyoungPacketOut.buildPacket(getMtu(), MoyoungConstants.CMD_ADVANCED_QUERY, payload));
             int itemNr = 0;
             for (CalendarEvent event : sortedEventList) {
-                byte[] title = event.getTitle().getBytes();
+                byte[] title = StringUtils.ensureNotNull(event.getTitle()).getBytes(StandardCharsets.UTF_8);
                 Calendar start = Calendar.getInstance();
                 start.setTimeInMillis(event.getBegin());
                 Calendar end = Calendar.getInstance();
@@ -1172,6 +1175,7 @@ public class MoyoungDeviceSupport extends AbstractBTLESingleDeviceSupport {
     }
 
     private void disableCalendar() {
+        lastSync = null;
         try {
             TransactionBuilder builder = performInitialized("disableCalendar");
             byte[] payload = new byte[]{
@@ -1761,6 +1765,17 @@ public class MoyoungDeviceSupport extends AbstractBTLESingleDeviceSupport {
         LOG.info("Send configuration: {}", config);
 
         Prefs prefs = getDevicePrefs();
+        if (CalendarManager.isCalendarSyncPreference(config)) {
+            if (getDeviceCoordinator().supportsCalendarEvents(getDevice())) {
+                if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR, false)) {
+                    syncCalendar();
+                } else if (DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR.equals(config)) {
+                    disableCalendar();
+                }
+            }
+            return;
+        }
+
         switch (config) {
             case AbstractMoyoungDeviceCoordinator.CONFIG_SPO2_MEASURE:
                 triggerSpo2Test(true);
@@ -1937,14 +1952,6 @@ public class MoyoungDeviceSupport extends AbstractBTLESingleDeviceSupport {
                 byte sedentaryEnd = (byte) prefs.getInt(DeviceSettingsPreferenceConst.PREF_INACTIVITY_END, 22);
                 sendSetting(getSetting("REMINDERS_TO_MOVE_PERIOD"),
                         new MoyoungSettingRemindersToMove.RemindersToMove(sedentaryPeriod, sedentarySteps, sedentaryStart, sedentaryEnd));
-                break;
-
-            case "sync_calendar":
-                if (prefs.getBoolean("sync_calendar", false)) {
-                    syncCalendar();
-                } else {
-                    disableCalendar();
-                }
                 break;
         }
 

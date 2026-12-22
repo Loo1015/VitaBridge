@@ -847,11 +847,15 @@ public class QHybridSupport extends QHybridBaseSupport {
 
     @Override
     public void onAddCalendarEvent(CalendarEventSpec calendarEventSpec) {
-        ((FossilHRWatchAdapter) watchAdapter).onSendCalendar();
+        if (watchAdapter instanceof FossilHRWatchAdapter) {
+            ((FossilHRWatchAdapter) watchAdapter).onSendCalendar();
+        }
     }
 
     @Override
     public void onDeleteCalendarEvent(byte type, long id) {
-        ((FossilHRWatchAdapter) watchAdapter).onSendCalendar();
+        if (watchAdapter instanceof FossilHRWatchAdapter) {
+            ((FossilHRWatchAdapter) watchAdapter).onSendCalendar();
+        }
     }
 }
