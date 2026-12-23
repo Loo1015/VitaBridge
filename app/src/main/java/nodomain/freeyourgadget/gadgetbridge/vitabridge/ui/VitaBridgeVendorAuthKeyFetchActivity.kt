@@ -187,6 +187,16 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.onHostForegroundChanged(true)
+    }
+
+    override fun onPause() {
+        viewModel.onHostForegroundChanged(false)
+        super.onPause()
+    }
+
     override fun onDestroy() {
         dismissCaptchaDialog()
         destroyTwoFactorOverlay()
@@ -499,10 +509,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             container.addView(
                 VitaBridgeButtons.full(
                     context = this,
-                    text = getString(R.string.vb_ak_fetch_qr_generate),
+                    text = getString(R.string.vb_ak_fetch_qr_open_browser),
                     tone = VitaBridgeButtons.Tone.PRIMARY,
                 ) {
-                    viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = false)
+                    viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = true)
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                         topMargin = dp(14)
@@ -512,10 +522,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             container.addView(
                 VitaBridgeButtons.full(
                     context = this,
-                    text = getString(R.string.vb_ak_fetch_qr_open_browser),
+                    text = getString(R.string.vb_ak_fetch_qr_generate),
                     tone = VitaBridgeButtons.Tone.SECONDARY,
                 ) {
-                    viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = true)
+                    viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = false)
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                         topMargin = dp(8)

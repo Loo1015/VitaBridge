@@ -20,12 +20,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.VendorAuthKeySecurity.UrlScope
 import okhttp3.Cookie
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
+import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.math.BigInteger
 import java.net.SocketTimeoutException
@@ -58,6 +62,9 @@ class XiaomiCloudKeyFetcher(
             callback = "https://sts.api.io.mi.com/sts",
         ),
     }
+
+    private val miHomeApiUserAgent: String =
+        "Android-14-1.0.0-Pixel-136-$deviceId APP/xiaomi.smarthome APPV/90500"
 
     private fun seedAccountCookies() {
         transport.setCookie(ACCOUNT_BASE, "deviceId", deviceId, "/")
@@ -124,14 +131,32 @@ class XiaomiCloudKeyFetcher(
     suspend fun awaitQrApproval(
         challenge: QrChallenge,
         service: TargetService,
+        isForeground: () -> Boolean = { true },
+        resumeSignal: Flow<Unit>? = null,
     ): XiaomiAuthSession {
         val validatedPollUrl = VendorAuthKeySecurity.requireAllowedUrl(challenge.pollUrl, UrlScope.XIAOMI_AUTH)
         val deadlineMs = clockMs() + challenge.timeoutSec.coerceIn(30, 600) * 1000L
         var retryDelayMs = 1_000L
+        var consecutiveForegroundIoErrors = 0
 
-        suspend fun waitBeforePollingAgain() {
-            if (clockMs() + retryDelayMs >= deadlineMs) throw VendorAuthException.QrExpired()
-            delay(retryDelayMs)
+        suspend fun waitBeforePollingAgain(resetBackoff: Boolean = false) {
+            if (resetBackoff) retryDelayMs = 1_000L
+            val remainingMs = deadlineMs - clockMs()
+            if (remainingMs <= 0L) throw VendorAuthException.QrExpired()
+            val waitMs = minOf(retryDelayMs, remainingMs)
+            if (resumeSignal != null) {
+                val resumed = withTimeoutOrNull(waitMs) {
+                    resumeSignal.first()
+                    true
+                } ?: false
+                if (resumed) {
+                    retryDelayMs = 1_000L
+                    return
+                }
+            } else {
+                if (clockMs() + retryDelayMs >= deadlineMs) throw VendorAuthException.QrExpired()
+                delay(waitMs)
+            }
             retryDelayMs = (retryDelayMs * 2).coerceAtMost(8_000L)
         }
 
@@ -150,29 +175,51 @@ class XiaomiCloudKeyFetcher(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: SocketTimeoutException) {
+                LOG.debug("QR poll timeout (foreground={})", isForeground())
                 waitBeforePollingAgain()
                 continue
             } catch (io: IOException) {
-                throw VendorAuthException.NetworkError("Network error while waiting for QR approval", io)
+                val fg = isForeground()
+                LOG.warn("QR poll IO failure (foreground={}, type={})", fg, io.javaClass.simpleName)
+                if (!fg) {
+                    // Android / OEM ROMs frequently abort background sockets while switching to Custom Tabs / Mi Home.
+                    waitBeforePollingAgain()
+                    continue
+                }
+                consecutiveForegroundIoErrors++
+                if (consecutiveForegroundIoErrors > MAX_FOREGROUND_IO_RETRIES) {
+                    throw VendorAuthException.NetworkError("Network error while waiting for QR approval", io)
+                }
+                waitBeforePollingAgain()
+                continue
             }
 
-            if (resp.code == 408 || resp.code == 504) {
-                waitBeforePollingAgain()
-                continue
-            }
             if (resp.code == 429) {
+                LOG.warn("QR poll rate limited (HTTP 429)")
                 throw VendorAuthException.RateLimited()
             }
-            if (resp.bodyText.isBlank() && resp.code in 200..299) {
+            if (resp.code in TRANSIENT_POLL_HTTP_CODES) {
+                consecutiveForegroundIoErrors = 0
+                LOG.debug("QR poll transient HTTP {}", resp.code)
                 waitBeforePollingAgain()
                 continue
             }
-            if (resp.bodyText.isBlank()) throw VendorAuthException.NetworkError()
+            if (resp.bodyText.isBlank()) {
+                consecutiveForegroundIoErrors = 0
+                LOG.debug("QR poll blank body HTTP {}", resp.code)
+                waitBeforePollingAgain()
+                continue
+            }
+            consecutiveForegroundIoErrors = 0
 
             val json = parseXiaomiJson(resp.bodyText)
             val code = json.optInt("code", -1)
-            if (code == 70022) throw VendorAuthException.RateLimited()
+            if (code == 70022) {
+                LOG.warn("QR poll rate limited (code=70022)")
+                throw VendorAuthException.RateLimited()
+            }
             if (code == 0) {
+                LOG.debug("QR poll approved for sid={}", service.sid)
                 val nonce = extractExactIntegerString(json, "nonce")
                 val userId = extractExactIntegerString(json, "userId")
                 val cUserId = json.optString("cUserId", "").trim()
@@ -200,7 +247,10 @@ class XiaomiCloudKeyFetcher(
                     throw VendorAuthException.QrRefused()
                 desc.contains("timeout") || desc.contains("expir") || code in setOf(70016, 87001, 20003) ->
                     throw VendorAuthException.QrExpired()
-                else -> throw VendorAuthException.UnexpectedResponse()
+                else -> {
+                    LOG.warn("QR poll unexpected code={}", code)
+                    throw VendorAuthException.UnexpectedResponse()
+                }
             }
         }
         throw VendorAuthException.QrExpired()
@@ -850,7 +900,8 @@ class XiaomiCloudKeyFetcher(
                 url = url,
                 scope = UrlScope.XIAOMI_API,
                 method = VendorHttpRequest.Method.POST,
-                headers = defaultHeaders() + mapOf(
+                headers = mapOf(
+                    "User-Agent" to miHomeApiUserAgent,
                     "Cookie" to cookieHeader,
                     "MIOT-ENCRYPT-ALGORITHM" to "ENCRYPT-RC4",
                     "x-xiaomi-protocal-flag-cli" to "PROTOCAL-HTTP2",
@@ -1047,11 +1098,14 @@ class XiaomiCloudKeyFetcher(
     )
 
     companion object {
+        private val LOG = LoggerFactory.getLogger(XiaomiCloudKeyFetcher::class.java)
         private const val ACCOUNT_BASE = "https://account.xiaomi.com/"
         private val ACCOUNT_BASE_URL = ACCOUNT_BASE.toHttpUrl()
         private const val QR_POLL_READ_TIMEOUT_MS = 35_000L
+        private const val MAX_FOREGROUND_IO_RETRIES = 4
         private const val MAX_MI_HOME_HOMES = 5
         private const val MAX_MI_HOME_BLE_QUERIES = 15
+        private val TRANSIENT_POLL_HTTP_CODES = setOf(408, 502, 503, 504)
 
         const val DEFAULT_MOBILE_USER_AGENT: String =
             "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"

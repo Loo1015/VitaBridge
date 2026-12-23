@@ -23,11 +23,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.AuthKeyProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.FetchedDeviceKey
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.MiFitnessRegion
@@ -129,6 +131,16 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
     private var configuredDeviceIdProvider: (() -> String)? = null
     private var rateLimitUntilReader: () -> Long = { 0L }
     private var rateLimitUntilWriter: (Long) -> Unit = {}
+    @Volatile
+    private var inForeground: Boolean = true
+    private val foregroundResumeSignals = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun onHostForegroundChanged(foreground: Boolean) {
+        inForeground = foreground
+        if (foreground) {
+            foregroundResumeSignals.tryEmit(Unit)
+        }
+    }
 
     fun configureDeviceIdentity(
         deviceIdProvider: () -> String,
@@ -249,7 +261,12 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
                 )
 
                 val session = withContext(ioDispatcher) {
-                    fetcher.awaitQrApproval(challenge, service)
+                    fetcher.awaitQrApproval(
+                        challenge = challenge,
+                        service = service,
+                        isForeground = { inForeground },
+                        resumeSignal = foregroundResumeSignals,
+                    )
                 }
                 if (gen != sessionGeneration) return@launch
 
@@ -257,11 +274,13 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (auth: VendorAuthException) {
+                LOG.warn("Xiaomi login failed: kind={}, cause={}", auth.kind, auth.cause?.javaClass?.simpleName ?: "none")
                 if (auth.kind == VendorAuthException.ErrorKind.RATE_LIMITED) {
                     rateLimitUntilWriter(clockMs() + RATE_LIMIT_COOLDOWN_MS)
                 }
                 emitIfCurrent(gen, UiState.Error(auth.kind))
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
+                LOG.warn("Xiaomi login unexpected error: type={}", t.javaClass.simpleName)
                 emitIfCurrent(gen, UiState.Error(VendorAuthException.ErrorKind.UNEXPECTED_RESPONSE))
             } finally {
                 transport.clearCookies()
@@ -616,6 +635,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
     }
 
     companion object {
+        private val LOG = LoggerFactory.getLogger(VitaBridgeVendorAuthKeyFetchViewModel::class.java)
         const val RATE_LIMIT_COOLDOWN_MS: Long = 15L * 60_000L
     }
 }

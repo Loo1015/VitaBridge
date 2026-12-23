@@ -43,13 +43,13 @@
     <string name="vb_ak_fetch_region_i2">Global</string>
 
     <!-- QR login flow -->
-    <string name="vb_ak_fetch_qr_intro">Scanning with your signed-in Mi Home app is recommended to avoid extra verification. Save the QR code, then open Mi Home → Scan → Album, or scan it from another phone.</string>
-    <string name="vb_ak_fetch_qr_generate">Generate sign-in QR code</string>
+    <string name="vb_ak_fetch_qr_intro">Tap below to sign in via Xiaomi’s official page inside this app (no QR saving needed). If extra verification appears, switch to QR code and scan with Mi Home.</string>
+    <string name="vb_ak_fetch_qr_generate">Generate QR code (scan in Mi Home)</string>
     <string name="vb_ak_fetch_qr_save">Save QR code to gallery</string>
     <string name="vb_ak_fetch_qr_saved_toast">Saved to gallery. Open Mi Home → Scan → Album to select this QR code.</string>
     <string name="vb_ak_fetch_qr_save_failed">Could not save QR code. Scan it from another phone instead.</string>
     <string name="vb_ak_fetch_qr_waiting">Waiting for sign-in approval…</string>
-    <string name="vb_ak_fetch_qr_open_browser">Open in system browser</string>
+    <string name="vb_ak_fetch_qr_open_browser">Sign in via Xiaomi page</string>
     <string name="vb_ak_fetch_qr_refresh">Refresh QR Code</string>
     <string name="vb_ak_fetch_qr_cancel">Cancel</string>
     <string name="vb_ak_fetch_qr_cd">Xiaomi sign-in QR code</string>

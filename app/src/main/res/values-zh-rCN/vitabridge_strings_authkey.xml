@@ -43,13 +43,13 @@
     <string name="vb_ak_fetch_region_i2">国际</string>
 
     <!-- 扫码登录 -->
-    <string name="vb_ak_fetch_qr_intro">建议优先用已登录的米家 App 扫码授权（可显著降低风控概率）。保存二维码后打开米家 App → 扫一扫 → 右上角相册导入，或用另一部手机扫码。</string>
-    <string name="vb_ak_fetch_qr_generate">生成登录二维码</string>
+    <string name="vb_ak_fetch_qr_intro">直接点击下方按钮在应用内打开小米官方授权页（无需保存二维码）。若授权页受限，也可改用二维码配合米家 App 扫一扫。</string>
+    <string name="vb_ak_fetch_qr_generate">生成登录二维码（米家扫码）</string>
     <string name="vb_ak_fetch_qr_save">保存二维码到相册</string>
     <string name="vb_ak_fetch_qr_saved_toast">已保存到相册，请打开米家 App → 扫一扫 → 相册选择此图。</string>
     <string name="vb_ak_fetch_qr_save_failed">保存二维码失败，请直接用另一部手机扫码。</string>
     <string name="vb_ak_fetch_qr_waiting">正在等待确认登录…</string>
-    <string name="vb_ak_fetch_qr_open_browser">在系统浏览器中打开授权</string>
+    <string name="vb_ak_fetch_qr_open_browser">打开小米账号授权页</string>
     <string name="vb_ak_fetch_qr_refresh">刷新二维码</string>
     <string name="vb_ak_fetch_qr_cancel">取消</string>
     <string name="vb_ak_fetch_qr_cd">小米登录二维码</string>

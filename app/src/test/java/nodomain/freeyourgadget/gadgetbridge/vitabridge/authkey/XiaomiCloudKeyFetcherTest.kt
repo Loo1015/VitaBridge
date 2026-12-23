@@ -213,6 +213,7 @@ class XiaomiCloudKeyFetcherTest {
         assertTrue(challenge.pollUrl.startsWith("https://ak.lp.account.xiaomi.com/"))
         val loginReq = transport.requests.first { it.url.contains("/longPolling/loginUrl") }
         assertEquals("", loginReq.url.toHttpUrl().queryParameter("serviceParam"))
+        assertEquals(XiaomiCloudKeyFetcher.DEFAULT_MOBILE_USER_AGENT, loginReq.headers["User-Agent"])
         assertFalse(loginReq.headers["User-Agent"].orEmpty().contains("ONEPLUS A3010"))
         assertFalse(loginReq.headers["User-Agent"].orEmpty().contains("APPV/62830"))
         assertEquals("STABLEDEVICEID01", transport.jar.exportForUrl("https://account.xiaomi.com/").firstOrNull { it.name == "deviceId" }?.value)
@@ -441,6 +442,10 @@ class XiaomiCloudKeyFetcherTest {
             val url = req.url.toHttpUrl()
             assertEquals("ENCRYPT-RC4", req.headers["MIOT-ENCRYPT-ALGORITHM"])
             assertEquals("PROTOCAL-HTTP2", req.headers["x-xiaomi-protocal-flag-cli"])
+            val ua = req.headers["User-Agent"].orEmpty()
+            assertTrue("Mi Home API UA must identify xiaomi.smarthome", ua.contains("APP/xiaomi.smarthome"))
+            assertFalse("Mi Home API UA must not use legacy ONEPLUS A3010", ua.contains("ONEPLUS A3010"))
+            assertFalse("Mi Home API UA must not use legacy APPV/62830", ua.contains("APPV/62830"))
             assertTrue(req.headers["Cookie"].orEmpty().contains("yetAnotherServiceToken=MH_YAST"))
 
             val form = req.formFields.orEmpty().toMap()
@@ -539,6 +544,93 @@ class XiaomiCloudKeyFetcherTest {
         val result = XiaomiCloudKeyFetcher(transport).fetchMiHomeDevices(session, MiHomeRegion.SG, "AA:BB:CC:DD:EE:FF")
         assertTrue(result.isEmpty())
         assertEquals(setOf("sg.api.io.mi.com"), requestedHosts)
+    }
+
+    @Test
+    fun qrPollingSurvivesBackgroundIoAbortAndWakesOnResumeSignal() = runTest {
+        val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
+        var foreground = false
+        var attempts = 0
+        val resume = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            when (url.host) {
+                "lp.account.xiaomi.com" -> {
+                    attempts++
+                    if (attempts <= 6) {
+                        throw java.io.IOException("Software caused connection abort")
+                    }
+                    VendorHttpResponse(
+                        200,
+                        emptyMap(),
+                        """&&&START&&&{"code":0,"userId":123,"cUserId":"CU","nonce":1,"ssecurity":"$ssecurity","location":"https://sts.api.io.mi.com/sts"}""".toByteArray(),
+                    )
+                }
+                "sts.api.io.mi.com" -> VendorHttpResponse(
+                    200,
+                    mapOf("Set-Cookie" to listOf("serviceToken=SVC_AFTER_RESUME; Path=/; Secure")),
+                    "ok".toByteArray(),
+                )
+                else -> error("Unexpected host ${url.host}")
+            }
+        }
+        val challenge = QrChallenge("https://account.xiaomi.com/", "https://lp.account.xiaomi.com/lp/s", 120)
+        val deferred = async {
+            XiaomiCloudKeyFetcher(transport).awaitQrApproval(
+                challenge = challenge,
+                service = XiaomiCloudKeyFetcher.TargetService.MI_HOME,
+                isForeground = { foreground },
+                resumeSignal = resume,
+            )
+        }
+        testScheduler.advanceTimeBy(1_000L)
+        testScheduler.runCurrent()
+        foreground = true
+        resume.tryEmit(Unit)
+        testScheduler.advanceUntilIdle()
+        val session = deferred.await()
+        assertEquals("SVC_AFTER_RESUME", session.serviceToken)
+        assertTrue(attempts >= 7)
+    }
+
+    @Test
+    fun qrPollingRetriesTransientForegroundIoAndFailsAfterBudget() = runTest {
+        val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
+        var attempts = 0
+        val transportRecover = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            if (url.host == "lp.account.xiaomi.com") {
+                attempts++
+                if (attempts <= 2) throw java.io.IOException("Transient reset")
+                VendorHttpResponse(
+                    200,
+                    emptyMap(),
+                    """&&&START&&&{"code":0,"userId":123,"cUserId":"CU","nonce":1,"ssecurity":"$ssecurity","location":"https://sts.api.io.mi.com/sts"}""".toByteArray(),
+                )
+            } else {
+                VendorHttpResponse(200, mapOf("Set-Cookie" to listOf("serviceToken=RECOVERED; Path=/; Secure")), "ok".toByteArray())
+            }
+        }
+        val challenge = QrChallenge("https://account.xiaomi.com/", "https://lp.account.xiaomi.com/lp/s", 120)
+        val recovered = XiaomiCloudKeyFetcher(transportRecover).awaitQrApproval(
+            challenge, XiaomiCloudKeyFetcher.TargetService.MI_HOME,
+        )
+        assertEquals("RECOVERED", recovered.serviceToken)
+        assertEquals(3, attempts)
+
+        var failAttempts = 0
+        val transportFail = FakeTransport {
+            failAttempts++
+            throw java.io.IOException("Persistent disconnect")
+        }
+        try {
+            XiaomiCloudKeyFetcher(transportFail).awaitQrApproval(
+                challenge, XiaomiCloudKeyFetcher.TargetService.MI_HOME,
+            )
+            error("Expected NetworkError after foreground retry budget")
+        } catch (_: VendorAuthException.NetworkError) {
+            assertEquals(5, failAttempts)
+        }
     }
 
     @Test
