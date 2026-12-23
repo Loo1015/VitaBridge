@@ -48,7 +48,8 @@
                 android:minHeight="56dp"
                 android:orientation="horizontal"
                 android:paddingHorizontal="16dp"
-                android:paddingVertical="8dp">
+                android:paddingVertical="8dp"
+                android:visibility="gone">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -101,7 +102,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
                 android:layout_marginHorizontal="16dp"
-                android:background="@color/vb_hair" />
+                android:background="@color/vb_hair"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/notification_app_whitelist_mode_row"

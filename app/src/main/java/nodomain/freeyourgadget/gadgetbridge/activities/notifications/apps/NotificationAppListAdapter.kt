@@ -124,6 +124,7 @@ class NotificationAppListAdapter(
         RecyclerView.ViewHolder(binding.root) {
         init {
             if (VitaBridgeUiMode.isEnabled()) {
+                binding.notificationAppDefaultAction.isVisible = false
                 exposeSwitchState(binding.notificationAppWhitelistModeRow, binding.notificationAppWhitelistMode)
                 exposeSwitchState(binding.notificationAppMediaIgnoresListRow, binding.notificationAppMediaIgnoresList)
                 exposeSwitchState(binding.notificationAppCallsIgnoreListRow, binding.notificationAppCallsIgnoreList)
