@@ -49,6 +49,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGrou
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_NOTIFICATIONS
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_SCALE_POWER
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_THIRD_PARTY
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_WEATHER
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Area
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Destination
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Entry
@@ -300,6 +301,9 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
             }
             Destination.ADVANCED_ROW -> startActivity(
                 VitaBridgeSettingsGroupActivity.createIntent(this, MODE_ADVANCED).putExtra(EXTRA_ENTRY, entry.id)
+            )
+            Destination.WEATHER_ROW -> startActivity(
+                VitaBridgeSettingsGroupActivity.createIntent(this, MODE_WEATHER).putExtra(EXTRA_ENTRY, entry.id)
             )
             Destination.NOTIFICATION_ROW, Destination.PAGE -> openPage(this, entry)
         }

@@ -106,6 +106,8 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
         final DevicePrefs devicePrefs = GBApplication.getDevicePrefs(device);
 
         final int notificationSignal = shouldHaveNotification(devicePrefs, device, batteryIndex);
+        final int lowThreshold = devicePrefs.getBatteryNotifyLowThreshold(
+                device.getDeviceCoordinator().getBatteryConfig(device)[batteryIndex]);
 
         if (this.level == GBDevice.BATTERY_UNKNOWN) {
             // no level available, just "high" or "low"
@@ -127,7 +129,7 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
             //noinspection unchecked
             new StoreDataTask(context, device, this).executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
 
-            if (notificationSignal < 0 && isLevelDrop) {
+            if (notificationSignal < 0 && shouldNotifyLow(previousLevel, this.level, lowThreshold)) {
                 updateBatteryLowNotification(context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(this.level)),
                         this.extendedInfoAvailable() ?
                                 context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(this.level)) + "\n" +
@@ -162,6 +164,23 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
         if (!activeNotification) {
             GB.removeNotification(getNotificationId(device), context);
         }
+    }
+
+    /**
+     * 判断当前这次电量上报是否值得真正弹出低电量提醒。
+     * 同一低电量区间内每掉 1% 不应重复提醒，只在以下情况提醒：
+     * - 首次连接（上一次电量未知）时就已经低电量；
+     * - 本次从阈值以上跨入阈值以下。
+     * 电量回升到阈值以上时通知会被移除，因此下次跨阈值会再次提醒。
+     */
+    static boolean shouldNotifyLow(final int previousLevel, final int level, final int lowThreshold) {
+        if (previousLevel == GBDevice.BATTERY_UNKNOWN) {
+            return true;
+        }
+        if (level == GBDevice.BATTERY_UNKNOWN) {
+            return false;
+        }
+        return previousLevel > lowThreshold && level <= lowThreshold;
     }
 
     /**
@@ -227,6 +246,9 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
                 .setContentIntent(pendingIntent)
                 .setSmallIcon(R.drawable.ic_notification_low_battery)
                 .setPriority(Notification.PRIORITY_HIGH)
+                // Same notification id is reused on every 1% drop. Without this the
+                // notification re-alerts (sound/vibration) on each update.
+                .setOnlyAlertOnce(true)
                 .setOngoing(false);
 
         if (bigText != null) {
@@ -264,6 +286,7 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
                 .setContentIntent(pendingIntent)
                 .setSmallIcon(R.drawable.ic_notification_full_battery)
                 .setPriority(Notification.PRIORITY_HIGH)
+                .setOnlyAlertOnce(true)
                 .setOngoing(false);
 
         GB.notify(notificationId, nb.build(), context);

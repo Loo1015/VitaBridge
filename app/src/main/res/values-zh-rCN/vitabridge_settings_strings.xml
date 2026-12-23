@@ -41,6 +41,12 @@
     <string name="vb_settings_weather_failed">无法更新天气，请检查网络和位置设置</string>
     <string name="vb_settings_weather_hour_option">%1$d 小时</string>
     <string name="vb_settings_weather_enable_interval">开启天气自动推送后可调整间隔</string>
+    <string name="vb_settings_weather_summary_on">已开启 · 每 %1$d 小时</string>
+    <string name="vb_settings_weather_summary_off">未开启</string>
+    <string name="vb_settings_general_more_cat">更多低频选项</string>
+    <string name="vb_settings_general_more_title">展开更多低频选项</string>
+    <string name="vb_settings_general_more_collapsed">已折叠 %1$d 项低频设置，点击展开</string>
+    <string name="vb_settings_general_more_expanded">点击收起低频设置</string>
     <string name="vb_settings_theme_follow_wallpaper">跟随壁纸动态色彩</string>
     <string name="vb_settings_theme_static_summary">%1$s · %2$s · %3$s</string>
     <string name="vb_settings_unit_metric_short">公制</string>

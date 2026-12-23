@@ -51,6 +51,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeImportedHistory
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository.LocalSleepSessions
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeRestingHrEstimator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSleepDayAttribution
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ImportedDailyActivityRecord
@@ -397,7 +398,9 @@ object VitaBridgeTodaySnapshotLoader {
         val dayEndSec = day.plusDays(1).atStartOfDay(zone).toEpochSecond() - 1L
         val dayStartMs = dayStartSec * 1000L
         val dayEndMs = dayEndSec * 1000L
-        val sleepRange = SleepRangeUtils.getSleepRange(dayEndSec.toInt())
+        val sleepMode = SleepRangeUtils.getMode()
+        val sleepRange = SleepRangeUtils.getSleepRange(dayEndSec.toInt(), sleepMode)
+        val sleepQueryRange = VitaBridgeSleepDayAttribution.queryWindowForDay(day, sleepMode, zone)
         val localSleep = LocalSleepSessions()
 
         coroutineScope {
@@ -435,6 +438,8 @@ object VitaBridgeTodaySnapshotLoader {
                     dayStartMs = dayStartMs,
                     dayEndMs = dayEndMs,
                     sleepRange = sleepRange,
+                    sleepQueryRange = sleepQueryRange,
+                    sleepMode = sleepMode,
                     localSleep = localSleep,
                 )
             }
@@ -464,7 +469,14 @@ object VitaBridgeTodaySnapshotLoader {
                     avg = imp.daily.avgValue.roundToInt(),
                 )
             }
-            val naps = VitaBridgeMetricDetailRepository.loadSleepNaps(context, sleepRange, localSleep)
+            val naps = VitaBridgeMetricDetailRepository.loadSleepNaps(
+                context = context,
+                range = sleepQueryRange,
+                local = localSleep,
+                day = day,
+                mode = sleepMode,
+                zone = zone,
+            )
 
             val kcal = if (profile != null) {
                 runCatching {
@@ -575,6 +587,8 @@ object VitaBridgeTodaySnapshotLoader {
         dayStartMs: Long,
         dayEndMs: Long,
         sleepRange: IntArray,
+        sleepQueryRange: IntArray,
+        sleepMode: SleepRangeUtils.SleepRangeMode,
         localSleep: LocalSleepSessions,
     ): CoreDbBundle {
         val emptyHourly = FloatArray(WidgetHistory.HOURS_PER_DAY)
@@ -696,7 +710,7 @@ object VitaBridgeTodaySnapshotLoader {
 
                 // --- 4. Sleep: single SleepSessionProvider read for stages + bedtime/wake + awake count ---
                 sleep = runCatching {
-                    computeSleep(devices, db, sleepRange, localSleep, dayStartMs, dayEndMs)
+                    computeSleep(devices, db, sleepRange, sleepQueryRange, day, sleepMode, zone, localSleep, dayStartMs, dayEndMs)
                 }.getOrNull()
 
                 // --- 5. HRV (today's summary + raw value fallback; inclusive end-of-day ms) ---
@@ -1001,6 +1015,10 @@ object VitaBridgeTodaySnapshotLoader {
         devices: List<GBDevice>,
         db: DBHandler,
         range: IntArray,
+        queryRange: IntArray = range,
+        day: LocalDate? = null,
+        sleepMode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.getMode(),
+        zone: ZoneId = ZoneId.systemDefault(),
         localSleep: LocalSleepSessions,
         dayStartMs: Long,
         dayEndMs: Long,
@@ -1014,12 +1032,17 @@ object VitaBridgeTodaySnapshotLoader {
         var bestSessionTotalSec = 0L
 
         for (dev in sleepDevices) {
-            val sessions = runCatching {
+            val rawSessions = runCatching {
                 dev.deviceCoordinator.getSleepSessionProvider(dev, db.daoSession)
-                    .getSleepSessionsEndingIn(range[0], range[1])
+                    .getSleepSessionsEndingIn(queryRange[0], queryRange[1])
             }.getOrDefault(emptyList())
+            val sessions = if (day != null) {
+                rawSessions.filter { VitaBridgeSleepDayAttribution.attributedDate(it, sleepMode, zone) == day }
+            } else {
+                rawSessions
+            }
             if (sessions.isEmpty()) continue
-            localSleep.addDeviceSessions(sessions, dev.aliasOrName)
+            localSleep.addDeviceSessions(sessions, dev.aliasOrName, zone)
 
             var lightSec = 0L
             var deepSec = 0L
@@ -1082,8 +1105,12 @@ object VitaBridgeTodaySnapshotLoader {
         var mainAwakeCount: Int? = null
         var stageSegments: List<TodaySnapshot.SleepStageSegment> = emptyList()
 
-        val isNapOnly = bestSessions.isNotEmpty() && bestSessions.all { it.isNap }
-        val mainSession = bestSessions.filterNot { it.isNap }.maxByOrNull { it.totalSleepDuration }
+        val isNapOnly = bestSessions.isNotEmpty() && bestSessions.all {
+            it.isNap || VitaBridgeSleepDayAttribution.isEveningNapForLocalDay(it, zone)
+        }
+        val mainSession = bestSessions.filterNot {
+            it.isNap || VitaBridgeSleepDayAttribution.isEveningNapForLocalDay(it, zone)
+        }.maxByOrNull { it.totalSleepDuration }
             ?: bestSessions.maxByOrNull { it.totalSleepDuration }
         if (mainSession != null) {
             startMs = mainSession.startTime

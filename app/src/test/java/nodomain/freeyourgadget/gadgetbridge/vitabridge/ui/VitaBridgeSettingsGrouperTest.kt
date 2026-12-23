@@ -16,10 +16,22 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import androidx.preference.Preference
+import androidx.preference.PreferenceManager
+import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = GBTestApplication::class)
 class VitaBridgeSettingsGrouperTest {
 
     @Test
@@ -59,5 +71,65 @@ class VitaBridgeSettingsGrouperTest {
         assertEquals(listOf("trusleep", "sleep_breath", "heartrate_auto"), buckets[0].orEmpty().map { it.key })
         assertEquals(listOf("dnd_alert"), buckets[1].orEmpty().map { it.key })
         assertEquals(listOf("country_code"), buckets[2].orEmpty().map { it.key })
+    }
+
+    @Test
+    fun hidesLegacyDashboardAndFoldsAdvancedScreensWhenRegularSettingsExist() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = PreferenceManager(context)
+        val screen = manager.createPreferenceScreen(context)
+        listOf(
+            "pref_screen_dashboard",
+            "pref_heartrate",
+            "pref_sleep",
+            "pref_screen_connection",
+            "pref_screen_advanced_settings",
+            "pref_screen_developer",
+            "pref_screen_authentication",
+        ).forEach { key ->
+            screen.addPreference(Preference(context).apply { this.key = key; title = key })
+        }
+
+        VitaBridgeDeviceSpecificSettingsGrouper.groupIntoThreeCards(
+            screen,
+            VitaBridgeDeviceSpecificSettingsGrouper.PromotedSettings(),
+        )
+
+        assertNull(screen.findPreference<Preference>("pref_screen_dashboard"))
+        assertNotNull(screen.findPreference<Preference>("pref_heartrate"))
+        val toggle = screen.findPreference<Preference>("vb_dev_settings_developer_toggle")
+        assertNotNull(toggle)
+        val foldedConn = screen.findPreference<Preference>("pref_screen_connection")
+        val foldedAdv = screen.findPreference<Preference>("pref_screen_advanced_settings")
+        val foldedDev = screen.findPreference<Preference>("pref_screen_developer")
+        val foldedAuth = screen.findPreference<Preference>("pref_screen_authentication")
+        assertFalse(foldedConn!!.isVisible)
+        assertFalse(foldedAdv!!.isVisible)
+        assertFalse(foldedDev!!.isVisible)
+        assertFalse(foldedAuth!!.isVisible)
+
+        toggle!!.onPreferenceClickListener!!.onPreferenceClick(toggle)
+        assertTrue(foldedConn.isVisible)
+        assertTrue(foldedAdv.isVisible)
+        assertTrue(foldedDev.isVisible)
+        assertTrue(foldedAuth.isVisible)
+    }
+
+    @Test
+    fun keepsAuthScreenVisibleWhenItIsTheOnlySettingOnDevice() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = PreferenceManager(context)
+        val screen = manager.createPreferenceScreen(context)
+        screen.addPreference(Preference(context).apply { key = "pref_screen_authentication"; title = "Auth" })
+
+        VitaBridgeDeviceSpecificSettingsGrouper.groupIntoThreeCards(
+            screen,
+            VitaBridgeDeviceSpecificSettingsGrouper.PromotedSettings(),
+        )
+
+        assertNull(screen.findPreference<Preference>("vb_dev_settings_developer_toggle"))
+        val auth = screen.findPreference<Preference>("pref_screen_authentication")
+        assertNotNull(auth)
+        assertTrue(auth!!.isVisible)
     }
 }

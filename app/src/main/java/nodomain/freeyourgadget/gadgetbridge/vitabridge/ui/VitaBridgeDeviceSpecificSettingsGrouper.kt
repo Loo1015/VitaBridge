@@ -63,11 +63,24 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     private val HIDDEN_ROOT_KEYS = setOf(
         "pref_screen_device_card",
         "pref_screen_activity_info",
+        "pref_screen_dashboard",
     )
-    private val RETAINED_SCREEN_KEYS = HIDDEN_ROOT_KEYS + setOf(KEY_DEVELOPER_SCREEN, "pref_screen_battery")
+    internal val FOLDED_ADVANCED_KEYS = setOf(
+        KEY_DEVELOPER_SCREEN,
+        "pref_screen_advanced_settings",
+        "pref_screen_experimental",
+        "pref_screen_connection",
+        "pref_screen_authentication",
+        "pref_screen_internet",
+        "pref_screen_battery",
+        "pref_screen_location",
+        "pref_screen_permissions",
+        "pref_device_permissions",
+    )
+    private val RETAINED_SCREEN_KEYS = HIDDEN_ROOT_KEYS + FOLDED_ADVANCED_KEYS
 
-    private const val MIN_PREFERENCES_TO_GROUP = 5
-    private const val MIN_FLAT_TO_GROUP = 4
+    private const val MIN_PREFERENCES_TO_GROUP = 4
+    private const val MIN_FLAT_TO_GROUP = 3
 
     class PromotedSettings internal constructor() {
         internal val semanticHints = mutableMapOf<Preference, String>()
@@ -301,10 +314,17 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         // 1) Remove dead upstream screens anywhere in the root tree.
         removeHiddenKeys(screen)
 
-        // 2) Extract pref_screen_developer so it is folded cleanly at the very bottom.
-        val developerPref = if (screen.findPreference<Preference>(KEY_DEVELOPER_CARD) == null) {
-            detachByKey(screen, KEY_DEVELOPER_SCREEN)
-        } else null
+        // 2) Fold technical/low-frequency screens at the bottom ONLY if normal settings remain visible.
+        val alreadyFolded = screen.findPreference<Preference>(KEY_DEVELOPER_CARD) != null
+        val foldedPrefs = if (!alreadyFolded) {
+            val candidates = findFoldablePreferences(screen)
+            val remainingVisible = countVisibleLeavesOutside(screen, candidates.toSet())
+            if (candidates.isNotEmpty() && remainingVisible > 0) {
+                candidates.onEach { it.parent?.removePreference(it) }
+            } else {
+                emptyList()
+            }
+        } else emptyList()
 
         val topLevel = children(screen).filter { it.key != KEY_DEVELOPER_CARD }
         val categories = topLevel.filterIsInstance<PreferenceCategory>()
@@ -327,9 +347,9 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
             addCard(screen, "vb_dev_settings_display", ctx.getString(R.string.vb_r2_dev_settings_group_display), 300, grouped[2].orEmpty())
         }
 
-        // 3) Append collapsible Developer Options card strictly at the bottom (order 9999).
-        if (developerPref != null) {
-            addCollapsibleDeveloperCard(screen, developerPref, ctx)
+        // 3) Append collapsible Advanced & Maintenance card strictly at the bottom (order 9999).
+        if (foldedPrefs.isNotEmpty()) {
+            addCollapsibleAdvancedCard(screen, foldedPrefs, ctx)
         }
     }
 
@@ -375,24 +395,38 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         }
     }
 
-    private fun detachByKey(group: PreferenceGroup, targetKey: String): Preference? {
-        val children = (0 until group.preferenceCount).map { group.getPreference(it) }
-        for (child in children) {
-            if (child.key == targetKey) {
-                group.removePreference(child)
-                return child
-            }
-            if (child is PreferenceGroup && child !is PreferenceScreen) {
-                val found = detachByKey(child, targetKey)
-                if (found != null) return found
+    private fun findFoldablePreferences(group: PreferenceGroup): List<Preference> = buildList {
+        val list = (0 until group.preferenceCount).map { group.getPreference(it) }
+        for (child in list) {
+            if (child.key in FOLDED_ADVANCED_KEYS) {
+                add(child)
+            } else if (child is PreferenceCategory) {
+                addAll(findFoldablePreferences(child))
             }
         }
-        return null
     }
 
-    private fun addCollapsibleDeveloperCard(screen: PreferenceScreen, developerPref: Preference, context: Context? = null) {
+    private fun countVisibleLeavesOutside(group: PreferenceGroup, excluded: Set<Preference>): Int {
+        var count = 0
+        for (i in 0 until group.preferenceCount) {
+            val child = group.getPreference(i)
+            if (child in excluded || !child.isVisible || child.key == SEARCH_PREFERENCE_KEY) continue
+            if (child is PreferenceCategory) {
+                count += countVisibleLeavesOutside(child, excluded)
+            } else {
+                count++
+            }
+        }
+        return count
+    }
+
+    private fun addCollapsibleAdvancedCard(
+        screen: PreferenceScreen,
+        advancedPrefs: List<Preference>,
+        context: Context? = null,
+    ) {
         val ctx = context ?: screen.context
-        val collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_collapsed)
+        val collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_collapsed, advancedPrefs.size)
         val expandedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_expanded)
         val devCategory = PreferenceCategory(ctx).apply {
             key = KEY_DEVELOPER_CARD
@@ -401,8 +435,10 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
             isIconSpaceReserved = false
         }
         var expanded = false
-        developerPref.isVisible = false
-        developerPref.order = 2
+        advancedPrefs.forEachIndexed { index, pref ->
+            pref.isVisible = false
+            pref.order = index + 2
+        }
 
         val toggleRow = Preference(ctx).apply {
             key = "vb_dev_settings_developer_toggle"
@@ -412,7 +448,7 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
                 expanded = !expanded
-                developerPref.isVisible = expanded
+                advancedPrefs.forEach { it.isVisible = expanded }
                 summary = if (expanded) expandedSummary else collapsedSummary
                 true
             }
@@ -420,7 +456,7 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
         screen.addPreference(devCategory)
         devCategory.addPreference(toggleRow)
-        devCategory.addPreference(developerPref)
+        advancedPrefs.forEach(devCategory::addPreference)
     }
 
     data class BucketItem(

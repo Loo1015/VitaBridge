@@ -215,7 +215,15 @@ object VitaBridgeMetricDetailRepository {
                 ) ?: records.vitals[bounds.day]?.min
             }
             val naps = if (cardId == TodayCardId.SLEEP) {
-                loadSleepNaps(localizedCtx, sleepRange(bounds, day, SleepRangeUtils.getMode()), records.localSleep)
+                val mode = SleepRangeUtils.getMode()
+                loadSleepNaps(
+                    localizedCtx,
+                    VitaBridgeSleepDayAttribution.queryWindowForDay(day, mode, bounds.zone),
+                    records.localSleep,
+                    day,
+                    mode,
+                    bounds.zone,
+                )
             } else emptyList()
             val effectiveTargets = targets.copy(
                 supportsSteps = targets.supportsSteps || records.movement.isNotEmpty(),
@@ -581,7 +589,10 @@ object VitaBridgeMetricDetailRepository {
         val windows = generateSequence(bounds.first) { it.plusDays(1) }.takeWhile { it <= bounds.last }
             .associateWith { sleepRange(bounds, it, mode) }
         val first = windows.getValue(bounds.first)[0]
-        val last = windows.getValue(bounds.last)[1]
+        val last = maxOf(
+            windows.getValue(bounds.last)[1],
+            VitaBridgeSleepDayAttribution.queryWindowForDay(bounds.last, mode, bounds.zone)[1],
+        )
         val dayRange = windows.getValue(bounds.day)
         val totals = mutableMapOf<LocalDate, MutableList<Night>>()
         var scoreTime = Long.MIN_VALUE
@@ -590,17 +601,12 @@ object VitaBridgeMetricDetailRepository {
             if (!coordinator.supportsSleepMeasurement(device)) continue
             val sessions = readProvider("sleep sessions") {
                 coordinator.getSleepSessionProvider(device, db.daoSession).getSleepSessionsEndingIn(first, last)
-            }.orEmpty().groupBy { session ->
-                val end = session.endTime / 1000
-                val date = bounds.date(end)
-                val window = windows[date] ?: sleepRange(bounds, date, mode)
-                if (end > window[1]) date.plusDays(1) else date
-            }
-            for ((date, nights) in sessions) {
-                val window = windows[date] ?: continue
-                val within = nights.filter { it.endTime / 1000 in (window[0] + 1L)..window[1].toLong() }
+            }.orEmpty()
+                .groupBy { session -> VitaBridgeSleepDayAttribution.attributedDate(session, mode, bounds.zone) }
+                .filterKeys { it in bounds.first..bounds.last }
+            for ((date, within) in sessions) {
                 if (fullDetail && date == bounds.day) {
-                    records.localSleep.addDeviceSessions(within, device.aliasOrName)
+                    records.localSleep.addDeviceSessions(within, device.aliasOrName, bounds.zone)
                 }
                 val stages = listOf(
                     within.sumOf { it.awakeSleepDuration },
@@ -611,7 +617,7 @@ object VitaBridgeMetricDetailRepository {
                 val total = (within.sumOf { it.totalSleepDuration } / 60).toInt()
                 if (total == 0) continue
                 val mainStages = if (fullDetail && date == bounds.day) {
-                    (mainSleepSession(within) ?: within.maxByOrNull { it.totalSleepDuration })?.stages.orEmpty()
+                    (mainSleepSession(within, bounds.zone) ?: within.maxByOrNull { it.totalSleepDuration })?.stages.orEmpty()
                 } else emptyList()
                 val awakeCount = within.sumOf { night -> night.stages.count { it.kind == ActivityKind.AWAKE_SLEEP && it.duration > 0 } }
                 totals.getOrPut(date) { mutableListOf() }.add(Night(total, stages, mainStages, awakeCount))
@@ -648,15 +654,21 @@ object VitaBridgeMetricDetailRepository {
         }
     }
 
-    private fun mainSleepSession(sessions: List<SleepSession>) =
-        sessions.filterNot { it.isNap }.maxByOrNull { it.totalSleepDuration }
+    private fun mainSleepSession(sessions: List<SleepSession>, zone: ZoneId = ZoneId.systemDefault()) =
+        sessions.filterNot {
+            it.isNap || VitaBridgeSleepDayAttribution.isEveningNapForLocalDay(it, zone)
+        }.maxByOrNull { it.totalSleepDuration }
 
     internal class LocalSleepSessions {
         private val main = mutableListOf<MetricSleepNap>()
         private val naps = mutableListOf<MetricSleepNap>()
 
-        fun addDeviceSessions(sessions: List<SleepSession>, source: String?) {
-            val mainSession = mainSleepSession(sessions)
+        fun addDeviceSessions(
+            sessions: List<SleepSession>,
+            source: String?,
+            zone: ZoneId = ZoneId.systemDefault(),
+        ) {
+            val mainSession = mainSleepSession(sessions, zone)
             for (session in sessions) {
                 if (session.totalSleepDuration <= 0 || session.endTime <= session.startTime) continue
                 val entry = MetricSleepNap(
@@ -696,9 +708,12 @@ object VitaBridgeMetricDetailRepository {
         context: Context,
         range: IntArray,
         local: LocalSleepSessions,
+        day: LocalDate? = null,
+        mode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.getMode(),
+        zone: ZoneId = ZoneId.systemDefault(),
     ): List<MetricSleepNap> {
         val healthConnect = try {
-            readHealthConnectSleep(context, range)
+            readHealthConnectSleep(context, range, day, mode, zone)
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -708,7 +723,13 @@ object VitaBridgeMetricDetailRepository {
         return local.mergedNaps(healthConnect)
     }
 
-    private suspend fun readHealthConnectSleep(context: Context, range: IntArray): List<MetricSleepNap> {
+    private suspend fun readHealthConnectSleep(
+        context: Context,
+        range: IntArray,
+        day: LocalDate? = null,
+        mode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.getMode(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<MetricSleepNap> {
         val client = HealthConnectClientProvider.healthConnectInit(context) ?: return emptyList()
         if (HealthPermission.getReadPermission(SleepSessionRecord::class) !in
             client.permissionController.getGrantedPermissions()
@@ -724,6 +745,16 @@ object VitaBridgeMetricDetailRepository {
                 if (session.endTime.epochSecond !in (from + 1L)..to.toLong() || session.startTime >= session.endTime) continue
                 val start = session.startTime.toEpochMilli()
                 val end = session.endTime.toEpochMilli()
+                if (day != null &&
+                    VitaBridgeSleepDayAttribution.attributedDate(
+                        startMs = start,
+                        endMs = end,
+                        totalSleepSec = (end - start) / 1000L,
+                        isNap = false,
+                        mode = mode,
+                        zone = zone,
+                    ) != day
+                ) continue
                 val model = session.metadata.device?.model?.takeIf { it.isNotBlank() }
                 val origin = session.metadata.dataOrigin.packageName.takeIf { it.isNotBlank() }
                 healthConnect.add(MetricSleepNap(start, end, ((end - start) / 60_000).toInt(), model ?: origin))

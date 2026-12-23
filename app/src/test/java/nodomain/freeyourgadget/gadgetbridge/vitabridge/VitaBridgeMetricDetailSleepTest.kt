@@ -49,6 +49,27 @@ class VitaBridgeMetricDetailSleepTest {
         ))
     }
 
+    @Test
+    fun unflaggedEveningNapIsSeparatedFromOvernightMainSession() {
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
+        val day = java.time.LocalDate.of(2026, 12, 18)
+        val mainStart = day.atTime(0, 30).atZone(zone).toInstant().toEpochMilli()
+        val mainEnd = day.atTime(7, 0).atZone(zone).toInstant().toEpochMilli()
+        val eveningStart = day.atTime(17, 50).atZone(zone).toInstant().toEpochMilli()
+        val eveningEnd = day.atTime(18, 25).atZone(zone).toInstant().toEpochMilli()
+
+        val main = SleepSession(listOf(SleepStage(ActivityKind.LIGHT_SLEEP, mainStart, mainEnd)), false)
+        val eveningNap = SleepSession(listOf(SleepStage(ActivityKind.LIGHT_SLEEP, eveningStart, eveningEnd)), false)
+
+        val local = VitaBridgeMetricDetailRepository.LocalSleepSessions()
+        local.addDeviceSessions(listOf(main, eveningNap), "Watch", zone)
+
+        val naps = local.localOnlyNaps()
+        assertEquals(1, naps.size)
+        assertEquals(eveningStart, naps[0].startMillis)
+        assertEquals(eveningEnd, naps[0].endMillis)
+    }
+
     private fun session(start: Long, end: Long, source: String) =
         MetricSleepNap(start * 60_000, end * 60_000, (end - start).toInt(), source)
 

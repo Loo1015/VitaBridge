@@ -33,7 +33,7 @@ internal object VitaBridgeSettingsSearchIndex {
         fun title(chinese: Boolean) = if (chinese) zh else en
     }
 
-    enum class Destination { SETTINGS_ROW, NOTIFICATION_ROW, ADVANCED_ROW, PAGE }
+    enum class Destination { SETTINGS_ROW, NOTIFICATION_ROW, WEATHER_ROW, ADVANCED_ROW, PAGE }
 
     enum class Entry(
         val area: Area,
@@ -56,16 +56,16 @@ internal object VitaBridgeSettingsSearchIndex {
         WEBHOOK(Area.HEALTH, "Webhook 推送", "Webhook push", "服务器 HTTP web hook"),
         BACKUP(Area.HEALTH, "备份与迁移", "Backup & migration", "恢复 整库备份 厂商数据导入 restore import"),
         VENDOR_MIGRATION(Area.HEALTH, "官方导出包迁移", "Vendor export migration", "官方导出包 历史迁移 小米运动健康 华为运动健康 荣耀 Zepp Life Mi Fitness Huawei Health vendor migration export import"),
-        BLUETOOTH_RECONNECT(Area.CONNECTION, "蓝牙开启后自动重连", "Reconnect when Bluetooth turns on", "蓝牙重连 自动连接 auto connect", Destination.SETTINGS_ROW),
+        BLUETOOTH_RECONNECT(Area.ADVANCED, "蓝牙开启后自动重连", "Reconnect when Bluetooth turns on", "蓝牙重连 自动连接 auto connect", Destination.ADVANCED_ROW),
         KEEP_ALIVE(Area.CONNECTION, "后台运行检查", "Background operation check", "保活 电池优化 权限 keep alive keepalive battery optimization"),
-        WEATHER_AUTO(Area.WEATHER, "天气自动推送", "Automatic weather push", "内置天气 Open-Meteo OpenMeteo forecast", Destination.SETTINGS_ROW),
-        WEATHER_LOCATION(Area.WEATHER, "位置", "Location", "定位 手动坐标 经纬度 GPS coordinates", Destination.SETTINGS_ROW),
-        WEATHER_INTERVAL(Area.WEATHER, "推送间隔", "Weather push interval", "频率 interval schedule", Destination.SETTINGS_ROW),
-        WEATHER_REFRESH(Area.WEATHER, "立即刷新", "Refresh weather now", "天气更新 更新天气 update weather", Destination.SETTINGS_ROW),
+        WEATHER_AUTO(Area.WEATHER, "天气自动推送", "Automatic weather push", "内置天气 Open-Meteo OpenMeteo forecast", Destination.WEATHER_ROW),
+        WEATHER_LOCATION(Area.WEATHER, "位置", "Location", "定位 手动坐标 经纬度 GPS coordinates", Destination.WEATHER_ROW),
+        WEATHER_INTERVAL(Area.WEATHER, "推送间隔", "Weather push interval", "频率 interval schedule", Destination.WEATHER_ROW),
+        WEATHER_REFRESH(Area.WEATHER, "立即刷新", "Refresh weather now", "天气更新 更新天气 update weather", Destination.WEATHER_ROW),
         THEME(Area.PREFERENCES, "主题", "Theme", "主题模式 深色 浅色 跟随系统 dark mode light mode system", Destination.SETTINGS_ROW),
         LANGUAGE(Area.PREFERENCES, "应用语言", "App language", "语言与单位 中文 英文 locale", Destination.SETTINGS_ROW),
         UNITS(Area.PREFERENCES, "计量单位", "Measurement units", "公制 英制 距离单位 体重单位 温度单位 metric imperial kg lb Celsius Fahrenheit", Destination.SETTINGS_ROW),
-        SCREENSHOTS(Area.PREFERENCES, "截屏保护", "Screenshot protection", "截图 录屏 screenshot secure 隐私 隐私保护 privacy", Destination.SETTINGS_ROW),
+        SCREENSHOTS(Area.ADVANCED, "截屏保护", "Screenshot protection", "截图 录屏 screenshot secure 隐私 隐私保护 privacy", Destination.ADVANCED_ROW),
         TODAY_LAYOUT(Area.PREFERENCES, "首页展示方案", "Today layout", "今日 卡片 人群预设 首页布局 dashboard cards preset"),
         WATCHFACES(Area.CONNECTION, "表盘中心", "Watchface center", "表盘 watch face watchfaces"),
         SCALE_POWER(Area.CONNECTION, "体脂秤唤醒策略", "Scale wake policy", "体脂秤 体重秤 功耗 智能秤 smart body fat scale Bluetooth power"),

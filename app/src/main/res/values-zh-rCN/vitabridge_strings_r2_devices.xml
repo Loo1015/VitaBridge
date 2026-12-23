@@ -51,10 +51,10 @@
     <string name="vb_r2_dev_settings_sub_interactions">提醒与控制</string>
     <string name="vb_r2_dev_settings_sub_other">其他选项</string>
     <string name="vb_r2_dev_settings_sub_default_title">参数设置</string>
-    <string name="vb_r2_dev_settings_dev_cat">高级与开发者</string>
-    <string name="vb_r2_dev_settings_dev_toggle_title">更多高级与开发者选项</string>
-    <string name="vb_r2_dev_settings_dev_toggle_collapsed">点击展开设备开发者选项（普通用户无需修改）</string>
-    <string name="vb_r2_dev_settings_dev_toggle_expanded">点击收起设备开发者选项</string>
+    <string name="vb_r2_dev_settings_dev_cat">高级与维护</string>
+    <string name="vb_r2_dev_settings_dev_toggle_title">高级、连接与开发者选项</string>
+    <string name="vb_r2_dev_settings_dev_toggle_collapsed">点击展开（已折叠 %1$d 项低频设置）</string>
+    <string name="vb_r2_dev_settings_dev_toggle_expanded">点击收起高级与维护选项</string>
 
     <!-- Watchface formats, profiles, compatibility, and previews -->
     <string name="vb_r2_dev_brand_honor">荣耀</string>

@@ -143,8 +143,14 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             MODE_ADVANCED -> renderAdvanced()
             MODE_THIRD_PARTY -> renderThirdParty()
             MODE_DIAGNOSTICS -> renderDiagnostics(includeLegacyWeather = true)
+            MODE_WEATHER -> renderWeather()
         }
         VitaBridgeUiMode.disableClippingRecursively(contentBox)
+    }
+
+    private fun renderWeather() {
+        val rows = weather.render(page.section(settingsTitle(VitaBridgeSettingsSearchIndex.Area.WEATHER)))
+        anchorRows.putAll(rows)
     }
 
     private fun renderNotifications() {
@@ -710,6 +716,13 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         ) { prefs.edit { putBoolean("general_autostartonboot", it) } }
         anchorRows[Entry.BOOT] = boot.parent as View
         page.divider(basics)
+        val btReconnect = page.toggle(
+            basics, settingsTitle(Entry.BLUETOOTH_RECONNECT),
+            prefs.getBoolean("general_autoconnectonbluetooth", false),
+            getString(R.string.vb_settings_bluetooth_reconnect_hint),
+        ) { prefs.edit { putBoolean("general_autoconnectonbluetooth", it) } }
+        anchorRows[Entry.BLUETOOTH_RECONNECT] = btReconnect.parent as View
+        page.divider(basics)
         val time = page.toggle(
             basics, settingsTitle(Entry.SYNC_TIME), prefs.getBoolean("datetime_synconconnect", true),
             getString(R.string.vb_ui_s_3f4b182c),
@@ -729,6 +742,16 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             getString(R.string.vb_ui_s_54df3576),
         ) { repository.setContrastingSurfacesEnabled(it) }
         anchorRows[Entry.CONTRAST] = contrast.parent as View
+        page.divider(basics)
+        val screenshots = page.toggle(
+            basics, settingsTitle(Entry.SCREENSHOTS), prefs.getBoolean(GBPrefs.BLOCK_SCREENSHOTS, false),
+            getString(R.string.vb_settings_screenshot_hint),
+        ) { checked ->
+            prefs.edit { putBoolean(GBPrefs.BLOCK_SCREENSHOTS, checked) }
+            val flag = WindowManager.LayoutParams.FLAG_SECURE
+            if (checked) window.addFlags(flag) else window.clearFlags(flag)
+        }
+        anchorRows[Entry.SCREENSHOTS] = screenshots.parent as View
 
         val entries = page.section(topMarginDp = 16)
         listOf(Entry.TILES, Entry.NOTIFICATION_RULES, Entry.AUTOMATIONS, Entry.INTEGRATIONS, Entry.DIAGNOSTICS)
@@ -878,6 +901,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         MODE_ADVANCED -> settingsTitle(Entry.ADVANCED)
         MODE_THIRD_PARTY -> settingsTitle(Entry.INTEGRATIONS)
         MODE_DIAGNOSTICS -> settingsTitle(Entry.DIAGNOSTICS)
+        MODE_WEATHER -> settingsTitle(VitaBridgeSettingsSearchIndex.Area.WEATHER)
         else -> this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_7debf9cb)
     }
 
@@ -903,6 +927,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         const val MODE_ADVANCED = "advanced"
         const val MODE_THIRD_PARTY = "third_party"
         const val MODE_DIAGNOSTICS = "diagnostics"
+        const val MODE_WEATHER = "weather"
 
         fun createIntent(context: Context, mode: String, address: String? = null): Intent =
             Intent(context, VitaBridgeSettingsGroupActivity::class.java).apply {
