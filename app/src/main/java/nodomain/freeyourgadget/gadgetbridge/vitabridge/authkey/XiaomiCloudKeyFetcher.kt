@@ -17,13 +17,9 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.selects.select
-import kotlinx.coroutines.withTimeoutOrNull
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.VendorAuthKeySecurity.UrlScope
 import okhttp3.Cookie
 import okhttp3.HttpUrl
@@ -43,6 +39,8 @@ import java.util.Locale
 class XiaomiCloudKeyFetcher(
     private val transport: VendorHttpTransport,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val deviceId: String = generateDeviceId(),
+    private val userAgent: String = DEFAULT_MOBILE_USER_AGENT,
 ) {
     enum class TargetService(
         val sid: String,
@@ -61,13 +59,8 @@ class XiaomiCloudKeyFetcher(
         ),
     }
 
-    private val deviceId: String = generateDeviceId()
-    private val userAgent: String =
-        "Android-7.1.1-1.0.0-ONEPLUS A3010-136-$deviceId APP/xiaomi.smarthome APPV/62830"
-
     private fun seedAccountCookies() {
         transport.setCookie(ACCOUNT_BASE, "deviceId", deviceId, "/")
-        transport.setCookie(ACCOUNT_BASE, "sdkVersion", "accountsdk-18.8.15", "/")
     }
 
     /**
@@ -94,10 +87,7 @@ class XiaomiCloudKeyFetcher(
             .addQueryParameter("sid", service.sid)
             .addQueryParameter("needTheme", "false")
             .addQueryParameter("showActiveX", "false")
-            .addQueryParameter(
-                "serviceParam",
-                """{"checkSafePhone":false,"checkSafeAddress":false,"lsrp_score":0.0}""",
-            )
+            .addQueryParameter("serviceParam", "")
             .addQueryParameter("_locale", locale)
             .addQueryParameter("_dc", clockMs().toString())
             .build()
@@ -678,10 +668,10 @@ class XiaomiCloudKeyFetcher(
         region: MiHomeRegion = MiHomeRegion.CN,
         targetMac: String? = null,
     ): List<FetchedDeviceKey> {
-        if (region == MiHomeRegion.AUTO) {
-            return fetchMiHomeDevicesAuto(session, targetMac)
-        }
-        return fetchMiHomeRegion(session, region, targetMac, onlyTarget = false)
+        // Avoid silent multi-region fan-out right after login to reduce risk-control triggers.
+        val effectiveRegion = if (region == MiHomeRegion.AUTO) MiHomeRegion.CN else region
+        val targeted = VendorAuthKeyMatcher.normalizeMac(targetMac).isNotEmpty()
+        return fetchMiHomeRegion(session, effectiveRegion, targetMac, onlyTarget = region == MiHomeRegion.AUTO && targeted)
     }
 
     private suspend fun fetchMiHomeRegion(
@@ -826,49 +816,6 @@ class XiaomiCloudKeyFetcher(
             }
         }
         return results
-    }
-
-    private suspend fun fetchMiHomeDevicesAuto(
-        session: XiaomiAuthSession,
-        targetMac: String?,
-    ): List<FetchedDeviceKey> {
-        val targeted = VendorAuthKeyMatcher.normalizeMac(targetMac).isNotEmpty()
-        suspend fun lookup(region: MiHomeRegion): List<FetchedDeviceKey>? {
-            return try {
-                withTimeoutOrNull(MI_HOME_AUTO_REGION_TIMEOUT_MS) {
-                    fetchMiHomeRegion(session, region, targetMac, onlyTarget = targeted)
-                }
-            } catch (failure: VendorAuthException) {
-                if (failure is VendorAuthException.UntrustedRedirect) throw failure
-                null
-            }
-        }
-
-        // A local match must finish before any other region sees a request.
-        val domestic = lookup(MiHomeRegion.CN)
-        if (targeted && !domestic.isNullOrEmpty()) return domestic
-
-        return coroutineScope {
-            val all = domestic.orEmpty().toMutableList()
-            var answered = domestic != null
-            val pending = MiHomeRegion.entries
-                .filter { it != MiHomeRegion.AUTO && it != MiHomeRegion.CN }
-                .map { async { lookup(it) } }.toMutableList()
-            while (pending.isNotEmpty()) {
-                val index = select<Int> {
-                    pending.forEachIndexed { i, task -> task.onAwait { i } }
-                }
-                val devices = pending.removeAt(index).await() ?: continue
-                answered = true
-                if (targeted && devices.isNotEmpty()) {
-                    pending.forEach { it.cancel() }
-                    return@coroutineScope devices
-                }
-                all += devices
-            }
-            if (!answered) throw VendorAuthException.NetworkError()
-            all.distinctBy { "${VendorAuthKeyMatcher.normalizeMac(it.mac)}:${it.authKey}" }
-        }
     }
 
     private suspend fun callMiHomeApi(
@@ -1100,12 +1047,14 @@ class XiaomiCloudKeyFetcher(
     )
 
     companion object {
-        private const val MI_HOME_AUTO_REGION_TIMEOUT_MS = 3_000L
         private const val ACCOUNT_BASE = "https://account.xiaomi.com/"
         private val ACCOUNT_BASE_URL = ACCOUNT_BASE.toHttpUrl()
         private const val QR_POLL_READ_TIMEOUT_MS = 35_000L
         private const val MAX_MI_HOME_HOMES = 5
         private const val MAX_MI_HOME_BLE_QUERIES = 15
+
+        const val DEFAULT_MOBILE_USER_AGENT: String =
+            "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
         private val SESSION_COOKIE_NAMES = setOf(
             "serviceToken",
@@ -1120,7 +1069,7 @@ class XiaomiCloudKeyFetcher(
             """https://(?:sts-hlth\.io\.mi\.com|sts\.hlth\.io\.mi\.com|sts\.api\.io\.mi\.com|[A-Za-z0-9-]+\.sts(?:-hlth)?\.io\.mi\.com|[A-Za-z0-9-]+\.sts\.api\.io\.mi\.com)[^\s"'<>]+""",
         )
 
-        private fun generateDeviceId(): String {
+        fun generateDeviceId(): String {
             val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
             val rnd = SecureRandom()
             return buildString(16) {

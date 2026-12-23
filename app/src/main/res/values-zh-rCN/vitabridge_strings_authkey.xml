@@ -43,17 +43,17 @@
     <string name="vb_ak_fetch_region_i2">国际</string>
 
     <!-- 扫码登录 -->
-    <string name="vb_ak_fetch_qr_intro">在本机打开登录页，确认后继续。</string>
+    <string name="vb_ak_fetch_qr_intro">建议优先用已登录的米家 App 扫码授权（可显著降低风控概率）。保存二维码后打开米家 App → 扫一扫 → 右上角相册导入，或用另一部手机扫码。</string>
     <string name="vb_ak_fetch_qr_generate">生成登录二维码</string>
+    <string name="vb_ak_fetch_qr_save">保存二维码到相册</string>
+    <string name="vb_ak_fetch_qr_saved_toast">已保存到相册，请打开米家 App → 扫一扫 → 相册选择此图。</string>
+    <string name="vb_ak_fetch_qr_save_failed">保存二维码失败，请直接用另一部手机扫码。</string>
     <string name="vb_ak_fetch_qr_waiting">正在等待确认登录…</string>
-    <string name="vb_ak_fetch_qr_open_browser">打开登录页</string>
-    <string name="vb_ak_fetch_qr_login_title">小米账号登录</string>
-    <string name="vb_ak_fetch_qr_login_subtitle">登录后自动查找设备。</string>
-    <string name="vb_ak_fetch_qr_close_login">返回</string>
+    <string name="vb_ak_fetch_qr_open_browser">在系统浏览器中打开授权</string>
     <string name="vb_ak_fetch_qr_refresh">刷新二维码</string>
     <string name="vb_ak_fetch_qr_cancel">取消</string>
     <string name="vb_ak_fetch_qr_cd">小米登录二维码</string>
-    <string name="vb_ak_fetch_no_browser">没有可用的浏览器，请改用账号密码登录。</string>
+    <string name="vb_ak_fetch_no_browser">没有可用的浏览器，请改用扫码登录或手动输入密钥。</string>
 
     <!-- 账密表单 -->
     <string name="vb_ak_fetch_account_label_xiaomi">小米账号</string>

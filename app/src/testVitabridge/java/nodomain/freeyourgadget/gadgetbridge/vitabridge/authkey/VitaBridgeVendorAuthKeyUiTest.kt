@@ -17,11 +17,8 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import android.bluetooth.BluetoothManager
-import android.net.Uri
 import android.os.Looper
 import android.view.View
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.Button
 import android.widget.TextView
@@ -151,13 +148,15 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         assertNotNull("Password field must exist in Zepp mode", zeppPwd)
         assertFalse("Zepp password EditText must set isSaveEnabled=false", zeppPwd!!.edit.isSaveEnabled)
 
-        // Mi Home always offers the official page, even after switching from password mode.
+        // Mi Home stays Idle until the user clicks, offering QR-first, system browser, and manual key.
         activity.selectProviderForTest(AuthKeyProvider.MI_HOME)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertTrue(activity.passwordField == null)
         val labels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_generate) in labels)
         assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in labels)
-        assertFalse(activity.getString(R.string.vb_ak_fetch_qr_generate) in labels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in labels)
+        assertTrue(activity.window.decorView.allViews.none { it is WebView })
         activity.selectSubModeForTest(AuthSubMode.QR)
         assertFalse(activity.isFinishing)
 
@@ -165,47 +164,29 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
     }
 
     @Test
-    fun phoneConfirmationWaitsForApprovalAndHonorsALateRateLimit() {
-        // Switch to Mi Home without auto-starting a network login, then supply a local challenge.
+    fun miHomeStartsIdleWithoutAutoWebViewAndRendersQrSaveControls() {
         val intent = VitaBridgeVendorAuthKeyFetchActivity.newIntent(
-            app, "AA:BB:CC:DD:EE:FF", "S400", AuthKeyProvider.MI_FITNESS,
+            app, "AA:BB:CC:DD:EE:FF", "S400", AuthKeyProvider.MI_HOME,
         )
         val controller = Robolectric.buildActivity(VitaBridgeVendorAuthKeyFetchActivity::class.java, intent).setup()
         val activity = controller.get()
-        activity.selectProviderForTest(AuthKeyProvider.MI_HOME)
         val vm = ViewModelProvider(activity)[VitaBridgeVendorAuthKeyFetchViewModel::class.java]
-        val state = ReflectionHelpers.getField<MutableStateFlow<UiState>>(vm, "_uiState")
-        val page = "https://account.xiaomi.com/fe/service/verifyPhone"
-        state.value = UiState.WebLogin(QrChallenge(page, "https://lp.account.xiaomi.com/lp/s", 120), 1)
-        val main = Shadows.shadowOf(Looper.getMainLooper())
-        main.idle()
-        val root = activity.window.decorView
-        fun visible(id: Int) = root.allViews.filterIsInstance<TextView>().any {
-            it.isShown && it.text.toString() == activity.getString(id)
-        }
-        val web = root.allViews.filterIsInstance<WebView>().single()
-        val client = Shadows.shadowOf(web).webViewClient
-        assertTrue(web.isShown)
-        client.doUpdateVisitedHistory(web, "$page#closewebview", false)
-        main.idle()
-        assertFalse(web.isShown)
-        assertTrue(visible(R.string.vb_ak_fetch_status_waiting_approval))
+        assertEquals(UiState.Idle, vm.uiState.value)
+        assertTrue(activity.window.decorView.allViews.none { it is WebView })
 
-        val request = object : WebResourceRequest {
-            override fun getUrl() = Uri.parse(page)
-            override fun isForMainFrame() = false
-            override fun isRedirect() = false
-            override fun hasGesture() = false
-            override fun getMethod() = "POST"
-            override fun getRequestHeaders() = mutableMapOf<String, String>()
-        }
-        client.onReceivedHttpError(web, request, WebResourceResponse("text/plain", "utf-8", 429, "Too Many Requests", null, null))
-        main.idle()
-        assertFalse(activity.isFinishing)
-        assertTrue(root.allViews.none { it is WebView })
-        assertTrue(visible(R.string.vb_ak_fetch_err_xiaomi_limit))
-        assertFalse(visible(R.string.vb_ak_fetch_qr_open_browser))
-        assertTrue(visible(R.string.vb_ak_fetch_manual_button))
+        val qrBitmap = VendorQrCodeRenderer.render("https://account.xiaomi.com/fe/service/login/qrcode?t=test", 256)
+        val state = ReflectionHelpers.getField<MutableStateFlow<UiState>>(vm, "_uiState")
+        state.value = UiState.QrReady(
+            QrChallenge("https://account.xiaomi.com/fe/service/login/qrcode?t=test", "https://lp.account.xiaomi.com/lp/s", 120),
+            qrBitmap,
+            1L,
+            autoOpenBrowser = false,
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val labels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_save) in labels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in labels)
+        assertTrue(activity.window.decorView.allViews.none { it is WebView })
         controller.pause().stop().destroy()
     }
 

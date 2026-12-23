@@ -204,9 +204,18 @@ class XiaomiCloudKeyFetcherTest {
             }
         }
 
-        val fetcher = XiaomiCloudKeyFetcher(transport, clockMs = { now })
+        val fetcher = XiaomiCloudKeyFetcher(
+            transport = transport,
+            clockMs = { now },
+            deviceId = "STABLEDEVICEID01",
+        )
         val challenge = fetcher.startQrLogin(XiaomiCloudKeyFetcher.TargetService.MI_FITNESS, "zh_CN")
         assertTrue(challenge.pollUrl.startsWith("https://ak.lp.account.xiaomi.com/"))
+        val loginReq = transport.requests.first { it.url.contains("/longPolling/loginUrl") }
+        assertEquals("", loginReq.url.toHttpUrl().queryParameter("serviceParam"))
+        assertFalse(loginReq.headers["User-Agent"].orEmpty().contains("ONEPLUS A3010"))
+        assertFalse(loginReq.headers["User-Agent"].orEmpty().contains("APPV/62830"))
+        assertEquals("STABLEDEVICEID01", transport.jar.exportForUrl("https://account.xiaomi.com/").firstOrNull { it.name == "deviceId" }?.value)
 
         val session = fetcher.awaitQrApproval(challenge, XiaomiCloudKeyFetcher.TargetService.MI_FITNESS)
         assertEquals(2, pollAttempts)
@@ -493,61 +502,43 @@ class XiaomiCloudKeyFetcherTest {
     }
 
     @Test
-    fun autoFallsBackAfterChinaMissAndCancelsSlowRegionsOnMatch() = runTest {
+    fun autoFallsBackOnlyToSingleChinaRegionWithoutMultiRegionFanOut() = runTest {
         val secret = XiaomiCloudCrypto.encodeBase64(ByteArray(16))
         val session = XiaomiAuthSession("123", "", secret, "test")
         val target = "AA:BB:CC:DD:EE:FF"
-        var chinaDone = false
-        var slowCancelled = false
+        val requestedHosts = mutableSetOf<String>()
         val transport = FakeTransport { req ->
             val url = req.url.toHttpUrl()
-            val body = when (url.host) {
-                "api.io.mi.com" -> {
-                    delay(100)
-                    chinaDone = url.encodedPath.endsWith("get_device_cnt")
-                    """{"result":{"homelist":[]}}"""
-                }
-                "de.api.io.mi.com" -> throw java.io.IOException()
-                "sg.api.io.mi.com" -> {
-                    assertTrue(chinaDone)
-                    delay(50)
-                    when (url.encodedPath.substringAfterLast('/')) {
-                        "gethome" -> """{"result":{"homelist":[{"id":1}]}}"""
-                        "get_device_cnt" -> """{"result":{}}"""
-                        "home_device_list" -> """{"result":{"device_info":[{"did":"blt.1","mac":"$target"}]}}"""
-                        "blt_get_beaconkey" -> """{"result":{"beaconkey":"0123456789abcdef0123456789abcdef"}}"""
-                        else -> error("Unexpected Mi Home request")
-                    }
-                }
-                else -> {
-                    assertTrue(chinaDone)
-                    try {
-                        kotlinx.coroutines.awaitCancellation()
-                    } finally {
-                        slowCancelled = true
-                    }
-                }
+            requestedHosts += url.host
+            val body = when (url.encodedPath.substringAfterLast('/')) {
+                "gethome" -> """{"result":{"homelist":[{"id":1,"uid":123}]}}"""
+                "get_device_cnt" -> """{"result":{}}"""
+                "home_device_list" -> """{"result":{"device_info":[{"did":"blt.1","mac":"$target"}]}}"""
+                "blt_get_beaconkey" -> """{"result":{"beaconkey":"0123456789abcdef0123456789abcdef"}}"""
+                else -> error("Unexpected Mi Home request")
             }
             val nonce = req.formFields.orEmpty().toMap().getValue("_nonce")
             VendorHttpResponse(200, emptyMap(), encryptXiaomiResponse(body, nonce, secret))
         }
         val result = XiaomiCloudKeyFetcher(transport).fetchMiHomeDevices(session, MiHomeRegion.AUTO, target)
         assertEquals(target, result.single().mac)
-        assertTrue(slowCancelled)
-        assertEquals(400L, testScheduler.currentTime)
+        assertEquals(setOf("api.io.mi.com"), requestedHosts)
     }
 
     @Test
-    fun autoLimitsTwoRoundsOfUnreachableRegionsAndReportsNetworkError() = runTest {
-        val session = XiaomiAuthSession("123", "", XiaomiCloudCrypto.encodeBase64(ByteArray(16)), "test")
-        val transport = FakeTransport { kotlinx.coroutines.awaitCancellation() }
-        try {
-            XiaomiCloudKeyFetcher(transport).fetchMiHomeDevices(session, MiHomeRegion.AUTO, "AA:BB:CC:DD:EE:FF")
-            error("A timeout must not be reported as a missing scale")
-        } catch (_: VendorAuthException.NetworkError) {
-            assertEquals(6_000L, testScheduler.currentTime)
-            assertEquals(8, transport.requests.size)
+    fun explicitSingleRegionQueriesOnlyThatRegionHost() = runTest {
+        val secret = XiaomiCloudCrypto.encodeBase64(ByteArray(16))
+        val session = XiaomiAuthSession("123", "", secret, "test")
+        val requestedHosts = mutableSetOf<String>()
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            requestedHosts += url.host
+            val nonce = req.formFields.orEmpty().toMap().getValue("_nonce")
+            VendorHttpResponse(200, emptyMap(), encryptXiaomiResponse("""{"result":{"homelist":[]}}""", nonce, secret))
         }
+        val result = XiaomiCloudKeyFetcher(transport).fetchMiHomeDevices(session, MiHomeRegion.SG, "AA:BB:CC:DD:EE:FF")
+        assertTrue(result.isEmpty())
+        assertEquals(setOf("sg.api.io.mi.com"), requestedHosts)
     }
 
     @Test

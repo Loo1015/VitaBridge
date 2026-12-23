@@ -58,6 +58,8 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
     private val transportFactory: () -> VendorHttpTransport = { OkHttpVendorTransport() },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val renderDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val deviceIdProvider: () -> String = { XiaomiCloudKeyFetcher.generateDeviceId() },
+    private val clockMs: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     enum class AuthSubMode { QR, PASSWORD }
@@ -73,15 +75,19 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         val provider: AuthKeyProvider = AuthKeyProvider.MI_FITNESS,
         val subMode: AuthSubMode = AuthSubMode.QR,
         val zeppRegion: ZeppRegion = ZeppRegion.CHINA,
-        val miHomeRegion: MiHomeRegion = MiHomeRegion.AUTO,
+        val miHomeRegion: MiHomeRegion = MiHomeRegion.CN,
         val miFitnessRegion: MiFitnessRegion? = null, // null = Auto (default + international fallback)
     )
 
     sealed class UiState {
         data object Idle : UiState()
-        data class WebLogin(val challenge: QrChallenge, val requestId: Long) : UiState()
         data class Working(val stage: WorkingStage) : UiState()
-        data class QrReady(val challenge: QrChallenge, val qrBitmap: Bitmap, val requestId: Long) : UiState()
+        data class QrReady(
+            val challenge: QrChallenge,
+            val qrBitmap: Bitmap,
+            val requestId: Long,
+            val autoOpenBrowser: Boolean = false,
+        ) : UiState()
         data class CaptchaRequired(
             val imageBytes: ByteArray,
             val requestId: Long,
@@ -120,6 +126,19 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
     private var activeTransport: VendorHttpTransport? = null
     private var pendingPassword: XiaomiPendingPasswordState? = null
     private var activeXiaomiService: XiaomiCloudKeyFetcher.TargetService? = null
+    private var configuredDeviceIdProvider: (() -> String)? = null
+    private var rateLimitUntilReader: () -> Long = { 0L }
+    private var rateLimitUntilWriter: (Long) -> Unit = {}
+
+    fun configureDeviceIdentity(
+        deviceIdProvider: () -> String,
+        getRateLimitUntilMs: () -> Long,
+        setRateLimitUntilMs: (Long) -> Unit,
+    ) {
+        configuredDeviceIdProvider = deviceIdProvider
+        rateLimitUntilReader = getRateLimitUntilMs
+        rateLimitUntilWriter = setRateLimitUntilMs
+    }
 
     fun initialize(
         defaultProvider: AuthKeyProvider,
@@ -131,10 +150,15 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         initialized = true
         this.targetMac = targetMac
         this.targetName = targetName
+        val defaultMiHomeRegion = if (defaultZeppRegion == ZeppRegion.CHINA) {
+            MiHomeRegion.CN
+        } else {
+            MiHomeRegion.SG
+        }
         _options.value = SelectionOptions(
             provider = defaultProvider,
             zeppRegion = defaultZeppRegion,
-            miHomeRegion = MiHomeRegion.AUTO,
+            miHomeRegion = defaultMiHomeRegion,
             miFitnessRegion = null,
         )
     }
@@ -181,28 +205,24 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         resetSession(UiState.Idle)
     }
 
-    fun onLoginPageClosed() {
-        if (_uiState.value is UiState.WebLogin || _uiState.value is UiState.QrReady) {
-            _uiState.value = UiState.Working(WorkingStage.WAITING_FOR_APPROVAL)
-        }
+    fun isCoolingDown(): Boolean = clockMs() < rateLimitUntilReader()
+
+    private fun buildXiaomiFetcher(transport: VendorHttpTransport): XiaomiCloudKeyFetcher {
+        val idProvider = configuredDeviceIdProvider ?: deviceIdProvider
+        return XiaomiCloudKeyFetcher(
+            transport = transport,
+            clockMs = clockMs,
+            deviceId = idProvider(),
+        )
     }
 
-    fun onLoginPageError(kind: VendorAuthException.ErrorKind) {
+    fun startXiaomiLogin(locale: String, openBrowserAfter: Boolean = false) {
         val state = _uiState.value
-        // Chromium may deliver a posted HTTP 429 after the page asks to close.
-        if (state is UiState.WebLogin || state is UiState.QrReady ||
-            (state is UiState.Working && state.stage == WorkingStage.WAITING_FOR_APPROVAL &&
-                kind == VendorAuthException.ErrorKind.RATE_LIMITED)
-        ) {
-            resetSession(UiState.Error(kind))
+        if (state is UiState.Working) return
+        if (isCoolingDown()) {
+            resetSession(UiState.Error(VendorAuthException.ErrorKind.RATE_LIMITED))
+            return
         }
-    }
-
-    fun startXiaomiLogin(locale: String, showQr: Boolean = false) {
-        val state = _uiState.value
-        if (state is UiState.Working || state is UiState.WebLogin ||
-            (state is UiState.Error && state.kind == VendorAuthException.ErrorKind.RATE_LIMITED)
-        ) return
         val opts = _options.value
         val service = targetServiceFor(opts.provider) ?: return
         resetSession(UiState.Working(WorkingStage.SIGNING_IN))
@@ -213,22 +233,20 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
 
         activeJob = viewModelScope.launch {
             try {
-                val fetcher = XiaomiCloudKeyFetcher(transport)
+                val fetcher = buildXiaomiFetcher(transport)
                 val challenge = withContext(ioDispatcher) {
                     fetcher.startQrLogin(service, locale)
                 }
                 if (gen != sessionGeneration) return@launch
 
-                // Both flows use Xiaomi's approval endpoint. Only explicit scan mode needs a bitmap.
-                if (showQr) {
-                    val bitmap = withContext(renderDispatcher) {
-                        VendorQrCodeRenderer.render(challenge.loginUrl, 512)
-                    }
-                    if (gen != sessionGeneration) return@launch
-                    emitIfCurrent(gen, UiState.QrReady(challenge, bitmap, ++requestCounter))
-                } else {
-                    emitIfCurrent(gen, UiState.WebLogin(challenge, ++requestCounter))
+                val bitmap = withContext(renderDispatcher) {
+                    VendorQrCodeRenderer.render(challenge.loginUrl, 512)
                 }
+                if (gen != sessionGeneration) return@launch
+                emitIfCurrent(
+                    gen,
+                    UiState.QrReady(challenge, bitmap, ++requestCounter, autoOpenBrowser = openBrowserAfter),
+                )
 
                 val session = withContext(ioDispatcher) {
                     fetcher.awaitQrApproval(challenge, service)
@@ -239,6 +257,9 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (auth: VendorAuthException) {
+                if (auth.kind == VendorAuthException.ErrorKind.RATE_LIMITED) {
+                    rateLimitUntilWriter(clockMs() + RATE_LIMIT_COOLDOWN_MS)
+                }
                 emitIfCurrent(gen, UiState.Error(auth.kind))
             } catch (_: Throwable) {
                 emitIfCurrent(gen, UiState.Error(VendorAuthException.ErrorKind.UNEXPECTED_RESPONSE))
@@ -268,7 +289,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         activeJob = viewModelScope.launch {
             var keepSessionAlive = false
             try {
-                val fetcher = XiaomiCloudKeyFetcher(transport)
+                val fetcher = buildXiaomiFetcher(transport)
                 val stepResult = withContext(ioDispatcher) {
                     fetcher.startPasswordLogin(
                         service = service,
@@ -322,7 +343,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         activeJob = viewModelScope.launch {
             var keepSessionAlive = false
             try {
-                val fetcher = XiaomiCloudKeyFetcher(transport)
+                val fetcher = buildXiaomiFetcher(transport)
                 val stepResult = withContext(ioDispatcher) {
                     fetcher.startPasswordLogin(
                         service = service,
@@ -378,7 +399,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         activeJob = viewModelScope.launch {
             var keepSessionAlive = false
             try {
-                val fetcher = XiaomiCloudKeyFetcher(transport)
+                val fetcher = buildXiaomiFetcher(transport)
                 val stepResult = withContext(ioDispatcher) {
                     fetcher.startPasswordLogin(
                         service = service,
@@ -437,7 +458,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
 
         activeJob = viewModelScope.launch {
             try {
-                val fetcher = XiaomiCloudKeyFetcher(transport)
+                val fetcher = buildXiaomiFetcher(transport)
                 val session = withContext(ioDispatcher) {
                     fetcher.completeTwoFactor(
                         service = service,
@@ -592,5 +613,9 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         activeTransport = null
         activeXiaomiService = null
         _uiState.value = nextState
+    }
+
+    companion object {
+        const val RATE_LIMIT_COOLDOWN_MS: Long = 15L * 60_000L
     }
 }

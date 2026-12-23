@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.UiState
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -32,8 +33,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.nio.charset.StandardCharsets
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = GBTestApplication::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class VitaBridgeVendorAuthKeyFetchViewModelTest {
 
@@ -50,19 +56,27 @@ class VitaBridgeVendorAuthKeyFetchViewModelTest {
     }
 
     @Test
-    fun miHomeWebLoginDoesNotQueryDeviceRegionsBeforeApproval() = runTest(testDispatcher) {
+    fun miHomeQrLoginEnforcesCooldownAfterRateLimitAndDefaultsToExplicitRegion() = runTest(testDispatcher) {
         val hosts = mutableListOf<String>()
+        var nowMs = 1_000_000L
+        var persistedUntil = 0L
+        var hitCount = 0
         var cleared = false
         val fake = object : VendorHttpTransport {
             override suspend fun execute(request: VendorHttpRequest): VendorHttpResponse {
                 val url = request.url.toHttpUrl()
                 hosts += url.host
+                hitCount++
                 if (url.encodedPath == "/longPolling/loginUrl") {
                     assertEquals("xiaomiio", url.queryParameter("sid"))
                     assertEquals("zh_CN", url.queryParameter("_locale"))
-                    assertEquals(null, url.queryParameter("region"))
-                    val body = """{"code":0,"loginUrl":"https://account.xiaomi.com/longPolling/login","lp":"https://lp.account.xiaomi.com/lp/s"}"""
-                    return VendorHttpResponse(200, emptyMap(), body.toByteArray())
+                    assertEquals("", url.queryParameter("serviceParam"))
+                    return if (hitCount == 1) {
+                        VendorHttpResponse(429, emptyMap(), ByteArray(0))
+                    } else {
+                        val body = """{"code":0,"loginUrl":"https://account.xiaomi.com/longPolling/login","lp":"https://lp.account.xiaomi.com/lp/s"}"""
+                        VendorHttpResponse(200, emptyMap(), body.toByteArray())
+                    }
                 }
                 kotlinx.coroutines.awaitCancellation()
             }
@@ -72,32 +86,43 @@ class VitaBridgeVendorAuthKeyFetchViewModelTest {
             override fun setCookie(url: String, name: String, value: String, path: String) = Unit
             override fun clearCookies() { cleared = true }
         }
-        val vm = VitaBridgeVendorAuthKeyFetchViewModel({ fake }, testDispatcher, testDispatcher)
+        val vm = VitaBridgeVendorAuthKeyFetchViewModel(
+            transportFactory = { fake },
+            ioDispatcher = testDispatcher,
+            renderDispatcher = testDispatcher,
+            deviceIdProvider = { "PERSISTENTID0001" },
+            clockMs = { nowMs },
+        )
+        vm.configureDeviceIdentity(
+            deviceIdProvider = { "PERSISTENTID0001" },
+            getRateLimitUntilMs = { persistedUntil },
+            setRateLimitUntilMs = { persistedUntil = it },
+        )
         vm.initialize(AuthKeyProvider.MI_HOME, "AA:BB:CC:DD:EE:FF", "S400", ZeppRegion.CHINA)
-        vm.startXiaomiLogin("zh_CN")
-        testScheduler.runCurrent()
-        assertTrue(vm.uiState.value is UiState.WebLogin)
-        vm.startXiaomiLogin("zh_CN")
-        vm.onLoginPageClosed()
-        vm.onLoginPageClosed()
-        vm.startXiaomiLogin("zh_CN")
-        testScheduler.runCurrent()
-        assertEquals(UiState.Working(VitaBridgeVendorAuthKeyFetchViewModel.WorkingStage.WAITING_FOR_APPROVAL), vm.uiState.value)
-        assertTrue(!cleared)
-        assertEquals(listOf("account.xiaomi.com", "lp.account.xiaomi.com"), hosts)
-        vm.cancelFlow()
-        testScheduler.runCurrent()
-        assertTrue(cleared)
-        assertTrue(vm.uiState.value is UiState.Idle)
-        vm.startXiaomiLogin("zh_CN")
-        testScheduler.runCurrent()
-        vm.onLoginPageClosed()
-        vm.onLoginPageError(VendorAuthException.ErrorKind.NETWORK_ERROR)
-        vm.onLoginPageError(VendorAuthException.ErrorKind.RATE_LIMITED)
-        vm.startXiaomiLogin("zh_CN")
-        testScheduler.runCurrent()
+        assertEquals(MiHomeRegion.CN, vm.options.value.miHomeRegion)
+
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = false)
+        advanceUntilIdle()
         assertEquals(UiState.Error(VendorAuthException.ErrorKind.RATE_LIMITED), vm.uiState.value)
-        assertEquals(4, hosts.size)
+        assertTrue(cleared)
+        assertEquals(1, hosts.size)
+        assertEquals(nowMs + VitaBridgeVendorAuthKeyFetchViewModel.RATE_LIMIT_COOLDOWN_MS, persistedUntil)
+
+        // Calling again during cooldown must NOT hit the network.
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = true)
+        advanceUntilIdle()
+        assertEquals(UiState.Error(VendorAuthException.ErrorKind.RATE_LIMITED), vm.uiState.value)
+        assertEquals(1, hosts.size)
+
+        // After cooldown expires, login proceeds and emits QrReady with autoOpenBrowser flag.
+        nowMs = persistedUntil + 1L
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = true)
+        testScheduler.runCurrent()
+        val state = vm.uiState.value
+        assertTrue("Expected QrReady, got $state", state is UiState.QrReady)
+        assertTrue((state as UiState.QrReady).autoOpenBrowser)
+        assertEquals(listOf("account.xiaomi.com", "account.xiaomi.com", "lp.account.xiaomi.com"), hosts)
+        vm.cancelFlow()
     }
 
     @Test
