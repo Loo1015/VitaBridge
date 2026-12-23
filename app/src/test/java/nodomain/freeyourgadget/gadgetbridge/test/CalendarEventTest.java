@@ -60,4 +60,50 @@ public class CalendarEventTest extends TestBase {
         assertEquals(2, calendarSyncStateDao.count());
     }
 
+    @Test
+    public void testFreshReceiverRemovesOrphanedEventFromDisabledCalendar() {
+        CalendarEvent eventA = new CalendarEvent(BEGIN, END, ID_1, 55, "Event A", "desc", null, "calA", CALACCOUNTNAME_1, COLOR_CAL, COLOR_1, false, null, null, null, null, 0, 0);
+        CalendarEvent eventB = new CalendarEvent(BEGIN, END, ID_2, 63, "Event B", "desc", null, "calB", CALACCOUNTNAME_1, COLOR_CAL, COLOR_1, false, null, null, null, null, 0, 0);
+
+        GBDevice dummyGBDevice = createDummyGDevice("00:00:01:00:04");
+        dummyGBDevice.setState(GBDevice.State.INITIALIZED);
+
+        // First session syncs both calendars into CalendarSyncState.
+        CalendarReceiver initialReceiver = new CalendarReceiver(getContext(), dummyGBDevice);
+        initialReceiver.syncCalendar(List.of(eventA, eventB), daoSession);
+        CalendarSyncStateDao calendarSyncStateDao = daoSession.getCalendarSyncStateDao();
+        assertEquals(2, calendarSyncStateDao.count());
+
+        // Simulate app restart / reconnect with a brand-new CalendarReceiver (empty eventState)
+        // when calendar A has been disabled so only event B remains.
+        CalendarReceiver restartedReceiver = new CalendarReceiver(getContext(), dummyGBDevice);
+        restartedReceiver.syncCalendar(List.of(eventB), daoSession);
+
+        assertEquals(1, calendarSyncStateDao.count());
+        assertEquals(ID_2, calendarSyncStateDao.loadAll().get(0).getCalendarEntryId());
+    }
+
+    @Test
+    public void testSyncEmptyListDeletesAllEventsAndSupportsReappearingEvent() {
+        CalendarEvent event1 = new CalendarEvent(BEGIN, END, ID_1, 55, "Event 1", null, null, CALNAME_1, CALACCOUNTNAME_1, COLOR_CAL, COLOR_1, false, null, null, null, null, 0, 0);
+        CalendarEvent event2 = new CalendarEvent(BEGIN, END, ID_2, 63, "Event 2", null, null, CALNAME_1, CALACCOUNTNAME_1, COLOR_CAL, COLOR_1, false, null, null, null, null, 0, 0);
+        CalendarEvent event3 = new CalendarEvent(BEGIN, END, 102L, 64, "Event 3", null, null, CALNAME_1, CALACCOUNTNAME_1, COLOR_CAL, COLOR_1, false, null, null, null, null, 0, 0);
+
+        GBDevice dummyGBDevice = createDummyGDevice("00:00:01:00:05");
+        dummyGBDevice.setState(GBDevice.State.INITIALIZED);
+        CalendarReceiver receiver = new CalendarReceiver(getContext(), dummyGBDevice);
+        CalendarSyncStateDao calendarSyncStateDao = daoSession.getCalendarSyncStateDao();
+
+        receiver.syncCalendar(List.of(event1, event2, event3), daoSession);
+        assertEquals(3, calendarSyncStateDao.count());
+
+        receiver.syncCalendar(List.of(), daoSession);
+        assertEquals(0, calendarSyncStateDao.count());
+
+        // Re-enabling a previously deleted event should store it back cleanly.
+        receiver.syncCalendar(List.of(event1), daoSession);
+        assertEquals(1, calendarSyncStateDao.count());
+        assertEquals(ID_1, calendarSyncStateDao.loadAll().get(0).getCalendarEntryId());
+    }
+
 }

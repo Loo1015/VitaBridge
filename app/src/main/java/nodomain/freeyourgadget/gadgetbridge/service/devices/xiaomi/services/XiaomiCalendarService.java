@@ -18,6 +18,8 @@ package nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.services;
 
 import static nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR;
 
+import androidx.annotation.VisibleForTesting;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,15 +61,19 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
     @Override
     public void initialize() {
         lastSync = null;
+        if (!getCoordinator().supportsCalendarEvents(getSupport().getDevice())) {
+            return;
+        }
         syncCalendar();
     }
 
     @Override
     public boolean onSendConfiguration(final String config, final Prefs prefs) {
-        switch (config) {
-            case DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR:
+        if (CalendarManager.isCalendarSyncPreference(config)) {
+            if (getCoordinator().supportsCalendarEvents(getSupport().getDevice())) {
                 syncCalendar();
-                return true;
+            }
+            return true;
         }
 
         return false;
@@ -84,34 +90,22 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
     }
 
     public void syncCalendar() {
+        if (!getCoordinator().supportsCalendarEvents(getSupport().getDevice())) {
+            return;
+        }
         final boolean syncEnabled = GBApplication.getDeviceSpecificSharedPrefs(getSupport().getDevice().getAddress())
                 .getBoolean(PREF_SYNC_CALENDAR, false);
+        final List<CalendarEvent> calendarEvents = syncEnabled
+                ? new CalendarManager(getSupport().getContext(), getSupport().getDevice().getAddress()).getCalendarEventList()
+                : List.of();
+        syncCalendar(syncEnabled, calendarEvents, System.currentTimeMillis());
+    }
 
-        final var calendarSync = CalendarInfo.List.newBuilder();
-
-        if (!syncEnabled) {
-            LOG.debug("Calendar sync is disabled");
-            calendarSync.setDisabled(true);
-        } else {
-            final CalendarManager upcomingEvents = new CalendarManager(getSupport().getContext(), getSupport().getDevice().getAddress());
-            final List<CalendarEvent> calendarEvents = upcomingEvents.getCalendarEventList();
-
-            final long now = System.currentTimeMillis();
-            int nEvents = 0;
-
-            for (final CalendarEvent calendarEvent : calendarEvents) {
-                if (nEvents++ > MAX_EVENTS) {
-                    LOG.warn("Syncing only first {} events of {}", MAX_EVENTS, calendarEvents.size());
-                    break;
-                }
-
-                calendarSync.addEvent(buildEvent(calendarEvent, now));
-            }
-        }
-
+    @VisibleForTesting
+    void syncCalendar(final boolean syncEnabled, final List<CalendarEvent> calendarEvents, final long now) {
         // The next reminder may change between syncs even when the source event is identical.
-        final CalendarInfo.List payload = calendarSync.build();
-        if (syncEnabled && payload.equals(lastSync)) {
+        final CalendarInfo.List payload = buildSyncPayload(syncEnabled, calendarEvents, now);
+        if (payload.equals(lastSync)) {
             LOG.debug("Already synced this set of events, won't send to device");
             return;
         }
@@ -126,6 +120,29 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
                         .build()
         );
         lastSync = payload;
+    }
+
+    @VisibleForTesting
+    static CalendarInfo.List buildSyncPayload(final boolean syncEnabled, final List<CalendarEvent> calendarEvents, final long now) {
+        final var calendarSync = CalendarInfo.List.newBuilder();
+
+        if (!syncEnabled) {
+            LOG.debug("Calendar sync is disabled");
+            calendarSync.setDisabled(true);
+        } else {
+            int nEvents = 0;
+
+            for (final CalendarEvent calendarEvent : calendarEvents) {
+                if (++nEvents > MAX_EVENTS) {
+                    LOG.warn("Syncing only first {} events of {}", MAX_EVENTS, calendarEvents.size());
+                    break;
+                }
+
+                calendarSync.addEvent(buildEvent(calendarEvent, now));
+            }
+        }
+
+        return calendarSync.build();
     }
 
     static CalendarInfo buildEvent(final CalendarEvent event, final long now) {

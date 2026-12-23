@@ -38,7 +38,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -183,6 +182,7 @@ public class CalendarReceiver extends ContentObserver {
         }
 
         // add all missing calendar ids on the device to sync status (so that they are deleted later)
+        qb = session.getCalendarSyncStateDao().queryBuilder();
         List<CalendarSyncState> CalendarSyncStateList = qb.where(CalendarSyncStateDao.Properties.DeviceId.eq(deviceId)).build().list();
         for (CalendarSyncState CalendarSyncState : CalendarSyncStateList) {
             if (!eventState.containsKey(CalendarSyncState.getCalendarEntryId())) {
@@ -191,20 +191,21 @@ public class CalendarReceiver extends ContentObserver {
             }
         }
 
-        Enumeration<Long> ids = eventState.keys();
-        while (ids.hasMoreElements()) {
+        List<Long> trackedIds = new ArrayList<>(eventState.keySet());
+        for (Long i : trackedIds) {
             qb = session.getCalendarSyncStateDao().queryBuilder();
-            Long i = ids.nextElement();
             EventSyncState es = eventState.get(i);
             if (es == null) {
                 LOG.error("Failed to get event state for {}", i);
                 continue;
             }
             if (eventTable.containsKey(i)) {
-                if (es.getState() == EventState.SYNCED) {
-                    if (!es.getEvent().equals(eventTable.get(i))) {
-                        eventState.put(i, new EventSyncState(eventTable.get(i), EventState.NEEDS_UPDATE));
-                    }
+                CalendarEvent currentEvent = eventTable.get(i);
+                if (es.getState() == EventState.NEEDS_DELETE
+                        || (es.getState() == EventState.SYNCED && !currentEvent.equals(es.getEvent()))) {
+                    eventState.put(i, new EventSyncState(currentEvent, EventState.NEEDS_UPDATE));
+                } else if (es.getState() == EventState.NOT_SYNCED || es.getState() == EventState.NEEDS_UPDATE) {
+                    eventState.put(i, new EventSyncState(currentEvent, es.getState()));
                 }
             } else {
                 if (es.getState() == EventState.NOT_SYNCED) {
@@ -217,14 +218,13 @@ public class CalendarReceiver extends ContentObserver {
                     eventState.put(i, es);
                 }
             }
-            updateEvents(deviceId, session);
         }
+        updateEvents(deviceId, session);
     }
 
     private void updateEvents(Long deviceId, DaoSession session) {
-        Enumeration<Long> ids = eventState.keys();
-        while (ids.hasMoreElements()) {
-            Long i = ids.nextElement();
+        List<Long> ids = new ArrayList<>(eventState.keySet());
+        for (Long i : ids) {
             EventSyncState es = eventState.get(i);
             if (es == null) {
                 LOG.error("Failed to get event state {} for sync", i);

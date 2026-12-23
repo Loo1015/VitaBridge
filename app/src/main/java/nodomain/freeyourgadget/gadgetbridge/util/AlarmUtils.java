@@ -62,6 +62,13 @@ public class AlarmUtils {
     }
 
     /**
+     * Creates an unused/disabled alarm slot placeholder without requiring database access.
+     */
+    public static Alarm createUnusedSingleShot(final int index) {
+        return new Alarm(-1, -1, index, false, false, null, false, 0, 0, 0, true, null, null, 0, true);
+    }
+
+    /**
      * Creates a default Alarm
      */
     @Nullable

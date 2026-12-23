@@ -56,6 +56,7 @@ import android.os.RemoteException;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.res.ResourcesCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -227,7 +228,7 @@ public class FossilHRWatchAdapter extends FossilWatchAdapter {
 
     private Version cleanFirmwareVersion = null;
 
-    private final Set<CalendarEvent> lastSync = new HashSet<>();
+    private String lastSyncedCalendarPayload = null;
 
     ServiceConnection voiceServiceConnection = new ServiceConnection() {
         @Override
@@ -253,6 +254,7 @@ public class FossilHRWatchAdapter extends FossilWatchAdapter {
 
     @Override
     public void initialize() {
+        lastSyncedCalendarPayload = null;
         timeoutThread.start();
 
         saveRawActivityFiles = getDeviceSpecificPreferences().getBoolean("save_raw_activity_files", false);
@@ -1634,76 +1636,94 @@ public class FossilHRWatchAdapter extends FossilWatchAdapter {
     }
 
     public void onSendCalendar() {
-        if (!getDeviceSpecificPreferences().getBoolean("sync_calendar", false)) {
-            LOG.debug("Ignoring calendar sync request, sync is disabled");
-            return;
-        }
+        final SharedPreferences prefs = getDeviceSpecificPreferences();
+        final boolean syncEnabled = prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR, false);
+        final int maxItems = Integer.parseInt(prefs.getString(PREF_CALENDAR_SYNC_EVENTS_AMOUNT, "5"));
+        final int titleLength = Integer.parseInt(prefs.getString(PREF_CALENDAR_MAX_TITLE_LENGTH, "40"));
+        final int descLength = Integer.parseInt(prefs.getString(PREF_CALENDAR_MAX_DESC_LENGTH, "40"));
+        final String targetApp = prefs.getString(PREF_CALENDAR_TARGET_APP, "customWatchFace");
 
-        int maxItems = Integer.parseInt(getDeviceSpecificPreferences().getString(PREF_CALENDAR_SYNC_EVENTS_AMOUNT, "5"));
-        int titleLength = Integer.parseInt(getDeviceSpecificPreferences().getString(PREF_CALENDAR_MAX_TITLE_LENGTH, "40"));
-        int descLength = Integer.parseInt(getDeviceSpecificPreferences().getString(PREF_CALENDAR_MAX_DESC_LENGTH, "40"));
-        String targetApp = getDeviceSpecificPreferences().getString(PREF_CALENDAR_TARGET_APP, "customWatchFace");
-
-        final CalendarManager upcomingEvents = new CalendarManager(getContext(), getDeviceSupport().getDevice().getAddress());
-        final List<CalendarEvent> calendarEvents = upcomingEvents.getCalendarEventList();
-
-        final Set<CalendarEvent> thisSync = new HashSet<>();
-        int nEvents = 0;
-
-        for (final CalendarEvent calendarEvent : calendarEvents) {
-            if (++nEvents > maxItems) {
-                LOG.warn("Syncing only first {} events of {}", maxItems, calendarEvents.size());
-                break;
-            }
-            thisSync.add(calendarEvent);
-        }
-
-        if (thisSync.equals(lastSync)) {
-            LOG.debug("Already synced this set of events, won't send to device");
-            return;
-        }
-
-        lastSync.clear();
-        lastSync.addAll(thisSync);
-
-        List<CalendarEvent> sortedEventList = new ArrayList<>(thisSync);
-        Collections.sort(sortedEventList, Comparator.comparingLong(CalendarEvent::getBegin));
-
-        LOG.debug("Syncing {} calendar events", sortedEventList.size());
+        final List<CalendarEvent> calendarEvents = syncEnabled
+                ? new CalendarManager(getContext(), getDeviceSupport().getDevice().getAddress()).getCalendarEventList()
+                : Collections.emptyList();
 
         try {
-            JSONArray items = new JSONArray();
-            for(CalendarEvent event : sortedEventList) {
-                JSONArray reminders = new JSONArray();
-                for (long reminder : event.getRemindersAbsoluteTs()) {
-                    reminders.put(reminder / 1000);
-                }
-                String title = event.getTitle();
-                if (title != null && title.length() > titleLength)
-                    title = event.getTitle().substring(0, titleLength);
-                String desc = event.getDescription();
-                if (desc != null && desc.length() > descLength)
-                    desc = event.getDescription().substring(0, descLength);
-                items.put(new JSONObject()
-                        .put("id", event.getId())
-                        .put("title", title)
-                        .put("desc", desc)
-                        .put("start", event.getBeginSeconds())
-                        .put("end", event.getEndSeconds())
-                        .put("reminders", reminders)
-                );
+            if (syncEnabled && calendarEvents.size() > maxItems) {
+                LOG.warn("Syncing only first {} events of {}", maxItems, calendarEvents.size());
             }
-            JSONObject calendarObj = new JSONObject()
-                    .put("res", new JSONObject()
-                            .put("set", new JSONObject()
-                                    .put(targetApp + "._.config.events", items)
-                            )
-                    );
-
+            final JSONObject calendarObj = buildCalendarPayload(
+                    syncEnabled,
+                    calendarEvents,
+                    maxItems,
+                    titleLength,
+                    descLength,
+                    targetApp
+            );
+            final String payloadJson = calendarObj.toString();
+            if (payloadJson.equals(lastSyncedCalendarPayload)) {
+                LOG.debug("Already synced this set of events, won't send to device");
+                return;
+            }
+            lastSyncedCalendarPayload = payloadJson;
+            LOG.debug("Syncing calendar payload to {}", targetApp);
             queueWrite(new JsonPutRequest(calendarObj, this));
         } catch (JSONException e) {
             LOG.error("Error sending calendar events: ", e);
         }
+    }
+
+    @VisibleForTesting
+    static JSONObject buildCalendarPayload(
+            final boolean syncEnabled,
+            final List<CalendarEvent> calendarEvents,
+            final int maxItems,
+            final int titleLength,
+            final int descLength,
+            final String targetApp
+    ) throws JSONException {
+        final Set<CalendarEvent> thisSync = new HashSet<>();
+        if (syncEnabled) {
+            int nEvents = 0;
+            for (final CalendarEvent calendarEvent : calendarEvents) {
+                if (++nEvents > maxItems) {
+                    break;
+                }
+                thisSync.add(calendarEvent);
+            }
+        }
+
+        final List<CalendarEvent> sortedEventList = new ArrayList<>(thisSync);
+        Collections.sort(sortedEventList, Comparator.comparingLong(CalendarEvent::getBegin));
+
+        final JSONArray items = new JSONArray();
+        for (final CalendarEvent event : sortedEventList) {
+            final JSONArray reminders = new JSONArray();
+            for (final long reminder : event.getRemindersAbsoluteTs()) {
+                reminders.put(reminder / 1000);
+            }
+            String title = event.getTitle();
+            if (title != null && title.length() > titleLength) {
+                title = title.substring(0, titleLength);
+            }
+            String desc = event.getDescription();
+            if (desc != null && desc.length() > descLength) {
+                desc = desc.substring(0, descLength);
+            }
+            items.put(new JSONObject()
+                    .put("id", event.getId())
+                    .put("title", title)
+                    .put("desc", desc)
+                    .put("start", event.getBeginSeconds())
+                    .put("end", event.getEndSeconds())
+                    .put("reminders", reminders)
+            );
+        }
+        return new JSONObject()
+                .put("res", new JSONObject()
+                        .put("set", new JSONObject()
+                                .put(targetApp + "._.config.events", items)
+                        )
+                );
     }
 
     @Override
@@ -1881,7 +1901,17 @@ public class FossilHRWatchAdapter extends FossilWatchAdapter {
 
     @Override
     public void onSendConfiguration(String config) {
+        if (CalendarManager.isCalendarSyncPreference(config)) {
+            onSendCalendar();
+            return;
+        }
         switch (config) {
+            case PREF_CALENDAR_SYNC_EVENTS_AMOUNT:
+            case PREF_CALENDAR_MAX_TITLE_LENGTH:
+            case PREF_CALENDAR_MAX_DESC_LENGTH:
+            case PREF_CALENDAR_TARGET_APP:
+                onSendCalendar();
+                break;
             case DeviceSettingsPreferenceConst.PREF_BUTTON_1_FUNCTION_SHORT:
             case DeviceSettingsPreferenceConst.PREF_BUTTON_2_FUNCTION_SHORT:
             case DeviceSettingsPreferenceConst.PREF_BUTTON_3_FUNCTION_SHORT:

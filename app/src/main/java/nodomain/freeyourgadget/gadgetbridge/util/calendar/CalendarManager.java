@@ -91,6 +91,26 @@ public class CalendarManager {
     ) {
     }
 
+    public static boolean isCalendarSyncPreference(@Nullable final String config) {
+        if (config == null) {
+            return false;
+        }
+        return switch (config) {
+            case DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR,
+                 GBPrefs.CALENDAR_BLACKLIST,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_COLOR_BLACKLIST,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_LOOKAHEAD_DAYS,
+                 DeviceSettingsPreferenceConst.PREF_SYNC_BIRTHDAYS,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_CANCELED,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_DECLINED,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_FOCUS_TIME,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_ALL_DAY,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_WORKING_LOCATION,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_EVENT_REMINDERS -> true;
+            default -> false;
+        };
+    }
+
     @VisibleForTesting
     static boolean isCalendarSyncEnabled(final Prefs prefs) {
         return prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR, false);
@@ -128,22 +148,21 @@ public class CalendarManager {
 
         final List<CalendarEvent> calendarEventList = new ArrayList<>();
 
-        // Calendar events
+        // Calendar events and birthdays both depend on the master calendar sync switch.
         if (isCalendarSyncEnabled(prefs)) {
             if (mContext.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
                 calendarEventList.addAll(getCalendarEvents(lookaheadDays));
             } else {
                 LOG.warn("Calendar sync is enabled, but calendar access is not granted");
             }
-        }
 
-        // Contact birthdays
-        if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_BIRTHDAYS, false)) {
-            if (mContext.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                calendarEventList.addAll(getBirthdays(lookaheadDays));
-                calendarEventList.sort(Comparator.comparingInt(CalendarEvent::getBeginSeconds));
-            } else {
-                LOG.warn("Birthday sync is enabled, but contact access is not granted");
+            if (prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_SYNC_BIRTHDAYS, false)) {
+                if (mContext.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                    calendarEventList.addAll(getBirthdays(lookaheadDays));
+                    calendarEventList.sort(Comparator.comparingInt(CalendarEvent::getBeginSeconds));
+                } else {
+                    LOG.warn("Birthday sync is enabled, but contact access is not granted");
+                }
             }
         }
 
@@ -488,10 +507,8 @@ public class CalendarManager {
         SharedPreferences sharedPrefs = GBApplication.getDeviceSpecificSharedPrefs(deviceAddress);
 
         LOG.info("Loading calendarBlacklist");
-        calendarBlacklist = (HashSet<String>) sharedPrefs.getStringSet(GBPrefs.CALENDAR_BLACKLIST, null);
-        if (calendarBlacklist == null) {
-            calendarBlacklist = new HashSet<>();
-        }
+        final Set<String> storedBlacklist = sharedPrefs.getStringSet(GBPrefs.CALENDAR_BLACKLIST, null);
+        calendarBlacklist = storedBlacklist != null ? new HashSet<>(storedBlacklist) : new HashSet<>();
         LOG.info("Loaded calendarBlacklist has {} entries", calendarBlacklist.size());
     }
 

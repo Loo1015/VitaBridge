@@ -296,6 +296,7 @@ public abstract class AbstractSerialDeviceSupport extends AbstractBluetoothDevic
     public void onSendConfiguration(String config) {
         byte[] bytes = gbDeviceProtocol.encodeSendConfiguration(config);
         sendToDevice(bytes);
+        super.onSendConfiguration(config);
     }
 
     @Override

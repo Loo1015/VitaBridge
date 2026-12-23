@@ -152,6 +152,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.InternetUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.LimitedQueue;
 import nodomain.freeyourgadget.gadgetbridge.util.MediaManager;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
+import nodomain.freeyourgadget.gadgetbridge.util.calendar.CalendarManager;
 
 public class BangleJSDeviceSupport extends AbstractBTLESingleDeviceSupport {
     private static final Logger LOG = LoggerFactory.getLogger(BangleJSDeviceSupport.class);
@@ -1178,6 +1179,10 @@ public class BangleJSDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
     @Override
     public void onSendConfiguration(final String config) {
+        if (CalendarManager.isCalendarSyncPreference(config)) {
+            super.onSendConfiguration(config);
+            return;
+        }
         switch (config) {
             case PREF_BANGLEJS_ACTIVITY_FULL_SYNC_START:
                 fetchActivityData(0);
@@ -1949,10 +1954,6 @@ public class BangleJSDeviceSupport extends AbstractBTLESingleDeviceSupport {
     @Override
     public void onDeleteCalendarEvent(byte type, long id) {
         // FIXME: CalenderReceiver will call this directly - can we somehow batch up delete calls and use deleteCalendarEvents?
-        if (!getDevicePrefs().getBoolean("sync_calendar", false)) {
-            LOG.debug("Ignoring delete calendar event {}, sync is disabled", id);
-            return;
-        }
         try {
             JSONObject o = new JSONObject();
             o.put("t", "calendar-");
@@ -1965,10 +1966,6 @@ public class BangleJSDeviceSupport extends AbstractBTLESingleDeviceSupport {
 
     /* Called when we need to get rid of multiple calendar events */
     public void deleteCalendarEvents(ArrayList<Long> ids) {
-        if (!getDevicePrefs().getBoolean("sync_calendar", false)) {
-            LOG.debug("Ignoring delete calendar events {}, sync is disabled", ids);
-            return;
-        }
         if (!ids.isEmpty())
             try {
                 JSONObject o = new JSONObject();

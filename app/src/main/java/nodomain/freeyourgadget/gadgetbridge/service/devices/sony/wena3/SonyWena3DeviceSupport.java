@@ -133,6 +133,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.sony.wena3.protocol.
 import nodomain.freeyourgadget.gadgetbridge.service.devices.sony.wena3.protocol.packets.status.WeatherReport;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
+import nodomain.freeyourgadget.gadgetbridge.util.calendar.CalendarManager;
 
 public class SonyWena3DeviceSupport extends AbstractBTLESingleDeviceSupport {
     private static final int INCOMING_CALL_ID = 3939;
@@ -982,22 +983,24 @@ public class SonyWena3DeviceSupport extends AbstractBTLESingleDeviceSupport {
 
     @Override
     public void onAddCalendarEvent(CalendarEventSpec calendarEventSpec) {
+        calendarEvents.removeIf(evt -> evt.getType() == calendarEventSpec.getType() && evt.getId() == calendarEventSpec.getId());
         calendarEvents.add(calendarEventSpec);
         sendAllCalendarEvents(null);
     }
 
     @Override
     public void onDeleteCalendarEvent(byte type, long id) {
-        for(CalendarEventSpec evt : calendarEvents) {
-            if(evt.getType() == type && evt.getId() == id) {
-                calendarEvents.remove(evt);
-            }
-        }
+        calendarEvents.removeIf(evt -> evt.getType() == type && evt.getId() == id);
         sendAllCalendarEvents(null);
     }
 
     @Override
     public void onSendConfiguration(String config) {
+        if (CalendarManager.isCalendarSyncPreference(config)
+                && !DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR.equals(config)) {
+            super.onSendConfiguration(config);
+            return;
+        }
         try {
             TransactionBuilder builder = performInitialized("sendConfig");
             switch (config) {
@@ -1077,6 +1080,9 @@ public class SonyWena3DeviceSupport extends AbstractBTLESingleDeviceSupport {
             }
 
             builder.queueImmediately();
+            if (DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR.equals(config)) {
+                super.onSendConfiguration(config);
+            }
         } catch(Exception e) {
             GB.toast("Failed to send settings update", Toast.LENGTH_SHORT, GB.ERROR, e);
         }
