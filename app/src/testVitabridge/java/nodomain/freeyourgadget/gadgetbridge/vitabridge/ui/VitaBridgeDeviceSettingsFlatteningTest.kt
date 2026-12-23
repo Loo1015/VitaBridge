@@ -118,8 +118,7 @@ class VitaBridgeDeviceSettingsFlatteningTest {
         flatten(settings)
 
         assertEquals(
-            listOf("dateformat", "timeformat", "workout_send_gps_to_band", "device_internet_access",
-                "pref_key_internet_firewall", "pref_key_internet_firewall_blacklisted_domains_warning"),
+            listOf("dateformat", "timeformat", "workout_send_gps_to_band", internet.key),
             keys(root),
         )
         assertEquals(dateTime.key, settings.getRootScreenForSubScreen(R.xml.devicesettings_dateformat))

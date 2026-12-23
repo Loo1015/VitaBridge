@@ -129,7 +129,7 @@ object VitaBridgeSettingsRefiner {
                 screen.addPreference(this)
             }
 
-        listOfNotNull(autoStart, autoConnectBt, reconnectOnlyConnected, showChangelog).forEach { pref ->
+        listOfNotNull(autoStart, autoConnectBt).forEach { pref ->
             screen.removePreference(pref)
             startupCat.addPreference(pref)
         }
@@ -145,14 +145,54 @@ object VitaBridgeSettingsRefiner {
             summary = ctx.getString(R.string.vb_r2_hc_pref_autoconnect_bt_summary)
         }
         reconnectOnlyConnected?.apply {
-            order = 30
             title = ctx.getString(R.string.vb_r2_hc_pref_reconnect_only_title)
             summary = ctx.getString(R.string.vb_r2_hc_pref_reconnect_only_summary)
         }
         showChangelog?.apply {
-            order = 40
             title = ctx.getString(R.string.vb_r2_hc_pref_changelog_title)
             summary = ctx.getString(R.string.vb_r2_hc_pref_changelog_summary)
+        }
+
+        // 4. Fold rarely used legacy options into a collapsed bottom card.
+        val rarelyUsed = listOf(
+            "pref_screen_rtl",
+            "units_nautical",
+            "location_latitude",
+            "location_longitude",
+            "show_changelog",
+            "general_reconnectonlytoconnected",
+        ).mapNotNull { fragment.findPreference<Preference>(it) }
+        if (rarelyUsed.isNotEmpty() && fragment.findPreference<PreferenceCategory>("vb_cat_general_more") == null) {
+            val moreCat = PreferenceCategory(ctx).apply {
+                key = "vb_cat_general_more"
+                order = 900
+                title = ctx.getString(R.string.vb_settings_general_more_cat)
+                isIconSpaceReserved = false
+                screen.addPreference(this)
+            }
+            val collapsedSummary = ctx.getString(R.string.vb_settings_general_more_collapsed, rarelyUsed.size)
+            val expandedSummary = ctx.getString(R.string.vb_settings_general_more_expanded)
+            var expanded = false
+            val toggleRow = Preference(ctx).apply {
+                key = "vb_general_more_toggle"
+                title = ctx.getString(R.string.vb_settings_general_more_title)
+                summary = collapsedSummary
+                order = 0
+                isIconSpaceReserved = false
+                setOnPreferenceClickListener {
+                    expanded = !expanded
+                    rarelyUsed.forEach { it.isVisible = expanded }
+                    summary = if (expanded) expandedSummary else collapsedSummary
+                    true
+                }
+            }
+            moreCat.addPreference(toggleRow)
+            rarelyUsed.forEachIndexed { index, pref ->
+                pref.parent?.removePreference(pref)
+                pref.order = index + 1
+                pref.isVisible = false
+                moreCat.addPreference(pref)
+            }
         }
     }
 }

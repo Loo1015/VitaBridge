@@ -56,6 +56,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWat
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWeightSync
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherPolicy
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherWorker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Area
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Entry
@@ -66,13 +67,13 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     private var _binding: FragmentVbSettingsBinding? = null
     private val prefs get() = PreferenceManager.getDefaultSharedPreferences(requireContext())
     private var page: VitaBridgeSettingsPage? = null
-    private var weather: VitaBridgeWeatherSettings? = null
     private val searchRows = mutableMapOf<Entry, View>()
     private var notificationLamp: VitaBridgeStatusLampView? = null
     private var notificationSummary: TextView? = null
     private var healthLamp: VitaBridgeStatusLampView? = null
     private var outletsLamp: VitaBridgeStatusLampView? = null
     private var outletsSummary: TextView? = null
+    private var weatherSummary: TextView? = null
     private var aboutSummary: TextView? = null
     private var keepAliveLamp: VitaBridgeStatusLampView? = null
     private var statusJob: Job? = null
@@ -81,7 +82,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         override fun onReceive(context: Context, intent: Intent) {
             renderProfile()
             renderOutlets()
-            weather?.updateSummaries()
+            renderWeatherSummary()
         }
     }
 
@@ -91,9 +92,6 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 result.data?.getStringExtra(VitaBridgeSettingsSearchActivity.EXTRA_ENTRY)
             )?.let(::revealSearchResult)
         }
-    }
-    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        weather?.onPermissionResult()
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -120,11 +118,6 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         buildHealth(settings)
         buildConnection(settings)
         buildPreferences(settings)
-        weather = VitaBridgeWeatherSettings(ctx, settings, viewLifecycleOwner.lifecycleScope) {
-            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }.also {
-            searchRows.putAll(it.render(settings.section(ctx.settingsTitle(Area.WEATHER))))
-        }
         val footer = settings.section(topMarginDp = 16)
         aboutSummary = navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
         settings.divider(footer)
@@ -151,8 +144,8 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         renderProfile()
         renderOutlets()
         renderNotificationStatus()
+        renderWeatherSummary()
         renderAboutUpdateHint()
-        weather?.updateSummaries()
         loadPermissionStatus()
     }
 
@@ -160,12 +153,12 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
         searchRows.clear()
         page = null
-        weather = null
         notificationLamp = null
         notificationSummary = null
         healthLamp = null
         outletsLamp = null
         outletsSummary = null
+        weatherSummary = null
         aboutSummary = null
         keepAliveLamp = null
         _binding = null
@@ -177,11 +170,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun revealSearchResult(entry: Entry) {
-        val target = if (entry == Entry.WEATHER_INTERVAL && !prefs.getBoolean(VitaBridgeWeatherWorker.ENABLED, false)) {
-            Toast.makeText(requireContext(), R.string.vb_settings_weather_enable_interval, Toast.LENGTH_SHORT).show()
-            Entry.WEATHER_AUTO
-        } else entry
-        searchRows[target]?.let { page?.reveal(it) }
+        searchRows[entry]?.let { page?.reveal(it) }
     }
 
     private fun openPage(entry: Entry) = VitaBridgeSettingsSearchActivity.openPage(requireContext(), entry)
@@ -241,19 +230,27 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     private fun buildConnection(page: VitaBridgeSettingsPage) {
         val ctx = requireContext()
         val card = page.section(ctx.settingsTitle(Area.CONNECTION))
-        page.toggle(
-            card, ctx.settingsTitle(Entry.BLUETOOTH_RECONNECT),
-            prefs.getBoolean("general_autoconnectonbluetooth", false),
-            getString(R.string.vb_settings_bluetooth_reconnect_hint),
-        ) {
-            prefs.edit { putBoolean("general_autoconnectonbluetooth", it) }
-        }
-        rememberRow(card, Entry.BLUETOOTH_RECONNECT)
-        page.divider(card)
         val lamp = VitaBridgeStatusLampView(ctx)
         keepAliveLamp = lamp
         lamp.bindChecking()
         navRow(page, card, Entry.KEEP_ALIVE, getString(R.string.vb_settings_keep_alive_hint), lamp)
+        page.divider(card)
+        weatherSummary = page.row(card, ctx.settingsTitle(Area.WEATHER), "") {
+            startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_WEATHER))
+        }
+        renderWeatherSummary()
+    }
+
+    private fun renderWeatherSummary() {
+        val ctx = context ?: return
+        val sub = weatherSummary ?: return
+        val enabled = prefs.getBoolean(VitaBridgeWeatherWorker.ENABLED, false)
+        sub.text = if (enabled) {
+            val hours = (VitaBridgeWeatherPolicy.getIntervalMinutes(ctx) / 60).coerceAtLeast(1)
+            getString(R.string.vb_settings_weather_summary_on, hours)
+        } else {
+            getString(R.string.vb_settings_weather_summary_off)
+        }
     }
 
     private fun buildPreferences(page: VitaBridgeSettingsPage) {
@@ -308,18 +305,6 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             }
         }
         rememberRow(card, Entry.UNITS)
-        page.divider(card)
-
-        page.toggle(
-            card, ctx.settingsTitle(Entry.SCREENSHOTS), prefs.getBoolean(GBPrefs.BLOCK_SCREENSHOTS, false),
-            getString(R.string.vb_settings_screenshot_hint),
-        ) { checked ->
-            prefs.edit { putBoolean(GBPrefs.BLOCK_SCREENSHOTS, checked) }
-            val window = requireActivity().window
-            val flag = WindowManager.LayoutParams.FLAG_SECURE
-            if (checked) window.addFlags(flag) else window.clearFlags(flag)
-        }
-        rememberRow(card, Entry.SCREENSHOTS)
     }
 
     private fun rememberRow(card: LinearLayout, entry: Entry) {

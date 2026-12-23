@@ -77,12 +77,13 @@ class VitaBridgeSettingsSearchIndexTest {
         entries.forEach { assertEquals(it, VitaBridgeSettingsSearchIndex.find(it.id)) }
 
         val settings = setOf(
-            Entry.BLUETOOTH_RECONNECT,
-            Entry.WEATHER_AUTO, Entry.WEATHER_LOCATION, Entry.WEATHER_INTERVAL, Entry.WEATHER_REFRESH,
-            Entry.THEME, Entry.LANGUAGE, Entry.UNITS, Entry.SCREENSHOTS,
+            Entry.THEME, Entry.LANGUAGE, Entry.UNITS,
         )
         val notifications = setOf(Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PHONE_DND, Entry.PUSH_HOURS)
-        val advanced = setOf(Entry.BOOT, Entry.SYNC_TIME, Entry.AMOLED, Entry.CONTRAST)
+        val weather = setOf(Entry.WEATHER_AUTO, Entry.WEATHER_LOCATION, Entry.WEATHER_INTERVAL, Entry.WEATHER_REFRESH)
+        val advanced = setOf(
+            Entry.BLUETOOTH_RECONNECT, Entry.SCREENSHOTS, Entry.BOOT, Entry.SYNC_TIME, Entry.AMOLED, Entry.CONTRAST,
+        )
         val pages = setOf(
             Entry.PROFILE, Entry.NOTIFICATIONS, Entry.FORWARDED_APPS, Entry.HEALTH_CONNECT, Entry.OUTLETS, Entry.JSONL, Entry.WEBHOOK,
             Entry.BACKUP, Entry.VENDOR_MIGRATION, Entry.KEEP_ALIVE, Entry.TODAY_LAYOUT, Entry.WATCHFACES, Entry.SCALE_POWER, Entry.ADVANCED,
@@ -94,6 +95,7 @@ class VitaBridgeSettingsSearchIndexTest {
             mapOf(
                 Destination.SETTINGS_ROW to settings,
                 Destination.NOTIFICATION_ROW to notifications,
+                Destination.WEATHER_ROW to weather,
                 Destination.ADVANCED_ROW to advanced,
                 Destination.PAGE to pages,
             ),

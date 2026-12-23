@@ -55,10 +55,10 @@
     <string name="vb_r2_dev_settings_sub_interactions">Alerts &amp; Controls</string>
     <string name="vb_r2_dev_settings_sub_other">Other Options</string>
     <string name="vb_r2_dev_settings_sub_default_title">Settings</string>
-    <string name="vb_r2_dev_settings_dev_cat">Advanced &amp; Developer</string>
-    <string name="vb_r2_dev_settings_dev_toggle_title">More advanced &amp; developer options</string>
-    <string name="vb_r2_dev_settings_dev_toggle_collapsed">Tap to expand developer options (not needed for typical use)</string>
-    <string name="vb_r2_dev_settings_dev_toggle_expanded">Tap to collapse developer options</string>
+    <string name="vb_r2_dev_settings_dev_cat">Advanced &amp; Maintenance</string>
+    <string name="vb_r2_dev_settings_dev_toggle_title">Advanced, connection &amp; developer options</string>
+    <string name="vb_r2_dev_settings_dev_toggle_collapsed">Tap to expand (%1$d low-frequency options)</string>
+    <string name="vb_r2_dev_settings_dev_toggle_expanded">Tap to collapse advanced options</string>
 
     <!-- Watchface formats, profiles, compatibility, and previews -->
     <string name="vb_r2_dev_brand_honor">Honor</string>
