@@ -28,7 +28,6 @@ import nodomain.freeyourgadget.gadgetbridge.activities.NotificationManagementAct
 import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.SleepAsAndroidPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.automations.AutomationsSettingsActivity
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryPairingPreferenceActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.elevation.ElevationSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.maps.MapsSettingsActivity
@@ -69,7 +68,6 @@ internal object VitaBridgeNativeSettingsSearchIndex {
     private val SOURCES = listOf(
         XmlSource(R.xml.preferences, SettingsActivity::class.java, R.string.vb_settings_search_native_section),
         XmlSource(R.xml.about_user, AboutUserPreferencesActivity::class.java, R.string.activity_prefs_about_you),
-        XmlSource(R.xml.charts_preferences, ChartsPreferencesActivity::class.java, R.string.activity_prefs_charts),
         XmlSource(R.xml.sleepasandroid_preferences, SleepAsAndroidPreferencesActivity::class.java, R.string.sleepasandroid_settings),
         XmlSource(R.xml.discovery_pairing_preferences, DiscoveryPairingPreferenceActivity::class.java, R.string.activity_prefs_discovery_pairing),
         XmlSource(R.xml.notifications_preferences, NotificationManagementActivity::class.java, R.string.pref_header_notifications),

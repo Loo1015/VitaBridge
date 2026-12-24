@@ -103,7 +103,7 @@ class VitaBridgeSettingsSearchIndexTest {
             Entry.PROFILE, Entry.NOTIFICATIONS, Entry.FORWARDED_APPS, Entry.HEALTH_CONNECT, Entry.OUTLETS, Entry.JSONL, Entry.WEBHOOK,
             Entry.BACKUP, Entry.VENDOR_MIGRATION, Entry.KEEP_ALIVE, Entry.WATCHFACES, Entry.SCALE_POWER, Entry.ADVANCED,
             Entry.TILES, Entry.NOTIFICATION_RULES, Entry.AUTOMATIONS, Entry.INTEGRATIONS,
-            Entry.NAVIGATION_APPS, Entry.OPENTRACKS, Entry.SLEEP_AS_ANDROID, Entry.CHARTS_SETTINGS, Entry.MAPS_SETTINGS, Entry.ELEVATION_SETTINGS,
+            Entry.NAVIGATION_APPS, Entry.OPENTRACKS, Entry.SLEEP_AS_ANDROID, Entry.MAPS_SETTINGS, Entry.ELEVATION_SETTINGS,
             Entry.DIAGNOSTICS, Entry.DIAGNOSTICS_FEEDBACK, Entry.DEBUG_CONSOLE, Entry.DISCOVERY_PAIRING, Entry.DEVELOPER_OPTIONS,
             Entry.ABOUT, Entry.FAQ, Entry.SUPPORTED_DEVICES,
         )
@@ -186,5 +186,13 @@ class VitaBridgeSettingsSearchIndexTest {
         assertTrue(!VitaBridgeSettingsSearchIndex.isNoResult("保活", VitaBridgeSettingsSearchIndex.search("保活")))
         assertTrue(!VitaBridgeSettingsSearchIndex.isNoResult("", emptyList()))
         assertTrue(VitaBridgeSettingsSearchIndex.isNoResult("Health Connect", emptyList()))
+    }
+
+    @Test
+    fun legacyChartsSettingsEntryIsRemovedFromSearchIndex() {
+        assertNull(VitaBridgeSettingsSearchIndex.find("CHARTS_SETTINGS"))
+        assertTrue(VitaBridgeSettingsSearchIndex.search("图表设置").isEmpty())
+        assertTrue(VitaBridgeSettingsSearchIndex.search("charts").isEmpty())
+        assertTrue(VitaBridgeSettingsSearchIndex.search("chart settings").isEmpty())
     }
 }

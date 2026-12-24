@@ -29,7 +29,6 @@ import nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureAlarms
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureReminders
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateDialog
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
@@ -57,7 +56,6 @@ enum class DeviceTileId(val key: String) {
     WAKE_SCALE("wake_scale"),
     SCALE_POWER("scale_power"),
     APPS("apps"),
-    CHARTS("charts"),
     CALIBRATION("calibration"),
     DEVICE_SETTINGS("device_settings"),
     DEVICE_DETAILS("device_details"),
@@ -221,8 +219,6 @@ class DeviceTileSnapshot internal constructor(
             DeviceTileId.HEART_RATE,
             DeviceTileId.REMINDERS,
             DeviceTileId.BATTERY,
-            DeviceTileId.APPS,
-            DeviceTileId.CHARTS,
             DeviceTileId.DEVICE_DETAILS,
         )
         val AUDIO_COMPACT_DEFAULT_ORDER = listOf(
@@ -265,10 +261,12 @@ object VitaBridgeDeviceTileCatalog {
                 val total = data.totalAlarms
                 val active = data.enabledAlarms
                 when {
-                    total != null && total > 0 && active != null ->
+                    total != null && total > 0 && active != null && active > 0 ->
                         ctx.getString(R.string.vb_devices_tiles_alarms_count_active, total, active)
                     total != null && total > 0 ->
-                        ctx.getString(R.string.vb_devices_tiles_alarms_count, total)
+                        ctx.getString(R.string.vb_devices_tiles_alarms_count_all_off, total)
+                    total == 0 ->
+                        ctx.getString(R.string.vb_devices_tiles_alarms_empty)
                     else -> ctx.getString(R.string.vb_devices_tiles_alarms_sub)
                 }
             },
@@ -466,26 +464,15 @@ object VitaBridgeDeviceTileCatalog {
             iconRes = R.drawable.ic_action_manage_apps,
             probe = { device ->
                 probeCapability(device, DeviceTileId.APPS) {
-                    device.deviceCoordinator.supportsAppsManagement(device) &&
-                        device.deviceCoordinator.getAppsManagementActivity(device) != null
+                    val coordinator = device.deviceCoordinator
+                    coordinator.supportsAppsManagement(device) &&
+                        coordinator.getAppsManagementActivity(device) != null &&
+                        coordinator.supportsInstalledAppManagement(device)
                 }
             },
             execute = { ctx, device ->
                 val cls = device.deviceCoordinator.getAppsManagementActivity(device) ?: return@DeviceTileDefinition false
                 startActivity(ctx, Intent(ctx, cls).putExtra(GBDevice.EXTRA_DEVICE, device))
-                true
-            },
-        ),
-        DeviceTileDefinition(
-            id = DeviceTileId.CHARTS,
-            titleRes = R.string.vb_devices_tiles_charts,
-            defaultSubtitleRes = R.string.vb_devices_tiles_charts_sub,
-            iconRes = R.drawable.ic_vb_chart,
-            probe = { device ->
-                probeCapability(device, DeviceTileId.CHARTS) { device.deviceCoordinator.supportsCharts(device) }
-            },
-            execute = { ctx, device ->
-                startActivity(ctx, Intent(ctx, ActivityChartsActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
                 true
             },
         ),
@@ -569,7 +556,6 @@ object VitaBridgeDeviceTileCatalog {
         DeviceTileId.SCALE_POWER,
         DeviceTileId.CALIBRATION,
         DeviceTileId.APPS,
-        DeviceTileId.CHARTS,
         DeviceTileId.BATTERY -> DeviceTileCategory.SETTINGS_TOOLS
 
         DeviceTileId.DEVICE_DETAILS,

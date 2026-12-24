@@ -1087,7 +1087,8 @@
     <string name="vb_devices_tiles_discard_positive">放弃</string>
     <string name="vb_devices_tiles_alarms_sub">管理闹钟</string>
     <string name="vb_devices_tiles_alarms_count_active">%1$d 个 · %2$d 已开</string>
-    <string name="vb_devices_tiles_alarms_count">%1$d 个闹钟</string>
+    <string name="vb_devices_tiles_alarms_count_all_off">%1$d 个 · 均未开</string>
+    <string name="vb_devices_tiles_alarms_empty">暂无闹钟</string>
     <string name="vb_devices_tiles_reminders">事件提醒</string>
     <string name="vb_devices_tiles_reminders_sub">管理提醒</string>
     <string name="vb_devices_tiles_watchfaces_sub">自定义表盘</string>
@@ -1106,10 +1107,8 @@
     <string name="vb_devices_tiles_sync_now_sub">拉取数据</string>
     <string name="vb_devices_tiles_heart_rate">心率</string>
     <string name="vb_devices_tiles_heart_rate_sub">立即测量</string>
-    <string name="vb_devices_tiles_apps">应用文件</string>
-    <string name="vb_devices_tiles_apps_sub">管理内容</string>
-    <string name="vb_devices_tiles_charts">图表</string>
-    <string name="vb_devices_tiles_charts_sub">健康图表</string>
+    <string name="vb_devices_tiles_apps">手表应用</string>
+    <string name="vb_devices_tiles_apps_sub">管理表端应用</string>
     <string name="vb_devices_tiles_calibration">校准</string>
     <string name="vb_devices_tiles_calibration_sub">设备校准</string>
     <string name="vb_devices_tiles_details_sub">固件与地址</string>

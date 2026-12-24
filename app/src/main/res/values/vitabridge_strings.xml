@@ -1104,8 +1104,9 @@
     <string name="vb_devices_tiles_discard_message">Your changes to %1$s have not been saved.</string>
     <string name="vb_devices_tiles_discard_positive">Discard</string>
     <string name="vb_devices_tiles_alarms_sub">Manage alarms</string>
-    <string name="vb_devices_tiles_alarms_count_active">%1$d · %2$d active</string>
-    <string name="vb_devices_tiles_alarms_count">%1$d alarms</string>
+    <string name="vb_devices_tiles_alarms_count_active">%1$d set · %2$d on</string>
+    <string name="vb_devices_tiles_alarms_count_all_off">%1$d set · all off</string>
+    <string name="vb_devices_tiles_alarms_empty">No alarms</string>
     <string name="vb_devices_tiles_reminders">Reminders</string>
     <string name="vb_devices_tiles_reminders_sub">Manage reminders</string>
     <string name="vb_devices_tiles_watchfaces_sub">Customise</string>
@@ -1124,10 +1125,8 @@
     <string name="vb_devices_tiles_sync_now_sub">Fetch latest</string>
     <string name="vb_devices_tiles_heart_rate">Heart rate</string>
     <string name="vb_devices_tiles_heart_rate_sub">Measure now</string>
-    <string name="vb_devices_tiles_apps">Apps &amp; files</string>
-    <string name="vb_devices_tiles_apps_sub">Manage apps</string>
-    <string name="vb_devices_tiles_charts">Charts</string>
-    <string name="vb_devices_tiles_charts_sub">Health charts</string>
+    <string name="vb_devices_tiles_apps">Watch apps</string>
+    <string name="vb_devices_tiles_apps_sub">Manage watch apps</string>
     <string name="vb_devices_tiles_calibration">Calibration</string>
     <string name="vb_devices_tiles_calibration_sub">Calibrate</string>
     <string name="vb_devices_tiles_details_sub">Firmware &amp; MAC</string>

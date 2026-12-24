@@ -94,8 +94,10 @@ import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbDevicesBinding
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
+import nodomain.freeyourgadget.gadgetbridge.entities.Alarm
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.util.GB
@@ -147,6 +149,11 @@ internal fun buildDeviceDetailItems(
 
 internal fun List<DeviceDetailItem>.deviceDetailsClipboardText(formatLine: (String, String) -> String): String =
     joinToString("\n") { formatLine(it.label, it.value) }
+
+internal fun countConfiguredAlarms(alarms: List<Alarm>): Pair<Int, Int> {
+    val configured = alarms.filterNot { it.unused }
+    return configured.size to configured.count { it.enabled }
+}
 
 class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var _binding: FragmentVbDevicesBinding? = null
@@ -212,6 +219,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == DeviceService.ACTION_SAVE_ALARMS ||
+                intent.action == DeviceManager.ACTION_DEVICES_CHANGED
+            ) {
+                loadDeviceDynamicMetadata()
+            }
             renderAll()
         }
     }
@@ -269,6 +281,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val filter = IntentFilter().apply {
             addAction(DeviceManager.ACTION_DEVICES_CHANGED)
             addAction(GBDevice.ACTION_DEVICE_CHANGED)
+            addAction(DeviceService.ACTION_SAVE_ALARMS)
             addAction(GBApplication.ACTION_NEW_DATA)
             addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED)
             addAction(VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED)
@@ -440,7 +453,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                         val hasAlarms = runCatching { dev.deviceCoordinator.getAlarmSlotCount(dev) > 0 }.getOrDefault(false)
                         if (!hasAlarms) continue
                         val alarms = runCatching { DBHelper.getAlarms(dev) }.getOrNull() ?: continue
-                        put(addr, alarms.size to alarms.count { it.enabled })
+                        put(addr, countConfiguredAlarms(alarms))
                     }
                 }
             }

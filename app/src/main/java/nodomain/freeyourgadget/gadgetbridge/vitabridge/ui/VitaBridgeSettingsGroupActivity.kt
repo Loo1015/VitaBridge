@@ -54,7 +54,6 @@ import nodomain.freeyourgadget.gadgetbridge.activities.NotificationManagementAct
 import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.SleepAsAndroidPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.automations.AutomationsSettingsActivity
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.debug.DebugActivityV2
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryPairingPreferenceActivity
@@ -752,7 +751,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             Entry.NAVIGATION_APPS,
             Entry.OPENTRACKS,
             Entry.SLEEP_AS_ANDROID,
-            Entry.CHARTS_SETTINGS,
             Entry.MAPS_SETTINGS,
             Entry.ELEVATION_SETTINGS,
         )
@@ -814,12 +812,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
 
     private fun renderThirdParty(legacy: Boolean = false) {
         val chartsCard = page.section(this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_8bd5dfbc))
-        page.row(
-            chartsCard,
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_c63ea434),
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_03961319),
-        ) { startActivity(Intent(this, ChartsPreferencesActivity::class.java)) }
-        page.divider(chartsCard)
         page.row(
             chartsCard,
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_f1b3535d),

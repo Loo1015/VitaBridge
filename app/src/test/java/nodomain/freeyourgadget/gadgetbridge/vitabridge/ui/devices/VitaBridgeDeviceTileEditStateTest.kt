@@ -93,4 +93,20 @@ class VitaBridgeDeviceTileEditStateTest : TestBase() {
             state.displayIds(addr, emptyList()),
         )
     }
+
+    @Test
+    fun storeSilentlyIgnoresLegacyChartsKey() {
+        val (store, prefs) = newStore()
+        val addr = "AA:BB:CC:11:22:33"
+
+        prefs.edit()
+            .putString(VitaBridgeDeviceTileStore.KEY_TILE_SELECTION, """["alarms","charts","find_device"]""")
+            .commit()
+        assertEquals(listOf("alarms", "find_device"), store.loadSelection(addr))
+
+        prefs.edit()
+            .putString(VitaBridgeDeviceTileStore.KEY_TILE_SELECTION, """["charts"]""")
+            .commit()
+        assertNull(store.loadSelection(addr))
+    }
 }

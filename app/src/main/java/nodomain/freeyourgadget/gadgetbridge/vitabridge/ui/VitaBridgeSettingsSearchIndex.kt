@@ -81,7 +81,6 @@ internal object VitaBridgeSettingsSearchIndex {
         NAVIGATION_APPS(Area.ADVANCED, "导航应用转发", "Navigation apps", "导航 OsmAnd Google Maps CoMaps navigation"),
         OPENTRACKS(Area.ADVANCED, "OpenTracks", "OpenTracks", "轨迹 运动记录 opentracks"),
         SLEEP_AS_ANDROID(Area.ADVANCED, "Sleep as Android", "Sleep as Android", "睡眠追踪 sleep as android"),
-        CHARTS_SETTINGS(Area.ADVANCED, "图表设置", "Chart settings", "图表 折线图 charts"),
         MAPS_SETTINGS(Area.ADVANCED, "地图设置", "Map settings", "地图 轨迹地图 maps"),
         ELEVATION_SETTINGS(Area.ADVANCED, "海拔修正", "Elevation correction", "海拔 高度 DEM HGT elevation"),
         DIAGNOSTICS(Area.ADVANCED, "诊断与兼容", "Diagnostics & compatibility", "兼容性"),
