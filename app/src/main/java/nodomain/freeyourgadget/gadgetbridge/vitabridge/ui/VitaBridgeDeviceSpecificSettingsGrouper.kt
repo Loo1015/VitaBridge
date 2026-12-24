@@ -40,35 +40,54 @@ import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.Screen
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.XmlScreenSetting
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceBatteryMapper
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceSurfaceTheme
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileCatalog
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileManageSheet
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileStore
 import org.slf4j.LoggerFactory
+import org.xmlpull.v1.XmlPullParser
 
 /**
- * Organizes device-specific settings screens for VitaBridge V3:
+ * Organizes device-specific settings screens for VitaBridge:
  * - Root screen (`rootKey == null`):
- *   1. Hides non-functional upstream screens (`pref_screen_device_card`, `pref_screen_activity_info`).
- *   2. Folds technical/low-frequency screens into a collapsible bottom card ("高级与维护").
- *   3. Regroups flat top-level preferences into 3 semantic cards:
- *      - 健康与监测 (order 100)
- *      - 提醒与交互 (order 200)
- *      - 显示与通用 (order 300)
+ *   1. Hides non-functional upstream screens (`pref_screen_device_card`, `pref_screen_activity_info`, `pref_screen_dashboard`).
+ *   2. Regroups flat top-level preferences into 3 daily semantic cards:
+ *      - 健康与运动 (order 100)
+ *      - 通知与设备交互 (order 200)
+ *      - 屏幕与佩戴 (order 300)
+ *   3. Folds setup & regional items into a collapsible bottom card (order 9000).
+ *   4. Folds connection, permissions & advanced maintenance into a collapsible bottom card (order 9999).
+ *   5. Relabels known root sub-screens and fills dynamic/fallback plain-language summaries safely.
  * - Sub-screens (`rootKey != null`):
- *   - Wraps long flat uncategorized sub-screens into logical VitaBridge cards so
- *     Huawei/Xiaomi settings sub-screens never render as raw ungrouped walls.
+ *   - Groups flat items into domain-specific cards based on `rootKey` while preserving dependency chains
+ *     and never triggering `DragSortListPreference` callbacks.
  */
 object VitaBridgeDeviceSpecificSettingsGrouper {
 
     private val LOG = LoggerFactory.getLogger(VitaBridgeDeviceSpecificSettingsGrouper::class.java)
+    private const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
     private const val SEARCH_PREFERENCE_KEY = "searchPreference"
     private const val KEY_DEVELOPER_SCREEN = "pref_screen_developer"
     private const val KEY_DEVELOPER_CARD = "vb_dev_settings_developer_cat"
     private const val KEY_INITIAL_PREFS_CARD = "vb_dev_settings_initial_prefs_cat"
-    private const val KEY_TILE_MANAGE_CARD = "vb_dev_settings_tiles_cat"
+
+    private const val KEY_SCREEN_HEALTH = "pref_screen_health"
+    private const val KEY_SCREEN_WORKOUT = "pref_screen_workout"
+    private const val KEY_SCREEN_NOTIFICATIONS = "pref_screen_notifications"
+    private const val KEY_SCREEN_CALLS_AND_NOTIFICATIONS = "pref_screen_calls_and_notifications"
+    private const val KEY_SCREEN_DISPLAY = "pref_screen_display"
+
+    private val KNOWN_ROOT_SCREEN_KEYS = setOf(
+        KEY_SCREEN_HEALTH,
+        KEY_SCREEN_WORKOUT,
+        KEY_SCREEN_NOTIFICATIONS,
+        KEY_SCREEN_CALLS_AND_NOTIFICATIONS,
+        KEY_SCREEN_DISPLAY,
+    )
+
+    private val FIND_PHONE_ANCHOR_KEYS = setOf(
+        "find_phone",
+        "prefs_find_phone",
+        "screen_prefs_find_phone",
+    )
+    private const val KEY_DISABLE_FIND_PHONE_WITH_DND = "disable_find_phone_with_dnd"
+
     private val HIDDEN_ROOT_KEYS = setOf(
         "pref_screen_device_card",
         "pref_screen_activity_info",
@@ -90,11 +109,13 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
     private const val MIN_PREFERENCES_TO_GROUP = 4
     private const val MIN_FLAT_TO_GROUP = 3
+    private const val MAX_SUMMARY_TOKENS = 4
 
     class PromotedSettings internal constructor() {
         internal val semanticHints = mutableMapOf<Preference, String>()
         internal val refreshHandles = mutableListOf<DeviceSettingsRefreshHandle>()
         internal val connectedOnly = mutableListOf<Preference>()
+        internal val screenChildKeys = mutableMapOf<String, Set<String>>()
 
         fun refresh() = refreshHandles.forEach { it.run() }
 
@@ -141,9 +162,25 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
                         flatten(child)
                         listOf(child)
                     }
-                    is PreferenceScreen -> promoteScreen(
-                        screen, group, child, settings, modelSpec, host, connectedKeys, conditionalGroups, result,
-                    ) ?: listOf(child)
+                    is PreferenceScreen -> {
+                        val promoted = promoteScreen(
+                            screen, group, child, settings, modelSpec, host, connectedKeys, conditionalGroups, result,
+                        )
+                        if (promoted != null) {
+                            promoted
+                        } else {
+                            val childKey = child.key
+                            if (!childKey.isNullOrBlank()) {
+                                result.screenChildKeys[childKey] = inspectScreenChildKeys(
+                                    screen.context,
+                                    child,
+                                    settings,
+                                    modelSpec,
+                                )
+                            }
+                            listOf(child)
+                        }
+                    }
                     else -> listOf(child)
                 }
             }
@@ -152,6 +189,53 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
         flatten(screen)
         return result
+    }
+
+    private fun inspectScreenChildKeys(
+        context: Context,
+        prefScreen: PreferenceScreen,
+        settings: DeviceSpecificSettings,
+        modelSpec: DeviceSettingsSpec?,
+    ): Set<String> {
+        val keys = linkedSetOf<String>()
+        tree(prefScreen).drop(1)
+            .filter { it.isVisible && it.key != SEARCH_PREFERENCE_KEY }
+            .mapNotNullTo(keys) { it.key?.takeIf(String::isNotBlank) }
+
+        val screenKey = prefScreen.key
+        if (!screenKey.isNullOrBlank()) {
+            modelSpec?.findScreen(screenKey)?.children
+                ?.asSequence()
+                ?.flatMap(::modelTree)
+                ?.mapNotNullTo(keys) { it.key.takeIf(String::isNotBlank) }
+
+            for (resId in registeredScreenContent(settings, screenKey)) {
+                collectXmlKeys(context, resId, keys)
+            }
+        }
+        return keys
+    }
+
+    private fun collectXmlKeys(context: Context, resId: Int, out: MutableSet<String>) {
+        runCatching {
+            val parser = context.resources.getXml(resId)
+            try {
+                var event = parser.eventType
+                while (event != XmlPullParser.END_DOCUMENT) {
+                    if (event == XmlPullParser.START_TAG) {
+                        val key = parser.getAttributeValue(ANDROID_NS, "key")
+                        if (!key.isNullOrBlank() && key != SEARCH_PREFERENCE_KEY) {
+                            out.add(key)
+                        }
+                    }
+                    event = parser.next()
+                }
+            } finally {
+                parser.close()
+            }
+        }.onFailure { err ->
+            LOG.debug("Could not inspect XML resource {} for dynamic summary", resId, err)
+        }
     }
 
     private fun promoteScreen(
@@ -324,21 +408,17 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     fun groupIntoThreeCards(
         screen: PreferenceScreen?,
         promoted: PromotedSettings,
-        device: GBDevice?,
+        @Suppress("UNUSED_PARAMETER") device: GBDevice?,
     ) {
         if (!VitaBridgeUiMode.isEnabled() || screen == null) return
         val ctx = screen.context
 
-        // 0) Top quick-tile management synergy card (when a concrete device with an address is available).
-        if (device != null && !device.address.isNullOrBlank() && screen.findPreference<Preference>(KEY_TILE_MANAGE_CARD) == null) {
-            addDeviceHeaderCard(screen, device)
-        }
-
         // 1) Remove dead upstream screens anywhere in the root tree.
         removeHiddenKeys(screen)
 
+        val reservedCardKeys = setOf(KEY_DEVELOPER_CARD, KEY_INITIAL_PREFS_CARD)
+
         // 2) Fold technical/low-frequency screens at the bottom ONLY if normal settings remain visible.
-        val reservedCardKeys = setOf(KEY_DEVELOPER_CARD, KEY_INITIAL_PREFS_CARD, KEY_TILE_MANAGE_CARD)
         val alreadyFolded = screen.findPreference<Preference>(KEY_DEVELOPER_CARD) != null
         val foldedPrefs = if (!alreadyFolded) {
             val candidates = findFoldablePreferences(screen)
@@ -350,17 +430,23 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
             }
         } else emptyList()
 
-        // 3) Fold one-time initial/setup preferences cleanly ONLY if regular high-frequency settings remain.
+        // 3) Fold one-time setup & regional preferences cleanly ONLY if regular high-frequency settings remain.
         val alreadyInitialFolded = screen.findPreference<Preference>(KEY_INITIAL_PREFS_CARD) != null
         val initialFoldedPrefs = if (!alreadyInitialFolded) {
             val candidates = findInitialSetupPreferences(screen, promoted, reservedCardKeys)
             val remainingVisible = countVisibleLeavesOutside(screen, candidates.toSet(), reservedCardKeys)
             if (candidates.isNotEmpty() && remainingVisible > 0) {
-                candidates.onEach { it.parent?.removePreference(it) }
+                val ordered = partitionPreferences(candidates) { 0 }.getValue(0)
+                ordered.asReversed().forEach { it.parent?.removePreference(it) }
+                ordered
             } else {
                 emptyList()
             }
         } else emptyList()
+
+        // 4) Relabel known root screens and fill dynamic/fallback plain-language summaries safely
+        // before regrouping so routing remains purely key/semantic-driven.
+        polishRootPreferences(screen, promoted, reservedCardKeys)
 
         val topLevel = children(screen).filter { it.key !in reservedCardKeys }
         val categories = topLevel.filterIsInstance<PreferenceCategory>()
@@ -378,104 +464,183 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
             categories.forEach(screen::removePreference)
 
-            addCard(screen, "vb_dev_settings_health", ctx.getString(R.string.vb_r2_dev_settings_group_health), 100, grouped[0].orEmpty())
-            addCard(screen, "vb_dev_settings_interactions", ctx.getString(R.string.vb_r2_dev_settings_group_interactions), 200, grouped[1].orEmpty())
-            addCard(screen, "vb_dev_settings_display", ctx.getString(R.string.vb_r2_dev_settings_group_display), 300, grouped[2].orEmpty())
+            addCard(
+                screen,
+                "vb_dev_settings_health",
+                ctx.getString(R.string.vb_hw_root_group_health),
+                100,
+                orderCardPreferences(grouped[0].orEmpty()),
+            )
+            addCard(
+                screen,
+                "vb_dev_settings_interactions",
+                ctx.getString(R.string.vb_hw_root_group_interactions),
+                200,
+                orderCardPreferences(grouped[1].orEmpty()),
+            )
+            addCard(
+                screen,
+                "vb_dev_settings_display",
+                ctx.getString(R.string.vb_hw_root_group_display),
+                300,
+                orderCardPreferences(grouped[2].orEmpty()),
+            )
+        } else if (flatPrefs.isNotEmpty()) {
+            val orderedFlat = orderCardPreferences(flatPrefs)
+            if (orderedFlat != flatPrefs) {
+                orderedFlat.forEachIndexed { index, pref -> pref.order = index }
+            }
         }
 
-        // 4) Append collapsible Setup & Preferences card (order 9000) above Advanced & Maintenance (order 9999).
+        // 5) Append collapsible Setup & Regional card (order 9000) above Advanced & Maintenance (order 9999).
         if (initialFoldedPrefs.isNotEmpty()) {
             addCollapsibleCard(
                 screen = screen,
                 categoryKey = KEY_INITIAL_PREFS_CARD,
-                categoryTitle = ctx.getString(R.string.vb_r2_dev_settings_init_cat),
+                categoryTitle = ctx.getString(R.string.vb_hw_root_setup_cat),
                 toggleKey = "vb_dev_settings_initial_prefs_toggle",
-                toggleTitle = ctx.getString(R.string.vb_r2_dev_settings_init_toggle_title),
-                collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_init_toggle_collapsed, initialFoldedPrefs.size),
-                expandedSummary = ctx.getString(R.string.vb_r2_dev_settings_init_toggle_expanded),
+                toggleTitle = ctx.getString(R.string.vb_hw_root_setup_toggle_title),
+                collapsedSummary = ctx.getString(R.string.vb_hw_root_setup_toggle_collapsed, initialFoldedPrefs.size),
+                expandedSummary = ctx.getString(R.string.vb_hw_root_setup_toggle_expanded),
                 order = 9000,
                 prefs = initialFoldedPrefs,
             )
         }
 
-        // 5) Append collapsible Advanced & Maintenance card strictly at the bottom (order 9999).
+        // 6) Append collapsible Connection, Permissions & Maintenance card strictly at the bottom (order 9999).
         if (foldedPrefs.isNotEmpty()) {
             addCollapsibleAdvancedCard(screen, foldedPrefs, ctx)
         }
     }
 
-    private fun addDeviceHeaderCard(screen: PreferenceScreen, device: GBDevice) {
+    private fun polishRootPreferences(
+        screen: PreferenceScreen,
+        promoted: PromotedSettings,
+        reservedCardKeys: Set<String>,
+    ) {
         val ctx = screen.context
-        val address = device.address.orEmpty()
-        val isScale = runCatching { VitaBridgeScalePowerManager.isScaleDevice(device) }.getOrDefault(false)
-        val kind = runCatching { device.deviceCoordinator.getDeviceKind(device) }.getOrNull()
-        val category = VitaBridgeDeviceSurfaceTheme.categoryFor(kind, isScale)
-        val hasInlineSections = !isScale && (
-            runCatching { VitaBridgeDeviceBatteryMapper.summarize(device).isMultiBattery }.getOrDefault(false) ||
-                runCatching { device.isInitialized && device.deviceCoordinator.getQuickControls(device).isNotEmpty() }.getOrDefault(false)
-            )
-        val tileStore = VitaBridgeDeviceTileStore()
-
-        fun tilesSummary(): String {
-            val snapshot = VitaBridgeDeviceTileCatalog.snapshot(device)
-            val resolved = snapshot.resolveSelection(tileStore.loadSelection(address), category, hasInlineSections)
-            return if (resolved.isEmpty()) {
-                ctx.getString(R.string.vb_devices_tiles_manage_empty)
-            } else {
-                resolved.joinToString(" · ") { status ->
-                    runCatching { status.definition.titleProvider(ctx, device) }
-                        .getOrElse { ctx.getString(status.definition.titleRes) }
+        fun visit(group: PreferenceGroup) {
+            for (i in 0 until group.preferenceCount) {
+                val child = group.getPreference(i)
+                val key = child.key.orEmpty()
+                if (key in reservedCardKeys || key == SEARCH_PREFERENCE_KEY) continue
+                if (child is PreferenceCategory) {
+                    visit(child)
+                    continue
+                }
+                when (key) {
+                    KEY_SCREEN_HEALTH -> {
+                        child.title = ctx.getString(R.string.vb_hw_screen_health_title)
+                        setSummaryIfBlank(child) {
+                            buildDynamicScreenSummary(
+                                ctx,
+                                child,
+                                promoted,
+                                HEALTH_SUMMARY_TOKENS,
+                                R.string.vb_hw_screen_health_summary_fallback,
+                            )
+                        }
+                    }
+                    KEY_SCREEN_WORKOUT -> {
+                        child.title = ctx.getString(R.string.vb_hw_screen_workout_title)
+                        setSummaryIfBlank(child) {
+                            buildDynamicScreenSummary(
+                                ctx,
+                                child,
+                                promoted,
+                                WORKOUT_SUMMARY_TOKENS,
+                                R.string.vb_hw_screen_workout_summary_fallback,
+                            )
+                        }
+                    }
+                    KEY_SCREEN_NOTIFICATIONS, KEY_SCREEN_CALLS_AND_NOTIFICATIONS -> {
+                        child.title = ctx.getString(R.string.vb_hw_screen_notifications_title)
+                        setSummaryIfBlank(child) {
+                            buildDynamicScreenSummary(
+                                ctx,
+                                child,
+                                promoted,
+                                NOTIFICATION_SUMMARY_TOKENS,
+                                R.string.vb_hw_screen_notifications_summary_fallback,
+                            )
+                        }
+                    }
+                    KEY_SCREEN_DISPLAY -> {
+                        child.title = ctx.getString(R.string.vb_hw_screen_display_title)
+                        setSummaryIfBlank(child) {
+                            buildDynamicScreenSummary(
+                                ctx,
+                                child,
+                                promoted,
+                                DISPLAY_SUMMARY_TOKENS,
+                                R.string.vb_hw_screen_display_summary_fallback,
+                            )
+                        }
+                    }
+                    else -> {
+                        val fallbackRes = ROOT_FALLBACK_SUMMARIES[key]
+                        if (fallbackRes != null) {
+                            setSummaryIfBlank(child) { ctx.getString(fallbackRes) }
+                        }
+                    }
                 }
             }
         }
+        visit(screen)
+    }
 
-        val headerCat = PreferenceCategory(ctx).apply {
-            key = KEY_TILE_MANAGE_CARD
-            title = ctx.getString(R.string.vb_devices_tiles_manage_title)
-            order = 10
-            isIconSpaceReserved = false
+    private fun setSummaryIfBlank(pref: Preference, provider: () -> CharSequence) {
+        if (pref.summaryProvider == null && pref.summary.isNullOrBlank()) {
+            pref.summary = provider()
         }
-        screen.addPreference(headerCat)
+    }
 
-        val managePref = Preference(ctx).apply {
-            key = "vb_dev_settings_tiles_manage"
-            title = ctx.getString(R.string.vb_devices_tiles_manage_title)
-            summary = tilesSummary()
-            order = 1
-            isIconSpaceReserved = false
-            setOnPreferenceClickListener {
-                VitaBridgeDeviceTileManageSheet.show(ctx, device) {
-                    summary = tilesSummary()
-                }
-                true
+    private fun buildDynamicScreenSummary(
+        ctx: Context,
+        pref: Preference,
+        promoted: PromotedSettings,
+        tokens: List<SummaryToken>,
+        fallbackRes: Int,
+    ): String {
+        val childKeys = buildSet {
+            pref.key?.let { promoted.screenChildKeys[it]?.let(::addAll) }
+            tree(pref).drop(1)
+                .filter { it.isVisible && it.key != SEARCH_PREFERENCE_KEY }
+                .mapNotNullTo(this) { it.key?.takeIf(String::isNotBlank) }
+        }
+        val lowered = childKeys.map { it.lowercase() }
+        val labels = mutableListOf<String>()
+        for (token in tokens) {
+            if (lowered.any { key -> token.keywords.any(key::contains) }) {
+                labels.add(ctx.getString(token.labelRes))
+                if (labels.size >= MAX_SUMMARY_TOKENS) break
             }
         }
-        headerCat.addPreference(managePref)
+        return if (labels.isNotEmpty()) labels.joinToString(" · ") else ctx.getString(fallbackRes)
+    }
 
-        if (isScale) {
-            val scalePolicyPref = Preference(ctx).apply {
-                key = "vb_dev_settings_scale_power_link"
-                title = ctx.getString(R.string.vb_devices_tiles_scale_power)
-                summary = runCatching {
-                    val policy = VitaBridgeScalePowerManager.loadPolicy(ctx, address)
-                    val awake = VitaBridgeScalePowerManager.isTemporarilyAwake(address)
-                    VitaBridgeScalePowerManager.formatShortStatus(policy, awake, ctx)
-                }.getOrElse { ctx.getString(R.string.vb_devices_tiles_scale_power_sub) }
-                order = 2
-                isIconSpaceReserved = false
-                setOnPreferenceClickListener {
-                    ctx.startActivity(
-                        VitaBridgeSettingsGroupActivity.createIntent(
-                            ctx,
-                            VitaBridgeSettingsGroupActivity.MODE_SCALE_POWER,
-                            address,
-                        ),
-                    )
-                    true
-                }
-            }
-            headerCat.addPreference(scalePolicyPref)
+    private fun orderCardPreferences(prefs: List<Preference>): List<Preference> {
+        if (prefs.size < 2) return prefs
+        val anchorIndex = prefs.indexOfFirst { it.key in FIND_PHONE_ANCHOR_KEYS }
+        val disableIndex = prefs.indexOfFirst { it.key == KEY_DISABLE_FIND_PHONE_WITH_DND }
+        if (anchorIndex < 0 || disableIndex < 0 || disableIndex == anchorIndex + 1) return prefs
+
+        val disablePref = prefs[disableIndex]
+        val depKey = disablePref.dependency
+        if (!depKey.isNullOrEmpty() && depKey !in FIND_PHONE_ANCHOR_KEYS) {
+            val depIndex = prefs.indexOfFirst { it.key == depKey }
+            if (depIndex > anchorIndex) return prefs
         }
+        val anchorTarget = if (disableIndex < anchorIndex) anchorIndex else anchorIndex + 1
+        if (prefs.withIndex().any { (idx, p) -> p.dependency == KEY_DISABLE_FIND_PHONE_WITH_DND && idx <= anchorTarget }) {
+            return prefs
+        }
+
+        val mutable = prefs.toMutableList()
+        mutable.removeAt(disableIndex)
+        val insertAt = if (disableIndex < anchorIndex) anchorIndex else anchorIndex + 1
+        mutable.add(insertAt, disablePref)
+        return mutable
     }
 
     @JvmStatic
@@ -484,14 +649,64 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         val ctx = screen.context
 
         val topLevel = children(screen)
+        // Idempotency guard: if already grouped by VitaBridge, do not re-parent again.
+        if (topLevel.any { it.key?.startsWith("vb_sub_${rootKey}_") == true }) return
+
         val existingCategories = topLevel.filterIsInstance<PreferenceCategory>().filter { it.preferenceCount > 0 }
         val flatPrefs = topLevel.filter { it !is PreferenceCategory && it.key != SEARCH_PREFERENCE_KEY }
 
-        // Skip if already categorized cleanly or too short.
-        if (existingCategories.isNotEmpty() || flatPrefs.size < MIN_FLAT_TO_GROUP) return
+        if (flatPrefs.size < MIN_FLAT_TO_GROUP) return
 
-        // Idempotency guard: if already grouped by VitaBridge, do not re-parent again.
-        if (topLevel.any { it.key?.startsWith("vb_sub_${rootKey}_") == true }) return
+        val domainSpec = DOMAIN_SUB_SCREEN_SPECS[rootKey]
+        if (domainSpec != null) {
+            if (existingCategories.size >= 2 && flatPrefs.size <= 1) return
+
+            val grouped = partitionPreferences(flatPrefs) { domainSpec.classifier(it, promoted) }
+            grouped.values.forEach { card -> card.asReversed().forEach(screen::removePreference) }
+
+            if (existingCategories.isNotEmpty()) {
+                existingCategories.forEachIndexed { index, cat -> cat.order = 800 + index }
+            }
+
+            if (grouped.size >= 2) {
+                for (bucket in domainSpec.buckets) {
+                    val items = grouped[bucket.bucketIndex].orEmpty()
+                    if (items.isNotEmpty()) {
+                        addCard(
+                            screen,
+                            "vb_sub_${rootKey}_${bucket.id}",
+                            ctx.getString(bucket.titleRes),
+                            bucket.order,
+                            items,
+                        )
+                    }
+                }
+                return
+            }
+
+            val onlyBucketId = grouped.keys.single()
+            if (existingCategories.isEmpty()) {
+                val cardTitle = screen.title?.toString()?.takeIf { it.isNotBlank() }
+                    ?: ctx.getString(R.string.vb_r2_dev_settings_sub_default_title)
+                addCard(screen, "vb_sub_${rootKey}_all", cardTitle, 100, grouped.getValue(onlyBucketId))
+            } else {
+                val bucket = domainSpec.buckets.firstOrNull { it.bucketIndex == onlyBucketId }
+                val cardTitle = bucket?.let { ctx.getString(it.titleRes) }
+                    ?: screen.title?.toString()?.takeIf { it.isNotBlank() }
+                    ?: ctx.getString(R.string.vb_r2_dev_settings_sub_default_title)
+                addCard(
+                    screen,
+                    "vb_sub_${rootKey}_${bucket?.id ?: "all"}",
+                    cardTitle,
+                    bucket?.order ?: 100,
+                    grouped.getValue(onlyBucketId),
+                )
+            }
+            return
+        }
+
+        // Non-domain sub-screens: skip if already categorized cleanly.
+        if (existingCategories.isNotEmpty()) return
 
         // For long flat sub-screens (>= 8 items), split semantically while keeping dependency
         // chains (parent switch + dependent children) strictly inside the same card.
@@ -557,7 +772,6 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         var changed = true
         while (changed) {
             changed = false
-            val candidateKeys = candidates.mapNotNull { it.key }.toSet()
             val outsideKeys = allVisible.filterNot { it in candidates }.mapNotNull { it.key }.toSet()
             val toRemove = candidates.filter { pref ->
                 val dep = pref.dependency
@@ -577,14 +791,15 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
     private fun isInitialSetupCandidate(pref: Preference, promoted: PromotedSettings): Boolean {
         val key = pref.key.orEmpty().lowercase()
-        if (key in FOLDED_ADVANCED_KEYS || key in HIDDEN_ROOT_KEYS) return false
+        if (key in FOLDED_ADVANCED_KEYS || key in HIDDEN_ROOT_KEYS || key in KNOWN_ROOT_SCREEN_KEYS) return false
+        if (key in INITIAL_SETUP_EXACT_KEYS) return true
+
         val hint = promoted.semanticHints[pref].orEmpty().lowercase()
         val fullKey = "$key $hint"
 
         // Hard guard: never fold high-frequency everyday settings.
         if (INITIAL_SETUP_PROTECTED_KEYWORDS.any { it in fullKey }) return false
 
-        if (key in INITIAL_SETUP_EXACT_KEYS) return true
         return INITIAL_SETUP_MATCH_KEYWORDS.any { it in key }
     }
 
@@ -615,11 +830,11 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         addCollapsibleCard(
             screen = screen,
             categoryKey = KEY_DEVELOPER_CARD,
-            categoryTitle = ctx.getString(R.string.vb_r2_dev_settings_dev_cat),
+            categoryTitle = ctx.getString(R.string.vb_hw_root_advanced_cat),
             toggleKey = "vb_dev_settings_developer_toggle",
-            toggleTitle = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_title),
-            collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_collapsed, advancedPrefs.size),
-            expandedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_expanded),
+            toggleTitle = ctx.getString(R.string.vb_hw_root_advanced_toggle_title),
+            collapsedSummary = ctx.getString(R.string.vb_hw_root_advanced_toggle_collapsed, advancedPrefs.size),
+            expandedSummary = ctx.getString(R.string.vb_hw_root_advanced_toggle_expanded),
             order = 9999,
             prefs = advancedPrefs,
         )
@@ -755,10 +970,18 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     }
 
     private fun semanticBucket(pref: Preference, promoted: PromotedSettings): Int {
+        when (pref.key) {
+            KEY_SCREEN_HEALTH, KEY_SCREEN_WORKOUT -> return 0
+            KEY_SCREEN_NOTIFICATIONS, KEY_SCREEN_CALLS_AND_NOTIFICATIONS -> return 1
+            KEY_SCREEN_DISPLAY -> return 2
+        }
+
         fun classify(text: String): Int? {
             val normalized = text.lowercase()
+            val isDnd = "do_not_disturb" in normalized || "dnd" in normalized
             return when {
                 HEALTH_KEYWORDS.any(normalized::contains) -> 0
+                !isDnd && DISPLAY_ROOT_KEYWORDS.any(normalized::contains) -> 2
                 INTERACTION_KEYWORDS.any(normalized::contains) -> 1
                 else -> null
             }
@@ -767,20 +990,186 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         return classify(ownText) ?: promoted.semanticHints[pref]?.let(::classify) ?: 2
     }
 
+    private fun prefText(pref: Preference, promoted: PromotedSettings): String =
+        "${pref.key.orEmpty()} ${pref.title ?: ""} ${promoted.semanticHints[pref].orEmpty()}".lowercase()
+
+    private fun classifyHealthSubScreen(pref: Preference, promoted: PromotedSettings): Int {
+        val text = prefText(pref, promoted)
+        return when {
+            HEALTH_SPECIALTY_KEYWORDS.any(text::contains) -> 5
+            HEALTH_SPO2_TEMP_KEYWORDS.any(text::contains) -> 1
+            HEALTH_SLEEP_KEYWORDS.any(text::contains) -> 2
+            HEALTH_STRESS_KEYWORDS.any(text::contains) -> 3
+            HEALTH_ACTIVITY_KEYWORDS.any(text::contains) -> 4
+            HEALTH_HR_KEYWORDS.any(text::contains) -> 0
+            else -> 5
+        }
+    }
+
+    private fun classifyNotificationsSubScreen(pref: Preference, promoted: PromotedSettings): Int {
+        val text = prefText(pref, promoted)
+        return when {
+            NOTIF_CALLS_REPLIES_KEYWORDS.any(text::contains) -> 1
+            NOTIF_DETAILS_KEYWORDS.any(text::contains) -> 2
+            NOTIF_PUSH_DND_KEYWORDS.any(text::contains) -> 0
+            else -> 2
+        }
+    }
+
+    private fun classifyDisplaySubScreen(pref: Preference, promoted: PromotedSettings): Int {
+        val text = prefText(pref, promoted)
+        return when {
+            DISPLAY_MENUS_KEYWORDS.any(text::contains) -> 1
+            DISPLAY_WEARING_KEYWORDS.any(text::contains) -> 2
+            DISPLAY_WAKE_KEYWORDS.any(text::contains) -> 0
+            else -> 2
+        }
+    }
+
+    private fun classifyWorkoutSubScreen(pref: Preference, promoted: PromotedSettings): Int {
+        val text = prefText(pref, promoted)
+        return when {
+            WORKOUT_GPS_AUX_KEYWORDS.any(text::contains) -> 1
+            WORKOUT_TRACKING_KEYWORDS.any(text::contains) -> 0
+            else -> 1
+        }
+    }
+
+    private data class SummaryToken(val labelRes: Int, val keywords: Array<String>)
+
+    private data class DomainBucket(val bucketIndex: Int, val id: String, val titleRes: Int, val order: Int)
+
+    private data class DomainSubScreenSpec(
+        val buckets: List<DomainBucket>,
+        val classifier: (Preference, PromotedSettings) -> Int,
+    )
+
+    private val HEALTH_SUMMARY_TOKENS = listOf(
+        SummaryToken(R.string.vb_hw_sum_token_hr, arrayOf("heartrate", "heart_rate", "hr_")),
+        SummaryToken(R.string.vb_hw_sum_token_spo2, arrayOf("spo2", "spo_", "oxygen")),
+        SummaryToken(R.string.vb_hw_sum_token_sleep, arrayOf("sleep", "trusleep")),
+        SummaryToken(R.string.vb_hw_sum_token_stress, arrayOf("stress", "emotion")),
+        SummaryToken(R.string.vb_hw_sum_token_temp, arrayOf("temperature", "temp")),
+        SummaryToken(R.string.vb_hw_sum_token_activity, arrayOf("inactivity", "activity_reminder", "sedentary")),
+        SummaryToken(R.string.vb_hw_sum_token_specialty, arrayOf("arrhythmia", "ecg", "arterial", "blood_pressure")),
+    )
+
+    private val WORKOUT_SUMMARY_TOKENS = listOf(
+        SummaryToken(R.string.vb_hw_sum_token_hr_zones, arrayOf("heart_rate_settings", "heart_rate_zone", "heartrate_zone")),
+        SummaryToken(R.string.vb_hw_sum_token_gps, arrayOf("gps", "agps")),
+        SummaryToken(R.string.vb_hw_sum_token_workout_ctrl, arrayOf("workout_detection", "workout_template", "workout_start")),
+        SummaryToken(R.string.vb_hw_sum_token_workout_aux, arrayOf("elevation", "wheelchair", "keep_screen_on")),
+    )
+
+    private val NOTIFICATION_SUMMARY_TOKENS = listOf(
+        SummaryToken(R.string.vb_hw_sum_token_push, arrayOf("notification_enable", "send_app_notifications")),
+        SummaryToken(R.string.vb_hw_sum_token_dnd, arrayOf("do_not_disturb", "dnd")),
+        SummaryToken(R.string.vb_hw_sum_token_calls, arrayOf("call", "caller")),
+        SummaryToken(R.string.vb_hw_sum_token_replies, arrayOf("canned_reply", "canned_dismisscall", "canned_messages")),
+        SummaryToken(R.string.vb_hw_sum_token_vibration, arrayOf("vibration", "sound_and_vibration")),
+        SummaryToken(R.string.vb_hw_sum_token_disconnect, arrayOf("disconnect")),
+    )
+
+    private val DISPLAY_SUMMARY_TOKENS = listOf(
+        SummaryToken(R.string.vb_hw_sum_token_lift_wake, arrayOf("lift_wrist", "liftwrist", "activate_display")),
+        SummaryToken(R.string.vb_hw_sum_token_brightness, arrayOf("brightness", "screen_timeout", "always_on")),
+        SummaryToken(R.string.vb_hw_sum_token_display_items, arrayOf("display_items", "watchface", "widgets", "shortcuts")),
+        SummaryToken(R.string.vb_hw_sum_token_lock, arrayOf("password")),
+        SummaryToken(R.string.vb_hw_sum_token_wearing, arrayOf("wearlocation", "workmode", "weardirection")),
+    )
+
+    private val ROOT_FALLBACK_SUMMARIES = mapOf(
+        "find_phone" to R.string.vb_hw_fallback_summary_find_phone,
+        "prefs_find_phone" to R.string.vb_hw_fallback_summary_find_phone,
+        "screen_prefs_find_phone" to R.string.vb_hw_fallback_summary_find_phone,
+        "prefs_find_phone_duration" to R.string.vb_hw_fallback_summary_find_phone_duration,
+        KEY_DISABLE_FIND_PHONE_WITH_DND to R.string.vb_hw_fallback_summary_disable_find_phone_with_dnd,
+        "allow_accept_calls" to R.string.vb_hw_fallback_summary_allow_accept_calls,
+        "enable_call_accept" to R.string.vb_hw_fallback_summary_allow_accept_calls,
+        "allow_reject_calls" to R.string.vb_hw_fallback_summary_allow_reject_calls,
+        "enable_call_reject" to R.string.vb_hw_fallback_summary_allow_reject_calls,
+        "camera_remote" to R.string.vb_hw_fallback_summary_camera_remote,
+        "activate_display_on_lift_wrist_noshed" to R.string.vb_hw_fallback_summary_lift_wrist,
+        "activate_display_on_lift_wrist" to R.string.vb_hw_fallback_summary_lift_wrist,
+        "rotate_wrist_to_cycle_info" to R.string.vb_hw_fallback_summary_rotate_wrist,
+        "heartrate_automatic_enable" to R.string.vb_hw_fallback_summary_hr_auto,
+        "spo_automatic_enable" to R.string.vb_hw_fallback_summary_spo2_auto,
+        "continuous_skin_temperature_measurement" to R.string.vb_hw_fallback_summary_temp_auto,
+    )
+
+    private val HEALTH_SUB_SCREEN_SPEC = DomainSubScreenSpec(
+        buckets = listOf(
+            DomainBucket(0, "hr", R.string.vb_hw_sub_health_hr, 100),
+            DomainBucket(1, "spo2_temp", R.string.vb_hw_sub_health_spo2_temp, 200),
+            DomainBucket(2, "sleep", R.string.vb_hw_sub_health_sleep, 300),
+            DomainBucket(3, "stress", R.string.vb_hw_sub_health_stress, 400),
+            DomainBucket(4, "activity", R.string.vb_hw_sub_health_activity, 500),
+            DomainBucket(5, "specialty", R.string.vb_hw_sub_health_specialty, 600),
+        ),
+        classifier = ::classifyHealthSubScreen,
+    )
+
+    private val NOTIFICATIONS_SUB_SCREEN_SPEC = DomainSubScreenSpec(
+        buckets = listOf(
+            DomainBucket(0, "push_dnd", R.string.vb_hw_sub_notif_push_dnd, 100),
+            DomainBucket(1, "calls_replies", R.string.vb_hw_sub_notif_calls_replies, 200),
+            DomainBucket(2, "details", R.string.vb_hw_sub_notif_details, 300),
+        ),
+        classifier = ::classifyNotificationsSubScreen,
+    )
+
+    private val DISPLAY_SUB_SCREEN_SPEC = DomainSubScreenSpec(
+        buckets = listOf(
+            DomainBucket(0, "wake", R.string.vb_hw_sub_display_wake, 100),
+            DomainBucket(1, "menus", R.string.vb_hw_sub_display_menus, 200),
+            DomainBucket(2, "wearing", R.string.vb_hw_sub_display_wearing, 300),
+        ),
+        classifier = ::classifyDisplaySubScreen,
+    )
+
+    private val WORKOUT_SUB_SCREEN_SPEC = DomainSubScreenSpec(
+        buckets = listOf(
+            DomainBucket(0, "tracking", R.string.vb_hw_sub_workout_tracking, 100),
+            DomainBucket(1, "gps_aux", R.string.vb_hw_sub_workout_gps_aux, 200),
+        ),
+        classifier = ::classifyWorkoutSubScreen,
+    )
+
+    private val DOMAIN_SUB_SCREEN_SPECS = mapOf(
+        KEY_SCREEN_HEALTH to HEALTH_SUB_SCREEN_SPEC,
+        KEY_SCREEN_NOTIFICATIONS to NOTIFICATIONS_SUB_SCREEN_SPEC,
+        KEY_SCREEN_CALLS_AND_NOTIFICATIONS to NOTIFICATIONS_SUB_SCREEN_SPEC,
+        KEY_SCREEN_DISPLAY to DISPLAY_SUB_SCREEN_SPEC,
+        KEY_SCREEN_WORKOUT to WORKOUT_SUB_SCREEN_SPEC,
+    )
+
     private val INITIAL_SETUP_EXACT_KEYS = setOf(
         "pref_screen_date_time",
         "pref_screen_calendar",
         "language",
         "pref_language",
+        "screen_huawei_features_config",
+        "pref_huawei_country_code_enable",
+        "pref_huawei_country_code",
+        "pref_huawei_force_features_settings_switch",
+        "pref_contacts",
+        "pref_music_management",
+        "pref_world_clocks",
+        "zeppos_sun_moon_utc",
+        "use_custom_font",
+        "banglejs_text_bitmap",
+        "banglejs_txt_bitmap_size",
     )
 
     private val INITIAL_SETUP_MATCH_KEYWORDS = arrayOf(
+        "country_code", "huawei_features", "force_features",
         "wearlocation", "wear_location", "weardirection", "wear_direction", "wearmode",
         "screenorientation", "screen_orientation",
-        "dateformat", "date_format", "timeformat", "time_format", "world_clocks", "time_sync",
-        "transliterat", "emoji_font", "text_bitmaps",
+        "dateformat", "date_format", "timeformat", "time_format", "world_clocks", "time_sync", "sun_moon_utc",
+        "transliterat", "emoji_font", "text_bitmap", "text_bitmaps",
         "sync_calendar", "reserve_alarms_calendar", "reserve_reminders_calendar",
-        "contacts", "canned_reply", "canned_dismisscall", "sms_quick_reply",
+        "contacts", "music_management", "musicmanagement",
+        "canned_reply", "canned_dismisscall", "canned_messages", "sms_quick_reply",
     )
 
     private val INITIAL_SETUP_PROTECTED_KEYWORDS = arrayOf(
@@ -788,7 +1177,7 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         "dnd", "do_not_disturb", "night_mode",
         "heart", "hr_", "sleep", "spo2", "oxygen", "stress",
         "notif", "alarm", "brightness", "always_on", "aod", "screen_timeout",
-        "vibrat", "find", "music", "camera", "weather",
+        "vibrat", "find", "camera", "weather",
         "workout", "sport", "sedentary", "inactivity",
     )
 
@@ -797,16 +1186,90 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         "activity", "workout", "sport", "weight", "scale", "body", "bmi",
         "impedance", "calorie", "goal", "breath", "temperature", "temp",
         "ecg", "bp", "pressure", "health", "sync", "fetch",
+        "inactivity", "sedentary", "vitality", "pai", "elevation", "wheelchair",
+        "hydration", "menstrual", "arrhythmia",
         "心率", "睡眠", "血氧", "压力", "步数", "运动", "锻炼", "体重", "体脂",
-        "健康", "监测", "采集", "同步", "目标", "久坐"
+        "健康", "监测", "采集", "同步", "目标", "久坐",
+    )
+
+    private val DISPLAY_ROOT_KEYWORDS = arrayOf(
+        "lift_wrist", "liftwrist", "activate_display", "rotate_wrist",
+        "brightness", "always_on", "aod", "screen_timeout",
+        "watchface", "wearlocation", "workmode", "display_items",
+        "抬腕", "亮屏", "亮度", "表盘", "佩戴",
     )
 
     private val INTERACTION_KEYWORDS = arrayOf(
         "notif", "alert", "call", "sms", "alarm", "remind", "vibrat", "dnd",
         "do_not_disturb", "night", "music", "media", "camera", "find", "weather",
-        "calendar", "canned", "reply", "contact", "gesture", "wrist", "tap",
-        "button", "shortcut", "inactivity", "sedentary",
+        "calendar", "canned", "reply", "contact", "gesture", "tap",
+        "button", "shortcut",
         "通知", "提醒", "来电", "闹钟", "震动", "勿扰", "夜间", "音乐", "拍照",
-        "天气", "日历", "抬腕", "手势", "按键", "查找", "快捷"
+        "天气", "日历", "手势", "按键", "查找", "快捷",
+    )
+
+    private val HEALTH_HR_KEYWORDS = arrayOf(
+        "heartrate", "heart_rate", "hr_", "bpm", "pulse_alert",
+    )
+
+    private val HEALTH_SPO2_TEMP_KEYWORDS = arrayOf(
+        "spo2", "spo_", "oxygen", "temperature", "skin_temp", "temp",
+    )
+
+    private val HEALTH_SLEEP_KEYWORDS = arrayOf(
+        "sleep", "trusleep", "breath", "apnea", "bedtime",
+    )
+
+    private val HEALTH_STRESS_KEYWORDS = arrayOf(
+        "stress", "emotion", "mood", "relaxation", "hrv",
+    )
+
+    private val HEALTH_ACTIVITY_KEYWORDS = arrayOf(
+        "inactivity", "sedentary", "activity_reminder", "three_circle", "goal_notification",
+        "vitality", "hydration", "stand",
+    )
+
+    private val HEALTH_SPECIALTY_KEYWORDS = arrayOf(
+        "arrhythmia", "ecg", "arterial", "stiffness", "blood_pressure", "bp_", "menstrual",
+    )
+
+    private val NOTIF_CALLS_REPLIES_KEYWORDS = arrayOf(
+        "call", "caller", "canned", "reply", "dismisscall", "sms_quick",
+    )
+
+    private val NOTIF_DETAILS_KEYWORDS = arrayOf(
+        "autoremove", "pictures", "icon", "upload_notifications", "disconnect",
+        "screen_on_on_notifications", "transliterat", "vibration", "sound_and_vibration",
+        "navigation", "privacy", "prefix_notification", "preview_message", "wake_on_open",
+    )
+
+    private val NOTIF_PUSH_DND_KEYWORDS = arrayOf(
+        "notification_enable", "send_app_notifications", "do_not_disturb", "dnd",
+        "per_app_notification",
+    )
+
+    private val DISPLAY_MENUS_KEYWORDS = arrayOf(
+        "watchface", "display_items", "shortcuts", "shortcut_cards",
+        "control_center", "widgets", "sortable",
+    )
+
+    private val DISPLAY_WEARING_KEYWORDS = arrayOf(
+        "wearlocation", "workmode", "weardirection", "wearmode",
+        "screenorientation", "orientation", "password", "swipeunlock", "swipe_unlock",
+        "sleep_mode",
+    )
+
+    private val DISPLAY_WAKE_KEYWORDS = arrayOf(
+        "lift_wrist", "liftwrist", "activate_display", "rotate_wrist",
+        "brightness", "always_on", "aod", "screen_timeout", "night_mode", "nightmode",
+    )
+
+    private val WORKOUT_GPS_AUX_KEYWORDS = arrayOf(
+        "gps", "agps", "elevation", "wheelchair", "keep_screen_on",
+    )
+
+    private val WORKOUT_TRACKING_KEYWORDS = arrayOf(
+        "heart_rate", "heartrate", "workout_detection", "workout_template",
+        "workout_start", "activity_types", "pace",
     )
 }
