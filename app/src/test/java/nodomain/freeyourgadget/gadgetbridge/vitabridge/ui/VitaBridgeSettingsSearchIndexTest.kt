@@ -39,10 +39,13 @@ class VitaBridgeSettingsSearchIndexTest {
             "计量单位" to Entry.UNITS,
             "imperial" to Entry.UNITS,
             "Open-Meteo" to Entry.WEATHER_AUTO,
-            "opentracks" to Entry.INTEGRATIONS,
-            "MAC" to Entry.DIAGNOSTICS,
-            "add test device" to Entry.DIAGNOSTICS,
-            "手动添加" to Entry.DIAGNOSTICS,
+            "opentracks" to Entry.OPENTRACKS,
+            "MAC" to Entry.DEBUG_CONSOLE,
+            "add test device" to Entry.DEBUG_CONSOLE,
+            "手动添加" to Entry.DEBUG_CONSOLE,
+            "调试" to Entry.DEBUG_CONSOLE,
+            "OpenTracks" to Entry.OPENTRACKS,
+            "Sleep as Android" to Entry.SLEEP_AS_ANDROID,
             "FAQ" to Entry.FAQ,
             "官方导出包" to Entry.VENDOR_MIGRATION,
             "历史迁移" to Entry.VENDOR_MIGRATION,
@@ -51,12 +54,24 @@ class VitaBridgeSettingsSearchIndexTest {
             "Mi Fitness" to Entry.VENDOR_MIGRATION,
             "华为运动健康" to Entry.VENDOR_MIGRATION,
             "vendor migration" to Entry.VENDOR_MIGRATION,
+            "应用通话提醒" to Entry.VOIP,
+            "应用语音通话提醒" to Entry.VOIP,
+            "高级通知规则" to Entry.NOTIFICATION_RULES,
+            "通知细则" to Entry.NOTIFICATION_RULES,
+            "定时导出任务" to Entry.AUTOMATIONS,
+            "定时任务" to Entry.AUTOMATIONS,
+            "天气推送" to Entry.WEATHER_AUTO,
+            "位置" to Entry.WEATHER_LOCATION,
+            "推送间隔" to Entry.WEATHER_INTERVAL,
+            "连接与服务" to Entry.KEEP_ALIVE,
         )
         queries.forEach { (query, expected) ->
             assertTrue(query, expected in VitaBridgeSettingsSearchIndex.search(query))
         }
         assertEquals(Entry.THEME, VitaBridgeSettingsSearchIndex.search("主题").first())
         assertEquals(Entry.WEBHOOK, VitaBridgeSettingsSearchIndex.search("Webhook").first())
+        assertEquals(Entry.DEBUG_CONSOLE, VitaBridgeSettingsSearchIndex.search("调试").first())
+        assertEquals(Entry.OPENTRACKS, VitaBridgeSettingsSearchIndex.search("OpenTracks").first())
         assertTrue(VitaBridgeSettingsSearchIndex.search("does not exist at all").isEmpty())
     }
 
@@ -77,17 +92,19 @@ class VitaBridgeSettingsSearchIndexTest {
         entries.forEach { assertEquals(it, VitaBridgeSettingsSearchIndex.find(it.id)) }
 
         val settings = setOf(
-            Entry.THEME, Entry.LANGUAGE, Entry.UNITS,
+            Entry.TODAY_LAYOUT, Entry.THEME, Entry.LANGUAGE, Entry.UNITS, Entry.AMOLED, Entry.CONTRAST,
         )
         val notifications = setOf(Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PHONE_DND, Entry.PUSH_HOURS)
         val weather = setOf(Entry.WEATHER_AUTO, Entry.WEATHER_LOCATION, Entry.WEATHER_INTERVAL, Entry.WEATHER_REFRESH)
         val advanced = setOf(
-            Entry.BLUETOOTH_RECONNECT, Entry.SCREENSHOTS, Entry.BOOT, Entry.SYNC_TIME, Entry.AMOLED, Entry.CONTRAST,
+            Entry.BLUETOOTH_RECONNECT, Entry.SCREENSHOTS, Entry.BOOT, Entry.SYNC_TIME,
         )
         val pages = setOf(
             Entry.PROFILE, Entry.NOTIFICATIONS, Entry.FORWARDED_APPS, Entry.HEALTH_CONNECT, Entry.OUTLETS, Entry.JSONL, Entry.WEBHOOK,
-            Entry.BACKUP, Entry.VENDOR_MIGRATION, Entry.KEEP_ALIVE, Entry.TODAY_LAYOUT, Entry.WATCHFACES, Entry.SCALE_POWER, Entry.ADVANCED,
-            Entry.TILES, Entry.NOTIFICATION_RULES, Entry.AUTOMATIONS, Entry.INTEGRATIONS, Entry.DIAGNOSTICS,
+            Entry.BACKUP, Entry.VENDOR_MIGRATION, Entry.KEEP_ALIVE, Entry.WATCHFACES, Entry.SCALE_POWER, Entry.ADVANCED,
+            Entry.TILES, Entry.NOTIFICATION_RULES, Entry.AUTOMATIONS, Entry.INTEGRATIONS,
+            Entry.NAVIGATION_APPS, Entry.OPENTRACKS, Entry.SLEEP_AS_ANDROID, Entry.CHARTS_SETTINGS, Entry.MAPS_SETTINGS, Entry.ELEVATION_SETTINGS,
+            Entry.DIAGNOSTICS, Entry.DIAGNOSTICS_FEEDBACK, Entry.DEBUG_CONSOLE, Entry.DISCOVERY_PAIRING, Entry.DEVELOPER_OPTIONS,
             Entry.ABOUT, Entry.FAQ, Entry.SUPPORTED_DEVICES,
         )
         val byDestination = entries.groupBy { it.destination }.mapValues { it.value.toSet() }

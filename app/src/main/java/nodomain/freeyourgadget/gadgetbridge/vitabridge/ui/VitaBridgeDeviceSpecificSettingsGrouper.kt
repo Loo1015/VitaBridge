@@ -38,18 +38,25 @@ import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.Folder
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.GroupSetting
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.ScreenSetting
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.XmlScreenSetting
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceBatteryMapper
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceSurfaceTheme
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileCatalog
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileManageSheet
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileStore
 import org.slf4j.LoggerFactory
 
 /**
  * Organizes device-specific settings screens for VitaBridge V3:
  * - Root screen (`rootKey == null`):
  *   1. Hides non-functional upstream screens (`pref_screen_device_card`, `pref_screen_activity_info`).
- *   2. Folds `pref_screen_developer` into a collapsible bottom card ("高级与开发者").
+ *   2. Folds technical/low-frequency screens into a collapsible bottom card ("高级与维护").
  *   3. Regroups flat top-level preferences into 3 semantic cards:
  *      - 健康与监测 (order 100)
  *      - 提醒与交互 (order 200)
- *      - 显示与连接 (order 300)
+ *      - 显示与通用 (order 300)
  * - Sub-screens (`rootKey != null`):
  *   - Wraps long flat uncategorized sub-screens into logical VitaBridge cards so
  *     Huawei/Xiaomi settings sub-screens never render as raw ungrouped walls.
@@ -60,6 +67,8 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     private const val SEARCH_PREFERENCE_KEY = "searchPreference"
     private const val KEY_DEVELOPER_SCREEN = "pref_screen_developer"
     private const val KEY_DEVELOPER_CARD = "vb_dev_settings_developer_cat"
+    private const val KEY_INITIAL_PREFS_CARD = "vb_dev_settings_initial_prefs_cat"
+    private const val KEY_TILE_MANAGE_CARD = "vb_dev_settings_tiles_cat"
     private val HIDDEN_ROOT_KEYS = setOf(
         "pref_screen_device_card",
         "pref_screen_activity_info",
@@ -308,17 +317,32 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
     @JvmStatic
     fun groupIntoThreeCards(screen: PreferenceScreen?, promoted: PromotedSettings) {
+        groupIntoThreeCards(screen, promoted, null)
+    }
+
+    @JvmStatic
+    fun groupIntoThreeCards(
+        screen: PreferenceScreen?,
+        promoted: PromotedSettings,
+        device: GBDevice?,
+    ) {
         if (!VitaBridgeUiMode.isEnabled() || screen == null) return
         val ctx = screen.context
+
+        // 0) Top quick-tile management synergy card (when a concrete device with an address is available).
+        if (device != null && !device.address.isNullOrBlank() && screen.findPreference<Preference>(KEY_TILE_MANAGE_CARD) == null) {
+            addDeviceHeaderCard(screen, device)
+        }
 
         // 1) Remove dead upstream screens anywhere in the root tree.
         removeHiddenKeys(screen)
 
         // 2) Fold technical/low-frequency screens at the bottom ONLY if normal settings remain visible.
+        val reservedCardKeys = setOf(KEY_DEVELOPER_CARD, KEY_INITIAL_PREFS_CARD, KEY_TILE_MANAGE_CARD)
         val alreadyFolded = screen.findPreference<Preference>(KEY_DEVELOPER_CARD) != null
         val foldedPrefs = if (!alreadyFolded) {
             val candidates = findFoldablePreferences(screen)
-            val remainingVisible = countVisibleLeavesOutside(screen, candidates.toSet())
+            val remainingVisible = countVisibleLeavesOutside(screen, candidates.toSet(), reservedCardKeys)
             if (candidates.isNotEmpty() && remainingVisible > 0) {
                 candidates.onEach { it.parent?.removePreference(it) }
             } else {
@@ -326,7 +350,19 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
             }
         } else emptyList()
 
-        val topLevel = children(screen).filter { it.key != KEY_DEVELOPER_CARD }
+        // 3) Fold one-time initial/setup preferences cleanly ONLY if regular high-frequency settings remain.
+        val alreadyInitialFolded = screen.findPreference<Preference>(KEY_INITIAL_PREFS_CARD) != null
+        val initialFoldedPrefs = if (!alreadyInitialFolded) {
+            val candidates = findInitialSetupPreferences(screen, promoted, reservedCardKeys)
+            val remainingVisible = countVisibleLeavesOutside(screen, candidates.toSet(), reservedCardKeys)
+            if (candidates.isNotEmpty() && remainingVisible > 0) {
+                candidates.onEach { it.parent?.removePreference(it) }
+            } else {
+                emptyList()
+            }
+        } else emptyList()
+
+        val topLevel = children(screen).filter { it.key !in reservedCardKeys }
         val categories = topLevel.filterIsInstance<PreferenceCategory>()
         val nonEmptyCategories = categories.filter { it.preferenceCount > 0 }
         val flatPrefs = topLevel.filter { it !is PreferenceCategory && it.key != SEARCH_PREFERENCE_KEY }
@@ -347,9 +383,98 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
             addCard(screen, "vb_dev_settings_display", ctx.getString(R.string.vb_r2_dev_settings_group_display), 300, grouped[2].orEmpty())
         }
 
-        // 3) Append collapsible Advanced & Maintenance card strictly at the bottom (order 9999).
+        // 4) Append collapsible Setup & Preferences card (order 9000) above Advanced & Maintenance (order 9999).
+        if (initialFoldedPrefs.isNotEmpty()) {
+            addCollapsibleCard(
+                screen = screen,
+                categoryKey = KEY_INITIAL_PREFS_CARD,
+                categoryTitle = ctx.getString(R.string.vb_r2_dev_settings_init_cat),
+                toggleKey = "vb_dev_settings_initial_prefs_toggle",
+                toggleTitle = ctx.getString(R.string.vb_r2_dev_settings_init_toggle_title),
+                collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_init_toggle_collapsed, initialFoldedPrefs.size),
+                expandedSummary = ctx.getString(R.string.vb_r2_dev_settings_init_toggle_expanded),
+                order = 9000,
+                prefs = initialFoldedPrefs,
+            )
+        }
+
+        // 5) Append collapsible Advanced & Maintenance card strictly at the bottom (order 9999).
         if (foldedPrefs.isNotEmpty()) {
             addCollapsibleAdvancedCard(screen, foldedPrefs, ctx)
+        }
+    }
+
+    private fun addDeviceHeaderCard(screen: PreferenceScreen, device: GBDevice) {
+        val ctx = screen.context
+        val address = device.address.orEmpty()
+        val isScale = runCatching { VitaBridgeScalePowerManager.isScaleDevice(device) }.getOrDefault(false)
+        val kind = runCatching { device.deviceCoordinator.getDeviceKind(device) }.getOrNull()
+        val category = VitaBridgeDeviceSurfaceTheme.categoryFor(kind, isScale)
+        val hasInlineSections = !isScale && (
+            runCatching { VitaBridgeDeviceBatteryMapper.summarize(device).isMultiBattery }.getOrDefault(false) ||
+                runCatching { device.isInitialized && device.deviceCoordinator.getQuickControls(device).isNotEmpty() }.getOrDefault(false)
+            )
+        val tileStore = VitaBridgeDeviceTileStore()
+
+        fun tilesSummary(): String {
+            val snapshot = VitaBridgeDeviceTileCatalog.snapshot(device)
+            val resolved = snapshot.resolveSelection(tileStore.loadSelection(address), category, hasInlineSections)
+            return if (resolved.isEmpty()) {
+                ctx.getString(R.string.vb_devices_tiles_manage_empty)
+            } else {
+                resolved.joinToString(" · ") { status ->
+                    runCatching { status.definition.titleProvider(ctx, device) }
+                        .getOrElse { ctx.getString(status.definition.titleRes) }
+                }
+            }
+        }
+
+        val headerCat = PreferenceCategory(ctx).apply {
+            key = KEY_TILE_MANAGE_CARD
+            title = ctx.getString(R.string.vb_devices_tiles_manage_title)
+            order = 10
+            isIconSpaceReserved = false
+        }
+        screen.addPreference(headerCat)
+
+        val managePref = Preference(ctx).apply {
+            key = "vb_dev_settings_tiles_manage"
+            title = ctx.getString(R.string.vb_devices_tiles_manage_title)
+            summary = tilesSummary()
+            order = 1
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                VitaBridgeDeviceTileManageSheet.show(ctx, device) {
+                    summary = tilesSummary()
+                }
+                true
+            }
+        }
+        headerCat.addPreference(managePref)
+
+        if (isScale) {
+            val scalePolicyPref = Preference(ctx).apply {
+                key = "vb_dev_settings_scale_power_link"
+                title = ctx.getString(R.string.vb_devices_tiles_scale_power)
+                summary = runCatching {
+                    val policy = VitaBridgeScalePowerManager.loadPolicy(ctx, address)
+                    val awake = VitaBridgeScalePowerManager.isTemporarilyAwake(address)
+                    VitaBridgeScalePowerManager.formatShortStatus(policy, awake, ctx)
+                }.getOrElse { ctx.getString(R.string.vb_devices_tiles_scale_power_sub) }
+                order = 2
+                isIconSpaceReserved = false
+                setOnPreferenceClickListener {
+                    ctx.startActivity(
+                        VitaBridgeSettingsGroupActivity.createIntent(
+                            ctx,
+                            VitaBridgeSettingsGroupActivity.MODE_SCALE_POWER,
+                            address,
+                        ),
+                    )
+                    true
+                }
+            }
+            headerCat.addPreference(scalePolicyPref)
         }
     }
 
@@ -406,13 +531,74 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         }
     }
 
-    private fun countVisibleLeavesOutside(group: PreferenceGroup, excluded: Set<Preference>): Int {
+    private fun findInitialSetupPreferences(
+        screen: PreferenceScreen,
+        promoted: PromotedSettings,
+        reservedCardKeys: Set<String>,
+    ): List<Preference> {
+        val allVisible = mutableListOf<Preference>()
+        fun collect(group: PreferenceGroup) {
+            for (i in 0 until group.preferenceCount) {
+                val child = group.getPreference(i)
+                if (child.key in reservedCardKeys || child.key == SEARCH_PREFERENCE_KEY) continue
+                if (child is PreferenceCategory) {
+                    collect(child)
+                } else {
+                    allVisible.add(child)
+                }
+            }
+        }
+        collect(screen)
+
+        val candidates = allVisible.filter { isInitialSetupCandidate(it, promoted) }.toMutableList()
+        if (candidates.isEmpty()) return emptyList()
+
+        // Drop any candidate whose dependency chain crosses between folded and unfolded groups.
+        var changed = true
+        while (changed) {
+            changed = false
+            val candidateKeys = candidates.mapNotNull { it.key }.toSet()
+            val outsideKeys = allVisible.filterNot { it in candidates }.mapNotNull { it.key }.toSet()
+            val toRemove = candidates.filter { pref ->
+                val dep = pref.dependency
+                val dependsOnOutside = !dep.isNullOrEmpty() && dep in outsideKeys
+                val outsideDependsOnMe = pref.key != null && allVisible.any {
+                    it !in candidates && it.dependency == pref.key
+                }
+                dependsOnOutside || outsideDependsOnMe
+            }
+            if (toRemove.isNotEmpty()) {
+                candidates.removeAll(toRemove.toSet())
+                changed = true
+            }
+        }
+        return candidates
+    }
+
+    private fun isInitialSetupCandidate(pref: Preference, promoted: PromotedSettings): Boolean {
+        val key = pref.key.orEmpty().lowercase()
+        if (key in FOLDED_ADVANCED_KEYS || key in HIDDEN_ROOT_KEYS) return false
+        val hint = promoted.semanticHints[pref].orEmpty().lowercase()
+        val fullKey = "$key $hint"
+
+        // Hard guard: never fold high-frequency everyday settings.
+        if (INITIAL_SETUP_PROTECTED_KEYWORDS.any { it in fullKey }) return false
+
+        if (key in INITIAL_SETUP_EXACT_KEYS) return true
+        return INITIAL_SETUP_MATCH_KEYWORDS.any { it in key }
+    }
+
+    private fun countVisibleLeavesOutside(
+        group: PreferenceGroup,
+        excluded: Set<Preference>,
+        excludedCardKeys: Set<String> = emptySet(),
+    ): Int {
         var count = 0
         for (i in 0 until group.preferenceCount) {
             val child = group.getPreference(i)
-            if (child in excluded || !child.isVisible || child.key == SEARCH_PREFERENCE_KEY) continue
+            if (child in excluded || child.key in excludedCardKeys || !child.isVisible || child.key == SEARCH_PREFERENCE_KEY) continue
             if (child is PreferenceCategory) {
-                count += countVisibleLeavesOutside(child, excluded)
+                count += countVisibleLeavesOutside(child, excluded, excludedCardKeys)
             } else {
                 count++
             }
@@ -426,37 +612,60 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         context: Context? = null,
     ) {
         val ctx = context ?: screen.context
-        val collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_collapsed, advancedPrefs.size)
-        val expandedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_expanded)
-        val devCategory = PreferenceCategory(ctx).apply {
-            key = KEY_DEVELOPER_CARD
-            title = ctx.getString(R.string.vb_r2_dev_settings_dev_cat)
-            order = 9999
+        addCollapsibleCard(
+            screen = screen,
+            categoryKey = KEY_DEVELOPER_CARD,
+            categoryTitle = ctx.getString(R.string.vb_r2_dev_settings_dev_cat),
+            toggleKey = "vb_dev_settings_developer_toggle",
+            toggleTitle = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_title),
+            collapsedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_collapsed, advancedPrefs.size),
+            expandedSummary = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_expanded),
+            order = 9999,
+            prefs = advancedPrefs,
+        )
+    }
+
+    private fun addCollapsibleCard(
+        screen: PreferenceScreen,
+        categoryKey: String,
+        categoryTitle: String,
+        toggleKey: String,
+        toggleTitle: String,
+        collapsedSummary: String,
+        expandedSummary: String,
+        order: Int,
+        prefs: List<Preference>,
+    ) {
+        val ctx = screen.context
+        val category = PreferenceCategory(ctx).apply {
+            key = categoryKey
+            title = categoryTitle
+            this.order = order
             isIconSpaceReserved = false
         }
         var expanded = false
-        advancedPrefs.forEachIndexed { index, pref ->
+        prefs.forEachIndexed { index, pref ->
             pref.isVisible = false
             pref.order = index + 2
         }
 
         val toggleRow = Preference(ctx).apply {
-            key = "vb_dev_settings_developer_toggle"
-            title = ctx.getString(R.string.vb_r2_dev_settings_dev_toggle_title)
+            key = toggleKey
+            title = toggleTitle
             summary = collapsedSummary
-            order = 1
+            this.order = 1
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
                 expanded = !expanded
-                advancedPrefs.forEach { it.isVisible = expanded }
+                prefs.forEach { it.isVisible = expanded }
                 summary = if (expanded) expandedSummary else collapsedSummary
                 true
             }
         }
 
-        screen.addPreference(devCategory)
-        devCategory.addPreference(toggleRow)
-        advancedPrefs.forEach(devCategory::addPreference)
+        screen.addPreference(category)
+        category.addPreference(toggleRow)
+        prefs.forEach(category::addPreference)
     }
 
     data class BucketItem(
@@ -557,6 +766,31 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         val ownText = "${pref.key.orEmpty()} ${pref.title ?: ""} ${pref.summary ?: ""}"
         return classify(ownText) ?: promoted.semanticHints[pref]?.let(::classify) ?: 2
     }
+
+    private val INITIAL_SETUP_EXACT_KEYS = setOf(
+        "pref_screen_date_time",
+        "pref_screen_calendar",
+        "language",
+        "pref_language",
+    )
+
+    private val INITIAL_SETUP_MATCH_KEYWORDS = arrayOf(
+        "wearlocation", "wear_location", "weardirection", "wear_direction", "wearmode",
+        "screenorientation", "screen_orientation",
+        "dateformat", "date_format", "timeformat", "time_format", "world_clocks", "time_sync",
+        "transliterat", "emoji_font", "text_bitmaps",
+        "sync_calendar", "reserve_alarms_calendar", "reserve_reminders_calendar",
+        "contacts", "canned_reply", "canned_dismisscall", "sms_quick_reply",
+    )
+
+    private val INITIAL_SETUP_PROTECTED_KEYWORDS = arrayOf(
+        "lift_wrist", "liftwrist", "rotate_wrist", "activate_display",
+        "dnd", "do_not_disturb", "night_mode",
+        "heart", "hr_", "sleep", "spo2", "oxygen", "stress",
+        "notif", "alarm", "brightness", "always_on", "aod", "screen_timeout",
+        "vibrat", "find", "music", "camera", "weather",
+        "workout", "sport", "sedentary", "inactivity",
+    )
 
     private val HEALTH_KEYWORDS = arrayOf(
         "heart", "hr_", "bpm", "sleep", "spo2", "oxygen", "stress", "step",

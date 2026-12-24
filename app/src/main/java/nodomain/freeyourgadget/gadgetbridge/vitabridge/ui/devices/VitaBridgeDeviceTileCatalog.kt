@@ -41,6 +41,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManag
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceDetailsDialog
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWatchfaceActivity
 import org.slf4j.LoggerFactory
 
@@ -54,6 +55,7 @@ enum class DeviceTileId(val key: String) {
     SYNC_NOW("sync_now"),
     HEART_RATE("heart_rate"),
     WAKE_SCALE("wake_scale"),
+    SCALE_POWER("scale_power"),
     APPS("apps"),
     CHARTS("charts"),
     CALIBRATION("calibration"),
@@ -67,6 +69,12 @@ enum class DeviceTileId(val key: String) {
             return entries.firstOrNull { it.key == key }
         }
     }
+}
+
+enum class DeviceTileCategory {
+    QUICK_ACTIONS,
+    SETTINGS_TOOLS,
+    INFO_DIAGNOSTICS,
 }
 
 enum class DeviceTileAvailability {
@@ -206,14 +214,15 @@ class DeviceTileSnapshot internal constructor(
             DeviceTileId.ALARMS,
             DeviceTileId.WATCHFACES,
             DeviceTileId.FIND_DEVICE,
-            DeviceTileId.BATTERY,
+            DeviceTileId.DEVICE_SETTINGS,
         )
         val WEARABLE_FALLBACK_ORDER = listOf(
             DeviceTileId.SYNC_NOW,
-            DeviceTileId.REMINDERS,
             DeviceTileId.HEART_RATE,
+            DeviceTileId.REMINDERS,
+            DeviceTileId.BATTERY,
+            DeviceTileId.APPS,
             DeviceTileId.CHARTS,
-            DeviceTileId.DEVICE_SETTINGS,
             DeviceTileId.DEVICE_DETAILS,
         )
         val AUDIO_COMPACT_DEFAULT_ORDER = listOf(
@@ -223,11 +232,12 @@ class DeviceTileSnapshot internal constructor(
         )
         val AUDIO_DEFAULT_ORDER = listOf(
             DeviceTileId.FIND_DEVICE,
-            DeviceTileId.BATTERY,
             DeviceTileId.DEVICE_SETTINGS,
+            DeviceTileId.BATTERY,
             DeviceTileId.DEVICE_DETAILS,
         )
         val SCALE_DEFAULT_ORDER = listOf(
+            DeviceTileId.SCALE_POWER,
             DeviceTileId.DEVICE_SETTINGS,
             DeviceTileId.DEVICE_DETAILS,
         )
@@ -419,6 +429,37 @@ object VitaBridgeDeviceTileCatalog {
             },
         ),
         DeviceTileDefinition(
+            id = DeviceTileId.SCALE_POWER,
+            titleRes = R.string.vb_devices_tiles_scale_power,
+            defaultSubtitleRes = R.string.vb_devices_tiles_scale_power_sub,
+            iconRes = R.drawable.ic_vb_bolt,
+            probe = { device ->
+                if (runCatching { VitaBridgeScalePowerManager.isScaleDevice(device) }.getOrDefault(false)) {
+                    DeviceTileProbeResult.SUPPORTED
+                } else {
+                    DeviceTileProbeResult.UNSUPPORTED
+                }
+            },
+            subtitleProvider = { ctx, device, _ ->
+                runCatching {
+                    val policy = VitaBridgeScalePowerManager.loadPolicy(ctx, device.address)
+                    val awake = VitaBridgeScalePowerManager.isTemporarilyAwake(device.address)
+                    VitaBridgeScalePowerManager.formatShortStatus(policy, awake, ctx)
+                }.getOrElse { ctx.getString(R.string.vb_devices_tiles_scale_power_sub) }
+            },
+            execute = { ctx, device ->
+                startActivity(
+                    ctx,
+                    VitaBridgeSettingsGroupActivity.createIntent(
+                        ctx,
+                        VitaBridgeSettingsGroupActivity.MODE_SCALE_POWER,
+                        device.address,
+                    ),
+                )
+                true
+            },
+        ),
+        DeviceTileDefinition(
             id = DeviceTileId.APPS,
             titleRes = R.string.vb_devices_tiles_apps,
             defaultSubtitleRes = R.string.vb_devices_tiles_apps_sub,
@@ -514,6 +555,53 @@ object VitaBridgeDeviceTileCatalog {
     fun allDefinitions(): List<DeviceTileDefinition> = DEFINITIONS
 
     fun definitionFor(id: DeviceTileId): DeviceTileDefinition = DEFINITIONS.first { it.id == id }
+
+    fun categoryFor(id: DeviceTileId): DeviceTileCategory = when (id) {
+        DeviceTileId.ALARMS,
+        DeviceTileId.WATCHFACES,
+        DeviceTileId.FIND_DEVICE,
+        DeviceTileId.SYNC_NOW,
+        DeviceTileId.HEART_RATE,
+        DeviceTileId.WAKE_SCALE,
+        DeviceTileId.REMINDERS -> DeviceTileCategory.QUICK_ACTIONS
+
+        DeviceTileId.DEVICE_SETTINGS,
+        DeviceTileId.SCALE_POWER,
+        DeviceTileId.CALIBRATION,
+        DeviceTileId.APPS,
+        DeviceTileId.CHARTS,
+        DeviceTileId.BATTERY -> DeviceTileCategory.SETTINGS_TOOLS
+
+        DeviceTileId.DEVICE_DETAILS,
+        DeviceTileId.DIAGNOSTICS -> DeviceTileCategory.INFO_DIAGNOSTICS
+    }
+
+    /**
+     * Returns available tiles not currently pinned on the device card for the drawer's
+     * deduplicated "Other available tools" card (ordered Quick Actions -> Settings & Tools).
+     */
+    fun unpinnedDrawerTiles(
+        snapshot: DeviceTileSnapshot,
+        pinnedIds: Set<DeviceTileId>,
+        isScale: Boolean = false,
+    ): List<DeviceTileStatus> {
+        val excludedForScale = if (isScale) setOf(DeviceTileId.WAKE_SCALE, DeviceTileId.SCALE_POWER) else emptySet()
+        return snapshot.statuses
+            .filter { status ->
+                val id = status.definition.id
+                status.availability == DeviceTileAvailability.AVAILABLE &&
+                    id !in pinnedIds &&
+                    id !in excludedForScale &&
+                    categoryFor(id) != DeviceTileCategory.INFO_DIAGNOSTICS
+            }
+            .sortedBy { status ->
+                when (categoryFor(status.definition.id)) {
+                    DeviceTileCategory.QUICK_ACTIONS -> 0
+                    DeviceTileCategory.SETTINGS_TOOLS -> 1
+                    DeviceTileCategory.INFO_DIAGNOSTICS -> 2
+                }
+            }
+    }
 
     fun snapshot(device: GBDevice): DeviceTileSnapshot = snapshot(device) { dev, id ->
         definitionFor(id).probe(dev)

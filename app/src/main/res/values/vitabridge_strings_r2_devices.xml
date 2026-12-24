@@ -48,17 +48,17 @@
     <string name="vb_r2_dev_supported_other_brands">Other Brands</string>
 
     <!-- Device-specific settings grouper -->
-    <string name="vb_r2_dev_settings_group_health">Health &amp; Monitoring</string>
-    <string name="vb_r2_dev_settings_group_interactions">Alerts &amp; Interactions</string>
-    <string name="vb_r2_dev_settings_group_display">Display &amp; Connection</string>
-    <string name="vb_r2_dev_settings_sub_health">Monitoring &amp; Tracking</string>
-    <string name="vb_r2_dev_settings_sub_interactions">Alerts &amp; Controls</string>
-    <string name="vb_r2_dev_settings_sub_other">Other Options</string>
-    <string name="vb_r2_dev_settings_sub_default_title">Settings</string>
-    <string name="vb_r2_dev_settings_dev_cat">Advanced &amp; Maintenance</string>
-    <string name="vb_r2_dev_settings_dev_toggle_title">Advanced, connection &amp; developer options</string>
-    <string name="vb_r2_dev_settings_dev_toggle_collapsed">Tap to expand (%1$d low-frequency options)</string>
-    <string name="vb_r2_dev_settings_dev_toggle_expanded">Tap to collapse advanced options</string>
+    <string name="vb_r2_dev_settings_group_health">Health &amp; monitoring</string>
+    <string name="vb_r2_dev_settings_group_interactions">Alerts &amp; interactions</string>
+    <string name="vb_r2_dev_settings_group_display">Display &amp; general</string>
+    <string name="vb_r2_dev_settings_sub_health">Health monitoring</string>
+    <string name="vb_r2_dev_settings_sub_interactions">Alerts &amp; controls</string>
+    <string name="vb_r2_dev_settings_sub_other">Other options</string>
+    <string name="vb_r2_dev_settings_sub_default_title">Device options</string>
+    <string name="vb_r2_dev_settings_dev_cat">Advanced &amp; maintenance</string>
+    <string name="vb_r2_dev_settings_dev_toggle_title">Connection, battery &amp; developer options</string>
+    <string name="vb_r2_dev_settings_dev_toggle_collapsed">%1$d collapsed · Tap to expand</string>
+    <string name="vb_r2_dev_settings_dev_toggle_expanded">Tap to collapse</string>
 
     <!-- Watchface formats, profiles, compatibility, and previews -->
     <string name="vb_r2_dev_brand_honor">Honor</string>

@@ -34,16 +34,24 @@ import androidx.core.view.WindowInsetsCompat
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AboutUserPreferencesActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.AbstractSettingsActivityV2
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2
 import nodomain.freeyourgadget.gadgetbridge.activities.DataManagementActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.NotificationManagementActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.SleepAsAndroidPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.automations.AutomationsSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsPreferencesActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.debug.DebugActivityV2
+import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryPairingPreferenceActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.elevation.ElevationSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.maps.MapsSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.quicksettings.QuickSettingsPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWeightSync
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_ADVANCED
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_DIAGNOSTICS
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity.Companion.MODE_NOTIFICATIONS
@@ -59,12 +67,14 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
     private lateinit var query: AppCompatEditText
     private lateinit var page: VitaBridgeSettingsPage
     private lateinit var results: LinearLayout
+    private lateinit var history: VitaBridgeSettingsSearchHistory
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
         page = VitaBridgeSettingsPage(this, getString(R.string.vb_settings_search_title), avoidKeyboard = true)
+        history = VitaBridgeSettingsSearchHistory(this)
         val search = VitaBridgeSearchBar.create(this, getText(R.string.vb_settings_search_hint), bottomMarginDp = 4)
         query = search.input
         page.content.addView(search.card)
@@ -74,6 +84,7 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
         search.onQueryChanged(::renderResults)
         query.setOnEditorActionListener { _, action, _ ->
             if (action != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
+            history.record(query.text?.toString().orEmpty())
             WindowCompat.getInsetsController(window, query).hide(WindowInsetsCompat.Type.ime())
             true
         }
@@ -92,27 +103,104 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
     private fun renderResults(input: String) {
         results.removeAllViews()
         if (input.isBlank()) {
+            addHistorySection()
             addSuggestions()
-        } else {
-            val entries = VitaBridgeSettingsSearchIndex.search(input)
-            if (VitaBridgeSettingsSearchIndex.isNoResult(input, entries)) {
-                addNoResultCard()
-            } else {
-                val rows = VitaBridgeSettingsPage(this, results)
-                val card = rows.section()
-                entries.forEachIndexed { index, entry ->
-                    if (index > 0) rows.divider(card)
-                    val title = settingsTitle(entry)
-                    val area = settingsTitle(entry.area)
-                    rows.row(card, title, area.takeUnless { it == title }) { openResult(entry) }
+            return
+        }
+        val entries = VitaBridgeSettingsSearchIndex.search(input)
+        val nativeItems = VitaBridgeNativeSettingsSearchIndex.search(this, input)
+        if (VitaBridgeSettingsSearchIndex.isNoResult(input, entries) && nativeItems.isEmpty()) {
+            addNoResultCard()
+            return
+        }
+        val rows = VitaBridgeSettingsPage(this, results)
+        if (entries.isNotEmpty()) {
+            val card = rows.section()
+            entries.forEachIndexed { index, entry ->
+                if (index > 0) rows.divider(card)
+                val title = settingsTitle(entry)
+                val area = settingsTitle(entry.area)
+                rows.row(card, title, area.takeUnless { it == title }) { openResult(entry) }
+            }
+        }
+        if (nativeItems.isNotEmpty()) {
+            val nativeCard = rows.section(getString(R.string.vb_settings_search_native_section))
+            nativeItems.forEachIndexed { index, item ->
+                if (index > 0) rows.divider(nativeCard)
+                val sub = item.breadcrumb.takeIf { it.isNotBlank() && it != item.title }
+                    ?: item.summary.takeIf { it.isNotBlank() }
+                rows.row(nativeCard, item.title, sub) {
+                    history.record(query.text?.toString().orEmpty())
+                    VitaBridgeNativeSettingsSearchIndex.open(this, item)
                 }
             }
         }
-        val rows = VitaBridgeSettingsPage(this, results)
-        val footer = rows.section(topMarginDp = 12)
-        rows.row(footer, getString(R.string.vb_settings_search_upstream)) {
-            startActivity(Intent(this, SettingsActivity::class.java).putExtra(VitaBridgeUiMode.EXTRA_OPEN_SEARCH, true))
+    }
+
+    private fun addHistorySection() {
+        val items = history.load()
+        if (items.isEmpty()) return
+        val dp = { value: Int -> VitaBridgeUiMode.dp(this, value) }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(2)
+            }
         }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(4), 0, dp(4), dp(4))
+        }
+        header.addView(TextView(this).apply {
+            text = getString(R.string.vb_settings_search_history_title)
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
+            includeFontPadding = false
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        header.addView(VitaBridgeButtons.inline(
+            this,
+            getString(R.string.vb_settings_search_history_clear),
+            tone = VitaBridgeButtons.Tone.SECONDARY,
+        ) {
+            history.clear()
+            renderResults(query.text?.toString().orEmpty())
+        })
+        container.addView(header)
+
+        val chips = VitaBridgeFilterChips.build(
+            this,
+            items,
+            selectedIndex = -1,
+            spacingDp = 0,
+        ) { index ->
+            val picked = items[index]
+            query.setText(picked)
+            query.setSelection(picked.length)
+        }
+        val chipViews = (0 until chips.root.childCount).map { chips.root.getChildAt(it) }
+        chips.root.removeAllViews()
+        val flow = SuggestionFlowLayout(this, horizontalGapPx = dp(8), verticalGapPx = 0).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        chipViews.forEach { chip ->
+            flow.addView(chip, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        container.addView(flow)
+        results.addView(container)
     }
 
     /** Blank-query quick suggestions: plain label + standalone wrapped pills directly on the canvas. */
@@ -294,6 +382,7 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
     )
 
     private fun openResult(entry: Entry) {
+        history.record(query.text?.toString().orEmpty())
         when (entry.destination) {
             Destination.SETTINGS_ROW -> {
                 setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_ENTRY, entry.id))
@@ -359,7 +448,28 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
                 Entry.NOTIFICATION_RULES -> Intent(context, NotificationManagementActivity::class.java)
                 Entry.AUTOMATIONS -> Intent(context, AutomationsSettingsActivity::class.java)
                 Entry.INTEGRATIONS -> VitaBridgeSettingsGroupActivity.createIntent(context, MODE_THIRD_PARTY)
+                Entry.NAVIGATION_APPS -> Intent(context, SettingsActivity::class.java).apply {
+                    putExtra(AbstractSettingsActivityV2.EXTRA_PREF_SCREEN, "navigation_settings")
+                }
+                Entry.OPENTRACKS -> Intent(context, SettingsActivity::class.java).apply {
+                    putExtra(AbstractSettingsActivityV2.EXTRA_PREF_SCREEN, "pref_screen_external_integrations")
+                    putExtra(AbstractSettingsActivityV2.EXTRA_PREF_HIGHLIGHT, "opentracks_packagename")
+                    putExtra(SettingsActivity.EXTRA_OPEN_TRACKS_ONLY, true)
+                }
+                Entry.SLEEP_AS_ANDROID -> Intent(context, SleepAsAndroidPreferencesActivity::class.java)
+                Entry.CHARTS_SETTINGS -> Intent(context, ChartsPreferencesActivity::class.java)
+                Entry.MAPS_SETTINGS -> Intent(context, MapsSettingsActivity::class.java)
+                Entry.ELEVATION_SETTINGS -> Intent(context, ElevationSettingsActivity::class.java)
                 Entry.DIAGNOSTICS -> VitaBridgeSettingsGroupActivity.createIntent(context, MODE_DIAGNOSTICS)
+                Entry.DIAGNOSTICS_FEEDBACK -> {
+                    VitaBridgeDiagnosticsActivity.open(context, false, null, null, null)
+                    return
+                }
+                Entry.DEBUG_CONSOLE -> Intent(context, DebugActivityV2::class.java)
+                Entry.DISCOVERY_PAIRING -> Intent(context, DiscoveryPairingPreferenceActivity::class.java)
+                Entry.DEVELOPER_OPTIONS -> Intent(context, SettingsActivity::class.java).apply {
+                    putExtra(AbstractSettingsActivityV2.EXTRA_PREF_SCREEN, "pref_key_development")
+                }
                 Entry.ABOUT -> Intent(context, VitaBridgeAboutActivity::class.java)
                 Entry.FAQ -> Intent(context, VitaBridgeFaqActivity::class.java)
                 Entry.SUPPORTED_DEVICES -> Intent(context, VitaBridgeSupportedDevicesActivity::class.java)

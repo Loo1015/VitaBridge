@@ -276,7 +276,7 @@
     <string name="vb_ui_s_01757b08" formatted="false">VitaBridge’s Bluetooth protocol drivers, device firmware communication, and offline database core are built on the free software project Gadgetbridge (AGPL-3.0). Deep thanks to all Gadgetbridge maintainers and contributors worldwide.</string>
     <string name="vb_ui_s_01e1eaed" formatted="false">Alarms &amp; reminders</string>
     <string name="vb_ui_s_01ec3505" formatted="false">Health Connect is not available on this device</string>
-    <string name="vb_ui_s_03961319" formatted="false">Customize chart style, heart rate zones, and step goals</string>
+    <string name="vb_ui_s_03961319" formatted="false">Customize chart appearance, heart rate zones and step goals</string>
     <string name="vb_ui_s_041f7424" formatted="false">No devices selected</string>
     <string name="vb_ui_s_04ac163d" formatted="false">File export &amp; Webhook push enabled</string>
     <string name="vb_ui_s_056421f9" formatted="false">Save name</string>
@@ -292,7 +292,7 @@
     <string name="vb_ui_s_0e6078cd" formatted="false">Please grant health data permissions in Health Connect</string>
     <string name="vb_ui_s_0e73f42c" formatted="false">Please grant health data write permission first</string>
     <string name="vb_ui_s_0ec1a363" formatted="false">Anaerobic (80–90%)</string>
-    <string name="vb_ui_s_0ed5b14d" formatted="false">Third-party &amp; system integrations</string>
+    <string name="vb_ui_s_0ed5b14d" formatted="false">External app integrations</string>
     <string name="vb_ui_s_0f08e2a7" formatted="false">Database backup &amp; restore</string>
     <string name="vb_ui_s_0f0db6f7" formatted="false">Vibrant Orange</string>
     <string name="vb_ui_s_0f1b84d1" formatted="false">Scale hardware settings</string>
@@ -380,7 +380,7 @@
     <string name="vb_ui_s_35a3129f" formatted="false">Forward notifications only during this window; stay silent otherwise</string>
     <string name="vb_ui_s_3614c5ae" formatted="false">Associate a wearable with Android to help keep it connected in the background.</string>
     <string name="vb_ui_s_362ec039" formatted="false">Color style</string>
-    <string name="vb_ui_s_369f5860" formatted="false">Configure workout map tiles and offline cache</string>
+    <string name="vb_ui_s_369f5860" formatted="false">Choose workout map sources and offline cache</string>
     <string name="vb_ui_s_36c4d4b2" formatted="false">No matching device models found</string>
     <string name="vb_ui_s_3705e939" formatted="false">App details</string>
     <string name="vb_ui_s_378a5408" formatted="false">Advanced</string>
@@ -392,9 +392,9 @@
     <string name="vb_ui_s_3cfaf2d1" formatted="false">Voice call alerts for WeChat, QQ, and other apps</string>
     <string name="vb_ui_s_3e392c40" formatted="false">Find device</string>
     <string name="vb_ui_s_3f155ff4" formatted="false">Sets</string>
-    <string name="vb_ui_s_3f4b182c" formatted="false">Automatically sync time and time zone on reconnect</string>
+    <string name="vb_ui_s_3f4b182c" formatted="false">Automatically sync time and time zone when a device connects</string>
     <string name="vb_ui_s_4053a97c" formatted="false">Register as a companion app after pairing to keep background priority higher</string>
-    <string name="vb_ui_s_40d4a5f9" formatted="false">Bluetooth scanning and discovery options</string>
+    <string name="vb_ui_s_40d4a5f9" formatted="false">Bluetooth scan &amp; pairing options</string>
     <string name="vb_ui_s_419cc973" formatted="false">About Gadgetbridge</string>
     <string name="vb_ui_s_420db60c" formatted="false">Bluetooth listening mode</string>
     <string name="vb_ui_s_42ab490a" formatted="false">Amber Gold</string>
@@ -435,7 +435,7 @@
     <string name="vb_ui_s_545cb027" formatted="false">Customize card size, options, or order</string>
     <string name="vb_ui_s_5480e0ad" formatted="false">Pull new records from other fitness and health apps</string>
     <string name="vb_ui_s_54c7fa18" formatted="false">Local backup · GPX/FIT routes</string>
-    <string name="vb_ui_s_54df3576" formatted="false">Increase contrast between cards and background</string>
+    <string name="vb_ui_s_54df3576" formatted="false">Add crisp card borders to separate surfaces from the canvas</string>
     <string name="vb_ui_s_54fb8e33" formatted="false">Aggregate multi-source workouts</string>
     <string name="vb_ui_s_55b5f8f0" formatted="false">Bluetooth LE pairing started; confirm the prompt on your phone or device</string>
     <string name="vb_ui_s_577d6ee0" formatted="false">Sideload permissions, Drive export, scale battery, and keep-alive guide</string>
@@ -449,7 +449,7 @@
     <string name="vb_ui_s_5c643b12" formatted="false">Discover, pair, and reconnect watches, bands, and smart scales via Bluetooth.</string>
     <string name="vb_ui_s_5c939138" formatted="false">Fat burn (60–70%)</string>
     <string name="vb_ui_s_5d581564" formatted="false">Collapse</string>
-    <string name="vb_ui_s_5d91a360" formatted="false">Enable debug logs, verbose tracing, and external intents</string>
+    <string name="vb_ui_s_5d91a360" formatted="false">Enable file logs, verbose tracing and external automation intents</string>
     <string name="vb_ui_s_5e2b3c43" formatted="false">Sync started</string>
     <string name="vb_ui_s_5e56ce56" formatted="false">Sky Blue</string>
     <string name="vb_ui_s_5ec65f12" formatted="false">Device-specific settings</string>
@@ -458,7 +458,7 @@
     <string name="vb_ui_s_61aa8a61" formatted="false">All history</string>
     <string name="vb_ui_s_61cbc8fb" formatted="false">Customize title, data source, and display options</string>
     <string name="vb_ui_s_624050fd" formatted="false">Available when dynamic colors are off</string>
-    <string name="vb_ui_s_62bbbfac" formatted="false">Scan compatibility, pairing behavior, and discovery options</string>
+    <string name="vb_ui_s_62bbbfac" formatted="false">Discover unsupported devices, scan compatibility and pairing behavior</string>
     <string name="vb_ui_s_63ee9e17" formatted="false">Not now</string>
     <string name="vb_ui_s_6438a97e" formatted="false">Choose end time</string>
     <string name="vb_ui_s_64415fab" formatted="false">Scale awake for 3 minutes—step on to weigh</string>
@@ -480,7 +480,7 @@
     <string name="vb_ui_s_6c14bd7f" formatted="false">Close</string>
     <string name="vb_ui_s_6c7866ab" formatted="false">Help &amp; FAQ</string>
     <string name="vb_ui_s_6ca53cdd" formatted="false">Export now</string>
-    <string name="vb_ui_s_6ccb02fa" formatted="false">Elevation gain and barometric altitude calibration</string>
+    <string name="vb_ui_s_6ccb02fa" formatted="false">Adjust elevation gain and barometric altitude correction</string>
     <string name="vb_ui_s_6f0ccaf5" formatted="false">Test sent</string>
     <string name="vb_ui_s_6f67371e" formatted="false">Accent color</string>
     <string name="vb_ui_s_704a90e7" formatted="false">4. Why does my smart scale show “Dormant”? How does it save battery?</string>
@@ -502,7 +502,7 @@
     <string name="vb_ui_s_7a66c0d0" formatted="false">Notifications</string>
     <string name="vb_ui_s_7a9bdff5" formatted="false">Power &amp; reconnect</string>
     <string name="vb_ui_s_7b248d32" formatted="false">Export folder &amp; today’s file</string>
-    <string name="vb_ui_s_7b681e76" formatted="false">Applies in Dark or System theme only</string>
+    <string name="vb_ui_s_7b681e76" formatted="false">Available when dark appearance is active</string>
     <string name="vb_ui_s_7b926a5a" formatted="false">Manage or revoke system permissions in Health Connect</string>
     <string name="vb_ui_s_7cfa2fed" formatted="false">Longitude</string>
     <string name="vb_ui_s_7d76faa4" formatted="false">View open-source licenses for this app and dependencies</string>
@@ -518,7 +518,7 @@
     <string name="vb_ui_s_83529b5d" formatted="false">Scale power &amp; reconnect</string>
     <string name="vb_ui_s_84af9707" formatted="false">Search all advanced and detailed settings by keyword</string>
     <string name="vb_ui_s_8572b96f" formatted="false">Switch app language and distance, weight, or temperature units</string>
-    <string name="vb_ui_s_85888b3b" formatted="false">Debug &amp; logging tools</string>
+    <string name="vb_ui_s_85888b3b" formatted="false">Diagnostics &amp; developer tools</string>
     <string name="vb_ui_s_859501dc" formatted="false">Health tracking, lift-to-wake, vibration, and connection options</string>
     <string name="vb_ui_s_866e1c6e" formatted="false">Sync to Health Connect now</string>
     <string name="vb_ui_s_86f70cf2" formatted="false">Notification rules</string>
@@ -543,7 +543,7 @@
     <string name="vb_ui_s_94f1af04" formatted="false">Block screenshots</string>
     <string name="vb_ui_s_9560fe2a" formatted="false">FAQ · Version · Licenses</string>
     <string name="vb_ui_s_959042a4" formatted="false">Search brand or model (e.g. Watch, Band, Scale, Garmin)</string>
-    <string name="vb_ui_s_962b2191" formatted="false">View device-specific connection and advanced options</string>
+    <string name="vb_ui_s_962b2191" formatted="false">View device-specific features and connection options</string>
     <string name="vb_ui_s_975b4549" formatted="false">Sync on morning wake-up</string>
     <string name="vb_ui_s_97e9368b" formatted="false">Export daily health files or push to an external endpoint</string>
     <string name="vb_ui_s_98f4a064" formatted="false">Low-power standby all day</string>
@@ -629,7 +629,7 @@
     <string name="vb_ui_s_c5fe6dea" formatted="false">Listening schedule</string>
     <string name="vb_ui_s_c6052d03" formatted="false">Open background keep-alive check</string>
     <string name="vb_ui_s_c62521b5" formatted="false">Export or push right after weighing without keeping the scale permanently connected</string>
-    <string name="vb_ui_s_c63ea434" formatted="false">Charts &amp; heart rate zone details</string>
+    <string name="vb_ui_s_c63ea434" formatted="false">Charts &amp; heart rate zones</string>
     <string name="vb_ui_s_c64f6048" formatted="false">Please enable two-way Health Connect sync first</string>
     <string name="vb_ui_s_c66442a8" formatted="false">Scale awake (tap to extend 3 min)</string>
     <string name="vb_ui_s_c76ad9f4" formatted="false">Pace</string>
@@ -664,7 +664,7 @@
     <string name="vb_ui_s_d2d8c37b" formatted="false">Please enter an endpoint URL first</string>
     <string name="vb_ui_s_d2e1dc34" formatted="false">2. Pair a band or scale</string>
     <string name="vb_ui_s_d50afe85" formatted="false">VitaBridge GitHub repository</string>
-    <string name="vb_ui_s_d5553ea4" formatted="false">View all advanced settings</string>
+    <string name="vb_ui_s_d5553ea4" formatted="false">Browse all advanced and classic fine-grained options</string>
     <string name="vb_ui_s_d747e0b0" formatted="false">You can restore it anytime from “Add widget” at the bottom</string>
     <string name="vb_ui_s_d7723063" formatted="false">Instant events</string>
     <string name="vb_ui_s_d78cde07" formatted="false">Enabled</string>
@@ -676,7 +676,7 @@
     <string name="vb_ui_s_da56ff3b" formatted="false">Advanced keep-alive tips</string>
     <string name="vb_ui_s_dac7ef91" formatted="false">High-contrast cards</string>
     <string name="vb_ui_s_dbcd9e74" formatted="false">Wake for 3 min to weigh in</string>
-    <string name="vb_ui_s_dc1e7013" formatted="false">View connection logs, send test commands, simulate events, and diagnose devices</string>
+    <string name="vb_ui_s_dc1e7013" formatted="false">Inspect connection logs, send test commands and diagnose devices</string>
     <string name="vb_ui_s_dca61f3c" formatted="false">Not set (tap to fetch)</string>
     <string name="vb_ui_s_def77a2c" formatted="false">Re-read and export selected days from Health Connect without deleting existing files</string>
     <string name="vb_ui_s_df251c1c" formatted="false">Google Drive</string>
@@ -684,7 +684,7 @@
     <string name="vb_ui_s_e0a6999c" formatted="false">Earliest trigger time</string>
     <string name="vb_ui_s_e124cb81" formatted="false">Connect Bluetooth manually</string>
     <string name="vb_ui_s_e1fbe90d" formatted="false">Language &amp; Units</string>
-    <string name="vb_ui_s_e2174995" formatted="false">Full legacy settings</string>
+    <string name="vb_ui_s_e2174995" formatted="false">Full settings list</string>
     <string name="vb_ui_s_e21f8a35" formatted="false">No folder selected (tap to choose)</string>
     <string name="vb_ui_s_e22826d7" formatted="false">Enable Webhook push</string>
     <string name="vb_ui_s_e2296972" formatted="false">Data Export &amp; Push</string>
@@ -695,11 +695,11 @@
     <string name="vb_ui_s_e622f84e" formatted="false">Sync time on connect</string>
     <string name="vb_ui_s_e6caba5d" formatted="false">Checking Health Connect read access…</string>
     <string name="vb_ui_s_e6e20ae5" formatted="false">Night DND active</string>
-    <string name="vb_ui_s_e719cfb1" formatted="false">Developer options (logs / trace / intents)</string>
+    <string name="vb_ui_s_e719cfb1" formatted="false">Developer options</string>
     <string name="vb_ui_s_e860d951" formatted="false">Please choose an export folder first</string>
     <string name="vb_ui_s_e8868af6" formatted="false">Start</string>
     <string name="vb_ui_s_e910e7cf" formatted="false">Stay connected after weighing</string>
-    <string name="vb_ui_s_e924e312" formatted="false">Use pure black background in dark mode</string>
+    <string name="vb_ui_s_e924e312" formatted="false">Use true black surfaces in dark mode to save OLED battery</string>
     <string name="vb_ui_s_ea880723" formatted="false">Read/write permissions</string>
     <string name="vb_ui_s_eb6e8f87" formatted="false">Push failed</string>
     <string name="vb_ui_s_eb724612" formatted="false">Disconnect</string>
@@ -715,7 +715,7 @@
     <string name="vb_ui_s_ef169fbe" formatted="false">Push complete</string>
     <string name="vb_ui_s_f03c0d58" formatted="false">Duration</string>
     <string name="vb_ui_s_f159b442" formatted="false">Bluetooth scanning and connection</string>
-    <string name="vb_ui_s_f1b3535d" formatted="false">Map tiles &amp; route display</string>
+    <string name="vb_ui_s_f1b3535d" formatted="false">Maps &amp; route display</string>
     <string name="vb_ui_s_f1e9ffc2" formatted="false">Total volume</string>
     <string name="vb_ui_s_f25b9a5f" formatted="false">Keep connected after weighing</string>
     <string name="vb_ui_s_f280e8be" formatted="false">Mute while screen is on</string>
@@ -730,7 +730,7 @@
     <string name="vb_ui_s_f6e8a13a" formatted="false">System pairing failed; wake the device screen and try again</string>
     <string name="vb_ui_s_f746c038" formatted="false">Open-source personal health data hub built on Gadgetbridge, featuring multi-wearable aggregation, two-way Health Connect sync, OpenGym workout parsing, smart scale power policies, and Webhook / daily JSONL exports.</string>
     <string name="vb_ui_s_f77f5850" formatted="false">Switch between Light, Dark, System, and pure black</string>
-    <string name="vb_ui_s_f7a5881b" formatted="false">External sleep tracker integration</string>
+    <string name="vb_ui_s_f7a5881b" formatted="false">Connect with Sleep as Android sleep tracking</string>
     <string name="vb_ui_s_f8065947" formatted="false">Total reps</string>
     <string name="vb_ui_s_f83df1e0" formatted="false">30 minutes</string>
     <string name="vb_ui_s_f8818810" formatted="false">Ignore battery optimization</string>
@@ -910,7 +910,7 @@
     <string name="vb_welcome_explore">Look around first</string>
 
     <string name="vb_welcome_preview">Preview welcome tour</string>
-    <string name="vb_welcome_preview_description">See the three-step Direction A onboarding shown on first launch</string>
+    <string name="vb_welcome_preview_description">Replay the first-launch setup walkthrough</string>
     <string name="vb_detail_hr_day">Daily average heart rate %1$s</string>
     <string name="vb_detail_hr_period">Period average heart rate %1$s</string>
     <string name="vb_detail_hr_rest">Resting %1$s</string>

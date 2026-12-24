@@ -49,6 +49,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AppTheme
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
+import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeAppUpdater
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
@@ -74,6 +75,10 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     private var outletsLamp: VitaBridgeStatusLampView? = null
     private var outletsSummary: TextView? = null
     private var weatherSummary: TextView? = null
+    private var todayLayoutValue: TextView? = null
+    private var moreDisplayGroup: LinearLayout? = null
+    private var moreDisplayArrow: android.widget.ImageView? = null
+    private var moreDisplayExpanded = false
     private var aboutSummary: TextView? = null
     private var keepAliveLamp: VitaBridgeStatusLampView? = null
     private var statusJob: Job? = null
@@ -114,9 +119,8 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
 
         val settings = VitaBridgeSettingsPage(ctx, binding.vbSettingsSections)
         page = settings
-        buildNotifications(settings)
+        buildDailyServices(settings)
         buildHealth(settings)
-        buildConnection(settings)
         buildPreferences(settings)
         val footer = settings.section(topMarginDp = 16)
         aboutSummary = navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
@@ -145,6 +149,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         renderOutlets()
         renderNotificationStatus()
         renderWeatherSummary()
+        renderTodayLayout()
         renderAboutUpdateHint()
         loadPermissionStatus()
     }
@@ -159,6 +164,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         outletsLamp = null
         outletsSummary = null
         weatherSummary = null
+        todayLayoutValue = null
+        moreDisplayGroup = null
+        moreDisplayArrow = null
         aboutSummary = null
         keepAliveLamp = null
         _binding = null
@@ -170,7 +178,16 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun revealSearchResult(entry: Entry) {
+        if (entry == Entry.AMOLED || entry == Entry.CONTRAST) {
+            setMoreDisplayExpanded(true)
+        }
         searchRows[entry]?.let { page?.reveal(it) }
+    }
+
+    private fun setMoreDisplayExpanded(expanded: Boolean) {
+        moreDisplayExpanded = expanded
+        moreDisplayGroup?.isVisible = expanded
+        moreDisplayArrow?.rotation = if (expanded) 270f else 90f
     }
 
     private fun openPage(entry: Entry) = VitaBridgeSettingsSearchActivity.openPage(requireContext(), entry)
@@ -183,15 +200,25 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         trailing: View? = null,
     ) = page.row(card, requireContext().settingsTitle(entry), subtitle, trailing = trailing) { openPage(entry) }
 
-    private fun buildNotifications(page: VitaBridgeSettingsPage) {
+    private fun buildDailyServices(page: VitaBridgeSettingsPage) {
         val ctx = requireContext()
-        val card = page.section(topMarginDp = 16)
+        val card = page.section(getString(R.string.vb_settings_area_daily_services), topMarginDp = 0)
         val lamp = VitaBridgeStatusLampView(ctx)
         notificationLamp = lamp
         notificationSummary = navRow(
             page, card, Entry.NOTIFICATIONS, getString(R.string.vb_settings_notifications_hint), lamp,
         )
         renderNotificationStatus()
+        page.divider(card)
+        val keepAlive = VitaBridgeStatusLampView(ctx)
+        keepAliveLamp = keepAlive
+        keepAlive.bindChecking()
+        navRow(page, card, Entry.KEEP_ALIVE, getString(R.string.vb_settings_keep_alive_hint), keepAlive)
+        page.divider(card)
+        weatherSummary = page.row(card, ctx.settingsTitle(Area.WEATHER), "") {
+            startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_WEATHER))
+        }
+        renderWeatherSummary()
     }
 
     private fun renderNotificationStatus() {
@@ -227,18 +254,178 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         navRow(page, card, Entry.BACKUP, getString(R.string.vb_settings_backup_hint))
     }
 
-    private fun buildConnection(page: VitaBridgeSettingsPage) {
+    private fun buildPreferences(page: VitaBridgeSettingsPage) {
         val ctx = requireContext()
-        val card = page.section(ctx.settingsTitle(Area.CONNECTION))
-        val lamp = VitaBridgeStatusLampView(ctx)
-        keepAliveLamp = lamp
-        lamp.bindChecking()
-        navRow(page, card, Entry.KEEP_ALIVE, getString(R.string.vb_settings_keep_alive_hint), lamp)
-        page.divider(card)
-        weatherSummary = page.row(card, ctx.settingsTitle(Area.WEATHER), "") {
-            startActivity(VitaBridgeSettingsGroupActivity.createIntent(ctx, VitaBridgeSettingsGroupActivity.MODE_WEATHER))
+        val card = page.section(getString(R.string.vb_settings_area_appearance_habits))
+
+        // 1. Today layout (restored to top-level settings)
+        val (selection, plans) = VitaBridgePrefs(ctx).readTodayLayout()
+        todayLayoutValue = page.choiceRow(
+            card,
+            ctx.settingsTitle(Entry.TODAY_LAYOUT),
+            VitaBridgeTodayManagerSheet.selectionLabel(selection, plans, ctx),
+        ) {
+            VitaBridgeTodayManagerSheet.show(ctx) { renderTodayLayout() }
         }
-        renderWeatherSummary()
+        rememberRow(card, Entry.TODAY_LAYOUT)
+        page.divider(card)
+
+        // 2. Theme mode (inline 3-segment sliding switch)
+        val repository = ThemeEntryPoint.themeRepository(ctx)
+        val themePrefs = ThemeSettingsDataSource(prefs)
+        val themes = listOf(AppTheme.SYSTEM, AppTheme.LIGHT, AppTheme.DARK)
+        val labels = listOf(R.string.vb_ui_s_f4bbd91f, R.string.vb_ui_s_80ec9e2b, R.string.vb_ui_s_30b2c979).map(::getString)
+        fun themeIndex(): Int = themes.indexOf(repository.getSelectedTheme()).coerceAtLeast(0)
+        var amoledSwitch: androidx.appcompat.widget.SwitchCompat? = null
+        var amoledSub: TextView? = null
+        page.segmentedRow(
+            card,
+            ctx.settingsTitle(Entry.THEME),
+            labels,
+            selectedIndex = themeIndex(),
+            stacked = true,
+            slideSelection = true,
+        ) { index ->
+            val target = themes[index]
+            if (target != repository.getSelectedTheme()) {
+                repository.setSelectedTheme(target)
+                val darkEnabled = target != AppTheme.LIGHT
+                amoledSwitch?.isEnabled = darkEnabled
+                amoledSub?.setText(if (darkEnabled) R.string.vb_ui_s_e924e312 else R.string.vb_ui_s_7b681e76)
+            }
+        }
+        rememberRow(card, Entry.THEME)
+        page.divider(card)
+
+        // 3. App language (inline 2-segment sliding switch)
+        val languageTitle = ctx.settingsTitle(Entry.LANGUAGE)
+        val langOptions = VitaBridgeLanguageOptions.displayOrder
+        val currentLangIdx = langOptions.indexOf(VitaBridgeLanguageOptions.storedOption(ctx)).coerceAtLeast(0)
+        page.segmentedRow(
+            card,
+            languageTitle,
+            langOptions.map { it.label },
+            selectedIndex = currentLangIdx,
+            stacked = false,
+            slideSelection = true,
+        ) { index ->
+            val picked = langOptions[index]
+            if (picked != VitaBridgeLanguageOptions.storedOption(ctx)) {
+                VitaBridgeLanguageOptions.applyLanguage(requireActivity(), picked)
+            }
+        }
+        rememberRow(card, Entry.LANGUAGE)
+        page.divider(card)
+
+        // 4. Measurement units (single-layer bottom sheet with 3 inline sliding controls)
+        val units = listOf(
+            choices(SettingsActivity.PREF_UNIT_DISTANCE, "metric", R.array.pref_entries_unit_system, R.array.pref_values_unit_system),
+            choices(SettingsActivity.PREF_UNIT_WEIGHT, "kilogram", R.array.weight_scale_units, R.array.weight_scale_values),
+            choices(SettingsActivity.PREF_UNIT_TEMPERATURE, "celsius", R.array.temperature_scales, R.array.temperature_scales_values),
+        )
+        lateinit var unitsValue: TextView
+        unitsValue = page.choiceRow(
+            card, ctx.settingsTitle(Entry.UNITS), unitsSummary(units), getString(R.string.vb_settings_units_hint),
+        ) {
+            showUnitsSheet(ctx, units) {
+                unitsValue.text = unitsSummary(units)
+            }
+        }
+        rememberRow(card, Entry.UNITS)
+        page.divider(card)
+
+        // 5. Collapsed "More display options" (AMOLED pure black + card contrast)
+        val group = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            isVisible = moreDisplayExpanded
+        }
+        moreDisplayGroup = group
+        moreDisplayArrow = page.disclosureRow(
+            card,
+            getString(R.string.vb_settings_more_display_title),
+            getString(R.string.vb_settings_more_display_collapsed),
+            expanded = moreDisplayExpanded,
+        ) { expanded ->
+            moreDisplayExpanded = expanded
+            group.isVisible = expanded
+        }
+        page.divider(group)
+        val dark = page.isDark
+        val amoledAvailable = dark || repository.getSelectedTheme() != AppTheme.LIGHT
+        val amoled = page.toggle(
+            group,
+            ctx.settingsTitle(Entry.AMOLED),
+            themePrefs.isAmoledBlack(),
+            getString(if (amoledAvailable) R.string.vb_ui_s_e924e312 else R.string.vb_ui_s_7b681e76),
+            enabled = amoledAvailable,
+        ) {
+            prefs.edit { putBoolean(ThemeSettingsDataSource.PREF_AMOLED_BLACK, it) }
+        }
+        amoledSwitch = amoled
+        val amoledRow = amoled.parent as View
+        amoledSub = (amoledRow as? ViewGroup)?.findViewWithTag<TextView>("vb_row_subtitle")
+        searchRows[Entry.AMOLED] = amoledRow
+        page.divider(group)
+        val contrast = page.toggle(
+            group,
+            ctx.settingsTitle(Entry.CONTRAST),
+            repository.areContrastingSurfacesEnabled(dark),
+            getString(R.string.vb_ui_s_54df3576),
+        ) {
+            repository.setContrastingSurfacesEnabled(it)
+        }
+        searchRows[Entry.CONTRAST] = contrast.parent as View
+        card.addView(group)
+    }
+
+    private fun showUnitsSheet(
+        ctx: Context,
+        units: List<PreferenceChoices>,
+        onUpdated: () -> Unit,
+    ) {
+        val sheet = VitaBridgeBottomSheet.create(
+            context = ctx,
+            title = ctx.settingsTitle(Entry.UNITS),
+            subtitle = getString(R.string.vb_settings_units_sheet_subtitle),
+            scrollable = true,
+        )
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.NESTED)
+        val sheetPage = VitaBridgeSettingsPage(ctx, rows)
+        val titles = listOf(
+            getString(R.string.vb_ui_s_c56afacf),
+            getString(R.string.vb_ui_s_38161bc2),
+            getString(R.string.vb_ui_s_1afffb44),
+        )
+        units.forEachIndexed { idx, unit ->
+            if (idx > 0) sheetPage.divider(rows)
+            val labels = unit.options.map { it.second }
+            val selectedIdx = unit.options.indexOfFirst { it.first == unit.value }.coerceAtLeast(0)
+            sheetPage.segmentedRow(
+                rows,
+                titles[idx],
+                labels,
+                selectedIndex = selectedIdx,
+                stacked = labels.size >= 3,
+                slideSelection = true,
+            ) { picked ->
+                val value = unit.options[picked].first
+                if (value != unit.value) {
+                    unit.value = value
+                    prefs.edit { putString(unit.key, value) }
+                    GBApplication.deviceService().onSendConfiguration(unit.key)
+                    onUpdated()
+                }
+            }
+        }
+        sheet.body.addView(card)
+        sheet.show()
+    }
+
+    private fun renderTodayLayout() {
+        val ctx = context ?: return
+        val valueView = todayLayoutValue ?: return
+        val (selection, plans) = VitaBridgePrefs(ctx).readTodayLayout()
+        valueView.text = VitaBridgeTodayManagerSheet.selectionLabel(selection, plans, ctx)
     }
 
     private fun renderWeatherSummary() {
@@ -251,60 +438,6 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         } else {
             getString(R.string.vb_settings_weather_summary_off)
         }
-    }
-
-    private fun buildPreferences(page: VitaBridgeSettingsPage) {
-        val ctx = requireContext()
-        val card = page.section(ctx.settingsTitle(Area.PREFERENCES))
-        val repository = ThemeEntryPoint.themeRepository(ctx)
-        val themes = listOf(AppTheme.SYSTEM, AppTheme.LIGHT, AppTheme.DARK)
-        val labels = listOf(R.string.vb_ui_s_f4bbd91f, R.string.vb_ui_s_80ec9e2b, R.string.vb_ui_s_30b2c979).map(::getString)
-        fun themeIndex(): Int = themes.indexOf(repository.getSelectedTheme()).coerceAtLeast(0)
-        lateinit var themeValue: TextView
-        themeValue = page.choiceRow(
-            card, ctx.settingsTitle(Entry.THEME), labels[themeIndex()], getString(R.string.vb_settings_theme_hint),
-        ) {
-            select(ctx.settingsTitle(Entry.THEME), labels, themeIndex()) {
-                if (it != themeIndex()) {
-                    repository.setSelectedTheme(themes[it])
-                    themeValue.text = labels[it]
-                }
-            }
-        }
-        rememberRow(card, Entry.THEME)
-        page.divider(card)
-
-        val languageTitle = ctx.settingsTitle(Entry.LANGUAGE)
-        page.choiceRow(
-            card, languageTitle, VitaBridgeLanguageOptions.selectedLabel(ctx), getString(R.string.vb_settings_language_hint),
-        ) {
-            VitaBridgeLanguageOptions.showPicker(requireActivity(), languageTitle)
-        }
-        rememberRow(card, Entry.LANGUAGE)
-        page.divider(card)
-
-        val units = listOf(
-            choices(SettingsActivity.PREF_UNIT_DISTANCE, "metric", R.array.pref_entries_unit_system, R.array.pref_values_unit_system),
-            choices(SettingsActivity.PREF_UNIT_WEIGHT, "kilogram", R.array.weight_scale_units, R.array.weight_scale_values),
-            choices(SettingsActivity.PREF_UNIT_TEMPERATURE, "celsius", R.array.temperature_scales, R.array.temperature_scales_values),
-        )
-        lateinit var unitsValue: TextView
-        unitsValue = page.choiceRow(
-            card, ctx.settingsTitle(Entry.UNITS), unitsSummary(units), getString(R.string.vb_settings_units_hint),
-        ) {
-            val labelsByUnit = listOf(getString(R.string.vb_ui_s_c56afacf), getString(R.string.vb_ui_s_38161bc2), getString(R.string.vb_ui_s_1afffb44))
-            VitaBridgeDialogs.showActionList(
-                ctx, ctx.settingsTitle(Entry.UNITS),
-                units.zip(labelsByUnit).map { (unit, label) -> VitaBridgeDialogs.ChoiceItem(label, unit.label) },
-            ) { index ->
-                val unit = units[index]
-                choose(unit, labelsByUnit[index]) {
-                    GBApplication.deviceService().onSendConfiguration(unit.key)
-                    unitsValue.text = unitsSummary(units)
-                }
-            }
-        }
-        rememberRow(card, Entry.UNITS)
     }
 
     private fun rememberRow(card: LinearLayout, entry: Entry) {

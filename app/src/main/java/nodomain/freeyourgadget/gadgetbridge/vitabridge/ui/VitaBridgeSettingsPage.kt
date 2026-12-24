@@ -165,6 +165,35 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
     ).also { parent.addView(it.root) }.valueView!!
 
     /**
+     * Standard disclosure row: clean rotating chevron (down when collapsed, up when expanded)
+     * with no redundant "Expand / Collapse" text or duplicate right chevron.
+     */
+    fun disclosureRow(
+        parent: LinearLayout,
+        title: String,
+        subtitle: String? = null,
+        expanded: Boolean = false,
+        onToggle: (Boolean) -> Unit,
+    ): android.widget.ImageView {
+        var isExpanded = expanded
+        val arrow = VitaBridgeRows.chevron(activity, marginStartDp = 6).apply {
+            rotation = if (expanded) 270f else 90f
+        }
+        row(
+            parent = parent,
+            title = title,
+            subtitle = subtitle,
+            trailing = arrow,
+            showChevron = false,
+        ) {
+            isExpanded = !isExpanded
+            arrow.animate().rotation(if (isExpanded) 270f else 90f).setDuration(150L).start()
+            onToggle(isExpanded)
+        }
+        return arrow
+    }
+
+    /**
      * Standard Row 4: Segmented pill row for 2-4 mutually exclusive immediate-effect options.
      * Set [stacked] = true when labels are long or there are 4 options so nothing truncates.
      *
@@ -178,6 +207,7 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
         selectedIndex: Int,
         subtitle: String? = null,
         stacked: Boolean = options.size >= 4,
+        slideSelection: Boolean = true,
         onSelect: (Int) -> Unit,
     ): View {
         val track = VitaBridgeSegmentedControl.build(
@@ -187,6 +217,7 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
             // Inline settings rows stay compact; stacked full-width rows spread segments evenly.
             allowVerticalOnLargeFont = false,
             fillWidth = stacked,
+            slideSelection = slideSelection,
             onSelected = onSelect,
         ).root
 

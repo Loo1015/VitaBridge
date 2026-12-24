@@ -76,10 +76,10 @@
     <!-- Settings Refiner & Group Activity -->
     <string name="vb_r2_hc_pref_ui_title">Theme &amp; dark mode</string>
     <string name="vb_r2_hc_pref_theme_mode">Theme mode</string>
-    <string name="vb_r2_hc_pref_amoled_title">Pure black background in dark mode (AMOLED)</string>
-    <string name="vb_r2_hc_pref_amoled_summary">Saves power on OLED screens with a true black canvas</string>
+    <string name="vb_r2_hc_pref_amoled_title">Pure black background (AMOLED)</string>
+    <string name="vb_r2_hc_pref_amoled_summary">Uses a true black canvas in dark mode to save power on OLED screens</string>
     <string name="vb_r2_hc_pref_accent_color">Accent color</string>
-    <string name="vb_r2_hc_pref_block_screenshots_title">Privacy · Block screenshots</string>
+    <string name="vb_r2_hc_pref_block_screenshots_title">Screenshot protection</string>
     <string name="vb_r2_hc_pref_block_screenshots_summary">Prevent screenshots and hide content in the recent apps switcher</string>
     <string name="vb_r2_hc_pref_pull_sync_title">Pull down on Today to sync</string>
     <string name="vb_r2_hc_pref_pull_sync_summary">Swipe down at the top of Today to sync connected wearables</string>
@@ -88,16 +88,16 @@
     <string name="vb_r2_hc_pref_units">Measurement units (km / kg / °C)</string>
     <string name="vb_r2_hc_pref_datetime">Device time sync</string>
     <string name="vb_r2_hc_pref_location_cat_title">Location &amp; weather coordinates</string>
-    <string name="vb_r2_hc_pref_location_cat_summary">Used for sunrise/sunset times and weather on wearables (supports auto-refresh)</string>
+    <string name="vb_r2_hc_pref_location_cat_summary">Used for sunrise, sunset and weather on wearables (supports auto-refresh)</string>
     <string name="vb_r2_hc_pref_location_acquire_title">Get current location now</string>
-    <string name="vb_r2_hc_pref_location_acquire_summary">Update coordinates below via fused or network location</string>
+    <string name="vb_r2_hc_pref_location_acquire_summary">Update the coordinates below using your phone\'s current location</string>
     <string name="vb_r2_hc_pref_location_auto_title">Use latest location automatically</string>
     <string name="vb_r2_hc_pref_location_auto_summary">Automatically use the phone\'s latest location when a device requests coordinates</string>
     <string name="vb_r2_hc_pref_startup_bt_cat">Startup &amp; Bluetooth connection</string>
     <string name="vb_r2_hc_pref_autostart_title">Start background service on boot</string>
-    <string name="vb_r2_hc_pref_autostart_summary">Automatically restore wearable connections in the background after reboot</string>
+    <string name="vb_r2_hc_pref_autostart_summary">Automatically restore paired device connections in the background after reboot</string>
     <string name="vb_r2_hc_pref_autoconnect_bt_title">Auto-reconnect when Bluetooth turns on</string>
-    <string name="vb_r2_hc_pref_autoconnect_bt_summary">Automatically reconnect paired devices when system Bluetooth turns back on</string>
+    <string name="vb_r2_hc_pref_autoconnect_bt_summary">Automatically reconnect paired devices when Bluetooth turns back on</string>
     <string name="vb_r2_hc_pref_reconnect_only_title">Only reconnect previously connected devices</string>
     <string name="vb_r2_hc_pref_reconnect_only_summary">Only reconnect devices that were online last time, without waking manually disconnected ones</string>
     <string name="vb_r2_hc_pref_changelog_title">Show changelog after update</string>

@@ -17,7 +17,9 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceManager
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,6 +86,8 @@ class VitaBridgeSettingsGrouperTest {
             "pref_screen_dashboard",
             "pref_heartrate",
             "pref_sleep",
+            "pref_misc_display",
+            "pref_misc_theme",
             "pref_screen_connection",
             "pref_screen_advanced_settings",
             "pref_screen_developer",
@@ -99,8 +103,13 @@ class VitaBridgeSettingsGrouperTest {
 
         assertNull(screen.findPreference<Preference>("pref_screen_dashboard"))
         assertNotNull(screen.findPreference<Preference>("pref_heartrate"))
+        val displayCard = screen.findPreference<PreferenceCategory>("vb_dev_settings_display")
+        assertNotNull(displayCard)
+        assertEquals(context.getString(R.string.vb_r2_dev_settings_group_display), displayCard!!.title)
+
         val toggle = screen.findPreference<Preference>("vb_dev_settings_developer_toggle")
         assertNotNull(toggle)
+        assertEquals(context.getString(R.string.vb_r2_dev_settings_dev_toggle_collapsed, 4), toggle!!.summary)
         val foldedConn = screen.findPreference<Preference>("pref_screen_connection")
         val foldedAdv = screen.findPreference<Preference>("pref_screen_advanced_settings")
         val foldedDev = screen.findPreference<Preference>("pref_screen_developer")
@@ -110,7 +119,8 @@ class VitaBridgeSettingsGrouperTest {
         assertFalse(foldedDev!!.isVisible)
         assertFalse(foldedAuth!!.isVisible)
 
-        toggle!!.onPreferenceClickListener!!.onPreferenceClick(toggle)
+        toggle.onPreferenceClickListener!!.onPreferenceClick(toggle)
+        assertEquals(context.getString(R.string.vb_r2_dev_settings_dev_toggle_expanded), toggle.summary)
         assertTrue(foldedConn.isVisible)
         assertTrue(foldedAdv.isVisible)
         assertTrue(foldedDev.isVisible)
@@ -134,5 +144,59 @@ class VitaBridgeSettingsGrouperTest {
         val auth = screen.findPreference<Preference>("pref_screen_authentication")
         assertNotNull(auth)
         assertTrue(auth!!.isVisible)
+    }
+
+    @Test
+    fun foldsInitialSetupPreferencesWhileProtectingHighFrequencyItems() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val context = RuntimeEnvironment.getApplication()
+        val manager = PreferenceManager(context)
+        val screen = manager.createPreferenceScreen(context)
+        listOf(
+            "pref_heartrate",
+            "pref_lift_wrist",
+            "pref_screen_brightness",
+            "pref_wearlocation",
+            "pref_dateformat",
+            "pref_screen_calendar",
+        ).forEach { key ->
+            screen.addPreference(Preference(context).apply { this.key = key; title = key })
+        }
+
+        VitaBridgeDeviceSpecificSettingsGrouper.groupIntoThreeCards(
+            screen,
+            VitaBridgeDeviceSpecificSettingsGrouper.PromotedSettings(),
+        )
+
+        val initToggle = screen.findPreference<Preference>("vb_dev_settings_initial_prefs_toggle")
+        assertNotNull(initToggle)
+        assertEquals(context.getString(R.string.vb_r2_dev_settings_init_toggle_collapsed, 3), initToggle!!.summary)
+        assertFalse(screen.findPreference<Preference>("pref_wearlocation")!!.isVisible)
+        assertFalse(screen.findPreference<Preference>("pref_dateformat")!!.isVisible)
+        assertFalse(screen.findPreference<Preference>("pref_screen_calendar")!!.isVisible)
+        assertTrue(screen.findPreference<Preference>("pref_lift_wrist")!!.isVisible)
+        assertTrue(screen.findPreference<Preference>("pref_heartrate")!!.isVisible)
+
+        initToggle.onPreferenceClickListener!!.onPreferenceClick(initToggle)
+        assertTrue(screen.findPreference<Preference>("pref_wearlocation")!!.isVisible)
+        assertTrue(screen.findPreference<Preference>("pref_dateformat")!!.isVisible)
+        assertTrue(screen.findPreference<Preference>("pref_screen_calendar")!!.isVisible)
+    }
+
+    @Test
+    fun keepsInitialSetupPreferencesVisibleWhenTheyAreTheOnlySettings() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val context = RuntimeEnvironment.getApplication()
+        val manager = PreferenceManager(context)
+        val screen = manager.createPreferenceScreen(context)
+        screen.addPreference(Preference(context).apply { key = "pref_wearlocation"; title = "Wear" })
+
+        VitaBridgeDeviceSpecificSettingsGrouper.groupIntoThreeCards(
+            screen,
+            VitaBridgeDeviceSpecificSettingsGrouper.PromotedSettings(),
+        )
+
+        assertNull(screen.findPreference<Preference>("vb_dev_settings_initial_prefs_toggle"))
+        assertTrue(screen.findPreference<Preference>("pref_wearlocation")!!.isVisible)
     }
 }
