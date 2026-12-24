@@ -77,6 +77,7 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="@drawable/vb_bg_round_btn"
+                android:backgroundTint="@color/vb_button_primary_bg"
                 android:clickable="true"
                 android:contentDescription="@string/vb_cd_add_device"
                 android:elevation="2dp"
@@ -87,7 +88,7 @@
                     android:layout_height="20dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_vb_plus"
-                    app:tint="@color/vb_teal_ink" />
+                    app:tint="@color/vb_button_primary_ink" />
             </FrameLayout>
         </LinearLayout>
 
@@ -254,7 +255,7 @@
                                 android:layout_height="21dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_vb_hc"
-                                app:tint="@color/vb_teal_ink" />
+                                app:tint="@color/vb_button_tonal_ink" />
                         </FrameLayout>
 
                         <TextView
@@ -464,7 +465,7 @@
                             android:layout_height="20dp"
                             android:layout_gravity="center"
                             android:src="@drawable/ic_vb_cloud"
-                            app:tint="@color/vb_teal_ink" />
+                            app:tint="@color/vb_button_tonal_ink" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -712,7 +713,7 @@
                                 android:layout_width="14dp"
                                 android:layout_height="14dp"
                                 android:src="@drawable/ic_vb_key"
-                                app:tint="@color/vb_on_accent" />
+                                app:tint="@color/vb_button_primary_ink" />
 
                             <TextView
                                 android:id="@+id/vb_outlet_webhook_primary_text"
@@ -720,7 +721,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="6dp"
                                 android:text="@string/vb_outlet_update_token"
-                                android:textColor="@color/vb_on_accent"
+                                android:textColor="@color/vb_button_primary_ink"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />
                         </LinearLayout>

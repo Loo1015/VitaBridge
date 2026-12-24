@@ -86,9 +86,9 @@ object VitaBridgeButtons {
 
     @ColorRes
     private fun inkRes(tone: Tone): Int = when (tone) {
-        Tone.PRIMARY -> R.color.vb_on_accent
-        Tone.SELECTED -> R.color.vb_on_teal_deep
-        Tone.TONAL -> R.color.vb_teal_ink
+        Tone.PRIMARY -> R.color.vb_button_primary_ink
+        Tone.SELECTED -> R.color.vb_button_primary_ink
+        Tone.TONAL -> R.color.vb_button_tonal_ink
         Tone.SECONDARY -> R.color.vb_ink2
         Tone.DANGER_SOLID -> R.color.vb_on_danger
         Tone.DANGER_TONAL -> R.color.vb_coral

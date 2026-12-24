@@ -664,7 +664,7 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                         View(this@VitaBridgeSettingsGroupActivity).apply {
                             layoutParams = FrameLayout.LayoutParams(dp(8), dp(8), Gravity.CENTER)
                             setBackgroundResource(R.drawable.vb_bg_dot)
-                            background?.mutate()?.setTint(ContextCompat.getColor(context, R.color.vb_on_accent))
+                            background?.mutate()?.setTint(ContextCompat.getColor(context, R.color.vb_button_primary_ink))
                         }
                     )
                 }

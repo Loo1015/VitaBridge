@@ -91,6 +91,33 @@ public class CalendarManager {
     ) {
     }
 
+    @VisibleForTesting
+    record SelectionQuery(String selection, String[] selectionArgs) {
+    }
+
+    @VisibleForTesting
+    static SelectionQuery buildEventSelection(final EventFilterSettings filters) {
+        final ArrayList<String> selectionArgsList = new ArrayList<>();
+        final StringJoiner selection = new StringJoiner(" AND ");
+        if (filters.filterCanceled()) {
+            // SQLite evaluates NULL != 2 as UNKNOWN (dropped), so keep rows with unset eventStatus.
+            selection.add("(" + Instances.STATUS + " IS NULL OR " + Instances.STATUS + " != ?)");
+            selectionArgsList.add(String.valueOf(CalendarContract.Instances.STATUS_CANCELED));
+        }
+
+        if (filters.filterDeclined()) {
+            selection.add("(" + Instances.SELF_ATTENDEE_STATUS + " IS NULL OR " + Instances.SELF_ATTENDEE_STATUS + " != ?)");
+            selectionArgsList.add(String.valueOf(CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED));
+        }
+
+        if (filters.filterAllDay()) {
+            selection.add("(" + Instances.ALL_DAY + " IS NULL OR " + Instances.ALL_DAY + " != ?)");
+            selectionArgsList.add("1");
+        }
+
+        return new SelectionQuery(selection.toString(), selectionArgsList.toArray(new String[0]));
+    }
+
     public static boolean isCalendarSyncPreference(@Nullable final String config) {
         if (config == null) {
             return false;
@@ -214,31 +241,9 @@ public class CalendarManager {
 
         final Prefs prefs = new Prefs(GBApplication.getDeviceSpecificSharedPrefs(deviceAddress));
         final EventFilterSettings filters = resolveEventFilterSettings(prefs);
-        boolean filterCanceled = filters.filterCanceled();
-        boolean filterDeclined = filters.filterDeclined();
-        boolean filterAllDay = filters.filterAllDay();
+        final SelectionQuery query = buildEventSelection(filters);
 
-        ArrayList<String> selectionArgsList = new ArrayList<>();
-        StringJoiner selection = new StringJoiner(" AND ");
-        if (filterCanceled) {
-            selection.add(Instances.STATUS + " != ?");
-            selectionArgsList.add(String.valueOf(CalendarContract.Instances.STATUS_CANCELED));
-        }
-
-        if (filterDeclined) {
-            selection.add(Instances.SELF_ATTENDEE_STATUS + " != ?");
-            selectionArgsList.add(String.valueOf(CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED));
-        }
-
-        if (filterAllDay) {
-            selection.add(Instances.ALL_DAY + " != ?");
-            selectionArgsList.add("1");
-        }
-
-        String[] selectionArgs = new String[selectionArgsList.size()];
-        selectionArgsList.toArray(selectionArgs);
-
-        try (Cursor evtCursor = mContext.getContentResolver().query(eventsUri, EVENT_INSTANCE_PROJECTION, selection.toString(), selectionArgs, Instances.BEGIN + " ASC")) {
+        try (Cursor evtCursor = mContext.getContentResolver().query(eventsUri, EVENT_INSTANCE_PROJECTION, query.selection(), query.selectionArgs(), Instances.BEGIN + " ASC")) {
             if (evtCursor == null || evtCursor.getCount() == 0) {
                 return calendarEventList;
             }
@@ -264,7 +269,7 @@ public class CalendarManager {
                         evtCursor.getString(evtCursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)),
                         evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_COLOR)),
                         evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.EVENT_COLOR)),
-                        !evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.ALL_DAY)).equals("0"),
+                        evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.ALL_DAY)) != 0,
                         evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.ORGANIZER)),
                         evtCursor.getString(evtCursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_TYPE)),
                         evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_ID)),

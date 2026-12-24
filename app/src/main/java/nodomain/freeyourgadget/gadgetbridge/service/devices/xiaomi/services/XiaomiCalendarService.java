@@ -71,7 +71,7 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
     public boolean onSendConfiguration(final String config, final Prefs prefs) {
         if (CalendarManager.isCalendarSyncPreference(config)) {
             if (getCoordinator().supportsCalendarEvents(getSupport().getDevice())) {
-                syncCalendar();
+                syncCalendar(true);
             }
             return true;
         }
@@ -90,6 +90,10 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
     }
 
     public void syncCalendar() {
+        syncCalendar(false);
+    }
+
+    public void syncCalendar(final boolean force) {
         if (!getCoordinator().supportsCalendarEvents(getSupport().getDevice())) {
             return;
         }
@@ -98,19 +102,24 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
         final List<CalendarEvent> calendarEvents = syncEnabled
                 ? new CalendarManager(getSupport().getContext(), getSupport().getDevice().getAddress()).getCalendarEventList()
                 : List.of();
-        syncCalendar(syncEnabled, calendarEvents, System.currentTimeMillis());
+        syncCalendar(syncEnabled, calendarEvents, System.currentTimeMillis(), force);
     }
 
     @VisibleForTesting
     void syncCalendar(final boolean syncEnabled, final List<CalendarEvent> calendarEvents, final long now) {
+        syncCalendar(syncEnabled, calendarEvents, now, false);
+    }
+
+    @VisibleForTesting
+    void syncCalendar(final boolean syncEnabled, final List<CalendarEvent> calendarEvents, final long now, final boolean force) {
         // The next reminder may change between syncs even when the source event is identical.
         final CalendarInfo.List payload = buildSyncPayload(syncEnabled, calendarEvents, now);
-        if (payload.equals(lastSync)) {
+        if (!force && payload.equals(lastSync)) {
             LOG.debug("Already synced this set of events, won't send to device");
             return;
         }
 
-        LOG.debug("Syncing {} calendar events", payload.getEventCount());
+        LOG.debug("Syncing {} calendar events (force={}, disabled={})", payload.getEventCount(), force, payload.getDisabled());
         getSupport().sendCommand(
                 "sync calendar",
                 XiaomiProto.Command.newBuilder()
@@ -130,6 +139,8 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
             LOG.debug("Calendar sync is disabled");
             calendarSync.setDisabled(true);
         } else {
+            // Explicitly clear proto2 optional disabled flag so firmware exits the disabled prompt.
+            calendarSync.setDisabled(false);
             int nEvents = 0;
 
             for (final CalendarEvent calendarEvent : calendarEvents) {

@@ -112,7 +112,7 @@ public class DragSortListPreference extends ListPreference {
             value = joinedDefaultValue;
         }
 
-        setValueAndEvent(value);
+        setValue(value);
     }
 
 

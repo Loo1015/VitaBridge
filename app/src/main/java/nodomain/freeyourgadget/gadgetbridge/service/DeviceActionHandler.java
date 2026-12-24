@@ -22,6 +22,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.config.DynamicAppConfig;
 import nodomain.freeyourgadget.gadgetbridge.capabilities.loyaltycards.LoyaltyCard;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCameraRemote;
+import nodomain.freeyourgadget.gadgetbridge.externalevents.CalendarReceiver;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.install.InstallManager;
 import nodomain.freeyourgadget.gadgetbridge.install.InstallSession;
@@ -37,6 +38,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.NavigationInfoSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NavigationRouteSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationType;
+import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes;
 import nodomain.freeyourgadget.gadgetbridge.model.Reminder;
 import nodomain.freeyourgadget.gadgetbridge.model.WorldClock;
 import nodomain.freeyourgadget.gadgetbridge.util.language.LanguageUtils;
@@ -134,6 +136,10 @@ public class DeviceActionHandler {
                 VitaBridgeDiagnostics.record(Stage.SYNC, Outcome.STARTED, device.getAddress());
                 try {
                     deviceSupport.onFetchRecordedData(dataTypes);
+                    if ((dataTypes & RecordedDataTypes.TYPE_SYNC) == RecordedDataTypes.TYPE_SYNC
+                            && device.getDeviceCoordinator().supportsCalendarEvents(device)) {
+                        CalendarReceiver.forceSync(device);
+                    }
                 } catch (final RuntimeException e) {
                     VitaBridgeDiagnostics.record(Stage.SYNC, Outcome.FAILED, device.getAddress());
                     throw e;

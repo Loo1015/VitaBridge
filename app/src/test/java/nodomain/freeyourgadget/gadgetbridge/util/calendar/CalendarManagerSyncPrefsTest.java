@@ -4,10 +4,15 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import android.content.ContentValues;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.provider.CalendarContract;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -77,5 +82,69 @@ public class CalendarManagerSyncPrefsTest extends TestBase {
         final CalendarManager manager = new CalendarManager(getContext(), TEST_DEVICE_ADDRESS);
         final List<CalendarEvent> events = manager.getCalendarEventList(7);
         assertTrue(events.isEmpty());
+    }
+
+    @Test
+    public void buildEventSelectionKeepsNullColumnsWhileFilteringCanceledDeclinedAndAllDay() {
+        final SQLiteDatabase db = SQLiteDatabase.create(null);
+        try {
+            db.execSQL("CREATE TABLE instances (title TEXT, "
+                    + CalendarContract.Instances.STATUS + " INTEGER, "
+                    + CalendarContract.Instances.SELF_ATTENDEE_STATUS + " INTEGER, "
+                    + CalendarContract.Instances.ALL_DAY + " INTEGER)");
+
+            insertInstanceRow(db, "personal_null_status", null, null, null);
+            insertInstanceRow(db, "confirmed_ok", CalendarContract.Instances.STATUS_CONFIRMED, CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED, 0);
+            insertInstanceRow(db, "canceled_row", CalendarContract.Instances.STATUS_CANCELED, CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED, 0);
+            insertInstanceRow(db, "declined_row", CalendarContract.Instances.STATUS_CONFIRMED, CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED, 0);
+            insertInstanceRow(db, "all_day_row", null, 0, 1);
+
+            final CalendarManager.SelectionQuery filterAll = CalendarManager.buildEventSelection(
+                    new CalendarManager.EventFilterSettings(true, true, true, true, true));
+            assertEquals(List.of("personal_null_status", "confirmed_ok"), queryTitles(db, filterAll));
+
+            final CalendarManager.SelectionQuery keepAllDay = CalendarManager.buildEventSelection(
+                    new CalendarManager.EventFilterSettings(true, true, false, true, true));
+            assertEquals(List.of("personal_null_status", "confirmed_ok", "all_day_row"), queryTitles(db, keepAllDay));
+        } finally {
+            db.close();
+        }
+    }
+
+    private static void insertInstanceRow(
+            final SQLiteDatabase db,
+            final String title,
+            final Integer status,
+            final Integer selfAttendeeStatus,
+            final Integer allDay
+    ) {
+        final ContentValues values = new ContentValues();
+        values.put("title", title);
+        if (status == null) {
+            values.putNull(CalendarContract.Instances.STATUS);
+        } else {
+            values.put(CalendarContract.Instances.STATUS, status);
+        }
+        if (selfAttendeeStatus == null) {
+            values.putNull(CalendarContract.Instances.SELF_ATTENDEE_STATUS);
+        } else {
+            values.put(CalendarContract.Instances.SELF_ATTENDEE_STATUS, selfAttendeeStatus);
+        }
+        if (allDay == null) {
+            values.putNull(CalendarContract.Instances.ALL_DAY);
+        } else {
+            values.put(CalendarContract.Instances.ALL_DAY, allDay);
+        }
+        db.insert("instances", null, values);
+    }
+
+    private static List<String> queryTitles(final SQLiteDatabase db, final CalendarManager.SelectionQuery query) {
+        final List<String> titles = new ArrayList<>();
+        try (Cursor cursor = db.query("instances", new String[]{"title"}, query.selection(), query.selectionArgs(), null, null, null)) {
+            while (cursor.moveToNext()) {
+                titles.add(cursor.getString(0));
+            }
+        }
+        return titles;
     }
 }

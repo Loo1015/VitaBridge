@@ -66,7 +66,7 @@ public class XiaomiCalendarSyncTest {
     }
 
     @Test
-    public void buildSyncPayloadCapsAtFiftyEventsAndLeavesEmptyListUnflagged() {
+    public void buildSyncPayloadCapsAtFiftyEventsAndExplicitlyClearsDisabledFlag() {
         final List<CalendarEvent> many = new ArrayList<>();
         for (int i = 1; i <= 55; i++) {
             many.add(event(i, "Event " + i, "Work"));
@@ -74,19 +74,22 @@ public class XiaomiCalendarSyncTest {
 
         final CalendarInfo.List capped = XiaomiCalendarService.buildSyncPayload(true, many, START - HOUR);
         assertEquals(50, capped.getEventCount());
-        assertFalse(capped.hasDisabled());
+        assertTrue(capped.hasDisabled());
+        assertFalse(capped.getDisabled());
 
         final CalendarInfo.List empty = XiaomiCalendarService.buildSyncPayload(true, Collections.emptyList(), START - HOUR);
         assertEquals(0, empty.getEventCount());
-        assertFalse(empty.hasDisabled());
+        assertTrue(empty.hasDisabled());
+        assertFalse(empty.getDisabled());
 
         final CalendarInfo.List disabled = XiaomiCalendarService.buildSyncPayload(false, many, START - HOUR);
         assertEquals(0, disabled.getEventCount());
+        assertTrue(disabled.hasDisabled());
         assertTrue(disabled.getDisabled());
     }
 
     @Test
-    public void disablingLastCalendarSendsEmptyPayloadAndDisabledIsDeduplicated() {
+    public void disablingLastCalendarSendsEmptyPayloadReenableClearsDisabledAndForceBypassesDedup() {
         final XiaomiSupport support = mockSupport(true);
         final XiaomiCalendarService service = new XiaomiCalendarService(support);
         final ArgumentCaptor<XiaomiProto.Command> captor = ArgumentCaptor.forClass(XiaomiProto.Command.class);
@@ -100,15 +103,25 @@ public class XiaomiCalendarSyncTest {
         service.syncCalendar(true, Collections.emptyList(), START - HOUR); // duplicate empty skipped
         service.syncCalendar(false, Collections.emptyList(), START - HOUR);
         service.syncCalendar(false, Collections.emptyList(), START - HOUR); // duplicate disabled skipped
+        service.syncCalendar(true, List.of(home), START - HOUR); // re-enable must send disabled=false
+        service.syncCalendar(true, List.of(home), START - HOUR, true); // force bypasses lastSync dedup
 
-        verify(support, times(4)).sendCommand(anyString(), captor.capture());
+        verify(support, times(6)).sendCommand(anyString(), captor.capture());
         final List<XiaomiProto.Command> sent = captor.getAllValues();
 
         assertEquals(2, sent.get(0).getCalendar().getCalendarSync().getEventCount());
         assertEquals(1, sent.get(1).getCalendar().getCalendarSync().getEventCount());
         assertEquals(0, sent.get(2).getCalendar().getCalendarSync().getEventCount());
-        assertFalse(sent.get(2).getCalendar().getCalendarSync().hasDisabled());
+        assertTrue(sent.get(2).getCalendar().getCalendarSync().hasDisabled());
+        assertFalse(sent.get(2).getCalendar().getCalendarSync().getDisabled());
+        assertTrue(sent.get(3).getCalendar().getCalendarSync().hasDisabled());
         assertTrue(sent.get(3).getCalendar().getCalendarSync().getDisabled());
+        assertEquals(1, sent.get(4).getCalendar().getCalendarSync().getEventCount());
+        assertTrue(sent.get(4).getCalendar().getCalendarSync().hasDisabled());
+        assertFalse(sent.get(4).getCalendar().getCalendarSync().getDisabled());
+        assertEquals(1, sent.get(5).getCalendar().getCalendarSync().getEventCount());
+        assertTrue(sent.get(5).getCalendar().getCalendarSync().hasDisabled());
+        assertFalse(sent.get(5).getCalendar().getCalendarSync().getDisabled());
     }
 
     @Test

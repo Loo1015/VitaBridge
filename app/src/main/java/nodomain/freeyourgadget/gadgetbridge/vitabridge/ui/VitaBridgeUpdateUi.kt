@@ -28,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -61,7 +62,46 @@ object VitaBridgeUpdateUi {
     private var coordinator: VitaBridgeForegroundUpdateCoordinator? = null
     private var hostActivityRef: WeakReference<AppCompatActivity>? = null
     private var activeDialogRef: WeakReference<AlertDialog>? = null
-    private var manualCheckInFlight = false
+    private var activeDialogOwnerRef: WeakReference<AppCompatActivity>? = null
+    private var manualCheckJob: Job? = null
+    private var manualCheckActivityRef: WeakReference<AppCompatActivity>? = null
+
+    @VisibleForTesting
+    internal var checkForUpdateRunner: suspend (Context, Boolean) -> VitaBridgeAppUpdater.CheckResult = { ctx, force ->
+        VitaBridgeAppUpdater.checkForUpdateSuspend(ctx, force = force)
+    }
+
+    @VisibleForTesting
+    internal fun resetForTest() {
+        manualCheckJob?.cancel()
+        manualCheckJob = null
+        manualCheckActivityRef = null
+        runCatching { activeDialogRef?.get()?.dismiss() }
+        activeDialogRef = null
+        activeDialogOwnerRef = null
+        hostActivityRef = null
+        coordinator = null
+        checkForUpdateRunner = { ctx, force ->
+            VitaBridgeAppUpdater.checkForUpdateSuspend(ctx, force = force)
+        }
+    }
+
+    private fun hasLiveShowingDialog(): Boolean {
+        val dlg = activeDialogRef?.get()
+        val owner = activeDialogOwnerRef?.get()
+        if (dlg == null || !dlg.isShowing) {
+            activeDialogRef = null
+            activeDialogOwnerRef = null
+            return false
+        }
+        if (owner == null || owner.isFinishing || owner.isDestroyed) {
+            runCatching { dlg.dismiss() }
+            activeDialogRef = null
+            activeDialogOwnerRef = null
+            return false
+        }
+        return true
+    }
 
     private class AndroidPrefsGateway(
         appContext: Context,
@@ -95,7 +135,7 @@ object VitaBridgeUpdateUi {
             checkUpdate = { VitaBridgeAppUpdater.checkForUpdate(appCtx, force = false) },
             canPresentOnHost = { isHostReadyForDialog(hostActivityRef?.get()) },
             isHostStarted = { isHostAtLeastStarted(hostActivityRef?.get()) },
-            isDialogShowing = { activeDialogRef?.get()?.isShowing == true },
+            isDialogShowing = { hasLiveShowingDialog() },
             showDialog = { release ->
                 val host = hostActivityRef?.get()
                 if (host != null && isHostReadyForDialog(host)) {
@@ -143,48 +183,63 @@ object VitaBridgeUpdateUi {
             onFinished?.invoke()
             return
         }
-        if (manualCheckInFlight) return
-        manualCheckInFlight = true
+        val activeJob = manualCheckJob
+        if (activeJob?.isActive == true) {
+            val prevOwner = manualCheckActivityRef?.get()
+            if (prevOwner === activity && !activity.isFinishing && !activity.isDestroyed) {
+                return
+            }
+            activeJob.cancel()
+            manualCheckJob = null
+            manualCheckActivityRef = null
+        }
         val appCtx = activity.applicationContext
+        val activityRef = WeakReference(activity)
         val coord = ensureCoordinator(appCtx)
         coord.onManualCheckStarted()
         Toast.makeText(activity, activity.getString(R.string.vb_update_check_checking), Toast.LENGTH_SHORT).show()
-        activity.lifecycleScope.launch {
+        val job = processScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
-                    VitaBridgeAppUpdater.checkForUpdate(appCtx, force = true)
-                }
-                if (activity.isFinishing || activity.isDestroyed) return@launch
+                val result = checkForUpdateRunner(appCtx, true)
+                val target = activityRef.get()
+                if (target == null || target.isFinishing || target.isDestroyed) return@launch
                 onFinished?.invoke()
                 when (result) {
                     is VitaBridgeAppUpdater.CheckResult.UpdateAvailable -> {
-                        showUpdateDialog(activity, result.release, allowSkip = false)
+                        showUpdateDialog(target, result.release, allowSkip = false)
                     }
                     VitaBridgeAppUpdater.CheckResult.UpToDate -> {
                         Toast.makeText(
-                            activity,
-                            activity.getString(R.string.vb_update_up_to_date, BuildConfig.VERSION_NAME),
+                            target,
+                            target.getString(R.string.vb_update_up_to_date, BuildConfig.VERSION_NAME),
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
                     is VitaBridgeAppUpdater.CheckResult.NetworkError -> {
                         VitaBridgeDialogs.showConfirm(
-                            activity,
-                            title = activity.getText(R.string.vb_update_check_title),
-                            message = activity.getString(R.string.vb_update_check_failed) + "\n(${result.message})",
-                            positiveLabel = activity.getText(R.string.vb_update_action_browser),
-                            negativeLabel = activity.getText(android.R.string.cancel),
+                            target,
+                            title = target.getText(R.string.vb_update_check_title),
+                            message = target.getString(R.string.vb_update_check_failed) + "\n(${result.message})",
+                            positiveLabel = target.getText(R.string.vb_update_action_browser),
+                            negativeLabel = target.getText(android.R.string.cancel),
                         ) {
-                            openBrowser(activity, VitaBridgeAppUpdater.RELEASES_WEB_URL)
+                            openBrowser(target, VitaBridgeAppUpdater.RELEASES_WEB_URL)
                         }
                     }
                     VitaBridgeAppUpdater.CheckResult.Skipped -> Unit
                 }
+            } catch (_: CancellationException) {
+                // Aborted because the caller exited or started a newer check.
             } finally {
-                manualCheckInFlight = false
+                if (manualCheckJob === coroutineContext[Job]) {
+                    manualCheckJob = null
+                    manualCheckActivityRef = null
+                }
                 coord.onManualCheckFinished()
             }
         }
+        manualCheckJob = job
+        manualCheckActivityRef = activityRef
     }
 
     fun showUpdateDialog(
@@ -193,7 +248,7 @@ object VitaBridgeUpdateUi {
         allowSkip: Boolean,
     ): Boolean {
         if (activity.isFinishing || activity.isDestroyed) return false
-        if (activeDialogRef?.get()?.isShowing == true) return false
+        if (hasLiveShowingDialog()) return false
         val dp = { v: Int -> VitaBridgeUiMode.dp(activity, v) }
         val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
 
@@ -279,10 +334,15 @@ object VitaBridgeUpdateUi {
 
         var downloading = false
         var downloadJob: Job? = null
-        var readyApkFile: File? = null
+        var readyApkFile: File? = VitaBridgeAppUpdater.findReusableCachedApk(activity, release)
+        var verifiedInSession = false
         val canDownloadInApp = !release.apkUrl.isNullOrBlank()
         val positiveLabel = activity.getString(
-            if (canDownloadInApp) R.string.vb_update_action_now else R.string.vb_update_action_browser,
+            when {
+                !canDownloadInApp -> R.string.vb_update_action_browser
+                readyApkFile != null -> R.string.vb_update_action_install
+                else -> R.string.vb_update_action_now
+            },
         )
 
         fun tryInstall(apkFile: File, positiveBtn: android.widget.Button) {
@@ -327,7 +387,7 @@ object VitaBridgeUpdateUi {
                     return@showCustomForm
                 }
                 val alreadyDownloaded = readyApkFile?.takeIf { it.isFile }
-                if (alreadyDownloaded != null) {
+                if (alreadyDownloaded != null && verifiedInSession) {
                     tryInstall(alreadyDownloaded, positiveBtn)
                     return@showCustomForm
                 }
@@ -339,12 +399,17 @@ object VitaBridgeUpdateUi {
                 progressBar.isIndeterminate = true
                 statusLabel.isVisible = true
                 statusLabel.setTextColor(ContextCompat.getColor(activity, R.color.vb_ink3))
-                statusLabel.text = activity.getString(R.string.vb_update_downloading_unknown, "0 MB")
+                statusLabel.text = if (alreadyDownloaded != null) {
+                    activity.getString(R.string.vb_update_verifying)
+                } else {
+                    activity.getString(R.string.vb_update_downloading_unknown, "0 MB")
+                }
 
                 val appCtx = activity.applicationContext
                 downloadJob = activity.lifecycleScope.launch {
-                    val res = withContext(Dispatchers.IO) {
-                        runCatching {
+                    var dismissedForInstall = false
+                    try {
+                        val file = withContext(Dispatchers.IO) {
                             VitaBridgeAppUpdater.downloadAndVerifyApk(
                                 context = appCtx,
                                 release = release,
@@ -379,16 +444,18 @@ object VitaBridgeUpdateUi {
                                 },
                             )
                         }
-                    }
-                    downloading = false
-                    if (activity.isFinishing || activity.isDestroyed) return@launch
-                    res.onSuccess { file ->
+                        if (activity.isFinishing || activity.isDestroyed) return@launch
                         readyApkFile = file
+                        verifiedInSession = true
                         progressBar.isIndeterminate = false
                         progressBar.progress = 100
+                        val beforeShowing = dialogRef?.isShowing == true
                         tryInstall(file, positiveBtn)
-                    }.onFailure { err ->
-                        if (err is CancellationException) return@onFailure
+                        dismissedForInstall = beforeShowing && dialogRef?.isShowing != true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (err: Throwable) {
+                        if (activity.isFinishing || activity.isDestroyed) return@launch
                         progressBar.isVisible = false
                         statusLabel.isVisible = true
                         statusLabel.setTextColor(ContextCompat.getColor(activity, R.color.vb_coral))
@@ -397,9 +464,14 @@ object VitaBridgeUpdateUi {
                         } else {
                             activity.getString(R.string.vb_update_download_failed, err.message ?: err.javaClass.simpleName)
                         }
-                        positiveBtn.isEnabled = true
-                        positiveBtn.alpha = 1f
                         positiveBtn.text = activity.getString(R.string.vb_update_action_now)
+                    } finally {
+                        downloading = false
+                        downloadJob = null
+                        if (!dismissedForInstall && !activity.isFinishing && !activity.isDestroyed && dialogRef?.isShowing == true) {
+                            positiveBtn.isEnabled = true
+                            positiveBtn.alpha = 1f
+                        }
                     }
                 }
             }
@@ -408,29 +480,46 @@ object VitaBridgeUpdateUi {
         }
         dialogRef = dialog
         activeDialogRef = WeakReference(dialog)
+        activeDialogOwnerRef = WeakReference(activity)
+        fun clearActiveDialog() {
+            if (activeDialogRef?.get() === dialog) {
+                activeDialogRef = null
+                activeDialogOwnerRef = null
+            }
+        }
         lateinit var lifecycleObserver: LifecycleEventObserver
         lifecycleObserver = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_DESTROY) {
-                if (dialog.isShowing) {
-                    if (activity.isChangingConfigurations && allowSkip && !downloading) {
-                        coordinator?.requeuePendingOnConfigChange(release)
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    if (!downloading && dialog.isShowing) {
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                            isEnabled = true
+                            alpha = 1f
+                        }
                     }
-                    runCatching { dialog.dismiss() }
                 }
-                activity.lifecycle.removeObserver(lifecycleObserver)
-                if (activeDialogRef?.get() === dialog) {
-                    activeDialogRef = null
+                Lifecycle.Event.ON_DESTROY -> {
+                    downloadJob?.cancel()
+                    if (dialog.isShowing) {
+                        if (activity.isChangingConfigurations && allowSkip && !downloading) {
+                            coordinator?.requeuePendingOnConfigChange(release)
+                        }
+                        runCatching { dialog.dismiss() }
+                    }
+                    activity.lifecycle.removeObserver(lifecycleObserver)
+                    clearActiveDialog()
                 }
+                else -> Unit
             }
         }
         activity.lifecycle.addObserver(lifecycleObserver)
-        dialog.setOnDismissListener {
+        val cleanup = {
             activity.lifecycle.removeObserver(lifecycleObserver)
             downloadJob?.cancel()
-            if (activeDialogRef?.get() === dialog) {
-                activeDialogRef = null
-            }
+            clearActiveDialog()
         }
+        dialog.setOnCancelListener { cleanup() }
+        dialog.setOnDismissListener { cleanup() }
         return true
     }
 

@@ -279,7 +279,7 @@ public class CalendarReceiver extends ContentObserver {
         try {
             final ProviderInfo providerInfo = mContext.getPackageManager().resolveContentProvider(CalendarContract.AUTHORITY, 0);
             if (providerInfo != null) {
-                mContext.getContentResolver().registerContentObserver(CalendarContract.Events.CONTENT_URI, true, this);
+                mContext.getContentResolver().registerContentObserver(CalendarContract.CONTENT_URI, true, this);
             }
         } catch (final Exception e) {
             LOG.error("Failed to register calendar content observer", e);

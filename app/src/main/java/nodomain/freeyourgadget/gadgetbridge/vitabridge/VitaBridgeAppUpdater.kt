@@ -22,9 +22,13 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -38,6 +42,7 @@ import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -60,6 +65,82 @@ object VitaBridgeAppUpdater {
     const val AUTO_CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
     private const val MAX_REDIRECT_HOPS = 5
     private const val UPDATES_CACHE_DIR = "updates"
+    private const val VERIFIED_SIDECAR_SUFFIX = ".verified"
+
+    internal data class VerifiedSidecar(
+        val tagName: String,
+        val sizeBytes: Long,
+        val sha256: String,
+    )
+
+    internal fun apkFileName(release: UpdateRelease): String =
+        (release.apkName ?: "VitaBridge-${release.tagName}.apk")
+            .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+            .let { if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk" }
+
+    internal fun updatesCacheDir(context: Context): File = File(context.cacheDir, UPDATES_CACHE_DIR)
+
+    internal fun cachedApkFile(context: Context, release: UpdateRelease): File =
+        File(updatesCacheDir(context), apkFileName(release))
+
+    internal fun verifiedSidecarFile(apkFile: File): File =
+        File(apkFile.parentFile, "${apkFile.name}$VERIFIED_SIDECAR_SUFFIX")
+
+    internal fun writeVerifiedSidecar(apkFile: File, tagName: String, sha256: String) {
+        val sidecar = verifiedSidecarFile(apkFile)
+        val content = "$tagName:${apkFile.length()}:${sha256.lowercase(Locale.US)}"
+        runCatching { sidecar.writeText(content, Charsets.UTF_8) }
+    }
+
+    internal fun parseVerifiedSidecar(file: File): VerifiedSidecar? {
+        if (!file.isFile) return null
+        val text = runCatching { file.readText(Charsets.UTF_8).trim() }.getOrNull() ?: return null
+        val parts = text.split(':')
+        if (parts.size != 3) return null
+        val tag = parts[0].trim().takeIf { it.isNotEmpty() } ?: return null
+        val size = parts[1].trim().toLongOrNull()?.takeIf { it > 0L } ?: return null
+        val sha = parseExpectedSha256(parts[2].trim()) ?: return null
+        return VerifiedSidecar(tag, size, sha)
+    }
+
+    /**
+     * Fast local check (no network): returns the cached APK iff it exists, passes ZIP magic,
+     * matches the release size (when known), and has a matching `.verified` sidecar.
+     */
+    fun findReusableCachedApk(context: Context, release: UpdateRelease): File? {
+        val apkFile = cachedApkFile(context, release)
+        if (!apkFile.isFile || !hasZipMagic(apkFile)) return null
+        if (release.apkSizeBytes > 0L && apkFile.length() != release.apkSizeBytes) return null
+        val sidecar = parseVerifiedSidecar(verifiedSidecarFile(apkFile)) ?: return null
+        if (sidecar.tagName != release.tagName || sidecar.sizeBytes != apkFile.length()) return null
+        return apkFile
+    }
+
+    internal fun isCachedApkVerified(
+        apkFile: File,
+        release: UpdateRelease,
+        remoteExpectedSha256: String?,
+    ): Boolean {
+        if (!apkFile.isFile || !hasZipMagic(apkFile)) return false
+        if (release.apkSizeBytes > 0L && apkFile.length() != release.apkSizeBytes) return false
+        val actualSha = computeSha256(apkFile)
+        if (remoteExpectedSha256 != null) {
+            return actualSha.equals(remoteExpectedSha256, ignoreCase = true)
+        }
+        val sidecar = parseVerifiedSidecar(verifiedSidecarFile(apkFile)) ?: return false
+        return sidecar.tagName == release.tagName &&
+            sidecar.sizeBytes == apkFile.length() &&
+            actualSha.equals(sidecar.sha256, ignoreCase = true)
+    }
+
+    private fun pruneStaleCacheFiles(cacheDir: File, keep: Set<File> = emptySet()) {
+        val keepPaths = keep.map { it.canonicalPath }.toSet()
+        cacheDir.listFiles()?.forEach { file ->
+            if (runCatching { file.canonicalPath }.getOrNull() !in keepPaths) {
+                runCatching { file.delete() }
+            }
+        }
+    }
 
     data class AppVersion(
         val major: Int,
@@ -390,11 +471,40 @@ object VitaBridgeAppUpdater {
         return if (lines.length > 1400) lines.take(1400).trimEnd() + "\n…" else lines
     }
 
+    suspend fun checkForUpdateSuspend(
+        context: Context,
+        force: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ): CheckResult {
+        val activeCall = AtomicReference<Call?>(null)
+        val completionHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                activeCall.get()?.cancel()
+            }
+        }
+        return try {
+            withContext(Dispatchers.IO) {
+                checkForUpdate(
+                    context = context,
+                    force = force,
+                    nowMs = nowMs,
+                    currentVersionName = currentVersionName,
+                    activeCallCallback = { activeCall.set(it) },
+                )
+            }
+        } finally {
+            completionHandle?.dispose()
+            activeCall.set(null)
+        }
+    }
+
     fun checkForUpdate(
         context: Context,
         force: Boolean,
         nowMs: Long = System.currentTimeMillis(),
         currentVersionName: String = BuildConfig.VERSION_NAME,
+        activeCallCallback: ((Call?) -> Unit)? = null,
     ): CheckResult {
         if (!BuildConfig.INTERNET_ACCESS) return CheckResult.Skipped
         val prefs = VitaBridgePrefs(context)
@@ -428,28 +538,34 @@ object VitaBridgeAppUpdater {
                 reqBuilder.header("If-None-Match", etag)
             }
             val jsonText = try {
-                client.newCall(reqBuilder.build()).execute().use { resp ->
-                    when (resp.code) {
-                        304 -> cachedJson
-                        in 200..299 -> {
-                            val body = resp.body.string()
-                            if (body.isNotBlank()) {
-                                prefs.cachedUpdateReleasesJson = body
-                                if (sourceIdx == 0) {
-                                    resp.header("ETag")?.takeIf { it.isNotBlank() }?.let { prefs.updateCheckEtag = it }
+                val call = client.newCall(reqBuilder.build())
+                activeCallCallback?.invoke(call)
+                try {
+                    call.execute().use { resp ->
+                        when (resp.code) {
+                            304 -> cachedJson
+                            in 200..299 -> {
+                                val body = resp.body.string()
+                                if (body.isNotBlank()) {
+                                    prefs.cachedUpdateReleasesJson = body
+                                    if (sourceIdx == 0) {
+                                        resp.header("ETag")?.takeIf { it.isNotBlank() }?.let { prefs.updateCheckEtag = it }
+                                    }
+                                    body
+                                } else {
+                                    errors += "Empty response ($url)"
+                                    null
                                 }
-                                body
-                            } else {
-                                errors += "Empty response ($url)"
+                            }
+                            else -> {
+                                LOG.warn("Update check tier {} returned HTTP {}", sourceIdx + 1, resp.code)
+                                errors += "HTTP ${resp.code}"
                                 null
                             }
                         }
-                        else -> {
-                            LOG.warn("Update check tier {} returned HTTP {}", sourceIdx + 1, resp.code)
-                            errors += "HTTP ${resp.code}"
-                            null
-                        }
                     }
+                } finally {
+                    activeCallCallback?.invoke(null)
                 }
             } catch (e: Exception) {
                 LOG.warn("Update check tier {} failed: {}", sourceIdx + 1, e.javaClass.simpleName)
@@ -475,13 +591,19 @@ object VitaBridgeAppUpdater {
                 .header("User-Agent", "VitaBridge/$currentVersionName")
                 .build()
             val atomXml = try {
-                client.newCall(atomReq).execute().use { resp ->
-                    if (resp.code in 200..299) {
-                        resp.body.string().takeIf { it.isNotBlank() }
-                    } else {
-                        errors += "Atom HTTP ${resp.code}"
-                        null
+                val call = client.newCall(atomReq)
+                activeCallCallback?.invoke(call)
+                try {
+                    call.execute().use { resp ->
+                        if (resp.code in 200..299) {
+                            resp.body.string().takeIf { it.isNotBlank() }
+                        } else {
+                            errors += "Atom HTTP ${resp.code}"
+                            null
+                        }
                     }
+                } finally {
+                    activeCallCallback?.invoke(null)
                 }
             } catch (e: Exception) {
                 LOG.warn("Update check tier 3 (atom) failed: {}", e.javaClass.simpleName)
@@ -520,14 +642,40 @@ object VitaBridgeAppUpdater {
         val fallbackUrl = release.apkUrl?.takeIf { isTrustedUrl(it) }
         val candidates = listOfNotNull(trackedUrl, fallbackUrl).distinct()
         if (candidates.isEmpty()) throw IOException("No trusted APK download URL")
-        val cacheDir = File(context.cacheDir, UPDATES_CACHE_DIR).apply { mkdirs() }
-        cacheDir.listFiles()?.forEach { old -> runCatching { old.delete() } }
-
-        val safeName = (release.apkName ?: "VitaBridge-${release.tagName}.apk")
-            .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
-            .let { if (it.endsWith(".apk", ignoreCase = true)) it else "$it.apk" }
+        val cacheDir = updatesCacheDir(context).apply { mkdirs() }
+        val safeName = apkFileName(release)
         val partFile = File(cacheDir, "$safeName.part")
         val targetFile = File(cacheDir, safeName)
+        val sidecarFile = verifiedSidecarFile(targetFile)
+        val shaUrl = release.sha256Url?.takeIf { isTrustedUrl(it) }
+
+        // Cache hit path: never delete existing verified APK upfront.
+        if (targetFile.isFile && hasZipMagic(targetFile) &&
+            (release.apkSizeBytes <= 0L || targetFile.length() == release.apkSizeBytes)
+        ) {
+            onVerifying()
+            currentCoroutineContext().ensureActive()
+            val remoteExpectedSha = if (shaUrl != null) {
+                runCatching {
+                    executeTrustedGetCancellable(shaUrl, apiClient()).use { resp ->
+                        if (resp.isSuccessful) parseExpectedSha256(resp.body?.string().orEmpty()) else null
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+            currentCoroutineContext().ensureActive()
+            if (isCachedApkVerified(targetFile, release, remoteExpectedSha)) {
+                val actualSha = remoteExpectedSha ?: parseVerifiedSidecar(sidecarFile)?.sha256 ?: computeSha256(targetFile)
+                writeVerifiedSidecar(targetFile, release.tagName, actualSha)
+                pruneStaleCacheFiles(cacheDir, keep = setOf(targetFile, sidecarFile))
+                onProgress(targetFile.length(), targetFile.length())
+                return targetFile
+            }
+        }
+
+        // Cache miss path: prune stale cache files before downloading fresh APK.
+        pruneStaleCacheFiles(cacheDir)
 
         try {
             var lastFailure: IOException? = null
@@ -550,18 +698,17 @@ object VitaBridgeAppUpdater {
                 throw IOException("Downloaded file is not a valid APK archive")
             }
 
-            val shaUrl = release.sha256Url?.takeIf { isTrustedUrl(it) }
+            val actualSha = computeSha256(partFile)
             if (shaUrl != null) {
                 onVerifying()
                 currentCoroutineContext().ensureActive()
-                val shaText = executeTrustedGet(shaUrl, apiClient()).use { resp ->
+                val shaText = executeTrustedGetCancellable(shaUrl, apiClient()).use { resp ->
                     if (!resp.isSuccessful) throw IOException("SHA-256 HTTP ${resp.code}")
                     resp.body?.string().orEmpty()
                 }
                 val expected = parseExpectedSha256(shaText)
                     ?: throw ChecksumMismatchException("Invalid .sha256 file format")
-                val actual = computeSha256(partFile)
-                if (!actual.equals(expected, ignoreCase = true)) {
+                if (!actualSha.equals(expected, ignoreCase = true)) {
                     throw ChecksumMismatchException("SHA-256 mismatch")
                 }
             }
@@ -571,10 +718,12 @@ object VitaBridgeAppUpdater {
                 partFile.copyTo(targetFile, overwrite = true)
                 partFile.delete()
             }
+            writeVerifiedSidecar(targetFile, release.tagName, actualSha)
             return targetFile
         } catch (t: Throwable) {
             runCatching { partFile.delete() }
             runCatching { targetFile.delete() }
+            runCatching { sidecarFile.delete() }
             throw t
         }
     }
@@ -585,7 +734,7 @@ object VitaBridgeAppUpdater {
         partFile: File,
         onProgress: (bytesRead: Long, totalBytes: Long) -> Unit,
     ) {
-        executeTrustedGet(url, downloadClient()).use { resp ->
+        executeTrustedGetCancellable(url, downloadClient()).use { resp ->
             if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
             val body = resp.body ?: throw IOException("Empty APK body")
             val total = body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes
@@ -664,7 +813,26 @@ object VitaBridgeAppUpdater {
             header[3] == 0x04.toByte()
     }
 
-    private fun executeTrustedGet(initialUrl: String, client: OkHttpClient): Response {
+    private suspend fun executeTrustedGetCancellable(initialUrl: String, client: OkHttpClient): Response {
+        val activeCall = AtomicReference<Call?>(null)
+        val completionHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                activeCall.get()?.cancel()
+            }
+        }
+        return try {
+            executeTrustedGet(initialUrl, client) { activeCall.set(it) }
+        } finally {
+            completionHandle?.dispose()
+            activeCall.set(null)
+        }
+    }
+
+    private fun executeTrustedGet(
+        initialUrl: String,
+        client: OkHttpClient,
+        activeCallCallback: ((Call?) -> Unit)? = null,
+    ): Response {
         var url = initialUrl
         repeat(MAX_REDIRECT_HOPS + 1) {
             if (!isTrustedUrl(url)) throw IOException("Untrusted update host")
@@ -672,7 +840,13 @@ object VitaBridgeAppUpdater {
                 .url(url)
                 .header("User-Agent", "VitaBridge/${BuildConfig.VERSION_NAME}")
                 .build()
-            val resp = client.newCall(req).execute()
+            val call = client.newCall(req)
+            activeCallCallback?.invoke(call)
+            val resp = try {
+                call.execute()
+            } finally {
+                activeCallCallback?.invoke(null)
+            }
             if (resp.code in listOf(301, 302, 303, 307, 308)) {
                 val loc = resp.header("Location")
                 resp.close()

@@ -60,7 +60,7 @@ abstract class GitDirtyFlagValueSource : ValueSource<String, GitValueSourceParam
         return try {
             val output = ByteArrayOutputStream()
             execOperations.exec {
-                commandLine("git", "status", "--porcelain")
+                commandLine("git", "-c", "core.fileMode=false", "diff", "--ignore-cr-at-eol", "--name-only", "HEAD")
                 standardOutput = output
             }
             val status = output.toString(StandardCharsets.UTF_8).trim()

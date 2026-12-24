@@ -152,7 +152,7 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
             TextView(this).apply {
                 text = getString(R.string.vb_r2_hc_about_version_copy, versionStr)
                 textSize = 12.5f
-                setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_teal_ink))
+                setTextColor(ContextCompat.getColor(this@VitaBridgeAboutActivity, R.color.vb_button_tonal_ink))
                 setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
                 setPadding(dp(12), dp(5), dp(12), dp(5))
                 isClickable = true

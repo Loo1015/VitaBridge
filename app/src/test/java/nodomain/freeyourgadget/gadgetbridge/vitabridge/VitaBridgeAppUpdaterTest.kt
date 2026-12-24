@@ -285,6 +285,56 @@ class VitaBridgeAppUpdaterTest {
         assertNull(VitaBridgeAppUpdater.hasCachedNewerUpdate(prefs, currentVersionName = "0.1.0"))
     }
 
+    @Test
+    fun cachedApkVerificationReusesValidFileAndRejectsTamperedOrStaleCache() {
+        val tempRoot = File.createTempFile("vb-cache-test-", "").apply {
+            delete()
+            mkdirs()
+        }
+        try {
+            val zipBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04) + "vitabridge-apk-payload".toByteArray()
+            val apkFile = File(tempRoot, "VitaBridge-v0.2.5-release.apk").apply { writeBytes(zipBytes) }
+            val sha = VitaBridgeAppUpdater.computeSha256(apkFile)
+            VitaBridgeAppUpdater.writeVerifiedSidecar(apkFile, "v0.2.5", sha)
+
+            val release = VitaBridgeAppUpdater.UpdateRelease(
+                tagName = "v0.2.5",
+                version = VitaBridgeAppUpdater.AppVersion.parse("0.2.5")!!,
+                title = "VitaBridge v0.2.5",
+                notes = "",
+                htmlUrl = "https://github.com/Loo1015/VitaBridge/releases/tag/v0.2.5",
+                apkUrl = "https://github.com/Loo1015/VitaBridge/releases/download/v0.2.5/VitaBridge-v0.2.5-release.apk",
+                apkName = "VitaBridge-v0.2.5-release.apk",
+                apkSizeBytes = zipBytes.size.toLong(),
+                sha256Url = "https://github.com/Loo1015/VitaBridge/releases/download/v0.2.5/VitaBridge-v0.2.5-release.apk.sha256",
+                isPrerelease = false,
+                publishedAt = null,
+            )
+
+            // Matches sidecar + size + ZIP magic.
+            assertTrue(VitaBridgeAppUpdater.isCachedApkVerified(apkFile, release, remoteExpectedSha256 = null))
+            // Matches explicit remote SHA.
+            assertTrue(VitaBridgeAppUpdater.isCachedApkVerified(apkFile, release, remoteExpectedSha256 = sha))
+            // Rejects mismatched remote SHA (e.g. re-published release).
+            assertFalse(VitaBridgeAppUpdater.isCachedApkVerified(apkFile, release, remoteExpectedSha256 = "0".repeat(64)))
+            // Rejects wrong tag in sidecar.
+            assertFalse(VitaBridgeAppUpdater.isCachedApkVerified(apkFile, release.copy(tagName = "v0.2.6"), remoteExpectedSha256 = null))
+            // Rejects size mismatch.
+            assertFalse(VitaBridgeAppUpdater.isCachedApkVerified(apkFile, release.copy(apkSizeBytes = zipBytes.size + 10L), remoteExpectedSha256 = null))
+
+            // Tampering bytes invalidates cache verification.
+            apkFile.writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04) + "corrupted!-apk-payload".toByteArray())
+            assertFalse(VitaBridgeAppUpdater.isCachedApkVerified(apkFile, release, remoteExpectedSha256 = null))
+
+            // Missing sidecar invalidates offline reuse.
+            apkFile.writeBytes(zipBytes)
+            VitaBridgeAppUpdater.verifiedSidecarFile(apkFile).delete()
+            assertFalse(VitaBridgeAppUpdater.isCachedApkVerified(apkFile, release, remoteExpectedSha256 = null))
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
     private class InMemorySharedPreferences : SharedPreferences {
         private val data = linkedMapOf<String, Any?>()
 

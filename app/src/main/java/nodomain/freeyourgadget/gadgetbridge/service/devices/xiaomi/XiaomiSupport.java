@@ -53,6 +53,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.Contact;
 import nodomain.freeyourgadget.gadgetbridge.model.MusicSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.MusicStateSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
+import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes;
 import nodomain.freeyourgadget.gadgetbridge.model.Reminder;
 import nodomain.freeyourgadget.gadgetbridge.model.WorldClock;
 import nodomain.freeyourgadget.gadgetbridge.externalevents.sleepasandroid.SleepAsAndroidAction;
@@ -403,6 +404,10 @@ public class XiaomiSupport extends AbstractBluetoothDeviceSupport {
     @Override
     public void onFetchRecordedData(final int dataTypes) {
         healthService.onFetchRecordedData(dataTypes);
+        if ((dataTypes & RecordedDataTypes.TYPE_SYNC) == RecordedDataTypes.TYPE_SYNC
+                && getCoordinator().supportsCalendarEvents(getDevice())) {
+            calendarService.syncCalendar(true);
+        }
     }
 
     @Override

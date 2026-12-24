@@ -7,10 +7,10 @@
     <color name="apple_blue_light" type="color">#0FB5A6</color>
     <color name="apple_blue_dark" type="color">#22CCBC</color>
 
-    <color name="subtab_pill_light" type="color">#DDF5F1</color>
-    <color name="subtab_pill_on_light" type="color">#0A857A</color>
-    <color name="subtab_pill_dark" type="color">#17393E</color>
-    <color name="subtab_pill_on_dark" type="color">#3FE0C8</color>
+    <color name="subtab_pill_light" type="color">#EDF1F4</color>
+    <color name="subtab_pill_on_light" type="color">#0F2230</color>
+    <color name="subtab_pill_dark" type="color">#1B2C38</color>
+    <color name="subtab_pill_on_dark" type="color">#E8EEF2</color>
 
     <!-- Light mode: calm cool paper #F2F5F7 + crisp white #FFFFFF cards + slate ink #0F2230 -->
     <color name="window_background_light" type="color">#F2F5F7</color>

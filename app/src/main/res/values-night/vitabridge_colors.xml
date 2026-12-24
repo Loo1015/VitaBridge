@@ -19,9 +19,13 @@
     <!-- Ink on the onboarding CTA. Kept dark on the brighter dark-palette teal (#22CCBC): 8.1:1, white would be 2.2:1. -->
     <color name="vb_welcome_on_teal">@color/vb_on_accent</color>
     <color name="vb_teal_ink">#3FE0C8</color>
-    <color name="vb_teal_tint">#2E1FC8C0</color>
-    <color name="vb_button_tonal_bg">#241FC8C0</color>
-    <color name="vb_button_tonal_stroke">#423FE0C8</color>
+    <color name="vb_nav_indicator">#2E1FC8C0</color>
+    <color name="vb_button_primary_bg">#E8EEF2</color>
+    <color name="vb_button_primary_ink">#0F2230</color>
+    <color name="vb_button_tonal_ink">#E8EEF2</color>
+    <color name="vb_teal_tint">#1B2C38</color>
+    <color name="vb_button_tonal_bg">#1B2C38</color>
+    <color name="vb_button_tonal_stroke">#2C4150</color>
     <color name="vb_teal_glow">#1A1FC8C0</color>
     <color name="vb_amber_glow">#12F6B91C</color>
 
@@ -67,8 +71,8 @@
     <!-- Devices page stitched micro-seam modules (Dark & AMOLED) -->
     <color name="vb_dev_on_orb">#FFFFFF</color>
     <color name="vb_dev_battery_stroke">#7AE2EEF6</color>
-    <color name="vb_dev_teal_header">#133134</color>
-    <color name="vb_dev_teal_piece">#133134</color>
+    <color name="vb_dev_teal_header">#14363A</color>
+    <color name="vb_dev_teal_piece">#14363A</color>
     <color name="vb_dev_teal_orb">#149A8A</color>
     <color name="vb_dev_teal_ink">#EDF8F7</color>
     <color name="vb_dev_teal_ink2">#8EBDB7</color>
@@ -77,11 +81,11 @@
     <color name="vb_dev_teal_bar_fill">#2ED1BA</color>
     <color name="vb_dev_teal_dash">#5760E9D5</color>
     <color name="vb_dev_teal_dash_bg">#8C122B2D</color>
-    <color name="vb_dev_teal_amoled_header">#0D2223</color>
-    <color name="vb_dev_teal_amoled_piece">#0D2223</color>
-    <color name="vb_dev_teal_amoled_stroke">#1B3B3D</color>
-    <color name="vb_dev_blue_header">#112C45</color>
-    <color name="vb_dev_blue_piece">#112C45</color>
+    <color name="vb_dev_teal_amoled_header">#0E2628</color>
+    <color name="vb_dev_teal_amoled_piece">#0E2628</color>
+    <color name="vb_dev_teal_amoled_stroke">#1C3E40</color>
+    <color name="vb_dev_blue_header">#122F4A</color>
+    <color name="vb_dev_blue_piece">#122F4A</color>
     <color name="vb_dev_blue_orb">#1A82E2</color>
     <color name="vb_dev_blue_ink">#EDF5FD</color>
     <color name="vb_dev_blue_ink2">#8FB4D6</color>
@@ -91,11 +95,11 @@
     <color name="vb_dev_blue_bar_fill">#3B9EFF</color>
     <color name="vb_dev_blue_dash">#5772C0FF</color>
     <color name="vb_dev_blue_dash_bg">#8C10273E</color>
-    <color name="vb_dev_blue_amoled_header">#0B1E32</color>
-    <color name="vb_dev_blue_amoled_piece">#0B1E32</color>
-    <color name="vb_dev_blue_amoled_stroke">#173A5C</color>
-    <color name="vb_dev_slate_header">#1C2A36</color>
-    <color name="vb_dev_slate_piece">#1C2A36</color>
+    <color name="vb_dev_blue_amoled_header">#0C2238</color>
+    <color name="vb_dev_blue_amoled_piece">#0C2238</color>
+    <color name="vb_dev_blue_amoled_stroke">#183C5E</color>
+    <color name="vb_dev_slate_header">#1C2C39</color>
+    <color name="vb_dev_slate_piece">#1C2C39</color>
     <color name="vb_dev_slate_orb">#61798E</color>
     <color name="vb_dev_slate_ink">#EDF3F8</color>
     <color name="vb_dev_slate_ink2">#A0B4C5</color>
@@ -104,7 +108,7 @@
     <color name="vb_dev_slate_bar_fill">#849FB6</color>
     <color name="vb_dev_slate_dash">#579EB5C8</color>
     <color name="vb_dev_slate_dash_bg">#8C182530</color>
-    <color name="vb_dev_slate_amoled_header">#131E27</color>
-    <color name="vb_dev_slate_amoled_piece">#131E27</color>
+    <color name="vb_dev_slate_amoled_header">#14202A</color>
+    <color name="vb_dev_slate_amoled_piece">#14202A</color>
     <color name="vb_dev_slate_amoled_stroke">#263847</color>
 </resources>

@@ -209,7 +209,7 @@ object VitaBridgeUiMode {
         nav.foreground = ContextCompat.getDrawable(context, R.drawable.vb_bg_nav_divider)
         nav.itemIconTintList = ContextCompat.getColorStateList(context, R.color.vb_bottom_nav_icon_color)
         nav.itemTextColor = ContextCompat.getColorStateList(context, R.color.vb_bottom_nav_text_color)
-        nav.itemActiveIndicatorColor = ContextCompat.getColorStateList(context, R.color.vb_teal_tint)
+        nav.itemActiveIndicatorColor = ContextCompat.getColorStateList(context, R.color.vb_nav_indicator)
         nav.itemActiveIndicatorWidth = dp(context, 64)
         nav.itemActiveIndicatorHeight = dp(context, 32)
         nav.itemTextAppearanceActive = R.style.TextAppearance_VitaBridge_NavActive

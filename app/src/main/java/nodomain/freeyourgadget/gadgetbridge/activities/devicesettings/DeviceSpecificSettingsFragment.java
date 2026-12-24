@@ -48,6 +48,8 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.media.AudioManager;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -64,6 +66,7 @@ import androidx.preference.Preference;
 import androidx.preference.PreferenceCategory;
 import androidx.preference.PreferenceScreen;
 import androidx.preference.SwitchPreferenceCompat;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.bytehamster.lib.preferencesearch.SearchConfiguration;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -613,7 +616,12 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
      * delayed execution so that the preferences are applied first
      */
     private void invokeLater(Runnable runnable) {
-        getListView().post(runnable);
+        final RecyclerView listView = getListView();
+        if (listView != null) {
+            listView.post(runnable);
+        } else {
+            new Handler(Looper.getMainLooper()).post(runnable);
+        }
     }
 
     /*

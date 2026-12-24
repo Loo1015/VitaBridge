@@ -16,11 +16,22 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.os.Bundle
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
+import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
+import com.mobeta.android.dslv.DragSortListPreference
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsFragment
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiPreferences
 import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
+import org.robolectric.Robolectric
+import androidx.appcompat.app.AppCompatActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -198,5 +209,78 @@ class VitaBridgeSettingsGrouperTest {
 
         assertNull(screen.findPreference<Preference>("vb_dev_settings_initial_prefs_toggle"))
         assertTrue(screen.findPreference<Preference>("pref_wearlocation")!!.isVisible)
+    }
+
+    @Test
+    fun reparentingDragSortListPreferenceDoesNotFireChangeListener() {
+        val context = RuntimeEnvironment.getApplication()
+        val manager = PreferenceManager(context)
+        val screen = manager.createPreferenceScreen(context)
+        val sortable = DragSortListPreference(context, null).apply {
+            key = "display_items_sortable"
+            entries = arrayOf("A", "B")
+            entryValues = arrayOf("a", "b")
+            setDefaultValue(arrayOf<CharSequence>("a"))
+        }
+        screen.addPreference(sortable)
+
+        var listenerCalls = 0
+        sortable.setOnPreferenceChangeListener { _, _ ->
+            listenerCalls++
+            true
+        }
+
+        // Simulate groupSubScreen() removing and re-adding into a new PreferenceCategory.
+        screen.removePreference(sortable)
+        val category = PreferenceCategory(context).apply { key = "vb_sub_test" }
+        screen.addPreference(category)
+        category.addPreference(sortable)
+
+        assertEquals(0, listenerCalls)
+    }
+
+    @Test
+    fun miBand8ProDisplaySubScreenOpensWithoutNpeAndGroupsItems() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val address = "11:22:33:44:55:66"
+        val device = GBDevice(address, "Xiaomi Smart Band 8 Pro 1234", "Xiaomi Smart Band 8 Pro", null, DeviceType.MIBAND8PRO)
+        GBApplication.getDeviceSpecificSharedPrefs(address).edit()
+            .putBoolean(XiaomiPreferences.FEAT_DISPLAY_ITEMS, true)
+            .putBoolean(XiaomiPreferences.FEAT_WIDGETS, true)
+            .putBoolean(XiaomiPreferences.FEAT_PASSWORD, true)
+            .putString("display_items_sortable_possible_values", "1,2")
+            .putString("display_items_sortable_possible_value_labels", "Status,Heart rate")
+            .commit()
+
+        val controller = Robolectric.buildActivity(AppCompatActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            activity.setTheme(R.style.GadgetbridgeTheme)
+            val method = DeviceSpecificSettingsFragment::class.java.getDeclaredMethod(
+                "newInstance",
+                GBDevice::class.java,
+                DeviceSettingsActivity.MENU_ENTRY_POINTS::class.java,
+            )
+            method.isAccessible = true
+            val fragment = method.invoke(
+                null,
+                device,
+                DeviceSettingsActivity.MENU_ENTRY_POINTS.DEVICE_SETTINGS,
+            ) as DeviceSpecificSettingsFragment
+            val args = fragment.arguments ?: Bundle()
+            args.putString(PreferenceFragmentCompat.ARG_PREFERENCE_ROOT, "pref_screen_display")
+            fragment.arguments = args
+
+            activity.supportFragmentManager.beginTransaction()
+                .add(android.R.id.content, fragment)
+                .commitNow()
+
+            assertNotNull(fragment.findPreference<Preference>("display_items_sortable"))
+            assertNotNull(fragment.findPreference<Preference>("pref_widgets"))
+            assertNotNull(fragment.findPreference<Preference>("pref_password_enabled"))
+            assertNotNull(fragment.findPreference<Preference>("pref_password"))
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 }

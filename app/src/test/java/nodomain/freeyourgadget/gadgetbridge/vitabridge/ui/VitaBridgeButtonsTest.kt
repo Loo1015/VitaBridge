@@ -93,8 +93,8 @@ class VitaBridgeButtonsTest {
     fun fullTextColorsComeFromTheSemanticOnColorTokens() {
         val ctx = context()
         val expected = mapOf(
-            Tone.PRIMARY to R.color.vb_on_accent,
-            Tone.TONAL to R.color.vb_teal_ink,
+            Tone.PRIMARY to R.color.vb_button_primary_ink,
+            Tone.TONAL to R.color.vb_button_tonal_ink,
             Tone.SECONDARY to R.color.vb_ink2,
             Tone.DANGER_SOLID to R.color.vb_on_danger,
             Tone.DANGER_TONAL to R.color.vb_coral,

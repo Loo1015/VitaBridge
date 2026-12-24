@@ -144,7 +144,7 @@ class VitaBridgeTodayEmptyStateTest {
                 assertEquals(dp(ctx, 48), capsule.minimumHeight)
                 val pill = VitaBridgeButtons.pillOf(capsule)
                 assertEquals(state.actions[index], pill.text.toString())
-                assertEquals(ctx.getColor(R.color.vb_teal_ink), pill.currentTextColor)
+                assertEquals(ctx.getColor(R.color.vb_button_tonal_ink), pill.currentTextColor)
                 assertTrue(pill.background != null)
                 capsule.performClick()
             }

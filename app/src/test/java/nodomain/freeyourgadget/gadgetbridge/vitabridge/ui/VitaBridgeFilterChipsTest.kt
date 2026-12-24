@@ -37,7 +37,7 @@ class VitaBridgeFilterChipsTest {
         val chips = VitaBridgeFilterChips.build(ctx, listOf("全部 12", "手表 3"), selectedIndex = 0) {}
         val selected = chips.chips[0]
         assertTrue(selected.isSelected)
-        assertEquals(ctx.getColor(R.color.vb_on_accent), chips.labels[0].currentTextColor)
+        assertEquals(ctx.getColor(R.color.vb_button_primary_ink), chips.labels[0].currentTextColor)
         assertNull("48dp touch wrapper must stay transparent", selected.background)
         assertNotNull("32dp visual pill must carry the solid teal pill", chips.labels[0].background)
         assertEquals(Typeface.BOLD and chips.labels[0].typeface.style, Typeface.BOLD)
@@ -95,7 +95,7 @@ class VitaBridgeFilterChipsTest {
         val chips = VitaBridgeFilterChips.build(ctx, listOf("全部", "手表", "手环"), 0) { picks += it }
         chips.chips[2].performClick()
         assertEquals(listOf(2), picks)
-        assertEquals(ctx.getColor(R.color.vb_on_accent), chips.labels[2].currentTextColor)
+        assertEquals(ctx.getColor(R.color.vb_button_primary_ink), chips.labels[2].currentTextColor)
         assertEquals(ctx.getColor(R.color.vb_ink2), chips.labels[0].currentTextColor)
     }
 
@@ -106,7 +106,7 @@ class VitaBridgeFilterChipsTest {
         val handle = VitaBridgeFilterChips.build(ctx, listOf("全部", "手表"), 0) { calls++ }
         handle.setSelectedIndex(1)
         assertEquals(0, calls)
-        assertEquals(ctx.getColor(R.color.vb_on_accent), handle.labels[1].currentTextColor)
+        assertEquals(ctx.getColor(R.color.vb_button_primary_ink), handle.labels[1].currentTextColor)
         assertEquals(ctx.getColor(R.color.vb_ink2), handle.labels[0].currentTextColor)
     }
 
