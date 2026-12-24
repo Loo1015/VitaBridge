@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tier-1 full-width / card / dialog Secondary pill surface: self-contained white fill + 1dp
+  vb_ink4 outline with zero elevation so full-width buttons inside white cards never suffer
+  parent clipChildren/clipToPadding shadow truncation and stay legible in Light/Dark/AMOLED.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/vb_sheet" />
+    <stroke android:width="1dp" android:color="@color/vb_ink4" />
+    <corners android:radius="999dp" />
+</shape>

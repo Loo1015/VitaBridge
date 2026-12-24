@@ -17,11 +17,21 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.TypefaceSpan
+import android.view.Gravity
 import android.view.View
-import android.widget.Button
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.core.os.ConfigurationCompat
 import androidx.core.view.isVisible
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -197,10 +207,17 @@ object VitaBridgeAuthKeyGuideHelper {
         onOpenOnline: (String) -> Unit,
     ): AlertDialog {
         val onlineUrl = guidance.helpUrl?.takeIf { it.isNotBlank() }
-        return VitaBridgeDialogs.showConfirm(
+        val isScale = guidance.formatKind == KeyFormatKind.HEX_32_SCALE
+        val subtitleRes = if (isScale) {
+            R.string.vb_auth_key_rich_intro_scale
+        } else {
+            R.string.vb_auth_key_rich_intro_wearable
+        }
+        return VitaBridgeDialogs.showCustomContent(
             context = context,
             title = context.getText(docTitleResFor(guidance.formatKind)),
-            message = context.getText(docBodyResFor(guidance.formatKind)),
+            subtitle = context.getText(subtitleRes),
+            bodyView = buildStructuredGuideView(context, guidance.formatKind),
             positiveLabel = context.getText(R.string.vb_auth_key_doc_dismiss),
             negativeLabel = if (onlineUrl != null) {
                 context.getText(R.string.vb_auth_key_doc_open_online)
@@ -208,9 +225,266 @@ object VitaBridgeAuthKeyGuideHelper {
                 null
             },
             onCancel = onlineUrl?.let { url -> { onOpenOnline(url) } },
-            onConfirm = {},
+            onPositive = {},
         )
     }
+
+    internal fun buildStructuredGuideView(context: Context, formatKind: KeyFormatKind): LinearLayout {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
+        val isScale = formatKind == KeyFormatKind.HEX_32_SCALE
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        // Step 1
+        root.addView(
+            guideStepBlock(
+                context = context,
+                stepNumber = "1",
+                title = context.getString(
+                    if (isScale) R.string.vb_auth_key_rich_s1_scale_title
+                    else R.string.vb_auth_key_rich_s1_wearable_title,
+                ),
+                body = context.getString(
+                    if (isScale) R.string.vb_auth_key_rich_s1_scale_body
+                    else R.string.vb_auth_key_rich_s1_wearable_body,
+                ),
+            ),
+        )
+        root.addView(guideDivider(context, dp(10)))
+
+        // Step 2
+        root.addView(
+            guideStepBlock(
+                context = context,
+                stepNumber = "2",
+                title = context.getString(R.string.vb_auth_key_rich_s2_title),
+                body = context.getString(
+                    if (isScale) R.string.vb_auth_key_rich_s2_scale_body
+                    else R.string.vb_auth_key_rich_s2_wearable_body,
+                ),
+            ),
+        )
+        root.addView(guideDivider(context, dp(10)))
+
+        // Step 3 (Manual fallbacks inside subtle sunk-surface cards)
+        val step3Extras = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(
+                methodSubCard(
+                    context = context,
+                    title = context.getString(
+                        if (isScale) R.string.vb_auth_key_rich_m1_scale_title
+                        else R.string.vb_auth_key_rich_m1_wearable_title,
+                    ),
+                    body = highlightKeyTokens(
+                        context,
+                        context.getString(
+                            if (isScale) R.string.vb_auth_key_rich_m1_scale_body
+                            else R.string.vb_auth_key_rich_m1_wearable_body,
+                        ),
+                    ),
+                ),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(8)
+                },
+            )
+            addView(
+                methodSubCard(
+                    context = context,
+                    title = context.getString(
+                        if (isScale) R.string.vb_auth_key_rich_m2_scale_title
+                        else R.string.vb_auth_key_rich_m2_wearable_title,
+                    ),
+                    body = highlightKeyTokens(
+                        context,
+                        context.getString(
+                            if (isScale) R.string.vb_auth_key_rich_m2_scale_body
+                            else R.string.vb_auth_key_rich_m2_wearable_body,
+                        ),
+                    ),
+                ),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(8)
+                },
+            )
+            addView(
+                TextView(context).apply {
+                    text = highlightKeyTokens(context, context.getString(R.string.vb_auth_key_rich_paste_note))
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(context, R.color.vb_ink3))
+                    setLineSpacing(dp(2).toFloat(), 1f)
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(8)
+                },
+            )
+        }
+        root.addView(
+            guideStepBlock(
+                context = context,
+                stepNumber = "3",
+                title = context.getString(R.string.vb_auth_key_rich_s3_title),
+                body = null,
+                extraContent = step3Extras,
+            ),
+        )
+
+        val warningRes = warningResFor(formatKind)
+        if (warningRes != null) {
+            root.addView(
+                TextView(context).apply {
+                    text = context.getText(warningRes)
+                    textSize = 12.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(context, R.color.vb_amber_ink))
+                    setBackgroundResource(R.drawable.vb_bg_box_amber_tint_r12)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    setLineSpacing(dp(2.5f.toInt()).toFloat(), 1f)
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(12)
+                },
+            )
+        }
+        return root
+    }
+
+    private fun guideStepBlock(
+        context: Context,
+        stepNumber: String,
+        title: String,
+        body: String?,
+        extraContent: View? = null,
+    ): LinearLayout {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val badge = TextView(context).apply {
+            text = stepNumber
+            textSize = 12f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(context, R.color.vb_teal_ink))
+            setBackgroundResource(R.drawable.vb_bg_pill_teal_tint)
+        }
+        row.addView(
+            badge,
+            LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+                topMargin = dp(1)
+                marginEnd = dp(10)
+            },
+        )
+        val col = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        col.addView(
+            TextView(context).apply {
+                text = title
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
+            },
+        )
+        if (!body.isNullOrBlank()) {
+            col.addView(
+                TextView(context).apply {
+                    text = highlightKeyTokens(context, body)
+                    textSize = 13f
+                    setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
+                    setLineSpacing(dp(2).toFloat(), 1f)
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(3)
+                },
+            )
+        }
+        if (extraContent != null) {
+            col.addView(extraContent, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        row.addView(col, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        return row
+    }
+
+    private fun methodSubCard(
+        context: Context,
+        title: String,
+        body: CharSequence,
+    ): LinearLayout {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(ContextCompat.getColor(context, R.color.vb_sunk))
+            }
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            addView(
+                TextView(context).apply {
+                    text = title
+                    textSize = 12.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(context, R.color.vb_ink))
+                },
+            )
+            addView(
+                TextView(context).apply {
+                    text = body
+                    textSize = 12.5f
+                    setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
+                    setLineSpacing(dp(2).toFloat(), 1f)
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(4)
+                },
+            )
+        }
+    }
+
+    private fun guideDivider(context: Context, verticalMarginPx: Int): View = View(context).apply {
+        setBackgroundColor(ContextCompat.getColor(context, R.color.vb_hair))
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, VitaBridgeUiMode.dp(context, 1)).apply {
+            topMargin = verticalMarginPx
+            bottomMargin = verticalMarginPx
+            marginStart = VitaBridgeUiMode.dp(context, 32)
+        }
+    }
+
+    private fun highlightKeyTokens(context: Context, text: String): CharSequence {
+        val ssb = SpannableStringBuilder(text)
+        val ink = ContextCompat.getColor(context, R.color.vb_ink)
+        for (token in GUIDE_MONO_TOKENS) {
+            var start = 0
+            while (start < ssb.length) {
+                val idx = text.indexOf(token, start)
+                if (idx < 0) break
+                val end = idx + token.length
+                ssb.setSpan(TypefaceSpan("monospace"), idx, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                ssb.setSpan(ForegroundColorSpan(ink), idx, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                start = end
+            }
+        }
+        return ssb
+    }
+
+    private val GUIDE_MONO_TOKENS = listOf(
+        "Xiaomi-cloud-tokens-extractor",
+        "Huami-token",
+        "argrento/huami-token",
+        "com.xiaomi.hm.health",
+        "com.mi.health",
+        "BLE KEY",
+        "beaconkey",
+        "auth_key",
+        "bindkey",
+        "Bindkey",
+        "AuthKey",
+        "TOKEN",
+        "0x",
+    )
 
     @JvmStatic
     fun bindGuideViews(
@@ -223,7 +497,7 @@ object VitaBridgeAuthKeyGuideHelper {
         val guideTitleView = root.findViewById<TextView>(R.id.vb_auth_key_guide_title)
         val guideStepsView = root.findViewById<TextView>(R.id.vb_auth_key_guide_steps)
         val guideWarningView = root.findViewById<TextView>(R.id.vb_auth_key_guide_warning)
-        val helpButton = root.findViewById<Button>(R.id.vb_auth_key_help_button)
+        val helpButton = root.findViewById<View>(R.id.vb_auth_key_help_button)
 
         formatHintView?.setText(
             when (guidance.formatKind) {

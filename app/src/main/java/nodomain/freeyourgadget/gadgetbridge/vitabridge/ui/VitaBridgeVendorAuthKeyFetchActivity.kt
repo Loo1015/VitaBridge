@@ -16,14 +16,23 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.app.PendingIntent
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.text.InputFilter
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -45,16 +54,23 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
@@ -62,6 +78,7 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
+import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.AuthKeyProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.FetchedDeviceKey
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.MiFitnessRegion
@@ -69,12 +86,17 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.MiHomeRegion
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.VendorAuthException
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.VendorAuthKeySecurity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.VendorAuthKeySecurity.UrlScope
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.XiaomiCloudKeyFetcher
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.ZeppRegion
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.AuthSubMode
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.SelectionOptions
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.UiState
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.WorkingStage
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
 
 /**
  * Direction A screen for one-tap pairing key retrieval directly from official vendor endpoints
@@ -102,6 +124,17 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     private var activeTwoFactorWebView: WebView? = null
     private var shownTwoFactorRequestId: Long = -1L
     private var twoFactorIntercepted: Boolean = false
+    private var launchedBrowserRequestId: Long = -1L
+    private var showQrCodeInBrowserFlow: Boolean = false
+    private var qrModeRequestId: Long = -1L
+    private var launchedInTaskCustomTab: Boolean = false
+    private var countdownJob: Job? = null
+
+    private val customTabLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        // onResume handles foreground wakeup and notification dismissal.
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -124,14 +157,21 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         }
 
         viewModel = ViewModelProvider(this)[VitaBridgeVendorAuthKeyFetchViewModel::class.java]
+        val identityPrefs = getSharedPreferences(PREFS_XIAOMI_IDENTITY, MODE_PRIVATE)
+        viewModel.configureDeviceIdentity(
+            deviceIdProvider = {
+                identityPrefs.getString(KEY_XIAOMI_DEVICE_ID, null)?.takeIf { it.length == 16 }
+                    ?: XiaomiCloudKeyFetcher.generateDeviceId().also { generated ->
+                        identityPrefs.edit { putString(KEY_XIAOMI_DEVICE_ID, generated) }
+                    }
+            },
+            getRateLimitUntilMs = { identityPrefs.getLong(KEY_XIAOMI_RATE_LIMIT_UNTIL, 0L) },
+            setRateLimitUntilMs = { untilMs -> identityPrefs.edit { putLong(KEY_XIAOMI_RATE_LIMIT_UNTIL, untilMs) } },
+        )
         viewModel.initialize(defaultProvider, targetMac, targetName, defaultZeppRegion)
 
-        val subtitle = when {
-            targetName.isNotEmpty() && targetMac.isNotEmpty() ->
-                getString(R.string.vb_ak_fetch_subtitle_target, targetName, targetMac)
-            targetMac.isNotEmpty() -> targetMac
-            targetName.isNotEmpty() -> targetName
-            else -> null
+        val subtitle = targetName.takeUnless { it.isEmpty() }?.let {
+            getString(R.string.vb_ak_fetch_subtitle_target, it)
         }
 
         scaffold = VitaBridgePageScaffold.attach(
@@ -158,7 +198,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         scaffold.content.addView(bodyContainer, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 combine(viewModel.options, viewModel.uiState) { opts, state -> opts to state }
                     .collect { (opts, state) ->
                         providerSwitcher.setSelectedIndex(providerIndex(opts.provider))
@@ -166,9 +206,38 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                     }
             }
         }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.CREATED) {
+                viewModel.backgroundReturnEvents.collect { notice ->
+                    handleBackgroundReturnNotice(notice)
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        cancelAuthReturnNotification()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        cancelAuthReturnNotification()
+        viewModel.onHostForegroundChanged(true)
+    }
+
+    override fun onPause() {
+        countdownJob?.cancel()
+        countdownJob = null
+        viewModel.onHostForegroundChanged(false)
+        super.onPause()
     }
 
     override fun onDestroy() {
+        countdownJob?.cancel()
+        countdownJob = null
+        cancelAuthReturnNotification()
         dismissCaptchaDialog()
         destroyTwoFactorOverlay()
         super.onDestroy()
@@ -241,6 +310,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         if (state !is UiState.TwoFactorRequired) {
             destroyTwoFactorOverlay()
         }
+        if (state !is UiState.QrReady) {
+            countdownJob?.cancel()
+            countdownJob = null
+        }
 
         captureTypedAccount()
         bodyContainer.removeAllViews()
@@ -255,9 +328,18 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
 
             is UiState.CaptchaRequired -> {
                 renderAuthControls(opts, state)
-                if (shownCaptchaRequestId != state.requestId) {
+                if (shownCaptchaRequestId != state.requestId && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     shownCaptchaRequestId = state.requestId
                     showCaptchaDialog(state)
+                }
+                return
+            }
+
+            is UiState.QrReady -> {
+                renderAuthControls(opts, state)
+                if (state.autoOpenBrowser && launchedBrowserRequestId != state.requestId) {
+                    launchedBrowserRequestId = state.requestId
+                    openOfficialLoginUrl(state.challenge.loginUrl)
                 }
                 return
             }
@@ -279,32 +361,17 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         val isBusy = state is UiState.Working
 
         if (opts.provider != AuthKeyProvider.ZEPP) {
-            val modeSwitcher = VitaBridgeSegmentedControl.build(
-                context = this,
-                labels = listOf(
-                    getText(R.string.vb_ak_fetch_mode_qr),
-                    getText(R.string.vb_ak_fetch_mode_password),
-                ),
-                selectedIndex = if (opts.subMode == AuthSubMode.QR) 0 else 1,
-                minSegmentHeightDp = 40,
-                allowVerticalOnLargeFont = true,
-                fillWidth = true,
-                slideSelection = true,
-            ) { idx ->
-                captureTypedAccount()
-                viewModel.selectSubMode(if (idx == 0) AuthSubMode.QR else AuthSubMode.PASSWORD)
-            }
-            modeSwitcher.root.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                bottomMargin = dp(10)
-            }
-            bodyContainer.addView(modeSwitcher.root)
-
             renderXiaomiRegionCard(opts, enabled = !isBusy)
         } else {
             renderZeppRegionSwitcher(opts.zeppRegion)
         }
 
         if (state is UiState.Error) {
+            if (state.kind == VendorAuthException.ErrorKind.RATE_LIMITED && opts.provider != AuthKeyProvider.ZEPP) {
+                bodyContainer.addView(buildErrorBanner(R.string.vb_ak_fetch_err_xiaomi_limit))
+                renderManualKeyButton()
+                return
+            }
             bodyContainer.addView(buildErrorBanner(errorMessageRes(state.kind)))
         }
 
@@ -321,13 +388,69 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
 
         when {
             state is UiState.Working -> renderWorkingContent(inner, state.stage)
-            opts.provider != AuthKeyProvider.ZEPP && opts.subMode == AuthSubMode.QR ->
-                renderQrContent(inner, state as? UiState.QrReady)
+            state is UiState.QrReady -> renderQrContent(inner, state)
+            opts.provider != AuthKeyProvider.ZEPP -> renderQrContent(inner, null)
             else -> renderPasswordContent(inner, opts)
         }
 
         cardOuter.addView(inner, MATCH_PARENT, WRAP_CONTENT)
         bodyContainer.addView(card)
+        if (!isBusy) renderManualKeyButton()
+    }
+
+    private fun renderManualKeyButton() {
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(
+            context = this,
+            level = VitaBridgeSurfaces.Level.SURFACE,
+            topMarginDp = 4,
+            bottomMarginDp = 8,
+        )
+        rows.addView(
+            VitaBridgeRows.row(
+                context = this,
+                title = getString(R.string.vb_ak_fetch_manual_button),
+                subtitle = getString(R.string.vb_ak_fetch_manual_row_subtitle),
+                showChevron = true,
+                onClick = { showManualKeyDialog() },
+            ).root,
+        )
+        VitaBridgeSurfaces.addDivider(rows)
+        rows.addView(
+            VitaBridgeRows.row(
+                context = this,
+                title = getString(R.string.vb_ak_fetch_manual_guide_button),
+                subtitle = getString(R.string.vb_ak_fetch_manual_guide_subtitle),
+                showChevron = true,
+                onClick = { showManualExtractionGuide() },
+            ).root,
+        )
+        bodyContainer.addView(card)
+    }
+
+    private fun showManualExtractionGuide() {
+        val formatKind = if (viewModel.options.value.provider == AuthKeyProvider.MI_HOME) {
+            VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE
+        } else {
+            VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_WEARABLE
+        }
+        val guidance = VitaBridgeAuthKeyGuideHelper.AuthKeyGuidance(
+            formatKind = formatKind,
+            helpUrl = VitaBridgeAuthKeyGuideHelper.vitabridgePairingKeyUrl(
+                VitaBridgeAuthKeyGuideHelper.isChineseLanguage(this),
+            ),
+            usesVitaBridgeDocs = true,
+        )
+        VitaBridgeAuthKeyGuideHelper.showInAppGuideDialog(this, guidance) { url ->
+            try {
+                VitaBridgeCustomTabsHelper.launchPinned(
+                    context = this,
+                    uri = url.toUri(),
+                    toolbarColor = VitaBridgeUiMode.canvasColor(this),
+                )
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, R.string.vb_ak_fetch_no_browser, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun renderXiaomiRegionCard(opts: SelectionOptions, enabled: Boolean) {
@@ -392,6 +515,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     private fun renderWorkingContent(container: LinearLayout, stage: WorkingStage) {
         val statusRes = when (stage) {
             WorkingStage.SIGNING_IN -> R.string.vb_ak_fetch_status_signing_in
+            WorkingStage.WAITING_FOR_APPROVAL -> R.string.vb_ak_fetch_status_waiting_approval
             WorkingStage.FETCHING_DEVICES -> R.string.vb_ak_fetch_status_fetching_devices
             WorkingStage.COMPLETING_TWO_FACTOR -> R.string.vb_ak_fetch_status_completing_2fa
         }
@@ -445,13 +569,115 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             container.addView(
                 VitaBridgeButtons.full(
                     context = this,
-                    text = getString(R.string.vb_ak_fetch_qr_generate),
+                    text = getString(R.string.vb_ak_fetch_qr_open_browser),
                     tone = VitaBridgeButtons.Tone.PRIMARY,
                 ) {
-                    viewModel.startXiaomiQrFlow(currentXiaomiLocale())
+                    viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = true)
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                         topMargin = dp(14)
+                    }
+                },
+            )
+            container.addView(
+                VitaBridgeButtons.full(
+                    context = this,
+                    text = getString(R.string.vb_ak_fetch_qr_generate),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                ) {
+                    viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = false)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        topMargin = dp(8)
+                    }
+                },
+            )
+            return
+        }
+
+        if (qrModeRequestId != qrState.requestId) {
+            qrModeRequestId = qrState.requestId
+            showQrCodeInBrowserFlow = false
+        }
+
+        val browserWaitingMode = qrState.autoOpenBrowser && !showQrCodeInBrowserFlow
+        val waitingTextView = TextView(this).apply {
+            text = formatWaitingText(qrState, browserWaitingMode)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(this@VitaBridgeVendorAuthKeyFetchActivity, R.color.vb_ink2))
+        }
+        startCountdownTimer(waitingTextView, qrState, browserWaitingMode)
+
+        val waitingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(
+                ProgressBar(this@VitaBridgeVendorAuthKeyFetchActivity).apply {
+                    isIndeterminate = true
+                },
+                LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+                    marginEnd = dp(8)
+                },
+            )
+            addView(waitingTextView)
+        }
+
+        if (browserWaitingMode) {
+            container.addView(
+                waitingRow,
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(14)
+                    bottomMargin = dp(12)
+                },
+            )
+            container.addView(
+                TextView(this).apply {
+                    text = getString(R.string.vb_ak_fetch_browser_waiting_tips)
+                    textSize = 12.5f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeVendorAuthKeyFetchActivity, R.color.vb_ink2))
+                    setLineSpacing(dp(3).toFloat(), 1f)
+                    setBackgroundResource(R.drawable.vb_bg_box_teal_tint_r12)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                },
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    bottomMargin = dp(14)
+                },
+            )
+            container.addView(
+                VitaBridgeButtons.full(
+                    context = this,
+                    text = getString(R.string.vb_ak_fetch_browser_reopen_fresh),
+                    tone = VitaBridgeButtons.Tone.PRIMARY,
+                ) {
+                    viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = true)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+                },
+            )
+            container.addView(
+                VitaBridgeButtons.full(
+                    context = this,
+                    text = getString(R.string.vb_ak_fetch_browser_switch_to_qr),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                ) {
+                    showQrCodeInBrowserFlow = true
+                    renderBody(viewModel.options.value, qrState)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        topMargin = dp(8)
+                    }
+                },
+            )
+            container.addView(
+                VitaBridgeButtons.full(
+                    context = this,
+                    text = getString(R.string.vb_ak_fetch_qr_cancel),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                ) {
+                    viewModel.cancelFlow()
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        topMargin = dp(8)
                     }
                 },
             )
@@ -472,26 +698,6 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 bottomMargin = dp(12)
             },
         )
-
-        val waitingRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            addView(
-                ProgressBar(this@VitaBridgeVendorAuthKeyFetchActivity).apply {
-                    isIndeterminate = true
-                },
-                LinearLayout.LayoutParams(dp(18), dp(18)).apply {
-                    marginEnd = dp(8)
-                },
-            )
-            addView(
-                TextView(this@VitaBridgeVendorAuthKeyFetchActivity).apply {
-                    text = getString(R.string.vb_ak_fetch_qr_waiting)
-                    textSize = 13f
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeVendorAuthKeyFetchActivity, R.color.vb_ink2))
-                },
-            )
-        }
         container.addView(
             waitingRow,
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
@@ -502,12 +708,26 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         container.addView(
             VitaBridgeButtons.full(
                 context = this,
-                text = getString(R.string.vb_ak_fetch_qr_open_browser),
+                text = getString(R.string.vb_ak_fetch_qr_save),
                 tone = VitaBridgeButtons.Tone.PRIMARY,
             ) {
-                openOfficialLoginUrl(qrState.challenge.loginUrl)
+                saveQrBitmapToGallery(qrState.qrBitmap)
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            },
+        )
+
+        container.addView(
+            VitaBridgeButtons.full(
+                context = this,
+                text = getString(R.string.vb_ak_fetch_browser_reopen_fresh),
+                tone = VitaBridgeButtons.Tone.SECONDARY,
+            ) {
+                viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = true)
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    topMargin = dp(8)
+                }
             },
         )
 
@@ -520,10 +740,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 VitaBridgeButtons.full(
                     context = this@VitaBridgeVendorAuthKeyFetchActivity,
                     text = getString(R.string.vb_ak_fetch_qr_refresh),
-                    tone = VitaBridgeButtons.Tone.TONAL,
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
                     horizontalPaddingDp = 12,
                 ) {
-                    viewModel.startXiaomiQrFlow(currentXiaomiLocale())
+                    viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = false)
                 }.apply {
                     layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                         marginEnd = dp(6)
@@ -740,9 +960,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun showCaptchaDialog(state: UiState.CaptchaRequired) {
+        if (isFinishing || isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
         dismissCaptchaDialog()
         val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val bmp = BitmapFactory.decodeByteArray(state.imageBytes, 0, state.imageBytes.size)
+        val bmp = decodeCaptchaBitmap(state.imageBytes)
         if (bmp != null) {
             form.addView(
                 ImageView(this).apply {
@@ -752,6 +973,30 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 },
                 LinearLayout.LayoutParams(MATCH_PARENT, dp(72)).apply {
                     bottomMargin = dp(12)
+                },
+            )
+        } else {
+            form.addView(
+                TextView(this).apply {
+                    text = getString(R.string.vb_ak_fetch_captcha_unavailable)
+                    textSize = 14f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeVendorAuthKeyFetchActivity, R.color.vb_ink2))
+                    setPadding(0, 0, 0, dp(12))
+                },
+            )
+            form.addView(
+                VitaBridgeButtons.full(
+                    context = this,
+                    text = getString(R.string.vb_ak_fetch_captcha_reload),
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
+                    onClick = {
+                        dismissCaptchaDialog()
+                        viewModel.retryCaptcha()
+                    },
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                        bottomMargin = dp(12)
+                    }
                 },
             )
         }
@@ -772,7 +1017,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         val dialog = VitaBridgeDialogs.showCustomForm(
             context = this,
             title = getString(R.string.vb_ak_fetch_captcha_title),
-            subtitle = getString(R.string.vb_ak_fetch_captcha_subtitle),
+            subtitle = getString(
+                if (state.isRetry) R.string.vb_ak_fetch_captcha_retry_subtitle
+                else R.string.vb_ak_fetch_captcha_subtitle,
+            ),
             bodyView = form,
             positiveLabel = getString(R.string.vb_ak_fetch_captcha_submit),
             onCancel = {
@@ -793,6 +1041,25 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             if (!submitted) viewModel.onCaptchaCancelled()
         }
         captchaDialog = dialog
+    }
+
+    private fun decodeCaptchaBitmap(bytes: ByteArray): android.graphics.Bitmap? {
+        if (bytes.isEmpty() || bytes.size > MAX_CAPTCHA_BYTES) return null
+        return runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            val sample = maxOf(
+                1,
+                Integer.highestOneBit(maxOf(bounds.outWidth, bounds.outHeight) / MAX_CAPTCHA_EDGE)
+                    .coerceAtLeast(1),
+            )
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }.getOrNull()
     }
 
     private fun dismissCaptchaDialog() {
@@ -950,6 +1217,106 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatWaitingText(qrState: UiState.QrReady, browserWaitingMode: Boolean): String {
+        if (qrState.expiresAtMs <= 0L) {
+            return getString(R.string.vb_ak_fetch_qr_waiting)
+        }
+        val remainingSec = ((qrState.expiresAtMs - System.currentTimeMillis()).coerceAtLeast(0L) / 1000L)
+        val formatted = String.format(Locale.US, "%d:%02d", remainingSec / 60L, remainingSec % 60L)
+        return getString(
+            if (browserWaitingMode) R.string.vb_ak_fetch_browser_waiting
+            else R.string.vb_ak_fetch_qr_waiting_countdown,
+            formatted,
+        )
+    }
+
+    private fun startCountdownTimer(
+        textView: TextView,
+        qrState: UiState.QrReady,
+        browserWaitingMode: Boolean,
+    ) {
+        countdownJob?.cancel()
+        if (qrState.expiresAtMs <= 0L) return
+        countdownJob = lifecycleScope.launch {
+            while (true) {
+                textView.text = formatWaitingText(qrState, browserWaitingMode)
+                if (System.currentTimeMillis() >= qrState.expiresAtMs) break
+                delay(1_000L)
+            }
+        }
+    }
+
+    private fun handleBackgroundReturnNotice(notice: BackgroundReturnNotice) {
+        if (launchedInTaskCustomTab) {
+            runCatching { startActivity(buildReturnToSelfIntent()) }
+        }
+        showAuthReturnNotification(notice)
+    }
+
+    private fun buildReturnToSelfIntent(): Intent =
+        Intent(this, VitaBridgeVendorAuthKeyFetchActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+    private fun showAuthReturnNotification(notice: BackgroundReturnNotice) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val manager = NotificationManagerCompat.from(this)
+        if (!manager.areNotificationsEnabled()) return
+        GB.createNotificationChannels(this)
+
+        val (title, body) = when (notice) {
+            is BackgroundReturnNotice.ApprovedFetchingDevices ->
+                getString(R.string.vb_ak_fetch_notif_approved_title) to
+                    getString(R.string.vb_ak_fetch_notif_approved_body)
+            is BackgroundReturnNotice.DevicesFound ->
+                getString(R.string.vb_ak_fetch_notif_found_title, notice.count) to
+                    getString(R.string.vb_ak_fetch_notif_found_body)
+            is BackgroundReturnNotice.CompletedWithError ->
+                getString(R.string.vb_ak_fetch_notif_done_title) to
+                    getString(R.string.vb_ak_fetch_notif_done_body)
+        }
+
+        val activityOptions = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ActivityOptions.makeBasic()
+                .setPendingIntentBackgroundActivityStartMode(
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                )
+                .toBundle()
+        } else {
+            null
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            NOTIFICATION_ID_AUTHKEY_RETURN,
+            buildReturnToSelfIntent(),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            activityOptions,
+        )
+
+        val notification = NotificationCompat.Builder(this, GB.NOTIFICATION_CHANNEL_HIGH_PRIORITY_ID)
+            .setSmallIcon(R.drawable.ic_vb_notification_connected)
+            .setColor(ContextCompat.getColor(this, R.color.vb_teal))
+            .setContentTitle(title)
+            .setContentText(body)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setTimeoutAfter(AUTH_RETURN_NOTIFICATION_TIMEOUT_MS)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        runCatching { manager.notify(NOTIFICATION_ID_AUTHKEY_RETURN, notification) }
+    }
+
+    private fun cancelAuthReturnNotification() {
+        runCatching { NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID_AUTHKEY_RETURN) }
+    }
+
     private fun openOfficialLoginUrl(loginUrl: String) {
         val validated = try {
             VendorAuthKeySecurity.requireAllowedUrl(loginUrl, UrlScope.XIAOMI_AUTH)
@@ -958,21 +1325,74 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             return
         }
         val uri = validated.toString().toUri()
+        Toast.makeText(this, R.string.vb_ak_fetch_browser_return_toast, Toast.LENGTH_LONG).show()
+
         try {
-            CustomTabsIntent.Builder().build().launchUrl(this, uri)
+            launchedInTaskCustomTab = VitaBridgeCustomTabsHelper.launchPinned(
+                context = this,
+                uri = uri,
+                toolbarColor = VitaBridgeUiMode.canvasColor(this),
+                customTabLauncher = customTabLauncher,
+            )
         } catch (_: ActivityNotFoundException) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, uri))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this, R.string.vb_ak_fetch_no_browser, Toast.LENGTH_LONG).show()
+            launchedInTaskCustomTab = false
+            Toast.makeText(this, R.string.vb_ak_fetch_no_browser, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun saveQrBitmapToGallery(bitmap: Bitmap) {
+        val fileName = "vitabridge_xiaomi_qr_${System.currentTimeMillis()}.png"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val saved = runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/VitaBridge")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: return@runCatching false
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                } ?: return@runCatching false
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                contentResolver.update(uri, values, null, null)
+                true
+            }.getOrDefault(false)
+            Toast.makeText(
+                this,
+                if (saved) R.string.vb_ak_fetch_qr_saved_toast else R.string.vb_ak_fetch_qr_save_failed,
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        runCatching {
+            val dir = File(cacheDir, "qr").apply { mkdirs() }
+            val file = File(dir, fileName)
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
+            val uri = FileProvider.getUriForFile(this, "${packageName}.screenshot_provider", file)
+            startActivity(
+                Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    },
+                    getString(R.string.vb_ak_fetch_qr_save),
+                ),
+            )
+        }.onFailure {
+            Toast.makeText(this, R.string.vb_ak_fetch_qr_save_failed, Toast.LENGTH_LONG).show()
         }
     }
 
     private fun showMiFitnessRegionPicker(current: MiFitnessRegion?) {
-        val regions: List<MiFitnessRegion?> = listOf(null) + MiFitnessRegion.entries
+        val regions = MiFitnessRegion.entries
         val items = regions.map { VitaBridgeDialogs.ChoiceItem(miFitnessRegionLabel(it)) }
-        val selectedIdx = regions.indexOf(current).coerceAtLeast(0)
+        val selectedIdx = regions.indexOf(current ?: MiFitnessRegion.DEFAULT).coerceAtLeast(0)
         VitaBridgeDialogs.showSingleChoice(
             context = this,
             title = getString(R.string.vb_ak_fetch_region_mi_fitness_label),
@@ -984,7 +1404,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun showMiHomeRegionPicker(current: MiHomeRegion) {
-        val regions = MiHomeRegion.entries
+        val regions = MiHomeRegion.entries.filter { it != MiHomeRegion.AUTO }
         val items = regions.map { VitaBridgeDialogs.ChoiceItem(miHomeRegionLabel(it)) }
         val selectedIdx = regions.indexOf(current).coerceAtLeast(0)
         VitaBridgeDialogs.showSingleChoice(
@@ -1008,6 +1428,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun miHomeRegionLabel(region: MiHomeRegion): String = when (region) {
+        MiHomeRegion.AUTO -> getString(R.string.vb_ak_fetch_region_mi_home_auto)
         MiHomeRegion.CN -> getString(R.string.vb_ak_fetch_region_cn)
         MiHomeRegion.DE -> getString(R.string.vb_ak_fetch_region_de)
         MiHomeRegion.US -> getString(R.string.vb_ak_fetch_region_us)
@@ -1043,17 +1464,81 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun formatDeviceSubtitle(device: FetchedDeviceKey): String {
-        val masked = device.maskedKey()
-        return if (device.mac.isNotBlank()) {
-            getString(R.string.vb_ak_fetch_device_meta, device.mac, masked)
-        } else {
-            getString(R.string.vb_ak_fetch_device_key_only, masked)
-        }
+        return device.model?.takeIf { it.isNotBlank() } ?: ""
     }
 
     private fun returnKeyAndFinish(authKey: String) {
         setResult(RESULT_OK, Intent().putExtra(EXTRA_FETCHED_AUTH_KEY, authKey))
         finish()
+    }
+
+    private fun showManualKeyDialog() {
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val keyField = VitaBridgeDialogs.createInputField(
+            context = this,
+            spec = VitaBridgeDialogs.InputFieldSpec(
+                hint = getString(R.string.vb_ak_fetch_manual_hint),
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                monospace = true,
+            ),
+        )
+        keyField.edit.filters = arrayOf(InputFilter.LengthFilter(64))
+        keyField.edit.imeOptions = EditorInfo.IME_ACTION_DONE
+        keyField.edit.isSaveEnabled = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            keyField.edit.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        form.addView(keyField.root)
+
+        val guideRow = VitaBridgeRows.row(
+            context = this,
+            title = getString(R.string.vb_ak_fetch_manual_guide_button),
+            subtitle = getString(R.string.vb_ak_fetch_manual_guide_subtitle),
+            showChevron = true,
+            onClick = { showManualExtractionGuide() },
+        ).root.apply {
+            setBackgroundResource(R.drawable.vb_bg_dialog_options)
+            clipToOutline = true
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        form.addView(
+            guideRow,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            },
+        )
+
+        var dialog: AlertDialog? = null
+        fun submitManualKey() {
+            val normalized = normalizeManual32HexKey(keyField.value)
+            if (normalized == null) {
+                keyField.showError(getString(R.string.vb_ak_fetch_manual_invalid))
+                keyField.edit.requestFocus()
+                return
+            }
+            dialog?.dismiss()
+            returnKeyAndFinish(normalized)
+        }
+
+        keyField.edit.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitManualKey()
+                true
+            } else {
+                false
+            }
+        }
+
+        dialog = VitaBridgeDialogs.showCustomForm(
+            context = this,
+            title = getString(R.string.vb_ak_fetch_manual_title),
+            subtitle = getString(R.string.vb_ak_fetch_manual_body),
+            bodyView = form,
+            positiveLabel = getString(R.string.vb_ak_fetch_manual_save),
+        ) { _, _ ->
+            submitManualKey()
+        }
+        keyField.edit.requestFocus()
     }
 
     private fun currentXiaomiLocale(): String =
@@ -1068,6 +1553,8 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     private fun dp(value: Int): Int = VitaBridgeUiMode.dp(this, value)
 
     companion object {
+        private const val MAX_CAPTCHA_BYTES = 512 * 1024
+        private const val MAX_CAPTCHA_EDGE = 512
         const val EXTRA_TARGET_MAC = "EXTRA_VB_AK_TARGET_MAC"
         const val EXTRA_TARGET_NAME = "EXTRA_VB_AK_TARGET_NAME"
         const val EXTRA_DEFAULT_PROVIDER = "EXTRA_VB_AK_DEFAULT_PROVIDER"
@@ -1075,6 +1562,20 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
 
         private const val XIAOMI_ROOT_COOKIE_URL = "https://account.xiaomi.com/"
         private const val XIAOMI_IDENTITY_COOKIE_URL = "https://account.xiaomi.com/identity/result/check"
+        private const val PREFS_XIAOMI_IDENTITY = "vitabridge_authkey_device"
+        private const val KEY_XIAOMI_DEVICE_ID = "xiaomi_device_id"
+        private const val KEY_XIAOMI_RATE_LIMIT_UNTIL = "xiaomi_rate_limit_until_ms"
+        private const val NOTIFICATION_ID_AUTHKEY_RETURN = 0x5642_414B
+        private const val AUTH_RETURN_NOTIFICATION_TIMEOUT_MS = 90_000L
+
+        internal fun normalizeManual32HexKey(rawInput: String): String? {
+            var cleaned = rawInput.replace(Regex("[\\s:-]+"), "")
+            if (cleaned.startsWith("0x", ignoreCase = true)) {
+                cleaned = cleaned.substring(2)
+            }
+            return cleaned.takeIf { it.matches(Regex("[0-9a-fA-F]{32}")) }
+                ?.lowercase(Locale.ROOT)
+        }
 
         internal fun isTwoFactorCompletionPath(encodedPath: String): Boolean =
             encodedPath.contains("/identity/result/check") ||

@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
 
+import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -45,6 +46,7 @@ import androidx.core.os.ConfigurationCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -56,16 +58,22 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.AuthKeyActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureAlarms
 import nodomain.freeyourgadget.gadgetbridge.activities.DeviceDeleteActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryActivityV2
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
 import nodomain.freeyourgadget.gadgetbridge.databinding.FragmentVbDevicesBinding
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceCandidate
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
@@ -83,6 +91,10 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleBindkeyStatus
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleBindkeyState
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.AuthKeyProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchActivity
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -129,6 +141,39 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private val wakeCountdownJobs = mutableMapOf<String, Job>()
     /** Per-address countdown jobs for timed Bluetooth yield lamps; cancelled on rebuild/destroy. */
     private val yieldCountdownJobs = mutableMapOf<String, Job>()
+    private var pendingBindkeyDeviceAddress: String? = null
+
+    private val bindkeyFetchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val address = pendingBindkeyDeviceAddress
+        pendingBindkeyDeviceAddress = null
+        if (result.resultCode != android.app.Activity.RESULT_OK || address.isNullOrBlank()) return@registerForActivityResult
+        val key = result.data
+            ?.getStringExtra(VitaBridgeVendorAuthKeyFetchActivity.EXTRA_FETCHED_AUTH_KEY)
+            ?.trim()
+            .orEmpty()
+        val device = GBApplication.app().deviceManager.getDeviceByAddress(address) ?: return@registerForActivityResult
+        val normalized = VitaBridgeAuthKeyGuideHelper.normalizeAuthKey(key) { candidate ->
+            device.deviceCoordinator.validateAuthKey(candidate)
+        }
+        if (normalized.isEmpty() || !device.deviceCoordinator.validateAuthKey(normalized)) {
+            Toast.makeText(requireContext(), R.string.invalid_auth_key_message, Toast.LENGTH_LONG).show()
+            return@registerForActivityResult
+        }
+        GBApplication.getDeviceSpecificSharedPrefs(address)
+            .edit()
+            .putString(DeviceSettingsPreferenceConst.PREF_AUTH_KEY, normalized)
+            .apply()
+        if (isMiHomeBindkeyScale(device)) {
+            VitaBridgeScaleBindkeyState.markKeyChanged(requireContext(), address)
+            Toast.makeText(requireContext(), R.string.vb_ak_fetch_saved_toast, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(requireContext(), R.string.vb_devices_authkey_saved_toast, Toast.LENGTH_SHORT).show()
+        }
+        renderAll()
+        refreshDeviceSheet?.invoke()
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -387,6 +432,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         slot.isVisible = true
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         val (card, rows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.SURFACE)
+        rows.clipChildren = false
+        rows.clipToPadding = false
         rows.setPadding(dp(16), dp(14), dp(16), dp(12))
 
         val header = LinearLayout(ctx).apply {
@@ -426,6 +473,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val actions = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -976,15 +1025,65 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         return row
     }
 
+    private enum class WearableAuthKeyState {
+        NOT_REQUIRED,
+        NEEDS_KEY,
+        KEY_UNVERIFIED,
+        RUNNING_OK,
+    }
+
+    private fun wearableAuthKeyState(ctx: Context, device: GBDevice): WearableAuthKeyState {
+        val coordinator = runCatching { device.deviceCoordinator }.getOrNull() ?: return WearableAuthKeyState.NOT_REQUIRED
+        if (!coordinator.requiresAuthKey()) return WearableAuthKeyState.NOT_REQUIRED
+        val address = device.address.orEmpty()
+        if (address.isBlank()) return WearableAuthKeyState.NEEDS_KEY
+        val prefs = GBApplication.getDeviceSpecificSharedPrefs(address)
+        val storedKey = prefs.getString(DeviceSettingsPreferenceConst.PREF_AUTH_KEY, "").orEmpty().trim()
+        val secondaryPref = coordinator.secondaryAuthKeyPref
+        val secondaryOk = secondaryPref == null ||
+            prefs.getString(secondaryPref, "").orEmpty().trim().isNotEmpty()
+        val hasValidKey = storedKey.isNotEmpty() && coordinator.validateAuthKey(storedKey) && secondaryOk
+        if (!hasValidKey) return WearableAuthKeyState.NEEDS_KEY
+        val hasRunNormally = device.isInitialized || VitaBridgePrefs(ctx).lastDeviceSyncMs(address) > 0L
+        return if (hasRunNormally) WearableAuthKeyState.RUNNING_OK else WearableAuthKeyState.KEY_UNVERIFIED
+    }
+
+    private fun openDeviceAuthKeySetup(device: GBDevice) {
+        if (supportsCloudAuthKeyFetch(device)) {
+            openAuthKeyFetch(device)
+            return
+        }
+        val ctx = context ?: return
+        val candidate = runCatching {
+            val adapter = ctx.getSystemService(BluetoothManager::class.java)?.adapter
+                ?: error("Bluetooth adapter unavailable")
+            val btDevice = adapter.getRemoteDevice(device.address)
+            GBDeviceCandidate(btDevice, (-55).toShort(), null, null).apply {
+                setFallbackName(device.aliasOrName)
+            }
+        }.getOrNull()
+        if (candidate != null) {
+            startActivity(AuthKeyActivity.newIntent(ctx, candidate, device.type))
+        } else {
+            DeviceSettingsActivity.start(ctx, device)
+        }
+    }
+
     private fun buildAlwaysOnRow(ctx: Context, device: GBDevice): View {
         val yieldState = VitaBridgeBluetoothYieldManager.getActiveState(ctx, device.address)
         val isYielded = yieldState != null
+        val authKeyState = wearableAuthKeyState(ctx, device)
         val (kind, status) = wearableStatus(device, ctx)
         val battery = device.getBatteryLevel(0)
         val statusText = when {
             isYielded -> formatYieldLampText(ctx, yieldState)
+            authKeyState == WearableAuthKeyState.NEEDS_KEY -> getString(R.string.vb_devices_authkey_missing_lamp)
             battery in 0..100 -> "$status · $battery%"
             else -> status
+        }
+        val lampKind = when {
+            !isYielded && authKeyState == WearableAuthKeyState.NEEDS_KEY -> VitaBridgeStatusLampView.Kind.WARN
+            else -> kind
         }
         val (row, info) = deviceListRow(
             ctx,
@@ -992,7 +1091,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             R.drawable.ic_vb_tab_devices,
             !isYielded && (device.isBusy || isConnecting(device)),
         )
-        val lamp = deviceStatusLamp(ctx, kind, statusText)
+        val lamp = deviceStatusLamp(ctx, lampKind, statusText)
         info.addView(lamp)
         if (isYielded && !yieldState.isIndefinite) {
             startYieldCountdown(ctx, device.address.orEmpty(), lamp)
@@ -1020,6 +1119,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 tone = VitaBridgeButtons.Tone.TONAL,
                 onClick = { resumeYieldedDevice(ctx, device) },
                 leadingIconRes = R.drawable.ic_vb_link,
+            ))
+            return row
+        }
+
+        if (authKeyState == WearableAuthKeyState.NEEDS_KEY) {
+            row.addView(VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_scale_bindkey_action),
+                tone = VitaBridgeButtons.Tone.DANGER_TONAL,
+                onClick = { openDeviceAuthKeySetup(device) },
+                leadingIconRes = R.drawable.ic_vpn_key,
             ))
             return row
         }
@@ -1069,9 +1179,24 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             policy, now, LocalTime.now(), now + remaining,
         )
         val (kind, status) = scaleStatus(device, needsWake, remaining > 0L, ctx)
+        val bindkeyStatus = if (isMiHomeBindkeyScale(device)) {
+            VitaBridgeScaleBindkeyState.current(ctx, address)
+        } else {
+            null
+        }
         val (row, info) = deviceListRow(ctx, device, R.drawable.ic_vb_scale, !isYielded && isConnecting(device))
-        val lampText = if (isYielded) formatYieldLampText(ctx, yieldState, now) else status
-        val lamp = deviceStatusLamp(ctx, kind, lampText)
+        val lampText = when {
+            isYielded -> formatYieldLampText(ctx, yieldState, now)
+            bindkeyStatus == VitaBridgeScaleBindkeyStatus.MISSING -> getString(R.string.vb_devices_scale_bindkey_missing)
+            bindkeyStatus == VitaBridgeScaleBindkeyStatus.INVALID -> getString(R.string.vb_devices_scale_bindkey_invalid)
+            bindkeyStatus == VitaBridgeScaleBindkeyStatus.UNVERIFIED -> getString(R.string.vb_devices_scale_bindkey_unverified)
+            else -> status
+        }
+        val lampKind = when (bindkeyStatus) {
+            VitaBridgeScaleBindkeyStatus.MISSING, VitaBridgeScaleBindkeyStatus.INVALID -> VitaBridgeStatusLampView.Kind.WARN
+            else -> kind
+        }
+        val lamp = deviceStatusLamp(ctx, lampKind, lampText)
         info.addView(lamp)
         if (isYielded && !yieldState.isIndefinite) {
             startYieldCountdown(ctx, address, lamp)
@@ -1087,7 +1212,20 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 info.addView(deviceCaption(ctx, getString(R.string.vb_devices_last_weigh, details)))
             }
         }
-        if (isYielded) {
+        val needsBindkeyOnCard = bindkeyStatus != null && bindkeyStatus != VitaBridgeScaleBindkeyStatus.VALID
+        if (needsBindkeyOnCard) {
+            row.addView(VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_scale_bindkey_action),
+                tone = if (bindkeyStatus == VitaBridgeScaleBindkeyStatus.UNVERIFIED) {
+                    VitaBridgeButtons.Tone.SECONDARY
+                } else {
+                    VitaBridgeButtons.Tone.DANGER_TONAL
+                },
+                onClick = { openAuthKeyFetch(device) },
+                leadingIconRes = R.drawable.ic_vpn_key,
+            ))
+        } else if (isYielded) {
             row.addView(VitaBridgeButtons.rowCapsule(
                 ctx,
                 getString(R.string.vb_devices_yield_resume_short),
@@ -1126,6 +1264,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         return row
     }
 
+    private fun isMiHomeBindkeyScale(device: GBDevice): Boolean =
+        device.type == DeviceType.XIAOMI_SCALE_S400 || device.type == DeviceType.XIAOMI_SCALE_S800
+
     private fun wakeScale(ctx: Context, address: String) {
         val device = GBApplication.app().deviceManager.getDeviceByAddress(address) ?: return
         maybeShowExperimentalConnectTip(ctx, device)
@@ -1153,6 +1294,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         val row = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(14), dp(12), dp(14), dp(12))
             isFocusable = true
             VitaBridgeUiMode.applyRippleForeground(this)
@@ -1301,11 +1444,21 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 VitaBridgeScalePowerManager.needsManualWakeAction(it, now, LocalTime.now(), now + remaining)
             } == true
             val canPair = policy == null && !VitaBridgeBluetoothBondHelper.isSystemBonded(ctx, address)
+            val scaleBindkeyStatus = if (policy != null && isMiHomeBindkeyScale(current)) {
+                VitaBridgeScaleBindkeyState.current(ctx, address)
+            } else {
+                null
+            }
+            val wearableKeyState = if (policy == null) {
+                wearableAuthKeyState(ctx, current)
+            } else {
+                WearableAuthKeyState.NOT_REQUIRED
+            }
             val diagnosticsPhase = VitaBridgeDiagnostics.snapshot(ctx).phase
             val state = listOf(
                 current.aliasOrName, current.state, current.isBusy, current.getBatteryLevel(0),
                 current.firmwareVersion, policy, remaining > 0L, needsWake, canPair, yieldState,
-                diagnosticsPhase,
+                scaleBindkeyStatus, wearableKeyState, diagnosticsPhase,
             )
             if (state == previousState) return
             previousState = state
@@ -1349,9 +1502,20 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 null
             }
             if (policy == null) {
-                addWearableFunctions(root, dialog, current, isYielded = yieldState != null)
+                addWearableFunctions(root, dialog, current, isYielded = yieldState != null, authKeyState = wearableKeyState)
             } else {
                 val rows = addSheetCard(root, R.string.vb_devices_drawer_functions)
+                if (scaleBindkeyStatus != null && scaleBindkeyStatus != VitaBridgeScaleBindkeyStatus.VALID) {
+                    addSheetRow(
+                        rows,
+                        getString(R.string.vb_devices_scale_bindkey_sheet_row),
+                        getString(R.string.vb_devices_scale_bindkey_sheet_hint),
+                        chevron = true,
+                    ) {
+                        dialog.dismiss()
+                        openAuthKeyFetch(current)
+                    }
+                }
                 addScalePolicy(rows, dialog.context, policy) { updated ->
                     VitaBridgeScalePowerManager.updateDevicePolicy(ctx, current, updated)
                     renderAll()
@@ -1616,14 +1780,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         dialog: BottomSheetDialog,
         device: GBDevice,
         isYielded: Boolean,
+        authKeyState: WearableAuthKeyState,
     ) {
         val ctx = root.context
         val coordinator = device.deviceCoordinator
         val find = device.isInitialized && coordinator.supportsFindDevice(device)
         val alarms = coordinator.getAlarmSlotCount(device) > 0
         val watchfaces = VitaBridgeWatchfaces.supportsAnyWatchface(device)
+        val showAuthKeyRow = authKeyState == WearableAuthKeyState.NEEDS_KEY ||
+            authKeyState == WearableAuthKeyState.KEY_UNVERIFIED
         val canYield = !isYielded && isDeviceConnectable(device)
-        if (!find && !alarms && !watchfaces && !hasDeviceSpecificSettings(device) && !canYield) return
+        if (!find && !alarms && !watchfaces && !showAuthKeyRow && !hasDeviceSpecificSettings(device) && !canYield) return
 
         val rows = addSheetCard(root, R.string.vb_devices_drawer_functions)
         if (find) {
@@ -1645,6 +1812,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             addSheetRow(rows, getString(R.string.vb_devices_installed_watchfaces), chevron = true) {
                 dialog.dismiss()
                 startActivity(VitaBridgeWatchfaceActivity.intent(ctx, device.address, false))
+            }
+        }
+        if (showAuthKeyRow) {
+            addSheetRow(
+                rows,
+                getString(R.string.vb_devices_authkey_fetch_row),
+                getString(R.string.vb_devices_authkey_fetch_hint),
+                chevron = true,
+            ) {
+                dialog.dismiss()
+                openDeviceAuthKeySetup(device)
             }
         }
         addHardwareSettings(rows, dialog, device)
@@ -1736,6 +1914,45 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             dialog.dismiss()
             DeviceSettingsActivity.start(rows.context, device)
         }
+    }
+
+    private fun supportsCloudAuthKeyFetch(device: GBDevice): Boolean {
+        if (!BuildConfig.INTERNET_ACCESS) return false
+        val ctx = context ?: return false
+        val coordinator = runCatching { device.deviceCoordinator }.getOrNull() ?: return false
+        if (!coordinator.requiresAuthKey() || coordinator.secondaryAuthKeyPref != null) return false
+        val accepts32 = coordinator.validateAuthKey("0123456789abcdef0123456789abcdef") ||
+            coordinator.validateAuthKey("0x0123456789abcdef0123456789abcdef")
+        if (!accepts32) return false
+        val deviceKind = runCatching { coordinator.getDeviceKind(device) }
+            .getOrDefault(DeviceCoordinator.DeviceKind.UNKNOWN)
+        val guidance = VitaBridgeAuthKeyGuideHelper.resolveGuidance(
+            authHelpUrl = coordinator.authHelp,
+            deviceKind = deviceKind,
+            isChinese = VitaBridgeAuthKeyGuideHelper.isChineseLanguage(ctx),
+            validator = { candidate -> coordinator.validateAuthKey(candidate) },
+        )
+        return guidance.formatKind in setOf(
+            VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_WEARABLE,
+            VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE,
+        )
+    }
+
+    private fun openAuthKeyFetch(device: GBDevice) {
+        val isScale = VitaBridgeScalePowerManager.isScaleDevice(device)
+        val defaultProvider = AuthKeyProvider.defaultForDevice(
+            isScale = isScale,
+            manufacturer = device.deviceCoordinator.manufacturer,
+        )
+        pendingBindkeyDeviceAddress = device.address
+        bindkeyFetchLauncher.launch(
+            VitaBridgeVendorAuthKeyFetchActivity.newIntent(
+                requireContext(),
+                device.address,
+                device.aliasOrName,
+                defaultProvider,
+            ),
+        )
     }
 
     private fun addScalePolicy(

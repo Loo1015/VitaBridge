@@ -3,6 +3,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.view.ContextThemeWrapper
 import android.view.LayoutInflater
@@ -116,6 +117,35 @@ class VitaBridgeButtonsTest {
             VitaBridgeButtons.updateRowCapsule(wrapper, "Selected", Tone.TONAL)
             assertEquals(0f, visual.elevation, 0f)
         }
+    }
+
+    @Test
+    fun fullButtonsNeverCastOutOfBoundsElevationAndSecondaryIsOutlined() {
+        val ctx = context()
+        for (tone in Tone.entries) {
+            val button = VitaBridgeButtons.full(ctx, "T ${tone.name}", tone)
+            assertEquals(tone.name, 0f, button.elevation, 0f)
+            if (tone == Tone.SECONDARY) {
+                val inset = button.background as InsetDrawable
+                assertTrue(
+                    "Tier-1 Secondary full() must use GradientDrawable vb_bg_pill_secondary_outlined",
+                    inset.drawable is GradientDrawable,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun authKeySecondaryFetchButtonIsFlatOutlinedAndMatchesSlimPillGeometry() {
+        assumeTrue(BuildConfig.FLAVOR == "vitabridge")
+        val layout = LayoutInflater.from(context()).inflate(R.layout.activity_auth_key, null)
+        val button = layout.findViewById<MaterialButton>(R.id.vb_auth_key_cloud_fetch_button)
+        measureAndLayout(button)
+        assertEquals(0f, button.elevation, 0f)
+        assertTrue("Secondary fetch button must carry a visible stroke", button.strokeWidth > 0)
+        assertEquals(48, button.measuredHeight)
+        assertEquals(38, button.measuredHeight - button.insetTop - button.insetBottom)
+        assertEquals(999, button.cornerRadius)
     }
 
     @Test

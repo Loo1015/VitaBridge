@@ -63,6 +63,9 @@
     <item name="vb_auth_key_guide_warning" type="id" />
     <item name="vb_auth_key_help_button" type="id" />
     <item name="vb_auth_key_save_later_button" type="id" />
+    <item name="vb_auth_key_save_later_divider" type="id" />
+    <item name="vb_auth_key_step1_container" type="id" />
+    <item name="vb_auth_key_step2_header" type="id" />
     <item name="vb_auth_key_cloud_fetch_button" type="id" />
     <item name="vb_picker_title" type="id" />
     <item name="vb_picker_search" type="id" />

@@ -1,47 +1,75 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- AuthKeyActivity entry & feedback -->
-    <string name="vb_ak_fetch_entry_button">Fetch from Official Account</string>
+    <string name="vb_ak_fetch_entry_button">Get from account</string>
+    <string name="vb_ak_fetch_entry_button_scale">Fetch S400 Bindkey from Mi Home</string>
     <string name="vb_ak_fetch_filled_toast">Pairing key filled in. Tap Save &amp; Connect to continue.</string>
+    <string name="vb_ak_fetch_saved_toast">Bindkey saved. Continuing device setup.</string>
+    <string name="vb_ak_fetch_manual_button">Enter key manually</string>
+    <string name="vb_ak_fetch_manual_row_subtitle">Paste a 32-char key directly if auto-fetch is unavailable</string>
+    <string name="vb_ak_fetch_manual_guide_button">How to get the key manually</string>
+    <string name="vb_ak_fetch_manual_guide_subtitle">Step-by-step no-root scripts and troubleshooting</string>
+    <string name="vb_ak_fetch_manual_guide_short">Guide</string>
+    <string name="vb_ak_fetch_manual_title">Enter key</string>
+    <string name="vb_ak_fetch_manual_body">If automatic retrieval is unavailable or limited, follow the manual guide and paste the 32-character hex key (0x prefix, spaces, and colons are stripped automatically).</string>
+    <string name="vb_ak_fetch_manual_hint">32-character hexadecimal key</string>
+    <string name="vb_ak_fetch_manual_save">Use this key</string>
+    <string name="vb_ak_fetch_manual_invalid">Enter a 32-character hexadecimal key.</string>
 
     <!-- VitaBridgeVendorAuthKeyFetchActivity header & privacy notice -->
-    <string name="vb_ak_fetch_title">Fetch Pairing Key</string>
-    <string name="vb_ak_fetch_subtitle_target">Target device: %1$s (%2$s)</string>
-    <string name="vb_ak_fetch_privacy_title">Direct to vendor · Zero relay · Wiped on exit</string>
-    <string name="vb_ak_fetch_privacy_body">Credentials go directly to Xiaomi or Zepp official HTTPS servers and never pass through VitaBridge servers. Temporary sessions and cookies are cleared immediately after extraction.</string>
+    <string name="vb_ak_fetch_title">Set up device access</string>
+    <string name="vb_ak_fetch_subtitle_target">Setting up %1$s</string>
+    <string name="vb_ak_fetch_privacy_title">Sign in to continue</string>
+    <string name="vb_ak_fetch_privacy_body">Your sign-in details are used only for this setup and are cleared when you leave this page.</string>
 
     <!-- Provider & auth mode switchers -->
     <string name="vb_ak_fetch_provider_mi_fitness">Mi Fitness</string>
     <string name="vb_ak_fetch_provider_zepp">Zepp / Huami</string>
     <string name="vb_ak_fetch_provider_mi_home">Mi Home</string>
-    <string name="vb_ak_fetch_mode_qr">QR Login (Recommended)</string>
+    <string name="vb_ak_fetch_mode_qr">QR Login</string>
     <string name="vb_ak_fetch_mode_password">Password</string>
 
-    <!-- Server region labels -->
-    <string name="vb_ak_fetch_region_section">Server Region</string>
-    <string name="vb_ak_fetch_region_mi_fitness_label">Mi Fitness server</string>
-    <string name="vb_ak_fetch_region_mi_fitness_auto">Auto (Default + International)</string>
-    <string name="vb_ak_fetch_region_mi_home_label">Mi Home server</string>
+    <!-- Device matching labels -->
+    <string name="vb_ak_fetch_region_section">Device matching</string>
+    <string name="vb_ak_fetch_region_mi_fitness_label">Mi Fitness account</string>
+    <string name="vb_ak_fetch_region_mi_fitness_auto">Automatic</string>
+    <string name="vb_ak_fetch_region_mi_home_label">Mi Home account</string>
+    <string name="vb_ak_fetch_region_mi_home_auto">Automatic</string>
     <string name="vb_ak_fetch_region_zepp_cn">China Mainland</string>
     <string name="vb_ak_fetch_region_zepp_global">Global</string>
-    <string name="vb_ak_fetch_region_cn">China Mainland (cn)</string>
-    <string name="vb_ak_fetch_region_de">Europe (de)</string>
-    <string name="vb_ak_fetch_region_sg">Singapore (sg)</string>
-    <string name="vb_ak_fetch_region_us">United States (us)</string>
-    <string name="vb_ak_fetch_region_ru">Russia (ru)</string>
-    <string name="vb_ak_fetch_region_tw">Taiwan (tw)</string>
-    <string name="vb_ak_fetch_region_in">India (in)</string>
-    <string name="vb_ak_fetch_region_i2">Global (i2)</string>
+    <string name="vb_ak_fetch_region_cn">China Mainland</string>
+    <string name="vb_ak_fetch_region_de">Europe</string>
+    <string name="vb_ak_fetch_region_sg">Singapore</string>
+    <string name="vb_ak_fetch_region_us">United States</string>
+    <string name="vb_ak_fetch_region_ru">Russia</string>
+    <string name="vb_ak_fetch_region_tw">Taiwan</string>
+    <string name="vb_ak_fetch_region_in">India</string>
+    <string name="vb_ak_fetch_region_i2">Global</string>
 
     <!-- QR login flow -->
-    <string name="vb_ak_fetch_qr_intro">Generate an official Xiaomi login QR code, scan it with another device, or open the official sign-in page on this phone.</string>
-    <string name="vb_ak_fetch_qr_generate">Generate Official QR Code</string>
-    <string name="vb_ak_fetch_qr_waiting">Waiting for official sign-in approval…</string>
-    <string name="vb_ak_fetch_qr_open_browser">Open Official Sign-In Page</string>
+    <string name="vb_ak_fetch_qr_intro">Tap below to open Xiaomi’s official sign-in page, then return here after confirming to continue automatically. If web sign-in is limited, use QR code instead.</string>
+    <string name="vb_ak_fetch_qr_generate">Generate QR code (scan to sign in)</string>
+    <string name="vb_ak_fetch_qr_save">Save QR code to gallery</string>
+    <string name="vb_ak_fetch_qr_saved_toast">Saved to gallery. Open Mi Home → Scan → Album to select this QR code.</string>
+    <string name="vb_ak_fetch_qr_save_failed">Could not save QR code. Scan it from another phone instead.</string>
+    <string name="vb_ak_fetch_qr_waiting">Waiting for sign-in approval…</string>
+    <string name="vb_ak_fetch_qr_waiting_countdown">Waiting for sign-in approval… (%1$s left)</string>
+    <string name="vb_ak_fetch_browser_return_toast">After confirming sign-in on the page, return to VitaBridge to continue.</string>
+    <string name="vb_ak_fetch_browser_waiting">Waiting for browser sign-in… (%1$s left)</string>
+    <string name="vb_ak_fetch_browser_waiting_tips">• After tapping Confirm on the web page, return here (or tap the top notification) to continue.\n• If Xiaomi says the QR code expired after a first-time login, tap the button below to refresh — your browser stays signed in and will confirm right away.</string>
+    <string name="vb_ak_fetch_browser_reopen_fresh">Refresh &amp; reopen sign-in page</string>
+    <string name="vb_ak_fetch_browser_switch_to_qr">Use QR code instead</string>
+    <string name="vb_ak_fetch_notif_approved_title">Xiaomi sign-in confirmed</string>
+    <string name="vb_ak_fetch_notif_approved_body">Looking for your device. Tap to return to VitaBridge.</string>
+    <string name="vb_ak_fetch_notif_found_title">Found %1$d device(s)</string>
+    <string name="vb_ak_fetch_notif_found_body">Tap to return to VitaBridge and finish setup.</string>
+    <string name="vb_ak_fetch_notif_done_title">Xiaomi sign-in complete</string>
+    <string name="vb_ak_fetch_notif_done_body">Tap to return to VitaBridge and view the result.</string>
+    <string name="vb_ak_fetch_qr_open_browser">Sign in via Xiaomi page</string>
     <string name="vb_ak_fetch_qr_refresh">Refresh QR Code</string>
     <string name="vb_ak_fetch_qr_cancel">Cancel</string>
-    <string name="vb_ak_fetch_qr_cd">Xiaomi official sign-in QR code</string>
-    <string name="vb_ak_fetch_no_browser">No browser app is available to open the official sign-in page.</string>
+    <string name="vb_ak_fetch_qr_cd">Xiaomi sign-in QR code</string>
+    <string name="vb_ak_fetch_no_browser">No browser is available. Use QR scan or enter the key manually.</string>
 
     <!-- Password form -->
     <string name="vb_ak_fetch_account_label_xiaomi">Xiaomi Account</string>
@@ -55,41 +83,46 @@
     <string name="vb_ak_fetch_password_required">Please enter your password.</string>
 
     <!-- Working states -->
-    <string name="vb_ak_fetch_status_signing_in">Signing in to official server…</string>
-    <string name="vb_ak_fetch_status_fetching_devices">Fetching paired device keys…</string>
-    <string name="vb_ak_fetch_status_completing_2fa">Finishing verification and fetching keys…</string>
+    <string name="vb_ak_fetch_status_signing_in">Signing in…</string>
+    <string name="vb_ak_fetch_status_waiting_approval">Waiting for Xiaomi to confirm sign-in…</string>
+    <string name="vb_ak_fetch_status_fetching_devices">Looking for your device…</string>
+    <string name="vb_ak_fetch_status_completing_2fa">Finishing verification…</string>
 
     <!-- Official Captcha dialog -->
-    <string name="vb_ak_fetch_captcha_title">Official Verification Code</string>
-    <string name="vb_ak_fetch_captcha_subtitle">Enter the characters shown in the official image below.</string>
+    <string name="vb_ak_fetch_captcha_title">Verification code</string>
+    <string name="vb_ak_fetch_captcha_subtitle">Enter the characters shown in the image below.</string>
+    <string name="vb_ak_fetch_captcha_retry_subtitle">Xiaomi did not accept the previous code. Enter it again.</string>
     <string name="vb_ak_fetch_captcha_label">Verification code</string>
     <string name="vb_ak_fetch_captcha_hint">Enter code</string>
     <string name="vb_ak_fetch_captcha_submit">Continue</string>
     <string name="vb_ak_fetch_captcha_empty">Please enter the verification code.</string>
-    <string name="vb_ak_fetch_captcha_cd">Official captcha image</string>
+    <string name="vb_ak_fetch_captcha_cd">Verification code image</string>
+    <string name="vb_ak_fetch_captcha_unavailable">The verification image is not available.</string>
+    <string name="vb_ak_fetch_captcha_reload">Reload verification image</string>
 
     <!-- Isolated 2FA overlay -->
-    <string name="vb_ak_fetch_2fa_title">Official 2-Step Verification</string>
-    <string name="vb_ak_fetch_2fa_subtitle">Isolated session · Wiped automatically when closed</string>
+    <string name="vb_ak_fetch_2fa_title">Security check</string>
+    <string name="vb_ak_fetch_2fa_subtitle">Complete the verification to continue</string>
     <string name="vb_ak_fetch_2fa_close">Cancel</string>
 
     <!-- Results list -->
-    <string name="vb_ak_fetch_results_section">Found Devices (%1$d)</string>
-    <string name="vb_ak_fetch_matched_badge">Auto-matched to current device</string>
-    <string name="vb_ak_fetch_use_matched">Use This Key &amp; Return</string>
+    <string name="vb_ak_fetch_results_section">Devices found (%1$d)</string>
+    <string name="vb_ak_fetch_matched_badge">This is your device</string>
+    <string name="vb_ak_fetch_use_matched">Use this device</string>
     <string name="vb_ak_fetch_use_key">Use</string>
-    <string name="vb_ak_fetch_device_meta">%1$s · Key %2$s</string>
-    <string name="vb_ak_fetch_device_key_only">Key %1$s</string>
-    <string name="vb_ak_fetch_fetch_again">Sign In Again</string>
+    <string name="vb_ak_fetch_device_meta">%1$s</string>
+    <string name="vb_ak_fetch_device_key_only">%1$s</string>
+    <string name="vb_ak_fetch_fetch_again">Try again</string>
 
     <!-- Error messages -->
-    <string name="vb_ak_fetch_err_invalid_credentials">Invalid account or password. Check your region and credentials, then try again.</string>
+    <string name="vb_ak_fetch_err_invalid_credentials">Invalid account or password. Check them and try again.</string>
     <string name="vb_ak_fetch_err_captcha_invalid">Incorrect verification code. Please try again.</string>
-    <string name="vb_ak_fetch_err_qr_expired">The QR code has expired. Tap Refresh to generate a new one.</string>
-    <string name="vb_ak_fetch_err_qr_refused">Sign-in was declined on the official app.</string>
+    <string name="vb_ak_fetch_err_qr_expired">Your session expired. Sign in again.</string>
+    <string name="vb_ak_fetch_err_qr_refused">Sign-in was cancelled or declined.</string>
     <string name="vb_ak_fetch_err_network">Network request failed. Check your internet connection and try again.</string>
     <string name="vb_ak_fetch_err_rate_limited">Too many attempts. Please wait a moment before trying again.</string>
-    <string name="vb_ak_fetch_err_no_devices">No devices with a pairing key were found under this account and region. Try switching the server region or channel.</string>
-    <string name="vb_ak_fetch_err_untrusted_redirect">Blocked an unexpected redirect outside the official vendor domains.</string>
-    <string name="vb_ak_fetch_err_unexpected">Official server returned an unexpected response. Try QR login or another region.</string>
+    <string name="vb_ak_fetch_err_xiaomi_limit">Xiaomi has temporarily limited requests. Wait before requesting another code.</string>
+    <string name="vb_ak_fetch_err_no_devices">This device was not found in this account or region. Check that it is bound to this account and selected region, then try again.</string>
+    <string name="vb_ak_fetch_err_untrusted_redirect">The sign-in page could not be opened safely. Try again.</string>
+    <string name="vb_ak_fetch_err_unexpected">Couldn’t get the device key. Try again later.</string>
 </resources>

@@ -69,8 +69,7 @@ class XiaomiScaleS400Coordinator : AbstractBLEDeviceCoordinator() {
     override fun validateAuthKey(authKey: String): Boolean =
         XiaomiScaleS400Protocol.normalizeBindkey(authKey) != null
 
-    override fun getSupportedDeviceSpecificAuthenticationSettings(): IntArray =
-        intArrayOf(R.xml.devicesettings_xiaomi_scale_s400_authkey)
+    override fun getSupportedDeviceSpecificAuthenticationSettings(): IntArray = intArrayOf()
 
     override fun getWeightSampleProvider(
         device: GBDevice,

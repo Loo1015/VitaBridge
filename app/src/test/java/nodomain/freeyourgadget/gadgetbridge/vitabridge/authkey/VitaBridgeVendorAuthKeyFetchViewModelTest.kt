@@ -18,12 +18,15 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchViewModel.UiState
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -32,8 +35,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.nio.charset.StandardCharsets
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = GBTestApplication::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class VitaBridgeVendorAuthKeyFetchViewModelTest {
 
@@ -47,6 +55,155 @@ class VitaBridgeVendorAuthKeyFetchViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun miHomeQrLoginEnforcesCooldownAfterRateLimitAndDefaultsToExplicitRegion() = runTest(testDispatcher) {
+        val hosts = mutableListOf<String>()
+        var nowMs = 1_000_000L
+        var persistedUntil = 0L
+        var hitCount = 0
+        var cleared = false
+        val fake = object : VendorHttpTransport {
+            override suspend fun execute(request: VendorHttpRequest): VendorHttpResponse {
+                val url = request.url.toHttpUrl()
+                hosts += url.host
+                hitCount++
+                if (url.encodedPath == "/longPolling/loginUrl") {
+                    assertEquals("xiaomiio", url.queryParameter("sid"))
+                    assertEquals("zh_CN", url.queryParameter("_locale"))
+                    assertEquals("", url.queryParameter("serviceParam"))
+                    return if (hitCount == 1) {
+                        VendorHttpResponse(429, emptyMap(), ByteArray(0))
+                    } else {
+                        val body = """{"code":0,"loginUrl":"https://account.xiaomi.com/longPolling/login","lp":"https://lp.account.xiaomi.com/lp/s"}"""
+                        VendorHttpResponse(200, emptyMap(), body.toByteArray())
+                    }
+                }
+                kotlinx.coroutines.awaitCancellation()
+            }
+
+            override fun exportCookiesForUrl(url: String): List<VendorCookie> = emptyList()
+            override fun importCookieHeader(url: String, cookieHeader: String) = Unit
+            override fun setCookie(url: String, name: String, value: String, path: String) = Unit
+            override fun clearCookies() { cleared = true }
+        }
+        val vm = VitaBridgeVendorAuthKeyFetchViewModel(
+            transportFactory = { fake },
+            ioDispatcher = testDispatcher,
+            renderDispatcher = testDispatcher,
+            deviceIdProvider = { "PERSISTENTID0001" },
+            clockMs = { nowMs },
+        )
+        vm.configureDeviceIdentity(
+            deviceIdProvider = { "PERSISTENTID0001" },
+            getRateLimitUntilMs = { persistedUntil },
+            setRateLimitUntilMs = { persistedUntil = it },
+        )
+        vm.initialize(AuthKeyProvider.MI_HOME, "AA:BB:CC:DD:EE:FF", "S400", ZeppRegion.CHINA)
+        assertEquals(MiHomeRegion.CN, vm.options.value.miHomeRegion)
+        assertEquals(MiFitnessRegion.DEFAULT, vm.options.value.miFitnessRegion)
+
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = false)
+        advanceUntilIdle()
+        assertEquals(UiState.Error(VendorAuthException.ErrorKind.RATE_LIMITED), vm.uiState.value)
+        assertTrue(cleared)
+        assertEquals(1, hosts.size)
+        assertEquals(nowMs + VitaBridgeVendorAuthKeyFetchViewModel.RATE_LIMIT_COOLDOWN_MS, persistedUntil)
+
+        // Calling again during cooldown must NOT hit the network.
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = true)
+        advanceUntilIdle()
+        assertEquals(UiState.Error(VendorAuthException.ErrorKind.RATE_LIMITED), vm.uiState.value)
+        assertEquals(1, hosts.size)
+
+        // After cooldown expires, login proceeds and emits QrReady with autoOpenBrowser flag.
+        nowMs = persistedUntil + 1L
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = true)
+        testScheduler.runCurrent()
+        val state = vm.uiState.value
+        assertTrue("Expected QrReady, got $state", state is UiState.QrReady)
+        val qrReady = state as UiState.QrReady
+        assertTrue(qrReady.autoOpenBrowser)
+        assertEquals(nowMs + 300_000L, qrReady.expiresAtMs)
+        assertEquals(listOf("account.xiaomi.com", "account.xiaomi.com", "lp.account.xiaomi.com"), hosts)
+        vm.cancelFlow()
+    }
+
+    @Test
+    fun backgroundReturnEventsEmitOnlyWhenNotForeground() = runTest(testDispatcher) {
+        val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
+        val fake = object : VendorHttpTransport {
+            override suspend fun execute(request: VendorHttpRequest): VendorHttpResponse {
+                val url = request.url.toHttpUrl()
+                return when {
+                    url.encodedPath == "/longPolling/loginUrl" -> VendorHttpResponse(
+                        200,
+                        emptyMap(),
+                        """{"code":0,"loginUrl":"https://account.xiaomi.com/longPolling/login","lp":"https://lp.account.xiaomi.com/lp/s","timeout":180}""".toByteArray(),
+                    )
+                    url.host == "lp.account.xiaomi.com" -> VendorHttpResponse(
+                        200,
+                        emptyMap(),
+                        """&&&START&&&{"code":0,"userId":123,"cUserId":"CU","nonce":1,"ssecurity":"$ssecurity","location":"https://sts.api.io.mi.com/sts"}""".toByteArray(),
+                    )
+                    url.host == "sts.api.io.mi.com" -> VendorHttpResponse(
+                        200,
+                        mapOf("Set-Cookie" to listOf("serviceToken=SVC_BG; Path=/; Secure")),
+                        "ok".toByteArray(),
+                    )
+                    url.host == "api.io.mi.com" -> {
+                        val reqNonce = request.formFields?.firstOrNull { it.first == "_nonce" }?.second.orEmpty()
+                        val key = XiaomiCloudCrypto.deriveRc4Key(ssecurity, reqNonce)
+                        val cipher = XiaomiCloudCrypto.makeRc4Drop1024(key)
+                        val plain = """{"code":0,"result":{"homelist":[]}}"""
+                        val body = XiaomiCloudCrypto.encodeBase64(cipher.process(plain.toByteArray(StandardCharsets.UTF_8)))
+                        VendorHttpResponse(200, emptyMap(), body.toByteArray(StandardCharsets.UTF_8))
+                    }
+                    else -> VendorHttpResponse(404, emptyMap(), ByteArray(0))
+                }
+            }
+
+            override fun exportCookiesForUrl(url: String): List<VendorCookie> = emptyList()
+            override fun importCookieHeader(url: String, cookieHeader: String) = Unit
+            override fun setCookie(url: String, name: String, value: String, path: String) = Unit
+            override fun clearCookies() = Unit
+        }
+        val nowMs = 2_000_000L
+        val vm = VitaBridgeVendorAuthKeyFetchViewModel(
+            transportFactory = { fake },
+            ioDispatcher = testDispatcher,
+            renderDispatcher = testDispatcher,
+            deviceIdProvider = { "PERSISTENTID0002" },
+            clockMs = { nowMs },
+        )
+        vm.initialize(AuthKeyProvider.MI_HOME, "AA:BB:CC:DD:EE:FF", "S400", ZeppRegion.CHINA)
+
+        val events = mutableListOf<VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice>()
+        val collectJob = launch { vm.backgroundReturnEvents.toList(events) }
+        vm.onHostForegroundChanged(false)
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = true)
+        advanceUntilIdle()
+        collectJob.cancel()
+
+        assertTrue(
+            events.contains(VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice.ApprovedFetchingDevices),
+        )
+        assertTrue(
+            events.contains(
+                VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice.CompletedWithError(
+                    VendorAuthException.ErrorKind.NO_DEVICES_FOUND,
+                ),
+            ),
+        )
+
+        val fgEvents = mutableListOf<VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice>()
+        val fgCollectJob = launch { vm.backgroundReturnEvents.toList(fgEvents) }
+        vm.onHostForegroundChanged(true)
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = true)
+        advanceUntilIdle()
+        fgCollectJob.cancel()
+        assertTrue("Expected no background return events while foregrounded, got $fgEvents", fgEvents.isEmpty())
     }
 
     @Test
@@ -74,6 +231,7 @@ class VitaBridgeVendorAuthKeyFetchViewModelTest {
             renderDispatcher = testDispatcher,
         )
         vm.initialize(AuthKeyProvider.ZEPP, "AA:BB:CC:DD:EE:FF", "Watch", ZeppRegion.GLOBAL)
+        assertEquals(MiFitnessRegion.SG, vm.options.value.miFitnessRegion)
         val pwd = "secret".toCharArray()
         vm.submitZeppLogin("user@example.com", pwd)
         testScheduler.runCurrent()

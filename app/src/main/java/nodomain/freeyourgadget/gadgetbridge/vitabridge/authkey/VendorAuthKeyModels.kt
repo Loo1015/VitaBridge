@@ -56,6 +56,7 @@ enum class ZeppRegion(val id: String) {
 }
 
 enum class MiHomeRegion(val id: String) {
+    AUTO("auto"),
     CN("cn"),
     DE("de"),
     US("us"),
@@ -196,8 +197,9 @@ sealed class XiaomiLoginStepResult {
     data class CaptchaRequired(
         val imageBytes: ByteArray,
         val pending: XiaomiPendingPasswordState,
+        val isRetry: Boolean = false,
     ) : XiaomiLoginStepResult() {
-        override fun toString(): String = "XiaomiLoginStepResult.CaptchaRequired(imageSize=${imageBytes.size}, pending=$pending)"
+        override fun toString(): String = "XiaomiLoginStepResult.CaptchaRequired(imageSize=${imageBytes.size}, isRetry=$isRetry, pending=$pending)"
     }
 
     data class TwoFactorRequired(

@@ -26,6 +26,16 @@ import org.junit.Test
 class VendorAuthKeySecurityTest {
 
     @Test
+    fun onlyXiaomiPhonePageCanSignalClose() {
+        val page = "https://account.xiaomi.com/fe/service/verifyPhone"
+        assertTrue(VendorAuthKeySecurity.isPhoneConfirmationClosed("$page?skipBtnCloseView=true#closewebview"))
+        assertTrue(VendorAuthKeySecurity.isPhoneConfirmationClosed("${page}Complete#closewebview"))
+        assertFalse(VendorAuthKeySecurity.isPhoneConfirmationClosed("$page?redirect=closewebview"))
+        assertFalse(VendorAuthKeySecurity.isPhoneConfirmationClosed("https://example.org/verifyPhone#closewebview"))
+        assertFalse(VendorAuthKeySecurity.isPhoneConfirmationClosed("https://account.xiaomi.com/pass/login#closewebview"))
+    }
+
+    @Test
     fun allowlistsPermitOfficialHostsIncludingMultiLevelSubdomainsAndStsHlth() {
         assertTrue(VendorAuthKeySecurity.isAllowedUrl("https://account.xiaomi.com/pass/serviceLogin", UrlScope.XIAOMI_AUTH))
         assertTrue(VendorAuthKeySecurity.isAllowedUrl("https://ak.lp.account.xiaomi.com/lp/s?id=1", UrlScope.XIAOMI_AUTH))

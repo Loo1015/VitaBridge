@@ -57,7 +57,7 @@ object VitaBridgeButtons {
         PRIMARY,        // vb_bg_pill_teal_solid + vb_on_accent
         SELECTED,       // vb_bg_pill_selected + vb_on_teal_deep
         TONAL,          // vb_bg_pill_teal_tint  + vb_teal_ink
-        SECONDARY,      // vb_sheet + vb_ink2, with the same shadow as Today's actions
+        SECONDARY,      // full() uses flat 1dp outlined vb_bg_pill_secondary_outlined; compact floating chips use vb_bg_pill_secondary + elevation
         DANGER_SOLID,   // vb_bg_pill_coral_solid + vb_on_danger
         DANGER_TONAL,   // vb_bg_pill_coral_tint + vb_coral
     }
@@ -79,6 +79,10 @@ object VitaBridgeButtons {
         Tone.DANGER_SOLID -> R.drawable.vb_bg_pill_coral_solid
         Tone.DANGER_TONAL -> R.drawable.vb_bg_pill_coral_tint
     }
+
+    @DrawableRes
+    private fun fullBackgroundRes(tone: Tone): Int =
+        if (tone == Tone.SECONDARY) R.drawable.vb_bg_pill_secondary_outlined else backgroundRes(tone)
 
     @ColorRes
     private fun inkRes(tone: Tone): Int = when (tone) {
@@ -126,7 +130,9 @@ object VitaBridgeButtons {
             minimumWidth = touchHeight
             minHeight = touchHeight
             minimumHeight = touchHeight
-            applyTone(this, tone)
+            setTextColor(ContextCompat.getColor(context, inkRes(tone)))
+            setBackgroundResource(fullBackgroundRes(tone))
+            elevation = 0f
             background = InsetDrawable(background, 0, topInset, 0, bottomInset)
             setPadding(padH, topInset, padH, bottomInset)
             VitaBridgeUiMode.applyRippleForeground(this, PILL_CORNER_DP)

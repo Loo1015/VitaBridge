@@ -284,6 +284,25 @@ object VitaBridgeDialogs {
         return card.show()
     }
 
+    internal fun showCustomContent(
+        context: Context,
+        title: CharSequence,
+        subtitle: CharSequence? = null,
+        bodyView: View,
+        positiveLabel: CharSequence,
+        negativeLabel: CharSequence? = null,
+        onCancel: (() -> Unit)? = null,
+        onPositive: () -> Unit = {},
+    ): AlertDialog {
+        val card = Card(context, title, subtitle, hasInput = false)
+        card.addCustomView(bodyView, topDp = 12)
+        card.addActions(negativeLabel, positiveLabel, onCancel = onCancel) {
+            onPositive()
+            true
+        }
+        return card.show()
+    }
+
     @JvmStatic
     fun createTextInputDialog(
         context: Context,
@@ -901,6 +920,11 @@ object VitaBridgeDialogs {
 
     private class CappedScrollView(context: Context) : ScrollView(context) {
         var screenFraction: Float = 0.8f
+
+        init {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val screenCap = (context.dp(resources.configuration.screenHeightDp) * screenFraction).toInt()

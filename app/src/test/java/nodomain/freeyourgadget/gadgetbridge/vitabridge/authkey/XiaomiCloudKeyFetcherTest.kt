@@ -19,6 +19,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -203,21 +204,63 @@ class XiaomiCloudKeyFetcherTest {
             }
         }
 
-        val fetcher = XiaomiCloudKeyFetcher(transport, clockMs = { now })
+        val fetcher = XiaomiCloudKeyFetcher(
+            transport = transport,
+            clockMs = { now },
+            deviceId = "STABLEDEVICEID01",
+        )
         val challenge = fetcher.startQrLogin(XiaomiCloudKeyFetcher.TargetService.MI_FITNESS, "zh_CN")
         assertTrue(challenge.pollUrl.startsWith("https://ak.lp.account.xiaomi.com/"))
+        val loginReq = transport.requests.first { it.url.contains("/longPolling/loginUrl") }
+        assertEquals("", loginReq.url.toHttpUrl().queryParameter("serviceParam"))
+        assertEquals(XiaomiCloudKeyFetcher.DEFAULT_MOBILE_USER_AGENT, loginReq.headers["User-Agent"])
+        assertFalse(loginReq.headers["User-Agent"].orEmpty().contains("ONEPLUS A3010"))
+        assertFalse(loginReq.headers["User-Agent"].orEmpty().contains("APPV/62830"))
+        assertEquals("STABLEDEVICEID01", transport.jar.exportForUrl("https://account.xiaomi.com/").firstOrNull { it.name == "deviceId" }?.value)
 
         val session = fetcher.awaitQrApproval(challenge, XiaomiCloudKeyFetcher.TargetService.MI_FITNESS)
         assertEquals(2, pollAttempts)
         assertEquals("VALID_SVC_TOKEN", session.serviceToken)
         assertEquals("VALID_CUSER", session.cUserId)
 
-        val devices = fetcher.fetchMiFitnessDevices(session, preferredRegion = null)
+        // Default null region must NOT fan out across international hosts.
+        val defaultDevices = fetcher.fetchMiFitnessDevices(session, preferredRegion = null)
+        assertTrue(defaultDevices.isEmpty())
+
+        // Explicitly selecting DE queries de.hlth.io.mi.com and parses both valid keys.
+        val devices = fetcher.fetchMiFitnessDevices(session, preferredRegion = MiFitnessRegion.DE)
         assertEquals(2, devices.size)
         assertEquals("Mi Band 8", devices[0].name)
         assertEquals("0123456789abcdef0123456789abcdef", devices[0].authKey)
         assertEquals("Mi Band Legacy", devices[1].name)
         assertEquals("1234567890", devices[1].authKey)
+    }
+
+    @Test
+    fun emptyApprovalResponsesBackOffAndRateLimitStopsPolling() = runTest {
+        val challenge = QrChallenge("https://account.xiaomi.com/", "https://lp.account.xiaomi.com/lp/s", 120)
+        for (limit in listOf(
+            VendorHttpResponse(429, emptyMap(), ByteArray(0)),
+            VendorHttpResponse(200, emptyMap(), """{"code":70022}""".toByteArray()),
+        )) {
+            val started = testScheduler.currentTime
+            val attempts = mutableListOf<Long>()
+            val fake = FakeTransport {
+                attempts.add(testScheduler.currentTime - started)
+                when (attempts.size) {
+                    1 -> VendorHttpResponse(200, emptyMap(), ByteArray(0))
+                    2 -> VendorHttpResponse(504, emptyMap(), ByteArray(0))
+                    3 -> limit
+                    else -> error("Poll restarted after a rate limit")
+                }
+            }
+            try {
+                XiaomiCloudKeyFetcher(fake).awaitQrApproval(challenge, XiaomiCloudKeyFetcher.TargetService.MI_HOME)
+                error("Expected rate limit")
+            } catch (_: VendorAuthException.RateLimited) {
+                assertEquals(listOf(0L, 1_000L, 3_000L), attempts)
+            }
+        }
     }
 
     @Test
@@ -404,6 +447,10 @@ class XiaomiCloudKeyFetcherTest {
             val url = req.url.toHttpUrl()
             assertEquals("ENCRYPT-RC4", req.headers["MIOT-ENCRYPT-ALGORITHM"])
             assertEquals("PROTOCAL-HTTP2", req.headers["x-xiaomi-protocal-flag-cli"])
+            val ua = req.headers["User-Agent"].orEmpty()
+            assertTrue("Mi Home API UA must identify xiaomi.smarthome", ua.contains("APP/xiaomi.smarthome"))
+            assertFalse("Mi Home API UA must not use legacy ONEPLUS A3010", ua.contains("ONEPLUS A3010"))
+            assertFalse("Mi Home API UA must not use legacy APPV/62830", ua.contains("APPV/62830"))
             assertTrue(req.headers["Cookie"].orEmpty().contains("yetAnotherServiceToken=MH_YAST"))
 
             val form = req.formFields.orEmpty().toMap()
@@ -455,6 +502,205 @@ class XiaomiCloudKeyFetcherTest {
         assertEquals(2, devices.size)
         assertEquals("Xiaomi Scale S400", devices[0].name)
         assertEquals("0123456789abcdef0123456789abcdef", devices[0].authKey)
+
+        queriedBeaconDids.clear()
+        transport.requests.clear()
+        val automatic = fetcher.fetchMiHomeDevices(session, MiHomeRegion.AUTO, "aa:bb:cc:dd:ee:ff")
+        assertEquals(devices.first(), automatic.single())
+        assertEquals(listOf("blt.3.s400"), queriedBeaconDids)
+        assertEquals(setOf("api.io.mi.com"), transport.requests.map { it.url.toHttpUrl().host }.toSet())
+    }
+
+    @Test
+    fun autoFallsBackOnlyToSingleChinaRegionWithoutMultiRegionFanOut() = runTest {
+        val secret = XiaomiCloudCrypto.encodeBase64(ByteArray(16))
+        val session = XiaomiAuthSession("123", "", secret, "test")
+        val target = "AA:BB:CC:DD:EE:FF"
+        val requestedHosts = mutableSetOf<String>()
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            requestedHosts += url.host
+            val body = when (url.encodedPath.substringAfterLast('/')) {
+                "gethome" -> """{"result":{"homelist":[{"id":1,"uid":123}]}}"""
+                "get_device_cnt" -> """{"result":{}}"""
+                "home_device_list" -> """{"result":{"device_info":[{"did":"blt.1","mac":"$target"}]}}"""
+                "blt_get_beaconkey" -> """{"result":{"beaconkey":"0123456789abcdef0123456789abcdef"}}"""
+                else -> error("Unexpected Mi Home request")
+            }
+            val nonce = req.formFields.orEmpty().toMap().getValue("_nonce")
+            VendorHttpResponse(200, emptyMap(), encryptXiaomiResponse(body, nonce, secret))
+        }
+        val result = XiaomiCloudKeyFetcher(transport).fetchMiHomeDevices(session, MiHomeRegion.AUTO, target)
+        assertEquals(target, result.single().mac)
+        assertEquals(setOf("api.io.mi.com"), requestedHosts)
+    }
+
+    @Test
+    fun miFitnessNullRegionQueriesOnlyDefaultHostWithoutFanOut() = runTest {
+        val secret = XiaomiCloudCrypto.encodeBase64(ByteArray(16))
+        val session = XiaomiAuthSession("123", "CU", secret, "test")
+        val requestedHosts = mutableSetOf<String>()
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            requestedHosts += url.host
+            val nonce = req.formFields.orEmpty().toMap().getValue("_nonce")
+            VendorHttpResponse(
+                200,
+                emptyMap(),
+                encryptXiaomiResponse("""{"result":{"list":[]}}""", nonce, secret),
+            )
+        }
+        val result = XiaomiCloudKeyFetcher(transport).fetchMiFitnessDevices(session, preferredRegion = null)
+        assertTrue(result.isEmpty())
+        assertEquals(setOf("hlth.io.mi.com"), requestedHosts)
+    }
+
+    @Test
+    fun explicitSingleRegionQueriesOnlyThatRegionHost() = runTest {
+        val secret = XiaomiCloudCrypto.encodeBase64(ByteArray(16))
+        val session = XiaomiAuthSession("123", "", secret, "test")
+        val requestedHosts = mutableSetOf<String>()
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            requestedHosts += url.host
+            val nonce = req.formFields.orEmpty().toMap().getValue("_nonce")
+            VendorHttpResponse(200, emptyMap(), encryptXiaomiResponse("""{"result":{"homelist":[]}}""", nonce, secret))
+        }
+        val result = XiaomiCloudKeyFetcher(transport).fetchMiHomeDevices(session, MiHomeRegion.SG, "AA:BB:CC:DD:EE:FF")
+        assertTrue(result.isEmpty())
+        assertEquals(setOf("sg.api.io.mi.com"), requestedHosts)
+    }
+
+    @Test
+    fun qrPollingSurvivesBackgroundIoAbortAndWakesOnResumeSignal() = runTest {
+        val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
+        var foreground = false
+        var attempts = 0
+        val resume = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            when (url.host) {
+                "lp.account.xiaomi.com" -> {
+                    attempts++
+                    if (attempts <= 6) {
+                        throw java.io.IOException("Software caused connection abort")
+                    }
+                    VendorHttpResponse(
+                        200,
+                        emptyMap(),
+                        """&&&START&&&{"code":0,"userId":123,"cUserId":"CU","nonce":1,"ssecurity":"$ssecurity","location":"https://sts.api.io.mi.com/sts"}""".toByteArray(),
+                    )
+                }
+                "sts.api.io.mi.com" -> VendorHttpResponse(
+                    200,
+                    mapOf("Set-Cookie" to listOf("serviceToken=SVC_AFTER_RESUME; Path=/; Secure")),
+                    "ok".toByteArray(),
+                )
+                else -> error("Unexpected host ${url.host}")
+            }
+        }
+        val challenge = QrChallenge("https://account.xiaomi.com/", "https://lp.account.xiaomi.com/lp/s", 120)
+        val deferred = async {
+            XiaomiCloudKeyFetcher(transport).awaitQrApproval(
+                challenge = challenge,
+                service = XiaomiCloudKeyFetcher.TargetService.MI_HOME,
+                isForeground = { foreground },
+                resumeSignal = resume,
+            )
+        }
+        testScheduler.advanceTimeBy(1_000L)
+        testScheduler.runCurrent()
+        foreground = true
+        resume.tryEmit(Unit)
+        testScheduler.advanceUntilIdle()
+        val session = deferred.await()
+        assertEquals("SVC_AFTER_RESUME", session.serviceToken)
+        assertTrue(attempts >= 7)
+    }
+
+    @Test
+    fun qrPollingRetriesTransientForegroundIoAndFailsAfterBudget() = runTest {
+        val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
+        var attempts = 0
+        val transportRecover = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            if (url.host == "lp.account.xiaomi.com") {
+                attempts++
+                if (attempts <= 2) throw java.io.IOException("Transient reset")
+                VendorHttpResponse(
+                    200,
+                    emptyMap(),
+                    """&&&START&&&{"code":0,"userId":123,"cUserId":"CU","nonce":1,"ssecurity":"$ssecurity","location":"https://sts.api.io.mi.com/sts"}""".toByteArray(),
+                )
+            } else {
+                VendorHttpResponse(200, mapOf("Set-Cookie" to listOf("serviceToken=RECOVERED; Path=/; Secure")), "ok".toByteArray())
+            }
+        }
+        val challenge = QrChallenge("https://account.xiaomi.com/", "https://lp.account.xiaomi.com/lp/s", 120)
+        val recovered = XiaomiCloudKeyFetcher(transportRecover).awaitQrApproval(
+            challenge, XiaomiCloudKeyFetcher.TargetService.MI_HOME,
+        )
+        assertEquals("RECOVERED", recovered.serviceToken)
+        assertEquals(3, attempts)
+
+        var failAttempts = 0
+        val transportFail = FakeTransport {
+            failAttempts++
+            throw java.io.IOException("Persistent disconnect")
+        }
+        try {
+            XiaomiCloudKeyFetcher(transportFail).awaitQrApproval(
+                challenge, XiaomiCloudKeyFetcher.TargetService.MI_HOME,
+            )
+            error("Expected NetworkError after foreground retry budget")
+        } catch (_: VendorAuthException.NetworkError) {
+            assertEquals(5, failAttempts)
+        }
+    }
+
+    @Test
+    fun qrPollingRefreshesStalledSocketAfterForegroundResume() = runTest {
+        val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
+        val resume = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        var attempts = 0
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            if (url.host == "lp.account.xiaomi.com") {
+                attempts++
+                if (attempts == 1) {
+                    kotlinx.coroutines.awaitCancellation()
+                }
+                VendorHttpResponse(
+                    200,
+                    emptyMap(),
+                    """&&&START&&&{"code":0,"userId":123,"cUserId":"CU","nonce":1,"ssecurity":"$ssecurity","location":"https://sts.api.io.mi.com/sts"}""".toByteArray(),
+                )
+            } else {
+                VendorHttpResponse(
+                    200,
+                    mapOf("Set-Cookie" to listOf("serviceToken=FRESH_AFTER_STALL; Path=/; Secure")),
+                    "ok".toByteArray(),
+                )
+            }
+        }
+        val challenge = QrChallenge("https://account.xiaomi.com/", "https://lp.account.xiaomi.com/lp/s", 120)
+        val deferred = async {
+            XiaomiCloudKeyFetcher(transport).awaitQrApproval(
+                challenge = challenge,
+                service = XiaomiCloudKeyFetcher.TargetService.MI_HOME,
+                isForeground = { true },
+                resumeSignal = resume,
+                resumeGraceMs = 50L,
+            )
+        }
+        testScheduler.runCurrent()
+        assertEquals(1, attempts)
+        resume.tryEmit(Unit)
+        testScheduler.advanceTimeBy(60L)
+        testScheduler.advanceUntilIdle()
+        val session = deferred.await()
+        assertEquals("FRESH_AFTER_STALL", session.serviceToken)
+        assertEquals(2, attempts)
     }
 
     @Test
