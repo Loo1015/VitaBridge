@@ -111,6 +111,7 @@ public class HuaweiP2PCalendarService extends HuaweiBaseP2PService {
     public void unregister() {
         isRegistered.set(false);
         handler.removeCallbacks(syncCallback);
+        lastCalendarEvents = null;
     }
 
     private void startSynchronization() {
@@ -535,6 +536,7 @@ public class HuaweiP2PCalendarService extends HuaweiBaseP2PService {
                 // NOTE: device can initiate calendar sync. So we need to check and answer properly.
                 final boolean syncEnabled = GBApplication.getDeviceSpecificSharedPrefs(manager.getSupportProvider().getDevice().getAddress()).getBoolean(PREF_SYNC_CALENDAR, false);
                 if(!syncEnabled) {
+                    lastCalendarEvents = null;
                     sendCalendarCmd((byte) 0x01, (byte) 0x07, null);  //sync disabled
                     return;
                 }
