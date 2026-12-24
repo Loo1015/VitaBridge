@@ -17,11 +17,14 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.VendorAuthKeySecurity.UrlScope
 import okhttp3.Cookie
@@ -133,6 +136,7 @@ class XiaomiCloudKeyFetcher(
         service: TargetService,
         isForeground: () -> Boolean = { true },
         resumeSignal: Flow<Unit>? = null,
+        resumeGraceMs: Long = RESUME_INFLIGHT_GRACE_MS,
     ): XiaomiAuthSession {
         val validatedPollUrl = VendorAuthKeySecurity.requireAllowedUrl(challenge.pollUrl, UrlScope.XIAOMI_AUTH)
         val deadlineMs = clockMs() + challenge.timeoutSec.coerceIn(30, 600) * 1000L
@@ -162,16 +166,20 @@ class XiaomiCloudKeyFetcher(
 
         while (clockMs() < deadlineMs) {
             currentCoroutineContext().ensureActive()
+            val pollRequest = VendorHttpRequest(
+                url = validatedPollUrl.toString(),
+                scope = UrlScope.XIAOMI_AUTH,
+                method = VendorHttpRequest.Method.GET,
+                headers = defaultHeaders(),
+                readTimeoutMs = QR_POLL_READ_TIMEOUT_MS,
+            )
             val resp = try {
-                transport.execute(
-                    VendorHttpRequest(
-                        url = validatedPollUrl.toString(),
-                        scope = UrlScope.XIAOMI_AUTH,
-                        method = VendorHttpRequest.Method.GET,
-                        headers = defaultHeaders(),
-                        readTimeoutMs = QR_POLL_READ_TIMEOUT_MS,
-                    ),
-                )
+                executePollWithResumeRefresh(pollRequest, resumeSignal, resumeGraceMs)
+            } catch (_: StalePollRefreshException) {
+                currentCoroutineContext().ensureActive()
+                LOG.debug("QR poll refreshed after foreground resume")
+                retryDelayMs = 1_000L
+                continue
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: SocketTimeoutException) {
@@ -985,6 +993,33 @@ class XiaomiCloudKeyFetcher(
         }
     }
 
+    private suspend fun executePollWithResumeRefresh(
+        request: VendorHttpRequest,
+        resumeSignal: Flow<Unit>?,
+        resumeGraceMs: Long,
+    ): VendorHttpResponse {
+        if (resumeSignal == null) {
+            return transport.execute(request)
+        }
+        return coroutineScope {
+            val pollJob = async { transport.execute(request) }
+            val watcher = launch {
+                resumeSignal.first()
+                if (resumeGraceMs > 0L) {
+                    delay(resumeGraceMs)
+                }
+                pollJob.cancel(StalePollRefreshException())
+            }
+            try {
+                pollJob.await()
+            } finally {
+                watcher.cancel()
+            }
+        }
+    }
+
+    private class StalePollRefreshException : CancellationException("Refresh stalled QR poll after resume")
+
     private suspend fun executeChecked(request: VendorHttpRequest): VendorHttpResponse {
         return try {
             transport.execute(request)
@@ -1102,6 +1137,7 @@ class XiaomiCloudKeyFetcher(
         private const val ACCOUNT_BASE = "https://account.xiaomi.com/"
         private val ACCOUNT_BASE_URL = ACCOUNT_BASE.toHttpUrl()
         private const val QR_POLL_READ_TIMEOUT_MS = 35_000L
+        internal const val RESUME_INFLIGHT_GRACE_MS = 2_500L
         private const val MAX_FOREGROUND_IO_RETRIES = 4
         private const val MAX_MI_HOME_HOMES = 5
         private const val MAX_MI_HOME_BLE_QUERIES = 15

@@ -18,6 +18,8 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -120,9 +122,87 @@ class VitaBridgeVendorAuthKeyFetchViewModelTest {
         testScheduler.runCurrent()
         val state = vm.uiState.value
         assertTrue("Expected QrReady, got $state", state is UiState.QrReady)
-        assertTrue((state as UiState.QrReady).autoOpenBrowser)
+        val qrReady = state as UiState.QrReady
+        assertTrue(qrReady.autoOpenBrowser)
+        assertEquals(nowMs + 300_000L, qrReady.expiresAtMs)
         assertEquals(listOf("account.xiaomi.com", "account.xiaomi.com", "lp.account.xiaomi.com"), hosts)
         vm.cancelFlow()
+    }
+
+    @Test
+    fun backgroundReturnEventsEmitOnlyWhenNotForeground() = runTest(testDispatcher) {
+        val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
+        val fake = object : VendorHttpTransport {
+            override suspend fun execute(request: VendorHttpRequest): VendorHttpResponse {
+                val url = request.url.toHttpUrl()
+                return when {
+                    url.encodedPath == "/longPolling/loginUrl" -> VendorHttpResponse(
+                        200,
+                        emptyMap(),
+                        """{"code":0,"loginUrl":"https://account.xiaomi.com/longPolling/login","lp":"https://lp.account.xiaomi.com/lp/s","timeout":180}""".toByteArray(),
+                    )
+                    url.host == "lp.account.xiaomi.com" -> VendorHttpResponse(
+                        200,
+                        emptyMap(),
+                        """&&&START&&&{"code":0,"userId":123,"cUserId":"CU","nonce":1,"ssecurity":"$ssecurity","location":"https://sts.api.io.mi.com/sts"}""".toByteArray(),
+                    )
+                    url.host == "sts.api.io.mi.com" -> VendorHttpResponse(
+                        200,
+                        mapOf("Set-Cookie" to listOf("serviceToken=SVC_BG; Path=/; Secure")),
+                        "ok".toByteArray(),
+                    )
+                    url.host == "api.io.mi.com" -> {
+                        val reqNonce = request.formFields?.firstOrNull { it.first == "_nonce" }?.second.orEmpty()
+                        val key = XiaomiCloudCrypto.deriveRc4Key(ssecurity, reqNonce)
+                        val cipher = XiaomiCloudCrypto.makeRc4Drop1024(key)
+                        val plain = """{"code":0,"result":{"homelist":[]}}"""
+                        val body = XiaomiCloudCrypto.encodeBase64(cipher.process(plain.toByteArray(StandardCharsets.UTF_8)))
+                        VendorHttpResponse(200, emptyMap(), body.toByteArray(StandardCharsets.UTF_8))
+                    }
+                    else -> VendorHttpResponse(404, emptyMap(), ByteArray(0))
+                }
+            }
+
+            override fun exportCookiesForUrl(url: String): List<VendorCookie> = emptyList()
+            override fun importCookieHeader(url: String, cookieHeader: String) = Unit
+            override fun setCookie(url: String, name: String, value: String, path: String) = Unit
+            override fun clearCookies() = Unit
+        }
+        val nowMs = 2_000_000L
+        val vm = VitaBridgeVendorAuthKeyFetchViewModel(
+            transportFactory = { fake },
+            ioDispatcher = testDispatcher,
+            renderDispatcher = testDispatcher,
+            deviceIdProvider = { "PERSISTENTID0002" },
+            clockMs = { nowMs },
+        )
+        vm.initialize(AuthKeyProvider.MI_HOME, "AA:BB:CC:DD:EE:FF", "S400", ZeppRegion.CHINA)
+
+        val events = mutableListOf<VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice>()
+        val collectJob = launch { vm.backgroundReturnEvents.toList(events) }
+        vm.onHostForegroundChanged(false)
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = true)
+        advanceUntilIdle()
+        collectJob.cancel()
+
+        assertTrue(
+            events.contains(VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice.ApprovedFetchingDevices),
+        )
+        assertTrue(
+            events.contains(
+                VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice.CompletedWithError(
+                    VendorAuthException.ErrorKind.NO_DEVICES_FOUND,
+                ),
+            ),
+        )
+
+        val fgEvents = mutableListOf<VitaBridgeVendorAuthKeyFetchViewModel.BackgroundReturnNotice>()
+        val fgCollectJob = launch { vm.backgroundReturnEvents.toList(fgEvents) }
+        vm.onHostForegroundChanged(true)
+        vm.startXiaomiLogin("zh_CN", openBrowserAfter = true)
+        advanceUntilIdle()
+        fgCollectJob.cancel()
+        assertTrue("Expected no background return events while foregrounded, got $fgEvents", fgEvents.isEmpty())
     }
 
     @Test

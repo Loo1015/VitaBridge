@@ -25,7 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,6 +91,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
             val qrBitmap: Bitmap,
             val requestId: Long,
             val autoOpenBrowser: Boolean = false,
+            val expiresAtMs: Long = 0L,
         ) : UiState()
         data class CaptchaRequired(
             val imageBytes: ByteArray,
@@ -109,11 +112,20 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         data class Error(val kind: VendorAuthException.ErrorKind) : UiState()
     }
 
+    sealed class BackgroundReturnNotice {
+        data object ApprovedFetchingDevices : BackgroundReturnNotice()
+        data class DevicesFound(val count: Int) : BackgroundReturnNotice()
+        data class CompletedWithError(val kind: VendorAuthException.ErrorKind) : BackgroundReturnNotice()
+    }
+
     private val _options = MutableStateFlow(SelectionOptions())
     val options: StateFlow<SelectionOptions> = _options.asStateFlow()
 
     private val _uiState = MutableStateFlow<UiState>(UiState.Idle)
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    private val _backgroundReturnEvents = MutableSharedFlow<BackgroundReturnNotice>(extraBufferCapacity = 4)
+    val backgroundReturnEvents: SharedFlow<BackgroundReturnNotice> = _backgroundReturnEvents.asSharedFlow()
 
     var targetMac: String = ""
         private set
@@ -255,9 +267,16 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
                     VendorQrCodeRenderer.render(challenge.loginUrl, 512)
                 }
                 if (gen != sessionGeneration) return@launch
+                val expiresAtMs = clockMs() + challenge.timeoutSec.coerceIn(30, 600) * 1000L
                 emitIfCurrent(
                     gen,
-                    UiState.QrReady(challenge, bitmap, ++requestCounter, autoOpenBrowser = openBrowserAfter),
+                    UiState.QrReady(
+                        challenge = challenge,
+                        qrBitmap = bitmap,
+                        requestId = ++requestCounter,
+                        autoOpenBrowser = openBrowserAfter,
+                        expiresAtMs = expiresAtMs,
+                    ),
                 )
 
                 val session = withContext(ioDispatcher) {
@@ -279,9 +298,17 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
                     rateLimitUntilWriter(clockMs() + RATE_LIMIT_COOLDOWN_MS)
                 }
                 emitIfCurrent(gen, UiState.Error(auth.kind))
+                if (gen == sessionGeneration && !inForeground && isBackgroundReturnError(auth.kind)) {
+                    _backgroundReturnEvents.tryEmit(BackgroundReturnNotice.CompletedWithError(auth.kind))
+                }
             } catch (t: Throwable) {
                 LOG.warn("Xiaomi login unexpected error: type={}", t.javaClass.simpleName)
                 emitIfCurrent(gen, UiState.Error(VendorAuthException.ErrorKind.UNEXPECTED_RESPONSE))
+                if (gen == sessionGeneration && !inForeground) {
+                    _backgroundReturnEvents.tryEmit(
+                        BackgroundReturnNotice.CompletedWithError(VendorAuthException.ErrorKind.UNEXPECTED_RESPONSE),
+                    )
+                }
             } finally {
                 transport.clearCookies()
                 if (activeTransport === transport) {
@@ -583,6 +610,9 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         opts: SelectionOptions,
     ) {
         emitIfCurrent(gen, UiState.Working(WorkingStage.FETCHING_DEVICES))
+        if (gen == sessionGeneration && !inForeground) {
+            _backgroundReturnEvents.tryEmit(BackgroundReturnNotice.ApprovedFetchingDevices)
+        }
         val devices = withContext(ioDispatcher) {
             when (opts.provider) {
                 AuthKeyProvider.MI_FITNESS -> fetcher.fetchMiFitnessDevices(session, opts.miFitnessRegion)
@@ -594,9 +624,28 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         val ranked = VendorAuthKeyMatcher.rankForTarget(devices, targetMac)
         if (ranked.isEmpty()) {
             emitIfCurrent(gen, UiState.Error(VendorAuthException.ErrorKind.NO_DEVICES_FOUND))
+            if (!inForeground) {
+                _backgroundReturnEvents.tryEmit(
+                    BackgroundReturnNotice.CompletedWithError(VendorAuthException.ErrorKind.NO_DEVICES_FOUND),
+                )
+            }
         } else {
             emitIfCurrent(gen, UiState.DevicesReady(ranked, opts.provider))
+            if (!inForeground) {
+                _backgroundReturnEvents.tryEmit(BackgroundReturnNotice.DevicesFound(ranked.size))
+            }
         }
+    }
+
+    private fun isBackgroundReturnError(kind: VendorAuthException.ErrorKind): Boolean = when (kind) {
+        VendorAuthException.ErrorKind.QR_EXPIRED,
+        VendorAuthException.ErrorKind.QR_REFUSED,
+        VendorAuthException.ErrorKind.RATE_LIMITED,
+        VendorAuthException.ErrorKind.NETWORK_ERROR,
+        VendorAuthException.ErrorKind.UNEXPECTED_RESPONSE,
+        VendorAuthException.ErrorKind.NO_DEVICES_FOUND,
+        -> true
+        else -> false
     }
 
     private fun targetServiceFor(provider: AuthKeyProvider): XiaomiCloudKeyFetcher.TargetService? =

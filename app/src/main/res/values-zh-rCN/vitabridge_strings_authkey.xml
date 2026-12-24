@@ -43,12 +43,24 @@
     <string name="vb_ak_fetch_region_i2">国际</string>
 
     <!-- 扫码登录 -->
-    <string name="vb_ak_fetch_qr_intro">直接点击下方按钮在应用内打开小米官方授权页（无需保存二维码）。若授权页受限，也可改用二维码配合米家 App 扫一扫。</string>
+    <string name="vb_ak_fetch_qr_intro">点击下方按钮打开小米官方授权页，确认登录后返回本页即可自动继续。若网页验证受限，也可改用二维码配合米家扫一扫。</string>
     <string name="vb_ak_fetch_qr_generate">生成登录二维码（米家扫码）</string>
     <string name="vb_ak_fetch_qr_save">保存二维码到相册</string>
     <string name="vb_ak_fetch_qr_saved_toast">已保存到相册，请打开米家 App → 扫一扫 → 相册选择此图。</string>
     <string name="vb_ak_fetch_qr_save_failed">保存二维码失败，请直接用另一部手机扫码。</string>
     <string name="vb_ak_fetch_qr_waiting">正在等待确认登录…</string>
+    <string name="vb_ak_fetch_qr_waiting_countdown">正在等待确认登录…（剩余 %1$s）</string>
+    <string name="vb_ak_fetch_browser_return_toast">请在网页点完“确认登录”后，返回 VitaBridge 继续</string>
+    <string name="vb_ak_fetch_browser_waiting">正在等待网页确认登录…（剩余 %1$s）</string>
+    <string name="vb_ak_fetch_browser_waiting_tips">• 在网页点完“确认登录”后，直接返回本页（或点顶部通知）即可自动继续。\n• 若首次输密码/验证码耗时较长提示“二维码已过期”，点下方按钮刷新即可——网页已保留登录状态，再次打开会直接确认。</string>
+    <string name="vb_ak_fetch_browser_reopen_fresh">刷新并重新打开授权页</string>
+    <string name="vb_ak_fetch_browser_switch_to_qr">改用二维码（米家扫码）</string>
+    <string name="vb_ak_fetch_notif_approved_title">小米授权成功</string>
+    <string name="vb_ak_fetch_notif_approved_body">正在查找设备，点击返回 VitaBridge</string>
+    <string name="vb_ak_fetch_notif_found_title">已找到 %1$d 台设备</string>
+    <string name="vb_ak_fetch_notif_found_body">点击返回 VitaBridge 完成密钥配置</string>
+    <string name="vb_ak_fetch_notif_done_title">小米授权已完成</string>
+    <string name="vb_ak_fetch_notif_done_body">点击返回 VitaBridge 查看结果</string>
     <string name="vb_ak_fetch_qr_open_browser">打开小米账号授权页</string>
     <string name="vb_ak_fetch_qr_refresh">刷新二维码</string>
     <string name="vb_ak_fetch_qr_cancel">取消</string>

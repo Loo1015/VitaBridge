@@ -185,8 +185,21 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         val labels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
         assertTrue(activity.getString(R.string.vb_ak_fetch_qr_save) in labels)
-        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in labels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_browser_reopen_fresh) in labels)
         assertTrue(activity.window.decorView.allViews.none { it is WebView })
+
+        state.value = UiState.QrReady(
+            QrChallenge("https://account.xiaomi.com/fe/service/login/qrcode?t=test2", "https://lp.account.xiaomi.com/lp/s", 120),
+            qrBitmap,
+            2L,
+            autoOpenBrowser = true,
+            expiresAtMs = System.currentTimeMillis() + 180_000L,
+        )
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val browserLabels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.vb_ak_fetch_browser_reopen_fresh) in browserLabels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_browser_switch_to_qr) in browserLabels)
+        assertFalse(activity.getString(R.string.vb_ak_fetch_qr_save) in browserLabels)
         controller.pause().stop().destroy()
     }
 

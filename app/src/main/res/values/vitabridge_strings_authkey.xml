@@ -43,12 +43,24 @@
     <string name="vb_ak_fetch_region_i2">Global</string>
 
     <!-- QR login flow -->
-    <string name="vb_ak_fetch_qr_intro">Tap below to sign in via Xiaomi’s official page inside this app (no QR saving needed). If extra verification appears, switch to QR code and scan with Mi Home.</string>
+    <string name="vb_ak_fetch_qr_intro">Tap below to open Xiaomi’s official sign-in page, then return here after confirming to continue automatically. If web sign-in is limited, use QR code with Mi Home instead.</string>
     <string name="vb_ak_fetch_qr_generate">Generate QR code (scan in Mi Home)</string>
     <string name="vb_ak_fetch_qr_save">Save QR code to gallery</string>
     <string name="vb_ak_fetch_qr_saved_toast">Saved to gallery. Open Mi Home → Scan → Album to select this QR code.</string>
     <string name="vb_ak_fetch_qr_save_failed">Could not save QR code. Scan it from another phone instead.</string>
     <string name="vb_ak_fetch_qr_waiting">Waiting for sign-in approval…</string>
+    <string name="vb_ak_fetch_qr_waiting_countdown">Waiting for sign-in approval… (%1$s left)</string>
+    <string name="vb_ak_fetch_browser_return_toast">After confirming sign-in on the page, return to VitaBridge to continue.</string>
+    <string name="vb_ak_fetch_browser_waiting">Waiting for browser sign-in… (%1$s left)</string>
+    <string name="vb_ak_fetch_browser_waiting_tips">• After tapping Confirm on the web page, return here (or tap the top notification) to continue.\n• If Xiaomi says the QR code expired after a first-time login, tap the button below to refresh — your browser stays signed in and will confirm right away.</string>
+    <string name="vb_ak_fetch_browser_reopen_fresh">Refresh &amp; reopen sign-in page</string>
+    <string name="vb_ak_fetch_browser_switch_to_qr">Use QR code instead (Mi Home)</string>
+    <string name="vb_ak_fetch_notif_approved_title">Xiaomi sign-in confirmed</string>
+    <string name="vb_ak_fetch_notif_approved_body">Looking for your device. Tap to return to VitaBridge.</string>
+    <string name="vb_ak_fetch_notif_found_title">Found %1$d device(s)</string>
+    <string name="vb_ak_fetch_notif_found_body">Tap to return to VitaBridge and finish setup.</string>
+    <string name="vb_ak_fetch_notif_done_title">Xiaomi sign-in complete</string>
+    <string name="vb_ak_fetch_notif_done_body">Tap to return to VitaBridge and view the result.</string>
     <string name="vb_ak_fetch_qr_open_browser">Sign in via Xiaomi page</string>
     <string name="vb_ak_fetch_qr_refresh">Refresh QR Code</string>
     <string name="vb_ak_fetch_qr_cancel">Cancel</string>

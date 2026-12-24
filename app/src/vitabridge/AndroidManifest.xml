@@ -176,6 +176,7 @@
         <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.AuthKeyActivity" />
         <activity

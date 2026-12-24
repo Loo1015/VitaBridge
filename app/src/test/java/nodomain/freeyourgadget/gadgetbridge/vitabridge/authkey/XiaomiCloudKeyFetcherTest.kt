@@ -634,6 +634,51 @@ class XiaomiCloudKeyFetcherTest {
     }
 
     @Test
+    fun qrPollingRefreshesStalledSocketAfterForegroundResume() = runTest {
+        val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
+        val resume = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+        var attempts = 0
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            if (url.host == "lp.account.xiaomi.com") {
+                attempts++
+                if (attempts == 1) {
+                    kotlinx.coroutines.awaitCancellation()
+                }
+                VendorHttpResponse(
+                    200,
+                    emptyMap(),
+                    """&&&START&&&{"code":0,"userId":123,"cUserId":"CU","nonce":1,"ssecurity":"$ssecurity","location":"https://sts.api.io.mi.com/sts"}""".toByteArray(),
+                )
+            } else {
+                VendorHttpResponse(
+                    200,
+                    mapOf("Set-Cookie" to listOf("serviceToken=FRESH_AFTER_STALL; Path=/; Secure")),
+                    "ok".toByteArray(),
+                )
+            }
+        }
+        val challenge = QrChallenge("https://account.xiaomi.com/", "https://lp.account.xiaomi.com/lp/s", 120)
+        val deferred = async {
+            XiaomiCloudKeyFetcher(transport).awaitQrApproval(
+                challenge = challenge,
+                service = XiaomiCloudKeyFetcher.TargetService.MI_HOME,
+                isForeground = { true },
+                resumeSignal = resume,
+                resumeGraceMs = 50L,
+            )
+        }
+        testScheduler.runCurrent()
+        assertEquals(1, attempts)
+        resume.tryEmit(Unit)
+        testScheduler.advanceTimeBy(60L)
+        testScheduler.advanceUntilIdle()
+        val session = deferred.await()
+        assertEquals("FRESH_AFTER_STALL", session.serviceToken)
+        assertEquals(2, attempts)
+    }
+
+    @Test
     fun exchangeServiceTokenRejectsMoreThanEightRedirects() = runTest {
         val ssecurity = XiaomiCloudCrypto.encodeBase64("0123456789abcdef".toByteArray(StandardCharsets.UTF_8))
         var hop = 0
