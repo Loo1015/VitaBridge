@@ -94,6 +94,8 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     private val anchorRows = mutableMapOf<Entry, View>()
     private var notificationRepair: MaterialCardView? = null
     private var notificationRepairSummary: TextView? = null
+    private var advExtExpanded = false
+    private var advDiagExpanded = false
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         weather.onPermissionResult()
     }
@@ -152,6 +154,12 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
     private fun renderWeather() {
         val rows = weather.render(page.section(settingsTitle(VitaBridgeSettingsSearchIndex.Area.WEATHER)))
         anchorRows.putAll(rows)
+        val compatCard = page.section(getString(R.string.vb_settings_weather_compat_cat))
+        page.row(
+            compatCard,
+            getString(R.string.vb_settings_legacy_weather),
+            getString(R.string.vb_settings_legacy_weather_hint),
+        ) { openSettingsScreen("pref_screen_weather") }
     }
 
     private fun renderNotifications() {
@@ -709,8 +717,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
 
     private fun renderAdvanced() {
         val basics = page.section(getString(R.string.vb_settings_advanced_basics))
-        val repository = ThemeEntryPoint.themeRepository(this)
-        val themePrefs = ThemeSettingsDataSource(prefs)
         val boot = page.toggle(
             basics, settingsTitle(Entry.BOOT), prefs.getBoolean("general_autostartonboot", true),
             getString(R.string.vb_ui_s_a470be50),
@@ -730,20 +736,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         ) { setSyncTime(it) }
         anchorRows[Entry.SYNC_TIME] = time.parent as View
         page.divider(basics)
-        val dark = page.isDark
-        val amoled = page.toggle(
-            basics, settingsTitle(Entry.AMOLED), themePrefs.isAmoledBlack(),
-            getString(if (dark) R.string.vb_ui_s_e924e312 else R.string.vb_ui_s_7b681e76),
-            enabled = dark,
-        ) { prefs.edit { putBoolean(ThemeSettingsDataSource.PREF_AMOLED_BLACK, it) } }
-        anchorRows[Entry.AMOLED] = amoled.parent as View
-        page.divider(basics)
-        val contrast = page.toggle(
-            basics, settingsTitle(Entry.CONTRAST), repository.areContrastingSurfacesEnabled(dark),
-            getString(R.string.vb_ui_s_54df3576),
-        ) { repository.setContrastingSurfacesEnabled(it) }
-        anchorRows[Entry.CONTRAST] = contrast.parent as View
-        page.divider(basics)
         val screenshots = page.toggle(
             basics, settingsTitle(Entry.SCREENSHOTS), prefs.getBoolean(GBPrefs.BLOCK_SCREENSHOTS, false),
             getString(R.string.vb_settings_screenshot_hint),
@@ -754,12 +746,62 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         }
         anchorRows[Entry.SCREENSHOTS] = screenshots.parent as View
 
-        val entries = page.section(topMarginDp = 16)
-        listOf(Entry.TILES, Entry.NOTIFICATION_RULES, Entry.AUTOMATIONS, Entry.INTEGRATIONS, Entry.DIAGNOSTICS)
-            .forEachIndexed { index, entry ->
-                if (index > 0) page.divider(entries)
-                page.row(entries, settingsTitle(entry)) { VitaBridgeSettingsSearchActivity.openPage(this, entry) }
-            }
+        // Collapsed card A: System & third-party extensions
+        val extItems = listOf(
+            Entry.TILES,
+            Entry.NAVIGATION_APPS,
+            Entry.OPENTRACKS,
+            Entry.SLEEP_AS_ANDROID,
+            Entry.CHARTS_SETTINGS,
+            Entry.MAPS_SETTINGS,
+            Entry.ELEVATION_SETTINGS,
+        )
+        val extCard = page.section(topMarginDp = 16)
+        val extBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isVisible = advExtExpanded
+        }
+        page.disclosureRow(
+            extCard,
+            getString(R.string.vb_settings_adv_ext_title),
+            getString(R.string.vb_settings_adv_ext_collapsed, extItems.size - 3),
+            expanded = advExtExpanded,
+        ) { expanded ->
+            advExtExpanded = expanded
+            extBody.isVisible = expanded
+        }
+        extItems.forEach { entry ->
+            page.divider(extBody)
+            page.row(extBody, settingsTitle(entry)) { VitaBridgeSettingsSearchActivity.openPage(this, entry) }
+        }
+        extCard.addView(extBody)
+
+        // Collapsed card B: Diagnostics & developer
+        val diagItems = listOf(
+            Entry.DIAGNOSTICS_FEEDBACK,
+            Entry.DEBUG_CONSOLE,
+            Entry.DISCOVERY_PAIRING,
+            Entry.DEVELOPER_OPTIONS,
+        )
+        val diagCard = page.section(topMarginDp = 12)
+        val diagBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isVisible = advDiagExpanded
+        }
+        page.disclosureRow(
+            diagCard,
+            getString(R.string.vb_settings_adv_diag_title),
+            getString(R.string.vb_settings_adv_diag_collapsed),
+            expanded = advDiagExpanded,
+        ) { expanded ->
+            advDiagExpanded = expanded
+            diagBody.isVisible = expanded
+        }
+        diagItems.forEach { entry ->
+            page.divider(diagBody)
+            page.row(diagBody, settingsTitle(entry)) { VitaBridgeSettingsSearchActivity.openPage(this, entry) }
+        }
+        diagCard.addView(diagBody)
     }
 
     private fun setSyncTime(enabled: Boolean) {
@@ -834,16 +876,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_45a0172d),
             this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_577d6ee0),
         ) { startActivity(Intent(this, VitaBridgeFaqActivity::class.java)) }
-        page.divider(supportCard)
-        page.row(
-            supportCard,
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_bfc5a1a0),
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_84af9707),
-        ) {
-            startActivity(Intent(this, SettingsActivity::class.java).apply {
-                putExtra(VitaBridgeUiMode.EXTRA_OPEN_SEARCH, true)
-            })
-        }
     }
 
     private fun renderDiagnostics(includeLegacyWeather: Boolean) {
@@ -871,12 +903,6 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
                 devCard, getString(R.string.vb_settings_legacy_weather), getString(R.string.vb_settings_legacy_weather_hint),
             ) { openSettingsScreen("pref_screen_weather") }
         }
-        page.divider(devCard)
-        page.row(
-            devCard,
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_e2174995),
-            this@VitaBridgeSettingsGroupActivity.getString(R.string.vb_ui_s_d5553ea4),
-        ) { startActivity(Intent(this, SettingsActivity::class.java)) }
     }
 
     private fun openSettingsScreen(screenKey: String, highlight: String? = null, openTracksOnly: Boolean = false) {

@@ -1417,7 +1417,16 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 tone = VitaBridgeButtons.Tone.DANGER_TONAL,
                 onClick = { openDeviceAuthKeySetup(device) },
             )
-            device.isInitialized && primaryPct != null -> HeaderRightAccessory.BatteryIndicator(primaryPct)
+            device.isInitialized && primaryPct != null -> HeaderRightAccessory.BatteryIndicator(
+                percent = primaryPct,
+                onClick = {
+                    startActivity(
+                        Intent(ctx, BatteryInfoActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, device)
+                            .putExtra(GBDevice.BATTERY_INDEX, 0),
+                    )
+                },
+            )
             device.isInitialized -> HeaderRightAccessory.ChevronOnly
             else -> HeaderRightAccessory.ActionPill(
                 label = getString(if (isConnecting(device)) R.string.vb_devices_connecting else R.string.vb_devices_action_connect),
@@ -2126,6 +2135,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val scroller = requireNotNull(sheet.scroller)
         var countdown: Job? = null
         var yieldCountdown: Job? = null
+        var maintenanceExpanded = false
         var previousState: List<Any?>? = null
         fun refresh() {
             val current = GBApplication.app().deviceManager.getDeviceByAddress(address)
@@ -2178,6 +2188,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 scaleBindkeyStatus, wearableKeyState, diagnosticsPhase, savedTileKeys,
                 resolvedTiles.map { it.definition.id to it.availability },
                 tileEditState.draft(address),
+                maintenanceExpanded,
             )
             if (state == previousState) return
             previousState = state
@@ -2220,10 +2231,26 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             } else {
                 null
             }
+            val pinnedIds = tileEditState.displayIds(
+                address,
+                resolvedTiles.map { it.definition.id },
+            ).toSet()
+            val hidden = VitaBridgePrefs(ctx).isDeviceHidden(address)
             if (policy == null) {
-                addWearableFunctions(root, dialog, current, isYielded = yieldState != null, authKeyState = wearableKeyState)
+                addWearableToolsCard(
+                    root = root,
+                    dialog = dialog,
+                    device = current,
+                    isYielded = yieldState != null,
+                    authKeyState = wearableKeyState,
+                    tileSnapshot = tileSnapshot,
+                    pinnedIds = pinnedIds,
+                    category = category,
+                    hasInlineSections = hasInlineSections,
+                    hidden = hidden,
+                )
             } else {
-                val rows = addSheetCard(root, R.string.vb_devices_drawer_functions)
+                val rows = addSheetCard(root, R.string.vb_devices_drawer_other_tools)
                 if (scaleBindkeyStatus != null && scaleBindkeyStatus != VitaBridgeScaleBindkeyStatus.VALID) {
                     addSheetRow(
                         rows,
@@ -2235,25 +2262,51 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                         openAuthKeyFetch(current)
                     }
                 }
-                addScalePolicy(rows, dialog.context, policy) { updated ->
-                    VitaBridgeScalePowerManager.updateDevicePolicy(ctx, current, updated)
-                    renderAll()
+                addSheetRow(
+                    rows,
+                    getString(R.string.vb_devices_scale_mode),
+                    value = getString(wakeModeLabel(policy.mode)),
+                    chevron = true,
+                ) {
+                    dialog.dismiss()
+                    startActivity(
+                        VitaBridgeSettingsGroupActivity.createIntent(
+                            ctx,
+                            VitaBridgeSettingsGroupActivity.MODE_SCALE_POWER,
+                            current.address,
+                        ),
+                    )
                 }
-                addHardwareSettings(rows, dialog, current)
+                val unpinned = VitaBridgeDeviceTileCatalog.unpinnedDrawerTiles(tileSnapshot, pinnedIds, isScale = true)
+                unpinned.forEach { status ->
+                    val def = status.definition
+                    addSheetRow(
+                        rows,
+                        getString(def.titleRes),
+                        getString(def.defaultSubtitleRes),
+                        chevron = true,
+                    ) {
+                        dialog.dismiss()
+                        VitaBridgeDeviceTileCatalog.execute(ctx, address, def.id)
+                    }
+                }
+                addCustomizeTilesRow(rows, dialog, current, tileSnapshot, pinnedIds.size, category, hasInlineSections, hidden)
                 if (yieldState == null && isDeviceConnectable(current)) {
                     addBluetoothYieldRow(rows, dialog, current)
                 }
             }
-            addDeviceDisplayOptions(
+            addCollapsibleMaintenanceCard(
                 root = root,
                 dialog = dialog,
                 device = current,
                 canPair = canPair,
                 diagnosticsPhase = diagnosticsPhase,
-                tileSnapshot = tileSnapshot,
-                resolvedTiles = resolvedTiles,
-                category = category,
-                hasInlineSections = hasInlineSections,
+                hidden = hidden,
+                expanded = maintenanceExpanded,
+                onToggleExpanded = {
+                    maintenanceExpanded = !maintenanceExpanded
+                    refresh()
+                },
             )
             if (isExperimentalDevice(current)) {
                 addExperimentalSupportBanner(root, dialog, current)
@@ -2504,45 +2557,25 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         root.addView(removeButton)
     }
 
-    private fun addWearableFunctions(
+    private fun addWearableToolsCard(
         root: LinearLayout,
         dialog: BottomSheetDialog,
         device: GBDevice,
         isYielded: Boolean,
         authKeyState: WearableAuthKeyState,
+        tileSnapshot: DeviceTileSnapshot,
+        pinnedIds: Set<DeviceTileId>,
+        category: DeviceSurfaceCategory,
+        hasInlineSections: Boolean,
+        hidden: Boolean,
     ) {
         val ctx = root.context
-        val coordinator = device.deviceCoordinator
-        val find = device.isInitialized && coordinator.supportsFindDevice(device)
-        val alarms = coordinator.getAlarmSlotCount(device) > 0
-        val watchfaces = VitaBridgeWatchfaces.supportsAnyWatchface(device)
+        val address = device.address.orEmpty()
         val showAuthKeyRow = authKeyState == WearableAuthKeyState.NEEDS_KEY ||
             authKeyState == WearableAuthKeyState.KEY_UNVERIFIED
         val canYield = !isYielded && isDeviceConnectable(device)
-        if (!find && !alarms && !watchfaces && !showAuthKeyRow && !hasDeviceSpecificSettings(device) && !canYield) return
-
-        val rows = addSheetCard(root, R.string.vb_devices_drawer_functions)
-        if (find) {
-            addSheetRow(rows, getString(R.string.vb_devices_find)) {
-                val current = GBApplication.app().deviceManager.getDeviceByAddress(device.address)
-                if (current?.isInitialized == true && current.deviceCoordinator.supportsFindDevice(current)) {
-                    GBApplication.deviceService(current).onFindDevice(true)
-                    GB.toast(ctx, getString(R.string.vb_devices_find_requested), Toast.LENGTH_SHORT, GB.INFO)
-                }
-            }
-        }
-        if (alarms) {
-            addSheetRow(rows, getString(R.string.vb_devices_alarm), chevron = true) {
-                dialog.dismiss()
-                startActivity(Intent(ctx, ConfigureAlarms::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
-            }
-        }
-        if (watchfaces) {
-            addSheetRow(rows, getString(R.string.vb_devices_installed_watchfaces), chevron = true) {
-                dialog.dismiss()
-                startActivity(VitaBridgeWatchfaceActivity.intent(ctx, device.address, false))
-            }
-        }
+        val unpinned = VitaBridgeDeviceTileCatalog.unpinnedDrawerTiles(tileSnapshot, pinnedIds, isScale = false)
+        val rows = addSheetCard(root, R.string.vb_devices_drawer_other_tools)
         if (showAuthKeyRow) {
             addSheetRow(
                 rows,
@@ -2554,9 +2587,62 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 openDeviceAuthKeySetup(device)
             }
         }
-        addHardwareSettings(rows, dialog, device)
+        if (unpinned.isEmpty() && !showAuthKeyRow) {
+            addSheetRow(
+                rows,
+                getString(R.string.vb_devices_drawer_other_tools_all_pinned),
+                chevron = false,
+                enabled = false,
+            )
+        } else {
+            unpinned.forEach { status ->
+                val def = status.definition
+                val title = runCatching { def.titleProvider(ctx, device) }.getOrElse { getString(def.titleRes) }
+                addSheetRow(
+                    rows,
+                    title,
+                    getString(def.defaultSubtitleRes),
+                    chevron = true,
+                ) {
+                    dialog.dismiss()
+                    VitaBridgeDeviceTileCatalog.execute(ctx, address, def.id)
+                }
+            }
+        }
+        addCustomizeTilesRow(rows, dialog, device, tileSnapshot, pinnedIds.size, category, hasInlineSections, hidden)
         if (canYield) {
             addBluetoothYieldRow(rows, dialog, device)
+        }
+    }
+
+    private fun addCustomizeTilesRow(
+        rows: LinearLayout,
+        dialog: BottomSheetDialog,
+        device: GBDevice,
+        tileSnapshot: DeviceTileSnapshot,
+        displayedCount: Int,
+        category: DeviceSurfaceCategory,
+        hasInlineSections: Boolean,
+        hidden: Boolean,
+    ) {
+        val ctx = rows.context
+        addSheetRow(
+            rows,
+            getString(R.string.vb_devices_tiles_customise),
+            getString(
+                R.string.vb_devices_tiles_customise_sub,
+                displayedCount,
+                VitaBridgeDeviceTileCatalog.MAX_TILES,
+            ),
+            value = "$displayedCount/${VitaBridgeDeviceTileCatalog.MAX_TILES}",
+            chevron = true,
+        ) {
+            if (hidden) {
+                GB.toast(ctx, getString(R.string.vb_devices_tiles_hidden_prompt), Toast.LENGTH_SHORT, GB.INFO)
+                return@addSheetRow
+            }
+            dialog.dismiss()
+            startTileEditing(device.address.orEmpty(), tileSnapshot, category, hasInlineSections)
         }
     }
 
@@ -2799,42 +2885,34 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         ScalePowerMode.MANUAL_WAKE -> R.string.vb_devices_scale_mode_manual
     }
 
-    private fun addDeviceDisplayOptions(
+    private fun addCollapsibleMaintenanceCard(
         root: LinearLayout,
         dialog: BottomSheetDialog,
         device: GBDevice,
         canPair: Boolean,
         diagnosticsPhase: VitaBridgeDiagnostics.Phase,
-        tileSnapshot: DeviceTileSnapshot,
-        resolvedTiles: List<DeviceTileStatus>,
-        category: DeviceSurfaceCategory,
-        hasInlineSections: Boolean,
+        hidden: Boolean,
+        expanded: Boolean,
+        onToggleExpanded: () -> Unit,
     ) {
         val ctx = root.context
         val prefs = VitaBridgePrefs(ctx)
-        val rows = addSheetCard(root, R.string.vb_devices_drawer_maintenance)
-        val hidden = prefs.isDeviceHidden(device.address)
-        val displayedCount = tileEditState.displayIds(
-            device.address.orEmpty(),
-            resolvedTiles.map { it.definition.id },
-        ).size
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.NESTED, topMarginDp = 12)
+        rows.clipChildren = true
+        rows.clipToPadding = true
+        root.addView(card)
+        val arrow = VitaBridgeRows.chevron(ctx, marginStartDp = 6).apply {
+            rotation = if (expanded) 270f else 90f
+        }
         addSheetRow(
             rows,
-            getString(R.string.vb_devices_tiles_customise),
-            getString(
-                R.string.vb_devices_tiles_customise_sub,
-                displayedCount,
-                VitaBridgeDeviceTileCatalog.MAX_TILES,
-            ),
-            chevron = true,
-        ) {
-            if (hidden) {
-                GB.toast(ctx, getString(R.string.vb_devices_tiles_hidden_prompt), Toast.LENGTH_SHORT, GB.INFO)
-                return@addSheetRow
-            }
-            dialog.dismiss()
-            startTileEditing(device.address.orEmpty(), tileSnapshot, category, hasInlineSections)
-        }
+            getString(R.string.vb_devices_drawer_maintenance),
+            subtitle = getString(R.string.vb_devices_drawer_maint_collapsed),
+            accessory = arrow,
+            chevron = false,
+            onClick = onToggleExpanded,
+        )
+        if (!expanded) return
         addSheetRow(
             rows, getString(R.string.vb_devices_drawer_details),
             getString(R.string.vb_devices_drawer_details_hint), chevron = true,

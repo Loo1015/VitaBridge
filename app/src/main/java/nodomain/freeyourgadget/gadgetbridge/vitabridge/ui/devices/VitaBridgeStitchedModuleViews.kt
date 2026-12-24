@@ -57,7 +57,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.newVitaBridgeSlimSwitc
  * adding, removing, or rearranging tile types never requires layout or view changes.
  */
 sealed interface HeaderRightAccessory {
-    data class BatteryIndicator(val percent: Int) : HeaderRightAccessory
+    data class BatteryIndicator(val percent: Int, val onClick: (() -> Unit)? = null) : HeaderRightAccessory
     data class ActionPill(
         val label: String,
         @DrawableRes val iconRes: Int? = null,
@@ -310,16 +310,31 @@ object VitaBridgeStitchedModuleViews {
         }
         when (val acc = model.rightAccessory) {
             is HeaderRightAccessory.BatteryIndicator -> {
-                right.addView(VitaBridgeBatteryGaugeView(context, acc.percent, colors.batteryStroke, colors.barFill))
-                right.addView(TextView(context).apply {
-                    text = "${acc.percent}%"
-                    textSize = 13.5f
-                    setTypeface(numTypeface(context), Typeface.BOLD)
-                    fontFeatureSettings = "tnum"
-                    setTextColor(colors.ink)
-                    setPadding(dp(context, 5), 0, dp(context, 2), 0)
-                })
-                right.addView(VitaBridgeRows.chevron(context, marginStartDp = 2))
+                val clickAction = acc.onClick
+                val gaugeAndText = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dp(context, 36)
+                    setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4))
+                    if (clickAction != null) {
+                        isClickable = true
+                        isFocusable = true
+                        setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
+                        VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 18)
+                        setOnClickListener { clickAction() }
+                    }
+                    addView(VitaBridgeBatteryGaugeView(context, acc.percent, colors.batteryStroke, colors.barFill))
+                    addView(TextView(context).apply {
+                        text = "${acc.percent}%"
+                        textSize = 13.5f
+                        setTypeface(numTypeface(context), Typeface.BOLD)
+                        fontFeatureSettings = "tnum"
+                        setTextColor(colors.ink)
+                        setPadding(dp(context, 5), 0, 0, 0)
+                    })
+                }
+                right.addView(gaugeAndText)
+                right.addView(VitaBridgeRows.chevron(context, marginStartDp = 4))
             }
             is HeaderRightAccessory.ActionPill -> {
                 right.addView(

@@ -85,7 +85,7 @@ class VitaBridgeDeviceTileCatalogTest : TestBase() {
         val snapshot = VitaBridgeDeviceTileCatalog.snapshot(testDevice(), probeWith(supported = allSupported))
 
         assertEquals(
-            listOf(DeviceTileId.ALARMS, DeviceTileId.WATCHFACES, DeviceTileId.FIND_DEVICE, DeviceTileId.BATTERY),
+            listOf(DeviceTileId.ALARMS, DeviceTileId.WATCHFACES, DeviceTileId.FIND_DEVICE, DeviceTileId.DEVICE_SETTINGS),
             snapshot.defaultSelection(DeviceSurfaceCategory.WEARABLE),
         )
         assertEquals(
@@ -93,9 +93,32 @@ class VitaBridgeDeviceTileCatalogTest : TestBase() {
             snapshot.defaultSelection(DeviceSurfaceCategory.AUDIO, hasInlineSections = true),
         )
         assertEquals(
-            listOf(DeviceTileId.DEVICE_SETTINGS, DeviceTileId.DEVICE_DETAILS),
+            listOf(DeviceTileId.SCALE_POWER, DeviceTileId.DEVICE_SETTINGS),
             snapshot.defaultSelection(DeviceSurfaceCategory.SCALE),
         )
+    }
+
+    @Test
+    fun unpinnedDrawerTilesDeduplicatesPinnedAndExcludesInfoDiagnostics() {
+        val supported = setOf(
+            DeviceTileId.ALARMS,
+            DeviceTileId.WATCHFACES,
+            DeviceTileId.FIND_DEVICE,
+            DeviceTileId.DEVICE_SETTINGS,
+            DeviceTileId.SYNC_NOW,
+            DeviceTileId.BATTERY,
+            DeviceTileId.DEVICE_DETAILS,
+            DeviceTileId.DIAGNOSTICS,
+        )
+        val snapshot = VitaBridgeDeviceTileCatalog.snapshot(testDevice(), probeWith(supported = supported))
+        val pinned = snapshot.defaultSelection(DeviceSurfaceCategory.WEARABLE).toSet()
+        val drawerIds = VitaBridgeDeviceTileCatalog.unpinnedDrawerTiles(snapshot, pinned, isScale = false)
+            .map { it.definition.id }
+
+        assertEquals(listOf(DeviceTileId.SYNC_NOW, DeviceTileId.BATTERY), drawerIds)
+        assertEquals(DeviceTileCategory.QUICK_ACTIONS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.ALARMS))
+        assertEquals(DeviceTileCategory.SETTINGS_TOOLS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.SCALE_POWER))
+        assertEquals(DeviceTileCategory.INFO_DIAGNOSTICS, VitaBridgeDeviceTileCatalog.categoryFor(DeviceTileId.DIAGNOSTICS))
     }
 
     @Test

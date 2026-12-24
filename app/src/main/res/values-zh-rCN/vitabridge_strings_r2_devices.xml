@@ -46,15 +46,15 @@
     <!-- Device-specific settings grouper -->
     <string name="vb_r2_dev_settings_group_health">健康与监测</string>
     <string name="vb_r2_dev_settings_group_interactions">提醒与交互</string>
-    <string name="vb_r2_dev_settings_group_display">显示与连接</string>
-    <string name="vb_r2_dev_settings_sub_health">监测与采集</string>
+    <string name="vb_r2_dev_settings_group_display">显示与通用</string>
+    <string name="vb_r2_dev_settings_sub_health">健康监测</string>
     <string name="vb_r2_dev_settings_sub_interactions">提醒与控制</string>
     <string name="vb_r2_dev_settings_sub_other">其他选项</string>
-    <string name="vb_r2_dev_settings_sub_default_title">参数设置</string>
+    <string name="vb_r2_dev_settings_sub_default_title">设备选项</string>
     <string name="vb_r2_dev_settings_dev_cat">高级与维护</string>
-    <string name="vb_r2_dev_settings_dev_toggle_title">高级、连接与开发者选项</string>
-    <string name="vb_r2_dev_settings_dev_toggle_collapsed">点击展开（已折叠 %1$d 项低频设置）</string>
-    <string name="vb_r2_dev_settings_dev_toggle_expanded">点击收起高级与维护选项</string>
+    <string name="vb_r2_dev_settings_dev_toggle_title">连接、电量与开发者选项</string>
+    <string name="vb_r2_dev_settings_dev_toggle_collapsed">已收起 %1$d 项，点击展开</string>
+    <string name="vb_r2_dev_settings_dev_toggle_expanded">点击收起下方选项</string>
 
     <!-- Watchface formats, profiles, compatibility, and previews -->
     <string name="vb_r2_dev_brand_honor">荣耀</string>

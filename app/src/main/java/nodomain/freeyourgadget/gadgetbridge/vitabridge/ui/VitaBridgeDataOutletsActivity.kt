@@ -2241,27 +2241,59 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
 
     private fun renderAdvancedCard() {
         val prefs = VitaBridgePrefs(this)
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         val card = newCard()
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
-        box.addView(VitaBridgeRows.row(this,
-            title = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_2a919e33),
-            subtitle = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_def77a2c)
-        ) {
-            val labels = arrayOf(this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_2a0a052c), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_f6845cc9), this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_279e4c24))
-            val values = listOf(7, 14, 30)
-            showSingleChoice(
-                getString(R.string.vb_ui_s_34fe38b7), labels.toList(), values.indexOf(prefs.initialLookbackDays).coerceAtLeast(0),
+        val labels = listOf(
+            this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_2a0a052c),
+            this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_f6845cc9),
+            this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_279e4c24),
+        )
+        val values = listOf(7, 14, 30)
+        val lookbackBlock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(13), dp(16), dp(14))
+            addView(TextView(this@VitaBridgeDataOutletsActivity).apply {
+                text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_2a919e33)
+                textSize = 15f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink))
+            })
+            addView(TextView(this@VitaBridgeDataOutletsActivity).apply {
+                text = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_def77a2c)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@VitaBridgeDataOutletsActivity, R.color.vb_ink3))
+                setPadding(0, dp(3), 0, 0)
+            })
+            val track = VitaBridgeSegmentedControl.build(
+                this@VitaBridgeDataOutletsActivity,
+                labels,
+                selectedIndex = values.indexOf(prefs.initialLookbackDays).coerceAtLeast(0),
+                allowVerticalOnLargeFont = false,
+                fillWidth = true,
+                slideSelection = true,
             ) { index ->
                 val days = values[index]
-                prefs.initialLookbackDays = days
-                prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, null)
-                prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
-                prefs.setChangesToken(VitaBridgePrefs.SINK_SAF, null)
-                VitaBridgeScheduler.triggerOneTimeSync(this, delaySeconds = 0)
-                Toast.makeText(this, getString(R.string.vb_r2_hc_outlet_backfill_started, days), Toast.LENGTH_LONG).show()
-            }
-        }.root)
+                if (days != prefs.initialLookbackDays) {
+                    prefs.initialLookbackDays = days
+                    prefs.setChangesToken(VitaBridgePrefs.SINK_CLOUD, null)
+                    prefs.setChangesToken(VitaBridgePrefs.SINK_WEBHOOK, null)
+                    prefs.setChangesToken(VitaBridgePrefs.SINK_SAF, null)
+                    VitaBridgeScheduler.triggerOneTimeSync(this@VitaBridgeDataOutletsActivity, delaySeconds = 0)
+                    Toast.makeText(
+                        this@VitaBridgeDataOutletsActivity,
+                        getString(R.string.vb_r2_hc_outlet_backfill_started, days),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }.root
+            addView(track, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(10) })
+        }
+        box.addView(lookbackBlock)
         VitaBridgeSurfaces.addDivider(box)
 
         box.addView(VitaBridgeRows.switchRow(this,
@@ -2269,6 +2301,21 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             subtitle = this@VitaBridgeDataOutletsActivity.getString(R.string.vb_ui_s_b190e658),
             checked = prefs.eventDeviceSyncedEnabled
         ) { checked -> prefs.eventDeviceSyncedEnabled = checked }.root)
+        VitaBridgeSurfaces.addDivider(box)
+
+        box.addView(VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_settings_outlets_automations_title),
+            subtitle = getString(R.string.vb_settings_outlets_automations_sub),
+            showChevron = true,
+        ) {
+            startActivity(
+                Intent(
+                    this,
+                    nodomain.freeyourgadget.gadgetbridge.activities.automations.AutomationsSettingsActivity::class.java,
+                ),
+            )
+        }.root)
 
         card.addView(box)
         contentBox.addView(card)

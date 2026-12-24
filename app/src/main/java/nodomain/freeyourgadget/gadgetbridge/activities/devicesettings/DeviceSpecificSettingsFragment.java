@@ -389,7 +389,7 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
 
         if (promotedSettings != null) {
             if (rootKey == null) {
-                VitaBridgeDeviceSpecificSettingsGrouper.groupIntoThreeCards(getPreferenceScreen(), promotedSettings);
+                VitaBridgeDeviceSpecificSettingsGrouper.groupIntoThreeCards(getPreferenceScreen(), promotedSettings, device);
             } else {
                 VitaBridgeDeviceSpecificSettingsGrouper.groupSubScreen(getPreferenceScreen(), rootKey, promotedSettings);
             }

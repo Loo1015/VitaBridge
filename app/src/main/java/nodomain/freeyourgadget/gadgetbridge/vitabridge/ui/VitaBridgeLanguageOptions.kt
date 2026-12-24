@@ -24,6 +24,15 @@ internal object VitaBridgeLanguageOptions {
 
     fun selectedLabel(context: Context): String = resolve(storedLanguage(context)).label
 
+    fun applyLanguage(activity: Activity, option: Option) {
+        val key = SettingsActivity.PREF_LANGUAGE
+        PreferenceManager.getDefaultSharedPreferences(activity).edit { putString(key, option.code) }
+        GBApplication.setLanguage(option.code)
+        AndroidUtils.setLanguage(activity, GBApplication.getLanguage())
+        GBApplication.deviceService().onSendConfiguration(key)
+        activity.recreate()
+    }
+
     fun showPicker(activity: Activity, title: CharSequence) {
         VitaBridgeDialogs.showSingleChoice(
             activity,
@@ -31,15 +40,13 @@ internal object VitaBridgeLanguageOptions {
             Option.entries.map { VitaBridgeDialogs.ChoiceItem(it.label) },
             selectedIndex = resolve(storedLanguage(activity)).ordinal,
         ) { index ->
-            val code = Option.entries[index].code
-            val key = SettingsActivity.PREF_LANGUAGE
-            PreferenceManager.getDefaultSharedPreferences(activity).edit { putString(key, code) }
-            GBApplication.setLanguage(code)
-            AndroidUtils.setLanguage(activity, GBApplication.getLanguage())
-            GBApplication.deviceService().onSendConfiguration(key)
-            activity.recreate()
+            applyLanguage(activity, Option.entries[index])
         }
     }
+
+    val displayOrder: List<Option> = listOf(Option.SIMPLIFIED_CHINESE, Option.ENGLISH)
+
+    fun storedOption(context: Context): Option = resolve(storedLanguage(context))
 
     @JvmStatic
     fun configurePreference(activity: Activity, preference: ListPreference) {
