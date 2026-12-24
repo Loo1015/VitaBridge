@@ -76,6 +76,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyCalibration
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchIndex.Entry
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.hasDeviceSpecificSettings
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 import java.util.Locale
 

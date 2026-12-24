@@ -18,6 +18,30 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.BatterySegmentUiModel
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceSurfaceCategory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceTileAvailability
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceTileDynamicData
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceTileId
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceTileSnapshot
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceTileStatus
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.HeaderRightAccessory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.StitchedHeaderUiModel
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.StitchedMultiBatteryUiModel
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.StitchedTileGridCallbacks
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceBatteryMapper
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceQuickControlMapper
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceSurfaceTheme
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileCatalog
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileEditBar
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileEditState
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTilePickerSheet
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileStore
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeStitchedGeometry
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeStitchedModuleViews
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.hasDeviceSpecificSettings
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
+import nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoActivity
 
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -56,6 +80,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureAlarms
@@ -129,6 +154,18 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private val wakeCountdownJobs = mutableMapOf<String, Job>()
     /** Per-address countdown jobs for timed Bluetooth yield lamps; cancelled on rebuild/destroy. */
     private val yieldCountdownJobs = mutableMapOf<String, Job>()
+    /** Per-address alarm stats (total, enabled) loaded asynchronously off the main thread. */
+    private var alarmStatsByAddress: Map<String, Pair<Int, Int>> = emptyMap()
+    private var dynamicMetadataJob: Job? = null
+    /** Per-address tile editor drafts; survive unrelated broadcasts until Done/discard. */
+    private val tileStore = VitaBridgeDeviceTileStore()
+    private val tileEditState = VitaBridgeDeviceTileEditState(tileStore)
+    private var editingTileAddress: String? = null
+    private var tileEditBar: VitaBridgeDeviceTileEditBar.Handle? = null
+    private var tilePickerDialog: BottomSheetDialog? = null
+    private var tileDraggingAddress: String? = null
+    private var pendingMyDevicesRefresh = false
+    private var baseContentBottomPadding: Int? = null
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -143,6 +180,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     ): View {
         val binding = FragmentVbDevicesBinding.inflate(inflater, container, false)
         _binding = binding
+        restoreTileEditState(savedInstanceState)
 
         // Main shell (main_content) draws the full-bleed paper/glow canvas from y=0 behind the status bar.
         binding.vbDevicesScroll.background = null
@@ -157,6 +195,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbDevicesBtnAdd.setOnClickListener {
             startActivity(Intent(requireContext(), DiscoveryActivityV2::class.java))
         }
+        if (BuildConfig.DEBUG && VitaBridgeUiMode.isEnabled()) {
+            invokeDebugSandboxHook("attachHeaderButton", View::class.java, binding.vbDevicesBtnAdd)
+        }
         binding.vbDevicesBtnSupported.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeSupportedDevicesActivity::class.java))
         }
@@ -168,9 +209,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
         binding.vbStageOutlet.setOnClickListener {
             scrollToSectionAndPulse(binding.vbOutletsHeader, binding.vbOutletsCard)
-        }
-        binding.vbDevicesWatchfaces.setOnClickListener {
-            startActivity(VitaBridgeWatchfaceActivity.intent(requireContext()))
         }
         binding.vbDevicesConfigureLink.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeDataOutletsActivity::class.java))
@@ -197,9 +235,41 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         receiverRegistered = true
 
         applyContrastingCardStrokes(binding.root)
+        val rootContainer = FrameLayout(requireContext()).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            addView(
+                binding.root,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
+        val editBar = VitaBridgeDeviceTileEditBar.create(
+            requireContext(),
+            onReset = { resetTileEditing() },
+            onDone = { finishTileEditing() },
+        )
+        tileEditBar = editBar
+        rootContainer.addView(
+            editBar.root,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM,
+            ).apply {
+                marginStart = VitaBridgeUiMode.dp(requireContext(), 16)
+                marginEnd = VitaBridgeUiMode.dp(requireContext(), 16)
+                bottomMargin = VitaBridgeUiMode.dp(requireContext(), 14)
+            },
+        )
         renderAll()
         loadHcPermissionsCount()
-        return binding.root
+        loadDeviceDynamicMetadata()
+        return rootContainer
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -208,12 +278,52 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         renderOutletsCard()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        editingTileAddress?.let { outState.putString(KEY_EDITING_TILE_ADDRESS, it) }
+        val drafts = tileEditState.allDrafts()
+        if (drafts.isNotEmpty()) {
+            outState.putStringArrayList(KEY_DRAFT_ADDRESSES, ArrayList(drafts.map { it.address }))
+            for (draft in drafts) {
+                outState.putStringArrayList(
+                    KEY_DRAFT_IDS_PREFIX + draft.address,
+                    ArrayList(draft.ids.map { it.key }),
+                )
+                outState.putBoolean(KEY_DRAFT_USES_DEFAULTS_PREFIX + draft.address, draft.usesDefaults)
+                outState.putBoolean(KEY_DRAFT_DIRTY_PREFIX + draft.address, draft.dirty)
+            }
+        }
+    }
+
+    private fun restoreTileEditState(state: Bundle?) {
+        if (state == null) return
+        val addresses = state.getStringArrayList(KEY_DRAFT_ADDRESSES).orEmpty()
+        if (addresses.isNotEmpty()) {
+            val drafts = addresses.filter { it.isNotBlank() }.map { address ->
+                val ids = state.getStringArrayList(KEY_DRAFT_IDS_PREFIX + address).orEmpty()
+                    .mapNotNull { DeviceTileId.fromKey(it) }
+                VitaBridgeDeviceTileEditState.Draft(
+                    address = address,
+                    ids = ids,
+                    usesDefaults = state.getBoolean(KEY_DRAFT_USES_DEFAULTS_PREFIX + address, false),
+                    dirty = state.getBoolean(KEY_DRAFT_DIRTY_PREFIX + address, false),
+                )
+            }
+            tileEditState.restoreDrafts(drafts)
+        }
+        val restoredEditing = state.getString(KEY_EDITING_TILE_ADDRESS)
+        if (!restoredEditing.isNullOrBlank() && tileEditState.isEditing(restoredEditing)) {
+            editingTileAddress = restoredEditing
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         context?.let { VitaBridgeBluetoothYieldManager.processExpiredYields(it) }
         _binding?.root?.let(::applyContrastingCardStrokes)
         renderAll()
         loadHcPermissionsCount()
+        loadDeviceDynamicMetadata()
         deviceTimeRefresh = viewLifecycleOwner.lifecycleScope.launch {
             while (true) {
                 delay(60_000L - System.currentTimeMillis() % 60_000L)
@@ -232,11 +342,18 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     override fun onDestroyView() {
         activeDeviceSheet?.dismiss()
+        dismissTilePicker()
         refreshDeviceSheet = null
         diagnosticsCountdownJob?.cancel()
         diagnosticsCountdownJob = null
+        dynamicMetadataJob?.cancel()
+        dynamicMetadataJob = null
         cancelWakeCountdowns()
         cancelYieldCountdowns()
+        tileDraggingAddress = null
+        pendingMyDevicesRefresh = false
+        tileEditBar = null
+        baseContentBottomPadding = null
         if (receiverRegistered) {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
             receiverRegistered = false
@@ -268,15 +385,122 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
+    private fun loadDeviceDynamicMetadata() {
+        if (_binding == null || context == null) return
+        val devices = GBApplication.app().deviceManager.devices.toList()
+        dynamicMetadataJob?.cancel()
+        dynamicMetadataJob = viewLifecycleOwner.lifecycleScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                buildMap {
+                    for (dev in devices) {
+                        val addr = dev.address ?: continue
+                        val hasAlarms = runCatching { dev.deviceCoordinator.getAlarmSlotCount(dev) > 0 }.getOrDefault(false)
+                        if (!hasAlarms) continue
+                        val alarms = runCatching { DBHelper.getAlarms(dev) }.getOrNull() ?: continue
+                        put(addr, alarms.size to alarms.count { it.enabled })
+                    }
+                }
+            }
+            if (loaded != alarmStatsByAddress) {
+                alarmStatsByAddress = loaded
+                if (_binding != null && isAdded) renderMyDevicesCard()
+            }
+        }
+    }
+
     private fun renderAll() {
         if (_binding == null || context == null) return
+        syncTileEditingState()
         renderDiagnosticsBanner()
         renderPipelineCard()
         renderKeepAliveOptInBanner()
         renderMyDevicesCard()
         renderOutletsCard()
+        updateTileEditBar()
         refreshDeviceSheet?.invoke()
         (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
+    }
+
+    private fun syncTileEditingState() {
+        val address = editingTileAddress ?: return
+        val ctx = context ?: return
+        val device = GBApplication.app().deviceManager.getDeviceByAddress(address)
+        if (device == null || VitaBridgePrefs(ctx).isDeviceHidden(address)) {
+            dismissTilePicker()
+            tileEditState.discard(address)
+            editingTileAddress = null
+        }
+    }
+
+    private fun dismissTilePicker() {
+        tilePickerDialog?.dismiss()
+        tilePickerDialog = null
+    }
+
+    private fun updateTileEditBar() {
+        val handle = tileEditBar ?: return
+        val binding = _binding
+        val address = editingTileAddress
+        if (address == null) {
+            VitaBridgeDeviceTileEditBar.update(handle, visible = false)
+            restoreContentBottomPadding()
+            return
+        }
+        val device = runCatching { GBApplication.app().deviceManager.getDeviceByAddress(address) }.getOrNull()
+        if (device == null) {
+            dismissTilePicker()
+            tileEditState.discard(address)
+            editingTileAddress = null
+            VitaBridgeDeviceTileEditBar.update(handle, visible = false)
+            restoreContentBottomPadding()
+            return
+        }
+        VitaBridgeDeviceTileEditBar.update(handle, visible = true, deviceName = device.aliasOrName)
+        if (binding != null) {
+            if (baseContentBottomPadding == null) {
+                baseContentBottomPadding = binding.vbDevicesContent.paddingBottom
+            }
+            handle.root.post {
+                val activeBinding = _binding ?: return@post
+                val base = baseContentBottomPadding ?: return@post
+                if (tileEditBar !== handle || editingTileAddress == null) return@post
+                val extra = handle.root.height + VitaBridgeUiMode.dp(requireContext(), 16)
+                if (activeBinding.vbDevicesContent.paddingBottom != base + extra) {
+                    activeBinding.vbDevicesContent.setPadding(
+                        activeBinding.vbDevicesContent.paddingLeft,
+                        activeBinding.vbDevicesContent.paddingTop,
+                        activeBinding.vbDevicesContent.paddingRight,
+                        base + extra,
+                    )
+                }
+                scrollEditingGridIntoView(address)
+            }
+        }
+    }
+
+    private fun restoreContentBottomPadding() {
+        val binding = _binding ?: return
+        val base = baseContentBottomPadding ?: return
+        if (binding.vbDevicesContent.paddingBottom != base) {
+            binding.vbDevicesContent.setPadding(
+                binding.vbDevicesContent.paddingLeft,
+                binding.vbDevicesContent.paddingTop,
+                binding.vbDevicesContent.paddingRight,
+                base,
+            )
+        }
+    }
+
+    private fun scrollEditingGridIntoView(address: String) {
+        val container = _binding?.vbDevicesCardContainer ?: return
+        val target = container.findViewWithTag<View>(TILE_GRID_TAG_PREFIX + address) ?: return
+        if (target.width == 0 || target.height == 0) {
+            target.post { scrollEditingGridIntoView(address) }
+            return
+        }
+        target.post {
+            target.requestRectangleOnScreen(android.graphics.Rect(0, 0, target.width, target.height), true)
+        }
     }
 
     private fun renderDiagnosticsBanner() {
@@ -808,6 +1032,10 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun renderMyDevicesCard() {
+        if (tileDraggingAddress != null) {
+            pendingMyDevicesRefresh = true
+            return
+        }
         val binding = _binding ?: return
         val ctx = context ?: return
         val container = binding.vbDevicesCardContainer
@@ -844,36 +1072,44 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
         binding.vbDevicesSectionSummary.text = summaryText
 
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+
         if (orderedAll.isEmpty()) {
-            container.addView(buildEmptyState(ctx))
+            val (emptyCard, emptyBody) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.SURFACE)
+            emptyCard.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = dp(16)
+                marginEnd = dp(16)
+            }
+            emptyBody.addView(buildEmptyState(ctx))
+            container.addView(emptyCard)
+            if (BuildConfig.DEBUG && VitaBridgeUiMode.isEnabled()) {
+                (invokeDebugSandboxHook("buildEmptyStateCard", Context::class.java, ctx) as? View)
+                    ?.let(container::addView)
+            }
             return
         }
-
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
 
         val store = VitaBridgeHealthStore(ctx)
         visibleDevices.forEachIndexed { idx, dev ->
             val isScale = dev in dormantScales
-            container.addView(
-                if (isScale) buildScaleRow(ctx, dev, store) else buildAlwaysOnRow(ctx, dev)
-            )
-            if (idx < visibleDevices.lastIndex || hiddenDevices.isNotEmpty()) {
-                container.addView(
-                    View(ctx).apply {
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            VitaBridgeUiMode.dp(ctx, 1)
-                        ).apply {
-                            marginStart = VitaBridgeUiMode.dp(ctx, 16)
-                            marginEnd = VitaBridgeUiMode.dp(ctx, 16)
-                        }
-                        setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
-                    }
-                )
-            }
+            val topMarginDp = if (idx == 0) 0 else 20
+            container.addView(buildDeviceStitchedModule(ctx, dev, isScale, store, prefs, topMarginDp))
         }
 
         if (hiddenDevices.isEmpty()) return
+
+        val (hiddenCard, hiddenRows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.SURFACE)
+        hiddenCard.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            marginStart = dp(16)
+            marginEnd = dp(16)
+            topMargin = dp(if (visibleDevices.isEmpty()) 0 else 16)
+        }
 
         // Collapsible hidden-devices footer row
         val footer = LinearLayout(ctx).apply {
@@ -909,13 +1145,437 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
             }
         )
-        container.addView(footer)
+        hiddenRows.addView(footer)
 
         if (hiddenSectionExpanded) {
             hiddenDevices.forEach { dev ->
-                container.addView(buildHiddenDeviceRow(ctx, dev, prefs))
+                hiddenRows.addView(buildHiddenDeviceRow(ctx, dev, prefs))
             }
         }
+        container.addView(hiddenCard)
+    }
+
+    private fun buildDeviceStitchedModule(
+        ctx: Context,
+        device: GBDevice,
+        isScale: Boolean,
+        store: VitaBridgeHealthStore,
+        prefs: VitaBridgePrefs,
+        topMarginDp: Int,
+    ): View {
+        val address = device.address.orEmpty()
+        val kind = runCatching { device.deviceCoordinator.getDeviceKind(device) }.getOrNull()
+        val category = VitaBridgeDeviceSurfaceTheme.categoryFor(kind, isScale)
+        val colors = VitaBridgeDeviceSurfaceTheme.resolve(ctx, category)
+        val module = VitaBridgeStitchedModuleViews.buildModuleContainer(ctx, topMarginDp)
+
+        val batterySummary = VitaBridgeDeviceBatteryMapper.summarize(device)
+        val quickControls = if (!isScale) {
+            VitaBridgeDeviceQuickControlMapper.map(ctx, device) {
+                renderMyDevicesCard()
+                refreshDeviceSheet?.invoke()
+            }
+        } else {
+            emptyList()
+        }
+        val showMultiBattery = batterySummary.isMultiBattery
+        val hasInlineSections = quickControls.isNotEmpty() || showMultiBattery
+
+        val snapshot = VitaBridgeDeviceTileCatalog.snapshot(device)
+        val savedKeys = tileStore.loadSelection(address)
+        val resolvedIds = snapshot.resolveSelection(savedKeys, category, hasInlineSections).map { it.definition.id }
+        val displayedIds = if (address.isNotBlank() && !prefs.isDeviceHidden(address)) {
+            tileEditState.displayIds(address, resolvedIds)
+        } else {
+            emptyList()
+        }
+        val editing = editingTileAddress == address
+        val hasTiles = editing || displayedIds.isNotEmpty()
+        val hasContentBelowHeader = hasInlineSections || hasTiles
+
+        val headerModel = if (isScale) {
+            buildScaleHeaderModel(ctx, device, store)
+        } else {
+            buildAlwaysOnHeaderModel(ctx, device, kind, batterySummary)
+        }
+        module.addView(
+            VitaBridgeStitchedModuleViews.buildStitchedHeader(
+                context = ctx,
+                model = headerModel,
+                colors = colors,
+                corners = VitaBridgeStitchedGeometry.headerCorners(hasContentBelowHeader),
+            ),
+        )
+
+        quickControls.forEachIndexed { idx, qc ->
+            val isLast = !showMultiBattery && !hasTiles && idx == quickControls.lastIndex
+            module.addView(
+                VitaBridgeStitchedModuleViews.buildStitchedQuickControl(
+                    context = ctx,
+                    model = qc,
+                    colors = colors,
+                    corners = VitaBridgeStitchedGeometry.fullWidthBlockCorners(isLast),
+                ),
+            )
+        }
+
+        if (showMultiBattery) {
+            val isLast = !hasTiles
+            val segments = batterySummary.segments.map { seg ->
+                BatterySegmentUiModel(
+                    label = VitaBridgeDeviceBatteryMapper.shortSegmentLabel(ctx, seg.labelRes),
+                    percent = seg.percent,
+                )
+            }
+            module.addView(
+                VitaBridgeStitchedModuleViews.buildStitchedMultiBattery(
+                    context = ctx,
+                    model = StitchedMultiBatteryUiModel(
+                        title = getString(R.string.vb_devices_battery_multi_title),
+                        segments = segments,
+                        onClick = {
+                            startActivity(
+                                Intent(ctx, BatteryInfoActivity::class.java)
+                                    .putExtra(GBDevice.EXTRA_DEVICE, device)
+                                    .putExtra(GBDevice.BATTERY_INDEX, batterySummary.segments.first().index),
+                            )
+                        },
+                    ),
+                    colors = colors,
+                    corners = VitaBridgeStitchedGeometry.fullWidthBlockCorners(isLast),
+                ),
+            )
+        }
+
+        if (hasTiles) {
+            val alarmStats = alarmStatsByAddress[address]
+            val dynamicData = DeviceTileDynamicData(
+                totalAlarms = alarmStats?.first,
+                enabledAlarms = alarmStats?.second,
+                batterySummary = batterySummary,
+            )
+            val uiTiles = displayedIds.mapNotNull { id ->
+                snapshot.status(id)?.let { status ->
+                    VitaBridgeDeviceTileCatalog.toUiModel(ctx, device, status, dynamicData)
+                }
+            }
+            val grid = VitaBridgeStitchedModuleViews.buildStitchedTileGrid(
+                context = ctx,
+                tiles = uiTiles,
+                editing = editing,
+                maxSlots = VitaBridgeDeviceTileCatalog.MAX_TILES,
+                isLastSection = true,
+                colors = colors,
+                callbacks = StitchedTileGridCallbacks(
+                    onClick = { key -> VitaBridgeDeviceTileCatalog.execute(ctx, address, key) },
+                    onRemove = { key ->
+                        val id = DeviceTileId.fromKey(key) ?: return@StitchedTileGridCallbacks
+                        if (editingTileAddress == address && tileEditState.remove(address, id)) {
+                            val label = snapshot.status(id)?.definition?.titleRes?.let { ctx.getString(it) } ?: key
+                            GB.toast(ctx, ctx.getString(R.string.vb_devices_tiles_removed, label), Toast.LENGTH_SHORT, GB.INFO)
+                            renderMyDevicesCard()
+                            updateTileEditBar()
+                            refreshDeviceSheet?.invoke()
+                        }
+                    },
+                    onAdd = {
+                        if (editingTileAddress == address) {
+                            openTilePicker(ctx, device, snapshot)
+                        }
+                    },
+                    onMove = { from, to ->
+                        editingTileAddress == address && tileEditState.move(address, from, to)
+                    },
+                    onLongPressEdit = {
+                        startTileEditing(address, snapshot, category, hasInlineSections)
+                    },
+                    onDragStateChanged = { dragging ->
+                        if (dragging) {
+                            if (editingTileAddress == address) tileDraggingAddress = address
+                        } else if (tileDraggingAddress == address) {
+                            tileDraggingAddress = null
+                            if (pendingMyDevicesRefresh) {
+                                pendingMyDevicesRefresh = false
+                                _binding?.vbDevicesScroll?.post {
+                                    if (_binding != null) renderMyDevicesCard()
+                                }
+                            }
+                        }
+                    },
+                ),
+            )
+            if (grid != null) {
+                grid.tag = TILE_GRID_TAG_PREFIX + address
+                module.addView(grid)
+            }
+        }
+        return module
+    }
+
+    private fun buildAlwaysOnHeaderModel(
+        ctx: Context,
+        device: GBDevice,
+        kind: DeviceCoordinator.DeviceKind?,
+        batterySummary: nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceBatterySummary,
+    ): StitchedHeaderUiModel {
+        val address = device.address.orEmpty()
+        val yieldState = VitaBridgeBluetoothYieldManager.getActiveState(ctx, address)
+        val isYielded = yieldState != null
+        val (lampKind, status) = wearableStatus(device, ctx)
+        val lampText = if (isYielded) formatYieldLampText(ctx, yieldState) else status
+        val iconRes = when (kind) {
+            DeviceCoordinator.DeviceKind.EARBUDS -> R.drawable.ic_vb_earbuds
+            DeviceCoordinator.DeviceKind.HEADPHONES,
+            DeviceCoordinator.DeviceKind.SPEAKER -> R.drawable.ic_vb_headphones
+            else -> R.drawable.ic_vb_tab_devices
+        }
+
+        val lastSync = VitaBridgePrefs(ctx).lastDeviceSyncMs(address)
+        val caption = if (lastSync > 0L) {
+            val now = Instant.now()
+            val sync = Instant.ofEpochMilli(lastSync)
+            val zone = ZoneId.systemDefault()
+            when {
+                lastSync <= now.toEpochMilli() && now.toEpochMilli() - lastSync < 60_000L ->
+                    getString(R.string.vb_devices_synced_now)
+                sync.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate() ->
+                    getString(R.string.vb_devices_synced_today, TIME_FMT.format(sync.atZone(zone)))
+                else -> getString(R.string.vb_devices_synced_date, formatDeviceTimestamp(ctx, lastSync))
+            }
+        } else {
+            null
+        }
+
+        val primaryPct = batterySummary.primaryPercent
+        val rightAccessory = when {
+            isYielded -> HeaderRightAccessory.ActionPill(
+                label = getString(R.string.vb_devices_yield_resume_short),
+                iconRes = R.drawable.ic_vb_link,
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { resumeYieldedDevice(ctx, device) },
+            )
+            device.isInitialized && primaryPct != null -> HeaderRightAccessory.BatteryIndicator(primaryPct)
+            device.isInitialized -> HeaderRightAccessory.ChevronOnly
+            else -> HeaderRightAccessory.ActionPill(
+                label = getString(if (isConnecting(device)) R.string.vb_devices_connecting else R.string.vb_devices_action_connect),
+                iconRes = R.drawable.ic_vb_link,
+                tone = VitaBridgeButtons.Tone.TONAL,
+                enabled = !isConnecting(device),
+                onClick = {
+                    val current = GBApplication.app().deviceManager.getDeviceByAddress(address) ?: return@ActionPill
+                    if (!isConnecting(current)) {
+                        VitaBridgeBluetoothYieldManager.clearYield(ctx, current.address)
+                        maybeShowExperimentalConnectTip(ctx, current)
+                        GBApplication.deviceService(current).connect()
+                    }
+                },
+            )
+        }
+
+        return StitchedHeaderUiModel(
+            title = device.aliasOrName,
+            iconRes = iconRes,
+            showSpinner = !isYielded && (device.isBusy || isConnecting(device)),
+            lampKind = lampKind,
+            lampText = lampText,
+            caption = caption,
+            rightAccessory = rightAccessory,
+            onClick = { showDeviceControlSheet(device) },
+            onBindLamp = if (isYielded && !yieldState.isIndefinite) {
+                { lamp -> startYieldCountdown(ctx, address, lamp) }
+            } else {
+                null
+            },
+        )
+    }
+
+    private fun buildScaleHeaderModel(
+        ctx: Context,
+        device: GBDevice,
+        store: VitaBridgeHealthStore,
+    ): StitchedHeaderUiModel {
+        val address = device.address.orEmpty()
+        val policy = VitaBridgeScalePowerManager.loadPolicy(ctx, address)
+        val now = System.currentTimeMillis()
+        val yieldState = VitaBridgeBluetoothYieldManager.getActiveState(ctx, address, now)
+        val isYielded = yieldState != null
+        val remaining = VitaBridgeScalePowerManager.temporaryWakeRemainingMs(address, now)
+        val needsWake = VitaBridgeScalePowerManager.needsManualWakeAction(
+            policy, now, LocalTime.now(), now + remaining,
+        )
+        val (lampKind, status) = scaleStatus(device, needsWake, remaining > 0L, ctx)
+        val lampText = if (isYielded) formatYieldLampText(ctx, yieldState, now) else status
+
+        val caption = store.getScaleWeighIn(address)?.let { last ->
+            if (last.timestampMs > 0L) {
+                val time = formatDeviceTimestamp(ctx, last.timestampMs)
+                if (last.weightKg > 0f) {
+                    "${String.format(Locale.getDefault(), "%.1f kg", last.weightKg)} · $time"
+                } else {
+                    time
+                }
+            } else {
+                null
+            }
+        }
+
+        val rightAccessory = when {
+            isYielded -> HeaderRightAccessory.ActionPill(
+                label = getString(R.string.vb_devices_yield_resume_short),
+                iconRes = R.drawable.ic_vb_link,
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { resumeYieldedDevice(ctx, device) },
+            )
+            needsWake && remaining > 0L -> HeaderRightAccessory.CountdownPill(
+                initialText = formatWakeCountdown(remaining),
+                onClick = { wakeScale(ctx, address) },
+                onBindLamp = { countdown -> startWakeCountdown(address, countdown) },
+            )
+            needsWake -> HeaderRightAccessory.ActionPill(
+                label = getString(R.string.vb_devices_wake_weigh),
+                iconRes = R.drawable.ic_vb_bolt,
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { wakeScale(ctx, address) },
+            )
+            else -> HeaderRightAccessory.ChevronOnly
+        }
+
+        return StitchedHeaderUiModel(
+            title = device.aliasOrName,
+            iconRes = R.drawable.ic_vb_scale,
+            showSpinner = !isYielded && isConnecting(device),
+            lampKind = lampKind,
+            lampText = lampText,
+            caption = caption,
+            rightAccessory = rightAccessory,
+            onClick = { showDeviceControlSheet(device) },
+            onBindLamp = if (isYielded && !yieldState.isIndefinite) {
+                { lamp -> startYieldCountdown(ctx, address, lamp) }
+            } else {
+                null
+            },
+        )
+    }
+
+    private fun openTilePicker(ctx: Context, device: GBDevice, snapshot: DeviceTileSnapshot) {
+        val address = device.address.orEmpty()
+        val currentIds = tileEditState.draft(address)?.ids.orEmpty()
+        if (currentIds.size >= VitaBridgeDeviceTileCatalog.MAX_TILES) {
+            GB.toast(
+                ctx,
+                ctx.getString(R.string.vb_devices_tiles_max_reached, VitaBridgeDeviceTileCatalog.MAX_TILES),
+                Toast.LENGTH_SHORT,
+                GB.INFO,
+            )
+            return
+        }
+        dismissTilePicker()
+        val dialog = VitaBridgeDeviceTilePickerSheet.show(ctx, snapshot, currentIds) { id ->
+            val liveAddress = editingTileAddress
+            val liveDevice = liveAddress?.takeIf { it == address }?.let {
+                runCatching { GBApplication.app().deviceManager.getDeviceByAddress(it) }.getOrNull()
+            }
+            val liveStatus = liveDevice?.let { VitaBridgeDeviceTileCatalog.snapshot(it).status(id) }
+            if (liveAddress == address &&
+                tileEditState.draft(address) != null &&
+                liveStatus != null &&
+                liveStatus.availability == DeviceTileAvailability.AVAILABLE
+            ) {
+                if (tileEditState.add(address, id)) {
+                    val title = ctx.getString(liveStatus.definition.titleRes)
+                    GB.toast(ctx, ctx.getString(R.string.vb_devices_tiles_added, title), Toast.LENGTH_SHORT, GB.INFO)
+                    renderMyDevicesCard()
+                    updateTileEditBar()
+                    refreshDeviceSheet?.invoke()
+                }
+            } else {
+                GB.toast(ctx, ctx.getString(R.string.vb_device_tile_unavailable), Toast.LENGTH_SHORT, GB.INFO)
+            }
+        }
+        tilePickerDialog = dialog
+        dialog.setOnDismissListener {
+            if (tilePickerDialog === dialog) tilePickerDialog = null
+        }
+    }
+
+    private fun startTileEditing(
+        address: String,
+        snapshot: DeviceTileSnapshot,
+        category: DeviceSurfaceCategory,
+        hasInlineSections: Boolean,
+    ) {
+        if (address.isBlank()) return
+        val previous = editingTileAddress
+        if (previous != null && previous != address) {
+            if (tileEditState.draft(previous)?.dirty == true) {
+                val ctx = context ?: return
+                val previousName = runCatching {
+                    GBApplication.app().deviceManager.getDeviceByAddress(previous)?.aliasOrName
+                }.getOrNull() ?: previous
+                VitaBridgeDialogs.showConfirm(
+                    context = ctx,
+                    title = ctx.getString(R.string.vb_devices_tiles_discard_title),
+                    message = ctx.getString(R.string.vb_devices_tiles_discard_message, previousName),
+                    positiveLabel = ctx.getString(R.string.vb_devices_tiles_discard_positive),
+                    destructive = true,
+                ) {
+                    tileEditState.discard(previous)
+                    editingTileAddress = null
+                    beginTileEditing(address, snapshot, category, hasInlineSections)
+                }
+                return
+            }
+            tileEditState.discard(previous)
+        }
+        beginTileEditing(address, snapshot, category, hasInlineSections)
+    }
+
+    private fun beginTileEditing(
+        address: String,
+        snapshot: DeviceTileSnapshot,
+        category: DeviceSurfaceCategory,
+        hasInlineSections: Boolean,
+    ) {
+        dismissTilePicker()
+        val currentIds = snapshot
+            .resolveSelection(tileStore.loadSelection(address), category, hasInlineSections)
+            .map { it.definition.id }
+        tileEditState.start(address, currentIds)
+        editingTileAddress = address
+        updateTileEditBar()
+        renderMyDevicesCard()
+        updateTileEditBar()
+    }
+
+    private fun resetTileEditing() {
+        val address = editingTileAddress ?: return
+        val ctx = context ?: return
+        val device = GBApplication.app().deviceManager.getDeviceByAddress(address) ?: return
+        val isScale = VitaBridgeScalePowerManager.isScaleDevice(device)
+        val kind = runCatching { device.deviceCoordinator.getDeviceKind(device) }.getOrNull()
+        val category = VitaBridgeDeviceSurfaceTheme.categoryFor(kind, isScale)
+        val hasInlineSections = !isScale && (
+            VitaBridgeDeviceBatteryMapper.summarize(device).isMultiBattery ||
+                runCatching { device.isInitialized && device.deviceCoordinator.getQuickControls(device).isNotEmpty() }.getOrDefault(false)
+            )
+        val snapshot = VitaBridgeDeviceTileCatalog.snapshot(device)
+        tileEditState.reset(address, snapshot.defaultSelection(category, hasInlineSections))
+        GB.toast(ctx, ctx.getString(R.string.vb_devices_tiles_reset_done), Toast.LENGTH_SHORT, GB.INFO)
+        renderMyDevicesCard()
+        updateTileEditBar()
+        refreshDeviceSheet?.invoke()
+    }
+
+    private fun finishTileEditing() {
+        val address = editingTileAddress ?: return
+        val ctx = context ?: return
+        dismissTilePicker()
+        tileEditState.finish(address)
+        editingTileAddress = null
+        updateTileEditBar()
+        GB.toast(ctx, ctx.getString(R.string.vb_devices_tiles_saved), Toast.LENGTH_SHORT, GB.INFO)
+        renderMyDevicesCard()
+        refreshDeviceSheet?.invoke()
     }
 
     private fun buildEmptyState(ctx: Context): View = VitaBridgeDevicesEmptyState.build(
@@ -1286,6 +1946,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         fun refresh() {
             val current = GBApplication.app().deviceManager.getDeviceByAddress(address)
             if (current == null) {
+                dismissTilePicker()
+                tileEditState.discard(address)
+                if (editingTileAddress == address) {
+                    editingTileAddress = null
+                    updateTileEditBar()
+                }
                 dialog.dismiss()
                 return
             }
@@ -1301,11 +1967,22 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 VitaBridgeScalePowerManager.needsManualWakeAction(it, now, LocalTime.now(), now + remaining)
             } == true
             val canPair = policy == null && !VitaBridgeBluetoothBondHelper.isSystemBonded(ctx, address)
+            val isScale = policy != null
+            val kind = runCatching { current.deviceCoordinator.getDeviceKind(current) }.getOrNull()
+            val category = VitaBridgeDeviceSurfaceTheme.categoryFor(kind, isScale)
+            val hasInlineSections = !isScale && (
+                VitaBridgeDeviceBatteryMapper.summarize(current).isMultiBattery ||
+                    runCatching { current.isInitialized && current.deviceCoordinator.getQuickControls(current).isNotEmpty() }.getOrDefault(false)
+                )
+            val tileSnapshot = VitaBridgeDeviceTileCatalog.snapshot(current)
+            val savedTileKeys = tileStore.loadSelection(address)
+            val resolvedTiles = tileSnapshot.resolveSelection(savedTileKeys, category, hasInlineSections)
             val diagnosticsPhase = VitaBridgeDiagnostics.snapshot(ctx).phase
             val state = listOf(
                 current.aliasOrName, current.state, current.isBusy, current.getBatteryLevel(0),
                 current.firmwareVersion, policy, remaining > 0L, needsWake, canPair, yieldState,
-                diagnosticsPhase,
+                diagnosticsPhase, savedTileKeys, resolvedTiles.map { it.definition.id to it.availability },
+                tileEditState.draft(address),
             )
             if (state == previousState) return
             previousState = state
@@ -1361,7 +2038,17 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                     addBluetoothYieldRow(rows, dialog, current)
                 }
             }
-            addDeviceDisplayOptions(root, dialog, current, canPair, diagnosticsPhase)
+            addDeviceDisplayOptions(
+                root = root,
+                dialog = dialog,
+                device = current,
+                canPair = canPair,
+                diagnosticsPhase = diagnosticsPhase,
+                tileSnapshot = tileSnapshot,
+                resolvedTiles = resolvedTiles,
+                category = category,
+                hasInlineSections = hasInlineSections,
+            )
             if (isExperimentalDevice(current)) {
                 addExperimentalSupportBanner(root, dialog, current)
             }
@@ -1726,7 +2413,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun addHardwareSettings(rows: LinearLayout, dialog: BottomSheetDialog, device: GBDevice) {
-        if (!hasDeviceSpecificSettings(device)) return
+        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.hasDeviceSpecificSettings(device)) return
         val subtitle = if (VitaBridgeScalePowerManager.isScaleDevice(device)) {
             R.string.vb_devices_scale_hardware_hint
         } else {
@@ -1859,10 +2546,36 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         device: GBDevice,
         canPair: Boolean,
         diagnosticsPhase: VitaBridgeDiagnostics.Phase,
+        tileSnapshot: DeviceTileSnapshot,
+        resolvedTiles: List<DeviceTileStatus>,
+        category: DeviceSurfaceCategory,
+        hasInlineSections: Boolean,
     ) {
         val ctx = root.context
         val prefs = VitaBridgePrefs(ctx)
-        val rows = addSheetCard(root, R.string.vb_devices_drawer_display)
+        val rows = addSheetCard(root, R.string.vb_devices_drawer_maintenance)
+        val hidden = prefs.isDeviceHidden(device.address)
+        val displayedCount = tileEditState.displayIds(
+            device.address.orEmpty(),
+            resolvedTiles.map { it.definition.id },
+        ).size
+        addSheetRow(
+            rows,
+            getString(R.string.vb_devices_tiles_customise),
+            getString(
+                R.string.vb_devices_tiles_customise_sub,
+                displayedCount,
+                VitaBridgeDeviceTileCatalog.MAX_TILES,
+            ),
+            chevron = true,
+        ) {
+            if (hidden) {
+                GB.toast(ctx, getString(R.string.vb_devices_tiles_hidden_prompt), Toast.LENGTH_SHORT, GB.INFO)
+                return@addSheetRow
+            }
+            dialog.dismiss()
+            startTileEditing(device.address.orEmpty(), tileSnapshot, category, hasInlineSections)
+        }
         addSheetRow(
             rows, getString(R.string.vb_devices_drawer_details),
             getString(R.string.vb_devices_drawer_details_hint), chevron = true,
@@ -1876,7 +2589,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 requestSystemBond(ctx, device)
             }
         }
-        val hidden = prefs.isDeviceHidden(device.address)
         addSheetRow(
             rows,
             getString(if (hidden) R.string.vb_devices_show_device else R.string.vb_devices_hide_device),
@@ -1967,33 +2679,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     internal fun showDeviceDetailsDialog(ctx: Context, device: GBDevice) {
-        val items = buildDeviceDetailItems(
-            device.name, device.address, device.firmwareVersion, device.model, device.getBatteryLevel(0), ctx::getString,
-        )
-        val title = ctx.getString(R.string.vb_devices_drawer_details)
-        fun copy(label: String, text: String, confirmation: String) {
-            val clipboard = ctx.getSystemService(ClipboardManager::class.java) ?: return
-            clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
-            Toast.makeText(ctx, confirmation, Toast.LENGTH_SHORT).show()
-        }
-        VitaBridgeDialogs.showDetailList(
-            context = ctx,
-            title = title,
-            subtitle = ctx.getText(R.string.vb_devices_details_copy_hint),
-            items = items.map { VitaBridgeDialogs.ChoiceItem(it.label, it.value) },
-            closeLabel = ctx.getText(R.string.vb_devices_details_close),
-            copyAllLabel = ctx.getText(R.string.vb_devices_details_copy_all),
-            onCopyItem = { index ->
-                val item = items[index]
-                copy(item.label, item.value, ctx.getString(R.string.vb_devices_detail_copied, item.label))
-            },
-            onCopyAll = {
-                val summary = items.deviceDetailsClipboardText { label, value ->
-                    ctx.getString(R.string.vb_devices_detail_line, label, value)
-                }
-                copy(title, summary, ctx.getString(R.string.vb_devices_details_copied))
-            },
-        )
+        VitaBridgeDeviceDetailsDialog.show(ctx, device)
     }
 
     private fun showDeviceRenameDialog(ctx: Context, device: GBDevice) {
@@ -2044,6 +2730,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             getText(R.string.vb_devices_remove_pairing),
             destructive = true,
         ) {
+            tileEditState.discard(device.address)
+            if (editingTileAddress == device.address) {
+                dismissTilePicker()
+                editingTileAddress = null
+                updateTileEditBar()
+            }
             val intent = Intent(ctx, DeviceDeleteActivity::class.java).apply {
                 putExtra(DeviceDeleteActivity.EXTRA_DEVICE, device)
                 putExtra(DeviceDeleteActivity.EXTRA_DELETE_FILES, false)
@@ -2067,8 +2759,22 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
+    private fun invokeDebugSandboxHook(methodName: String, paramType: Class<*>, arg: Any): Any? =
+        runCatching {
+            val clazz = Class.forName(DEBUG_SANDBOX_ENTRY_CLASS)
+            clazz.getMethod(methodName, paramType).invoke(null, arg)
+        }.getOrNull()
+
     companion object {
+        private const val DEBUG_SANDBOX_ENTRY_CLASS =
+            "nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDevicesDebugEntry"
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
+        private const val TILE_GRID_TAG_PREFIX = "vb_tile_grid_"
+        private const val KEY_EDITING_TILE_ADDRESS = "vb_tile_editing_address"
+        private const val KEY_DRAFT_ADDRESSES = "vb_tile_draft_addresses"
+        private const val KEY_DRAFT_IDS_PREFIX = "vb_tile_draft_ids_"
+        private const val KEY_DRAFT_USES_DEFAULTS_PREFIX = "vb_tile_draft_defaults_"
+        private const val KEY_DRAFT_DIRTY_PREFIX = "vb_tile_draft_dirty_"
     }
 }
 
@@ -2096,20 +2802,6 @@ private fun applyContrastingCardStrokesWalk(
             applyContrastingCardStrokesWalk(view.getChildAt(i), sheetColor, strokeWidth, strokeColor)
         }
     }
-}
-
-internal fun hasDeviceSpecificSettings(device: GBDevice): Boolean {
-    val coordinator = device.deviceCoordinator
-    val spec = coordinator.getDeviceSettings(device)
-    val hasDeviceOptions = if (spec != null) {
-        spec.items.isNotEmpty()
-    } else {
-        coordinator.getDeviceSpecificSettings(device)?.allScreens?.isNotEmpty() == true ||
-            coordinator.getSupportedLanguageSettings(device) != null
-    }
-    return hasDeviceOptions ||
-        coordinator.supportedDeviceSpecificAuthenticationSettings?.isNotEmpty() == true ||
-        coordinator.supportedDeviceSpecificConnectionSettings.isNotEmpty()
 }
 
 /**

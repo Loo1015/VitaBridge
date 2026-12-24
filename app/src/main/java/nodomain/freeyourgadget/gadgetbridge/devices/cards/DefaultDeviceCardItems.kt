@@ -49,6 +49,15 @@ import kotlin.math.roundToInt
  * Builds the default list of [DeviceCardItem]s for a device, from a coordinator's capabilities.
  */
 object DefaultDeviceCardItems {
+    /**
+     * Runs the upstream find-device flow (confirmation dialog, per-earbud selection,
+     * Snackbar start/stop) with the user-facing Activity context.
+     */
+    @JvmStatic
+    fun showFindDeviceDialog(context: Context, device: GBDevice) {
+        findDeviceAction(device.deviceCoordinator).onClick(device, context)
+    }
+
     @JvmStatic
     fun build(coordinator: DeviceCoordinator, device: GBDevice): List<DeviceCardItem> {
         val items = mutableListOf<DeviceCardItem>()

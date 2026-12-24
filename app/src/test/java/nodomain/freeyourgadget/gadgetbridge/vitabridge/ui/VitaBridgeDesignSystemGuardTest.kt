@@ -175,7 +175,7 @@ class VitaBridgeDesignSystemGuardTest {
     )
 
     private val fragmentChevronCaps = mapOf(
-        "fragment_vb_devices.xml" to 1,
+        "fragment_vb_devices.xml" to 0,
         "fragment_vb_settings.xml" to 1,
         "fragment_vb_today.xml" to 3,
         "fragment_vb_workouts.xml" to 3,

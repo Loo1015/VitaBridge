@@ -339,74 +339,6 @@
             </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/vb_devices_watchfaces"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="20dp"
-            android:layout_marginTop="12dp"
-            android:clickable="true"
-            android:focusable="true"
-            app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="2dp"
-            app:strokeWidth="0dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:minHeight="64dp"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="12dp">
-
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/vb_bg_tile_15">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center"
-                        android:importantForAccessibility="no"
-                        android:src="@drawable/ic_vb_watchface"
-                        app:tint="@color/vb_ink2" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="12dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/vb_devices_watchface_center"
-                        android:textColor="@color/vb_ink"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:text="@string/vb_devices_watchface_center_subtitle"
-                        android:textColor="@color/vb_ink3"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/ic_vb_chev"
-                    app:tint="@color/vb_ink3" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
-
         <!-- Lightweight dismissible notification & keep-alive opt-in banner -->
         <LinearLayout
             android:id="@+id/vb_devices_setup_banner_slot"
@@ -443,15 +375,15 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Consolidated Card 1: 我的设备 (always-on bands + dormant scales) -->
+        <!-- Stitched device modules container (each device renders as its own 3dp-stitched block) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/vb_devices_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="20dp"
-            app:cardBackgroundColor="@color/vb_sheet"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="2dp"
+            android:layout_marginHorizontal="0dp"
+            app:cardBackgroundColor="@android:color/transparent"
+            app:cardCornerRadius="0dp"
+            app:cardElevation="0dp"
             app:strokeWidth="0dp">
 
             <LinearLayout

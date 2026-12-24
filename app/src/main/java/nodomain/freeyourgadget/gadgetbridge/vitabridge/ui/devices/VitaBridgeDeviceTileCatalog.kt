@@ -1,0 +1,645 @@
+/*  Copyright (C) 2026 VitaBridge contributors
+
+    This file is part of VitaBridge / Gadgetbridge.
+
+    Gadgetbridge is free software: you can redistribute it and/or modify
+    it under the terms of the GNU Affero General Public License as published
+    by the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    Gadgetbridge is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>. */
+package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureAlarms
+import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureReminders
+import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateDialog
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ActivityChartsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
+import nodomain.freeyourgadget.gadgetbridge.devices.cards.DefaultDeviceCardItems
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
+import nodomain.freeyourgadget.gadgetbridge.util.GB
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDeviceDetailsDialog
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWatchfaceActivity
+import org.slf4j.LoggerFactory
+
+/** Stable persisted identifiers for customizable Devices-page tiles. */
+enum class DeviceTileId(val key: String) {
+    ALARMS("alarms"),
+    WATCHFACES("watchfaces"),
+    FIND_DEVICE("find_device"),
+    BATTERY("battery"),
+    REMINDERS("reminders"),
+    SYNC_NOW("sync_now"),
+    HEART_RATE("heart_rate"),
+    WAKE_SCALE("wake_scale"),
+    APPS("apps"),
+    CHARTS("charts"),
+    CALIBRATION("calibration"),
+    DEVICE_SETTINGS("device_settings"),
+    DEVICE_DETAILS("device_details"),
+    DIAGNOSTICS("diagnostics");
+
+    companion object {
+        fun fromKey(raw: String?): DeviceTileId? {
+            val key = raw?.trim()?.lowercase() ?: return null
+            return entries.firstOrNull { it.key == key }
+        }
+    }
+}
+
+enum class DeviceTileAvailability {
+    AVAILABLE,
+    /** Capability probe could not confirm support (offline cache, exception, etc.). */
+    TEMPORARILY_UNAVAILABLE,
+    UNSUPPORTED,
+}
+
+enum class DeviceTileProbeResult {
+    SUPPORTED,
+    UNSUPPORTED,
+    UNKNOWN,
+}
+
+/** Optional live metadata loaded asynchronously (never on main thread for DB queries). */
+data class DeviceTileDynamicData(
+    val totalAlarms: Int? = null,
+    val enabledAlarms: Int? = null,
+    val batterySummary: DeviceBatterySummary? = null,
+)
+
+/** Static descriptor + behavior contract for one pluggable device tile. */
+data class DeviceTileDefinition(
+    val id: DeviceTileId,
+    @StringRes val titleRes: Int,
+    @StringRes val defaultSubtitleRes: Int,
+    @DrawableRes val iconRes: Int,
+    val probe: (GBDevice) -> DeviceTileProbeResult,
+    val isExecutableNow: (GBDevice, DeviceTileProbeResult) -> Boolean = { _, res ->
+        res == DeviceTileProbeResult.SUPPORTED
+    },
+    val titleProvider: (Context, GBDevice) -> String = { ctx, _ -> ctx.getString(titleRes) },
+    val subtitleProvider: (Context, GBDevice, DeviceTileDynamicData) -> String = { ctx, _, _ ->
+        ctx.getString(defaultSubtitleRes)
+    },
+    val expandedSubtitleProvider: (Context, GBDevice, DeviceTileDynamicData) -> String? = { _, _, _ -> null },
+    val trailingValueProvider: (Context, GBDevice, DeviceTileDynamicData) -> String? = { _, _, _ -> null },
+    val progressProvider: (GBDevice, DeviceTileDynamicData) -> Float? = { _, _ -> null },
+    val execute: (Context, GBDevice) -> Boolean,
+)
+
+data class DeviceTileStatus(
+    val definition: DeviceTileDefinition,
+    val availability: DeviceTileAvailability,
+    val executableNow: Boolean,
+)
+
+class DeviceTileSnapshot internal constructor(
+    val statuses: List<DeviceTileStatus>,
+) {
+    private val byId: Map<DeviceTileId, DeviceTileStatus> = statuses.associateBy { it.definition.id }
+
+    fun status(id: DeviceTileId): DeviceTileStatus? = byId[id]
+
+    fun isAvailable(id: DeviceTileId): Boolean =
+        byId[id]?.availability == DeviceTileAvailability.AVAILABLE
+
+    fun isExecutableNow(id: DeviceTileId): Boolean = byId[id]?.executableNow == true
+
+    fun defaultSelection(
+        category: DeviceSurfaceCategory = DeviceSurfaceCategory.WEARABLE,
+        hasInlineSections: Boolean = false,
+    ): List<DeviceTileId> {
+        val preferredOrder = when (category) {
+            DeviceSurfaceCategory.SCALE -> SCALE_DEFAULT_ORDER
+            DeviceSurfaceCategory.AUDIO -> if (hasInlineSections) AUDIO_COMPACT_DEFAULT_ORDER else AUDIO_DEFAULT_ORDER
+            DeviceSurfaceCategory.WEARABLE -> WEARABLE_DEFAULT_ORDER
+        }
+        val cap = when {
+            category == DeviceSurfaceCategory.SCALE -> 2
+            category == DeviceSurfaceCategory.AUDIO && hasInlineSections -> 2
+            else -> VitaBridgeDeviceTileCatalog.MAX_TILES
+        }
+        val picks = ArrayList<DeviceTileId>(cap)
+        for (id in preferredOrder) {
+            if (isAvailable(id) && id !in picks) {
+                picks.add(id)
+                if (picks.size >= cap) break
+            }
+        }
+        if (picks.size < cap && category == DeviceSurfaceCategory.WEARABLE) {
+            for (id in WEARABLE_FALLBACK_ORDER) {
+                if (isAvailable(id) && id !in picks) {
+                    picks.add(id)
+                    if (picks.size >= cap) break
+                }
+            }
+        }
+        if (picks.isEmpty() && isAvailable(DeviceTileId.DEVICE_DETAILS)) {
+            picks.add(DeviceTileId.DEVICE_DETAILS)
+        }
+        return picks.take(VitaBridgeDeviceTileCatalog.MAX_TILES)
+    }
+
+    /**
+     * Resolves persisted or default selection in display order.
+     *
+     * - `savedKeys == null` -> category-aware default selection.
+     * - explicit empty list -> zero tiles.
+     * - saved valid keys are preserved even when temporarily unavailable.
+     * - non-empty list with only unknown/blank keys -> fall back to defaults.
+     */
+    fun resolveSelection(
+        savedKeys: List<String>?,
+        category: DeviceSurfaceCategory = DeviceSurfaceCategory.WEARABLE,
+        hasInlineSections: Boolean = false,
+    ): List<DeviceTileStatus> {
+        if (savedKeys == null) {
+            return defaultSelection(category, hasInlineSections).mapNotNull { byId[it] }
+        }
+        val normalized = normalize(savedKeys)
+        if (normalized.isEmpty()) {
+            return if (savedKeys.isNotEmpty()) {
+                defaultSelection(category, hasInlineSections).mapNotNull { byId[it] }
+            } else {
+                emptyList()
+            }
+        }
+        return normalized.mapNotNull { byId[it] }
+    }
+
+    private fun normalize(raw: List<String?>): List<DeviceTileId> {
+        val out = ArrayList<DeviceTileId>(VitaBridgeDeviceTileCatalog.MAX_TILES)
+        for (entry in raw) {
+            val id = DeviceTileId.fromKey(entry) ?: continue
+            if (!out.contains(id)) {
+                out.add(id)
+                if (out.size >= VitaBridgeDeviceTileCatalog.MAX_TILES) break
+            }
+        }
+        return out
+    }
+
+    private companion object {
+        val WEARABLE_DEFAULT_ORDER = listOf(
+            DeviceTileId.ALARMS,
+            DeviceTileId.WATCHFACES,
+            DeviceTileId.FIND_DEVICE,
+            DeviceTileId.BATTERY,
+        )
+        val WEARABLE_FALLBACK_ORDER = listOf(
+            DeviceTileId.SYNC_NOW,
+            DeviceTileId.REMINDERS,
+            DeviceTileId.HEART_RATE,
+            DeviceTileId.CHARTS,
+            DeviceTileId.DEVICE_SETTINGS,
+            DeviceTileId.DEVICE_DETAILS,
+        )
+        val AUDIO_COMPACT_DEFAULT_ORDER = listOf(
+            DeviceTileId.FIND_DEVICE,
+            DeviceTileId.DEVICE_SETTINGS,
+            DeviceTileId.DEVICE_DETAILS,
+        )
+        val AUDIO_DEFAULT_ORDER = listOf(
+            DeviceTileId.FIND_DEVICE,
+            DeviceTileId.BATTERY,
+            DeviceTileId.DEVICE_SETTINGS,
+            DeviceTileId.DEVICE_DETAILS,
+        )
+        val SCALE_DEFAULT_ORDER = listOf(
+            DeviceTileId.DEVICE_SETTINGS,
+            DeviceTileId.DEVICE_DETAILS,
+        )
+    }
+}
+
+/**
+ * Decoupled, brand-neutral registry of Devices-page shortcut tiles.
+ *
+ * Adding a new tile only requires adding a [DeviceTileId] and registering one
+ * [DeviceTileDefinition] entry below — the stitched grid renderer never needs to change.
+ */
+object VitaBridgeDeviceTileCatalog {
+    private val LOG = LoggerFactory.getLogger(VitaBridgeDeviceTileCatalog::class.java)
+    const val MAX_TILES = VitaBridgeStitchedGeometry.MAX_TILE_SLOTS
+
+    private val DEFINITIONS: List<DeviceTileDefinition> = listOf(
+        DeviceTileDefinition(
+            id = DeviceTileId.ALARMS,
+            titleRes = R.string.vb_devices_alarm,
+            defaultSubtitleRes = R.string.vb_devices_tiles_alarms_sub,
+            iconRes = R.drawable.ic_vb_bell,
+            probe = { device -> probeCapability(device, DeviceTileId.ALARMS) { device.deviceCoordinator.getAlarmSlotCount(device) > 0 } },
+            subtitleProvider = { ctx, _, data ->
+                val total = data.totalAlarms
+                val active = data.enabledAlarms
+                when {
+                    total != null && total > 0 && active != null ->
+                        ctx.getString(R.string.vb_devices_tiles_alarms_count_active, total, active)
+                    total != null && total > 0 ->
+                        ctx.getString(R.string.vb_devices_tiles_alarms_count, total)
+                    else -> ctx.getString(R.string.vb_devices_tiles_alarms_sub)
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, ConfigureAlarms::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.WATCHFACES,
+            titleRes = R.string.vb_devices_watchface_center,
+            defaultSubtitleRes = R.string.vb_devices_tiles_watchfaces_sub,
+            iconRes = R.drawable.ic_vb_watchface,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.WATCHFACES, treatFalseAsUnknownWhenOffline = false) {
+                    VitaBridgeWatchfaces.supportsAnyWatchface(device)
+                }
+            },
+            expandedSubtitleProvider = { ctx, _, _ ->
+                ctx.getString(R.string.vb_devices_watchface_center_subtitle)
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, VitaBridgeWatchfaceActivity.intent(ctx, device.address, false))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.FIND_DEVICE,
+            titleRes = R.string.vb_devices_find,
+            defaultSubtitleRes = R.string.vb_devices_tiles_find_sub,
+            iconRes = R.drawable.ic_vb_find,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.FIND_DEVICE) {
+                    device.deviceCoordinator.supportsFindDevice(device)
+                }
+            },
+            isExecutableNow = { device, res -> res == DeviceTileProbeResult.SUPPORTED && device.isInitialized },
+            titleProvider = { ctx, device ->
+                when (runCatching { device.deviceCoordinator.getDeviceKind(device) }.getOrNull()) {
+                    DeviceCoordinator.DeviceKind.FITNESS_BAND -> ctx.getString(R.string.vb_devices_tiles_find_band)
+                    DeviceCoordinator.DeviceKind.WATCH -> ctx.getString(R.string.vb_devices_tiles_find_watch)
+                    DeviceCoordinator.DeviceKind.EARBUDS,
+                    DeviceCoordinator.DeviceKind.HEADPHONES -> ctx.getString(R.string.vb_devices_tiles_find_earbuds)
+                    else -> ctx.getString(R.string.vb_devices_find)
+                }
+            },
+            execute = { ctx, device ->
+                DefaultDeviceCardItems.showFindDeviceDialog(ctx, device)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.BATTERY,
+            titleRes = R.string.vb_devices_tiles_battery,
+            defaultSubtitleRes = R.string.vb_devices_tiles_battery_sub,
+            iconRes = R.drawable.ic_vb_battery,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.BATTERY, treatFalseAsUnknownWhenOffline = false) {
+                    device.deviceCoordinator.getBatteryCount(device) == 1
+                }
+            },
+            subtitleProvider = { ctx, device, data ->
+                val summary = data.batterySummary ?: VitaBridgeDeviceBatteryMapper.summarize(device)
+                val pct = summary.primaryPercent
+                when {
+                    pct != null && summary.isCharging -> ctx.getString(R.string.vb_devices_tiles_battery_charging_sub, pct)
+                    pct != null -> ctx.getString(R.string.vb_devices_tiles_battery_level_sub, pct)
+                    else -> ctx.getString(R.string.vb_devices_tiles_battery_sub)
+                }
+            },
+            expandedSubtitleProvider = { ctx, _, _ ->
+                ctx.getString(R.string.vb_devices_tiles_battery_sub)
+            },
+            trailingValueProvider = { _, device, data ->
+                val summary = data.batterySummary ?: VitaBridgeDeviceBatteryMapper.summarize(device)
+                summary.primaryPercent?.let { "$it%" }
+            },
+            progressProvider = { device, data ->
+                val summary = data.batterySummary ?: VitaBridgeDeviceBatteryMapper.summarize(device)
+                summary.primaryPercent?.let { (it / 100f).coerceIn(0f, 1f) }
+            },
+            execute = { ctx, device ->
+                startActivity(
+                    ctx,
+                    Intent(ctx, BatteryInfoActivity::class.java)
+                        .putExtra(GBDevice.EXTRA_DEVICE, device)
+                        .putExtra(GBDevice.BATTERY_INDEX, 0),
+                )
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.REMINDERS,
+            titleRes = R.string.vb_devices_tiles_reminders,
+            defaultSubtitleRes = R.string.vb_devices_tiles_reminders_sub,
+            iconRes = R.drawable.ic_device_set_reminders,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.REMINDERS) {
+                    device.deviceCoordinator.getReminderSlotCount(device) > 0
+                }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, ConfigureReminders::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.SYNC_NOW,
+            titleRes = R.string.vb_devices_tiles_sync_now,
+            defaultSubtitleRes = R.string.vb_devices_tiles_sync_now_sub,
+            iconRes = R.drawable.ic_vb_sync,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.SYNC_NOW) {
+                    device.deviceCoordinator.supportsDataFetching(device)
+                }
+            },
+            isExecutableNow = { device, res -> res == DeviceTileProbeResult.SUPPORTED && device.isInitialized && !device.isBusy },
+            execute = { ctx, device ->
+                GBApplication.deviceService(device).onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
+                GB.toast(ctx, ctx.getString(R.string.vb_devices_syncing_now), Toast.LENGTH_SHORT, GB.INFO)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.HEART_RATE,
+            titleRes = R.string.vb_devices_tiles_heart_rate,
+            defaultSubtitleRes = R.string.vb_devices_tiles_heart_rate_sub,
+            iconRes = R.drawable.ic_vb_heart,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.HEART_RATE) {
+                    device.deviceCoordinator.supportsRealtimeData(device)
+                }
+            },
+            isExecutableNow = { device, res -> res == DeviceTileProbeResult.SUPPORTED && device.isInitialized },
+            execute = { ctx, device ->
+                GBApplication.deviceService(device).onHeartRateTest()
+                HeartRateDialog(device, ctx).show()
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.WAKE_SCALE,
+            titleRes = R.string.vb_devices_tiles_wake_scale,
+            defaultSubtitleRes = R.string.vb_devices_tiles_wake_scale_sub,
+            iconRes = R.drawable.ic_vb_bolt,
+            probe = { device ->
+                if (runCatching { VitaBridgeScalePowerManager.isScaleDevice(device) }.getOrDefault(false)) {
+                    DeviceTileProbeResult.SUPPORTED
+                } else {
+                    DeviceTileProbeResult.UNSUPPORTED
+                }
+            },
+            execute = { ctx, device ->
+                VitaBridgeScalePowerManager.triggerTemporaryWake(ctx, device)
+                GB.toast(ctx, ctx.getString(R.string.vb_devices_tiles_wake_scale_requested), Toast.LENGTH_SHORT, GB.INFO)
+                LocalBroadcastManager.getInstance(ctx).sendBroadcast(Intent(DeviceManager.ACTION_DEVICES_CHANGED))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.APPS,
+            titleRes = R.string.vb_devices_tiles_apps,
+            defaultSubtitleRes = R.string.vb_devices_tiles_apps_sub,
+            iconRes = R.drawable.ic_action_manage_apps,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.APPS) {
+                    device.deviceCoordinator.supportsAppsManagement(device) &&
+                        device.deviceCoordinator.getAppsManagementActivity(device) != null
+                }
+            },
+            execute = { ctx, device ->
+                val cls = device.deviceCoordinator.getAppsManagementActivity(device) ?: return@DeviceTileDefinition false
+                startActivity(ctx, Intent(ctx, cls).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.CHARTS,
+            titleRes = R.string.vb_devices_tiles_charts,
+            defaultSubtitleRes = R.string.vb_devices_tiles_charts_sub,
+            iconRes = R.drawable.ic_vb_chart,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.CHARTS) { device.deviceCoordinator.supportsCharts(device) }
+            },
+            execute = { ctx, device ->
+                startActivity(ctx, Intent(ctx, ActivityChartsActivity::class.java).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.CALIBRATION,
+            titleRes = R.string.vb_devices_tiles_calibration,
+            defaultSubtitleRes = R.string.vb_devices_tiles_calibration_sub,
+            iconRes = R.drawable.ic_vb_sliders,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.CALIBRATION) {
+                    device.deviceCoordinator.calibrationActivity != null
+                }
+            },
+            execute = { ctx, device ->
+                val cls = device.deviceCoordinator.calibrationActivity ?: return@DeviceTileDefinition false
+                startActivity(ctx, Intent(ctx, cls).putExtra(GBDevice.EXTRA_DEVICE, device))
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.DEVICE_SETTINGS,
+            titleRes = R.string.vb_devices_hardware_settings,
+            defaultSubtitleRes = R.string.vb_devices_hardware_hint,
+            iconRes = R.drawable.ic_vb_sliders,
+            probe = { device ->
+                probeCapability(device, DeviceTileId.DEVICE_SETTINGS, treatFalseAsUnknownWhenOffline = false) {
+                    hasDeviceSpecificSettings(device)
+                }
+            },
+            execute = { ctx, device ->
+                DeviceSettingsActivity.start(ctx, device)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.DEVICE_DETAILS,
+            titleRes = R.string.vb_devices_drawer_details,
+            defaultSubtitleRes = R.string.vb_devices_tiles_details_sub,
+            iconRes = R.drawable.ic_vb_info,
+            probe = { DeviceTileProbeResult.SUPPORTED },
+            isExecutableNow = { _, _ -> true },
+            execute = { ctx, device ->
+                VitaBridgeDeviceDetailsDialog.show(ctx, device)
+                true
+            },
+        ),
+        DeviceTileDefinition(
+            id = DeviceTileId.DIAGNOSTICS,
+            titleRes = R.string.vb_diagnostics_title,
+            defaultSubtitleRes = R.string.vb_devices_tiles_diagnostics_sub,
+            iconRes = R.drawable.ic_vb_help,
+            probe = { DeviceTileProbeResult.SUPPORTED },
+            isExecutableNow = { _, _ -> true },
+            execute = { ctx, device ->
+                VitaBridgeDiagnosticsActivity.open(
+                    ctx,
+                    false,
+                    device.address,
+                    device.model ?: ctx.getString(device.deviceCoordinator.deviceNameResource),
+                    device.firmwareVersion,
+                )
+                true
+            },
+        ),
+    )
+
+    fun allDefinitions(): List<DeviceTileDefinition> = DEFINITIONS
+
+    fun definitionFor(id: DeviceTileId): DeviceTileDefinition = DEFINITIONS.first { it.id == id }
+
+    fun snapshot(device: GBDevice): DeviceTileSnapshot = snapshot(device) { dev, id ->
+        definitionFor(id).probe(dev)
+    }
+
+    internal fun snapshot(
+        device: GBDevice,
+        probe: (GBDevice, DeviceTileId) -> DeviceTileProbeResult,
+    ): DeviceTileSnapshot {
+        val statuses = DEFINITIONS.map { def ->
+            val result = try {
+                probe(device, def.id)
+            } catch (e: Exception) {
+                LOG.warn("Tile probe threw for {} on {}: {}", def.id.key, device.type, e.javaClass.simpleName)
+                DeviceTileProbeResult.UNKNOWN
+            }
+            val availability = when (result) {
+                DeviceTileProbeResult.SUPPORTED -> DeviceTileAvailability.AVAILABLE
+                DeviceTileProbeResult.UNSUPPORTED -> DeviceTileAvailability.UNSUPPORTED
+                DeviceTileProbeResult.UNKNOWN -> DeviceTileAvailability.TEMPORARILY_UNAVAILABLE
+            }
+            val executableNow = runCatching { def.isExecutableNow(device, result) }.getOrDefault(false)
+            DeviceTileStatus(def, availability, executableNow)
+        }
+        return DeviceTileSnapshot(statuses)
+    }
+
+    /** Projects one resolved domain tile status into the pure view model consumed by the grid. */
+    fun toUiModel(
+        context: Context,
+        device: GBDevice,
+        status: DeviceTileStatus,
+        dynamicData: DeviceTileDynamicData = DeviceTileDynamicData(),
+    ): StitchedTileUiModel {
+        val def = status.definition
+        val usable = status.availability == DeviceTileAvailability.AVAILABLE && status.executableNow
+        val title = runCatching { def.titleProvider(context, device) }.getOrElse { context.getString(def.titleRes) }
+        val subtitle = when (status.availability) {
+            DeviceTileAvailability.AVAILABLE ->
+                runCatching { def.subtitleProvider(context, device, dynamicData) }
+                    .getOrElse { context.getString(def.defaultSubtitleRes) }
+            DeviceTileAvailability.TEMPORARILY_UNAVAILABLE ->
+                context.getString(R.string.vb_devices_tiles_unavailable_short)
+            DeviceTileAvailability.UNSUPPORTED ->
+                context.getString(R.string.vb_devices_tiles_unsupported_short)
+        }
+        val expandedSub = if (status.availability == DeviceTileAvailability.AVAILABLE) {
+            runCatching { def.expandedSubtitleProvider(context, device, dynamicData) }.getOrNull()
+        } else {
+            null
+        }
+        val trailingVal = if (status.availability == DeviceTileAvailability.AVAILABLE) {
+            runCatching { def.trailingValueProvider(context, device, dynamicData) }.getOrNull()
+        } else {
+            null
+        }
+        val progress = if (status.availability == DeviceTileAvailability.AVAILABLE) {
+            runCatching { def.progressProvider(device, dynamicData) }.getOrNull()
+        } else {
+            null
+        }
+        return StitchedTileUiModel(
+            key = def.id.key,
+            title = title,
+            subtitle = subtitle,
+            expandedSubtitle = expandedSub,
+            iconRes = def.iconRes,
+            usable = usable,
+            showChevron = true,
+            trailingValue = trailingVal,
+            progressFraction = progress,
+        )
+    }
+
+    /** Executes a tile action against the live device instance, re-checking availability first. */
+    fun execute(context: Context, address: String, key: String): Boolean {
+        val id = DeviceTileId.fromKey(key) ?: run {
+            warnUnavailable(context)
+            return false
+        }
+        return execute(context, address, id)
+    }
+
+    fun execute(context: Context, address: String, id: DeviceTileId): Boolean {
+        val device = runCatching { GBApplication.app().deviceManager.getDeviceByAddress(address) }.getOrNull()
+        if (device == null) {
+            warnUnavailable(context)
+            return false
+        }
+        val status = snapshot(device).status(id)
+        if (status == null ||
+            status.availability != DeviceTileAvailability.AVAILABLE ||
+            !status.executableNow
+        ) {
+            warnUnavailable(context)
+            return false
+        }
+        return runCatching { status.definition.execute(context, device) }.getOrElse { ex ->
+            LOG.warn("Tile execute failed for {} on {}: {}", id.key, device.type, ex.javaClass.simpleName)
+            warnUnavailable(context)
+            false
+        }
+    }
+
+    private fun probeCapability(
+        device: GBDevice,
+        id: DeviceTileId,
+        treatFalseAsUnknownWhenOffline: Boolean = true,
+        check: () -> Boolean,
+    ): DeviceTileProbeResult = try {
+        when {
+            check() -> DeviceTileProbeResult.SUPPORTED
+            treatFalseAsUnknownWhenOffline && !device.isInitialized -> DeviceTileProbeResult.UNKNOWN
+            else -> DeviceTileProbeResult.UNSUPPORTED
+        }
+    } catch (e: Exception) {
+        LOG.warn("Tile capability probe failed for {} on {}: {}", id.key, device.type, e.javaClass.simpleName)
+        DeviceTileProbeResult.UNKNOWN
+    }
+
+    private fun startActivity(context: Context, intent: Intent) {
+        if (context !is Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+
+    private fun warnUnavailable(context: Context) {
+        GB.toast(context, context.getString(R.string.vb_device_tile_unavailable), Toast.LENGTH_SHORT, GB.INFO)
+    }
+}
