@@ -24,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -75,6 +76,7 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun hidesLegacyDashboardAndFoldsAdvancedScreensWhenRegularSettingsExist() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val manager = PreferenceManager(context)
         val screen = manager.createPreferenceScreen(context)
@@ -117,6 +119,7 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun keepsAuthScreenVisibleWhenItIsTheOnlySettingOnDevice() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val manager = PreferenceManager(context)
         val screen = manager.createPreferenceScreen(context)

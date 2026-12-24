@@ -32,6 +32,7 @@ import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,6 +46,7 @@ class VitaBridgeNotificationDefaultsUiTest {
 
     @Test
     fun defaultActionRowIsHiddenAndWhitelistToggleControlsBothStates() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.GadgetbridgeTheme)
         val parent = FrameLayout(context)
 

@@ -1369,7 +1369,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val yieldState = VitaBridgeBluetoothYieldManager.getActiveState(ctx, address)
         val isYielded = yieldState != null
         val authKeyState = wearableAuthKeyState(ctx, device)
-        val (kind, status) = wearableStatus(device, ctx)
+        val (lampKind, status) = wearableStatus(device, ctx)
         val lampText = when {
             isYielded -> formatYieldLampText(ctx, yieldState)
             authKeyState == WearableAuthKeyState.NEEDS_KEY -> getString(R.string.vb_devices_authkey_missing_lamp)
@@ -1378,7 +1378,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val effectiveLampKind = if (!isYielded && authKeyState == WearableAuthKeyState.NEEDS_KEY) {
             VitaBridgeStatusLampView.Kind.WARN
         } else {
-            kind
+            lampKind
         }
         val iconRes = when (kind) {
             DeviceCoordinator.DeviceKind.EARBUDS -> R.drawable.ic_vb_earbuds
