@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Root 3 daily cards + 2 collapsed bottom cards -->
+    <string name="vb_hw_root_group_health">Health &amp; workouts</string>
+    <string name="vb_hw_root_group_interactions">Notifications &amp; interactions</string>
+    <string name="vb_hw_root_group_display">Display &amp; wearing</string>
+
+    <string name="vb_hw_root_setup_cat">Setup &amp; regional</string>
+    <string name="vb_hw_root_setup_toggle_title">Show setup &amp; regional options</string>
+    <string name="vb_hw_root_setup_toggle_collapsed">%1$d setup &amp; regional items collapsed · Tap to expand</string>
+    <string name="vb_hw_root_setup_toggle_expanded">Tap to collapse setup &amp; regional options</string>
+
+    <string name="vb_hw_root_advanced_cat">Connection, permissions &amp; maintenance</string>
+    <string name="vb_hw_root_advanced_toggle_title">Connection, permissions &amp; developer options</string>
+    <string name="vb_hw_root_advanced_toggle_collapsed">%1$d advanced items collapsed · Tap to expand</string>
+    <string name="vb_hw_root_advanced_toggle_expanded">Tap to collapse advanced options</string>
+
+    <!-- Root PreferenceScreen relabels -->
+    <string name="vb_hw_screen_health_title">Health monitoring</string>
+    <string name="vb_hw_screen_workout_title">Workouts &amp; training</string>
+    <string name="vb_hw_screen_notifications_title">Notifications &amp; Do Not Disturb</string>
+    <string name="vb_hw_screen_display_title">Display &amp; wake</string>
+
+    <!-- Dynamic summary tokens -->
+    <string name="vb_hw_sum_token_hr">Heart rate</string>
+    <string name="vb_hw_sum_token_spo2">SpO2</string>
+    <string name="vb_hw_sum_token_sleep">Sleep</string>
+    <string name="vb_hw_sum_token_stress">Stress</string>
+    <string name="vb_hw_sum_token_temp">Temperature</string>
+    <string name="vb_hw_sum_token_activity">Activity reminders</string>
+    <string name="vb_hw_sum_token_specialty">Specialized checks</string>
+    <string name="vb_hw_sum_token_gps">GPS</string>
+    <string name="vb_hw_sum_token_hr_zones">Heart rate zones</string>
+    <string name="vb_hw_sum_token_workout_ctrl">Workout tracking</string>
+    <string name="vb_hw_sum_token_workout_aux">Elevation &amp; options</string>
+    <string name="vb_hw_sum_token_push">App alerts</string>
+    <string name="vb_hw_sum_token_dnd">Do Not Disturb</string>
+    <string name="vb_hw_sum_token_calls">Calls</string>
+    <string name="vb_hw_sum_token_replies">Quick replies</string>
+    <string name="vb_hw_sum_token_vibration">Vibration</string>
+    <string name="vb_hw_sum_token_disconnect">Disconnect alerts</string>
+    <string name="vb_hw_sum_token_lift_wake">Lift to wake</string>
+    <string name="vb_hw_sum_token_brightness">Brightness</string>
+    <string name="vb_hw_sum_token_display_items">Display items</string>
+    <string name="vb_hw_sum_token_lock">Screen lock</string>
+    <string name="vb_hw_sum_token_wearing">Wearing</string>
+
+    <!-- Per-screen summary fallbacks -->
+    <string name="vb_hw_screen_health_summary_fallback">Heart rate · SpO2 · Sleep · Stress</string>
+    <string name="vb_hw_screen_workout_summary_fallback">Workout tracking · Heart rate zones · GPS</string>
+    <string name="vb_hw_screen_notifications_summary_fallback">App alerts · Do Not Disturb · Calls</string>
+    <string name="vb_hw_screen_display_summary_fallback">Lift to wake · Brightness · Display items</string>
+
+    <!-- Plain-language fallback summaries for flat root switches -->
+    <string name="vb_hw_fallback_summary_find_phone">Ring your phone from the device when nearby</string>
+    <string name="vb_hw_fallback_summary_find_phone_duration">Set how long the phone rings when locating it</string>
+    <string name="vb_hw_fallback_summary_disable_find_phone_with_dnd">Prevent Find phone from ringing while Do Not Disturb is active</string>
+    <string name="vb_hw_fallback_summary_allow_accept_calls">Answer incoming phone calls directly from the device</string>
+    <string name="vb_hw_fallback_summary_allow_reject_calls">Decline incoming phone calls directly from the device</string>
+    <string name="vb_hw_fallback_summary_camera_remote">Use the device as a remote shutter for your phone camera</string>
+    <string name="vb_hw_fallback_summary_lift_wrist">Turn on the screen automatically when raising your wrist</string>
+    <string name="vb_hw_fallback_summary_rotate_wrist">Switch screen information by flicking your wrist</string>
+    <string name="vb_hw_fallback_summary_hr_auto">Measure heart rate continuously in the background</string>
+    <string name="vb_hw_fallback_summary_spo2_auto">Measure blood oxygen automatically while wearing</string>
+    <string name="vb_hw_fallback_summary_temp_auto">Track skin temperature changes continuously</string>
+
+    <!-- Domain-specific sub-screen card titles: Health -->
+    <string name="vb_hw_sub_health_hr">Heart rate monitoring</string>
+    <string name="vb_hw_sub_health_spo2_temp">SpO2 &amp; temperature</string>
+    <string name="vb_hw_sub_health_sleep">Sleep monitoring</string>
+    <string name="vb_hw_sub_health_stress">Stress &amp; emotion</string>
+    <string name="vb_hw_sub_health_activity">Inactivity &amp; activity reminders</string>
+    <string name="vb_hw_sub_health_specialty">Specialized health checks</string>
+
+    <!-- Domain-specific sub-screen card titles: Notifications -->
+    <string name="vb_hw_sub_notif_push_dnd">Alerts &amp; Do Not Disturb</string>
+    <string name="vb_hw_sub_notif_calls_replies">Calls &amp; quick replies</string>
+    <string name="vb_hw_sub_notif_details">Notification details &amp; behavior</string>
+
+    <!-- Domain-specific sub-screen card titles: Display -->
+    <string name="vb_hw_sub_display_wake">Display &amp; wake</string>
+    <string name="vb_hw_sub_display_menus">Watchfaces &amp; menu order</string>
+    <string name="vb_hw_sub_display_wearing">Wearing &amp; general habits</string>
+
+    <!-- Domain-specific sub-screen card titles: Workout -->
+    <string name="vb_hw_sub_workout_tracking">Workout tracking &amp; heart rate zones</string>
+    <string name="vb_hw_sub_workout_gps_aux">Location &amp; auxiliary options</string>
+</resources>

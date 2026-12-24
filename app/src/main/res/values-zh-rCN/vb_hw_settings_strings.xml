@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Root 3 daily cards + 2 collapsed bottom cards -->
+    <string name="vb_hw_root_group_health">健康与运动</string>
+    <string name="vb_hw_root_group_interactions">通知与设备交互</string>
+    <string name="vb_hw_root_group_display">屏幕与佩戴</string>
+
+    <string name="vb_hw_root_setup_cat">基础配置与地区</string>
+    <string name="vb_hw_root_setup_toggle_title">展开基础配置与地区选项</string>
+    <string name="vb_hw_root_setup_toggle_collapsed">已收起 %1$d 项基础与地区配置 · 点击展开</string>
+    <string name="vb_hw_root_setup_toggle_expanded">点击收起基础配置与地区选项</string>
+
+    <string name="vb_hw_root_advanced_cat">连接、权限与高级维护</string>
+    <string name="vb_hw_root_advanced_toggle_title">连接、权限与维护选项</string>
+    <string name="vb_hw_root_advanced_toggle_collapsed">已收起 %1$d 项高级维护选项 · 点击展开</string>
+    <string name="vb_hw_root_advanced_toggle_expanded">点击收起高级维护选项</string>
+
+    <!-- Root PreferenceScreen relabels -->
+    <string name="vb_hw_screen_health_title">健康监测项</string>
+    <string name="vb_hw_screen_workout_title">运动与训练</string>
+    <string name="vb_hw_screen_notifications_title">消息通知与勿扰</string>
+    <string name="vb_hw_screen_display_title">显示与亮屏</string>
+
+    <!-- Dynamic summary tokens -->
+    <string name="vb_hw_sum_token_hr">心率</string>
+    <string name="vb_hw_sum_token_spo2">血氧</string>
+    <string name="vb_hw_sum_token_sleep">睡眠</string>
+    <string name="vb_hw_sum_token_stress">压力</string>
+    <string name="vb_hw_sum_token_temp">体温</string>
+    <string name="vb_hw_sum_token_activity">活动提醒</string>
+    <string name="vb_hw_sum_token_specialty">专项检测</string>
+    <string name="vb_hw_sum_token_gps">定位</string>
+    <string name="vb_hw_sum_token_hr_zones">心率区间</string>
+    <string name="vb_hw_sum_token_workout_ctrl">运动监测</string>
+    <string name="vb_hw_sum_token_workout_aux">海拔与辅助</string>
+    <string name="vb_hw_sum_token_push">消息推送</string>
+    <string name="vb_hw_sum_token_dnd">勿扰模式</string>
+    <string name="vb_hw_sum_token_calls">来电提醒</string>
+    <string name="vb_hw_sum_token_replies">快捷回复</string>
+    <string name="vb_hw_sum_token_vibration">震动反馈</string>
+    <string name="vb_hw_sum_token_disconnect">断连提醒</string>
+    <string name="vb_hw_sum_token_lift_wake">抬腕亮屏</string>
+    <string name="vb_hw_sum_token_brightness">亮度</string>
+    <string name="vb_hw_sum_token_display_items">显示项</string>
+    <string name="vb_hw_sum_token_lock">锁屏密码</string>
+    <string name="vb_hw_sum_token_wearing">佩戴方式</string>
+
+    <!-- Per-screen summary fallbacks -->
+    <string name="vb_hw_screen_health_summary_fallback">心率 · 血氧 · 睡眠 · 压力</string>
+    <string name="vb_hw_screen_workout_summary_fallback">运动监测 · 心率区间 · 定位</string>
+    <string name="vb_hw_screen_notifications_summary_fallback">消息推送 · 勿扰模式 · 来电提醒</string>
+    <string name="vb_hw_screen_display_summary_fallback">抬腕亮屏 · 亮度 · 显示项</string>
+
+    <!-- Plain-language fallback summaries for flat root switches -->
+    <string name="vb_hw_fallback_summary_find_phone">通过设备触发手机响铃，方便快速寻找</string>
+    <string name="vb_hw_fallback_summary_find_phone_duration">设置查找手机时的响铃持续时长</string>
+    <string name="vb_hw_fallback_summary_disable_find_phone_with_dnd">开启勿扰模式时不响应设备的查找手机响铃</string>
+    <string name="vb_hw_fallback_summary_allow_accept_calls">允许在设备上直接接听手机来电</string>
+    <string name="vb_hw_fallback_summary_allow_reject_calls">允许在设备上直接挂断手机来电</string>
+    <string name="vb_hw_fallback_summary_camera_remote">通过设备遥控手机相机快门拍照</string>
+    <string name="vb_hw_fallback_summary_lift_wrist">抬起手腕时自动点亮屏幕</string>
+    <string name="vb_hw_fallback_summary_rotate_wrist">翻转手腕切换屏幕显示内容</string>
+    <string name="vb_hw_fallback_summary_hr_auto">在后台按周期自动测量心率</string>
+    <string name="vb_hw_fallback_summary_spo2_auto">佩戴期间自动监测血氧饱和度</string>
+    <string name="vb_hw_fallback_summary_temp_auto">持续追踪皮肤温度变化</string>
+
+    <!-- Domain-specific sub-screen card titles: Health -->
+    <string name="vb_hw_sub_health_hr">心率监测</string>
+    <string name="vb_hw_sub_health_spo2_temp">血氧与体温</string>
+    <string name="vb_hw_sub_health_sleep">睡眠监测</string>
+    <string name="vb_hw_sub_health_stress">压力与情绪</string>
+    <string name="vb_hw_sub_health_activity">久坐与活动提醒</string>
+    <string name="vb_hw_sub_health_specialty">专项健康检测</string>
+
+    <!-- Domain-specific sub-screen card titles: Notifications -->
+    <string name="vb_hw_sub_notif_push_dnd">推送与勿扰</string>
+    <string name="vb_hw_sub_notif_calls_replies">来电与快捷回复</string>
+    <string name="vb_hw_sub_notif_details">通知细节与高级行为</string>
+
+    <!-- Domain-specific sub-screen card titles: Display -->
+    <string name="vb_hw_sub_display_wake">亮屏与显示</string>
+    <string name="vb_hw_sub_display_menus">表盘与菜单排序</string>
+    <string name="vb_hw_sub_display_wearing">佩戴与常规习惯</string>
+
+    <!-- Domain-specific sub-screen card titles: Workout -->
+    <string name="vb_hw_sub_workout_tracking">运动监测与心率区间</string>
+    <string name="vb_hw_sub_workout_gps_aux">定位与辅助选项</string>
+</resources>
