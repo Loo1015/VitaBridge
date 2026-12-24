@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    android:background="@android:color/transparent" xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
     android:orientation="vertical"
-    android:paddingHorizontal="16dp"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoChartFragment">
 
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/activity_vertical_margin"
+        android:layout_marginTop="4dp"
+        android:clipChildren="true"
         android:scrollbars="none">
 
         <LinearLayout
@@ -28,12 +28,14 @@
         android:id="@id/vb_detail_conclusion"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:layout_marginBottom="4dp"
         android:visibility="gone" />
 
     <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView
         android:id="@+id/battery_chart"
         android:layout_width="match_parent"
-        android:layout_height="300dp"
+        android:layout_height="264dp"
         android:layout_marginTop="4dp" />
 
     <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView
@@ -45,6 +47,7 @@
     <nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartChipScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipChildren="true"
         android:clipToPadding="false"
         android:scrollbars="none">
 
@@ -52,8 +55,9 @@
             android:id="@+id/battery_chart_chip_group"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:singleLine="true"
-            android:layout_marginTop="8dp" />
+            android:layout_marginTop="8dp"
+            app:chipSpacingHorizontal="6dp"
+            app:singleLine="true" />
 
     </nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartChipScrollView>
 

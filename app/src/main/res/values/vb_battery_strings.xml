@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="vb_battery_root" type="id" />
+    <item name="vb_battery_appbar" type="id" />
+    <item name="vb_battery_header" type="id" />
+    <item name="vb_battery_back" type="id" />
+    <item name="vb_battery_header_title" type="id" />
+    <item name="vb_battery_hero_card" type="id" />
+    <item name="vb_battery_status_lamp" type="id" />
+    <item name="vb_battery_level_bar" type="id" />
+    <item name="vb_battery_switcher_divider" type="id" />
+    <item name="vb_battery_switcher_scroll" type="id" />
+    <item name="vb_battery_switcher_container" type="id" />
+    <item name="vb_battery_chart_card" type="id" />
+    <item name="vb_battery_range_pills" type="id" />
+    <item name="vb_battery_range_pill_0" type="id" />
+    <item name="vb_battery_range_pill_1" type="id" />
+    <item name="vb_battery_range_pill_2" type="id" />
+    <item name="vb_battery_range_pill_3" type="id" />
+    <item name="vb_battery_range_pill_4" type="id" />
+    <item name="vb_battery_range_pill_5" type="id" />
+    <item name="vb_battery_date_range_sep" type="id" />
+    <item name="battery_status_connection_state" type="id" />
+    <item name="battery_status_connection_dot" type="id" />
+
+    <string name="vb_battery_history_section">Battery history</string>
+    <string name="vb_battery_range_1d">1D</string>
+    <string name="vb_battery_range_7d">7D</string>
+    <string name="vb_battery_range_14d">14D</string>
+    <string name="vb_battery_range_30d">30D</string>
+    <string name="vb_battery_range_6m">6M</string>
+    <string name="vb_battery_range_1y">1Y</string>
+    <string name="vb_battery_status_charging">Charging</string>
+    <string name="vb_battery_status_charging_full">Fully charged</string>
+    <string name="vb_battery_status_connected">Connected</string>
+    <string name="vb_battery_status_disconnected">Disconnected</string>
+    <string name="vb_battery_pick_end_date">Select end date</string>
+    <string name="vb_battery_level_unknown">--</string>
+    <string name="vb_battery_cell_pill_with_level">%1$s %2$d%%</string>
+    <string name="vb_battery_voltage_format">%1$.2f V</string>
+</resources>
