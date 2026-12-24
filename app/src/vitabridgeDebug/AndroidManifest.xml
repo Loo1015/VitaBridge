@@ -6,5 +6,10 @@
             android:exported="false"
             android:label="@string/vb_dev_sandbox_title"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDebugUiLabActivity"
+            android:exported="false"
+            android:label="@string/vb_debug_lab_title"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
     </application>
 </manifest>

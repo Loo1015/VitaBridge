@@ -35,4 +35,82 @@
     <string name="vb_dev_sandbox_count_chip">%1$d tiles</string>
     <string name="vb_dev_sandbox_count_chip_3">3 (2+1)</string>
     <string name="vb_dev_sandbox_ref_header">Geometry Reference (3 / 1 tiles)</string>
+
+    <string name="vb_dev_sandbox_alarm_states_header">Alarm Tile Count States (0 / All Off / Active)</string>
+    <string name="vb_dev_sandbox_alarm_states_title">Preview · Alarm Count States</string>
+    <string name="vb_dev_sandbox_alarm_none">No alarms</string>
+    <string name="vb_dev_sandbox_alarm_all_off">2 alarms · All off</string>
+    <string name="vb_dev_sandbox_alarm_partial">3 alarms · 1 active</string>
+    <string name="vb_dev_sandbox_alarm_partial_expanded">3 alarms · 1 active · Next 07:30</string>
+
+    <string name="vb_debug_lab_entry_title">Debug · UI Test Lab</string>
+    <string name="vb_debug_lab_entry_sub">1-tap launcher for all UI acceptance screens (Debug only)</string>
+    <string name="vb_debug_lab_title">UI Test Lab</string>
+    <string name="vb_debug_lab_subtitle">All visual &amp; multi-brand preview entries (Debug only)</string>
+    <string name="vb_debug_lab_status_paired">%1$d paired device(s) detected · Entries prefer matching hardware and safely fall back to mock devices.</string>
+    <string name="vb_debug_lab_status_mock_only">No paired hardware · All entries use safe synthetic mock devices with zero crash risk.</string>
+    <string name="vb_debug_lab_no_paired_device">No paired device found. Pair a device or use the mock previews below.</string>
+    <string name="vb_debug_lab_launch_failed">Preview unavailable for %1$s: %2$s</string>
+    <string name="vb_debug_lab_ftp_preview_hint">Debug Lab preview: no live watch Wi-Fi FTP hotspot connected</string>
+
+    <string name="vb_debug_lab_sec_1">1 · Device Cards, Tiles &amp; Alarm Counts (Batch 1A)</string>
+    <string name="vb_debug_lab_sec_2">2 · Multi-Brand Hardware Settings Preview (Batch 1B)</string>
+    <string name="vb_debug_lab_sec_3">3 · Battery &amp; Core Legacy Screen Overhauls (Batch 1C + 2A)</string>
+    <string name="vb_debug_lab_sec_4">4 · Deep Hardware Secondary Screens (Batch 2B)</string>
+
+    <string name="vb_debug_lab_s1_sandbox">Device Card &amp; Tile Sandbox</string>
+    <string name="vb_debug_lab_s1_sandbox_sub">VitaBridgeDevicesSandboxActivity · includes 3 alarm tile count states</string>
+    <string name="vb_debug_lab_s1_about">About &amp; Help</string>
+    <string name="vb_debug_lab_s1_about_sub">VitaBridgeAboutActivity · verify no legacy AboutActivity</string>
+    <string name="vb_debug_lab_s1_search">Settings Search</string>
+    <string name="vb_debug_lab_s1_search_sub">VitaBridgeSettingsSearchActivity · verify no legacy chart settings</string>
+
+    <string name="vb_debug_lab_s2_paired">Current Paired Device · Hardware Settings</string>
+    <string name="vb_debug_lab_s2_paired_sub">Opens DeviceSettingsActivity for the first real paired device</string>
+    <string name="vb_debug_lab_s2_huawei">Honor Band 10 / Huawei Mock · Hardware Settings</string>
+    <string name="vb_debug_lab_s2_huawei_sub">HONORBAND10 with seeded synthetic capabilities (00:DB:00:00:00:10)</string>
+    <string name="vb_debug_lab_s2_xiaomi">Xiaomi Smart Band 8 Pro Mock · Hardware Settings</string>
+    <string name="vb_debug_lab_s2_xiaomi_sub">MIBAND8PRO · verify Issue #11 Display screen &amp; Xiaomi groups</string>
+    <string name="vb_debug_lab_s2_amazfit">Amazfit / ZeppOS Watch Mock · Hardware Settings</string>
+    <string name="vb_debug_lab_s2_amazfit_sub">AMAZFITBALANCE · ZeppOS settings grouping preview</string>
+    <string name="vb_debug_lab_s2_scale">Smart Body Scale Mock · Hardware Settings</string>
+    <string name="vb_debug_lab_s2_scale_sub">MISMARTSCALE · body scale settings preview</string>
+
+    <string name="vb_debug_lab_s3_battery_single">Battery Info (Single-Cell Band)</string>
+    <string name="vb_debug_lab_s3_battery_single_sub">BatteryInfoActivity · single-battery band view</string>
+    <string name="vb_debug_lab_s3_battery_multi">Battery Info (Multi-Cell Earbuds)</string>
+    <string name="vb_debug_lab_s3_battery_multi_sub">BatteryInfoActivity · Galaxy Buds Pro (Case / L / R)</string>
+    <string name="vb_debug_lab_s3_hr_dialog">HeartRateDialog</string>
+    <string name="vb_debug_lab_s3_hr_dialog_sub">Live heart rate measurement dialog</string>
+    <string name="vb_debug_lab_s3_find_dialog">Find Device Dialog</string>
+    <string name="vb_debug_lab_s3_find_dialog_sub">DefaultDeviceCardItems.showFindDeviceDialog</string>
+    <string name="vb_debug_lab_s3_maps">Workout Track Map</string>
+    <string name="vb_debug_lab_s3_maps_sub">MapsTrackActivity · fullscreen map with sample GPX track</string>
+    <string name="vb_debug_lab_s3_installer">Watchface / Firmware Installer</string>
+    <string name="vb_debug_lab_s3_installer_sub">FwAppInstallerActivity · preview with dummy .hwt URI</string>
+    <string name="vb_debug_lab_s3_app_manager">Watch App Manager</string>
+    <string name="vb_debug_lab_s3_app_manager_sub">AppManagerActivity · Pebble mock with full tab support</string>
+
+    <string name="vb_debug_lab_s4_hr_zones">Heart Rate Zones Settings</string>
+    <string name="vb_debug_lab_s4_hr_zones_sub">HeartRateSettingsActivity · 4-posture HR zones (Huawei mock)</string>
+    <string name="vb_debug_lab_s4_workout_tpl">Workout Templates</string>
+    <string name="vb_debug_lab_s4_workout_tpl_sub">WorkoutTemplateListActivity · Garmin Fenix 7 mock</string>
+    <string name="vb_debug_lab_s4_music">Music Manager</string>
+    <string name="vb_debug_lab_s4_music_sub">MusicManagerActivity · watch music &amp; playlists</string>
+    <string name="vb_debug_lab_s4_firewall">Internet Firewall</string>
+    <string name="vb_debug_lab_s4_firewall_sub">InternetFirewallActivity · global firewall rules</string>
+    <string name="vb_debug_lab_s4_multipoint">Multipoint Pairing</string>
+    <string name="vb_debug_lab_s4_multipoint_sub">MultipointPairingActivity · earbuds multipoint manager</string>
+    <string name="vb_debug_lab_s4_audio_rec">Audio Recordings</string>
+    <string name="vb_debug_lab_s4_audio_rec_sub">AudioRecordingsActivity · watch voice memos list</string>
+    <string name="vb_debug_lab_s4_ftp">Wi-Fi FTP File Browser</string>
+    <string name="vb_debug_lab_s4_ftp_sub">FtpFileBrowserActivity · mock connected FTP session</string>
+    <string name="vb_debug_lab_s4_watch9_cal">Watch 9 Hand Calibration</string>
+    <string name="vb_debug_lab_s4_watch9_cal_sub">Watch9CalibrationActivity · Lenovo Watch 9</string>
+    <string name="vb_debug_lab_s4_lenovo_cal">Lenovo Watch Hand Calibration</string>
+    <string name="vb_debug_lab_s4_lenovo_cal_sub">LenovoWatchCalibrationActivity · Watch X Plus</string>
+    <string name="vb_debug_lab_s4_qhybrid_cal">QHybrid Hand Calibration</string>
+    <string name="vb_debug_lab_s4_qhybrid_cal_sub">CalibrationActivity · Fossil Q Hybrid</string>
+    <string name="vb_debug_lab_s4_withings_cal">Withings Hand Calibration</string>
+    <string name="vb_debug_lab_s4_withings_cal_sub">WithingsCalibrationActivity · ScanWatch dial &amp; crown modes</string>
 </resources>
