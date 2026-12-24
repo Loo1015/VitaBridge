@@ -32,10 +32,10 @@
 
 ## Verification
 
-- **APK**: `VitaBridge-v0.2.4-release.apk` (`TBD after Release APK build`)
-- **Code Commit**: `TBD after Release APK build`
+- **APK**: `VitaBridge-v0.2.4-release.apk` (`27,160,794` bytes / `25.90` MiB)
+- **Code Commit**: `e72b021b56`
 - **APK SHA-256** (also attached as `.sha256` — run `sha256sum -c VitaBridge-v0.2.4-release.apk.sha256`):
-  `TBD after Release APK build`
+  `85af2e7ce524ff5339e99ea36bf860a3697a7b3c167e09e4c1da743ce5ae11e4`
 - **Signing certificate SHA-256** (APK Signature Scheme v2):
   `F8:57:9E:EB:B8:69:68:EB:89:78:67:83:E5:35:67:04:90:9B:FF:AB:DC:E8:5C:56:E3:9D:AC:7D:59:3A:5C:9D`
 
@@ -75,9 +75,9 @@
 
 ### 安装包校验
 
-- **文件**：`VitaBridge-v0.2.4-release.apk`（`待签发 Release APK 后补填`）
-- **代码提交**：`待签发 Release APK 后补填`
+- **文件**：`VitaBridge-v0.2.4-release.apk`（`27,160,794` bytes / `25.90` MiB）
+- **代码提交**：`e72b021b56`
 - **APK SHA-256**（附件已含 `.sha256`，可执行 `sha256sum -c VitaBridge-v0.2.4-release.apk.sha256` 校验）：
-  `待签发 Release APK 后补填`
+  `85af2e7ce524ff5339e99ea36bf860a3697a7b3c167e09e4c1da743ce5ae11e4`
 - **签名证书 SHA-256**（APK Signature Scheme v2）：
   `F8:57:9E:EB:B8:69:68:EB:89:78:67:83:E5:35:67:04:90:9B:FF:AB:DC:E8:5C:56:E3:9D:AC:7D:59:3A:5C:9D`
