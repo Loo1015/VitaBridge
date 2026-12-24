@@ -212,6 +212,15 @@ val flavorVersionNameSuffixes: Provider<Map<String, String>> = providers.provide
 
 androidComponents {
     onVariants(selector().all()) { variant ->
+        if (variant.flavorName == "vitabridge" && variant.buildType == "debug") {
+            variant.applicationId.set("nodomain.freeyourgadget.vitabridge.debug")
+            val vitabridgeVersionName = android.productFlavors.getByName("vitabridge").versionName
+                ?.takeIf { it.isNotEmpty() } ?: "0.0.0"
+            variant.outputs.forEach { output ->
+                output.versionName.set("${vitabridgeVersionName}+debug")
+            }
+        }
+
         variant.resValues.put(
             variant.makeResValueKey("string", "applicationId"),
             variant.applicationId.map { ResValue(it, null) }

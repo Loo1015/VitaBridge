@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_dev_sandbox_chip">测试</string>
+    <string name="vb_dev_sandbox_title">设备页 UI 测试沙盒</string>
+    <string name="vb_dev_sandbox_subtitle">微缝拼接与交互沙盒（仅测试包可见）</string>
+    <string name="vb_dev_sandbox_card_header">开发者测试入口</string>
+    <string name="vb_dev_sandbox_tools_header">快捷工具</string>
+
+    <string name="vb_dev_sandbox_preset_all">全生态拼接</string>
+    <string name="vb_dev_sandbox_preset_all_sub">穿戴 4 磁贴 + 降噪耳机快控/三电量 + 体脂秤唤醒态</string>
+    <string name="vb_dev_sandbox_preset_tiles">上二下一与编辑</string>
+    <string name="vb_dev_sandbox_preset_tiles_sub">一键切 4/3/2/1/0 磁贴，长按拖拽排序与增删体验</string>
+    <string name="vb_dev_sandbox_preset_audio">耳机快控矩阵</string>
+    <string name="vb_dev_sandbox_preset_audio_sub">分段、开关、选择弹窗、滑块与三路/双路电量边界</string>
+    <string name="vb_dev_sandbox_preset_edges">状态与边界压测</string>
+    <string name="vb_dev_sandbox_preset_edges_sub">长名称截断、12% 低电量、连接中、体脂秤倒计时与蓝牙让渡</string>
+
+    <string name="vb_dev_sandbox_appearance">切换浅色 / 深色 / AMOLED</string>
+    <string name="vb_dev_sandbox_appearance_sub">实时验收三种深浅主题与高对比描边效果</string>
+    <string name="vb_dev_sandbox_appearance_btn">主题</string>
+    <string name="vb_dev_sandbox_upstream_debug">上游调试工具 (DebugActivityV2)</string>
+    <string name="vb_dev_sandbox_upstream_debug_sub">打开上游内置调试与诊断页面</string>
+
+    <string name="vb_dev_sandbox_enter_edit">编辑磁贴</string>
+    <string name="vb_dev_sandbox_exit_edit">完成编辑</string>
+    <string name="vb_dev_sandbox_pick_tile_title">添加沙盒磁贴</string>
+    <string name="vb_dev_sandbox_pick_tile_sub">每台设备最多展示 4 个微缝磁贴</string>
+    <string name="vb_dev_sandbox_reset_hint">已重置为默认 4 磁贴</string>
+    <string name="vb_dev_sandbox_saved_hint">已保存当前沙盒布局</string>
+    <string name="vb_dev_sandbox_clicked_toast">已点击：%1$s</string>
+    <string name="vb_dev_sandbox_count_chip">%1$d 磁贴</string>
+    <string name="vb_dev_sandbox_count_chip_3">3 磁贴 (上2下1)</string>
+    <string name="vb_dev_sandbox_ref_header">圆角与跨列参考（3 / 1 磁贴）</string>
+</resources>

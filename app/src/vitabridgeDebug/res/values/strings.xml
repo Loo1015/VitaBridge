@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string translatable="false" name="pebble_content_provider">nodomain.freeyourgadget.vitabridge.debug.pebble.provider</string>
+    <string translatable="false" name="app_name">VitaBridge Dev</string>
+    <string translatable="false" name="title_activity_controlcenter">VitaBridge Dev</string>
+
+    <string name="vb_dev_sandbox_chip">DEV</string>
+    <string name="vb_dev_sandbox_title">Devices UI Sandbox</string>
+    <string name="vb_dev_sandbox_subtitle">Interactive stitched-module showcase (Debug only)</string>
+    <string name="vb_dev_sandbox_card_header">Debug Test Entries</string>
+    <string name="vb_dev_sandbox_tools_header">Quick Tools</string>
+
+    <string name="vb_dev_sandbox_preset_all">Full Ecosystem</string>
+    <string name="vb_dev_sandbox_preset_all_sub">Wearable 4-tile + ANC Earbuds quick controls &amp; 3-way battery + Scale wake</string>
+    <string name="vb_dev_sandbox_preset_tiles">Tiles &amp; 2+1 Edit</string>
+    <string name="vb_dev_sandbox_preset_tiles_sub">Switch 4/3/2/1/0 tiles, drag reorder, add &amp; remove interactively</string>
+    <string name="vb_dev_sandbox_preset_audio">Audio Quick Controls</string>
+    <string name="vb_dev_sandbox_preset_audio_sub">ToggleGroup, Switch, Picker, Slider &amp; 3-way / 2-way battery edge cases</string>
+    <string name="vb_dev_sandbox_preset_edges">States &amp; Edge Cases</string>
+    <string name="vb_dev_sandbox_preset_edges_sub">Long name, 12% low battery, connecting spinner, scale countdown, BT yield</string>
+
+    <string name="vb_dev_sandbox_appearance">Theme &amp; Surface Mode</string>
+    <string name="vb_dev_sandbox_appearance_sub">Switch Light / Dark / AMOLED / Contrasting borders live</string>
+    <string name="vb_dev_sandbox_appearance_btn">Theme</string>
+    <string name="vb_dev_sandbox_upstream_debug">Gadgetbridge Debug Tools</string>
+    <string name="vb_dev_sandbox_upstream_debug_sub">Open upstream DebugActivityV2 diagnostics</string>
+
+    <string name="vb_dev_sandbox_enter_edit">Edit Tiles</string>
+    <string name="vb_dev_sandbox_exit_edit">Done</string>
+    <string name="vb_dev_sandbox_pick_tile_title">Add Sandbox Tile</string>
+    <string name="vb_dev_sandbox_pick_tile_sub">Up to 4 stitched tiles per device</string>
+    <string name="vb_dev_sandbox_reset_hint">Reset to 4 default tiles</string>
+    <string name="vb_dev_sandbox_saved_hint">Saved sandbox tile layout</string>
+    <string name="vb_dev_sandbox_clicked_toast">Tapped: %1$s</string>
+    <string name="vb_dev_sandbox_count_chip">%1$d tiles</string>
+    <string name="vb_dev_sandbox_count_chip_3">3 (2+1)</string>
+    <string name="vb_dev_sandbox_ref_header">Geometry Reference (3 / 1 tiles)</string>
+</resources>

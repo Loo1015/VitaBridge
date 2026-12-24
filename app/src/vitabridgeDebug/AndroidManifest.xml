@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDevicesSandboxActivity"
+            android:exported="false"
+            android:label="@string/vb_dev_sandbox_title"
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+    </application>
+</manifest>
