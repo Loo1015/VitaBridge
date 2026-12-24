@@ -24,6 +24,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey.AuthKeyProvider
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeCustomTabsHelper
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorAuthKeyFetchActivity
 import java.util.Locale
@@ -263,9 +264,12 @@ class AuthKeyActivity : AbstractGBActivity() {
     }
 
     private fun openHelpUrl(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri())
         try {
-            startActivity(intent)
+            VitaBridgeCustomTabsHelper.launchPinned(
+                context = this,
+                uri = url.toUri(),
+                toolbarColor = if (VitaBridgeUiMode.isEnabled()) VitaBridgeUiMode.canvasColor(this) else null,
+            )
         } catch (e: Exception) {
             GB.toast(this, getString(R.string.cannot_open_help_url), Toast.LENGTH_SHORT, GB.ERROR, e)
         }

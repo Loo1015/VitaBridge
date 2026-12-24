@@ -412,6 +412,44 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 }
             },
         )
+        bodyContainer.addView(
+            VitaBridgeButtons.full(
+                context = this,
+                text = getString(R.string.vb_ak_fetch_manual_guide_button),
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { showManualExtractionGuide() },
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                }
+            },
+        )
+    }
+
+    private fun showManualExtractionGuide() {
+        val formatKind = if (viewModel.options.value.provider == AuthKeyProvider.MI_HOME) {
+            VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE
+        } else {
+            VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_WEARABLE
+        }
+        val guidance = VitaBridgeAuthKeyGuideHelper.AuthKeyGuidance(
+            formatKind = formatKind,
+            helpUrl = VitaBridgeAuthKeyGuideHelper.vitabridgePairingKeyUrl(
+                VitaBridgeAuthKeyGuideHelper.isChineseLanguage(this),
+            ),
+            usesVitaBridgeDocs = true,
+        )
+        VitaBridgeAuthKeyGuideHelper.showInAppGuideDialog(this, guidance) { url ->
+            try {
+                VitaBridgeCustomTabsHelper.launchPinned(
+                    context = this,
+                    uri = url.toUri(),
+                    toolbarColor = VitaBridgeUiMode.canvasColor(this),
+                )
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, R.string.vb_ak_fetch_no_browser, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun renderXiaomiRegionCard(opts: SelectionOptions, enabled: Boolean) {
@@ -1437,7 +1475,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         val input = EditText(this).apply {
             hint = getString(R.string.vb_ak_fetch_manual_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            filters = arrayOf(InputFilter.LengthFilter(32))
+            filters = arrayOf(InputFilter.LengthFilter(64))
             setSingleLine(true)
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
@@ -1445,18 +1483,22 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             .setTitle(R.string.vb_ak_fetch_manual_title)
             .setMessage(R.string.vb_ak_fetch_manual_body)
             .setView(input)
+            .setNeutralButton(R.string.vb_ak_fetch_manual_guide_short, null)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.vb_ak_fetch_manual_save, null)
             .create()
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                showManualExtractionGuide()
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val key = input.text?.toString()?.trim().orEmpty()
-                if (!key.matches(Regex("[0-9a-fA-F]{32}"))) {
+                val normalized = normalizeManual32HexKey(input.text?.toString().orEmpty())
+                if (normalized == null) {
                     input.error = getString(R.string.vb_ak_fetch_manual_invalid)
                     return@setOnClickListener
                 }
                 dialog.dismiss()
-                returnKeyAndFinish(key)
+                returnKeyAndFinish(normalized)
             }
         }
         dialog.show()
@@ -1488,6 +1530,15 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         private const val KEY_XIAOMI_RATE_LIMIT_UNTIL = "xiaomi_rate_limit_until_ms"
         private const val NOTIFICATION_ID_AUTHKEY_RETURN = 0x5642_414B
         private const val AUTH_RETURN_NOTIFICATION_TIMEOUT_MS = 90_000L
+
+        internal fun normalizeManual32HexKey(rawInput: String): String? {
+            var cleaned = rawInput.replace(Regex("[\\s:-]+"), "")
+            if (cleaned.startsWith("0x", ignoreCase = true)) {
+                cleaned = cleaned.substring(2)
+            }
+            return cleaned.takeIf { it.matches(Regex("[0-9a-fA-F]{32}")) }
+                ?.lowercase(Locale.ROOT)
+        }
 
         internal fun isTwoFactorCompletionPath(encodedPath: String): Boolean =
             encodedPath.contains("/identity/result/check") ||

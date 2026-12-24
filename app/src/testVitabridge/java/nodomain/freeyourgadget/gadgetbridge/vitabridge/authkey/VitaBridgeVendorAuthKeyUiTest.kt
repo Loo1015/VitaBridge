@@ -162,7 +162,29 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         assertTrue(activity.getString(R.string.vb_ak_fetch_qr_generate) in labels)
         assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in labels)
         assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in labels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_guide_button) in labels)
         assertTrue(activity.window.decorView.allViews.none { it is WebView })
+
+        // Verify manual guide remains available when Xiaomi rate-limits the flow.
+        val vm = ViewModelProvider(activity)[VitaBridgeVendorAuthKeyFetchViewModel::class.java]
+        val state = ReflectionHelpers.getField<MutableStateFlow<UiState>>(vm, "_uiState")
+        state.value = UiState.Error(VendorAuthException.ErrorKind.RATE_LIMITED)
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        val rateLimitLabels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in rateLimitLabels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_guide_button) in rateLimitLabels)
+
+        // Manual 32-hex normalization strips 0x, spaces, colons, hyphens, and lowercases.
+        assertEquals(
+            "0123456789abcdef0123456789abcdef",
+            VitaBridgeVendorAuthKeyFetchActivity.normalizeManual32HexKey("0x0123 4567:89AB-CDEF 0123456789abcdef"),
+        )
+        assertEquals(
+            "0123456789abcdef0123456789abcdef",
+            VitaBridgeVendorAuthKeyFetchActivity.normalizeManual32HexKey("0X0123456789ABCDEF0123456789ABCDEF"),
+        )
+        assertEquals(null, VitaBridgeVendorAuthKeyFetchActivity.normalizeManual32HexKey("not-a-key"))
+        assertEquals(null, VitaBridgeVendorAuthKeyFetchActivity.normalizeManual32HexKey("012345"))
         activity.selectSubModeForTest(AuthSubMode.QR)
         assertFalse(activity.isFinishing)
 

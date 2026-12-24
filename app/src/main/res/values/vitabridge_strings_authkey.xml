@@ -6,8 +6,10 @@
     <string name="vb_ak_fetch_filled_toast">Pairing key filled in. Tap Save &amp; Connect to continue.</string>
     <string name="vb_ak_fetch_saved_toast">Bindkey saved. Continuing device setup.</string>
     <string name="vb_ak_fetch_manual_button">Enter key manually</string>
+    <string name="vb_ak_fetch_manual_guide_button">How to get the key manually</string>
+    <string name="vb_ak_fetch_manual_guide_short">Guide</string>
     <string name="vb_ak_fetch_manual_title">Enter key</string>
-    <string name="vb_ak_fetch_manual_body">If automatic retrieval is unavailable, paste the 32-character hexadecimal key.</string>
+    <string name="vb_ak_fetch_manual_body">If automatic retrieval is unavailable or limited, follow the manual guide and paste the 32-character hex key (0x prefix, spaces, and colons are stripped automatically).</string>
     <string name="vb_ak_fetch_manual_hint">32-character hexadecimal key</string>
     <string name="vb_ak_fetch_manual_save">Use this key</string>
     <string name="vb_ak_fetch_manual_invalid">Enter a 32-character hexadecimal key.</string>
