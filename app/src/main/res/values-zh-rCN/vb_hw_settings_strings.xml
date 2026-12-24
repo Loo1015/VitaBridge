@@ -85,4 +85,8 @@
     <!-- Domain-specific sub-screen card titles: Workout -->
     <string name="vb_hw_sub_workout_tracking">运动监测与心率区间</string>
     <string name="vb_hw_sub_workout_gps_aux">定位与辅助选项</string>
+
+    <!-- Empty sub-screen fallback -->
+    <string name="vb_hw_sub_empty_title">暂无可配置的选项</string>
+    <string name="vb_hw_sub_empty_summary">当前设备暂未上报此分类下的可调项，请先连接设备完成同步后再试。</string>
 </resources>

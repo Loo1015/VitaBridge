@@ -36,6 +36,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateDialog
 import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.AppManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.audiorecordings.AudioRecordingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsUtils
 import nodomain.freeyourgadget.gadgetbridge.activities.files.FtpFileBrowserActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.heartratezones.HeartRateSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerActivity
@@ -48,16 +50,20 @@ import nodomain.freeyourgadget.gadgetbridge.devices.amazfitbip.BipActivitySummar
 import nodomain.freeyourgadget.gadgetbridge.devices.cards.DefaultDeviceCardItems
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminPreferences
+import nodomain.freeyourgadget.gadgetbridge.devices.huami.HuamiConst
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiDeviceStateManager
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState
 import nodomain.freeyourgadget.gadgetbridge.devices.lenovo.watch9.Watch9CalibrationActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.lenovo.watchxplus.LenovoWatchCalibrationActivity
+import nodomain.freeyourgadget.gadgetbridge.devices.miband.MiBandConst
 import nodomain.freeyourgadget.gadgetbridge.devices.qhybrid.CalibrationActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.withingssteelhr.WithingsCalibrationActivity
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.zeppos.services.ZeppOsConfigService
+import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiPreferences
 import nodomain.freeyourgadget.gadgetbridge.service.ftp.WifiFtpSession
 import nodomain.freeyourgadget.gadgetbridge.service.wifi.WifiSessionNotification
 import nodomain.freeyourgadget.gadgetbridge.service.wifi.WifiSessionRegistry
@@ -186,28 +192,14 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     R.string.vb_debug_lab_s2_xiaomi_sub,
                     R.drawable.ic_vb_palette,
                 ) {
-                    val dev = resolveDeviceOrMock(
-                        preferredType = DeviceType.MIBAND8PRO,
-                        address = MOCK_MAC_XIAOMI_BAND,
-                        name = "Xiaomi Smart Band 8 Pro",
-                        firmware = "2.2.15",
-                        model = "M2303B1",
-                    )
-                    DeviceSettingsActivity.start(this, dev)
+                    DeviceSettingsActivity.start(this, resolveXiaomiMockSeeded())
                 },
                 LabEntry(
                     R.string.vb_debug_lab_s2_amazfit,
                     R.string.vb_debug_lab_s2_amazfit_sub,
                     R.drawable.ic_vb_tab_devices,
                 ) {
-                    val dev = resolveDeviceOrMock(
-                        preferredType = DeviceType.AMAZFITBALANCE,
-                        address = MOCK_MAC_AMAZFIT,
-                        name = "Amazfit Balance",
-                        firmware = "3.25.5.1",
-                        model = "A2287",
-                    )
-                    DeviceSettingsActivity.start(this, dev)
+                    DeviceSettingsActivity.start(this, resolveAmazfitMockSeeded())
                 },
                 LabEntry(
                     R.string.vb_debug_lab_s2_scale,
@@ -575,6 +567,38 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
         )
     }
 
+    private fun resolveXiaomiMockSeeded(): GBDevice {
+        val real = runCatching {
+            GBApplication.app().deviceManager.devices.firstOrNull { it.type == DeviceType.MIBAND8PRO }
+        }.getOrNull()
+        if (real != null) return real
+        seedMockXiaomiCapabilities()
+        return buildMockDevice(
+            address = MOCK_MAC_XIAOMI_BAND,
+            name = "Xiaomi Smart Band 8 Pro",
+            alias = "Xiaomi Smart Band 8 Pro (Mock)",
+            type = DeviceType.MIBAND8PRO,
+            firmware = "2.2.15",
+            model = "M2303B1",
+        )
+    }
+
+    private fun resolveAmazfitMockSeeded(): GBDevice {
+        val real = runCatching {
+            GBApplication.app().deviceManager.devices.firstOrNull { it.type == DeviceType.AMAZFITBALANCE }
+        }.getOrNull()
+        if (real != null) return real
+        seedMockAmazfitCapabilities()
+        return buildMockDevice(
+            address = MOCK_MAC_AMAZFIT,
+            name = "Amazfit Balance",
+            alias = "Amazfit Balance (Mock)",
+            type = DeviceType.AMAZFITBALANCE,
+            firmware = "3.25.5.1",
+            model = "A2287",
+        )
+    }
+
     private fun resolveGarminMockSeeded(): GBDevice {
         seedMockGarminWorkoutCapabilities()
         return resolveDeviceOrMock(
@@ -687,6 +711,149 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                 }
                 state.saveExpandCapabilities(expand)
                 state.saveMaxContactsCount(20)
+            }
+        }
+    }
+
+    private fun seedMockXiaomiCapabilities() {
+        runCatching {
+            val prefs = GBApplication.getDeviceSpecificSharedPrefs(MOCK_MAC_XIAOMI_BAND)
+            if (prefs.getBoolean(DEBUG_SEED_V1_KEY, false)) return
+            prefs.edit {
+                putBoolean(DEBUG_SEED_V1_KEY, true)
+                putBoolean(XiaomiPreferences.FEAT_WEAR_MODE, true)
+                putBoolean(XiaomiPreferences.FEAT_DISPLAY_ITEMS, true)
+                putBoolean(XiaomiPreferences.FEAT_WIDGETS, true)
+                putBoolean(XiaomiPreferences.FEAT_PASSWORD, true)
+                putBoolean(XiaomiPreferences.FEAT_STRESS, true)
+                putBoolean(XiaomiPreferences.FEAT_SPO2, true)
+                putBoolean(XiaomiPreferences.FEAT_SPO2_MODE_CHOICE, true)
+                putBoolean(XiaomiPreferences.FEAT_SPO2_ALL_DAY, true)
+                putBoolean(XiaomiPreferences.FEAT_SLEEP_RESPIRATORY_RATE, true)
+                putBoolean(XiaomiPreferences.FEAT_IRREGULAR_RHYTHM_ALERT, true)
+                putBoolean(XiaomiPreferences.FEAT_INACTIVITY, true)
+                putBoolean(XiaomiPreferences.FEAT_SLEEP_MODE_SCHEDULE, true)
+                putBoolean(XiaomiPreferences.FEAT_GOAL_NOTIFICATION, true)
+                putBoolean(XiaomiPreferences.FEAT_GOAL_SECONDARY, true)
+                putBoolean(XiaomiPreferences.FEAT_VITALITY_SCORE, true)
+                putBoolean(XiaomiPreferences.FEAT_SCREEN_ON_ON_NOTIFICATIONS, true)
+                putBoolean(XiaomiPreferences.FEAT_CAMERA_REMOTE, true)
+                putBoolean(XiaomiPreferences.FEAT_DEVICE_ACTIONS, true)
+                putInt(XiaomiPreferences.PREF_CANNED_MESSAGES_MAX, 4)
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE),
+                    "1,2,3,4,5,6",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValueLabelsKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE),
+                    getString(R.string.vb_debug_lab_xiaomi_display_items_labels),
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(DeviceSettingsPreferenceConst.PREF_TRANSLITERATION_LANGUAGES),
+                    "ru,el,he",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValueLabelsKey(DeviceSettingsPreferenceConst.PREF_TRANSLITERATION_LANGUAGES),
+                    "Russian,Greek,Hebrew",
+                )
+            }
+        }
+    }
+
+    private fun seedMockAmazfitCapabilities() {
+        runCatching {
+            val prefs = GBApplication.getDeviceSpecificSharedPrefs(MOCK_MAC_AMAZFIT)
+            if (prefs.getBoolean(DEBUG_SEED_V1_KEY, false)) return
+            val knownConfigs = listOf(
+                // Display
+                ZeppOsConfigService.ConfigArg.ALWAYS_ON_DISPLAY_MODE,
+                ZeppOsConfigService.ConfigArg.ALWAYS_ON_DISPLAY_SCHEDULED_START,
+                ZeppOsConfigService.ConfigArg.ALWAYS_ON_DISPLAY_SCHEDULED_END,
+                ZeppOsConfigService.ConfigArg.ALWAYS_ON_DISPLAY_FOLLOW_WATCHFACE,
+                ZeppOsConfigService.ConfigArg.LIFT_WRIST_MODE,
+                ZeppOsConfigService.ConfigArg.LIFT_WRIST_SCHEDULED_START,
+                ZeppOsConfigService.ConfigArg.LIFT_WRIST_SCHEDULED_END,
+                ZeppOsConfigService.ConfigArg.LIFT_WRIST_RESPONSE_SENSITIVITY,
+                ZeppOsConfigService.ConfigArg.SCREEN_AUTO_BRIGHTNESS,
+                ZeppOsConfigService.ConfigArg.SCREEN_BRIGHTNESS,
+                ZeppOsConfigService.ConfigArg.SCREEN_TIMEOUT,
+                ZeppOsConfigService.ConfigArg.NIGHT_MODE_MODE,
+                ZeppOsConfigService.ConfigArg.NIGHT_MODE_SCHEDULED_START,
+                ZeppOsConfigService.ConfigArg.NIGHT_MODE_SCHEDULED_END,
+                ZeppOsConfigService.ConfigArg.SLEEP_MODE_SLEEP_SCREEN,
+                ZeppOsConfigService.ConfigArg.SLEEP_MODE_SMART_ENABLE,
+                ZeppOsConfigService.ConfigArg.PASSWORD_ENABLED,
+                ZeppOsConfigService.ConfigArg.PASSWORD_TEXT,
+                // Health / Workout / Notifications
+                ZeppOsConfigService.ConfigArg.HEART_RATE_ALL_DAY_MONITORING,
+                ZeppOsConfigService.ConfigArg.HEART_RATE_ACTIVITY_MONITORING,
+                ZeppOsConfigService.ConfigArg.SLEEP_HIGH_ACCURACY_MONITORING,
+                ZeppOsConfigService.ConfigArg.SLEEP_BREATHING_QUALITY_MONITORING,
+                ZeppOsConfigService.ConfigArg.STRESS_MONITORING,
+                ZeppOsConfigService.ConfigArg.STRESS_RELAXATION_REMINDER,
+                ZeppOsConfigService.ConfigArg.SPO2_ALL_DAY_MONITORING,
+                ZeppOsConfigService.ConfigArg.INACTIVITY_WARNINGS_ENABLED,
+                ZeppOsConfigService.ConfigArg.INACTIVITY_WARNINGS_SCHEDULED_START,
+                ZeppOsConfigService.ConfigArg.INACTIVITY_WARNINGS_SCHEDULED_END,
+                ZeppOsConfigService.ConfigArg.FITNESS_GOAL_NOTIFICATION,
+                ZeppOsConfigService.ConfigArg.WORKOUT_KEEP_SCREEN_ON,
+                ZeppOsConfigService.ConfigArg.WORKOUT_DETECTION_ALERT,
+                ZeppOsConfigService.ConfigArg.DND_MODE,
+                ZeppOsConfigService.ConfigArg.DND_SCHEDULED_START,
+                ZeppOsConfigService.ConfigArg.DND_SCHEDULED_END,
+                ZeppOsConfigService.ConfigArg.SCREEN_ON_ON_NOTIFICATIONS,
+                ZeppOsConfigService.ConfigArg.DISPLAY_CALLER,
+                ZeppOsConfigService.ConfigArg.VOLUME,
+                ZeppOsConfigService.ConfigArg.VIBRATE_FOR_ALERT,
+                ZeppOsConfigService.ConfigArg.CROWN_VIBRATION,
+                ZeppOsConfigService.ConfigArg.COVER_TO_MUTE,
+                ZeppOsConfigService.ConfigArg.CAMERA_REMOTE,
+            )
+            prefs.edit {
+                putBoolean(DEBUG_SEED_V1_KEY, true)
+                for (config in knownConfigs) {
+                    putBoolean(DeviceSettingsUtils.getPrefKnownConfig(config.name), true)
+                }
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE),
+                    "activity,hr,calendar,alarm,findphone,flashlight",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(HuamiConst.PREF_SHORTCUTS_SORTABLE),
+                    "activity,hr,alarm,flashlight",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(HuamiConst.PREF_CONTROL_CENTER_SORTABLE),
+                    "dnd,brightness,findphone,flashlight",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(DeviceSettingsPreferenceConst.PREF_ALWAYS_ON_DISPLAY_MODE),
+                    "off,always,automatic,scheduled",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(DeviceSettingsPreferenceConst.PREF_ACTIVATE_DISPLAY_ON_LIFT),
+                    "off,on,scheduled",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(DeviceSettingsPreferenceConst.PREF_DISPLAY_ON_LIFT_SENSITIVITY),
+                    "normal,sensitive",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(DeviceSettingsPreferenceConst.PREF_SCREEN_TIMEOUT),
+                    "5,8,10,15,20,30",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(MiBandConst.PREF_NIGHT_MODE),
+                    "off,scheduled",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(DeviceSettingsPreferenceConst.PREF_HEARTRATE_MEASUREMENT_INTERVAL),
+                    "0,60,300,600,1800",
+                )
+                putString(
+                    DeviceSettingsUtils.getPrefPossibleValuesKey(DeviceSettingsPreferenceConst.PREF_DO_NOT_DISTURB),
+                    "off,automatic,always,scheduled",
+                )
             }
         }
     }
@@ -827,6 +994,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
     }
 
     companion object {
+        private const val DEBUG_SEED_V1_KEY = "vb_debug_seed_v1"
         private const val MOCK_MAC_HUAWEI = "00:DB:00:00:00:10"
         private const val MOCK_MAC_XIAOMI_BAND = "00:DB:00:00:00:11"
         private const val MOCK_MAC_AMAZFIT = "00:DB:00:00:00:12"

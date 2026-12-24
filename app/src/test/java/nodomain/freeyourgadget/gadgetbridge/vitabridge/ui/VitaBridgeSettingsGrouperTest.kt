@@ -29,7 +29,9 @@ import com.mobeta.android.dslv.DragSortListPreference
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettings
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsFragment
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiDeviceStateManager
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
@@ -555,6 +557,7 @@ class VitaBridgeSettingsGrouperTest {
             assertNotNull(menusCard.findPreference<Preference>("pref_widgets"))
             assertNotNull(wearingCard.findPreference<Preference>("pref_password_enabled"))
             assertNotNull(wearingCard.findPreference<Preference>("pref_password"))
+            assertNull(screen.findPreference<Preference>("vb_sub_empty_notice"))
         }
 
         withFragment(device, rootKey = "pref_screen_notifications") { fragment ->
@@ -636,6 +639,89 @@ class VitaBridgeSettingsGrouperTest {
             val visibleCount = (0 until screen.preferenceCount).count { screen.getPreference(it).isVisible }
             assertTrue("Scale settings should keep visible items", visibleCount > 0)
         }
+    }
+
+    @Test
+    fun unseededMiBand8ProOmitsEmptyDisplayRootScreen() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val address = "11:22:33:44:55:99"
+        val device = GBDevice(address, "Xiaomi Smart Band 8 Pro 9999", "Xiaomi Smart Band 8 Pro", null, DeviceType.MIBAND8PRO)
+        GBApplication.getDeviceSpecificSharedPrefs(address).edit().clear().commit()
+
+        withFragment(device, rootKey = null) { fragment ->
+            val screen = requireNotNull(fragment.preferenceScreen)
+            assertNull(
+                "Unseeded Mi Band 8 Pro should not expose an empty Display root entry",
+                screen.findPreference<Preference>(DeviceSpecificSettingsScreen.DISPLAY.key),
+            )
+        }
+    }
+
+    @Test
+    fun flattenShallowScreensDropsEmptyPlaceholderButKeepsDynamicScreens() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val device = GBDevice("11:22:33:44:55:AA", "Xiaomi Smart Band 8 Pro AAAA", "Xiaomi Smart Band 8 Pro", null, DeviceType.MIBAND8PRO)
+        withFragment(device, rootKey = null) { fragment ->
+            val context = fragment.requireContext()
+            val manager = PreferenceManager(context)
+            val screen = manager.createPreferenceScreen(context)
+            screen.addPreference(
+                manager.createPreferenceScreen(context).apply {
+                    key = DeviceSpecificSettingsScreen.DISPLAY.key
+                    title = "Display"
+                },
+            )
+            screen.addPreference(
+                manager.createPreferenceScreen(context).apply {
+                    key = DeviceSpecificSettingsScreen.BATTERY.key
+                    title = "Battery"
+                },
+            )
+
+            val settings = DeviceSpecificSettings().apply {
+                addRootScreen(DeviceSpecificSettingsScreen.DISPLAY)
+                addRootScreen(DeviceSpecificSettingsScreen.BATTERY)
+            }
+
+            VitaBridgeDeviceSpecificSettingsGrouper.flattenShallowScreens(screen, settings, null, fragment)
+
+            assertNull(screen.findPreference<Preference>(DeviceSpecificSettingsScreen.DISPLAY.key))
+            assertNotNull(screen.findPreference<Preference>(DeviceSpecificSettingsScreen.BATTERY.key))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun subScreenShowsEmptyNoticeAndHidesEmptyCategoryWhenAllPrefsHidden() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val context = RuntimeEnvironment.getApplication()
+        val manager = PreferenceManager(context)
+        val screen = manager.createPreferenceScreen(context)
+        listOf("display_items_sortable", "pref_widgets", "pref_password_enabled").forEach { key ->
+            screen.addPreference(
+                Preference(context).apply {
+                    this.key = key
+                    title = key
+                    isVisible = false
+                },
+            )
+        }
+
+        VitaBridgeDeviceSpecificSettingsGrouper.groupSubScreen(
+            screen,
+            DeviceSpecificSettingsScreen.DISPLAY.key,
+            VitaBridgeDeviceSpecificSettingsGrouper.PromotedSettings(),
+        )
+
+        val menusCard = screen.findPreference<PreferenceCategory>("vb_sub_pref_screen_display_menus")
+        val wearingCard = screen.findPreference<PreferenceCategory>("vb_sub_pref_screen_display_wearing")
+        if (menusCard != null) assertFalse(menusCard.isVisible)
+        if (wearingCard != null) assertFalse(wearingCard.isVisible)
+
+        val notice = screen.findPreference<Preference>("vb_sub_empty_notice")
+        assertNotNull(notice)
+        assertTrue(notice!!.isVisible)
+        assertFalse(notice.isSelectable)
     }
 
     private fun configureHonorBand10(address: String, includeCountryRestricted: Boolean): GBDevice {

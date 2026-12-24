@@ -67,6 +67,7 @@
     <string name="vb_debug_lab_s2_huawei_sub">HONORBAND10 + 预置合成能力（00:DB:00:00:00:10）</string>
     <string name="vb_debug_lab_s2_xiaomi">小米手环 8 Pro 模拟 · 硬件参数设置</string>
     <string name="vb_debug_lab_s2_xiaomi_sub">MIBAND8PRO · 验收 Issue #11「显示」页与小米分组</string>
+    <string name="vb_debug_lab_xiaomi_display_items_labels">状态,心率,血氧,天气,运动,设置</string>
     <string name="vb_debug_lab_s2_amazfit">Amazfit / ZeppOS 手表模拟 · 硬件参数设置</string>
     <string name="vb_debug_lab_s2_amazfit_sub">AMAZFITBALANCE · ZeppOS 分组设置预览</string>
     <string name="vb_debug_lab_s2_scale">智能体脂秤模拟 · 硬件参数设置</string>

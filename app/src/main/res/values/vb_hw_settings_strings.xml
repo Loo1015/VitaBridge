@@ -85,4 +85,8 @@
     <!-- Domain-specific sub-screen card titles: Workout -->
     <string name="vb_hw_sub_workout_tracking">Workout tracking &amp; heart rate zones</string>
     <string name="vb_hw_sub_workout_gps_aux">Location &amp; auxiliary options</string>
+
+    <!-- Empty sub-screen fallback -->
+    <string name="vb_hw_sub_empty_title">No configurable options yet</string>
+    <string name="vb_hw_sub_empty_summary">This device has not reported configurable options in this section yet. Connect and sync your device first.</string>
 </resources>

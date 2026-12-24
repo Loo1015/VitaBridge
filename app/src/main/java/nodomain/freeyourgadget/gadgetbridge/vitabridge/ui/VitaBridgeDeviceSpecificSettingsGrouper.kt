@@ -66,6 +66,12 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     private const val KEY_DEVELOPER_SCREEN = "pref_screen_developer"
     private const val KEY_DEVELOPER_CARD = "vb_dev_settings_developer_cat"
     private const val KEY_INITIAL_PREFS_CARD = "vb_dev_settings_initial_prefs_cat"
+    private const val KEY_SUB_SCREEN_EMPTY_NOTICE = "vb_sub_empty_notice"
+
+    private val DYNAMIC_SCREEN_KEYS = setOf(
+        DeviceSpecificSettingsScreen.BATTERY.key,
+        DeviceSpecificSettingsScreen.DEVELOPER.key,
+    )
 
     private const val KEY_SCREEN_HEALTH = "pref_screen_health"
     private const val KEY_SCREEN_WORKOUT = "pref_screen_workout"
@@ -168,6 +174,9 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
                         )
                         if (promoted != null) {
                             promoted
+                        } else if (isEmptyPlaceholderScreen(child, settings, modelSpec)) {
+                            group.removePreference(child)
+                            emptyList()
                         } else {
                             val childKey = child.key
                             if (!childKey.isNullOrBlank()) {
@@ -189,6 +198,22 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
         flatten(screen)
         return result
+    }
+
+    private fun isEmptyPlaceholderScreen(
+        prefScreen: PreferenceScreen,
+        settings: DeviceSpecificSettings,
+        modelSpec: DeviceSettingsSpec?,
+    ): Boolean {
+        val childKey = prefScreen.key
+        if (childKey.isNullOrBlank() || childKey in DYNAMIC_SCREEN_KEYS) return false
+        if (DeviceSpecificSettingsScreen.fromKey(childKey) == null) return false
+        if (prefScreen.preferenceCount > 0) return false
+        if (prefScreen.intent != null || !prefScreen.fragment.isNullOrBlank() || prefScreen.onPreferenceClickListener != null) {
+            return false
+        }
+        return registeredScreenContent(settings, childKey).isEmpty() &&
+            modelSpec?.findScreen(childKey)?.children.orEmpty().isEmpty()
     }
 
     private fun inspectScreenChildKeys(
@@ -646,6 +671,11 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     @JvmStatic
     fun groupSubScreen(screen: PreferenceScreen?, rootKey: String?, promoted: PromotedSettings) {
         if (!VitaBridgeUiMode.isEnabled() || screen == null || rootKey.isNullOrBlank()) return
+        groupSubScreenItems(screen, rootKey, promoted)
+        ensureSubScreenNotEmpty(screen)
+    }
+
+    private fun groupSubScreenItems(screen: PreferenceScreen, rootKey: String, promoted: PromotedSettings) {
         val ctx = screen.context
 
         val topLevel = children(screen)
@@ -948,6 +978,37 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         return result
     }
 
+    private fun countVisibleLeaves(group: PreferenceGroup): Int {
+        var count = 0
+        for (i in 0 until group.preferenceCount) {
+            val child = group.getPreference(i)
+            if (!child.isVisible || child.key == SEARCH_PREFERENCE_KEY) continue
+            if (child is PreferenceCategory) {
+                count += countVisibleLeaves(child)
+            } else {
+                count++
+            }
+        }
+        return count
+    }
+
+    private fun ensureSubScreenNotEmpty(screen: PreferenceScreen) {
+        if (countVisibleLeaves(screen) > 0) return
+        if (screen.findPreference<Preference>(KEY_SUB_SCREEN_EMPTY_NOTICE) != null) return
+        val ctx = screen.context
+        screen.addPreference(
+            Preference(ctx).apply {
+                key = KEY_SUB_SCREEN_EMPTY_NOTICE
+                setIcon(R.drawable.ic_vb_info)
+                title = ctx.getString(R.string.vb_hw_sub_empty_title)
+                summary = ctx.getString(R.string.vb_hw_sub_empty_summary)
+                isSelectable = false
+                isPersistent = false
+                order = 0
+            },
+        )
+    }
+
     private fun addCard(
         screen: PreferenceScreen,
         key: String,
@@ -962,6 +1023,7 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         category.title = title
         category.order = order
         category.isIconSpaceReserved = false
+        category.isVisible = prefs.any { it.isVisible }
         screen.addPreference(category)
         prefs.forEachIndexed { index, pref ->
             pref.order = index

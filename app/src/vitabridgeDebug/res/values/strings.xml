@@ -71,6 +71,7 @@
     <string name="vb_debug_lab_s2_huawei_sub">HONORBAND10 with seeded synthetic capabilities (00:DB:00:00:00:10)</string>
     <string name="vb_debug_lab_s2_xiaomi">Xiaomi Smart Band 8 Pro Mock · Hardware Settings</string>
     <string name="vb_debug_lab_s2_xiaomi_sub">MIBAND8PRO · verify Issue #11 Display screen &amp; Xiaomi groups</string>
+    <string name="vb_debug_lab_xiaomi_display_items_labels">Status,Heart rate,SpO2,Weather,Workout,Settings</string>
     <string name="vb_debug_lab_s2_amazfit">Amazfit / ZeppOS Watch Mock · Hardware Settings</string>
     <string name="vb_debug_lab_s2_amazfit_sub">AMAZFITBALANCE · ZeppOS settings grouping preview</string>
     <string name="vb_debug_lab_s2_scale">Smart Body Scale Mock · Hardware Settings</string>

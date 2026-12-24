@@ -578,15 +578,18 @@ public abstract class XiaomiCoordinator extends AbstractBLEDeviceCoordinator {
         //
         // Display
         //
-        final List<Integer> display = deviceSpecificSettings.addRootScreen(DeviceSpecificSettingsScreen.DISPLAY);
+        final List<Integer> displayXmls = new ArrayList<>();
         if (supports(device, FEAT_DISPLAY_ITEMS)) {
-            display.add(R.xml.devicesettings_xiaomi_displayitems);
+            displayXmls.add(R.xml.devicesettings_xiaomi_displayitems);
         }
         if (this.supportsWidgets(device)) {
-            display.add(R.xml.devicesettings_widgets);
+            displayXmls.add(R.xml.devicesettings_widgets);
         }
         if (supports(device, FEAT_PASSWORD)) {
-            display.add(R.xml.devicesettings_password);
+            displayXmls.add(R.xml.devicesettings_password);
+        }
+        if (!displayXmls.isEmpty()) {
+            deviceSpecificSettings.addRootScreen(DeviceSpecificSettingsScreen.DISPLAY, displayXmls);
         }
 
         //
