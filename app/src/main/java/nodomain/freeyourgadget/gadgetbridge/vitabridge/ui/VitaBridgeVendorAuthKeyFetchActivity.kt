@@ -1322,6 +1322,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
 
         val builder = CustomTabsIntent.Builder()
             .setShowTitle(true)
+            .setUrlBarHidingEnabled(false)
             .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
             .setDefaultColorSchemeParams(
                 CustomTabColorSchemeParams.Builder()
@@ -1330,10 +1331,6 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             )
 
         if (customTabsPkg != null) {
-            val sheetHeightPx = (resources.displayMetrics.heightPixels * 0.88f).toInt()
-            if (sheetHeightPx > 0) {
-                builder.setInitialActivityHeightPx(sheetHeightPx, CustomTabsIntent.ACTIVITY_HEIGHT_ADJUSTABLE)
-            }
             val customTabsIntent = builder.build()
             customTabsIntent.intent.setPackage(customTabsPkg)
             customTabsIntent.intent.data = uri
