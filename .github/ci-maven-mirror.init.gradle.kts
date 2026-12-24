@@ -1,5 +1,6 @@
 import org.gradle.api.artifacts.dsl.RepositoryHandler
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import org.gradle.api.tasks.testing.Test
 
 // CI-only init script: insert Google's official Maven Central GCS mirror ahead of
 // repo.maven.apache.org so shared GitHub Actions runners do not fail with HTTP 429
@@ -20,4 +21,14 @@ gradle.settingsEvaluated {
     }
     insertGoogleMavenCentralMirror(pluginManagement.repositories)
     insertGoogleMavenCentralMirror(dependencyResolutionManagement.repositories)
+}
+
+gradle.allprojects {
+    tasks.withType(Test::class.java).configureEach {
+        systemProperty(
+            "robolectric.dependency.repo.url",
+            "https://maven-central.storage-download.googleapis.com/maven2"
+        )
+        systemProperty("robolectric.dependency.repo.id", "google-maven-central-mirror")
+    }
 }
