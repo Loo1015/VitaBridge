@@ -18,7 +18,6 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.debug
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -27,6 +26,7 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -297,9 +297,15 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     R.drawable.ic_vb_file,
                 ) {
                     val dummyFile = ensureSampleWatchfaceFile()
+                    val dummyUri = FileProvider.getUriForFile(
+                        this,
+                        "$packageName.screenshot_provider",
+                        dummyFile,
+                    )
                     startActivity(
                         Intent(this, FwAppInstallerActivity::class.java)
-                            .setData(Uri.fromFile(dummyFile))
+                            .setData(dummyUri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             .putExtra(GBDevice.EXTRA_DEVICE, resolveHuaweiMockSeeded()),
                     )
                 },
@@ -728,7 +734,8 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
     }
 
     private fun ensureSampleWatchfaceFile(): File {
-        val file = File(cacheDir, "vb_debug_watchface_preview.hwt")
+        val dir = File(filesDir, "watchface-library").apply { mkdirs() }
+        val file = File(dir, "vb_debug_watchface_preview.hwt")
         if (!file.exists()) {
             file.writeBytes(ByteArray(16) { index -> index.toByte() })
         }

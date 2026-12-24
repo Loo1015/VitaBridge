@@ -155,17 +155,6 @@ class VitaBridgeZeroLegacyUiGuardTest {
             }
         }
 
-        // Track concurrent Batch 2A overrides explicitly so they can be flipped into enforcement after merge.
-        assertTrue(
-            "PENDING_BATCH_2A_OVERRIDES should document all 4 concurrent Batch 2A layouts",
-            PENDING_BATCH_2A_OVERRIDES.size == 4,
-        )
-        for (pending in PENDING_BATCH_2A_OVERRIDES) {
-            if (!File(mainLayouts, pending).isFile) {
-                offenders += "PENDING_BATCH_2A_OVERRIDES: original layout missing: $pending"
-            }
-        }
-
         assertTrue(
             "Reachable upstream Activities missing Direction A overrides:\n${offenders.joinToString("\n")}",
             offenders.isEmpty(),
@@ -349,17 +338,13 @@ class VitaBridgeZeroLegacyUiGuardTest {
             "activity_watchxplus_calibration.xml",
             "activity_qhybrid_calibration.xml",
             "activity_withings_calibration.xml",
-        )
-
-        /**
-         * Layout overrides being authored concurrently in Batch 2A.
-         * Move these into the enforced override set once Batch 2A merges into master.
-         */
-        val PENDING_BATCH_2A_OVERRIDES = setOf(
             "heart_rate_dialog.xml",
             "activity_maps_track.xml",
             "activity_appinstaller.xml",
             "activity_fragmentappmanager.xml",
+            "activity_appmanager.xml",
+            "item_appmanager_watchapp.xml",
+            "activity_fragmentappmanager_uptodate.xml",
         )
 
         val FORBIDDEN_LEGACY_ACTIVITIES = listOf(
@@ -399,6 +384,9 @@ class VitaBridgeZeroLegacyUiGuardTest {
             "LenovoWatchCalibrationActivity",
             "CalibrationActivity",
             "WithingsCalibrationActivity",
+            "MapsTrackActivity",
+            "FwAppInstallerActivity",
+            "AppManagerActivity",
         )
 
         fun locateRepoRoot(): File {
