@@ -18,10 +18,15 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices
 
 import android.content.Context
 import org.robolectric.RuntimeEnvironment
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.devices.test.TestDeviceConst
+import nodomain.freeyourgadget.gadgetbridge.devices.test.TestFeature
+import nodomain.freeyourgadget.gadgetbridge.entities.Alarm
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.countConfiguredAlarms
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -164,5 +169,136 @@ class VitaBridgeDeviceTileCatalogTest : TestBase() {
         )
         assertEquals("82%", batModel.trailingValue)
         assertEquals(0.82f, batModel.progressFraction!!, 0.001f)
+    }
+
+    @Test
+    fun alarmTileFiltersUnusedSlotsAndFormatsAllSubtitleStates() {
+        val ctx: Context = RuntimeEnvironment.getApplication()
+        val device = testDevice()
+        val snapshot = VitaBridgeDeviceTileCatalog.snapshot(
+            device,
+            probeWith(supported = setOf(DeviceTileId.ALARMS)),
+        )
+        val alarmStatus = snapshot.status(DeviceTileId.ALARMS)!!
+
+        fun alarm(position: Int, enabled: Boolean, unused: Boolean): Alarm =
+            Alarm().apply {
+                this.position = position
+                this.enabled = enabled
+                this.unused = unused
+            }
+
+        fun subtitleFor(total: Int?, enabled: Int?): String? =
+            VitaBridgeDeviceTileCatalog.toUiModel(
+                ctx,
+                device,
+                alarmStatus,
+                DeviceTileDynamicData(totalAlarms = total, enabledAlarms = enabled),
+            ).subtitle
+
+        // configured=0 (5 unused slots)
+        val emptyList = (0 until 5).map { alarm(it, enabled = false, unused = true) }
+        val emptyCounts = countConfiguredAlarms(emptyList)
+        assertEquals(0 to 0, emptyCounts)
+        assertEquals(
+            ctx.getString(R.string.vb_devices_tiles_alarms_empty),
+            subtitleFor(emptyCounts.first, emptyCounts.second),
+        )
+
+        // configured=2, enabled=0 (plus 3 unused slots)
+        val allOffList = listOf(
+            alarm(0, enabled = false, unused = false),
+            alarm(1, enabled = false, unused = false),
+            alarm(2, enabled = false, unused = true),
+            alarm(3, enabled = false, unused = true),
+            alarm(4, enabled = false, unused = true),
+        )
+        val allOffCounts = countConfiguredAlarms(allOffList)
+        assertEquals(2 to 0, allOffCounts)
+        assertEquals(
+            ctx.getString(R.string.vb_devices_tiles_alarms_count_all_off, 2),
+            subtitleFor(allOffCounts.first, allOffCounts.second),
+        )
+
+        // configured=3, enabled=1 (plus 2 unused slots, including a stale enabled=true unused slot)
+        val activeList = listOf(
+            alarm(0, enabled = true, unused = false),
+            alarm(1, enabled = false, unused = false),
+            alarm(2, enabled = false, unused = false),
+            alarm(3, enabled = true, unused = true),
+            alarm(4, enabled = false, unused = true),
+        )
+        val activeCounts = countConfiguredAlarms(activeList)
+        assertEquals(3 to 1, activeCounts)
+        assertEquals(
+            ctx.getString(R.string.vb_devices_tiles_alarms_count_active, 3, 1),
+            subtitleFor(activeCounts.first, activeCounts.second),
+        )
+
+        // null -> default subtitle
+        assertEquals(
+            ctx.getString(R.string.vb_devices_tiles_alarms_sub),
+            subtitleFor(null, null),
+        )
+    }
+
+    @Test
+    fun legacyChartsKeyIsIgnoredWithoutBreakingSavedSelection() {
+        assertNull(DeviceTileId.fromKey("charts"))
+        val snapshot = VitaBridgeDeviceTileCatalog.snapshot(
+            testDevice(),
+            probeWith(supported = setOf(DeviceTileId.ALARMS, DeviceTileId.FIND_DEVICE)),
+        )
+        assertEquals(
+            listOf(DeviceTileId.ALARMS, DeviceTileId.FIND_DEVICE),
+            snapshot.resolveSelection(listOf("alarms", "charts", "find_device")).map { it.definition.id },
+        )
+        val fallback = snapshot.resolveSelection(listOf("charts"))
+        assertTrue(fallback.isNotEmpty())
+        assertTrue(fallback.none { it.definition.id.key == "charts" })
+    }
+
+    @Test
+    fun appsTileRequiresInstalledAppManagementAndNeverAutoPopulatesDefaults() {
+        val device = testDevice()
+        val prefs = GBApplication.getDeviceSpecificSharedPrefs(device.address)
+        try {
+            prefs.edit()
+                .putStringSet(TestDeviceConst.PREF_TEST_FEATURES, setOf(TestFeature.APPS_MANAGEMENT.name))
+                .commit()
+            assertEquals(
+                DeviceTileProbeResult.UNSUPPORTED,
+                VitaBridgeDeviceTileCatalog.definitionFor(DeviceTileId.APPS).probe(device),
+            )
+            assertEquals(
+                DeviceTileAvailability.UNSUPPORTED,
+                VitaBridgeDeviceTileCatalog.snapshot(device).status(DeviceTileId.APPS)?.availability,
+            )
+
+            prefs.edit()
+                .putStringSet(
+                    TestDeviceConst.PREF_TEST_FEATURES,
+                    setOf(TestFeature.APPS_MANAGEMENT.name, TestFeature.INSTALLED_APP_MANAGEMENT.name),
+                )
+                .commit()
+            assertEquals(
+                DeviceTileProbeResult.SUPPORTED,
+                VitaBridgeDeviceTileCatalog.definitionFor(DeviceTileId.APPS).probe(device),
+            )
+            assertEquals(
+                DeviceTileAvailability.AVAILABLE,
+                VitaBridgeDeviceTileCatalog.snapshot(device).status(DeviceTileId.APPS)?.availability,
+            )
+        } finally {
+            prefs.edit().clear().commit()
+        }
+
+        val onlyAppsSnapshot = VitaBridgeDeviceTileCatalog.snapshot(
+            testDevice(),
+            probeWith(supported = setOf(DeviceTileId.APPS)),
+        )
+        val defaults = onlyAppsSnapshot.defaultSelection(DeviceSurfaceCategory.WEARABLE)
+        assertFalse(DeviceTileId.APPS in defaults)
+        assertEquals(listOf(DeviceTileId.DEVICE_DETAILS), defaults)
     }
 }

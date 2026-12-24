@@ -18,9 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
 import android.content.Intent
-import nodomain.freeyourgadget.gadgetbridge.activities.preferences.HealthConnectPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 /**
  * Helper to open the system Health Connect settings screen so users can review
@@ -39,12 +37,7 @@ object VitaBridgeHcPriorityChecker {
             if (runCatching { context.startActivity(intent) }.isSuccess) return true
         }
         return fallbackToAppPreferences && runCatching {
-            val target = if (VitaBridgeUiMode.isEnabled()) {
-                VitaBridgeHealthConnectActivity::class.java
-            } else {
-                HealthConnectPreferencesActivity::class.java
-            }
-            context.startActivity(Intent(context, target))
+            context.startActivity(Intent(context, VitaBridgeHealthConnectActivity::class.java))
         }.isSuccess
     }
 }

@@ -1,5 +1,6 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.test.GBTestApplication
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,6 +24,11 @@ class VitaBridgeNativeSettingsSearchIndexTest {
         assertFalse("Legacy weather must stay excluded", "weather_city" in keys)
         assertFalse("Legacy bottom nav toggle must stay excluded", "display_bottom_navigation_bar" in keys)
         assertFalse("Curated theme key must not duplicate", "pref_key_theme" in keys)
+        assertFalse("Legacy charts preference key must stay excluded", "pref_charts" in keys)
+        assertTrue(
+            "ChartsPreferencesActivity must not be indexed",
+            items.none { it.targetActivity == ChartsPreferencesActivity::class.java },
+        )
 
         assertTrue(VitaBridgeNativeSettingsSearchIndex.search(ctx, "   ").isEmpty())
         assertTrue(VitaBridgeNativeSettingsSearchIndex.search(ctx, "weather_city").isEmpty())

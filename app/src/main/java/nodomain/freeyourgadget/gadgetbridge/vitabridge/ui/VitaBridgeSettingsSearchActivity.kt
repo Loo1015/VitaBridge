@@ -42,7 +42,6 @@ import nodomain.freeyourgadget.gadgetbridge.activities.NotificationManagementAct
 import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.SleepAsAndroidPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.automations.AutomationsSettingsActivity
-import nodomain.freeyourgadget.gadgetbridge.activities.charts.ChartsPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.debug.DebugActivityV2
 import nodomain.freeyourgadget.gadgetbridge.activities.discovery.DiscoveryPairingPreferenceActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.elevation.ElevationSettingsActivity
@@ -457,7 +456,6 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
                     putExtra(SettingsActivity.EXTRA_OPEN_TRACKS_ONLY, true)
                 }
                 Entry.SLEEP_AS_ANDROID -> Intent(context, SleepAsAndroidPreferencesActivity::class.java)
-                Entry.CHARTS_SETTINGS -> Intent(context, ChartsPreferencesActivity::class.java)
                 Entry.MAPS_SETTINGS -> Intent(context, MapsSettingsActivity::class.java)
                 Entry.ELEVATION_SETTINGS -> Intent(context, ElevationSettingsActivity::class.java)
                 Entry.DIAGNOSTICS -> VitaBridgeSettingsGroupActivity.createIntent(context, MODE_DIAGNOSTICS)

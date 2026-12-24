@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.R
-import nodomain.freeyourgadget.gadgetbridge.activities.preferences.HealthConnectPreferencesActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import java.util.Date
@@ -45,7 +45,7 @@ internal object VitaBridgeUiHelpers {
         val statusPref = fragment.findPreference<Preference>(VitaBridgePrefs.PREF_GRANT_HC_READ)
         statusPref?.setOnPreferenceClickListener {
             val ctx = fragment.requireContext()
-            ctx.startActivity(Intent(ctx, HealthConnectPreferencesActivity::class.java))
+            ctx.startActivity(Intent(ctx, VitaBridgeHealthConnectActivity::class.java))
             true
         }
 

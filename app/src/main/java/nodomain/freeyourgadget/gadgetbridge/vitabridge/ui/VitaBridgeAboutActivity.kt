@@ -35,7 +35,6 @@ import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
-import nodomain.freeyourgadget.gadgetbridge.activities.AboutActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.welcome.VitaBridgeWelcomeDelegate
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.licenses.LicensesActivity
@@ -46,7 +45,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 /**
  * Dual-tab About screen clearly separating:
  * - Tab 1: 关于 VitaBridge (brand identity, build info, supported devices directory, FAQ, licenses)
- * - Tab 2: 关于 Gadgetbridge (upstream attribution, links, and 1-tap access to the original AboutActivity)
+ * - Tab 2: 关于 Gadgetbridge (upstream attribution and links)
  */
 class VitaBridgeAboutActivity : AppCompatActivity() {
 
@@ -296,9 +295,6 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
 
         addActionCard(
             listOf(
-                Triple(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_27ad6641), this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_13e97dce)) {
-                    startActivity(Intent(this, AboutActivity::class.java))
-                },
                 Triple(this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_0e4b4316), "https://gadgetbridge.org") {
                     openUrl("https://gadgetbridge.org")
                 },
