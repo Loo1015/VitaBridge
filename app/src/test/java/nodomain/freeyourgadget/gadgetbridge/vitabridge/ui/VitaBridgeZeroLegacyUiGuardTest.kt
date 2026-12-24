@@ -312,6 +312,7 @@ class VitaBridgeZeroLegacyUiGuardTest {
             "?android:attr/windowBackground",
             "@color/vb_sheet",
             "@drawable/vb_bg_sheet_card_20",
+            "@color/vb_button_primary_bg",
         )
 
         val FORBIDDEN_COLOR_TOKENS = listOf(
