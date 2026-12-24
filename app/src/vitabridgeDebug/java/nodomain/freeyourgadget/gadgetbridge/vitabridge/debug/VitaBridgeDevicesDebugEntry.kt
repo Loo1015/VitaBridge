@@ -93,6 +93,13 @@ object VitaBridgeDevicesDebugEntry {
 
         val entries = listOf(
             Triple(
+                R.string.vb_debug_lab_entry_title,
+                R.string.vb_debug_lab_entry_sub,
+                Triple(R.drawable.ic_vb_code, R.color.vb_teal_ink, R.color.vb_teal_tint) to {
+                    context.startActivity(VitaBridgeDebugUiLabActivity.createIntent(context))
+                },
+            ),
+            Triple(
                 R.string.vb_dev_sandbox_preset_all,
                 R.string.vb_dev_sandbox_preset_all_sub,
                 Triple(R.drawable.ic_vb_tab_devices, R.color.vb_teal_ink, R.color.vb_teal_tint) to {

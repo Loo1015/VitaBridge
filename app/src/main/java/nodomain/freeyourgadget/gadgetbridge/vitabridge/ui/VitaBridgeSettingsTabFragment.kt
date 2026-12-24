@@ -41,6 +41,7 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.preference.PreferenceManager
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import nodomain.freeyourgadget.gadgetbridge.BuildConfig
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.SettingsActivity
@@ -126,6 +127,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         aboutSummary = navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
         settings.divider(footer)
         navRow(settings, footer, Entry.ADVANCED, getString(R.string.vb_settings_advanced_hint))
+        if (BuildConfig.DEBUG && VitaBridgeUiMode.isEnabled()) {
+            invokeSettingsDebugHook(ctx, settings, footer)
+        }
 
         val resultKey = VitaBridgeSettingsSearchActivity.EXTRA_ENTRY
         parentFragmentManager.setFragmentResultListener(resultKey, viewLifecycleOwner) { _, result ->
@@ -561,5 +565,22 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
             )
             keepAliveLamp?.bind(VitaBridgeKeepAliveHelper.evaluateSummary(ctx).decision)
         }
+    }
+
+    private fun invokeSettingsDebugHook(ctx: Context, settings: VitaBridgeSettingsPage, footer: LinearLayout) {
+        runCatching {
+            val clazz = Class.forName(DEBUG_SETTINGS_ENTRY_CLASS)
+            clazz.getMethod(
+                "appendDebugCard",
+                Context::class.java,
+                Any::class.java,
+                LinearLayout::class.java,
+            ).invoke(null, ctx, settings, footer)
+        }
+    }
+
+    companion object {
+        private const val DEBUG_SETTINGS_ENTRY_CLASS =
+            "nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeSettingsDebugEntry"
     }
 }

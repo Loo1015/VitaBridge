@@ -93,6 +93,7 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
 
     // Interactive wearable tiles (key list)
     private var wearableTileKeys: MutableList<String> = DEFAULT_WEARABLE_KEYS.toMutableList()
+    private var alarmStateCycleIndex: Int = 2
     private val countdownJobs = mutableListOf<Job>()
     private var isDragging: Boolean = false
 
@@ -158,6 +159,31 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
+
+        val (labCard, labRows) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.SURFACE)
+        labCard.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            marginStart = dp(16)
+            marginEnd = dp(16)
+            bottomMargin = dp(8)
+        }
+        labRows.addView(
+            VitaBridgeRows.row(
+                context = this,
+                title = getString(R.string.vb_debug_lab_entry_title),
+                subtitle = getString(R.string.vb_debug_lab_entry_sub),
+                badge = VitaBridgeRows.IconBadge(
+                    iconRes = R.drawable.ic_vb_code,
+                    iconColorRes = R.color.vb_teal_ink,
+                    bgColorRes = R.color.vb_teal_tint,
+                ),
+                showChevron = true,
+                onClick = { startActivity(VitaBridgeDebugUiLabActivity.createIntent(this)) },
+            ).root,
+        )
+        content.addView(labCard)
 
         bodyContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -273,6 +299,8 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
                 forceCountdownSeconds = null,
             ),
         )
+        bodyContainer.addView(buildSectionLabel(getString(R.string.vb_dev_sandbox_alarm_states_header)))
+        bodyContainer.addView(buildAlarmCountStatesPreview(topMarginDp = 4))
     }
 
     private fun renderTilesAndEdit() {
@@ -366,6 +394,8 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
                 tiles = listOf(sandboxTile("battery")),
             ),
         )
+        bodyContainer.addView(buildSectionLabel(getString(R.string.vb_dev_sandbox_alarm_states_header)))
+        bodyContainer.addView(buildAlarmCountStatesPreview(topMarginDp = 4))
     }
 
     private fun renderAudioMatrix() {
@@ -571,7 +601,14 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
             isLastSection = true,
             colors = colors,
             callbacks = StitchedTileGridCallbacks(
-                onClick = { key -> showTap(sandboxTile(key).title) },
+                onClick = { key ->
+                    if (key == "alarms") {
+                        alarmStateCycleIndex = (alarmStateCycleIndex + 1) % 3
+                        renderPreset()
+                    } else {
+                        showTap(sandboxTile(key).title)
+                    }
+                },
                 onRemove = { key ->
                     wearableTileKeys.remove(key)
                     renderPreset()
@@ -818,6 +855,37 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
         return module
     }
 
+    private fun buildAlarmCountStatesPreview(topMarginDp: Int): View =
+        buildStaticPreviewModule(
+            topMarginDp = topMarginDp,
+            category = DeviceSurfaceCategory.WEARABLE,
+            iconRes = R.drawable.ic_vb_bell,
+            title = getString(R.string.vb_dev_sandbox_alarm_states_title),
+            caption = "Last sync: Today, 12:32",
+            batteryPercent = 82,
+            tiles = listOf(
+                StitchedTileUiModel(
+                    key = "alarms_none",
+                    title = getString(R.string.vb_devices_alarm),
+                    subtitle = getString(R.string.vb_dev_sandbox_alarm_none),
+                    iconRes = R.drawable.ic_vb_bell,
+                ),
+                StitchedTileUiModel(
+                    key = "alarms_all_off",
+                    title = getString(R.string.vb_devices_alarm),
+                    subtitle = getString(R.string.vb_dev_sandbox_alarm_all_off),
+                    iconRes = R.drawable.ic_vb_bell,
+                ),
+                StitchedTileUiModel(
+                    key = "alarms_partial",
+                    title = getString(R.string.vb_devices_alarm),
+                    subtitle = getString(R.string.vb_dev_sandbox_alarm_partial),
+                    expandedSubtitle = getString(R.string.vb_dev_sandbox_alarm_partial_expanded),
+                    iconRes = R.drawable.ic_vb_bell,
+                ),
+            ),
+        )
+
     private fun buildStaticPreviewModule(
         topMarginDp: Int,
         category: DeviceSurfaceCategory,
@@ -956,13 +1024,25 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
     }
 
     private fun sandboxTile(key: String): StitchedTileUiModel = when (key) {
-        "alarms" -> StitchedTileUiModel(
-            key = "alarms",
-            title = getString(R.string.vb_devices_alarm),
-            subtitle = "7 alarms",
-            expandedSubtitle = "7 alarms · Next 07:30",
-            iconRes = R.drawable.ic_vb_bell,
-        )
+        "alarms" -> {
+            val subtitle = when (alarmStateCycleIndex) {
+                0 -> getString(R.string.vb_dev_sandbox_alarm_none)
+                1 -> getString(R.string.vb_dev_sandbox_alarm_all_off)
+                else -> getString(R.string.vb_dev_sandbox_alarm_partial)
+            }
+            val expanded = if (alarmStateCycleIndex == 2) {
+                getString(R.string.vb_dev_sandbox_alarm_partial_expanded)
+            } else {
+                null
+            }
+            StitchedTileUiModel(
+                key = "alarms",
+                title = getString(R.string.vb_devices_alarm),
+                subtitle = subtitle,
+                expandedSubtitle = expanded,
+                iconRes = R.drawable.ic_vb_bell,
+            )
+        }
         "watchfaces" -> StitchedTileUiModel(
             key = "watchfaces",
             title = getString(R.string.vb_devices_watchface_center),
