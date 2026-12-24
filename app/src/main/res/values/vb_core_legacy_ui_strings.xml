@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- HeartRateDialog -->
+    <item name="vb_hr_dialog_card" type="id" />
+    <item name="vb_hr_dialog_icon" type="id" />
+    <item name="vb_hr_dialog_subtitle" type="id" />
+    <item name="vb_hr_dialog_status_lamp" type="id" />
+    <item name="vb_hr_dialog_close_btn" type="id" />
+
+    <!-- MapsTrackActivity -->
+    <item name="vb_maps_root" type="id" />
+    <item name="vb_maps_top_bar" type="id" />
+    <item name="vb_maps_back" type="id" />
+    <item name="vb_maps_title_pill" type="id" />
+    <item name="vb_maps_title" type="id" />
+    <item name="vb_maps_settings" type="id" />
+    <item name="vb_maps_loading" type="id" />
+
+    <!-- FwAppInstallerActivity -->
+    <item name="vb_installer_root" type="id" />
+    <item name="vb_installer_header" type="id" />
+    <item name="vb_installer_back" type="id" />
+    <item name="vb_installer_title" type="id" />
+    <item name="vb_installer_subtitle" type="id" />
+    <item name="vb_installer_scroll" type="id" />
+    <item name="vb_installer_preview_card" type="id" />
+    <item name="vb_installer_info_card" type="id" />
+    <item name="vb_installer_progress_card" type="id" />
+
+    <!-- AppManagerActivity -->
+    <item name="vb_appmanager_root" type="id" />
+    <item name="vb_appmanager_header" type="id" />
+    <item name="vb_appmanager_back" type="id" />
+    <item name="vb_appmanager_title" type="id" />
+    <item name="vb_appmanager_subtitle" type="id" />
+
+    <string name="vb_core_ui_close">Close</string>
+    <string name="vb_core_ui_hr_measuring_hint">Keep your device snug and still while measuring.</string>
+    <string name="vb_core_ui_hr_measuring_status">Measuring</string>
+    <string name="vb_core_ui_hr_result_status">Updated</string>
+    <string name="vb_core_ui_hr_unit_bpm">bpm</string>
+    <string name="vb_core_ui_hr_unit_percent">%</string>
+    <string name="vb_core_ui_hr_unit_mmhg">mmHg</string>
+    <string name="vb_core_ui_find_start">Start</string>
+    <string name="vb_core_ui_find_stop">Stop</string>
+    <string name="vb_core_ui_find_ringing_status">Ringing or vibrating</string>
+    <string name="vb_core_ui_find_ringing_subtitle">Your device is ringing or vibrating. Tap Stop once you find it.</string>
+    <string name="vb_core_ui_find_ringing_subtitle_target">%1$s is ringing or vibrating. Tap Stop once you find it.</string>
+    <string name="vb_core_ui_maps_loading">Loading track…</string>
+    <string name="vb_core_ui_installer_package_section">Package details</string>
+    <string name="vb_core_ui_installer_progress_section">Install progress</string>
+</resources>

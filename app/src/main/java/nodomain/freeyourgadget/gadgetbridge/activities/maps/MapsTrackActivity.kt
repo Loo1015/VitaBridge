@@ -24,9 +24,14 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.core.view.MenuProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
@@ -38,6 +43,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getSerializableCompat
 import nodomain.freeyourgadget.gadgetbridge.util.maps.MapsManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 
 class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
@@ -63,6 +69,10 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
         binding = ActivityMapsTrackBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        if (VitaBridgeUiMode.isEnabled()) {
+            setupVitaBridgeMapChrome()
+        }
+
         mapsManager = MapsManager(this, binding.mapView)
         mapsManager.loadMaps()
 
@@ -81,9 +91,12 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
 
         val label = summary.name?.takeIf { it.isNotBlank() }
             ?: ActivityKind.fromCode(summary.activityKind).getLabel(this)
-        supportActionBar?.title = "${getString(R.string.map)} · $label"
-
-        addMenuProvider(this)
+        if (VitaBridgeUiMode.isEnabled()) {
+            findViewById<TextView?>(R.id.vb_maps_title)?.text = label
+        } else {
+            supportActionBar?.title = "${getString(R.string.map)} · $label"
+            addMenuProvider(this)
+        }
 
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, IntentFilter().apply {
             addAction(MapsSettingsFragment.ACTION_SETTING_CHANGE)
@@ -104,12 +117,63 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
         }
 
         viewModel.isLoading.observe(this) { isLoading ->
-            // TODO loading spinner?
+            if (VitaBridgeUiMode.isEnabled()) {
+                findViewById<View?>(R.id.vb_maps_loading)?.visibility = if (isLoading) View.VISIBLE else View.GONE
+            }
         }
 
         viewModel.error.observe(this) { error ->
             error?.let {
                 GB.toast(this, it.localizedMessage, Toast.LENGTH_LONG, GB.ERROR)
+            }
+        }
+    }
+
+    private fun setupVitaBridgeMapChrome() {
+        supportActionBar?.hide()
+        setTopShade(null)
+        VitaBridgeUiMode.syncSystemBars(this)
+
+        findViewById<View?>(android.R.id.content)?.let { content ->
+            ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+                v.setPadding(0, 0, 0, 0)
+                insets
+            }
+        }
+
+        findViewById<View?>(R.id.vb_maps_top_bar)?.let { topBar ->
+            val baseStart = topBar.paddingStart
+            val baseTop = topBar.paddingTop
+            val baseEnd = topBar.paddingEnd
+            val baseBottom = topBar.paddingBottom
+            ViewCompat.setOnApplyWindowInsetsListener(topBar) { v, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                v.setPaddingRelative(baseStart + bars.left, baseTop + bars.top, baseEnd + bars.right, baseBottom)
+                insets
+            }
+        }
+
+        findViewById<View?>(R.id.vb_maps_loading)?.let { loading ->
+            val lp = loading.layoutParams as? ViewGroup.MarginLayoutParams
+            val baseBottom = lp?.bottomMargin ?: VitaBridgeUiMode.dp(this, 20)
+            ViewCompat.setOnApplyWindowInsetsListener(loading) { v, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                (v.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
+                    params.bottomMargin = baseBottom + bars.bottom
+                    v.layoutParams = params
+                }
+                insets
+            }
+        }
+
+        findViewById<View?>(R.id.vb_maps_back)?.let { back ->
+            VitaBridgeUiMode.applyRippleForeground(back, 20)
+            back.setOnClickListener { finish() }
+        }
+        findViewById<View?>(R.id.vb_maps_settings)?.let { settings ->
+            VitaBridgeUiMode.applyRippleForeground(settings, 20)
+            settings.setOnClickListener {
+                startActivity(Intent(this, MapsSettingsActivity::class.java))
             }
         }
     }

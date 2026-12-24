@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_core_ui_close">关闭</string>
+    <string name="vb_core_ui_hr_measuring_hint">测量中，请保持设备贴合佩戴并静止。</string>
+    <string name="vb_core_ui_hr_measuring_status">测量中</string>
+    <string name="vb_core_ui_hr_result_status">已更新</string>
+    <string name="vb_core_ui_hr_unit_bpm">次/分</string>
+    <string name="vb_core_ui_hr_unit_percent">%</string>
+    <string name="vb_core_ui_hr_unit_mmhg">mmHg</string>
+    <string name="vb_core_ui_find_start">开始查找</string>
+    <string name="vb_core_ui_find_stop">停止查找</string>
+    <string name="vb_core_ui_find_ringing_status">正在响铃或震动</string>
+    <string name="vb_core_ui_find_ringing_subtitle">设备正在响铃或震动，找到后点击停止即可。</string>
+    <string name="vb_core_ui_find_ringing_subtitle_target">%1$s 正在响铃或震动，找到后点击停止即可。</string>
+    <string name="vb_core_ui_maps_loading">正在加载轨迹…</string>
+    <string name="vb_core_ui_installer_package_section">安装包信息</string>
+    <string name="vb_core_ui_installer_progress_section">安装进度</string>
+</resources>
