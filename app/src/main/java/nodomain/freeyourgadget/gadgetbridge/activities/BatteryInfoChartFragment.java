@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.activities;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.AsyncTask;
 import android.os.Bundle;
@@ -81,6 +82,9 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
     private final WorkoutValueFormatter valueFormatter = new WorkoutValueFormatter();
 
     public void setDateAndGetData(final GBDevice gbDevice, final int batteryIndex, final long startTime, final long endTime) {
+        if (this.gbDevice != null && (this.batteryIndex != batteryIndex || !this.gbDevice.equals(gbDevice))) {
+            selectedMetricsInitialized = false;
+        }
         this.startTime = (int) startTime;
         this.endTime = (int) endTime;
         this.gbDevice = gbDevice;
@@ -140,9 +144,35 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
     private void setupChart() {
         binding.batteryChart.setZoomable(true);
         binding.batteryChart.dismissSelectionOnTapOutside(binding.getRoot());
+        if (VitaBridgeUiMode.isEnabled()) {
+            final Context ctx = requireContext();
+            final int axisTextColor = ContextCompat.getColor(ctx, R.color.vb_ink3);
+            final int gridColor = ContextCompat.getColor(ctx, R.color.vb_hair);
+            final float dash = VitaBridgeUiMode.dp(ctx, 4);
+
+            binding.batteryChart.getXAxis().setTextColor(axisTextColor);
+            binding.batteryChart.getXAxis().setAxisLineColor(gridColor);
+            binding.batteryChart.getXAxis().setGridColor(gridColor);
+            binding.batteryChart.getXAxis().setDrawGridLinesEnabled(false);
+            binding.batteryChart.getXAxis().setTextSize(11f);
+
+            binding.batteryChart.getAxisLeft().setTextColor(axisTextColor);
+            binding.batteryChart.getAxisLeft().setGridColor(gridColor);
+            binding.batteryChart.getAxisLeft().setTextSize(11f);
+            binding.batteryChart.getAxisLeft().enableGridDashedLine(dash, dash, 0f);
+
+            binding.batteryChart.getAxisRight().setTextColor(axisTextColor);
+            binding.batteryChart.getAxisRight().setGridColor(gridColor);
+            binding.batteryChart.getAxisRight().setTextSize(11f);
+
+            binding.batteryChart.setNoDataTextColor(axisTextColor);
+        }
     }
 
     private void startRefreshTask() {
+        if (binding == null || getActivity() == null) {
+            return;
+        }
         if (refreshTask != null) {
             refreshTask.cancel(true);
         }
@@ -190,6 +220,23 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
             chip.setText(getString(metric.labelResId));
             chip.setCheckable(true);
             chip.setClickable(true);
+            if (VitaBridgeUiMode.isEnabled()) {
+                final Context ctx = requireContext();
+                final int[][] states = {
+                        new int[]{android.R.attr.state_checked},
+                        new int[]{},
+                };
+                chip.setChipBackgroundColor(new ColorStateList(states, new int[]{
+                        ContextCompat.getColor(ctx, R.color.vb_today_pill_bg),
+                        ContextCompat.getColor(ctx, R.color.vb_sunk),
+                }));
+                chip.setTextColor(new ColorStateList(states, new int[]{
+                        ContextCompat.getColor(ctx, R.color.vb_today_pill_day),
+                        ContextCompat.getColor(ctx, R.color.vb_ink2),
+                }));
+                chip.setChipStrokeWidth(0f);
+                chip.setCheckedIconVisible(false);
+            }
             chip.setChecked(selectedMetrics.contains(metric));
             chip.setOnCheckedChangeListener((buttonView, isChecked) -> onMetricToggled(metric, isChecked, (Chip) buttonView));
             binding.batteryChartChipGroup.addView(chip);
@@ -266,6 +313,16 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
     }
 
     private int lineColor(final BatteryMetric metric) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            final int colorRes = switch (metric) {
+                case LEVEL -> R.color.vb_teal_ink;
+                case VOLTAGE -> R.color.vb_sky;
+                case CURRENT -> R.color.vb_leaf;
+                case POWER -> R.color.vb_violet;
+                case TEMPERATURE -> R.color.vb_amber;
+            };
+            return ContextCompat.getColor(requireContext(), colorRes);
+        }
         if (metric == BatteryMetric.LEVEL) {
             return MaterialColors.getColor(requireContext(), R.attr.textColorPrimary, Color.GRAY);
         }
@@ -320,7 +377,9 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
             if (latest == null) {
                 continue;
             }
-            final int metricColor = ContextCompat.getColor(requireContext(), metric.colorResId);
+            final int metricColor = VitaBridgeUiMode.isEnabled()
+                    ? lineColor(metric)
+                    : ContextCompat.getColor(requireContext(), metric.colorResId);
 
             final View item = inflater.inflate(R.layout.item_battery_metric_value, container, false);
             final ImageView icon = item.findViewById(R.id.battery_metric_value_icon);
