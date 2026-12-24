@@ -48,7 +48,6 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -1474,36 +1473,72 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun showManualKeyDialog() {
-        val input = EditText(this).apply {
-            hint = getString(R.string.vb_ak_fetch_manual_hint)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-            filters = arrayOf(InputFilter.LengthFilter(64))
-            setSingleLine(true)
+        val form = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val keyField = VitaBridgeDialogs.createInputField(
+            context = this,
+            spec = VitaBridgeDialogs.InputFieldSpec(
+                hint = getString(R.string.vb_ak_fetch_manual_hint),
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                monospace = true,
+            ),
+        )
+        keyField.edit.filters = arrayOf(InputFilter.LengthFilter(64))
+        keyField.edit.imeOptions = EditorInfo.IME_ACTION_DONE
+        keyField.edit.isSaveEnabled = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            keyField.edit.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        form.addView(keyField.root)
+
+        val guideRow = VitaBridgeRows.row(
+            context = this,
+            title = getString(R.string.vb_ak_fetch_manual_guide_button),
+            subtitle = getString(R.string.vb_ak_fetch_manual_guide_subtitle),
+            showChevron = true,
+            onClick = { showManualExtractionGuide() },
+        ).root.apply {
+            setBackgroundResource(R.drawable.vb_bg_dialog_options)
+            clipToOutline = true
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.vb_ak_fetch_manual_title)
-            .setMessage(R.string.vb_ak_fetch_manual_body)
-            .setView(input)
-            .setNeutralButton(R.string.vb_ak_fetch_manual_guide_short, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.vb_ak_fetch_manual_save, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
-                showManualExtractionGuide()
+        form.addView(
+            guideRow,
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            },
+        )
+
+        var dialog: AlertDialog? = null
+        fun submitManualKey() {
+            val normalized = normalizeManual32HexKey(keyField.value)
+            if (normalized == null) {
+                keyField.showError(getString(R.string.vb_ak_fetch_manual_invalid))
+                keyField.edit.requestFocus()
+                return
             }
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val normalized = normalizeManual32HexKey(input.text?.toString().orEmpty())
-                if (normalized == null) {
-                    input.error = getString(R.string.vb_ak_fetch_manual_invalid)
-                    return@setOnClickListener
-                }
-                dialog.dismiss()
-                returnKeyAndFinish(normalized)
+            dialog?.dismiss()
+            returnKeyAndFinish(normalized)
+        }
+
+        keyField.edit.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                submitManualKey()
+                true
+            } else {
+                false
             }
         }
-        dialog.show()
+
+        dialog = VitaBridgeDialogs.showCustomForm(
+            context = this,
+            title = getString(R.string.vb_ak_fetch_manual_title),
+            subtitle = getString(R.string.vb_ak_fetch_manual_body),
+            bodyView = form,
+            positiveLabel = getString(R.string.vb_ak_fetch_manual_save),
+        ) { _, _ ->
+            submitManualKey()
+        }
+        keyField.edit.requestFocus()
     }
 
     private fun currentXiaomiLocale(): String =

@@ -16,12 +16,16 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
+import android.app.Activity
 import android.bluetooth.BluetoothManager
+import android.content.DialogInterface
 import android.os.Looper
 import android.view.View
 import android.webkit.WebView
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.allViews
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +48,7 @@ import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -269,6 +274,57 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         assertTrue(activity.getString(R.string.vb_ak_fetch_browser_switch_to_qr) in browserLabels)
         assertFalse(activity.getString(R.string.vb_ak_fetch_qr_save) in browserLabels)
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun manualKeyDialogUsesDirectionADialogAndValidates32HexKey() {
+        val intent = VitaBridgeVendorAuthKeyFetchActivity.newIntent(
+            app, "AA:BB:CC:DD:EE:FF", "S400", AuthKeyProvider.MI_HOME,
+        )
+        val activity = Robolectric.buildActivity(VitaBridgeVendorAuthKeyFetchActivity::class.java, intent).setup().get()
+        val manualRow = activity.window.decorView.allViews.first { view ->
+            view.isClickable && view.allViews.filterIsInstance<TextView>().any {
+                it.text.toString() == activity.getString(R.string.vb_ak_fetch_manual_button)
+            }
+        }
+        manualRow.performClick()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(dialog.isShowing)
+        val positive = dialog.getButton(DialogInterface.BUTTON_POSITIVE)
+        val negative = dialog.getButton(DialogInterface.BUTTON_NEGATIVE)
+        assertEquals(activity.getString(R.string.vb_ak_fetch_manual_save), positive.text.toString())
+        assertEquals(0f, negative.elevation, 0f)
+
+        val decor = dialog.window!!.decorView
+        val input = decor.allViews.filterIsInstance<EditText>().first()
+        assertFalse("Manual key EditText must disable state saving", input.isSaveEnabled)
+        assertTrue(
+            decor.allViews.filterIsInstance<TextView>().any {
+                it.text.toString() == activity.getString(R.string.vb_ak_fetch_manual_guide_button)
+            },
+        )
+
+        input.setText("123")
+        positive.performClick()
+        assertTrue("Dialog must stay open on invalid key", dialog.isShowing)
+        assertTrue(
+            decor.allViews.filterIsInstance<TextView>().any {
+                it.isShown && it.text.toString() == activity.getString(R.string.vb_ak_fetch_manual_invalid)
+            },
+        )
+
+        input.setText("0x0123 4567:89AB-CDEF 0123456789abcdef")
+        positive.performClick()
+        assertFalse("Dialog must dismiss on valid key", dialog.isShowing)
+        assertTrue(activity.isFinishing)
+        val shadowActivity = Shadows.shadowOf(activity)
+        assertEquals(Activity.RESULT_OK, shadowActivity.resultCode)
+        assertEquals(
+            "0123456789abcdef0123456789abcdef",
+            shadowActivity.resultIntent.getStringExtra(VitaBridgeVendorAuthKeyFetchActivity.EXTRA_FETCHED_AUTH_KEY),
+        )
     }
 
     @Test
