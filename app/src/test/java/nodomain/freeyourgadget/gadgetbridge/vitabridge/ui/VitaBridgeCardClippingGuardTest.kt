@@ -199,6 +199,48 @@ class VitaBridgeCardClippingGuardTest : TestBase() {
     }
 
     @Test
+    fun fullWidthVitabridgeButtonStylesNeverDeclareNonZeroElevation() {
+        val styleFile = File(repoRoot, "app/src/vitabridge/res/values/vitabridge_button_styles.xml")
+        val doc = parse(styleFile)
+        assertNotNull("Could not parse ${styleFile.path}", doc)
+        val guardedStyles = setOf(
+            "Widget.VitaBridge.Button.Primary",
+            "Widget.VitaBridge.Button.Tonal",
+            "Widget.VitaBridge.Button.Secondary",
+            "Widget.VitaBridge.Button.Danger",
+            "Widget.VitaBridge.Button.DangerTonal",
+        )
+        val offenders = mutableListOf<String>()
+        var foundSecondaryStroke = false
+        val styleNodes = doc!!.getElementsByTagName("style")
+        for (i in 0 until styleNodes.length) {
+            val styleEl = styleNodes.item(i) as? org.w3c.dom.Element ?: continue
+            val styleName = styleEl.getAttribute("name")
+            if (styleName !in guardedStyles) continue
+            val items = styleEl.getElementsByTagName("item")
+            for (j in 0 until items.length) {
+                val itemEl = items.item(j) as? org.w3c.dom.Element ?: continue
+                val itemName = itemEl.getAttribute("name")
+                val value = itemEl.textContent?.trim().orEmpty()
+                if (itemName == "elevation" || itemName == "android:elevation") {
+                    if (value != "0dp") {
+                        offenders += "$styleName: $itemName=$value (must be 0dp to avoid horizontal shadow clipping)"
+                    }
+                }
+                if (styleName == "Widget.VitaBridge.Button.Secondary" && itemName == "strokeWidth") {
+                    val strokeDp = dp(value) ?: 0
+                    if (strokeDp > 0) foundSecondaryStroke = true
+                }
+            }
+        }
+        assertTrue(
+            "Full-width VitaBridge button styles must never cast out-of-bounds elevation shadows:\n${offenders.joinToString("\n")}",
+            offenders.isEmpty(),
+        )
+        assertTrue("Widget.VitaBridge.Button.Secondary must declare a non-zero strokeWidth", foundSecondaryStroke)
+    }
+
+    @Test
     fun alarmEditorSheetProtectsEveryNestedCardShadow() {
         val activity = org.robolectric.Robolectric.buildActivity(
             androidx.fragment.app.FragmentActivity::class.java,

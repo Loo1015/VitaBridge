@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
 import android.widget.NumberPicker
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.children
@@ -33,6 +34,21 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [24], application = Application::class)
 class VitaBridgeDialogsTest {
+    @Test
+    fun customContentDialogHidesVerticalScrollbar() {
+        val ctx = themedContext()
+        val dialog = VitaBridgeDialogs.showCustomContent(
+            ctx, "Guide", "Intro",
+            TextView(ctx).apply { text = "Body" },
+            "OK", "Online",
+        )
+        val scrollView = dialog.window!!.decorView.descendants().filterIsInstance<ScrollView>().firstOrNull()
+        assertTrue("Expected a ScrollView inside VitaBridgeDialogs custom content card", scrollView != null)
+        assertFalse(scrollView!!.isVerticalScrollBarEnabled)
+        assertEquals(0f, dialog.getButton(DialogInterface.BUTTON_NEGATIVE).elevation, 0f)
+        dialog.dismiss()
+    }
+
     @Test
     fun numericPreferenceWatcherControlsTheVisibleSaveButton() {
         var clicked: Int? = null

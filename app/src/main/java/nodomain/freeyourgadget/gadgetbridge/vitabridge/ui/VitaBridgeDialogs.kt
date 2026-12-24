@@ -921,6 +921,11 @@ object VitaBridgeDialogs {
     private class CappedScrollView(context: Context) : ScrollView(context) {
         var screenFraction: Float = 0.8f
 
+        init {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val screenCap = (context.dp(resources.configuration.screenHeightDp) * screenFraction).toInt()
             val cap = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) screenCap

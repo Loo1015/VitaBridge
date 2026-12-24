@@ -432,6 +432,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         slot.isVisible = true
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         val (card, rows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.SURFACE)
+        rows.clipChildren = false
+        rows.clipToPadding = false
         rows.setPadding(dp(16), dp(14), dp(16), dp(12))
 
         val header = LinearLayout(ctx).apply {
@@ -471,6 +473,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val actions = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1290,6 +1294,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
         val row = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
             setPadding(dp(14), dp(12), dp(14), dp(12))
             isFocusable = true
             VitaBridgeUiMode.applyRippleForeground(this)
