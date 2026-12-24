@@ -81,10 +81,13 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         amazfitActivity.finish()
 
         // 3. Xiaomi Scale S400 -> visible, default MI_HOME
-        val scaleIntent = AuthKeyActivity.newIntent(app, candidate("AA:BB:CC:DD:EE:03"), DeviceType.XIAOMI_SCALE_S400)
+        val scaleIntent = AuthKeyActivity.newIntent(app, candidate("AA:BB:CC:DD:EE:03"), DeviceType.XIAOMI_SCALE_S400, allowSaveForLater = true)
         val scaleActivity = Robolectric.buildActivity(AuthKeyActivity::class.java, scaleIntent).setup().get()
         val scaleBtn = scaleActivity.findViewById<Button>(R.id.vb_auth_key_cloud_fetch_button)
         assertEquals(View.VISIBLE, scaleBtn.visibility)
+        assertEquals(View.VISIBLE, scaleActivity.findViewById<View>(R.id.vb_auth_key_step1_container).visibility)
+        assertEquals(View.VISIBLE, scaleActivity.findViewById<View>(R.id.vb_auth_key_step2_header).visibility)
+        assertEquals(View.VISIBLE, scaleActivity.findViewById<View>(R.id.vb_auth_key_save_later_button).visibility)
         assertEquals(app.getString(R.string.vb_ak_fetch_entry_button_scale), scaleBtn.text.toString())
         scaleBtn.performClick()
         val scaleLaunched = Shadows.shadowOf(scaleActivity).nextStartedActivity
@@ -106,8 +109,42 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
             val activity = Robolectric.buildActivity(AuthKeyActivity::class.java, intent).setup().get()
             val btn = activity.findViewById<Button>(R.id.vb_auth_key_cloud_fetch_button)
             assertEquals("Fetch button must be GONE for $deviceType", View.GONE, btn.visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.vb_auth_key_step1_container).visibility)
+            assertEquals(View.GONE, activity.findViewById<View>(R.id.vb_auth_key_step2_header).visibility)
             activity.finish()
         }
+    }
+
+    @Test
+    fun structuredGuideDialogRendersStepsAndWarningForScaleAndWearable() {
+        val intent = AuthKeyActivity.newIntent(app, candidate("AA:BB:CC:DD:EE:03"), DeviceType.XIAOMI_SCALE_S400)
+        val activity = Robolectric.buildActivity(AuthKeyActivity::class.java, intent).setup().get()
+        for (kind in listOf(
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE,
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_WEARABLE,
+        )) {
+            val view = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper
+                .buildStructuredGuideView(activity, kind)
+            val texts = view.allViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+            assertTrue("Expected step 1 badge", "1" in texts)
+            assertTrue("Expected step 2 badge", "2" in texts)
+            assertTrue("Expected step 3 badge", "3" in texts)
+            assertTrue(
+                "Expected manual script mention",
+                texts.any { it.contains("Xiaomi-cloud-tokens-extractor") },
+            )
+            val dlg = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper.showInAppGuideDialog(
+                activity,
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAuthKeyGuideHelper.AuthKeyGuidance(
+                    formatKind = kind,
+                    helpUrl = "https://vitabridge.org/docs/pairing-key/",
+                    usesVitaBridgeDocs = true,
+                ),
+            ) {}
+            assertTrue(dlg.isShowing)
+            dlg.dismiss()
+        }
+        activity.finish()
     }
 
     @Test
@@ -137,10 +174,12 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         // Mi Fitness stays Idle without password form or WebView, matching Mi Home's anti-risk flow.
         assertTrue(activity.passwordField == null)
         assertTrue(activity.window.decorView.allViews.none { it is WebView })
-        val miFitnessLabels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
-        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_generate) in miFitnessLabels)
-        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in miFitnessLabels)
-        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in miFitnessLabels)
+        val miFitnessButtons = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
+        val miFitnessTexts = activity.window.decorView.allViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_generate) in miFitnessButtons)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in miFitnessButtons)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in miFitnessTexts)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_guide_button) in miFitnessTexts)
 
         // Even if subMode is toggled programmatically, Xiaomi channels stay on browser/QR login.
         activity.selectSubModeForTest(AuthSubMode.PASSWORD)
@@ -154,15 +193,16 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         assertNotNull("Password field must exist in Zepp mode", zeppPwd)
         assertFalse("Zepp password EditText must set isSaveEnabled=false", zeppPwd!!.edit.isSaveEnabled)
 
-        // Mi Home stays Idle until the user clicks, offering browser-first, QR fallback, and manual key.
+        // Mi Home stays Idle until the user clicks, offering browser-first, QR fallback, and manual guidance rows.
         activity.selectProviderForTest(AuthKeyProvider.MI_HOME)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertTrue(activity.passwordField == null)
         val labels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
+        val texts = activity.window.decorView.allViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
         assertTrue(activity.getString(R.string.vb_ak_fetch_qr_generate) in labels)
         assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in labels)
-        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in labels)
-        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_guide_button) in labels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in texts)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_guide_button) in texts)
         assertTrue(activity.window.decorView.allViews.none { it is WebView })
 
         // Verify manual guide remains available when Xiaomi rate-limits the flow.
@@ -170,9 +210,9 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         val state = ReflectionHelpers.getField<MutableStateFlow<UiState>>(vm, "_uiState")
         state.value = UiState.Error(VendorAuthException.ErrorKind.RATE_LIMITED)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
-        val rateLimitLabels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
-        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in rateLimitLabels)
-        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_guide_button) in rateLimitLabels)
+        val rateLimitTexts = activity.window.decorView.allViews.filterIsInstance<TextView>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in rateLimitTexts)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_guide_button) in rateLimitTexts)
 
         // Manual 32-hex normalization strips 0x, spaces, colons, hyphens, and lowercases.
         assertEquals(

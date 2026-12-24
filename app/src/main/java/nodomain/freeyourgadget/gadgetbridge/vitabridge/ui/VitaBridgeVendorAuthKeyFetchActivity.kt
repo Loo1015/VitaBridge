@@ -400,30 +400,32 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun renderManualKeyButton() {
-        bodyContainer.addView(
-            VitaBridgeButtons.full(
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(
+            context = this,
+            level = VitaBridgeSurfaces.Level.SURFACE,
+            topMarginDp = 4,
+            bottomMarginDp = 8,
+        )
+        rows.addView(
+            VitaBridgeRows.row(
                 context = this,
-                text = getString(R.string.vb_ak_fetch_manual_button),
-                tone = VitaBridgeButtons.Tone.SECONDARY,
+                title = getString(R.string.vb_ak_fetch_manual_button),
+                subtitle = getString(R.string.vb_ak_fetch_manual_row_subtitle),
+                showChevron = true,
                 onClick = { showManualKeyDialog() },
-            ).apply {
-                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                }
-            },
+            ).root,
         )
-        bodyContainer.addView(
-            VitaBridgeButtons.full(
+        VitaBridgeSurfaces.addDivider(rows)
+        rows.addView(
+            VitaBridgeRows.row(
                 context = this,
-                text = getString(R.string.vb_ak_fetch_manual_guide_button),
-                tone = VitaBridgeButtons.Tone.TONAL,
+                title = getString(R.string.vb_ak_fetch_manual_guide_button),
+                subtitle = getString(R.string.vb_ak_fetch_manual_guide_subtitle),
+                showChevron = true,
                 onClick = { showManualExtractionGuide() },
-            ).apply {
-                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    bottomMargin = dp(8)
-                }
-            },
+            ).root,
         )
+        bodyContainer.addView(card)
     }
 
     private fun showManualExtractionGuide() {
@@ -671,7 +673,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 VitaBridgeButtons.full(
                     context = this,
                     text = getString(R.string.vb_ak_fetch_qr_cancel),
-                    tone = VitaBridgeButtons.Tone.TONAL,
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
                 ) {
                     viewModel.cancelFlow()
                 }.apply {
@@ -739,7 +741,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 VitaBridgeButtons.full(
                     context = this@VitaBridgeVendorAuthKeyFetchActivity,
                     text = getString(R.string.vb_ak_fetch_qr_refresh),
-                    tone = VitaBridgeButtons.Tone.TONAL,
+                    tone = VitaBridgeButtons.Tone.SECONDARY,
                     horizontalPaddingDp = 12,
                 ) {
                     viewModel.startXiaomiLogin(currentXiaomiLocale(), openBrowserAfter = false)

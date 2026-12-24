@@ -811,6 +811,9 @@
     <string name="vb_devices_authkey_fetch_row">Fetch or update pairing key</string>
     <string name="vb_devices_authkey_fetch_hint">Retrieve from vendor account or enter a 32-char key</string>
     <string name="vb_devices_authkey_saved_toast">Pairing key updated. It will be used on the next connection.</string>
+    <string name="vb_devices_authkey_missing_lamp">Key needed</string>
+    <string name="vb_devices_scale_bindkey_sheet_row">Set up or update Bindkey</string>
+    <string name="vb_devices_scale_bindkey_sheet_hint">Fetch from Mi Home or enter 32-char Bindkey manually</string>
     <string name="vb_devices_hide_hint">Hide from the list while keeping the connection</string>
     <string name="vb_devices_connect_now">Connect now</string>
     <string name="vb_devices_disconnect">Disconnect</string>
@@ -1000,6 +1003,33 @@
     <string name="vb_auth_key_doc_dismiss">Got it</string>
     <string name="vb_auth_key_doc_body_wearable">Why a pairing key is needed\nEncrypted wearables (such as Xiaomi/Redmi bands &amp; watches and Amazfit / Zepp OS devices) negotiate a 32-character Bluetooth key with the vendor server on first pairing. The key stays valid indefinitely unless you unpair the device.\n\nStep 1 · Activate once in the vendor app\nPair and sync the device once in the official vendor app (Mi Fitness or Zepp) so the key is generated.\n\nStep 2 · Get the 32-character key (in-app first, manual fallback if limited)\n• Preferred: Tap “Get from account” inside VitaBridge.\n• Manual extraction (if automatic login is unavailable or rate-limited):\n  1. Desktop extractor (no root): Use Huami-token (argrento/huami-token) for Amazfit / Zepp wearables, or Xiaomi-cloud-tokens-extractor (PiotrMachowski/Xiaomi-cloud-tokens-extractor) for Xiaomi / Redmi wearables (choose your matching account region, e.g. cn/de) and copy the 32-character AuthKey / BLE KEY. Some models also accept your numeric account User ID.\n  2. Rooted phone: Read auth_key or token from the vendor app data directory (com.mi.health or com.xiaomi.hm.health).\n\nStep 3 · Force-stop the vendor app (do NOT unpair!)\n• Never tap Unpair or Factory reset in the vendor app — that immediately invalidates the key. Existing NFC transit and access cards are stored on the hardware secure chip and continue working offline after switching to VitaBridge.\n• Simply force-stop the vendor app for daily use (if you want to keep it installed for occasional NFC card top-ups, access cards, or firmware updates, there is no need to uninstall — just use “Temporarily yield Bluetooth to vendor app” in VitaBridge Devices whenever needed).\n• Paste the key on this screen (missing 0x prefix, spaces, or colons are normalized automatically). If a stale phone bond blocks the handshake, forget the device once in Android Bluetooth settings and reconnect.\n• If your device does not appear during scan, enable “Discoverable” in the vendor app before force-stopping it, turn on “Discover unsupported devices” in scan settings, or use “Add manually by MAC” on the scan screen.</string>
     <string name="vb_auth_key_doc_body_scale">Why this scale needs a Bindkey\nScales like Xiaomi S400 / S800 encrypt weigh-in broadcasts. Save the 32-character Bindkey once so VitaBridge can decrypt readings locally.\n\nStep 1 · Add the scale in Mi Home\nAdd the scale in Mi Home and complete one weigh-in so the Bindkey is generated in the cloud.\n\nStep 2 · Fetch inside VitaBridge (recommended)\nTap “Fetch S400 Bindkey from Mi Home” and sign in. VitaBridge will look for this scale automatically.\n\nStep 3 · Manual extraction if automatic fetch is unavailable or limited\n• Desktop script (no root): Run Xiaomi-cloud-tokens-extractor (GitHub: PiotrMachowski/Xiaomi-cloud-tokens-extractor), sign in, choose your matching region (e.g. cn), and copy the scale’s 32-character BLE KEY (beaconkey / Bindkey).\n• Reuse from Home Assistant: If already set up in Home Assistant (Xiaomi BLE / Mi Home integration), copy the saved 32-character bindkey.\n• Tap “Enter key manually” in VitaBridge and paste it (0x prefix, spaces, colons, and hyphens are stripped automatically).\n\nStep 4 · Weigh normally (do NOT unbind)\nStep on the scale normally and VitaBridge will record the result automatically. Do not unbind or reset the scale in Mi Home, or the Bindkey may change.</string>
+
+    <string name="vb_auth_key_step1_badge">STEP 1</string>
+    <string name="vb_auth_key_step1_title">Get your key</string>
+    <string name="vb_auth_key_step2_badge">STEP 2</string>
+    <string name="vb_auth_key_step2_title">Confirm key &amp; connect</string>
+    <string name="vb_auth_key_save_later_subtitle">You can configure the key later from the Devices tab</string>
+    <string name="vb_auth_key_open_guide_subtitle">No-root extraction scripts, NFC safety &amp; troubleshooting</string>
+
+    <string name="vb_auth_key_rich_intro_scale">Scales like Xiaomi S400 / S800 encrypt weigh-in broadcasts. Save the 32-char Bindkey once to decrypt locally.</string>
+    <string name="vb_auth_key_rich_intro_wearable">Encrypted wearables negotiate a 32-char Bluetooth key on first pairing. It stays valid unless you unpair.</string>
+    <string name="vb_auth_key_rich_s1_scale_title">Add in Mi Home &amp; weigh once</string>
+    <string name="vb_auth_key_rich_s1_scale_body">Pair the scale in Mi Home and complete one weigh-in so the Bindkey is generated.</string>
+    <string name="vb_auth_key_rich_s1_wearable_title">Pair &amp; sync once in vendor app</string>
+    <string name="vb_auth_key_rich_s1_wearable_body">Pair and sync once in Mi Fitness or Zepp so the pairing key is activated.</string>
+    <string name="vb_auth_key_rich_s2_title">Fetch inside VitaBridge first</string>
+    <string name="vb_auth_key_rich_s2_scale_body">Tap “Fetch S400 Bindkey from Mi Home” to retrieve it via Xiaomi’s official page.</string>
+    <string name="vb_auth_key_rich_s2_wearable_body">Tap “Get from account” to retrieve your 32-character key directly.</string>
+    <string name="vb_auth_key_rich_s3_title">Manual fallback if auto-fetch is unavailable</string>
+    <string name="vb_auth_key_rich_m1_scale_title">Option 1 · Desktop script (no root)</string>
+    <string name="vb_auth_key_rich_m1_scale_body">Run Xiaomi-cloud-tokens-extractor (GitHub: PiotrMachowski), select your region (e.g. cn), and copy the scale’s 32-char BLE KEY (beaconkey / Bindkey).</string>
+    <string name="vb_auth_key_rich_m2_scale_title">Option 2 · Reuse from Home Assistant</string>
+    <string name="vb_auth_key_rich_m2_scale_body">If already configured in Home Assistant (Xiaomi BLE / Mi Home), copy its saved 32-char bindkey.</string>
+    <string name="vb_auth_key_rich_m1_wearable_title">Option 1 · Desktop script (no root)</string>
+    <string name="vb_auth_key_rich_m1_wearable_body">• Amazfit / Zepp: Run Huami-token (argrento/huami-token) to print AuthKey.\n• Xiaomi / Redmi: Run Xiaomi-cloud-tokens-extractor (matching region e.g. cn) and copy the 32-char TOKEN / BLE KEY (or numeric User ID where supported).</string>
+    <string name="vb_auth_key_rich_m2_wearable_title">Option 2 · Rooted phone</string>
+    <string name="vb_auth_key_rich_m2_wearable_body">Read auth_key from the vendor app data directory (com.mi.health or com.xiaomi.hm.health).</string>
+    <string name="vb_auth_key_rich_paste_note">Tip: Paste directly into VitaBridge — missing 0x, spaces, colons, and hyphens are normalized automatically.</string>
 
     <string name="discovery_requirements_bluetooth_only_text">Allow Nearby devices (Bluetooth) permission so %1$s can scan and connect to your device.</string>
     <string name="vb_discovery_empty_title">Not seeing your device?</string>

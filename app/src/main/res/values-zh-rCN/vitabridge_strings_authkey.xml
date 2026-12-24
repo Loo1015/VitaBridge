@@ -6,7 +6,9 @@
     <string name="vb_ak_fetch_filled_toast">已自动填入配对密钥，请点击保存并连接。</string>
     <string name="vb_ak_fetch_saved_toast">Bindkey 已保存，正在继续配置设备。</string>
     <string name="vb_ak_fetch_manual_button">手动输入密钥</string>
+    <string name="vb_ak_fetch_manual_row_subtitle">自动获取失效时直接粘贴 32 位密钥</string>
     <string name="vb_ak_fetch_manual_guide_button">查看手动提取教程</string>
+    <string name="vb_ak_fetch_manual_guide_subtitle">查看免 Root 脚本与分步提取说明</string>
     <string name="vb_ak_fetch_manual_guide_short">提取教程</string>
     <string name="vb_ak_fetch_manual_title">输入密钥</string>
     <string name="vb_ak_fetch_manual_body">如果自动获取失效或受限，可按手动教程提取并粘贴 32 位十六进制密钥（自动忽略 0x、空格和冒号）。</string>

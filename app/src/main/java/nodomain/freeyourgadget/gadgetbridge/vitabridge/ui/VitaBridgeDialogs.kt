@@ -284,6 +284,25 @@ object VitaBridgeDialogs {
         return card.show()
     }
 
+    internal fun showCustomContent(
+        context: Context,
+        title: CharSequence,
+        subtitle: CharSequence? = null,
+        bodyView: View,
+        positiveLabel: CharSequence,
+        negativeLabel: CharSequence? = null,
+        onCancel: (() -> Unit)? = null,
+        onPositive: () -> Unit = {},
+    ): AlertDialog {
+        val card = Card(context, title, subtitle, hasInput = false)
+        card.addCustomView(bodyView, topDp = 12)
+        card.addActions(negativeLabel, positiveLabel, onCancel = onCancel) {
+            onPositive()
+            true
+        }
+        return card.show()
+    }
+
     @JvmStatic
     fun createTextInputDialog(
         context: Context,

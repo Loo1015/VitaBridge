@@ -178,18 +178,23 @@ class AuthKeyActivity : AbstractGBActivity() {
             }
         }
 
+        val guidance = resolvedGuidance
+        val accepts32 = currentCoordinator.validateAuthKey("0123456789abcdef0123456789abcdef") ||
+            currentCoordinator.validateAuthKey("0x0123456789abcdef0123456789abcdef")
+        val showCloudFetch = VitaBridgeUiMode.isEnabled() &&
+            BuildConfig.INTERNET_ACCESS &&
+            guidance != null &&
+            guidance.formatKind in setOf(
+                VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_WEARABLE,
+                VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE,
+            ) &&
+            accepts32
+        binding.root.findViewById<View>(R.id.vb_auth_key_step1_container)?.visibility =
+            if (showCloudFetch) View.VISIBLE else View.GONE
+        binding.root.findViewById<View>(R.id.vb_auth_key_step2_header)?.visibility =
+            if (showCloudFetch) View.VISIBLE else View.GONE
+
         binding.root.findViewById<Button>(R.id.vb_auth_key_cloud_fetch_button)?.apply {
-            val guidance = resolvedGuidance
-            val accepts32 = currentCoordinator.validateAuthKey("0123456789abcdef0123456789abcdef") ||
-                currentCoordinator.validateAuthKey("0x0123456789abcdef0123456789abcdef")
-            val showCloudFetch = VitaBridgeUiMode.isEnabled() &&
-                BuildConfig.INTERNET_ACCESS &&
-                guidance != null &&
-                guidance.formatKind in setOf(
-                    VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_WEARABLE,
-                    VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE,
-                ) &&
-                accepts32
             visibility = if (showCloudFetch) View.VISIBLE else View.GONE
             if (showCloudFetch) {
                 text = if (guidance.formatKind == VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE) {
@@ -214,7 +219,9 @@ class AuthKeyActivity : AbstractGBActivity() {
             }
         }
 
-        binding.root.findViewById<Button>(R.id.vb_auth_key_save_later_button)?.apply {
+        binding.root.findViewById<View>(R.id.vb_auth_key_save_later_divider)?.visibility =
+            if (allowSaveForLater) View.VISIBLE else View.GONE
+        binding.root.findViewById<View>(R.id.vb_auth_key_save_later_button)?.apply {
             visibility = if (allowSaveForLater) View.VISIBLE else View.GONE
             setOnClickListener {
                 val resultIntent = Intent().apply {
