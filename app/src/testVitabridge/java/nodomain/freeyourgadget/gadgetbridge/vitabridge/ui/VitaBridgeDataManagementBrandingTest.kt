@@ -129,13 +129,18 @@ class VitaBridgeDataManagementBrandingTest {
             "步数，来自该应用的手动记录（5）",
             zhCtx.getString(R.string.vendor_data_import_app_category_count, "步数", 5),
         )
+        val enAppName = enCtx.getString(R.string.app_name)
+        val zhAppName = zhCtx.getString(R.string.app_name)
+        assertTrue(enAppName.startsWith("VitaBridge"))
+        assertTrue(zhAppName.startsWith("VitaBridge"))
+        assertEquals("VitaBridge", extractStrings(enStringsFile)["app_name"])
         assertEquals(
-            "VitaBridge will now restart.",
-            enCtx.getString(R.string.backup_restore_restart_summary, enCtx.getString(R.string.app_name)),
+            "$enAppName will now restart.",
+            enCtx.getString(R.string.backup_restore_restart_summary, enAppName),
         )
         assertEquals(
-            "VitaBridge 将会重启。",
-            zhCtx.getString(R.string.backup_restore_restart_summary, zhCtx.getString(R.string.app_name)),
+            "$zhAppName 将会重启。",
+            zhCtx.getString(R.string.backup_restore_restart_summary, zhAppName),
         )
     }
 
@@ -182,16 +187,19 @@ class VitaBridgeDataManagementBrandingTest {
         val packages = FileUtils.KNOWN_PACKAGES
         val vbNoPebble = "nodomain.freeyourgadget.vitabridge.nightly_nopebble"
         val vbNightly = "nodomain.freeyourgadget.vitabridge.nightly"
+        val vbDebug = "nodomain.freeyourgadget.vitabridge.debug"
         val vbBase = "nodomain.freeyourgadget.vitabridge"
 
         assertTrue(packages.contains(vbNoPebble))
         assertTrue(packages.contains(vbNightly))
+        assertTrue(packages.contains(vbDebug))
         assertTrue(packages.contains(vbBase))
         assertTrue(packages.contains("nodomain.freeyourgadget.gadgetbridge"))
 
         // Longer VitaBridge suffixes must precede the base package so tryFixPath() does not truncate them.
         assertTrue(packages.indexOf(vbNoPebble) < packages.indexOf(vbBase))
         assertTrue(packages.indexOf(vbNightly) < packages.indexOf(vbBase))
+        assertTrue(packages.indexOf(vbDebug) < packages.indexOf(vbBase))
     }
 
     private fun extractStrings(file: File): Map<String, String> {
