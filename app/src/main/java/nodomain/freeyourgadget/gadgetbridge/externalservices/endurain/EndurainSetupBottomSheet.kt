@@ -26,9 +26,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import android.widget.Toast
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeCustomTabsHelper
 import androidx.fragment.app.viewModels
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
@@ -184,16 +184,10 @@ class EndurainSetupBottomSheet : BottomSheetDialogFragment() {
 
         LOG.info("Launching secure browser for SSO URL: $ssoUrl")
 
-        // Launch Custom Tab (secure browser)
-        val customTabsIntent = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .setUrlBarHidingEnabled(false)
-            .build()
-
         showProgress(true)
 
         try {
-            customTabsIntent.launchUrl(requireContext(), ssoUrl.toUri())
+            VitaBridgeCustomTabsHelper.launchPinned(requireContext(), ssoUrl.toUri())
         } catch (e: Exception) {
             showProgress(false)
             Toast.makeText(

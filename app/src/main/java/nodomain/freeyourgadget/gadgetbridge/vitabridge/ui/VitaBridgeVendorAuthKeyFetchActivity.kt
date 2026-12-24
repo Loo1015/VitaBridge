@@ -58,9 +58,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.browser.customtabs.CustomTabColorSchemeParams
-import androidx.browser.customtabs.CustomTabsClient
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -365,28 +362,6 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         val isBusy = state is UiState.Working
 
         if (opts.provider != AuthKeyProvider.ZEPP) {
-            if (opts.provider != AuthKeyProvider.MI_HOME) {
-                val modeSwitcher = VitaBridgeSegmentedControl.build(
-                    context = this,
-                    labels = listOf(
-                        getText(R.string.vb_ak_fetch_mode_qr),
-                        getText(R.string.vb_ak_fetch_mode_password),
-                    ),
-                    selectedIndex = if (opts.subMode == AuthSubMode.QR) 0 else 1,
-                    minSegmentHeightDp = 40,
-                    allowVerticalOnLargeFont = true,
-                    fillWidth = true,
-                    slideSelection = true,
-                ) { idx ->
-                    captureTypedAccount()
-                    viewModel.selectSubMode(if (idx == 0) AuthSubMode.QR else AuthSubMode.PASSWORD)
-                }
-                modeSwitcher.root.layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    bottomMargin = dp(10)
-                }
-                bodyContainer.addView(modeSwitcher.root)
-            }
-
             renderXiaomiRegionCard(opts, enabled = !isBusy)
         } else {
             renderZeppRegionSwitcher(opts.zeppRegion)
@@ -415,9 +390,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         when {
             state is UiState.Working -> renderWorkingContent(inner, state.stage)
             state is UiState.QrReady -> renderQrContent(inner, state)
-            opts.provider == AuthKeyProvider.MI_HOME ||
-                (opts.provider == AuthKeyProvider.MI_FITNESS && opts.subMode == AuthSubMode.QR) ->
-                renderQrContent(inner, null)
+            opts.provider != AuthKeyProvider.ZEPP -> renderQrContent(inner, null)
             else -> renderPasswordContent(inner, opts)
         }
 
@@ -1315,43 +1288,16 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         val uri = validated.toString().toUri()
         Toast.makeText(this, R.string.vb_ak_fetch_browser_return_toast, Toast.LENGTH_LONG).show()
 
-        val customTabsPkg = runCatching {
-            CustomTabsClient.getPackageName(this, PREFERRED_CUSTOM_TAB_PACKAGES, false)
-                ?: CustomTabsClient.getPackageName(this, null, false)
-        }.getOrNull()
-
-        val builder = CustomTabsIntent.Builder()
-            .setShowTitle(true)
-            .setUrlBarHidingEnabled(false)
-            .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
-            .setDefaultColorSchemeParams(
-                CustomTabColorSchemeParams.Builder()
-                    .setToolbarColor(VitaBridgeUiMode.canvasColor(this))
-                    .build(),
-            )
-
-        if (customTabsPkg != null) {
-            val customTabsIntent = builder.build()
-            customTabsIntent.intent.setPackage(customTabsPkg)
-            customTabsIntent.intent.data = uri
-            try {
-                launchedInTaskCustomTab = true
-                customTabLauncher.launch(customTabsIntent.intent)
-                return
-            } catch (_: ActivityNotFoundException) {
-                launchedInTaskCustomTab = false
-            }
-        }
-
-        launchedInTaskCustomTab = false
         try {
-            builder.build().launchUrl(this, uri)
+            launchedInTaskCustomTab = VitaBridgeCustomTabsHelper.launchPinned(
+                context = this,
+                uri = uri,
+                toolbarColor = VitaBridgeUiMode.canvasColor(this),
+                customTabLauncher = customTabLauncher,
+            )
         } catch (_: ActivityNotFoundException) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, uri))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this, R.string.vb_ak_fetch_no_browser, Toast.LENGTH_LONG).show()
-            }
+            launchedInTaskCustomTab = false
+            Toast.makeText(this, R.string.vb_ak_fetch_no_browser, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -1405,9 +1351,9 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
     }
 
     private fun showMiFitnessRegionPicker(current: MiFitnessRegion?) {
-        val regions: List<MiFitnessRegion?> = listOf(null) + MiFitnessRegion.entries
+        val regions = MiFitnessRegion.entries
         val items = regions.map { VitaBridgeDialogs.ChoiceItem(miFitnessRegionLabel(it)) }
-        val selectedIdx = regions.indexOf(current).coerceAtLeast(0)
+        val selectedIdx = regions.indexOf(current ?: MiFitnessRegion.DEFAULT).coerceAtLeast(0)
         VitaBridgeDialogs.showSingleChoice(
             context = this,
             title = getString(R.string.vb_ak_fetch_region_mi_fitness_label),
@@ -1542,14 +1488,6 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         private const val KEY_XIAOMI_RATE_LIMIT_UNTIL = "xiaomi_rate_limit_until_ms"
         private const val NOTIFICATION_ID_AUTHKEY_RETURN = 0x5642_414B
         private const val AUTH_RETURN_NOTIFICATION_TIMEOUT_MS = 90_000L
-        private val PREFERRED_CUSTOM_TAB_PACKAGES = listOf(
-            "com.android.chrome",
-            "com.chrome.beta",
-            "com.microsoft.emmx",
-            "org.mozilla.firefox",
-            "com.brave.browser",
-            "com.sec.android.app.sbrowser",
-        )
 
         internal fun isTwoFactorCompletionPath(encodedPath: String): Boolean =
             encodedPath.contains("/identity/result/check") ||

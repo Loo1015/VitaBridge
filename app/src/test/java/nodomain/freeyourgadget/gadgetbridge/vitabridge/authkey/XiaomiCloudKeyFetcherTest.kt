@@ -223,7 +223,12 @@ class XiaomiCloudKeyFetcherTest {
         assertEquals("VALID_SVC_TOKEN", session.serviceToken)
         assertEquals("VALID_CUSER", session.cUserId)
 
-        val devices = fetcher.fetchMiFitnessDevices(session, preferredRegion = null)
+        // Default null region must NOT fan out across international hosts.
+        val defaultDevices = fetcher.fetchMiFitnessDevices(session, preferredRegion = null)
+        assertTrue(defaultDevices.isEmpty())
+
+        // Explicitly selecting DE queries de.hlth.io.mi.com and parses both valid keys.
+        val devices = fetcher.fetchMiFitnessDevices(session, preferredRegion = MiFitnessRegion.DE)
         assertEquals(2, devices.size)
         assertEquals("Mi Band 8", devices[0].name)
         assertEquals("0123456789abcdef0123456789abcdef", devices[0].authKey)
@@ -528,6 +533,26 @@ class XiaomiCloudKeyFetcherTest {
         val result = XiaomiCloudKeyFetcher(transport).fetchMiHomeDevices(session, MiHomeRegion.AUTO, target)
         assertEquals(target, result.single().mac)
         assertEquals(setOf("api.io.mi.com"), requestedHosts)
+    }
+
+    @Test
+    fun miFitnessNullRegionQueriesOnlyDefaultHostWithoutFanOut() = runTest {
+        val secret = XiaomiCloudCrypto.encodeBase64(ByteArray(16))
+        val session = XiaomiAuthSession("123", "CU", secret, "test")
+        val requestedHosts = mutableSetOf<String>()
+        val transport = FakeTransport { req ->
+            val url = req.url.toHttpUrl()
+            requestedHosts += url.host
+            val nonce = req.formFields.orEmpty().toMap().getValue("_nonce")
+            VendorHttpResponse(
+                200,
+                emptyMap(),
+                encryptXiaomiResponse("""{"result":{"list":[]}}""", nonce, secret),
+            )
+        }
+        val result = XiaomiCloudKeyFetcher(transport).fetchMiFitnessDevices(session, preferredRegion = null)
+        assertTrue(result.isEmpty())
+        assertEquals(setOf("hlth.io.mi.com"), requestedHosts)
     }
 
     @Test

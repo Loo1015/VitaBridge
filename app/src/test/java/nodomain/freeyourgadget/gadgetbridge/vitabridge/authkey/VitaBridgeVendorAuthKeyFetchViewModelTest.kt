@@ -102,6 +102,7 @@ class VitaBridgeVendorAuthKeyFetchViewModelTest {
         )
         vm.initialize(AuthKeyProvider.MI_HOME, "AA:BB:CC:DD:EE:FF", "S400", ZeppRegion.CHINA)
         assertEquals(MiHomeRegion.CN, vm.options.value.miHomeRegion)
+        assertEquals(MiFitnessRegion.DEFAULT, vm.options.value.miFitnessRegion)
 
         vm.startXiaomiLogin("zh_CN", openBrowserAfter = false)
         advanceUntilIdle()
@@ -230,6 +231,7 @@ class VitaBridgeVendorAuthKeyFetchViewModelTest {
             renderDispatcher = testDispatcher,
         )
         vm.initialize(AuthKeyProvider.ZEPP, "AA:BB:CC:DD:EE:FF", "Watch", ZeppRegion.GLOBAL)
+        assertEquals(MiFitnessRegion.SG, vm.options.value.miFitnessRegion)
         val pwd = "secret".toCharArray()
         vm.submitZeppLogin("user@example.com", pwd)
         testScheduler.runCurrent()

@@ -808,6 +808,9 @@
     <string name="vb_devices_scale_bindkey_unverified">Step on the scale to verify</string>
     <string name="vb_devices_scale_bindkey_action">Set up key</string>
     <string name="vb_devices_scale_bindkey_action_change">Change key</string>
+    <string name="vb_devices_authkey_fetch_row">Fetch or update pairing key</string>
+    <string name="vb_devices_authkey_fetch_hint">Retrieve from vendor account or enter a 32-char key</string>
+    <string name="vb_devices_authkey_saved_toast">Pairing key updated. It will be used on the next connection.</string>
     <string name="vb_devices_hide_hint">Hide from the list while keeping the connection</string>
     <string name="vb_devices_connect_now">Connect now</string>
     <string name="vb_devices_disconnect">Disconnect</string>

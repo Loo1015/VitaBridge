@@ -80,7 +80,7 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         val subMode: AuthSubMode = AuthSubMode.QR,
         val zeppRegion: ZeppRegion = ZeppRegion.CHINA,
         val miHomeRegion: MiHomeRegion = MiHomeRegion.CN,
-        val miFitnessRegion: MiFitnessRegion? = null, // null = Auto (default + international fallback)
+        val miFitnessRegion: MiFitnessRegion? = MiFitnessRegion.DEFAULT,
     )
 
     sealed class UiState {
@@ -179,11 +179,16 @@ class VitaBridgeVendorAuthKeyFetchViewModel(
         } else {
             MiHomeRegion.SG
         }
+        val defaultMiFitnessRegion = if (defaultZeppRegion == ZeppRegion.CHINA) {
+            MiFitnessRegion.DEFAULT
+        } else {
+            MiFitnessRegion.SG
+        }
         _options.value = SelectionOptions(
             provider = defaultProvider,
             zeppRegion = defaultZeppRegion,
             miHomeRegion = defaultMiHomeRegion,
-            miFitnessRegion = null,
+            miFitnessRegion = defaultMiFitnessRegion,
         )
     }
 

@@ -134,12 +134,18 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         val activity = Robolectric.buildActivity(VitaBridgeVendorAuthKeyFetchActivity::class.java, intent).setup().get()
         assertFalse(activity.isFinishing)
 
-        // Switch to Xiaomi password mode and verify password EditText disables state saving.
+        // Mi Fitness stays Idle without password form or WebView, matching Mi Home's anti-risk flow.
+        assertTrue(activity.passwordField == null)
+        assertTrue(activity.window.decorView.allViews.none { it is WebView })
+        val miFitnessLabels = activity.window.decorView.allViews.filterIsInstance<Button>().map { it.text.toString() }.toList()
+        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_generate) in miFitnessLabels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_qr_open_browser) in miFitnessLabels)
+        assertTrue(activity.getString(R.string.vb_ak_fetch_manual_button) in miFitnessLabels)
+
+        // Even if subMode is toggled programmatically, Xiaomi channels stay on browser/QR login.
         activity.selectSubModeForTest(AuthSubMode.PASSWORD)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
-        val xiaomiPwd = activity.passwordField
-        assertNotNull("Password field must exist in Xiaomi password mode", xiaomiPwd)
-        assertFalse("Password EditText must set isSaveEnabled=false", xiaomiPwd!!.edit.isSaveEnabled)
+        assertTrue("Password field must stay hidden on MI_FITNESS", activity.passwordField == null)
 
         // Switch to Zepp channel and verify password EditText disables state saving.
         activity.selectProviderForTest(AuthKeyProvider.ZEPP)
@@ -148,7 +154,7 @@ class VitaBridgeVendorAuthKeyUiTest : TestBase() {
         assertNotNull("Password field must exist in Zepp mode", zeppPwd)
         assertFalse("Zepp password EditText must set isSaveEnabled=false", zeppPwd!!.edit.isSaveEnabled)
 
-        // Mi Home stays Idle until the user clicks, offering QR-first, system browser, and manual key.
+        // Mi Home stays Idle until the user clicks, offering browser-first, QR fallback, and manual key.
         activity.selectProviderForTest(AuthKeyProvider.MI_HOME)
         Shadows.shadowOf(Looper.getMainLooper()).idle()
         assertTrue(activity.passwordField == null)

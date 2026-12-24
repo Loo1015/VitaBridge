@@ -631,19 +631,16 @@ class XiaomiCloudKeyFetcher(
     }
 
     /**
-     * Fetches paired wearable keys from Mi Fitness (`hlth.io.mi.com`).
-     * When [preferredRegion] is null and the default endpoint returns no devices, probes international
-     * regions (`de`, `sg`, `us`, `ru`, `i2`) and returns on the first non-empty hit.
+     * Fetches paired wearable keys from Mi Fitness (`hlth.io.mi.com`) for a single explicit region
+     * (defaulting to [MiFitnessRegion.DEFAULT] when [preferredRegion] is null) to avoid silent
+     * multi-region fan-out right after login that can trigger Xiaomi risk control.
      */
     suspend fun fetchMiFitnessDevices(
         session: XiaomiAuthSession,
         preferredRegion: MiFitnessRegion? = null,
     ): List<FetchedDeviceKey> {
-        val regions = if (preferredRegion != null) {
-            listOf(preferredRegion)
-        } else {
-            listOf(MiFitnessRegion.DEFAULT) + MiFitnessRegion.FALLBACK_INTERNATIONAL_REGIONS
-        }
+        val effectiveRegion = preferredRegion ?: MiFitnessRegion.DEFAULT
+        val regions = listOf(effectiveRegion)
 
         val cookieHeader = buildList {
             if (session.cUserId.isNotEmpty()) add("cUserId=${session.cUserId}")

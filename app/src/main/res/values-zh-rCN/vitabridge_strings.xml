@@ -788,6 +788,9 @@
     <string name="vb_devices_scale_bindkey_unverified">首次称重后验证</string>
     <string name="vb_devices_scale_bindkey_action">配置密钥</string>
     <string name="vb_devices_scale_bindkey_action_change">修改密钥</string>
+    <string name="vb_devices_authkey_fetch_row">获取或更换配对密钥</string>
+    <string name="vb_devices_authkey_fetch_hint">从官方账号获取或手动输入 32 位密钥</string>
+    <string name="vb_devices_authkey_saved_toast">配对密钥已更新，下次连接时自动生效。</string>
     <string name="vb_devices_hide_hint">仅从列表隐藏，不断开连接</string>
     <string name="vb_devices_connect_now">立即连接</string>
     <string name="vb_devices_disconnect">断开连接</string>
