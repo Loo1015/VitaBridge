@@ -4,9 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.RadioGroup
 import android.widget.TextView
@@ -16,6 +19,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -41,6 +45,9 @@ import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.model.FindDeviceTarget
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.util.GB
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -55,7 +62,125 @@ object DefaultDeviceCardItems {
      */
     @JvmStatic
     fun showFindDeviceDialog(context: Context, device: GBDevice) {
-        findDeviceAction(device.deviceCoordinator).onClick(device, context)
+        if (!VitaBridgeUiMode.isEnabled()) {
+            findDeviceAction(device.deviceCoordinator).onClick(device, context)
+            return
+        }
+        if (device.type == DeviceType.VIBRATISSIMO) {
+            val startIntent = Intent(context, VibrationActivity::class.java)
+            startIntent.putExtra(GBDevice.EXTRA_DEVICE, device)
+            context.startActivity(startIntent)
+            return
+        }
+
+        val coordinator = device.deviceCoordinator
+        val deviceTitle = device.aliasOrName?.takeIf { it.isNotBlank() }
+            ?: context.getString(R.string.controlcenter_find_device)
+
+        fun startRingingDialog(target: FindDeviceTarget) {
+            GBApplication.deviceService(device).onFindDevice(true, target)
+            var stopped = false
+            val stopOnce = {
+                if (!stopped) {
+                    stopped = true
+                    GBApplication.deviceService(device).onFindDevice(false, target)
+                }
+            }
+            val subtitle = when (target) {
+                FindDeviceTarget.LEFT -> context.getString(
+                    R.string.vb_core_ui_find_ringing_subtitle_target,
+                    context.getString(R.string.left_earbud),
+                )
+                FindDeviceTarget.RIGHT -> context.getString(
+                    R.string.vb_core_ui_find_ringing_subtitle_target,
+                    context.getString(R.string.right_earbud),
+                )
+                FindDeviceTarget.ALL -> context.getString(R.string.vb_core_ui_find_ringing_subtitle)
+            }
+            val statusRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.vb_bg_box_sunk_r12)
+                setPadding(
+                    VitaBridgeUiMode.dp(context, 14),
+                    VitaBridgeUiMode.dp(context, 12),
+                    VitaBridgeUiMode.dp(context, 14),
+                    VitaBridgeUiMode.dp(context, 12),
+                )
+                addView(
+                    ImageView(context).apply {
+                        setImageResource(R.drawable.ic_vb_find)
+                        setColorFilter(ContextCompat.getColor(context, R.color.vb_ink))
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    },
+                    LinearLayout.LayoutParams(
+                        VitaBridgeUiMode.dp(context, 20),
+                        VitaBridgeUiMode.dp(context, 20),
+                    ).apply {
+                        marginEnd = VitaBridgeUiMode.dp(context, 10)
+                    },
+                )
+                addView(
+                    VitaBridgeStatusLampView(context).apply {
+                        setLamp(
+                            VitaBridgeStatusLampView.Kind.ACTIVE,
+                            context.getString(R.string.vb_core_ui_find_ringing_status),
+                            true,
+                        )
+                    },
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
+            val dialog = VitaBridgeDialogs.showCustomContent(
+                context = context,
+                title = deviceTitle,
+                subtitle = subtitle,
+                bodyView = statusRow,
+                positiveLabel = context.getString(R.string.vb_core_ui_find_stop),
+                negativeLabel = null,
+                onCancel = stopOnce,
+                onPositive = stopOnce,
+            )
+            dialog.setOnDismissListener { stopOnce() }
+        }
+
+        if (coordinator.supportsFindDevicePerEarbud(device)) {
+            val targets = listOf(FindDeviceTarget.ALL, FindDeviceTarget.LEFT, FindDeviceTarget.RIGHT)
+            val items = listOf(
+                VitaBridgeDialogs.ChoiceItem(context.getString(R.string.both_earbuds)),
+                VitaBridgeDialogs.ChoiceItem(context.getString(R.string.left_earbud)),
+                VitaBridgeDialogs.ChoiceItem(context.getString(R.string.right_earbud)),
+            )
+            VitaBridgeDialogs.showSingleChoice(
+                context = context,
+                title = deviceTitle,
+                items = items,
+                selectedIndex = 0,
+                subtitle = context.getString(R.string.earfun_find_headphones_hint),
+                cancelLabel = context.getString(R.string.cancel),
+                positiveLabel = context.getString(R.string.vb_core_ui_find_start),
+                onSelect = { index -> startRingingDialog(targets.getOrElse(index) { FindDeviceTarget.ALL }) },
+            )
+            return
+        }
+
+        if (coordinator.getDeviceKind(device) == DeviceCoordinator.DeviceKind.HEADPHONES) {
+            VitaBridgeDialogs.showConfirm(
+                context = context,
+                title = deviceTitle,
+                message = context.getString(R.string.find_lost_device_message, device.aliasOrName) +
+                    "\n\n" + context.getString(R.string.earfun_find_headphones_hint),
+                positiveLabel = context.getString(R.string.vb_core_ui_find_start),
+                negativeLabel = context.getString(R.string.cancel),
+                onConfirm = { startRingingDialog(FindDeviceTarget.ALL) },
+            )
+            return
+        }
+
+        startRingingDialog(FindDeviceTarget.ALL)
     }
 
     @JvmStatic

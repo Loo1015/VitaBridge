@@ -29,9 +29,11 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageView;
+import android.widget.ListAdapter;
 import android.widget.ListView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -40,7 +42,10 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.NavUtils;
+import androidx.core.content.ContextCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+
+import com.google.android.material.card.MaterialCardView;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,6 +63,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.GenericItem;
 import nodomain.freeyourgadget.gadgetbridge.model.ItemWithDetails;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 
 public class FwAppInstallerActivity extends AbstractGBActivity implements InstallActivity {
@@ -87,6 +93,10 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
     private ListView detailsListView;
     private ItemWithDetailsAdapter detailsAdapter;
     private ArrayList<ItemWithDetails> details = new ArrayList<>();
+    @Nullable
+    private View vbPreviewCard;
+    @Nullable
+    private View vbProgressCard;
 
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
@@ -143,6 +153,7 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
                 setProgressBarVisibility(false);
                 setInstallEnabled(false);
                 setCloseEnabled(true);
+                syncVitaBridgeInstallerChrome();
             }
         }
     };
@@ -157,11 +168,13 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
                 // done!
             }
         }
+        syncVitaBridgeInstallerChrome();
     }
 
     public void setProgressIndeterminate(boolean indeterminate) {
         progressBar.setVisibility(View.VISIBLE);
         progressBar.setIndeterminate(indeterminate);
+        syncVitaBridgeInstallerChrome();
     }
 
     public void setProgressBar(int progress) {
@@ -171,6 +184,7 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
     public void setProgressText(CharSequence text) {
         progressText.setVisibility(View.VISIBLE);
         progressText.setText(text);
+        syncVitaBridgeInstallerChrome();
     }
 
     private void connect() {
@@ -230,6 +244,10 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
         detailsAdapter.setSize(ItemWithDetailsAdapter.SIZE_SMALL);
         detailsListView.setAdapter(detailsAdapter);
 
+        if (VitaBridgeUiMode.isEnabled()) {
+            setupVitaBridgeInstallerChrome();
+        }
+
         setInstallEnabled(false);
         IntentFilter filter = new IntentFilter();
         filter.addAction(GBDevice.ACTION_DEVICE_CHANGED);
@@ -281,8 +299,11 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
             progressBar.setVisibility(View.GONE);
             setInstallEnabled(false);
             setCloseEnabled(true);
+            syncVitaBridgeInstallerChrome();
             return;
         }
+
+        syncVitaBridgeInstallerChrome();
 
         if (!device.isConnected()) {
             if (mayConnect) {
@@ -304,7 +325,11 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
     public boolean onOptionsItemSelected(final MenuItem item) {
         final int itemId = item.getItemId();
         if (itemId == android.R.id.home) {
-            NavUtils.navigateUpFromSameTask(this);
+            if (VitaBridgeUiMode.isEnabled()) {
+                finish();
+            } else {
+                NavUtils.navigateUpFromSameTask(this);
+            }
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -329,6 +354,7 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
         } else {
             previewImage.setVisibility(View.VISIBLE);
         }
+        syncVitaBridgeInstallerChrome();
     }
 
     @Override
@@ -366,6 +392,7 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
     public void clearInstallItems() {
         items.clear();
         itemAdapter.notifyDataSetChanged();
+        syncVitaBridgeInstallerChrome();
     }
 
     @Override
@@ -373,10 +400,113 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
         items.clear();
         items.add(item);
         itemAdapter.notifyDataSetChanged();
+        syncVitaBridgeInstallerChrome();
     }
 
     private void addMessage(String message, int severity) {
         details.add(new GenericItem(message));
         detailsAdapter.notifyDataSetChanged();
+        syncVitaBridgeInstallerChrome();
+    }
+
+    private void setupVitaBridgeInstallerChrome() {
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().hide();
+        }
+        setTopShade(null);
+        VitaBridgeUiMode.syncSystemBars(this);
+
+        final View content = findViewById(android.R.id.content);
+        if (content != null) {
+            VitaBridgeUiMode.applyPaperOrBlackBackground(content);
+        }
+        final View root = findViewById(R.id.vb_installer_root);
+        if (root != null) {
+            VitaBridgeUiMode.applyPaperOrBlackBackground(root);
+        }
+        final View back = findViewById(R.id.vb_installer_back);
+        if (back != null) {
+            VitaBridgeUiMode.applyRippleForeground(back, 20);
+            back.setOnClickListener(v -> finish());
+        }
+        final TextView subtitle = findViewById(R.id.vb_installer_subtitle);
+        if (subtitle != null && device != null) {
+            final String name = device.getAliasOrName();
+            if (name != null && !name.trim().isEmpty()) {
+                subtitle.setText(name);
+                subtitle.setVisibility(View.VISIBLE);
+            } else {
+                subtitle.setVisibility(View.GONE);
+            }
+        }
+        vbPreviewCard = findViewById(R.id.vb_installer_preview_card);
+        vbProgressCard = findViewById(R.id.vb_installer_progress_card);
+
+        if (VitaBridgeUiMode.isContrastingSurfaces(this)) {
+            final int strokeWidth = VitaBridgeUiMode.dp(this, 1);
+            final int strokeColor = ContextCompat.getColor(this, R.color.vb_hair);
+            final int[] cardIds = {
+                    R.id.vb_installer_preview_card,
+                    R.id.vb_installer_info_card,
+                    R.id.vb_installer_progress_card,
+            };
+            for (final int cardId : cardIds) {
+                final View view = findViewById(cardId);
+                if (view instanceof MaterialCardView) {
+                    final MaterialCardView card = (MaterialCardView) view;
+                    card.setStrokeWidth(strokeWidth);
+                    card.setStrokeColor(strokeColor);
+                }
+            }
+        }
+    }
+
+    private void syncVitaBridgeInstallerChrome() {
+        if (!VitaBridgeUiMode.isEnabled()) {
+            return;
+        }
+        if (vbPreviewCard != null) {
+            vbPreviewCard.setVisibility(previewImage.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
+        }
+        if (vbProgressCard != null) {
+            final boolean showProgress = progressBar.getVisibility() == View.VISIBLE
+                    || progressText.getVisibility() == View.VISIBLE
+                    || !details.isEmpty();
+            vbProgressCard.setVisibility(showProgress ? View.VISIBLE : View.GONE);
+        }
+        expandListViewHeight(itemListView);
+        expandListViewHeight(detailsListView);
+    }
+
+    private void expandListViewHeight(@Nullable final ListView listView) {
+        if (listView == null) {
+            return;
+        }
+        final ListAdapter adapter = listView.getAdapter();
+        if (adapter == null) {
+            return;
+        }
+        try {
+            final int count = adapter.getCount();
+            final int widthSpec = listView.getWidth() > 0
+                    ? View.MeasureSpec.makeMeasureSpec(listView.getWidth(), View.MeasureSpec.AT_MOST)
+                    : View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            int totalHeight = listView.getPaddingTop() + listView.getPaddingBottom();
+            for (int i = 0; i < count; i++) {
+                final View child = adapter.getView(i, null, listView);
+                child.measure(widthSpec, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                totalHeight += child.getMeasuredHeight();
+            }
+            if (count > 1) {
+                totalHeight += listView.getDividerHeight() * (count - 1);
+            }
+            final ViewGroup.LayoutParams params = listView.getLayoutParams();
+            if (params != null && params.height != totalHeight) {
+                params.height = count == 0 ? 0 : totalHeight;
+                listView.setLayoutParams(params);
+            }
+        } catch (RuntimeException ignored) {
+            // Keep default WRAP_CONTENT sizing if a test/custom view cannot be measured eagerly.
+        }
     }
 }

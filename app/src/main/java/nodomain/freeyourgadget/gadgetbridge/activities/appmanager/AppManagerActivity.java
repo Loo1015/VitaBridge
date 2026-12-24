@@ -23,6 +23,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
@@ -57,6 +58,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
 import nodomain.freeyourgadget.gadgetbridge.util.BarShade;
 import nodomain.freeyourgadget.gadgetbridge.util.FileUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 
 public class AppManagerActivity extends AbstractGBActivity {
@@ -78,7 +80,26 @@ public class AppManagerActivity extends AbstractGBActivity {
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_fragmentappmanager);
-        if (BarShade.continuesToolbar(this, R.attr.tab_bar_bg)) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            if (getSupportActionBar() != null) {
+                getSupportActionBar().hide();
+            }
+            setTopShade(null);
+            VitaBridgeUiMode.syncSystemBars(this);
+            final View content = findViewById(android.R.id.content);
+            if (content != null) {
+                VitaBridgeUiMode.applyPaperOrBlackBackground(content);
+            }
+            final View root = findViewById(R.id.vb_appmanager_root);
+            if (root != null) {
+                VitaBridgeUiMode.applyPaperOrBlackBackground(root);
+            }
+            final View back = findViewById(R.id.vb_appmanager_back);
+            if (back != null) {
+                VitaBridgeUiMode.applyRippleForeground(back, 20);
+                back.setOnClickListener(v -> finish());
+            }
+        } else if (BarShade.continuesToolbar(this, R.attr.tab_bar_bg)) {
             setTopShade(findViewById(R.id.appmanager_tab_shade));
         }
 
@@ -88,6 +109,19 @@ public class AppManagerActivity extends AbstractGBActivity {
         }
         if (mGBDevice == null) {
             throw new IllegalArgumentException("Must provide a device when invoking this activity");
+        }
+
+        if (VitaBridgeUiMode.isEnabled()) {
+            final TextView subtitle = findViewById(R.id.vb_appmanager_subtitle);
+            if (subtitle != null) {
+                final String deviceName = mGBDevice.getAliasOrName();
+                if (deviceName != null && !deviceName.trim().isEmpty()) {
+                    subtitle.setText(deviceName);
+                    subtitle.setVisibility(View.VISIBLE);
+                } else {
+                    subtitle.setVisibility(View.GONE);
+                }
+            }
         }
 
         final DeviceCoordinator coordinator = mGBDevice.getDeviceCoordinator();
@@ -178,7 +212,11 @@ public class AppManagerActivity extends AbstractGBActivity {
     public boolean onOptionsItemSelected(final MenuItem item) {
         final int itemId = item.getItemId();
         if (itemId == android.R.id.home) {
-            NavUtils.navigateUpFromSameTask(this);
+            if (VitaBridgeUiMode.isEnabled()) {
+                finish();
+            } else {
+                NavUtils.navigateUpFromSameTask(this);
+            }
             return true;
         }
         return super.onOptionsItemSelected(item);

@@ -21,14 +21,21 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import org.slf4j.Logger;
@@ -44,6 +51,8 @@ import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample;
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService;
 import nodomain.freeyourgadget.gadgetbridge.model.HeartRateSample;
 import nodomain.freeyourgadget.gadgetbridge.model.Spo2Sample;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class HeartRateDialog extends Dialog {
     private final GBDevice device;
@@ -61,6 +70,9 @@ public class HeartRateDialog extends Dialog {
     LinearLayout heart_rate_pressure;
 
     TextView heart_rate_dialog_label;
+    @Nullable
+    private VitaBridgeStatusLampView statusLamp;
+    private boolean cleanedUp = false;
 
     final BroadcastReceiver mReceiver = new BroadcastReceiver() {
         @Override
@@ -102,6 +114,14 @@ public class HeartRateDialog extends Dialog {
         heart_rate_dialog_loading_layout.setVisibility(View.GONE);
         heart_rate_dialog_label.setText(getContext().getString(R.string.heart_rate_result));
 
+        if (VitaBridgeUiMode.isEnabled() && statusLamp != null) {
+            statusLamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.OK,
+                    getContext().getString(R.string.vb_core_ui_hr_result_status),
+                    false
+            );
+        }
+
         int heartRate = 0;
         if (result instanceof ActivitySample) {
             ActivitySample sample = (ActivitySample) result;
@@ -127,6 +147,9 @@ public class HeartRateDialog extends Dialog {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            requestWindowFeature(Window.FEATURE_NO_TITLE);
+        }
         super.onCreate(savedInstanceState);
 
         IntentFilter filter = new IntentFilter();
@@ -169,15 +192,77 @@ public class HeartRateDialog extends Dialog {
         heart_rate_dialog_results_layout.setVisibility(View.GONE);
         heart_rate_dialog_loading_layout.setVisibility(View.VISIBLE);
 
+        if (VitaBridgeUiMode.isEnabled()) {
+            final ImageView headerIcon = findViewById(R.id.vb_hr_dialog_icon);
+            if (headerIcon != null) {
+                if (measurement == Measurement.SPO2) {
+                    headerIcon.setImageResource(R.drawable.ic_spo2);
+                    headerIcon.setColorFilter(ContextCompat.getColor(getContext(), R.color.vb_sky));
+                } else {
+                    headerIcon.setImageResource(R.drawable.ic_vb_heart);
+                    headerIcon.setColorFilter(ContextCompat.getColor(getContext(), R.color.vb_coral));
+                }
+            }
+            final TextView subtitle = findViewById(R.id.vb_hr_dialog_subtitle);
+            if (subtitle != null) {
+                final String deviceName = device != null ? device.getAliasOrName() : null;
+                if (deviceName == null || deviceName.trim().isEmpty()) {
+                    subtitle.setVisibility(View.GONE);
+                } else {
+                    subtitle.setText(deviceName);
+                    subtitle.setVisibility(View.VISIBLE);
+                }
+            }
+            statusLamp = findViewById(R.id.vb_hr_dialog_status_lamp);
+            if (statusLamp != null) {
+                statusLamp.setLamp(
+                        VitaBridgeStatusLampView.Kind.ACTIVE,
+                        getContext().getString(R.string.vb_core_ui_hr_measuring_status),
+                        false
+                );
+            }
+            final View closeButton = findViewById(R.id.vb_hr_dialog_close_btn);
+            if (closeButton != null) {
+                closeButton.setOnClickListener(v -> cancel());
+            }
+        }
+
         if (measurement == Measurement.HEART_RATE && device.getDeviceCoordinator().supportsLiveOnlyHeartRateDisplay(device)) {
             GBApplication.deviceService(device).onEnableRealtimeHeartRateMeasurement(true);
         }
 
-        setOnCancelListener(dialogInterface -> {
-            if (device.getDeviceCoordinator().supportsLiveOnlyHeartRateDisplay(device)) {
-                GBApplication.deviceService(device).onEnableRealtimeHeartRateMeasurement(false);
+        setOnCancelListener(dialogInterface -> cleanup());
+        setOnDismissListener(dialogInterface -> cleanup());
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (VitaBridgeUiMode.isEnabled()) {
+            final Window window = getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(0.36f);
+                window.setWindowAnimations(R.style.Animation_VitaBridge_Dialog);
+                final int screenWidthDp = getContext().getResources().getConfiguration().screenWidthDp;
+                final int cardWidthDp = Math.max(1, Math.min(400, screenWidthDp - 48));
+                window.setLayout(VitaBridgeUiMode.dp(getContext(), cardWidthDp + 16), ViewGroup.LayoutParams.WRAP_CONTENT);
             }
+        }
+    }
+
+    private void cleanup() {
+        if (cleanedUp) {
+            return;
+        }
+        cleanedUp = true;
+        if (device.getDeviceCoordinator().supportsLiveOnlyHeartRateDisplay(device)) {
+            GBApplication.deviceService(device).onEnableRealtimeHeartRateMeasurement(false);
+        }
+        try {
             LocalBroadcastManager.getInstance(getContext()).unregisterReceiver(mReceiver);
-        });
+        } catch (IllegalArgumentException ignored) {
+        }
     }
 }

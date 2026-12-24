@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@id/vb_appmanager_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/vb_paper"
+    tools:context=".activities.appmanager.AppManagerActivity">
+
+    <LinearLayout
+        android:id="@+id/appmanager_main_layout"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@id/vb_appmanager_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="20dp"
+            android:paddingBottom="6dp">
+
+            <FrameLayout
+                android:id="@id/vb_appmanager_back"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:clickable="true"
+                android:contentDescription="@string/vb_settings_back"
+                android:focusable="true">
+
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:background="@drawable/vb_bg_round_btn"
+                    android:elevation="2dp"
+                    android:importantForAccessibility="no">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_vb_back"
+                        app:tint="@color/vb_ink" />
+                </FrameLayout>
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@id/vb_appmanager_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/title_activity_appmanager"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@id/vb_appmanager_subtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="@color/vb_ink3"
+                    android:textSize="12.5sp"
+                    android:visibility="gone"
+                    tools:text="Pebble Time"
+                    tools:visibility="visible" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/appmanager_tab_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="8dp">
+
+            <com.google.android.material.tabs.TabLayout
+                android:id="@+id/charts_pagerTabStrip"
+                style="@style/Widget.App.TabLayout.Pill"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_gravity="top"
+                android:background="@drawable/vb_bg_pill_sunk"
+                android:padding="3dp"
+                app:tabIndicatorColor="@color/vb_button_primary_bg"
+                app:tabSelectedTextColor="@color/vb_button_primary_ink"
+                app:tabTextColor="@color/vb_ink2" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <androidx.viewpager2.widget.ViewPager2
+                android:id="@+id/appmanager_pager"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <View
+                android:id="@+id/appmanager_tab_shade"
+                android:layout_width="match_parent"
+                android:layout_height="8dp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+    </LinearLayout>
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentEnd="true"
+        android:layout_alignParentBottom="true"
+        android:layout_gravity="bottom|end"
+        android:layout_margin="20dp"
+        android:contentDescription="@string/appinstaller_install"
+        app:backgroundTint="@color/vb_button_primary_bg"
+        app:borderWidth="0dp"
+        app:elevation="4dp"
+        app:srcCompat="@drawable/ic_file_upload"
+        app:tint="@color/vb_button_primary_ink" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_new"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentEnd="true"
+        android:layout_alignParentBottom="true"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="92dp"
+        android:contentDescription="@string/create_watchface"
+        android:visibility="invisible"
+        app:backgroundTint="@color/vb_sheet"
+        app:borderWidth="0dp"
+        app:elevation="4dp"
+        app:srcCompat="@drawable/ic_add"
+        app:tint="@color/vb_ink" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_store"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentEnd="true"
+        android:layout_alignParentBottom="true"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="92dp"
+        android:contentDescription="@string/appmanager_app_store"
+        android:visibility="invisible"
+        app:backgroundTint="@color/vb_sheet"
+        app:borderWidth="0dp"
+        app:elevation="4dp"
+        app:srcCompat="@drawable/ic_store"
+        app:tint="@color/vb_ink" />
+
+</RelativeLayout>
