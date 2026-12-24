@@ -24,7 +24,7 @@
     <string name="vb_settings_weather_compat_cat">兼容选项</string>
     <string name="vb_settings_weather_compat_collapsed">旧版第三方天气源</string>
     <string name="vb_settings_adv_ext_title">系统与第三方扩展</string>
-    <string name="vb_settings_adv_ext_collapsed">快捷磁贴 · 导航 · 图表与地图等 %1$d 项</string>
+    <string name="vb_settings_adv_ext_collapsed">快捷磁贴 · 导航 · 地图等其余 %1$d 项</string>
     <string name="vb_settings_adv_diag_title">诊断与开发</string>
     <string name="vb_settings_adv_diag_collapsed">诊断反馈 · 调试台 · 蓝牙配对 · 开发者选项</string>
     <string name="vb_settings_outlets_automations_title">定时导出任务</string>

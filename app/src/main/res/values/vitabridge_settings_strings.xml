@@ -24,7 +24,7 @@
     <string name="vb_settings_weather_compat_cat">Compatibility</string>
     <string name="vb_settings_weather_compat_collapsed">Legacy external weather provider</string>
     <string name="vb_settings_adv_ext_title">System &amp; third-party extensions</string>
-    <string name="vb_settings_adv_ext_collapsed">Quick tiles, navigation, charts &amp; %1$d more</string>
+    <string name="vb_settings_adv_ext_collapsed">Quick tiles, navigation, maps &amp; %1$d more</string>
     <string name="vb_settings_adv_diag_title">Diagnostics &amp; developer</string>
     <string name="vb_settings_adv_diag_collapsed">Feedback, debug console, discovery &amp; developer</string>
     <string name="vb_settings_outlets_automations_title">Scheduled export tasks</string>
