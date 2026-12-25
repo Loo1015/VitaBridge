@@ -115,8 +115,15 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
             colorBox.setBackground(background);
 
             // Grey out the text if not enabled.
-            view.findViewById(R.id.calendar_name).setEnabled(enabled);
-            view.findViewById(R.id.calendar_owner_account).setEnabled(enabled);
+            TextView nameView = (TextView) view.findViewById(R.id.calendar_name);
+            TextView accountView = (TextView) view.findViewById(R.id.calendar_owner_account);
+            nameView.setEnabled(enabled);
+            accountView.setEnabled(enabled);
+            if (VitaBridgeUiMode.isEnabled()) {
+                float textAlpha = enabled ? 1.0f : 0.42f;
+                nameView.setAlpha(textAlpha);
+                accountView.setAlpha(textAlpha);
+            }
 
             // If the color selection button is enabled, make it visible if the row is also enabled.
             ImageView colorButton = (ImageView) view.findViewById(R.id.calendar_color_drop_down);
@@ -169,7 +176,8 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
                                 null,
                                 false,
                                 null,
-                                null
+                                null,
+                                false
                         );
                         return;
                     }

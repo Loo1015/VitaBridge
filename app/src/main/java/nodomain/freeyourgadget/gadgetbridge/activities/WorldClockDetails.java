@@ -227,8 +227,14 @@ public class WorldClockDetails extends AbstractGBActivity {
 
     private void showTimeZonePicker() {
         final DialogTimezonePickerBinding pickerBinding = DialogTimezonePickerBinding.inflate(getLayoutInflater());
+        if (VitaBridgeUiMode.isEnabled()
+                && pickerBinding.timezoneSearchLayout.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams lp) {
+            lp.setMarginStart(0);
+            lp.setMarginEnd(0);
+            pickerBinding.timezoneSearchLayout.setLayoutParams(lp);
+        }
         final AlertDialog dialog = VitaBridgeUiMode.isEnabled()
-                ? VitaBridgeDialogs.showCustomViewDialog(
+                ? VitaBridgeDialogs.createCustomViewDialog(
                         this,
                         getString(R.string.world_clock_timezone),
                         null,
@@ -237,7 +243,8 @@ public class WorldClockDetails extends AbstractGBActivity {
                         getString(android.R.string.cancel),
                         true,
                         null,
-                        null
+                        null,
+                        false
                 )
                 : new MaterialAlertDialogBuilder(this)
                         .setTitle(R.string.world_clock_timezone)

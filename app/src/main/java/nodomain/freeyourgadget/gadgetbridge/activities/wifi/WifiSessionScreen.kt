@@ -136,6 +136,7 @@ class WifiSessionScreen(
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_wifi_ftp_explainer, null)
         val doNotShowAgain = view.findViewById<CheckBox>(R.id.wifi_ftp_explainer_dont_show_again)
         if (VitaBridgeUiMode.isEnabled()) {
+            view.setPaddingRelative(0, view.paddingTop, 0, view.paddingBottom)
             doNotShowAgain.buttonTintList = ColorStateList.valueOf(
                 ContextCompat.getColor(activity, R.color.vb_button_primary_bg),
             )
@@ -248,6 +249,7 @@ class WifiSessionScreen(
             val view = LayoutInflater.from(activity).inflate(R.layout.dialog_progress, null)
             progressText = view.findViewById(R.id.progress_text)
             if (VitaBridgeUiMode.isEnabled()) {
+                view.setPaddingRelative(0, view.paddingTop, 0, view.paddingBottom)
                 progressText?.setTextColor(ContextCompat.getColor(activity, R.color.vb_ink2))
                 (view as? ViewGroup)?.let { group ->
                     for (i in 0 until group.childCount) {

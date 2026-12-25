@@ -114,6 +114,55 @@ class VitaBridgeHardwareDialogsBatchTest : TestBase() {
     }
 
     @Test
+    fun createCustomViewDialogNonScrollableReturnsUnshownAndAvoidsScrollView() {
+        val ctx = ContextThemeWrapper(app, R.style.GadgetbridgeTheme)
+        val body = TextView(ctx).apply { text = "Direct body" }
+        val dialog = VitaBridgeDialogs.createCustomViewDialog(
+            context = ctx,
+            title = "Timezone",
+            bodyView = body,
+            positiveLabel = null,
+            negativeLabel = "Cancel",
+            hasInput = true,
+            scrollableBody = false,
+        )
+        assertTrue("createCustomViewDialog must return unshown AlertDialog", !dialog.isShowing)
+        var ancestor: android.view.ViewParent? = body.parent
+        while (ancestor != null) {
+            assertTrue(
+                "scrollableBody = false must not wrap bodyView inside ScrollView",
+                ancestor !is android.widget.ScrollView,
+            )
+            ancestor = ancestor.parent
+        }
+        dialog.show()
+        assertTrue(dialog.isShowing)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun worldClockAndCalendarUseNonScrollableCustomDialogsAndFlatRows() {
+        val worldClockSrc = File(
+            repoRoot,
+            "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/WorldClockDetails.java",
+        ).readText()
+        assertTrue(worldClockSrc.contains("VitaBridgeDialogs.createCustomViewDialog("))
+        assertTrue(!worldClockSrc.contains("VitaBridgeDialogs.showCustomViewDialog("))
+
+        val calSrc = File(
+            repoRoot,
+            "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/CalendarSelectionActivity.java",
+        ).readText()
+        assertTrue(calSrc.contains("nameView.setAlpha(textAlpha)"))
+        assertTrue(calSrc.contains("accountView.setAlpha(textAlpha)"))
+        assertTrue(calSrc.contains("VitaBridgeDialogs.showCustomViewDialog("))
+        assertTrue(calSrc.contains(Regex("""VitaBridgeDialogs\.showCustomViewDialog\([\s\S]*?,\s*false\s*\)""")))
+
+        val calRowDoc = parseXml(File(repoRoot, "app/src/vitabridge/res/layout/item_calendar_selection.xml"))
+        assertEquals("RelativeLayout", calRowDoc.documentElement.tagName)
+    }
+
+    @Test
     fun allMigratedBatch9FilesGuardWithVitaBridgeUiModeAndUseVitaBridgeDialogs() {
         val migratedFiles = listOf(
             "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/wifi/WifiSessionScreen.kt",
