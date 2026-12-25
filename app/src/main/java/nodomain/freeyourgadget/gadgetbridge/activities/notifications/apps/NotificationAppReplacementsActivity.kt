@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -24,6 +25,8 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ItemNotificationAppRepla
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppReplacement
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRepository
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 /**
  * The ordered text replacements of the app in [EXTRA_PACKAGE_NAME].
@@ -33,6 +36,7 @@ class NotificationAppReplacementsActivity : AbstractGBActivity() {
     private lateinit var binding: ActivityNotificationAppReplacementsBinding
     private val adapter = ReplacementAdapter()
     private var dragging = false
+    private var subtitleExtra: CharSequence? = null
 
     /**
      * The order of the rules after the moves of the current drag, or null when no row moved.
@@ -50,7 +54,23 @@ class NotificationAppReplacementsActivity : AbstractGBActivity() {
 
         binding = ActivityNotificationAppReplacementsBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        supportActionBar?.subtitle = intent.getCharSequenceExtra(EXTRA_TITLE)
+        subtitleExtra = intent.getCharSequenceExtra(EXTRA_TITLE)
+        supportActionBar?.subtitle = subtitleExtra
+        if (VitaBridgeUiMode.isEnabled()) {
+            binding.fab.visibility = View.GONE
+            val addPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_action_add),
+            ) {
+                openEditor(NotificationAppReplacementActivity.NEW)
+            }
+            VitaBridgeSubPageChrome.wrap(
+                activity = this,
+                title = getString(R.string.notification_apps_text_replacements),
+                subtitle = subtitleExtra,
+                trailing = addPill,
+            )
+        }
 
         val touchHelper =
             ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
@@ -137,7 +157,7 @@ class NotificationAppReplacementsActivity : AbstractGBActivity() {
         startActivity(
             Intent(this, NotificationAppReplacementActivity::class.java)
                 .putExtra(NotificationAppReplacementActivity.EXTRA_PACKAGE_NAME, appPackageName)
-                .putExtra(NotificationAppReplacementActivity.EXTRA_TITLE, supportActionBar?.subtitle)
+                .putExtra(NotificationAppReplacementActivity.EXTRA_TITLE, subtitleExtra)
                 .putExtra(NotificationAppReplacementActivity.EXTRA_INDEX, index)
         )
     }

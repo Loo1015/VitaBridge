@@ -34,6 +34,8 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.entities.AppSpecificNotificationSetting;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.AbstractNotificationPattern;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class AppSpecificNotificationSettingsDetailActivity extends AbstractGBActivity {
     private AppSpecificNotificationSettingsRepository repository = null;
@@ -65,6 +67,10 @@ public class AppSpecificNotificationSettingsDetailActivity extends AbstractGBAct
         mTextViewVibration = findViewById(R.id.textViewVibration);
 
         mDevice = getIntent().getParcelableExtra(GBDevice.EXTRA_DEVICE);
+        if (mDevice == null) {
+            finish();
+            return;
+        }
         mCoordinator = mDevice.getDeviceCoordinator();
 
         mLedPatternValues.clear();
@@ -110,6 +116,12 @@ public class AppSpecificNotificationSettingsDetailActivity extends AbstractGBAct
 
         String title = getIntent().getStringExtra(AppSpecificNotificationSettingsAppListAdapter.STRING_EXTRA_PACKAGE_TITLE);
         setTitle(title);
+        if (VitaBridgeUiMode.isEnabled()) {
+            final String displayTitle = (title != null && !title.isEmpty())
+                    ? title
+                    : getString(R.string.prefs_wena3_notification_per_app_settings_title);
+            VitaBridgeSubPageChrome.wrap(this, displayTitle, mDevice.getAliasOrName());
+        }
         bundleId = getIntent().getStringExtra(AppSpecificNotificationSettingsAppListAdapter.STRING_EXTRA_PACKAGE_NAME);
 
         repository = new AppSpecificNotificationSettingsRepository(mDevice);
