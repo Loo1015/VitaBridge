@@ -163,10 +163,25 @@ class VitaBridgeNotifAndWidgetUiTest : TestBase() {
 
             val patternInput = activity.findViewById<EditText>(R.id.notification_app_replacement_pattern)
             assertNotNull(patternInput)
+            val saveLabel = findTextViewByText(activity.window.decorView, activity.getString(R.string.save))
+            assertNotNull(saveLabel)
+            var saveWrapper: View? = saveLabel
+            while (saveWrapper != null && saveWrapper.contentDescription?.toString() != activity.getString(R.string.save)) {
+                saveWrapper = saveWrapper.parent as? View
+            }
+            assertNotNull(saveWrapper)
+
             patternInput.setText("([invalid")
             assertEquals(View.GONE, activity.findViewById<View>(R.id.fab_save).visibility)
+            assertFalse(saveWrapper!!.isClickable)
             patternInput.setText("hello")
             assertEquals(View.GONE, activity.findViewById<View>(R.id.fab_save).visibility)
+            assertTrue(saveWrapper.isClickable)
+
+            val replacementXml = File(vitaLayouts, "activity_notification_app_replacement.xml").readText()
+            assertTrue(replacementXml.contains("@color/vb_toggle_chip_bg"))
+            assertTrue(replacementXml.contains("@color/vb_toggle_chip_text"))
+            assertTrue(replacementXml.contains("@color/vb_toggle_chip_stroke"))
         } finally {
             controller.pause().stop().destroy()
         }

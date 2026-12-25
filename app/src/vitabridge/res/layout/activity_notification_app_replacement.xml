@@ -95,7 +95,10 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/title" />
+                            android:text="@string/title"
+                            android:textColor="@color/vb_toggle_chip_text"
+                            app:backgroundTint="@color/vb_toggle_chip_bg"
+                            app:strokeColor="@color/vb_toggle_chip_stroke" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/notification_app_replacement_target_body"
@@ -103,7 +106,10 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/notification_apps_notification_body" />
+                            android:text="@string/notification_apps_notification_body"
+                            android:textColor="@color/vb_toggle_chip_text"
+                            app:backgroundTint="@color/vb_toggle_chip_bg"
+                            app:strokeColor="@color/vb_toggle_chip_stroke" />
 
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/notification_app_replacement_target_both"
@@ -111,7 +117,10 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="@string/moondrop_touch_earbud_both" />
+                            android:text="@string/moondrop_touch_earbud_both"
+                            android:textColor="@color/vb_toggle_chip_text"
+                            app:backgroundTint="@color/vb_toggle_chip_bg"
+                            app:strokeColor="@color/vb_toggle_chip_stroke" />
                     </com.google.android.material.button.MaterialButtonToggleGroup>
 
                     <com.google.android.material.materialswitch.MaterialSwitch

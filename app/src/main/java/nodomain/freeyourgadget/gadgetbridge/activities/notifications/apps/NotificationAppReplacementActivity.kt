@@ -13,6 +13,7 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityNotificationAppR
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppReplacement
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppReplacementTarget
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRules
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
@@ -138,8 +139,14 @@ class NotificationAppReplacementActivity : AbstractGBActivity() {
         canSave = value.pattern.isNotEmpty() && patternError == null && replacementError == null
         if (VitaBridgeUiMode.isEnabled()) {
             binding.fabSave.visibility = View.GONE
-            savePill?.isEnabled = canSave
-            savePill?.alpha = if (canSave) 1f else 0.45f
+            savePill?.let { pill ->
+                VitaBridgeButtons.updateRowCapsule(
+                    wrapper = pill,
+                    text = getString(R.string.save),
+                    tone = VitaBridgeButtons.Tone.PRIMARY,
+                    enabled = canSave,
+                )
+            }
         } else if (canSave) {
             binding.fabSave.show()
         } else {

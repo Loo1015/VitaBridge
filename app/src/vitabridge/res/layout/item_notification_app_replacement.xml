@@ -24,10 +24,10 @@
 
         <ImageView
             android:id="@+id/notification_app_replacement_drag_handle"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:contentDescription="@string/widgets_drag_to_reorder"
-            android:padding="8dp"
+            android:padding="12dp"
             android:src="@drawable/ic_drag_handle"
             app:tint="@color/vb_ink3" />
 
@@ -73,11 +73,12 @@
 
         <ImageButton
             android:id="@+id/notification_app_replacement_delete"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="4dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/delete"
+            android:padding="12dp"
             android:src="@drawable/ic_delete"
             app:tint="@color/vb_coral" />
     </LinearLayout>
