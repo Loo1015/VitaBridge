@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 设备页空白态 -->
+    <string name="vb_devices_empty_title">暂无已配对设备</string>
+    <string name="vb_devices_empty_subtitle">配对手环、手表或体脂秤，自动同步每日健康数据</string>
+    <!-- 运动详情页标签 -->
+    <string name="vb_workout_detail_date_time_pattern" formatted="false">M月d日 HH:mm</string>
+    <string name="vb_workout_detail_duration">%1$s · %2$d 分钟</string>
+    <string name="vb_workout_detail_hr_curve_zones">心率 · 区间</string>
+    <string name="vb_workout_detail_notes">运动备注</string>
+    <string name="vb_workout_detail_open_full">查看完整轨迹与图表</string>
+</resources>

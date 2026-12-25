@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- VitaBridge Devices tab Direction A empty state (brand-neutral) -->
+    <string name="vb_devices_empty_title">No devices yet</string>
+    <string name="vb_devices_empty_subtitle">Pair a band, watch or scale to sync your daily health data automatically</string>
+    <!-- Workout detail localized labels -->
+    <string name="vb_workout_detail_date_time_pattern" formatted="false">MMM d HH:mm</string>
+    <string name="vb_workout_detail_duration">%1$s · %2$d min</string>
+    <string name="vb_workout_detail_hr_curve_zones">Heart rate · Zones</string>
+    <string name="vb_workout_detail_notes">Workout notes</string>
+    <string name="vb_workout_detail_open_full">View full track &amp; charts</string>
+</resources>
