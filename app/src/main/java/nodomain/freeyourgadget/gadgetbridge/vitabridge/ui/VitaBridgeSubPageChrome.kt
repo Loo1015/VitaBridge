@@ -60,6 +60,7 @@ object VitaBridgeSubPageChrome {
         subtitle: CharSequence? = null,
         trailing: View? = null,
         onBack: () -> Unit = { activity.onBackPressedDispatcher.onBackPressed() },
+        avoidKeyboard: Boolean = true,
     ): Handle? {
         if (!VitaBridgeUiMode.isEnabled()) return null
 
@@ -99,11 +100,11 @@ object VitaBridgeSubPageChrome {
             setTag(R.id.vb_pref_styler_tag, WRAP_TAG)
         }
 
+        val baseTypes = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        val insetTypes = if (avoidKeyboard) baseTypes or WindowInsetsCompat.Type.ime() else baseTypes
         ViewCompat.setOnApplyWindowInsetsListener(wrapper) { v, insets ->
-            val bars: Insets = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
-            )
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            val safeArea: Insets = insets.getInsets(insetTypes)
+            v.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom)
             insets
         }
 

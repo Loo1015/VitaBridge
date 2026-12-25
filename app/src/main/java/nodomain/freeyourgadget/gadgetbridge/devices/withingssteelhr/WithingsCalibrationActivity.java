@@ -189,6 +189,24 @@ public class WithingsCalibrationActivity extends AbstractGBActivity {
         if (device.getType() == DeviceType.WITHINGS_STEEL_HR) {
             modeGroup.setVisibility(View.GONE);
             if (modeSeg != null) modeSeg.setVisibility(View.GONE);
+        } else if (VitaBridgeUiMode.isEnabled() && modeSeg != null && modeAppBtn != null && modeCrownBtn != null) {
+            modeGroup.setVisibility(View.GONE);
+            List<TextView> modeButtons = Arrays.asList(modeAppBtn, modeCrownBtn);
+            VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, crownMode ? 1 : 0);
+            modeAppBtn.setOnClickListener(v -> {
+                if (!crownMode) return;
+                if (modeAppRadio != null) modeAppRadio.setChecked(true);
+                crownMode = false;
+                VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, 0);
+                updateUI();
+            });
+            modeCrownBtn.setOnClickListener(v -> {
+                if (crownMode) return;
+                if (modeCrownRadio != null) modeCrownRadio.setChecked(true);
+                crownMode = true;
+                VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, 1);
+                updateUI();
+            });
         } else {
             modeGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
                 @Override
@@ -197,23 +215,6 @@ public class WithingsCalibrationActivity extends AbstractGBActivity {
                     updateUI();
                 }
             });
-            if (VitaBridgeUiMode.isEnabled() && modeSeg != null && modeAppBtn != null && modeCrownBtn != null) {
-                modeGroup.setVisibility(View.GONE);
-                List<TextView> modeButtons = Arrays.asList(modeAppBtn, modeCrownBtn);
-                VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, crownMode ? 1 : 0);
-                modeAppBtn.setOnClickListener(v -> {
-                    if (modeAppRadio != null) modeAppRadio.setChecked(true);
-                    crownMode = false;
-                    VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, 0);
-                    updateUI();
-                });
-                modeCrownBtn.setOnClickListener(v -> {
-                    if (modeCrownRadio != null) modeCrownRadio.setChecked(true);
-                    crownMode = true;
-                    VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, 1);
-                    updateUI();
-                });
-            }
         }
 
         updateUI();

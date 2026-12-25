@@ -108,6 +108,7 @@ public class MusicManagerActivity extends AbstractGBActivity {
 
     private FloatingActionButton fabMusicUpload;
     private FloatingActionButton fabMusicPlaylistAdd;
+    private View uploadPill;
 
 
     private MaterialToolbar bottomToolbar;
@@ -155,7 +156,7 @@ public class MusicManagerActivity extends AbstractGBActivity {
         }
 
         if (VitaBridgeUiMode.isEnabled()) {
-            final View uploadPill = VitaBridgeSubPageChrome.actionPill(
+            uploadPill = VitaBridgeSubPageChrome.actionPill(
                     this,
                     getString(R.string.vb_v2_music_upload),
                     () -> {
@@ -214,12 +215,12 @@ public class MusicManagerActivity extends AbstractGBActivity {
         playlistChipsContainer = findViewById(R.id.vb_music_playlist_chips);
         final View retryBtn = findViewById(R.id.vb_music_empty_retry);
         if (retryBtn != null) {
-            retryBtn.setOnClickListener(v -> {
+            retryBtn.setOnClickListener(v -> wifiSessionScreen.runWhenReady(() -> {
                 loadTimedOut = false;
                 if (emptyCard != null) emptyCard.setVisibility(View.GONE);
                 startLoading(8000);
                 GBApplication.deviceService(mGBDevice).onMusicListReq();
-            });
+            }, null));
         }
 
         musicDeviceInfo = findViewById(R.id.music_device_info);
@@ -346,6 +347,9 @@ public class MusicManagerActivity extends AbstractGBActivity {
         }
         if(count > 0) {
             hideActionButtons();
+            if (uploadPill != null) {
+                uploadPill.setVisibility(View.GONE);
+            }
             bottomToolbar.setVisibility(View.VISIBLE);
             selectionInfo.setText(VitaBridgeUiMode.isEnabled()
                     ? getString(R.string.vb_v2_music_selected, count)
@@ -358,6 +362,9 @@ public class MusicManagerActivity extends AbstractGBActivity {
             selectionDelete.setVisibility(deleteSupported ? View.VISIBLE : View.GONE);
         } else {
             bottomToolbar.setVisibility(View.GONE);
+            if (uploadPill != null) {
+                uploadPill.setVisibility(View.VISIBLE);
+            }
             showActionButtons();
         }
     }
@@ -422,11 +429,13 @@ public class MusicManagerActivity extends AbstractGBActivity {
         final boolean showEmpty = (loadingView == null || loadingView.getVisibility() != View.VISIBLE)
                 && musicList.isEmpty();
         emptyCard.setVisibility(showEmpty ? View.VISIBLE : View.GONE);
-        if (showEmpty && loadTimedOut) {
+        if (showEmpty) {
             final TextView t = findViewById(R.id.vb_music_empty_title);
             final TextView d = findViewById(R.id.vb_music_empty_desc);
             if (t != null) t.setText(R.string.vb_v2_music_empty_title);
-            if (d != null) d.setText(R.string.vb_v2_music_empty_desc);
+            if (d != null) d.setText(loadTimedOut
+                    ? R.string.vb_v2_music_empty_desc
+                    : R.string.vb_v2_music_empty_list_desc);
         }
     }
 
@@ -463,7 +472,8 @@ public class MusicManagerActivity extends AbstractGBActivity {
                 if (playlistsSpinner != null) {
                     playlistsSpinner.setSelection(idx);
                 }
-                renderPlaylistChips();
+                musicAdapter.clearSelectedItems();
+                updateCurrentMusicList();
             });
             if (pl.getId() != 0) {
                 chip.setOnLongClickListener(v -> {
@@ -530,7 +540,7 @@ public class MusicManagerActivity extends AbstractGBActivity {
         wifiSessionScreen.runWhenReady(() -> {
             loadTimedOut = false;
             if (emptyCard != null) emptyCard.setVisibility(View.GONE);
-            startLoading(8000);
+            startLoading(VitaBridgeUiMode.isEnabled() ? 8000 : 0);
             GBApplication.deviceService(mGBDevice).onMusicListReq();
         }, this::finish);
     }

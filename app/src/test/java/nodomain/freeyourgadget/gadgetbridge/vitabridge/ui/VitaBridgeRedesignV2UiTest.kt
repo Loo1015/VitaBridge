@@ -176,4 +176,56 @@ class VitaBridgeRedesignV2UiTest : TestBase() {
             controller.pause().stop().destroy()
         }
     }
+
+    @Test
+    fun heartRateSpectrumViewMeasuresAndDrawsWithoutMaxLabelForLthr() {
+        val spectrum = VitaBridgeHeartRateSpectrumView(
+            android.view.ContextThemeWrapper(app, R.style.GadgetbridgeTheme),
+        )
+        spectrum.setThresholds(130, 145, 155, 165, 175, 172, showMaxLabel = false)
+        spectrum.measure(
+            View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        assertTrue(spectrum.measuredHeight > 0)
+        spectrum.layout(0, 0, 320, spectrum.measuredHeight)
+        val bitmap = android.graphics.Bitmap.createBitmap(320, spectrum.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)
+        spectrum.draw(android.graphics.Canvas(bitmap))
+    }
+
+    @Test
+    fun multipointPairPillUpdatesLabelAndClickabilityViaRowCapsule() {
+        val ctx = android.view.ContextThemeWrapper(app, R.style.GadgetbridgeTheme)
+        val pill = VitaBridgeSubPageChrome.actionPill(ctx, ctx.getString(R.string.bluetooth_multipoint_pair_new)) {}
+        VitaBridgeButtons.updateRowCapsule(
+            wrapper = pill,
+            text = ctx.getString(R.string.bluetooth_multipoint_pair_stop),
+            tone = VitaBridgeButtons.Tone.PRIMARY,
+            enabled = false,
+        )
+        assertEquals(ctx.getString(R.string.bluetooth_multipoint_pair_stop), pill.contentDescription.toString())
+        assertEquals(false, pill.isEnabled)
+        assertEquals(false, pill.isClickable)
+        val label = pill.findViewById<TextView>(R.id.vb_button_pill)
+        assertEquals(ctx.getString(R.string.bluetooth_multipoint_pair_stop), label.text.toString())
+    }
+
+    @Test
+    fun auditFixInvariantsHoldAcrossHrMusicAndInstaller() {
+        var dir: java.io.File? = java.io.File(System.getProperty("user.dir")).absoluteFile
+        while (dir != null && !java.io.File(dir, "settings.gradle.kts").isFile) dir = dir.parentFile
+        val root = checkNotNull(dir)
+
+        val hrFrag = java.io.File(root, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/heartratezones/HeartRateSettingsFragment.java").readText()
+        assertTrue(hrFrag.contains(Regex("""calculationMethodSpinner\.setSelection\(index\);\s+updateZones\(\);""")))
+        assertTrue(hrFrag.contains("vb_hr_reset_all_btn"))
+
+        val music = java.io.File(root, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/musicmanager/MusicManagerActivity.java").readText()
+        assertTrue(music.contains("updateCurrentMusicList();"))
+        assertTrue(music.contains("startLoading(VitaBridgeUiMode.isEnabled() ? 8000 : 0);"))
+
+        val appInstallerXml = java.io.File(root, "app/src/vitabridge/res/layout/activity_appinstaller.xml").readText()
+        assertTrue(appInstallerXml.contains("?android:attr/windowBackground"))
+        assertTrue(!appInstallerXml.contains("@color/vb_paper"))
+    }
 }

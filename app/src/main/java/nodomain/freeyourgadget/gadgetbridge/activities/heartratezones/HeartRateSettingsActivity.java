@@ -67,8 +67,7 @@ public class HeartRateSettingsActivity extends AbstractGBActivity {
                     getString(R.string.vb_v2_hr_save),
                     () -> {
                         final Fragment f = getSupportFragmentManager().findFragmentByTag(fragmentTag());
-                        if (f instanceof HeartRateSettingsFragment hrFrag) {
-                            hrFrag.saveCurrentConfigFromChrome();
+                        if (f instanceof HeartRateSettingsFragment hrFrag && hrFrag.saveCurrentConfigFromChrome()) {
                             GB.toast(this, R.string.save_configuration, Toast.LENGTH_SHORT, GB.INFO);
                         }
                     }

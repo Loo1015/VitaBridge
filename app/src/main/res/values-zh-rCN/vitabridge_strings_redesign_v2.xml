@@ -19,9 +19,10 @@
     <string name="vb_v2_music_new_playlist">+ 新建</string>
     <string name="vb_v2_music_empty_title">暂未读取到手表音乐</string>
     <string name="vb_v2_music_empty_desc">等待设备响应超时，请确认手表已连接并支持本地音乐存储后再重试。</string>
+    <string name="vb_v2_music_empty_list_desc">当前歌单暂无歌曲。</string>
     <string name="vb_v2_music_retry">重新加载</string>
     <string name="vb_v2_music_selected">已选 %1$d 首</string>
-    <string name="vb_v2_action_add">添加域名</string>
+    <string name="vb_v2_action_add">添加</string>
     <string name="vb_v2_action_new">新建</string>
     <string name="vb_v2_action_refresh">刷新</string>
     <string name="vb_v2_action_upload">上传</string>

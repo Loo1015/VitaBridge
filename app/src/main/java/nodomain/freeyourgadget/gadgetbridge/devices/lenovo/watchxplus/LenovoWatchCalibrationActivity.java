@@ -40,6 +40,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 public class LenovoWatchCalibrationActivity extends AbstractGBActivity {
 
     private static final String STATE_DEVICE = "stateDevice";
+    private static final String STATE_SELECTED_HAND = "selected_hand";
     private GBDevice device;
 
     private NumberPicker pickerHour, pickerMinute, pickerSecond;
@@ -184,12 +185,17 @@ public class LenovoWatchCalibrationActivity extends AbstractGBActivity {
     protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putParcelable(STATE_DEVICE, device);
+        outState.putInt(STATE_SELECTED_HAND, selectedHandIndex);
     }
 
     @Override
     protected void onRestoreInstanceState(Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
         device = savedInstanceState.getParcelable(STATE_DEVICE);
+        selectedHandIndex = savedInstanceState.getInt(STATE_SELECTED_HAND, 0);
+        if (VitaBridgeUiMode.isEnabled()) {
+            syncDialViews();
+        }
     }
 
     @Override

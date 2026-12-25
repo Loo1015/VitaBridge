@@ -140,6 +140,11 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
                 calcRow.setVisibility(View.VISIBLE);
                 calcRow.setOnClickListener(v -> showCalcMethodPicker());
             }
+            final View resetBtn = view.findViewById(R.id.vb_hr_reset_all_btn);
+            if (resetBtn != null) {
+                resetBtn.setVisibility(View.VISIBLE);
+                resetBtn.setOnClickListener(v -> confirmResetAllZones());
+            }
         }
 
         updateData();
@@ -158,23 +163,29 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         inflater.inflate(R.menu.menu_heart_rate_zones, menu);
     }
 
+    private void confirmResetAllZones() {
+        if (spec == null) {
+            return;
+        }
+        new MaterialAlertDialogBuilder(this.requireContext())
+                .setTitle(R.string.hr_settings_zones_remove_all)
+                .setMessage(this.getString(R.string.hr_settings_zones_remove_all_description))
+                .setIcon(R.drawable.ic_warning)
+                .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
+                    spec.clearConfig();
+                    config = spec.getDeviceConfig();
+                    updateData();
+                })
+                .setNegativeButton(android.R.string.no, null)
+                .show();
+    }
+
     @Override
     public boolean onMenuItemSelected(@NonNull final MenuItem item) {
         final int itemId = item.getItemId();
         if (itemId == R.id.hr_zones_reset_all) {
             if (spec != null) {
-                new MaterialAlertDialogBuilder(this.requireContext())
-                        .setTitle(R.string.hr_settings_zones_remove_all)
-                        .setMessage(this.getString(R.string.hr_settings_zones_remove_all_description))
-                        .setIcon(R.drawable.ic_warning)
-                        .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                            spec.clearConfig();
-                            config = spec.getDeviceConfig();
-                            updateData();
-                        })
-                        .setNegativeButton(android.R.string.no, null)
-                        .show();
-
+                confirmResetAllZones();
                 return true;
             }
         }
@@ -211,10 +222,12 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         return config.get(pos);
     }
 
-    void saveCurrentConfigFromChrome() {
-        if (spec != null && config != null && !config.isEmpty()) {
+    boolean saveCurrentConfigFromChrome() {
+        if (spec != null && getSelectedHRConfig() != null) {
             saveCurrentConfig();
+            return true;
         }
+        return false;
     }
 
     private void showCalcMethodPicker() {
@@ -241,6 +254,7 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
                 getString(R.string.ok),
                 index -> {
                     binding.hrSettingsZones.calculationMethodSpinner.setSelection(index);
+                    updateZones();
                     return kotlin.Unit.INSTANCE;
                 }
         );
@@ -285,6 +299,7 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
 
         binding.hrSettingsLimits.limitHighHr.setText(String.valueOf(hrConfig.getWarningHRLimit()));
         binding.hrSettingsLimits.highHrWarning.setChecked(hrConfig.getWarningEnable());
+        updateZones();
 
     }
 
@@ -294,6 +309,8 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
             return;
 
         final CalculateMethodItem calcMethod = (CalculateMethodItem) binding.hrSettingsZones.calculationMethodSpinner.getSelectedItem();
+        if (calcMethod == null)
+            return;
 
         HeartRateZones selected = null;
         List<HeartRateZones> methods = hrConfig.getConfigByMethods();
@@ -357,7 +374,8 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
                         selected.getZone3(),
                         selected.getZone4(),
                         selected.getZone5(),
-                        selected.getHRThreshold()
+                        selected.getHRThreshold(),
+                        calcMethod.getMethod() != HeartRateZones.CalculationMethod.LTHR
                 );
             }
         }

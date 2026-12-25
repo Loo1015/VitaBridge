@@ -22,6 +22,7 @@
     <item name="vb_hr_spectrum_view" type="id" />
     <item name="vb_hr_calc_method_row" type="id" />
     <item name="vb_hr_calc_method_chip" type="id" />
+    <item name="vb_hr_reset_all_btn" type="id" />
 
     <!-- Music Manager v2 -->
     <item name="vb_music_playlist_scroll" type="id" />
@@ -37,6 +38,7 @@
     <item name="vb_firewall_empty_card" type="id" />
     <item name="vb_workout_tpl_empty_card" type="id" />
     <item name="vb_multipoint_control_card" type="id" />
+    <item name="vb_multipoint_button_divider" type="id" />
     <item name="vb_multipoint_button_container" type="id" />
 
     <!-- Calibration v2 -->

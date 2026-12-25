@@ -19,6 +19,7 @@
     <string name="vb_v2_music_new_playlist">+ New</string>
     <string name="vb_v2_music_empty_title">No music loaded</string>
     <string name="vb_v2_music_empty_desc">Timed out waiting for the watch. Make sure it is connected and supports local music storage.</string>
+    <string name="vb_v2_music_empty_list_desc">No tracks found in this playlist yet.</string>
     <string name="vb_v2_music_retry">Reload</string>
     <string name="vb_v2_music_selected">%1$d selected</string>
     <string name="vb_v2_action_add">Add</string>

@@ -16,6 +16,7 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityMultipointPairin
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableArrayListCompat
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
@@ -56,6 +57,7 @@ class MultipointPairingActivity : AbstractGBActivity() {
                 trailing = pill,
             )
             findViewById<View?>(R.id.vb_multipoint_button_container)?.visibility = View.GONE
+            findViewById<View?>(R.id.vb_multipoint_button_divider)?.visibility = View.GONE
         }
 
         initViews()
@@ -175,8 +177,18 @@ class MultipointPairingActivity : AbstractGBActivity() {
         val canPair = isPairingNewDeviceSupported &&
             gbDevice.isInitialized && isMultipointEnabled && devices.count { it.isConnected } < 2
         binding.buttonPairNewDevice.isEnabled = canPair
-        pairPill?.isEnabled = canPair
-        pairPill?.alpha = if (canPair) 1f else 0.45f
+        syncPairPill(canPair)
+    }
+
+    private fun syncPairPill(canPair: Boolean) {
+        pairPill?.let { pill ->
+            VitaBridgeButtons.updateRowCapsule(
+                wrapper = pill,
+                text = binding.buttonPairNewDevice.text,
+                tone = VitaBridgeButtons.Tone.PRIMARY,
+                enabled = canPair,
+            )
+        }
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -199,13 +211,7 @@ class MultipointPairingActivity : AbstractGBActivity() {
         } else {
             getString(R.string.bluetooth_multipoint_pair_new)
         }
-        pairPill?.let { pill ->
-            pill.isEnabled = canPair
-            pill.alpha = if (canPair) 1f else 0.45f
-            if (pill is android.widget.TextView) {
-                pill.text = binding.buttonPairNewDevice.text
-            }
-        }
+        syncPairPill(canPair)
 
         deviceAdapter.allowAction = gbDevice.isInitialized && isMultipointEnabled
         deviceAdapter.notifyDataSetChanged()

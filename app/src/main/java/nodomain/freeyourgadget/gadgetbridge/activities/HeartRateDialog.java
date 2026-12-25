@@ -135,6 +135,9 @@ public class HeartRateDialog extends Dialog {
                 btn.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                         ContextCompat.getColor(getContext(), R.color.vb_button_primary_bg)));
                 btn.setTextColor(ContextCompat.getColor(getContext(), R.color.vb_button_primary_ink));
+                if (btn instanceof com.google.android.material.button.MaterialButton mb) {
+                    mb.setStrokeWidth(0);
+                }
             }
         }
 

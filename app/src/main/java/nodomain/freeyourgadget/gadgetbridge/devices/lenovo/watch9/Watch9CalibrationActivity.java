@@ -39,6 +39,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 public class Watch9CalibrationActivity extends AbstractGBActivity {
 
     private static final String STATE_DEVICE = "stateDevice";
+    private static final String STATE_SELECTED_HAND = "selected_hand";
     GBDevice device;
 
     NumberPicker pickerHour, pickerMinute, pickerSecond;
@@ -183,12 +184,17 @@ public class Watch9CalibrationActivity extends AbstractGBActivity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putParcelable(STATE_DEVICE, device);
+        outState.putInt(STATE_SELECTED_HAND, selectedHandIndex);
     }
 
     @Override
     protected void onRestoreInstanceState(Bundle savedInstanceState) {
         super.onRestoreInstanceState(savedInstanceState);
         device = savedInstanceState.getParcelable(STATE_DEVICE);
+        selectedHandIndex = savedInstanceState.getInt(STATE_SELECTED_HAND, 0);
+        if (VitaBridgeUiMode.isEnabled()) {
+            syncDialViews();
+        }
     }
 
     @Override

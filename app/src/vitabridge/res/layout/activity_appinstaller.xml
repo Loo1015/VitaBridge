@@ -5,7 +5,7 @@
     android:id="@id/vb_installer_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vb_paper"
+    android:background="?android:attr/windowBackground"
     android:orientation="vertical"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerActivity">
 
@@ -258,7 +258,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/vb_paper"
+        android:background="?android:attr/windowBackground"
         android:orientation="vertical"
         android:paddingHorizontal="20dp"
         android:paddingTop="8dp"
