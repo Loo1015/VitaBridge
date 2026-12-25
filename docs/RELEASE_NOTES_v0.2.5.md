@@ -4,12 +4,12 @@
 
 **Visual polish, unified sub-pages, cleaner device settings & Xiaomi fixes** (`versionCode: TBD`, package `nodomain.freeyourgadget.vitabridge` — installs directly over `v0.2.0`–`v0.2.4` and `v0.1.0-beta.1`–`beta.4`, and runs alongside upstream Gadgetbridge).
 
-> This release sharpens light and dark contrast with deeper borderless device tiles and graphite-black primary buttons, brings the remaining legacy screens and dialogs into VitaBridge's card layout, reorganizes device settings into clearer sections, caches verified update downloads, and fixes the Xiaomi display settings crash and calendar sync issues.
+> This release sharpens light and dark contrast with deeper borderless device tiles and high-contrast primary buttons, brings the remaining legacy screens and dialogs into VitaBridge's card layout, reorganizes device settings into clearer sections, caches verified update downloads, and fixes the Xiaomi display settings crash and calendar sync issues.
 
 ## What's New & Fixed
 
 - **Refined Visuals & Unified Sub-Pages**:
-  - Updated the light and dark palette: deeper borderless mineral-teal device tiles stand out clearly from the background, primary buttons use graphite black with neutral tonal controls, and teal accents are reserved for the bottom navigation bar.
+  - Updated the light and dark palette: deeper borderless mineral-teal device tiles stand out clearly from the background, primary buttons use high-contrast neutral fills (graphite black in light mode, soft white in dark mode) with neutral tonal controls, and teal accent pills are reserved for the bottom navigation bar.
   - Updated remaining legacy screens and dialogs to match VitaBridge's card layout, covering battery history charts, heart-rate measurement and zones, find device, route map summaries, device app and firmware installers, the GPX route installer, music and playlist management, watch file and FTP browsers, generic weight scale readings, notification filters and replacements, widget screen editors, and hybrid-watch calibration screens.
 - **Cleaner Device Settings & Accurate Shortcut Tiles**:
   - Reorganized device hardware settings into clearer sections and focused sub-pages instead of long flat lists, and hid duplicate or low-use legacy entries.
@@ -24,8 +24,8 @@
 
 ## Upgrading
 
-- **From `v0.2.0`–`v0.2.4` or `v0.1.0-beta.1`–`beta.4`**: Install the APK directly over your existing release build (or update in-app via **Settings → About & help → Check for updates**) — same signing key, so your database, paired devices, imported batches, and cloud session are preserved.
-- **From a local Debug build**: Back up your data under **Settings → Backup & migration**, uninstall the old Debug APK, then install this Release APK. Local `vitabridgeDebug` builds use a separate `.debug` package name and can run alongside the release app.
+- **From `v0.2.0`–`v0.2.4` or `v0.1.0-beta.1`–`beta.4`**: Install the APK directly over your existing release build (or update in-app via **Settings → About & Help → Check for updates**) — same signing key, so your database, paired devices, imported batches, and cloud session are preserved.
+- **From a local Debug build**: Back up your data under **Settings → Backup & Migration**, uninstall the old Debug APK, then install this Release APK. Local `vitabridgeDebug` builds use a separate `.debug` package name and can run alongside the release app.
 
 ## Verification
 
@@ -44,12 +44,12 @@
 
 **配色细节打磨、遗留页面统一、设备设置整理与小米问题修复**（`versionCode: TBD`，包名 `nodomain.freeyourgadget.vitabridge`，可直接覆盖 `v0.2.0`–`v0.2.4` 及 `v0.1.0-beta.1`–`beta.4` 升级，并可与原版 Gadgetbridge 共存）。
 
-> 这一版加深了无描边矿青色设备磁贴在浅色背景下的边界感，主按钮统一改为石墨黑并收紧青色强调色范围；把剩余的旧版二级页面和弹窗统一为 VitaBridge 卡片样式，整理了设备硬件设置分类，修复了应用内更新安装包复用与按钮卡死，以及小米显示设置崩溃和日历同步问题。
+> 这一版加深了无描边矿青色设备磁贴在浅色背景下的边界感，主按钮统一改为高对比中性色并收紧青色强调胶囊范围；把剩余的旧版二级页面和弹窗统一为 VitaBridge 卡片样式，整理了设备硬件设置分类，修复了应用内更新安装包复用与按钮卡死，以及小米显示设置崩溃和日历同步问题。
 
 ### 更新内容
 
 - **配色细节打磨与遗留页面统一**：
-  - 调整深浅色配色：矿青色设备磁贴略微加深、不加描边，在浅色背景下边界更清楚；主操作按钮改用石墨黑配中性次级按钮，青色强调色仅保留在底部导航栏。
+  - 调整深浅色配色：矿青色设备磁贴略微加深、不加描边，在浅色背景下边界更清楚；主操作按钮改用高对比中性色（浅色为石墨黑、深色为柔白）搭配中性次级按钮，青色强调胶囊仅保留在底部导航栏。
   - 将剩余旧版页面与弹窗统一为 VitaBridge 卡片样式，覆盖电池历史曲线、心率测量与区间、查找设备、轨迹地图摘要、应用与固件安装、GPX 路线安装、手表音乐与歌单管理、文件与 FTP 浏览、通用体脂秤读数、通知过滤与替换、小组件屏幕编辑以及指针表校准等页面。
 - **设备设置整理与快捷磁贴修正**：
   - 把设备硬件设置按用途重新分组并拆分为更清晰的二级页，折叠或隐藏重复、低频的旧版入口。
