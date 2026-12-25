@@ -65,7 +65,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:importantForAccessibility="no"
-                app:indicatorColor="@color/vb_teal"
+                app:indicatorColor="@color/vb_button_primary_bg"
                 app:indicatorTrackGapSize="0dp"
                 app:trackColor="@color/vb_sunk"
                 app:trackCornerRadius="3dp"
@@ -145,7 +145,7 @@
         android:layout_alignParentBottom="true"
         android:layout_margin="20dp"
         android:contentDescription="@string/alarm_add"
-        app:backgroundTint="@color/vb_teal"
+        app:backgroundTint="@color/vb_button_primary_bg"
         app:srcCompat="@drawable/ic_add"
-        app:tint="@color/vb_paper" />
+        app:tint="@color/vb_button_primary_ink" />
 </RelativeLayout>

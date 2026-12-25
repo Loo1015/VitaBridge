@@ -620,6 +620,17 @@ public class MusicManagerActivity extends AbstractGBActivity {
     private void deleteMusicConfirm(final GBDeviceMusic music) {
         ArrayList<Integer> list = new ArrayList<>();
         list.add(music.getId());
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showConfirmAction(
+                    this,
+                    getString(R.string.delete),
+                    getString(R.string.music_delete_confirm_description, music.getTitle()),
+                    getString(R.string.delete),
+                    true,
+                    () -> deleteMusicFromDevice((GBDeviceMusicPlaylist) playlistsSpinner.getSelectedItem(), list)
+            );
+            return;
+        }
 
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.delete)
@@ -633,6 +644,17 @@ public class MusicManagerActivity extends AbstractGBActivity {
     }
 
     private void deleteMusicMultipleConfirm(final ArrayList<Integer> list) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showConfirmAction(
+                    this,
+                    getString(R.string.delete),
+                    getString(R.string.music_delete_multiple_confirm_description, list.size()),
+                    getString(R.string.delete),
+                    true,
+                    () -> deleteMusicFromDevice((GBDeviceMusicPlaylist) playlistsSpinner.getSelectedItem(), list)
+            );
+            return;
+        }
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.delete)
                 .setMessage(this.getString(R.string.music_delete_multiple_confirm_description, list.size()))
@@ -670,6 +692,22 @@ public class MusicManagerActivity extends AbstractGBActivity {
     }
 
     private void addMusicPlaylist() {
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showTextInputAction(
+                    this,
+                    getString(R.string.music_new_playlist),
+                    "",
+                    null,
+                    getString(android.R.string.ok),
+                    false,
+                    playlistName -> {
+                        if (!playlistName.trim().isEmpty()) {
+                            addPlaylistToDevice(playlistName.trim());
+                        }
+                    }
+            );
+            return;
+        }
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
 
@@ -696,6 +734,22 @@ public class MusicManagerActivity extends AbstractGBActivity {
     private void renameMusicPlaylist(GBDeviceMusicPlaylist playlist) {
         if(playlist.getId() == 0)
             return;
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showTextInputAction(
+                    this,
+                    getString(R.string.music_rename_playlist),
+                    playlist.getName(),
+                    null,
+                    getString(R.string.save),
+                    false,
+                    playlistName -> {
+                        if (!playlistName.trim().isEmpty()) {
+                            renamePlaylistOnDevice(playlist, playlistName.trim());
+                        }
+                    }
+            );
+            return;
+        }
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setText(playlist.getName());
@@ -723,6 +777,17 @@ public class MusicManagerActivity extends AbstractGBActivity {
     private void deleteMusicPlaylist(GBDeviceMusicPlaylist playlist) {
         if(playlist.getId() == 0)
             return;
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showConfirmAction(
+                    this,
+                    getString(R.string.delete),
+                    getString(R.string.music_delete_confirm_description, playlist.getName()),
+                    getString(R.string.delete),
+                    true,
+                    () -> deletePlaylistFromDevice(playlist)
+            );
+            return;
+        }
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.delete)
                 .setMessage(this.getString(R.string.music_delete_confirm_description, playlist.getName()))
@@ -735,14 +800,36 @@ public class MusicManagerActivity extends AbstractGBActivity {
     }
 
     private void addMusicSongToPlaylist(final ArrayList<Integer> list) {
-        final Spinner dPlaylists = new Spinner(this);
-
         List<GBDeviceMusicPlaylist> dialogPlaylists = new ArrayList<>();
         for (GBDeviceMusicPlaylist playlist : playlists) {
             if (playlist.getId() != 0) {
                 dialogPlaylists.add(playlist);
             }
         }
+        if (VitaBridgeUiMode.isEnabled()) {
+            if (dialogPlaylists.isEmpty()) return;
+            List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>();
+            for (GBDeviceMusicPlaylist pl : dialogPlaylists) {
+                items.add(new VitaBridgeDialogs.ChoiceItem(pl.getName(), null));
+            }
+            VitaBridgeDialogs.showSingleChoice(
+                    this,
+                    getString(R.string.music_add_to_playlist),
+                    items,
+                    -1,
+                    null,
+                    getString(android.R.string.cancel),
+                    null,
+                    index -> {
+                        if (index >= 0 && index < dialogPlaylists.size()) {
+                            addMusicToDevicePlaylist(dialogPlaylists.get(index), list);
+                        }
+                        return kotlin.Unit.INSTANCE;
+                    }
+            );
+            return;
+        }
+        final Spinner dPlaylists = new Spinner(this);
 
         ArrayAdapter<GBDeviceMusicPlaylist> dialogPlaylistAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, dialogPlaylists);
         dialogPlaylistAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);

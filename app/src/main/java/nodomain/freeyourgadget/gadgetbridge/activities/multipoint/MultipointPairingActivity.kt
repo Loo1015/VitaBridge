@@ -17,6 +17,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableArrayListCompat
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
@@ -250,6 +251,20 @@ class MultipointPairingActivity : AbstractGBActivity() {
 
     private fun forgetDevice(device: MultipointDevice) {
         val name = device.name ?: device.address
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showConfirm(
+                context = this,
+                title = getString(R.string.bluetooth_multipoint_forget),
+                message = getString(R.string.bluetooth_multipoint_forget_message, name),
+                positiveLabel = getString(R.string.delete),
+                destructive = true,
+            ) {
+                val intent = Intent(ACTION_MULTIPOINT_FORGET_DEVICE)
+                intent.putExtra(EXTRA_DEVICE_ADDRESS, device.address)
+                sendDeviceIntent(intent)
+            }
+            return
+        }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.bluetooth_multipoint_forget)
             .setMessage(getString(R.string.bluetooth_multipoint_forget_message, name))

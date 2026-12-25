@@ -397,6 +397,52 @@ object VitaBridgeDialogs {
 
     @JvmStatic
     @JvmOverloads
+    fun showConfirmAction(
+        context: Context,
+        title: CharSequence?,
+        message: CharSequence? = null,
+        positiveLabel: CharSequence,
+        destructive: Boolean = false,
+        onConfirm: Runnable,
+    ): AlertDialog = showConfirm(
+        context = context,
+        title = title,
+        message = message,
+        positiveLabel = positiveLabel,
+        destructive = destructive,
+        onConfirm = { onConfirm.run() },
+    )
+
+    @JvmStatic
+    @JvmOverloads
+    fun showTextInputAction(
+        context: Context,
+        title: CharSequence,
+        initialText: String = "",
+        hint: CharSequence? = null,
+        positiveLabel: CharSequence = context.getText(R.string.save),
+        allowEmpty: Boolean = false,
+        onConfirm: java.util.function.Consumer<String>,
+    ): AlertDialog = showTextInput(
+        context = context,
+        title = title,
+        field = InputFieldSpec(
+            hint = hint,
+            initialText = initialText,
+            selectAllOnFocus = initialText.isNotEmpty(),
+            validator = if (allowEmpty) null else { value ->
+                if (value.isBlank()) context.getText(R.string.vb_dialog_invalid_value) else null
+            },
+        ),
+        positiveLabel = positiveLabel,
+        onConfirm = { value ->
+            onConfirm.accept(value)
+            true
+        },
+    )
+
+    @JvmStatic
+    @JvmOverloads
     fun showConfirm(
         context: Context,
         title: CharSequence?,

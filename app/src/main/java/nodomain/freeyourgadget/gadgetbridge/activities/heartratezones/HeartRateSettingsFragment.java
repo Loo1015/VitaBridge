@@ -167,6 +167,21 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         if (spec == null) {
             return;
         }
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showConfirmAction(
+                    requireContext(),
+                    getString(R.string.hr_settings_zones_remove_all),
+                    getString(R.string.hr_settings_zones_remove_all_description),
+                    getString(R.string.delete),
+                    true,
+                    () -> {
+                        spec.clearConfig();
+                        config = spec.getDeviceConfig();
+                        updateData();
+                    }
+            );
+            return;
+        }
         new MaterialAlertDialogBuilder(this.requireContext())
                 .setTitle(R.string.hr_settings_zones_remove_all)
                 .setMessage(this.getString(R.string.hr_settings_zones_remove_all_description))

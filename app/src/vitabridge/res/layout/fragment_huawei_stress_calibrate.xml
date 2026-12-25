@@ -46,7 +46,7 @@
                     android:indeterminate="false"
                     android:max="60"
                     android:progress="60"
-                    app:indicatorColor="@color/vb_teal"
+                    app:indicatorColor="@color/vb_button_primary_bg"
                     app:indicatorSize="200dp"
                     app:trackColor="@color/vb_sunk"
                     app:trackThickness="10dp" />

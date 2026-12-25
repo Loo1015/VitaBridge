@@ -149,8 +149,8 @@
         android:layout_margin="16dp"
         android:contentDescription="@string/ok"
         android:visibility="gone"
-        android:tint="@android:color/white"
-        app:backgroundTint="@color/vb_teal"
+        app:tint="@color/vb_button_primary_ink"
+        app:backgroundTint="@color/vb_button_primary_bg"
         app:srcCompat="@drawable/ic_done" />
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

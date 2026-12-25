@@ -26,7 +26,7 @@
         android:layout_alignParentBottom="true"
         android:layout_margin="20dp"
         android:contentDescription="@string/add_world_clock"
-        app:backgroundTint="@color/vb_teal"
+        app:backgroundTint="@color/vb_button_primary_bg"
         app:srcCompat="@drawable/ic_add"
-        app:tint="@color/vb_paper" />
+        app:tint="@color/vb_button_primary_ink" />
 </RelativeLayout>

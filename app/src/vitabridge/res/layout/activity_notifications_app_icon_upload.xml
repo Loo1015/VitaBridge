@@ -70,6 +70,6 @@
             style="?android:attr/progressBarStyleLarge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:indeterminateTint="@color/vb_teal" />
+            android:indeterminateTint="@color/vb_button_primary_bg" />
     </RelativeLayout>
 </RelativeLayout>
