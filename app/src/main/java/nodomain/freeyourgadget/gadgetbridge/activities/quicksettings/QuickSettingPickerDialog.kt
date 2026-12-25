@@ -64,7 +64,7 @@ object QuickSettingPickerDialog {
                 title = title,
                 items = choices,
                 selectedIndex = selectedIndex,
-                subtitle = null,
+                subtitle = if (flat.isEmpty()) context.getString(R.string.qs_tile_no_preferences_supported) else null,
                 cancelLabel = context.getString(android.R.string.cancel),
                 positiveLabel = null,
             ) { idx ->

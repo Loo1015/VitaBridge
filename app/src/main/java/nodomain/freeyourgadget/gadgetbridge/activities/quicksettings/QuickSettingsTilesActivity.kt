@@ -43,6 +43,11 @@ class QuickSettingsTilesActivity : AbstractGBActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (VitaBridgeUiMode.isEnabled()) {
+            theme.applyStyle(R.style.ThemeOverlay_App_Translucent, true)
+            window?.setBackgroundDrawableResource(android.R.color.transparent)
+            supportActionBar?.hide()
+        }
         val tileIndex = intent.getIntExtra(EXTRA_TILE_INDEX, -1)
         if (tileIndex in 0 until NUM_TILES) {
             showDevicePicker(tileIndex)

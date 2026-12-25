@@ -34,15 +34,6 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/health_connect_permissions_rationale_title"
-                    android:textColor="@color/vb_ink"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
                     android:lineSpacingExtra="4dp"
                     android:text="@string/health_connect_permissions_rationale_message"
                     android:textColor="@color/vb_ink2"

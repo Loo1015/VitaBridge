@@ -27,6 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.PermissionsRationaleActiv
 import nodomain.freeyourgadget.gadgetbridge.activities.quicksettings.QuickSettingsTilesActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.vendorimport.VendorDataImportActivity
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -133,6 +134,16 @@ class VitaBridgeVendorAndQsUiTest : TestBase() {
         val controller = Robolectric.buildActivity(QuickSettingsTilesActivity::class.java, Intent()).setup()
         try {
             val activity = controller.get()
+            assertFalse("Translucent QS Activity must not show ActionBar", activity.supportActionBar?.isShowing == true)
+            val tv = android.util.TypedValue()
+            assertTrue(
+                "Translucent QS Activity theme must preserve windowIsTranslucent",
+                activity.theme.resolveAttribute(android.R.attr.windowIsTranslucent, tv, true) && tv.data != 0,
+            )
+            val bg = activity.window?.decorView?.background
+            if (bg is android.graphics.drawable.ColorDrawable) {
+                assertEquals(android.graphics.Color.TRANSPARENT, bg.color)
+            }
             val dialog = ShadowDialog.getLatestDialog() as? AlertDialog
             assertNotNull("Expected Direction A AlertDialog for QS tile list", dialog)
             assertTrue(dialog!!.isShowing)
