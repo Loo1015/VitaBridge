@@ -70,6 +70,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.AssembledWorkoutsResult
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.UnifiedWorkout
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSafExporter
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WeeklyWorkoutStats
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
@@ -1253,6 +1254,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         prefs.workoutInboxTreeUri = uri.toString()
         prefs.workoutInboxDisplayName = displayName
         prefs.workoutInboxLastScanMs = 0L
+        VitaBridgeScheduler.reschedulePeriodicSync(ctx)
         triggerInboxAutoScan(force = true, showToastOnResult = true)
     }
 
@@ -1269,6 +1271,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             }
         }
         prefs.clearWorkoutInbox()
+        VitaBridgeScheduler.reschedulePeriodicSync(ctx)
         Toast.makeText(ctx, getString(R.string.vb_import_folder_disabled_toast), Toast.LENGTH_SHORT).show()
     }
 

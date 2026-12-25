@@ -458,7 +458,9 @@ object VitaBridgeBluetoothYieldManager {
     }
 
     private fun buildExpiryPendingIntent(appCtx: Context): PendingIntent {
-        val intent = Intent(ACTION_YIELD_EXPIRY_ALARM).setPackage(appCtx.packageName)
+        val intent = Intent(appCtx, VitaBridgeYieldExpiryReceiver::class.java).apply {
+            action = ACTION_YIELD_EXPIRY_ALARM
+        }
         return PendingIntent.getBroadcast(
             appCtx,
             ALARM_REQUEST_CODE,

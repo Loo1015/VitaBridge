@@ -35,6 +35,8 @@ object VitaBridgeScheduler {
     private const val CLOUD_PERIODIC_WORK = "VitaBridgePeriodicSync_Cloud"
     private const val WEBHOOK_PERIODIC_WORK = "VitaBridgePeriodicSync_Webhook"
     private const val SAF_PERIODIC_WORK = "VitaBridgePeriodicSync_Saf"
+    internal const val WORKOUT_INBOX_PERIODIC_WORK = "VitaBridgePeriodicSync_WorkoutInbox"
+    internal const val WORKOUT_INBOX_INTERVAL_MINUTES = 60
     const val ONE_TIME_WORK_NAME = "VitaBridgeOneTimeSync"
 
     @JvmStatic
@@ -59,6 +61,11 @@ object VitaBridgeScheduler {
             workManager, SAF_PERIODIC_WORK, VitaBridgeSyncWorker.MODE_SAF,
             prefs.safIntervalMinutes, NetworkType.NOT_REQUIRED,
             prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+        )
+        scheduleSink(
+            workManager, WORKOUT_INBOX_PERIODIC_WORK, VitaBridgeSyncWorker.MODE_INBOX,
+            WORKOUT_INBOX_INTERVAL_MINUTES, NetworkType.NOT_REQUIRED,
+            !prefs.workoutInboxTreeUri.isNullOrBlank()
         )
     }
 

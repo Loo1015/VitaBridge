@@ -71,5 +71,6 @@ class VitaBridgeSyncWorker(
         const val MODE_CLOUD = "cloud"
         const val MODE_WEBHOOK = "webhook"
         const val MODE_SAF = "saf"
+        const val MODE_INBOX = "inbox"
     }
 }

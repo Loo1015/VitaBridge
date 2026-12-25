@@ -408,23 +408,29 @@ object VitaBridgeScalePowerManager {
                 hardwareWatchedAddresses.clear()
                 LOG.debug("Stopped hardware-filtered scale BLE scan (no active listening scales)")
             } else {
-                val filters = targetScales.map { dev ->
-                    ScanFilter.Builder().setDeviceAddress(dev.address).build()
-                }
-                val settings = ScanSettings.Builder()
-                    .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
-                    .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
-                    .build()
-                scanner.stopScan(pendingIntent)
-                val status = scanner.startScan(filters, settings, pendingIntent)
-                if (status == 0) {
-                    val watched = targetScales.mapNotNull { it.address?.trim()?.uppercase(Locale.US) }
+                val validAddresses = validHardwareScanAddresses(targetScales.map { it.address })
+                if (validAddresses.isEmpty()) {
+                    scanner.stopScan(pendingIntent)
                     hardwareWatchedAddresses.clear()
-                    hardwareWatchedAddresses.addAll(watched)
-                    LOG.info("Registered hardware-filtered PendingIntent BLE scan for {} scale(s)", filters.size)
+                    LOG.debug("Stopped hardware-filtered scale BLE scan (no valid MAC addresses)")
                 } else {
-                    hardwareWatchedAddresses.clear()
-                    LOG.warn("Hardware-filtered PendingIntent BLE scan failed with status={}", status)
+                    val filters = validAddresses.map { addr ->
+                        ScanFilter.Builder().setDeviceAddress(addr).build()
+                    }
+                    val settings = ScanSettings.Builder()
+                        .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+                        .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+                        .build()
+                    scanner.stopScan(pendingIntent)
+                    val status = scanner.startScan(filters, settings, pendingIntent)
+                    if (status == 0) {
+                        hardwareWatchedAddresses.clear()
+                        hardwareWatchedAddresses.addAll(validAddresses)
+                        LOG.info("Registered hardware-filtered PendingIntent BLE scan for {} scale(s)", filters.size)
+                    } else {
+                        hardwareWatchedAddresses.clear()
+                        LOG.warn("Hardware-filtered PendingIntent BLE scan failed with status={}", status)
+                    }
                 }
             }
         }.onFailure { e ->
@@ -432,6 +438,19 @@ object VitaBridgeScalePowerManager {
             LOG.warn("Failed updating hardware-filtered scale BLE scan: {}", e.message)
         }
     }
+
+    internal fun validHardwareScanAddresses(rawAddresses: Collection<String?>): List<String> =
+        rawAddresses.mapNotNull { raw ->
+            val norm = normalizeAddress(raw)
+            if (norm.isNotEmpty() && BluetoothAdapter.checkBluetoothAddress(norm)) {
+                norm
+            } else {
+                if (!raw.isNullOrBlank()) {
+                    LOG.warn("Skipping hardware scale BLE scan filter for invalid MAC address")
+                }
+                null
+            }
+        }.distinct()
 
     /**
      * Called by [VitaBridgeScaleWakeReceiver] when the BLE controller detects a paired scale's
