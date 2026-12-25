@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_ft_search_files_hint">Search files…</string>
+    <string name="vb_ft_files_empty_title">No files in this folder</string>
+    <string name="vb_ft_files_empty_desc">Exported files and device folders will appear here.</string>
+    <string name="vb_ft_copy">Copy</string>
+    <string name="vb_ft_find_phone_title">Your wearable is ringing this phone</string>
+    <string name="vb_ft_find_phone_desc">Tap below to silence the alert.</string>
+    <string name="vb_ft_scale_title">Weight scale</string>
+    <string name="vb_ft_scale_live_label">Live measurement</string>
+    <string name="vb_ft_scale_hint">Step on your scale to receive a weight reading, then tap Record to save it.</string>
+</resources>

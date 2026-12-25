@@ -46,6 +46,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.FileUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class FileManagerActivity extends AbstractGBActivity implements MenuProvider {
     private static final Logger LOG = LoggerFactory.getLogger(FileManagerActivity.class);
@@ -53,12 +55,15 @@ public class FileManagerActivity extends AbstractGBActivity implements MenuProvi
     public static final String EXTRA_PATH = "path";
 
     private SearchView searchView;
+    private View emptyCard;
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_file_manager);
-        addMenuProvider(this);
+        if (!VitaBridgeUiMode.isEnabled()) {
+            addMenuProvider(this);
+        }
 
         final RecyclerView fileListView = findViewById(R.id.fileListView);
         fileListView.setLayoutManager(new LinearLayoutManager(this));
@@ -92,15 +97,39 @@ public class FileManagerActivity extends AbstractGBActivity implements MenuProvi
         if (actionBar != null) {
             actionBar.setTitle(directory.getName());
         }
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeSubPageChrome.wrap(this, directory.getName());
+        }
 
         final FileManagerAdapter appListAdapter = new FileManagerAdapter(this, directory, deviceNames);
 
+        emptyCard = findViewById(R.id.vb_file_manager_empty_card);
+        appListAdapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
+            @Override
+            public void onChanged() {
+                updateEmptyState(appListAdapter);
+            }
+
+            @Override
+            public void onItemRangeInserted(final int positionStart, final int itemCount) {
+                updateEmptyState(appListAdapter);
+            }
+
+            @Override
+            public void onItemRangeRemoved(final int positionStart, final int itemCount) {
+                updateEmptyState(appListAdapter);
+            }
+        });
         fileListView.setAdapter(appListAdapter);
+        updateEmptyState(appListAdapter);
 
         searchView = findViewById(R.id.fileListSearchView);
         searchView.setInputType(InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         searchView.setIconifiedByDefault(false);
-        searchView.setVisibility(View.GONE);
+        searchView.setVisibility(VitaBridgeUiMode.isEnabled() ? View.VISIBLE : View.GONE);
+        if (VitaBridgeUiMode.isEnabled()) {
+            searchView.setQueryHint(getString(R.string.vb_ft_search_files_hint));
+        }
         searchView.setIconified(false);
         searchView.setQuery("", false);
         searchView.clearFocus();
@@ -116,6 +145,13 @@ public class FileManagerActivity extends AbstractGBActivity implements MenuProvi
                 return true;
             }
         });
+    }
+
+    private void updateEmptyState(final FileManagerAdapter adapter) {
+        if (!VitaBridgeUiMode.isEnabled() || emptyCard == null) {
+            return;
+        }
+        emptyCard.setVisibility(adapter == null || adapter.getItemCount() == 0 ? View.VISIBLE : View.GONE);
     }
 
     @Override

@@ -37,6 +37,8 @@ import nodomain.freeyourgadget.gadgetbridge.model.WeightUnit
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.weightScale.WeightScaleMeasurement
 import nodomain.freeyourgadget.gadgetbridge.service.btle.profiles.weightScale.WeightScaleProfile
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import java.time.Instant
@@ -59,6 +61,13 @@ class GenericWeightScaleMeasurementActivity : AbstractGBActivity() {
         unit = GBApplication.getPrefs().weightUnit
 
         setContentView(R.layout.activity_weight_scale_measurement)
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeSubPageChrome.wrap(
+                activity = this,
+                title = getString(R.string.vb_ft_scale_title),
+                subtitle = device.aliasOrName,
+            )
+        }
 
         save = findViewById(R.id.weight_scale_measurement_save)
         save?.setOnClickListener(OnSaveClicked())
