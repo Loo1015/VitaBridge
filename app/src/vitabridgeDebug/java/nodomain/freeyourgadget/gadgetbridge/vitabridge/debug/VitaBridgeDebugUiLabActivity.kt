@@ -19,6 +19,8 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.debug
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -59,6 +61,8 @@ import nodomain.freeyourgadget.gadgetbridge.devices.miband.MiBandConst
 import nodomain.freeyourgadget.gadgetbridge.devices.qhybrid.CalibrationActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.withingssteelhr.WithingsCalibrationActivity
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceMusic
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceMusicPlaylist
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
@@ -355,10 +359,12 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     iconColorRes = R.color.vb_ink2,
                     bgColorRes = R.color.vb_sunk,
                 ) {
+                    val dev = resolveAmazfitMockSeeded()
                     startActivity(
                         Intent(this, MusicManagerActivity::class.java)
-                            .putExtra(GBDevice.EXTRA_DEVICE, resolveFirstPairedOrMockHuawei()),
+                            .putExtra(GBDevice.EXTRA_DEVICE, dev),
                     )
+                    emitSampleMusicPreviewBroadcast()
                 },
                 LabEntry(
                     R.string.vb_debug_lab_s4_firewall,
@@ -874,6 +880,41 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                 )
             }
         }
+    }
+
+    private fun emitSampleMusicPreviewBroadcast() {
+        val handler = Handler(Looper.getMainLooper())
+        handler.postDelayed({
+            val lbm = androidx.localbroadcastmanager.content.LocalBroadcastManager.getInstance(applicationContext)
+            lbm.sendBroadcast(
+                Intent(MusicManagerActivity.ACTION_MUSIC_DATA)
+                    .putExtra("type", 1)
+                    .putExtra("deviceInfo", "已用 1.4 GB / 2.2 GB（验收预览数据）")
+                    .putExtra("maxMusicCount", 200)
+                    .putExtra("maxPlaylistCount", 5)
+                    .putExtra("deleteSupported", true),
+            )
+            val songs = arrayListOf(
+                GBDeviceMusic(1, "Midnight Cadence", "K. Sato · 03:42", "midnight.mp3"),
+                GBDeviceMusic(2, "Glass Horizon", "Lumen · 04:11", "glass_horizon.mp3"),
+                GBDeviceMusic(3, "晨间科技简报 #142", "声动播客 · 28:10", "brief_142.mp3"),
+                GBDeviceMusic(4, "硬件与健康算法漫谈", "开源电台 · 36:05", "radio_hw.mp3"),
+            )
+            val pls = arrayListOf(
+                GBDeviceMusicPlaylist(1, "晨跑节拍", arrayListOf(1, 2)),
+                GBDeviceMusicPlaylist(2, "通勤播客", arrayListOf(3, 4)),
+            )
+            lbm.sendBroadcast(
+                Intent(MusicManagerActivity.ACTION_MUSIC_DATA)
+                    .putExtra("type", 2)
+                    .putExtra("musicList", songs)
+                    .putExtra("musicPlaylist", pls),
+            )
+            lbm.sendBroadcast(
+                Intent(MusicManagerActivity.ACTION_MUSIC_DATA)
+                    .putExtra("type", 10),
+            )
+        }, 250L)
     }
 
     private fun ensureSampleGpxFile(): File {

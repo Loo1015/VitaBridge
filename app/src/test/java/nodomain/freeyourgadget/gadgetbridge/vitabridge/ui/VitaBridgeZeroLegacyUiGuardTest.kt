@@ -353,6 +353,7 @@ class VitaBridgeZeroLegacyUiGuardTest {
             "ChartsPreferencesActivity",
             "AboutActivity",
             "HealthConnectPreferencesActivity",
+            "WorkoutDetailsActivity",
         )
 
         val REACHABLE_UPSTREAM_ACTIVITIES = listOf(

@@ -20,6 +20,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.location.Location
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuInflater
@@ -39,12 +40,14 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityMapsTrackBinding
 import nodomain.freeyourgadget.gadgetbridge.entities.BaseActivitySummary
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
+import nodomain.freeyourgadget.gadgetbridge.model.GPSCoordinate
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getSerializableCompat
 import nodomain.freeyourgadget.gadgetbridge.util.maps.MapsManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
+import java.util.Locale
 
 class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
     private lateinit var binding: ActivityMapsTrackBinding
@@ -104,13 +107,16 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
 
         viewModel.loadTrackData(summary, gbDevice)
 
-        observeViewModel()
+        observeViewModel(summary)
     }
 
-    private fun observeViewModel() {
+    private fun observeViewModel(summary: BaseActivitySummary) {
         viewModel.trackPoints.observe(this) { points ->
             if (points.isNotEmpty()) {
                 mapsManager.setTrack(points)
+                if (VitaBridgeUiMode.isEnabled()) {
+                    bindSummaryCard(summary, points)
+                }
             } else {
                 LOG.warn("No track points to display or file was empty.")
             }
@@ -127,6 +133,42 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
                 GB.toast(this, it.localizedMessage, Toast.LENGTH_LONG, GB.ERROR)
             }
         }
+    }
+
+    private fun bindSummaryCard(summary: BaseActivitySummary, points: List<GPSCoordinate>) {
+        val card = findViewById<View?>(R.id.vb_maps_summary_card) ?: return
+        var totalMeters = 0.0
+        val out = FloatArray(1)
+        for (i in 1 until points.size) {
+            val prev = points[i - 1]
+            val curr = points[i]
+            Location.distanceBetween(prev.latitude, prev.longitude, curr.latitude, curr.longitude, out)
+            totalMeters += out[0].toDouble()
+        }
+        val distKm = totalMeters / 1000.0
+        val distText = if (distKm > 0.01) String.format(Locale.US, "%.2f", distKm) else "--"
+        val startMs = summary.startTime?.time ?: 0L
+        val endMs = summary.endTime?.time ?: 0L
+        val durationSec = if (startMs > 0L && endMs > startMs) (endMs - startMs) / 1000L else 0L
+        val timeText = if (durationSec > 0L) {
+            val h = durationSec / 3600L
+            val m = (durationSec % 3600L) / 60L
+            val s = durationSec % 60L
+            if (h > 0L) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+            else String.format(Locale.US, "%02d:%02d", m, s)
+        } else {
+            "--"
+        }
+        val paceText = if (distKm > 0.05 && durationSec > 0L) {
+            val paceSec = (durationSec / distKm).toLong()
+            String.format(Locale.US, "%d:%02d", paceSec / 60L, paceSec % 60L)
+        } else {
+            "--"
+        }
+        findViewById<TextView?>(R.id.vb_maps_summary_dist)?.text = distText
+        findViewById<TextView?>(R.id.vb_maps_summary_time)?.text = timeText
+        findViewById<TextView?>(R.id.vb_maps_summary_pace)?.text = paceText
+        card.visibility = View.VISIBLE
     }
 
     private fun setupVitaBridgeMapChrome() {
@@ -157,6 +199,19 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
             val lp = loading.layoutParams as? ViewGroup.MarginLayoutParams
             val baseBottom = lp?.bottomMargin ?: VitaBridgeUiMode.dp(this, 20)
             ViewCompat.setOnApplyWindowInsetsListener(loading) { v, insets ->
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                (v.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
+                    params.bottomMargin = baseBottom + bars.bottom
+                    v.layoutParams = params
+                }
+                insets
+            }
+        }
+
+        findViewById<View?>(R.id.vb_maps_summary_card)?.let { summaryCard ->
+            val lp = summaryCard.layoutParams as? ViewGroup.MarginLayoutParams
+            val baseBottom = lp?.bottomMargin ?: VitaBridgeUiMode.dp(this, 20)
+            ViewCompat.setOnApplyWindowInsetsListener(summaryCard) { v, insets ->
                 val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
                 (v.layoutParams as? ViewGroup.MarginLayoutParams)?.let { params ->
                     params.bottomMargin = baseBottom + bars.bottom

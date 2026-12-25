@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.activities.heartratezones;
 
 import android.os.Bundle;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -27,6 +28,8 @@ import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class HeartRateSettingsActivity extends AbstractGBActivity {
     private GBDevice device;
@@ -51,6 +54,31 @@ public class HeartRateSettingsActivity extends AbstractGBActivity {
         if (device == null) {
             GB.toast(getString(R.string.device_not_connected), Toast.LENGTH_SHORT, GB.INFO);
             finish();
+            return;
+        }
+
+        if (VitaBridgeUiMode.isEnabled()) {
+            final View legacyAppBar = findViewById(R.id.vb_settings_appbar);
+            if (legacyAppBar != null) {
+                legacyAppBar.setVisibility(View.GONE);
+            }
+            final View savePill = VitaBridgeSubPageChrome.actionPill(
+                    this,
+                    getString(R.string.vb_v2_hr_save),
+                    () -> {
+                        final Fragment f = getSupportFragmentManager().findFragmentByTag(fragmentTag());
+                        if (f instanceof HeartRateSettingsFragment hrFrag) {
+                            hrFrag.saveCurrentConfigFromChrome();
+                            GB.toast(this, R.string.save_configuration, Toast.LENGTH_SHORT, GB.INFO);
+                        }
+                    }
+            );
+            VitaBridgeSubPageChrome.wrap(
+                    this,
+                    getString(R.string.heart_rate_settings),
+                    device.getAliasOrName(),
+                    savePill
+            );
         }
 
         if (savedInstanceState == null) {

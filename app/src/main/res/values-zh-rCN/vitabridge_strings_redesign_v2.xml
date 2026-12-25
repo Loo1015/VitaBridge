@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_v2_battery_prev">上一周期</string>
+    <string name="vb_v2_battery_next">下一周期</string>
+    <string name="vb_v2_appmgr_install">安装文件</string>
+    <string name="vb_v2_hr_cancel">取消测量</string>
+    <string name="vb_v2_find_hint_earbuds">请先确认耳机未佩戴在耳内，以免音量过大。</string>
+    <string name="vb_v2_find_ready">已就绪</string>
+    <string name="vb_v2_find_all">全部</string>
+    <string name="vb_v2_find_left">左耳</string>
+    <string name="vb_v2_find_right">右耳</string>
+    <string name="vb_v2_maps_distance">公里</string>
+    <string name="vb_v2_maps_duration">用时</string>
+    <string name="vb_v2_maps_pace">平均配速</string>
+    <string name="vb_v2_hr_save">保存</string>
+    <string name="vb_v2_hr_formula">计算公式</string>
+    <string name="vb_v2_hr_formula_sub">决定区间默认百分比阈值</string>
+    <string name="vb_v2_music_upload">上传</string>
+    <string name="vb_v2_music_new_playlist">+ 新建</string>
+    <string name="vb_v2_music_empty_title">暂未读取到手表音乐</string>
+    <string name="vb_v2_music_empty_desc">等待设备响应超时，请确认手表已连接并支持本地音乐存储后再重试。</string>
+    <string name="vb_v2_music_retry">重新加载</string>
+    <string name="vb_v2_music_selected">已选 %1$d 首</string>
+    <string name="vb_v2_action_add">添加域名</string>
+    <string name="vb_v2_action_new">新建</string>
+    <string name="vb_v2_action_refresh">刷新</string>
+    <string name="vb_v2_action_upload">上传</string>
+    <string name="vb_v2_cal_title">指针校准</string>
+    <string name="vb_v2_cal_hour">时针</string>
+    <string name="vb_v2_cal_minute">分针</string>
+    <string name="vb_v2_cal_second">秒针</string>
+    <string name="vb_v2_cal_sub">副表盘</string>
+    <string name="vb_v2_cal_readout">当前手表读数：%1$02d:%2$02d:%3$02d</string>
+    <string name="vb_v2_cal_dial_hint">拨动下方刻度，使画面指针位置与手表表盘完全一致</string>
+    <string name="vb_v2_withings_app">应用旋转校准</string>
+    <string name="vb_v2_withings_crown">表冠物理校准</string>
+    <string name="vb_v2_audio_empty_title">暂无录音文件</string>
+    <string name="vb_v2_audio_empty_desc">从手表同步过来的语音备忘录将显示在这里。</string>
+    <string name="vb_v2_audio_search_hint">搜索录音文件名…</string>
+</resources>

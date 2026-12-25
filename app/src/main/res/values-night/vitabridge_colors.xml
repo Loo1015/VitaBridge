@@ -52,6 +52,7 @@
     <color name="vb_coral">#F26457</color>
     <color name="vb_coral_tint">#33F26457</color>
     <color name="vb_dormant_moon">#8CA3C9</color>
+    <color name="vb_watchface_stage">#0E1820</color>
 
     <!-- Calibrated semantic metric / stage tokens (Dark sheet) -->
     <color name="vb_stage_deep">#7E7DF8</color>

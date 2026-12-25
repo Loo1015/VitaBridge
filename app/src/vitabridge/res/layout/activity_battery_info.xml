@@ -231,7 +231,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
                         android:max="100"
-                        app:indicatorColor="@color/vb_teal_ink"
+                        app:indicatorColor="@color/vb_leaf"
                         app:trackColor="@color/vb_sunk"
                         app:trackCornerRadius="4dp"
                         app:trackStopIndicatorSize="0dp"
@@ -300,97 +300,94 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <!-- 6-option segmented pill strip -->
+                    <!-- 6-option unified segmented track -->
                     <LinearLayout
                         android:id="@id/vb_battery_range_pills"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:background="@drawable/vb_bg_pill_sunk"
                         android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                        android:orientation="horizontal"
+                        android:padding="3dp">
 
                         <TextView
                             android:id="@id/vb_battery_range_pill_0"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:clickable="true"
                             android:ellipsize="end"
                             android:focusable="true"
                             android:gravity="center"
                             android:maxLines="1"
-                            android:minHeight="36dp"
+                            android:minHeight="32dp"
                             android:text="@string/vb_battery_range_1d"
                             android:textColor="@color/vb_ink2"
-                            android:textSize="12.5sp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@id/vb_battery_range_pill_1"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:clickable="true"
                             android:ellipsize="end"
                             android:focusable="true"
                             android:gravity="center"
                             android:maxLines="1"
-                            android:minHeight="36dp"
+                            android:minHeight="32dp"
                             android:text="@string/vb_battery_range_7d"
                             android:textColor="@color/vb_ink2"
-                            android:textSize="12.5sp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@id/vb_battery_range_pill_2"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:clickable="true"
                             android:ellipsize="end"
                             android:focusable="true"
                             android:gravity="center"
                             android:maxLines="1"
-                            android:minHeight="36dp"
+                            android:minHeight="32dp"
                             android:text="@string/vb_battery_range_14d"
                             android:textColor="@color/vb_ink2"
-                            android:textSize="12.5sp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@id/vb_battery_range_pill_3"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:clickable="true"
                             android:ellipsize="end"
                             android:focusable="true"
                             android:gravity="center"
                             android:maxLines="1"
-                            android:minHeight="36dp"
+                            android:minHeight="32dp"
                             android:text="@string/vb_battery_range_30d"
                             android:textColor="@color/vb_ink2"
-                            android:textSize="12.5sp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:id="@id/vb_battery_range_pill_4"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:clickable="true"
                             android:ellipsize="end"
                             android:focusable="true"
                             android:gravity="center"
                             android:maxLines="1"
-                            android:minHeight="36dp"
+                            android:minHeight="32dp"
                             android:text="@string/vb_battery_range_6m"
                             android:textColor="@color/vb_ink2"
-                            android:textSize="12.5sp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -403,89 +400,104 @@
                             android:focusable="true"
                             android:gravity="center"
                             android:maxLines="1"
-                            android:minHeight="36dp"
+                            android:minHeight="32dp"
                             android:text="@string/vb_battery_range_1y"
                             android:textColor="@color/vb_ink2"
-                            android:textSize="12.5sp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
-                    <!-- Date range header row -->
+                    <!-- Date range stepper bar -->
                     <LinearLayout
-                        android:id="@+id/battery_status_date_to_layout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
+                        android:layout_marginTop="10dp"
                         android:background="@drawable/vb_bg_pill_sunk"
-                        android:clickable="true"
-                        android:contentDescription="@string/vb_battery_pick_end_date"
-                        android:focusable="true"
                         android:gravity="center_vertical"
-                        android:minHeight="44dp"
+                        android:minHeight="40dp"
                         android:orientation="horizontal"
-                        android:paddingHorizontal="12dp"
-                        android:paddingVertical="8dp">
+                        android:paddingHorizontal="4dp">
 
                         <ImageView
-                            android:layout_width="16dp"
-                            android:layout_height="16dp"
-                            android:importantForAccessibility="no"
-                            android:src="@drawable/ic_vb_cal"
+                            android:id="@id/vb_battery_date_prev"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:clickable="true"
+                            android:contentDescription="@string/vb_v2_battery_prev"
+                            android:focusable="true"
+                            android:padding="10dp"
+                            android:src="@drawable/ic_vb_back"
                             app:tint="@color/vb_ink2" />
 
-                        <TextView
-                            android:id="@+id/battery_status_date_from_text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="8dp"
-                            android:fontFeatureSettings="tnum"
-                            android:maxLines="1"
-                            android:textColor="@color/vb_ink"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            tools:text="Dec 10" />
-
-                        <TextView
-                            android:id="@id/vb_battery_date_range_sep"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text=" – "
-                            android:textColor="@color/vb_ink3"
-                            android:textSize="13sp" />
-
-                        <TextView
-                            android:id="@+id/battery_status_date_to_text"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:fontFeatureSettings="tnum"
-                            android:maxLines="1"
-                            android:textColor="@color/vb_ink"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            tools:text="Dec 24" />
-
-                        <View
+                        <LinearLayout
+                            android:id="@+id/battery_status_date_to_layout"
                             android:layout_width="0dp"
-                            android:layout_height="0dp"
-                            android:layout_weight="1" />
-
-                        <TextView
-                            android:id="@+id/battery_status_time_span_text"
-                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:textColor="@color/vb_ink3"
-                            android:textSize="12sp"
-                            tools:text="Two weeks" />
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:contentDescription="@string/vb_battery_pick_end_date"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:minHeight="36dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="8dp">
+
+                            <ImageView
+                                android:layout_width="15dp"
+                                android:layout_height="15dp"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_vb_cal"
+                                app:tint="@color/vb_ink2" />
+
+                            <TextView
+                                android:id="@+id/battery_status_date_from_text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:fontFeatureSettings="tnum"
+                                android:maxLines="1"
+                                android:textColor="@color/vb_ink"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                tools:text="Dec 10" />
+
+                            <TextView
+                                android:id="@id/vb_battery_date_range_sep"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text=" – "
+                                android:textColor="@color/vb_ink3"
+                                android:textSize="12.5sp" />
+
+                            <TextView
+                                android:id="@+id/battery_status_date_to_text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum"
+                                android:maxLines="1"
+                                android:textColor="@color/vb_ink"
+                                android:textSize="12.5sp"
+                                android:textStyle="bold"
+                                tools:text="Dec 24" />
+
+                            <TextView
+                                android:id="@+id/battery_status_time_span_text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:visibility="gone"
+                                tools:text="Two weeks" />
+                        </LinearLayout>
 
                         <ImageView
-                            android:layout_width="14dp"
-                            android:layout_height="14dp"
-                            android:importantForAccessibility="no"
+                            android:id="@id/vb_battery_date_next"
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:clickable="true"
+                            android:contentDescription="@string/vb_v2_battery_next"
+                            android:focusable="true"
+                            android:padding="10dp"
                             android:src="@drawable/ic_vb_chev"
-                            app:tint="@color/vb_ink3" />
+                            app:tint="@color/vb_ink2" />
                     </LinearLayout>
 
                     <!-- Embedded Chart Holder -->

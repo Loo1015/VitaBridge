@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -114,7 +115,7 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
             val bar = activity.findViewById<LinearProgressIndicator>(R.id.vb_battery_level_bar)
             assertEquals(84, bar.progress)
             assertEquals(
-                listOf(ContextCompat.getColor(activity, R.color.vb_teal_ink)),
+                listOf(ContextCompat.getColor(activity, R.color.vb_leaf)),
                 bar.indicatorColor.toList(),
             )
 
@@ -201,9 +202,9 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
             val dateFrom = activity.findViewById<TextView>(R.id.battery_status_date_from_text)
             val spanLabel = activity.findViewById<TextView>(R.id.battery_status_time_span_text)
 
-            val selectedBg = ContextCompat.getColor(activity, R.color.vb_today_pill_bg)
-            val selectedInk = ContextCompat.getColor(activity, R.color.vb_today_pill_day)
-            val unselectedBg = ContextCompat.getColor(activity, R.color.vb_sunk)
+            val selectedBg = ContextCompat.getColor(activity, R.color.vb_sheet)
+            val selectedInk = ContextCompat.getColor(activity, R.color.vb_ink)
+            val unselectedBg = Color.TRANSPARENT
             val unselectedInk = ContextCompat.getColor(activity, R.color.vb_ink2)
 
             // Default selection is index 2 (14D / two weeks).
@@ -213,6 +214,11 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
             assertFalse(pills[0].isSelected)
             assertEquals(unselectedInk, pills[0].currentTextColor)
             assertEquals(unselectedBg, (pills[0].background as GradientDrawable).color?.defaultColor)
+
+            val dateTo = activity.findViewById<TextView>(R.id.battery_status_date_to_text)
+            val initialTo = dateTo.text.toString()
+            activity.findViewById<View>(R.id.vb_battery_date_prev).performClick()
+            assertNotEquals("Previous period button must shift end date backward", initialTo, dateTo.text.toString())
 
             pills[0].performClick()
             val from1d = dateFrom.text.toString()
@@ -253,13 +259,17 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
 
             val container = activity.findViewById<LinearLayout>(R.id.vb_battery_switcher_container)
             assertEquals(3, container.childCount)
-            val leftPill = container.getChildAt(0) as TextView
-            val rightPill = container.getChildAt(1) as TextView
-            val casePill = container.getChildAt(2) as TextView
-            assertEquals(1, leftPill.tag)
-            assertEquals(2, rightPill.tag)
-            assertEquals(0, casePill.tag)
-            assertTrue(leftPill.isSelected)
+            val leftCell = container.getChildAt(0) as ViewGroup
+            val rightCell = container.getChildAt(1) as ViewGroup
+            val caseCell = container.getChildAt(2) as ViewGroup
+            assertEquals(1, leftCell.tag)
+            assertEquals(2, rightCell.tag)
+            assertEquals(0, caseCell.tag)
+            assertTrue(leftCell.isSelected)
+            assertTrue(
+                "Expected mini LinearProgressIndicator inside battery cell",
+                (0 until leftCell.childCount).any { leftCell.getChildAt(it) is LinearProgressIndicator },
+            )
 
             val levelText = activity.findViewById<TextView>(R.id.battery_status_battery_level)
             val extraName = activity.findViewById<TextView>(R.id.battery_status_extra_name)
@@ -268,27 +278,27 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
             assertEquals("92%", levelText.text.toString())
             assertEquals(activity.getString(R.string.left_earbud), extraName.text.toString())
             assertEquals(
-                listOf(ContextCompat.getColor(activity, R.color.vb_teal_ink)),
+                listOf(ContextCompat.getColor(activity, R.color.vb_leaf)),
                 bar.indicatorColor.toList(),
             )
 
-            rightPill.performClick()
+            rightCell.performClick()
             assertEquals("15%", levelText.text.toString())
             assertEquals(activity.getString(R.string.right_earbud), extraName.text.toString())
             assertEquals(
                 listOf(ContextCompat.getColor(activity, R.color.vb_amber)),
                 bar.indicatorColor.toList(),
             )
-            assertTrue((container.getChildAt(1) as TextView).isSelected)
+            assertTrue(container.getChildAt(1).isSelected)
 
-            (container.getChildAt(2) as TextView).performClick()
+            container.getChildAt(2).performClick()
             assertEquals("75%", levelText.text.toString())
             assertEquals(activity.getString(R.string.battery_case), extraName.text.toString())
             assertEquals(
-                listOf(ContextCompat.getColor(activity, R.color.vb_teal_ink)),
+                listOf(ContextCompat.getColor(activity, R.color.vb_leaf)),
                 bar.indicatorColor.toList(),
             )
-            assertTrue((container.getChildAt(2) as TextView).isSelected)
+            assertTrue(container.getChildAt(2).isSelected)
 
             val fragment = activity.supportFragmentManager.findFragmentById(R.id.batteryChartFragmentHolder)
             assertTrue("Expected BatteryInfoChartFragment to be mounted", fragment is BatteryInfoChartFragment)

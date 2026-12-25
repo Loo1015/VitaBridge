@@ -99,6 +99,16 @@ public class AppManagerActivity extends AbstractGBActivity {
                 VitaBridgeUiMode.applyRippleForeground(back, 20);
                 back.setOnClickListener(v -> finish());
             }
+            final View installPill = findViewById(R.id.vb_appmanager_install_pill);
+            if (installPill != null) {
+                VitaBridgeUiMode.applyRippleForeground(installPill, 999);
+                installPill.setOnClickListener(v -> {
+                    final View fab = findViewById(R.id.fab);
+                    if (fab != null) {
+                        fab.performClick();
+                    }
+                });
+            }
         } else if (BarShade.continuesToolbar(this, R.attr.tab_bar_bg)) {
             setTopShade(findViewById(R.id.appmanager_tab_shade));
         }
@@ -151,6 +161,10 @@ public class AppManagerActivity extends AbstractGBActivity {
             });
         } else {
             fab.setVisibility(View.GONE);
+            final View installPill = findViewById(R.id.vb_appmanager_install_pill);
+            if (installPill != null) {
+                installPill.setVisibility(View.GONE);
+            }
         }
 
         // Set up the ViewPager with the section's adapter.

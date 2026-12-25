@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Battery v2 -->
+    <item name="vb_battery_date_prev" type="id" />
+    <item name="vb_battery_date_next" type="id" />
+
+    <!-- App Manager v2 -->
+    <item name="vb_appmanager_install_pill" type="id" />
+
+    <!-- Heart Rate Dialog v2 -->
+    <item name="vb_hr_pulse_stage" type="id" />
+    <item name="vb_hr_pulse_ring" type="id" />
+    <item name="vb_hr_pulse_ring_delay" type="id" />
+
+    <!-- Maps Track v2 -->
+    <item name="vb_maps_summary_card" type="id" />
+    <item name="vb_maps_summary_dist" type="id" />
+    <item name="vb_maps_summary_time" type="id" />
+    <item name="vb_maps_summary_pace" type="id" />
+
+    <!-- Heart Rate Settings v2 -->
+    <item name="vb_hr_spectrum_view" type="id" />
+    <item name="vb_hr_calc_method_row" type="id" />
+    <item name="vb_hr_calc_method_chip" type="id" />
+
+    <!-- Music Manager v2 -->
+    <item name="vb_music_playlist_scroll" type="id" />
+    <item name="vb_music_playlist_chips" type="id" />
+    <item name="vb_music_empty_card" type="id" />
+    <item name="vb_music_empty_retry" type="id" />
+    <item name="vb_music_empty_title" type="id" />
+    <item name="vb_music_empty_desc" type="id" />
+    <item name="vb_music_storage_card" type="id" />
+
+    <!-- Unified list pages v2 -->
+    <item name="vb_audio_empty_card" type="id" />
+    <item name="vb_firewall_empty_card" type="id" />
+    <item name="vb_workout_tpl_empty_card" type="id" />
+    <item name="vb_multipoint_control_card" type="id" />
+    <item name="vb_multipoint_button_container" type="id" />
+
+    <!-- Calibration v2 -->
+    <item name="vb_cal_dial_view" type="id" />
+    <item name="vb_cal_hand_seg" type="id" />
+    <item name="vb_cal_hand_h" type="id" />
+    <item name="vb_cal_hand_m" type="id" />
+    <item name="vb_cal_hand_s" type="id" />
+    <item name="vb_cal_step_m10" type="id" />
+    <item name="vb_cal_step_m1" type="id" />
+    <item name="vb_cal_step_val" type="id" />
+    <item name="vb_cal_step_p1" type="id" />
+    <item name="vb_cal_step_p10" type="id" />
+    <item name="vb_cal_readout" type="id" />
+    <item name="vb_qhybrid_hand_seg" type="id" />
+    <item name="vb_qhybrid_hand_min" type="id" />
+    <item name="vb_qhybrid_hand_hr" type="id" />
+    <item name="vb_qhybrid_hand_sub" type="id" />
+    <item name="vb_withings_mode_seg" type="id" />
+    <item name="vb_withings_mode_app_btn" type="id" />
+    <item name="vb_withings_mode_crown_btn" type="id" />
+</resources>

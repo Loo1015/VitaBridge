@@ -7,7 +7,7 @@
     android:background="?android:attr/windowBackground"
     android:orientation="vertical"
     android:paddingHorizontal="20dp"
-    android:paddingTop="14dp"
+    android:paddingTop="12dp"
     android:paddingBottom="20dp">
 
     <com.google.android.material.card.MaterialCardView
@@ -22,33 +22,58 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="18dp">
+            android:padding="16dp">
 
+            <LinearLayout
+                android:id="@+id/vb_withings_mode_seg"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/vb_bg_pill_sunk"
+                android:orientation="horizontal"
+                android:padding="3dp">
+
+                <TextView
+                    android:id="@+id/vb_withings_mode_app_btn"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="@string/vb_v2_withings_app"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/vb_withings_mode_crown_btn"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:text="@string/vb_v2_withings_crown"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Kept hidden to preserve upstream RadioGroup/RadioButton IDs -->
             <RadioGroup
                 android:id="@+id/withings_calibration_mode_group"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:orientation="horizontal"
-                android:paddingBottom="10dp">
+                android:visibility="gone">
 
                 <RadioButton
                     android:id="@+id/withings_calibration_mode_app"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:checked="true"
-                    android:text="@string/withings_calibration_mode_app"
-                    android:textColor="@color/vb_ink"
-                    android:textSize="14sp" />
+                    android:text="@string/withings_calibration_mode_app" />
 
                 <RadioButton
                     android:id="@+id/withings_calibration_mode_crown"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="24dp"
-                    android:text="@string/withings_calibration_mode_crown"
-                    android:textColor="@color/vb_ink"
-                    android:textSize="14sp" />
+                    android:text="@string/withings_calibration_mode_crown" />
             </RadioGroup>
 
             <TextView
@@ -59,7 +84,7 @@
                 android:lineSpacingExtra="4dp"
                 android:text="@string/withings_calibration_text_hours"
                 android:textColor="@color/vb_ink"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

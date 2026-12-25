@@ -271,10 +271,11 @@ object VitaBridgeDialogs {
         bodyView: View,
         positiveLabel: CharSequence,
         negativeLabel: CharSequence? = context.getText(android.R.string.cancel),
+        hasInput: Boolean = true,
         onCancel: (() -> Unit)? = null,
         onPositive: (dialog: AlertDialog, positiveButton: Button) -> Unit,
     ): AlertDialog {
-        val card = Card(context, title, subtitle, hasInput = true)
+        val card = Card(context, title, subtitle, hasInput = hasInput)
         card.addCustomView(bodyView, topDp = 12)
         var positiveBtn: Button? = null
         positiveBtn = card.addActions(negativeLabel, positiveLabel, onCancel = onCancel) {

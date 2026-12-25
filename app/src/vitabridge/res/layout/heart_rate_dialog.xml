@@ -93,10 +93,9 @@
                 android:id="@+id/heart_rate_dialog_loading_layout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/vb_bg_box_sunk_r12"
+                android:layout_marginTop="14dp"
                 android:paddingHorizontal="16dp"
-                android:paddingVertical="20dp">
+                android:paddingVertical="18dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -105,14 +104,40 @@
                     android:gravity="center"
                     android:orientation="vertical">
 
-                    <com.google.android.material.progressindicator.CircularProgressIndicator
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:indeterminate="true"
-                        app:indicatorColor="@color/vb_button_primary_bg"
-                        app:indicatorSize="42dp"
-                        app:trackColor="@color/vb_hair"
-                        app:trackThickness="4dp" />
+                    <FrameLayout
+                        android:id="@id/vb_hr_pulse_stage"
+                        android:layout_width="112dp"
+                        android:layout_height="112dp"
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
+
+                        <View
+                            android:id="@id/vb_hr_pulse_ring"
+                            android:layout_width="104dp"
+                            android:layout_height="104dp"
+                            android:layout_gravity="center" />
+
+                        <View
+                            android:id="@id/vb_hr_pulse_ring_delay"
+                            android:layout_width="104dp"
+                            android:layout_height="104dp"
+                            android:layout_gravity="center" />
+
+                        <FrameLayout
+                            android:layout_width="64dp"
+                            android:layout_height="64dp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/vb_bg_box_sunk_r12">
+
+                            <ImageView
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_gravity="center"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_vb_heart"
+                                app:tint="@color/vb_coral" />
+                        </FrameLayout>
+                    </FrameLayout>
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -182,7 +207,7 @@
                             android:includeFontPadding="false"
                             android:maxLines="1"
                             android:textColor="@color/vb_ink"
-                            android:textSize="34sp"
+                            android:textSize="48sp"
                             android:textStyle="bold"
                             tools:text="72" />
 
@@ -306,11 +331,11 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@id/vb_hr_dialog_close_btn"
-                style="@style/Widget.VitaBridge.Button.Primary"
+                style="@style/Widget.VitaBridge.Button.Tonal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
-                android:text="@string/vb_core_ui_close" />
+                android:text="@string/vb_v2_hr_cancel" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 </FrameLayout>
