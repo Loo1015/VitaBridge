@@ -160,7 +160,6 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private BluetoothConnectReceiver mBlueToothConnectReceiver = null;
     private AutoConnectIntervalReceiver mAutoConnectIntervalReceiver = null;
     private BroadcastReceiver mVbUserPresentReceiver = null;
-    private BroadcastReceiver mVbYieldExpiryReceiver = null;
 
     private final HashMap<String, Long> deviceLastScannedTimestamps = new HashMap<>();
 
@@ -471,21 +470,6 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             VitaBridgeBluetoothYieldManager.processExpiredYields(this);
             nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
                     .syncHardwareScanWatch(this);
-            mVbYieldExpiryReceiver = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context context, Intent intent) {
-                    if (intent == null || !VitaBridgeBluetoothYieldManager.ACTION_YIELD_EXPIRY_ALARM.equals(intent.getAction())) {
-                        return;
-                    }
-                    VitaBridgeBluetoothYieldManager.processExpiredYields(context);
-                }
-            };
-            ContextCompat.registerReceiver(
-                    this,
-                    mVbYieldExpiryReceiver,
-                    new IntentFilter(VitaBridgeBluetoothYieldManager.ACTION_YIELD_EXPIRY_ALARM),
-                    ContextCompat.RECEIVER_NOT_EXPORTED
-            );
             mVbUserPresentReceiver = new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
@@ -1241,13 +1225,6 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         }
         GB.removeNotification(GB.NOTIFICATION_ID, this); // need to do this because the updated notification won't be cancelled when service stops
 
-        if (mVbYieldExpiryReceiver != null) {
-            try {
-                unregisterReceiver(mVbYieldExpiryReceiver);
-            } catch (Exception ignored) {
-            }
-            mVbYieldExpiryReceiver = null;
-        }
         if (mVbUserPresentReceiver != null) {
             try {
                 unregisterReceiver(mVbUserPresentReceiver);

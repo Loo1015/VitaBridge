@@ -56,6 +56,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object VitaBridgeNotificationBuilder {
 
     internal const val STEP_CACHE_TTL_MS = 60_000L
+    private const val CONTENT_INTENT_REQUEST_CODE = 0x5642
 
     private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -112,10 +113,10 @@ object VitaBridgeNotificationBuilder {
     private fun contentIntent(context: Context): PendingIntent {
         val intent = Intent(context, nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2::class.java)
         intent.setPackage(context.packageName)
-        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         return PendingIntent.getActivity(
             context,
-            0,
+            CONTENT_INTENT_REQUEST_CODE,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

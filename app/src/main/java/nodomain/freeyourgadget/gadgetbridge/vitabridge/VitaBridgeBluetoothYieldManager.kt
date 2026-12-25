@@ -25,10 +25,13 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
+import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import org.slf4j.LoggerFactory
 import java.util.Locale
@@ -384,17 +387,29 @@ object VitaBridgeBluetoothYieldManager {
                 if (VitaBridgeScalePowerManager.shouldAllowAutoReconnect(device) &&
                     !VitaBridgeScalePowerManager.isManagedByHardwareScan(device)
                 ) {
-                    runCatching { GBApplication.deviceService(device).connect() }
-                        .onFailure { e -> LOG.warn("Failed to reconnect expired scale {}: {}", addr, e.message) }
+                    requestReconnect(appCtx, device)
                 }
             } else {
                 val autoReconnect = runCatching { GBApplication.getPrefs().getAutoReconnect(device) }
                     .getOrDefault(false)
                 if (autoReconnect) {
-                    runCatching { GBApplication.deviceService(device).connect() }
-                        .onFailure { e -> LOG.warn("Failed to reconnect expired wearable {}: {}", addr, e.message) }
+                    requestReconnect(appCtx, device)
                 }
             }
+        }
+    }
+
+    internal fun buildReconnectIntent(context: Context, device: GBDevice): Intent =
+        Intent(context, DeviceCommunicationService::class.java)
+            .setAction(DeviceService.ACTION_CONNECT)
+            .putExtra(DeviceService.EXTRA_CONNECT_FIRST_TIME, false)
+            .putExtra(GBDevice.EXTRA_DEVICE, device)
+
+    private fun requestReconnect(appCtx: Context, device: GBDevice) {
+        runCatching {
+            ContextCompat.startForegroundService(appCtx, buildReconnectIntent(appCtx, device))
+        }.onFailure { e ->
+            LOG.warn("Failed to reconnect expired device {}: {}", device.address, e.message)
         }
     }
 

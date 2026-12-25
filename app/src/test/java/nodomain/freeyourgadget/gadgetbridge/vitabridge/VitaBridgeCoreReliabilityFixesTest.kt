@@ -26,6 +26,8 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
+import nodomain.freeyourgadget.gadgetbridge.service.DeviceCommunicationService
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeNotificationBuilder
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.junit.After
@@ -88,10 +90,18 @@ class VitaBridgeCoreReliabilityFixesTest {
             "contentIntent must include FLAG_ACTIVITY_SINGLE_TOP",
             (contentIntent.flags and Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0,
         )
+        assertTrue(
+            "contentIntent must include FLAG_ACTIVITY_CLEAR_TOP to avoid duplicate ControlCenterv2 instances",
+            (contentIntent.flags and Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0,
+        )
         assertEquals(
             "contentIntent must not nuke back-stack with FLAG_ACTIVITY_CLEAR_TASK",
             0,
             contentIntent.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK,
+        )
+        assertTrue(
+            "contentIntent should use a distinct non-zero requestCode",
+            Shadows.shadowOf(notif.contentIntent).requestCode != 0,
         )
 
         val syncAction = notif.actions?.firstOrNull()
@@ -154,6 +164,20 @@ class VitaBridgeCoreReliabilityFixesTest {
         val mainManifest = File(repoRoot, "app/src/main/AndroidManifest.xml").readText()
         assertTrue(vitaManifest.contains("VitaBridgeYieldExpiryReceiver"))
         assertFalse(mainManifest.contains("VitaBridgeYieldExpiryReceiver"))
+
+        val dcsSrc = File(
+            repoRoot,
+            "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/DeviceCommunicationService.java",
+        ).readText()
+        assertFalse(
+            "Dead dynamic mVbYieldExpiryReceiver should be removed from DeviceCommunicationService",
+            dcsSrc.contains("mVbYieldExpiryReceiver"),
+        )
+
+        val reconnectIntent = VitaBridgeBluetoothYieldManager.buildReconnectIntent(app, device)
+        assertEquals(DeviceCommunicationService::class.java.name, reconnectIntent.component?.className)
+        assertEquals(DeviceService.ACTION_CONNECT, reconnectIntent.action)
+        assertEquals(false, reconnectIntent.getBooleanExtra(DeviceService.EXTRA_CONNECT_FIRST_TIME, true))
     }
 
     @Test
@@ -195,6 +219,10 @@ class VitaBridgeCoreReliabilityFixesTest {
             repoRoot,
             "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/vitabridge/VitaBridgeAppUpdater.kt",
         ).readText()
+        assertTrue(
+            "Tier 1 must overwrite ETag unconditionally so missing header clears stale ETag",
+            src.contains("prefs.updateCheckEtag = resp.header(\"ETag\")?.takeIf { it.isNotBlank() }"),
+        )
         assertTrue(
             "Tier 2 fallback must clear stale Tier 1 ETag",
             src.contains(Regex("""if \(sourceIdx == 0\) \{[\s\S]*?\} else \{\s*prefs\.updateCheckEtag = null\s*\}""")),

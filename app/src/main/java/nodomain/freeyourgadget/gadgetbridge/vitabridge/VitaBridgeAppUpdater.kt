@@ -549,7 +549,7 @@ object VitaBridgeAppUpdater {
                                 if (body.isNotBlank()) {
                                     prefs.cachedUpdateReleasesJson = body
                                     if (sourceIdx == 0) {
-                                        resp.header("ETag")?.takeIf { it.isNotBlank() }?.let { prefs.updateCheckEtag = it }
+                                        prefs.updateCheckEtag = resp.header("ETag")?.takeIf { it.isNotBlank() }
                                     } else {
                                         prefs.updateCheckEtag = null
                                     }

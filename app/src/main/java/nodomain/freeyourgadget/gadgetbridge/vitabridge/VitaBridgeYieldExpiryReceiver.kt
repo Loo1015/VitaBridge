@@ -32,7 +32,7 @@ class VitaBridgeYieldExpiryReceiver : BroadcastReceiver() {
             VitaBridgeBluetoothYieldManager.ACTION_YIELD_EXPIRY_ALARM,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                VitaBridgeBluetoothYieldManager.processExpiredYields(context.applicationContext)
+                VitaBridgeBluetoothYieldManager.processExpiredYields(context.applicationContext ?: context)
             }
         }
     }
