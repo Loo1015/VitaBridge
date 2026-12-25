@@ -157,13 +157,19 @@ public class FitViewerActivity extends AbstractGBActivity implements MenuProvide
             for (final NativeFITMessage msg : globals) {
                 items.add(new VitaBridgeDialogs.ChoiceItem(msg.name(), null));
             }
-            VitaBridgeDialogs.showMultiChoice(
+            VitaBridgeDialogs.showMultiChoiceWithAuxiliary(
                     this,
                     getString(R.string.filter_mode),
                     items,
                     checked,
                     getString(R.string.ok),
                     getString(android.R.string.cancel),
+                    getString(R.string.reset),
+                    () -> {
+                        filter.clear();
+                        fitRecordAdapter.updateFilter(filter);
+                        fitRecordAdapter.notifyDataSetChanged();
+                    },
                     selected -> {
                         filter.clear();
                         for (int i = 0; i < globals.length; i++) {

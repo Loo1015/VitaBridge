@@ -98,7 +98,11 @@ public class FileManagerActivity extends AbstractGBActivity implements MenuProvi
             actionBar.setTitle(directory.getName());
         }
         if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeSubPageChrome.wrap(this, directory.getName());
+            String dirTitle = directory.getName();
+            if (dirTitle == null || dirTitle.isEmpty()) {
+                dirTitle = directory.getPath();
+            }
+            VitaBridgeSubPageChrome.wrap(this, dirTitle);
         }
 
         final FileManagerAdapter appListAdapter = new FileManagerAdapter(this, directory, deviceNames);
