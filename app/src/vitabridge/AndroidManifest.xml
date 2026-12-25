@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -189,6 +190,11 @@
             android:exported="false"
             android:label="@string/vitabridge_saf_nav_title"
             android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.automations.AutomationsSettingsActivity" />
+
+        <activity
+            android:name="nodomain.freeyourgadget.gadgetbridge.activities.quicksettings.QuickSettingsTilesActivity"
+            android:theme="@style/Theme.App.Translucent"
+            tools:replace="android:theme" />
 
         <provider
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeUpdateFileProvider"

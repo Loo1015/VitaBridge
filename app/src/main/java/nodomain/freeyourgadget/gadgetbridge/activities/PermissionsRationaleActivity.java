@@ -19,6 +19,8 @@ package nodomain.freeyourgadget.gadgetbridge.activities;
 import android.os.Bundle;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 /**
  * Activity to show the rationale for Health Connect permissions.
@@ -28,5 +30,8 @@ public class PermissionsRationaleActivity extends AbstractGBActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.permissions_rationale);
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeSubPageChrome.wrap(this, getString(R.string.health_connect_permissions_rationale_title));
+        }
     }
 }

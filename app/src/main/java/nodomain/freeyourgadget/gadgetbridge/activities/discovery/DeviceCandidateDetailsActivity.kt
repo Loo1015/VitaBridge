@@ -31,6 +31,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.btle.BleNamesResolver
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceHelper
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 import java.util.Locale
 import androidx.core.util.isNotEmpty
@@ -161,7 +162,10 @@ class DeviceCandidateDetailsActivity : AbstractGBActivity(), MenuProvider {
         val sections = mutableListOf<Section>()
 
         val deviceRows = mutableListOf(
-            Row("Gadgetbridge device type", DeviceHelper.getInstance().resolveDeviceType(candidate).name)
+            Row(
+                if (VitaBridgeUiMode.isEnabled()) "VitaBridge device type" else "Gadgetbridge device type",
+                DeviceHelper.getInstance().resolveDeviceType(candidate).name,
+            )
         )
         val accessory = candidate.accessory
         if (accessory != null) {

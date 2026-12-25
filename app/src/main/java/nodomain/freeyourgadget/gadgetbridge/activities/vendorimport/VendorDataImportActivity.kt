@@ -29,6 +29,7 @@ import nodomain.freeyourgadget.gadgetbridge.vendorimport.VendorDataImportWorker
 import nodomain.freeyourgadget.gadgetbridge.vendorimport.VendorDataImportWorker.ImportState
 import nodomain.freeyourgadget.gadgetbridge.vendorimport.VendorExport
 import nodomain.freeyourgadget.gadgetbridge.vendorimport.VendorExportDevice
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import org.slf4j.LoggerFactory
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -61,6 +62,7 @@ class VendorDataImportActivity : AbstractGBActivity() {
             finish()
             return
         }
+        VitaBridgeSubPageChrome.wrap(this, getString(R.string.vendor_data_import_title), device.aliasOrName)
 
         if (intent.getBooleanExtra(EXTRA_SHOW_IMPORT, false)) {
             viewModel.importDisplayed = true

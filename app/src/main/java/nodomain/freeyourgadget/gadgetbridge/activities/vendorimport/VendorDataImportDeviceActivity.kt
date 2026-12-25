@@ -4,11 +4,13 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.viewModels
 import dagger.hilt.android.AndroidEntryPoint
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityVendorDataImportDeviceBinding
 import nodomain.freeyourgadget.gadgetbridge.databinding.ItemVendorImportTargetDeviceBinding
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceIconUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 
 @AndroidEntryPoint
 class VendorDataImportDeviceActivity : AbstractGBActivity() {
@@ -18,6 +20,7 @@ class VendorDataImportDeviceActivity : AbstractGBActivity() {
         super.onCreate(savedInstanceState)
         val binding = ActivityVendorDataImportDeviceBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        VitaBridgeSubPageChrome.wrap(this, getString(R.string.vendor_data_import_title))
 
         val container = binding.vendorImportTargetDevices
         for (item in viewModel.devices) {

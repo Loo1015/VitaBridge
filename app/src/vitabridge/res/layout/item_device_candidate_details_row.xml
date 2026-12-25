@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="10dp">
+
+    <TextView
+        android:id="@+id/device_candidate_details_row_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/vb_ink3"
+        android:textSize="12sp"
+        tools:text="0xFF (Manufacturer data)" />
+
+    <TextView
+        android:id="@+id/device_candidate_details_row_value"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:fontFamily="monospace"
+        android:textColor="@color/vb_ink"
+        android:textIsSelectable="true"
+        android:textSize="13.5sp"
+        tools:text="5D0A0102030405" />
+
+</LinearLayout>
