@@ -92,7 +92,15 @@ class VitaBridgeLocalizationParityTest {
 
     @Test
     fun allResourceStringsFollowAndroidLintEscapingAndPositionalRules() {
-        val allFiles = discoverStringFiles(mainEnValuesDir) + discoverStringFiles(mainZhValuesDir)
+        val enFlavorDir = File(repoRoot, "app/src/vitabridge/res/values")
+        val zhFlavorDir = File(repoRoot, "app/src/vitabridge/res/values-zh-rCN")
+        val allFiles = (
+            discoverStringFiles(mainEnValuesDir) +
+                discoverStringFiles(mainZhValuesDir) +
+                listOf(flavorEnStrings, flavorZhStrings).filter { it.isFile } +
+                discoverStringFiles(enFlavorDir) +
+                discoverStringFiles(zhFlavorDir)
+            ).distinctBy { it.canonicalPath }
         val unescapedQuotes = mutableListOf<String>()
         val nonPositionalMultiArgs = mutableListOf<String>()
 
