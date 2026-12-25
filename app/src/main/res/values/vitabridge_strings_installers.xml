@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_installer_select_device_hint">Choose a compatible device to continue installation</string>
+    <string name="vb_installer_checking_devices">Checking compatible devices…</string>
+    <string name="vb_installer_no_file_uri">No file was provided for installation.</string>
+    <string name="vb_installer_gpx_route_section">Route preview &amp; options</string>
+</resources>

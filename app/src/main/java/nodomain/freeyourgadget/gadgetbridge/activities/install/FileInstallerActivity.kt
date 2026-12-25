@@ -35,6 +35,8 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService.EXTRA_OPTIONS
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableArrayListCompat
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 
 class FileInstallerActivity : AbstractGBActivity() {
@@ -73,6 +75,7 @@ class FileInstallerActivity : AbstractGBActivity() {
                 return
             }
         }
+        VitaBridgeSubPageChrome.wrap(this, getString(R.string.title_activity_file_installer))
 
         // Set up the RecyclerView
         deviceAdapter = DeviceInstallAdapter { selectedDevice ->
@@ -94,10 +97,14 @@ class FileInstallerActivity : AbstractGBActivity() {
         binding.fileInstallerLoadingProgress.visibility = View.GONE
         binding.recyclerViewDevices.visibility = View.GONE
         binding.textInstallerStatus.visibility = View.GONE
+        findViewById<View>(R.id.vb_file_installer_loading_card)?.visibility = View.GONE
+        findViewById<View>(R.id.vb_file_installer_status_card)?.visibility = View.GONE
+        findViewById<View>(R.id.vb_file_installer_devices_hint)?.visibility = View.GONE
 
         when (state) {
             is InstallDeviceUiState.Loading -> {
                 binding.fileInstallerLoadingProgress.visibility = View.VISIBLE
+                findViewById<View>(R.id.vb_file_installer_loading_card)?.visibility = View.VISIBLE
                 LOG.debug("Loading compatible devices...")
             }
 
@@ -108,8 +115,10 @@ class FileInstallerActivity : AbstractGBActivity() {
                         files.joinToString()
                     )
                     binding.textInstallerStatus.visibility = View.VISIBLE
+                    findViewById<View>(R.id.vb_file_installer_status_card)?.visibility = View.VISIBLE
                 } else {
                     binding.recyclerViewDevices.visibility = View.VISIBLE
+                    findViewById<View>(R.id.vb_file_installer_devices_hint)?.visibility = View.VISIBLE
                     installIntents.clear()
                     installIntents.putAll(state.results)
                     deviceAdapter.submitList(state.results.map { pair -> pair.first })
@@ -124,14 +133,20 @@ class FileInstallerActivity : AbstractGBActivity() {
             is InstallDeviceUiState.Error -> {
                 binding.textInstallerStatus.text = state.message
                 binding.textInstallerStatus.visibility = View.VISIBLE
+                findViewById<View>(R.id.vb_file_installer_status_card)?.visibility = View.VISIBLE
                 LOG.error("Error: ${state.message}")
             }
 
             is InstallDeviceUiState.NoUri -> {
                 // Should never happen
                 @SuppressLint("SetTextI18n")
-                binding.textInstallerStatus.text = "No file URI provided to install."
+                binding.textInstallerStatus.text = if (VitaBridgeUiMode.isEnabled()) {
+                    getString(R.string.vb_installer_no_file_uri)
+                } else {
+                    "No file URI provided to install."
+                }
                 binding.textInstallerStatus.visibility = View.VISIBLE
+                findViewById<View>(R.id.vb_file_installer_status_card)?.visibility = View.VISIBLE
                 LOG.warn("No URI provided.")
             }
         }

@@ -31,6 +31,7 @@ import nodomain.freeyourgadget.gadgetbridge.install.currentPosition
 import nodomain.freeyourgadget.gadgetbridge.install.overallPercent
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getDevice
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableArrayListCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import org.slf4j.LoggerFactory
 
 /**
@@ -73,6 +74,7 @@ class InstallSessionActivity : AbstractGBActivity() {
             finish()
             return
         }
+        VitaBridgeSubPageChrome.wrap(this, getString(R.string.title_activity_fw_app_insaller), device.aliasOrName)
 
         binding.installItems.layoutManager = LinearLayoutManager(this)
         binding.installItems.adapter = itemAdapter
@@ -160,6 +162,8 @@ class InstallSessionActivity : AbstractGBActivity() {
         val installing = (state as? InstallState.Installing)?.takeIf { it.items.size > 1 }
         binding.installProgress.visibility = if (installing != null) View.VISIBLE else View.GONE
         binding.installProgressText.visibility = if (installing != null) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.vb_install_session_progress_card)?.visibility =
+            if (busy || installing != null) View.VISIBLE else View.GONE
         if (installing != null) {
             val percent = installing.items.overallPercent()
             binding.installProgress.setProgressCompat(percent, true)

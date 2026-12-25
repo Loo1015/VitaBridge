@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_installer_select_device_hint">选择要安装到的兼容设备</string>
+    <string name="vb_installer_checking_devices">正在检查兼容设备…</string>
+    <string name="vb_installer_no_file_uri">未提供可安装的文件。</string>
+    <string name="vb_installer_gpx_route_section">路线预览与选项</string>
+</resources>
