@@ -97,7 +97,7 @@
                     android:indeterminate="true"
                     android:visibility="gone"
                     app:indicatorColor="@color/vb_button_primary_bg"
-                    app:trackColor="@color/vb_teal_tint" />
+                    app:trackColor="@color/vb_sunk" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

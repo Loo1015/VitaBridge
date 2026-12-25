@@ -124,7 +124,10 @@ public class AudioRecordingsAdapter extends RecyclerView.Adapter<AudioRecordings
                                     String newLabel = rawLabel.isEmpty() ? null : rawLabel;
                                     recording.setLabel(newLabel);
                                     AudioRecordingsRepository.insertOrReplace(null, recording);
-                                    notifyItemChanged(holder.getBindingAdapterPosition());
+                                    int pos = holder.getBindingAdapterPosition();
+                                    if (pos != RecyclerView.NO_POSITION) {
+                                        notifyItemChanged(pos);
+                                    }
                                 }
                         );
                         return true;
