@@ -69,6 +69,9 @@ class VitaBridgeInstallersUiTest : TestBase() {
             if (Regex("""@color/vb_teal\b""").containsMatchIn(text)) {
                 offenders += "$name: contains forbidden @color/vb_teal"
             }
+            if (Regex("""@color/vb_paper\b""").containsMatchIn(text)) {
+                offenders += "$name: use ?android:attr/windowBackground instead of @color/vb_paper for AMOLED parity"
+            }
 
             val overrideDoc = parseXml(overrideFile)
             val originalDoc = parseXml(originalFile)
