@@ -42,6 +42,8 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.app.NavUtils;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 import java.util.List;
 
@@ -157,6 +159,20 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
                     colorListView.setAdapter(colorAdaptor);
                     colorListView.setOnItemClickListener(colorAdaptor);
 
+                    if (VitaBridgeUiMode.isEnabled()) {
+                        VitaBridgeDialogs.showCustomViewDialog(
+                                getContext(),
+                                getContext().getString(R.string.pref_title_calendar_sync_colors),
+                                null,
+                                colorView,
+                                getContext().getString(R.string.done),
+                                null,
+                                false,
+                                null,
+                                null
+                        );
+                        return;
+                    }
                     new MaterialAlertDialogBuilder(getContext())
                         .setTitle(R.string.pref_title_calendar_sync_colors)
                         .setView(colorView).setIcon(R.drawable.ic_calendar_cancel)

@@ -29,6 +29,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.util.ArrayList;
@@ -86,6 +88,25 @@ public class NotificationsAppIconUploadActivity extends AbstractGBActivity {
             List<String> selected = appsAdapter.getSelectedItems();
             if(selected.isEmpty()) {
                 Snackbar.make(appsListView, getString(R.string.notifications_app_icon_nothing_selected), Snackbar.LENGTH_LONG).show();
+                return;
+            }
+            if (VitaBridgeUiMode.isEnabled()) {
+                VitaBridgeDialogs.showConfirmAction(
+                        this,
+                        getString(R.string.notifications_app_icon_upload_to_device),
+                        this.getString(R.string.notifications_app_icon_uploading_confirm_description, selected.size()),
+                        getString(R.string.ok),
+                        false,
+                        () -> {
+                            HashSet<String> iconsToUpload = new HashSet<>(appsAdapter.getSelectedItems());
+                            SharedPreferences prefs = GBApplication.getDeviceSpecificSharedPrefs(mGBDevice.getAddress());
+                            SharedPreferences.Editor editor = prefs.edit();
+                            Prefs.putStringSet(editor, DeviceSettingsPreferenceConst.PREF_UPLOAD_NOTIFICATIONS_APP_ICON, iconsToUpload);
+                            editor.apply();
+                            GBApplication.deviceService(mGBDevice).onSendConfiguration(DeviceSettingsPreferenceConst.PREF_UPLOAD_NOTIFICATIONS_APP_ICON);
+                            Snackbar.make(appsListView, getString(R.string.notifications_app_icon_uploading), Snackbar.LENGTH_LONG).show();
+                        }
+                );
                 return;
             }
             new MaterialAlertDialogBuilder(this)

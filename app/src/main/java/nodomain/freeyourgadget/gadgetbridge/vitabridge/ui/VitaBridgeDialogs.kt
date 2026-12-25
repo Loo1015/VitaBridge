@@ -397,6 +397,58 @@ object VitaBridgeDialogs {
 
     @JvmStatic
     @JvmOverloads
+    fun showNotice(
+        context: Context,
+        title: CharSequence?,
+        message: CharSequence?,
+        positiveLabel: CharSequence = context.getText(android.R.string.ok),
+        onDismiss: Runnable? = null,
+    ): AlertDialog = showConfirm(
+        context = context,
+        title = title,
+        message = message,
+        positiveLabel = positiveLabel,
+        negativeLabel = null,
+        destructive = false,
+        onConfirm = {},
+    ).also { dialog ->
+        if (onDismiss != null) {
+            dialog.setOnDismissListener { onDismiss.run() }
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun showCustomViewDialog(
+        context: Context,
+        title: CharSequence,
+        subtitle: CharSequence? = null,
+        bodyView: View,
+        positiveLabel: CharSequence? = context.getText(android.R.string.ok),
+        negativeLabel: CharSequence? = null,
+        hasInput: Boolean = false,
+        onCancel: Runnable? = null,
+        onPositive: Runnable? = null,
+    ): AlertDialog {
+        val card = Card(context, title, subtitle, hasInput = hasInput)
+        card.addCustomView(bodyView, topDp = 12)
+        card.addActions(
+            negativeLabel = negativeLabel,
+            positiveLabel = positiveLabel,
+            onCancel = onCancel?.let { cb -> { cb.run() } },
+        ) {
+            onPositive?.run()
+            true
+        }
+        return card.show().also { dialog ->
+            if (onCancel != null) {
+                dialog.setOnCancelListener { onCancel.run() }
+            }
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
     fun showConfirmAction(
         context: Context,
         title: CharSequence?,

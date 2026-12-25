@@ -103,6 +103,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.RunnableListIconItem;
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceHelper;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 
 
@@ -724,15 +725,26 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         LOG.info("Using device candidate {} with coordinator {}", deviceCandidate, coordinator.getClass());
 
         if (coordinator.suggestUnbindBeforePair() && deviceCandidate.isBonded()) {
-            new MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.unbind_before_pair_title)
-                    .setMessage(R.string.unbind_before_pair_message)
-                    .setIcon(R.drawable.ic_warning_gray)
-                    .setPositiveButton(R.string.ok, (dialog, whichButton) -> {
-                        checkAuthKeyAndPair(deviceCandidate, coordinator);
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            if (VitaBridgeUiMode.isEnabled()) {
+                VitaBridgeDialogs.showConfirmAction(
+                        this,
+                        getString(R.string.unbind_before_pair_title),
+                        getString(R.string.unbind_before_pair_message),
+                        getString(R.string.ok),
+                        false,
+                        () -> checkAuthKeyAndPair(deviceCandidate, coordinator)
+                );
+            } else {
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.unbind_before_pair_title)
+                        .setMessage(R.string.unbind_before_pair_message)
+                        .setIcon(R.drawable.ic_warning_gray)
+                        .setPositiveButton(R.string.ok, (dialog, whichButton) -> {
+                            checkAuthKeyAndPair(deviceCandidate, coordinator);
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            }
         } else {
             checkAuthKeyAndPair(deviceCandidate, coordinator);
         }
@@ -823,6 +835,24 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
                         startActivity(startIntent);
                     }
             ));
+        }
+
+        if (VitaBridgeUiMode.isEnabled()) {
+            final List<VitaBridgeDialogs.ChoiceItem> choices = new ArrayList<>(longClickItems.size());
+            for (final RunnableListIconItem item : longClickItems) {
+                choices.add(new VitaBridgeDialogs.ChoiceItem(item.getTitle(), null));
+            }
+            VitaBridgeDialogs.showActionList(
+                    this,
+                    deviceCandidate.getName(),
+                    choices,
+                    getString(android.R.string.cancel),
+                    idx -> {
+                        longClickItems.get(idx).getAction().run();
+                        return kotlin.Unit.INSTANCE;
+                    }
+            );
+            return;
         }
 
         final SimpleIconListAdapter adapter = new SimpleIconListAdapter(this, longClickItems);
