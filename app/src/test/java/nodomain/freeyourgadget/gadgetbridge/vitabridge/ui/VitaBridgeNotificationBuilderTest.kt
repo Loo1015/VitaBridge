@@ -20,6 +20,7 @@ import android.app.Application
 import android.app.Notification
 import android.content.Context
 import android.content.res.Configuration
+import androidx.core.app.NotificationCompat
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import org.junit.After
@@ -287,5 +288,26 @@ class VitaBridgeNotificationBuilderTest {
         )
         assertEquals(0, peekCalls)
         assertEquals(0, refreshCalls)
+    }
+
+    @Test
+    @Config(sdk = [26])
+    fun ongoingNotificationIsSilentAndOnlyAlertOnce() {
+        val band = fakeDevice("Honor Band 10", battery = 85, supportsSteps = true)
+        VitaBridgeNotificationBuilder.snapshotStepsPeek = { _, _ -> 1200 }
+        VitaBridgeNotificationBuilder.backgroundRefreshLauncher = { _, _, _ -> }
+
+        val notif = VitaBridgeNotificationBuilder.build(listOf(band), localizedContext(Locale.US))
+
+        assertTrue((notif.flags and Notification.FLAG_ONGOING_EVENT) != 0)
+        assertTrue((notif.flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0)
+        assertEquals("silent", notif.group)
+        assertEquals(
+            NotificationCompat.GROUP_ALERT_SUMMARY,
+            NotificationCompat.getGroupAlertBehavior(notif)
+        )
+        assertEquals(null, notif.sound)
+        assertEquals(null, notif.vibrate)
+        assertEquals(0, notif.defaults and (Notification.DEFAULT_SOUND or Notification.DEFAULT_VIBRATE))
     }
 }

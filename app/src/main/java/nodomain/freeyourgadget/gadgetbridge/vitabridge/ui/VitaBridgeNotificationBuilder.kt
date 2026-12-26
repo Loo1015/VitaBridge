@@ -94,6 +94,7 @@ object VitaBridgeNotificationBuilder {
         builder.setShowWhen(false)
         builder.setOngoing(true)
         builder.setOnlyAlertOnce(true)
+        builder.setSilent(true)
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
         builder.setContentIntent(contentIntent(context))
         if (runCatching { GBApplication.minimizeNotification() }.getOrDefault(false)) {
