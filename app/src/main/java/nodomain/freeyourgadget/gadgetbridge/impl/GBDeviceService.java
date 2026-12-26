@@ -22,12 +22,15 @@ package nodomain.freeyourgadget.gadgetbridge.impl;
 
 import static nodomain.freeyourgadget.gadgetbridge.util.JavaExtensions.coalesce;
 
+import android.Manifest;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.location.Location;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.ContactsContract;
 
@@ -107,15 +110,36 @@ public class GBDeviceService implements DeviceService {
         return new Intent(mContext, mServiceClass);
     }
 
-    protected void invokeService(@NonNull Intent intent) {
+    static boolean isColdStartForegroundAction(@Nullable String action) {
+        return ACTION_CONNECT.equals(action);
+    }
 
+    protected void invokeService(@NonNull Intent intent) {
         if (mDevice != null) {
             intent.putExtra(GBDevice.EXTRA_DEVICE, mDevice);
         }
         try {
             mContext.startService(intent);
         } catch (IllegalStateException e) {
-            LOG.error("IllegalStateException during startService ({})", intent.getAction(), e);
+            final String action = intent.getAction();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isColdStartForegroundAction(action)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        && ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_SCAN)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    LOG.warn("startService({}) blocked in background; skipping startForegroundService because BLUETOOTH_SCAN is denied", action);
+                    return;
+                }
+                try {
+                    LOG.info("startService({}) blocked in background; falling back to startForegroundService", action);
+                    ContextCompat.startForegroundService(mContext, intent);
+                } catch (IllegalStateException | SecurityException fgsEx) {
+                    LOG.warn("startForegroundService({}) rejected: {}", action, fgsEx.getMessage(), fgsEx);
+                }
+            } else {
+                LOG.error("IllegalStateException during startService ({})", action, e);
+            }
+        } catch (SecurityException e) {
+            LOG.warn("SecurityException during startService ({}): {}", intent.getAction(), e.getMessage(), e);
         }
     }
 
