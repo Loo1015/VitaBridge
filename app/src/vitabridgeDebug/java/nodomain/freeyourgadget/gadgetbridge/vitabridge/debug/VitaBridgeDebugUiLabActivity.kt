@@ -16,8 +16,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.debug
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +30,8 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -512,10 +516,11 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     iconColorRes = R.color.vb_ink2,
                     bgColorRes = R.color.vb_sunk,
                 ) {
-                    ensureSampleTextFile()
+                    val sampleDir = ensureSampleTextFile().parentFile ?: cacheDir
+                    ensureSampleFitFile()
                     startActivity(
                         Intent(this, FileManagerActivity::class.java)
-                            .putExtra(FileManagerActivity.EXTRA_PATH, cacheDir.absolutePath),
+                            .putExtra(FileManagerActivity.EXTRA_PATH, sampleDir.absolutePath),
                     )
                 },
                 LabEntry(
@@ -539,7 +544,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     iconColorRes = R.color.vb_ink2,
                     bgColorRes = R.color.vb_sunk,
                 ) {
-                    val sampleFit = ensureSampleTextFile()
+                    val sampleFit = ensureSampleFitFile()
                     startActivity(
                         Intent(this, FitViewerActivity::class.java)
                             .putExtra(FitViewerActivity.EXTRA_PATH, sampleFit.absolutePath),
@@ -609,9 +614,16 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     iconColorRes = R.color.vb_ink2,
                     bgColorRes = R.color.vb_sunk,
                 ) {
+                    val wenaMock = resolveDeviceOrMock(
+                        preferredType = DeviceType.SONY_WENA3,
+                        address = MOCK_MAC_WENA3,
+                        name = "Sony Wena 3",
+                        firmware = "2.0.0",
+                        model = "WNW-21A",
+                    )
                     startActivity(
                         Intent(this, AppSpecificNotificationSettingsDetailActivity::class.java)
-                            .putExtra(GBDevice.EXTRA_DEVICE, resolveFirstPairedOrMockHuawei())
+                            .putExtra(GBDevice.EXTRA_DEVICE, wenaMock)
                             .putExtra(AppSpecificNotificationSettingsAppListAdapter.STRING_EXTRA_PACKAGE_NAME, packageName)
                             .putExtra(AppSpecificNotificationSettingsAppListAdapter.STRING_EXTRA_PACKAGE_TITLE, "VitaBridge Dev"),
                     )
@@ -625,7 +637,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                 ) {
                     startActivity(
                         Intent(this, WidgetScreensListActivity::class.java)
-                            .putExtra(GBDevice.EXTRA_DEVICE, resolveAmazfitMockSeeded()),
+                            .putExtra(GBDevice.EXTRA_DEVICE, resolveXiaomiMockSeeded()),
                     )
                 },
                 LabEntry(
@@ -674,6 +686,11 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     iconColorRes = R.color.vb_ink2,
                     bgColorRes = R.color.vb_sunk,
                 ) {
+                    if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+                        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_CALENDAR), 4201)
+                        Toast.makeText(this, "Grant calendar permission, then tap again", Toast.LENGTH_SHORT).show()
+                        return@LabEntry
+                    }
                     startActivity(
                         Intent(this, CalendarSelectionActivity::class.java)
                             .putExtra(GBDevice.EXTRA_DEVICE, resolveXiaomiMockSeeded()),
@@ -1216,12 +1233,24 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
     }
 
     private fun ensureSampleTextFile(): File {
-        val file = File(cacheDir, "vb_debug_sample_notes.txt")
+        val dir = File(cacheDir, "raw").apply { mkdirs() }
+        val file = File(dir, "vb_debug_sample_notes.txt")
         if (!file.exists()) {
             file.writeText(
                 "VitaBridge v0.2.5 Debug Lab sample file.\n" +
                     "Verify Direction A typography, card padding, share action, and AMOLED contrast.\n",
             )
+        }
+        return file
+    }
+
+    private fun ensureSampleFitFile(): File {
+        val dir = File(cacheDir, "raw").apply { mkdirs() }
+        val file = File(dir, "vb_debug_sample.fit")
+        if (!file.exists() || file.length() == 0L) {
+            assets.open("vb_debug_sample.fit").use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
         }
         return file
     }
@@ -1326,7 +1355,8 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
     }
 
     private fun ensureSampleGpxFile(): File {
-        val file = File(cacheDir, "vb_debug_sample_track.gpx")
+        val dir = File(cacheDir, "gpx").apply { mkdirs() }
+        val file = File(dir, "vb_debug_sample_track.gpx")
         if (!file.exists()) {
             file.writeText(
                 """
@@ -1456,6 +1486,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
         private const val MOCK_MAC_WATCHXPLUS = "00:DB:00:00:00:19"
         private const val MOCK_MAC_QHYBRID = "00:DB:00:00:00:1A"
         private const val MOCK_MAC_WITHINGS = "00:DB:00:00:00:1B"
+        private const val MOCK_MAC_WENA3 = "00:DB:00:00:00:1C"
 
         fun createIntent(context: Context): Intent =
             Intent(context, VitaBridgeDebugUiLabActivity::class.java)
