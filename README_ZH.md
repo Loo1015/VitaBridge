@@ -14,7 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPLv3-0EA5E9.svg?style=flat-square" alt="License: AGPLv3" /></a>
   <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-16A34A.svg?style=flat-square" alt="Android 7.0+ (API 24)" /></a>
   <a href="#mcp-server-与-ai-接入"><img src="https://img.shields.io/badge/MCP_Server-Ready-0284C7.svg?style=flat-square" alt="MCP Server: Ready" /></a>
-  <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Release-v0.2.4-16A34A.svg?style=flat-square" alt="Release: v0.2.4" /></a>
+  <a href="https://github.com/Loo1015/VitaBridge/releases"><img src="https://img.shields.io/badge/Release-v0.2.5-16A34A.svg?style=flat-square" alt="Release: v0.2.5" /></a>
   <a href="https://codeberg.org/Freeyourgadget/Gadgetbridge/"><img src="https://img.shields.io/badge/Based%20on-Gadgetbridge-475569.svg?style=flat-square" alt="Based on Gadgetbridge" /></a>
 </p>
 
@@ -49,7 +49,7 @@ https://github.com/user-attachments/assets/a23810dc-6475-4337-b89a-a0da3465dab8
 </details>
 
 > [!NOTE]
-> **最新版本（`v0.2.4`）**：设备页重做为微缝快捷磁贴并支持自定义管理，精简应用与设备设置并上线统一原生设置搜索与双语词条优化，所有官方账号取密钥入口统一改为全屏固定 Custom Tabs 防风控流程，修复日历清空、低电量重复提醒与晚间小睡归日；同时支持免定位蓝牙直连（Android 12+）、官方导出包一键迁移与公共远程 MCP 节点 `https://api.vitabridge.org`（含公开只读 Demo Key）。欢迎通过 App 内 **「报告设备问题」** 或 [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues) 反馈。
+> **最新版本（`v0.2.5`）**：加深无描边矿青色设备磁贴并改用石墨黑主按钮，统一剩余旧版二级页面与弹窗样式，整理设备硬件设置分类并修正闹钟磁贴数量，支持更新安装包本地缓存复用，同时修复电量每掉 1% 重复提醒、小米显示设置崩溃（#11）与日历同步问题（#12）。欢迎通过 App 内 **「报告设备问题」** 或 [GitHub Issues](https://github.com/Loo1015/VitaBridge/issues) 反馈。
 
 ---
 
@@ -170,7 +170,7 @@ VitaBridge 配套开源 **远程 MCP Server**（[`vitabridge-server`](https://gi
 
 ## 快速上手
 
-1. **下载安装**：前往 [Releases](https://github.com/Loo1015/VitaBridge/releases) 下载 `VitaBridge-v0.2.4-release.apk`（独立包名 `nodomain.freeyourgadget.vitabridge`，**可与原版 Gadgetbridge 共存**，后续可在 **「设置 → 关于与帮助」** 直接检查更新）。
+1. **下载安装**：前往 [Releases](https://github.com/Loo1015/VitaBridge/releases) 下载 `VitaBridge-v0.2.5-release.apk`（独立包名 `nodomain.freeyourgadget.vitabridge`，**可与原版 Gadgetbridge 共存**，后续可在 **「设置 → 关于与帮助」** 直接检查更新）。
 2. **授权并配对**：按引导授予蓝牙与通知权限 → 在 **「设备」** 页点 `+` 配对手环 / 手表 / 体脂秤 → 有外部训练 App（如 Open Gym）就顺手开启 **Health Connect**。
 3. **一句话接入 AI（可选，2 步搞定）**：打开 **「设置 → 导出与推送」**（或 **「设备 → 数据出口 → 一键接入 AI 助理」**）→ 在 **「一键配置」** 页完成邮箱注册登录（已默认官方节点，自动上传近 30 天摘要）→ 点 **「复制一句话接入指令」**，粘贴发给你的个人 Agent 就完了。
    - *需要进阶选项？* 折叠区支持切换自托管服务器、查看 `MCP JSON` / `仅 REST` 与管理多把只读 API 密钥；同页也可按需开启 **本地导出**（按天 JSONL）或 **Webhook 推送**（需自备 VPS）。

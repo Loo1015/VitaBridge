@@ -2,7 +2,7 @@
 
 **English** &nbsp;|&nbsp; [简体中文](#简体中文)
 
-**Visual polish, unified sub-pages, cleaner device settings & Xiaomi fixes** (`versionCode: TBD`, package `nodomain.freeyourgadget.vitabridge` — installs directly over `v0.2.0`–`v0.2.4` and `v0.1.0-beta.1`–`beta.4`, and runs alongside upstream Gadgetbridge).
+**Visual polish, unified sub-pages, cleaner device settings & Xiaomi fixes** (`versionCode: 268`, package `nodomain.freeyourgadget.vitabridge` — installs directly over `v0.2.0`–`v0.2.4` and `v0.1.0-beta.1`–`beta.4`, and runs alongside upstream Gadgetbridge).
 
 > This release sharpens light and dark contrast with deeper borderless device tiles and high-contrast primary buttons, brings the remaining legacy screens and dialogs into VitaBridge's card layout, reorganizes device settings into clearer sections, caches verified update downloads, and fixes the Xiaomi display settings crash and calendar sync issues.
 
@@ -17,11 +17,11 @@
 - **Bug Fixes (Issues #11 & #12 & Battery Alerts)**:
   - **Repeated 1% battery drop alerts**: Fixed low-battery and full-battery alerts firing on every 1% change after reconnects or restarts by persisting a per-device alert latch with hysteresis, correcting notification cleanup logic, removing premature Huawei/Honor level overwrites, and silencing ongoing status notifications.
   - **Xiaomi / Mi Band display settings crash ([#11](https://github.com/Loo1015/VitaBridge/issues/11))**: Fixed a crash when opening display and screen settings caused by reordering items firing premature writes or running after the view detached.
-  - **Xiaomi calendar sync ([#12](https://github.com/Loo1015/VitaBridge/issues/12))**: Fixed calendar reads failing on events with empty fields, explicitly enabled calendar sync for Xiaomi devices, triggered calendar updates during manual sync, and improved system calendar change detection.
+  - **Xiaomi calendar sync ([#12](https://github.com/Loo1015/VitaBridge/issues/12))**: Fixed calendar reads failing on events with empty fields, explicitly enabled calendar sync for Xiaomi devices, triggered calendar updates during manual sync, improved system calendar change detection, and guarded RFC 5545 duration parsing, null extended properties, and per-row reads so one malformed entry cannot truncate the remaining events.
 - **Reliability, Performance & Experience Polish**:
   - Added Android 14+ foreground service crash guards, serialized cloud token refresh with account-change checks, automatic Health Connect token refresh on permission changes, manifest-registered scale window Doze wakeups, VoIP notification text handling, Zip import temp cleanup, SAF fallback truncation, watchdog clock-rollback guards, and manifest-based Bluetooth Yield expiry reconnection.
   - Unblocked main-thread database locks, cached encrypted preference handles, shared the HTTP connection pool across background clients, added search debouncing and font caching, fixed BLE scan leaks on teardown, and widened idle reconnect backoff (up to 600s) with immediate wake on Bluetooth-on, unlock, or ACL connect.
-  - Fixed the cloud status lamp blind spot on **Today**, **Devices**, and **Settings**; reordered **Devices** hardware-first with collapsible pipeline/developer outlets; added pull-to-sync and a 14-day numeric baseline strip to **Today** without idle rebuild flicker; and added a capability-driven cloud/membership card on **Settings** (hidden on self-hosted servers).
+  - Fixed the cloud status lamp blind spot on **Today**, **Devices**, and **Settings**; kept the 3-stage Data Pipeline card expanded at the top of **Devices** while collapsing developer outlets (`SAF / Webhook`) and eliminating device-list refresh flicker; added pull-to-sync and a 14-day numeric baseline strip to **Today**; and added a capability-driven cloud/membership card on **Settings** (hidden on self-hosted servers).
 - **In-App Updater & Version Info**:
   - Verified update APKs are now cached and reused instead of being downloaded again.
   - Fixed the update button becoming unresponsive after leaving and returning to the app during an update.
@@ -29,8 +29,8 @@
 
 ## Upgrading
 
-- **From `v0.2.0`–`v0.2.4` or `v0.1.0-beta.1`–`beta.4`**: Install the APK directly over your existing release build (or update in-app via **Settings → About & Help → Check for updates**) — same signing key, so your database, paired devices, imported batches, and cloud session are preserved.
-- **From a local Debug build**: Back up your data under **Settings → Backup & Migration**, uninstall the old Debug APK, then install this Release APK. Local `vitabridgeDebug` builds use a separate `.debug` package name and can run alongside the release app.
+- **From `v0.2.0`–`v0.2.4` or `v0.1.0-beta.1`–`beta.4`**: Install the APK directly over your existing release build (or update in-app via **Settings → About & help → Check for updates**) — same signing key, so your database, paired devices, imported batches, and cloud session are preserved.
+- **From a local Debug build**: Back up your data under **Settings → Backup & migration**, uninstall the old Debug APK, then install this Release APK. Local `vitabridgeDebug` builds use a separate `.debug` package name and can run alongside the release app.
 
 ## Verification
 
@@ -47,7 +47,7 @@
 
 [English](#vitabridge-v025) &nbsp;|&nbsp; **简体中文**
 
-**配色细节打磨、遗留页面统一、设备设置整理与小米问题修复**（`versionCode: TBD`，包名 `nodomain.freeyourgadget.vitabridge`，可直接覆盖 `v0.2.0`–`v0.2.4` 及 `v0.1.0-beta.1`–`beta.4` 升级，并可与原版 Gadgetbridge 共存）。
+**配色细节打磨、遗留页面统一、设备设置整理与小米问题修复**（`versionCode: 268`，包名 `nodomain.freeyourgadget.vitabridge`，可直接覆盖 `v0.2.0`–`v0.2.4` 及 `v0.1.0-beta.1`–`beta.4` 升级，并可与原版 Gadgetbridge 共存）。
 
 > 这一版加深了无描边矿青色设备磁贴在浅色背景下的边界感，主按钮统一改为高对比中性色并收紧青色强调胶囊范围；把剩余的旧版二级页面和弹窗统一为 VitaBridge 卡片样式，整理了设备硬件设置分类，修复了应用内更新安装包复用与按钮卡死，以及小米显示设置崩溃和日历同步问题。
 
@@ -62,11 +62,11 @@
 - **问题修复（Issues #11 / #12 与电量重复提醒）**：
   - **电量每掉 1% 重复提醒**：修复了断连重连、重启或电量波动时低电/满电提醒反复弹出的问题；现已改为按设备持久化锁存并加入回滞复位，修正通知清理条件、移除华为/荣耀提前覆写电量，并将常驻状态通知设为静音。
   - **小米 / 小米手环显示设置崩溃（[#11](https://github.com/Loo1015/VitaBridge/issues/11)）**：修复打开显示与屏幕设置时，因列表项调整顺序提前触发写入或页面销毁后继续更新视图导致的闪退。
-  - **小米日历同步（[#12](https://github.com/Loo1015/VitaBridge/issues/12)）**：修复日历事件字段为空时读取失败的问题，显式开启小米设备日历同步并在手动同步时一并触发，同时改进系统日历变更监听。
+  - **小米日历同步（[#12](https://github.com/Loo1015/VitaBridge/issues/12)）**：修复日历事件字段为空时读取失败的问题，显式开启小米设备日历同步并在手动同步时一并触发，改进系统日历变更监听，并加固 RFC 5545 时长解析、空扩展属性防空指针与单行异常隔离，避免单条异常日程阻断后续日程同步。
 - **稳定性、性能与日常体验打磨**：
   - 补齐 Android 14+ 前台服务启动兜底、云端并发刷新加锁与切号校验、Health Connect 权限变更自动刷新增量游标、体脂秤定时窗口 Doze 跨进程唤醒、VoIP 富文本通知兼容、备份导入临时文件清理、SAF 降级写入截断、通知看门狗时钟回拨保护与蓝牙让渡到期冷唤醒重连。
   - 解除主线程数据库写锁阻塞，缓存加密偏好句柄并共享 HTTP 连接池，加入搜索防抖与数字字体缓存，修复 BLE 扫描退出泄漏，并将长时间断连退避上限阶梯放宽至 600 秒（蓝牙开启、解锁或 ACL 连入立即重置重连）。
-  - 修复 **今日 / 设备 / 设置** 三端状态灯漏判云同步开启态的问题；**设备**页改为硬件优先并默认折叠管道与开发出口；**今日**页消除空闲闪烁重建并新增下拉同步与 14 天纯数字基线偏差条；**设置**页新增按服务端能力显示的云端/会员卡（自托管自动隐藏）。
+  - 修复 **今日 / 设备 / 设置** 三端状态灯漏判云同步开启态的问题；**设备**页顶部保持三段数据链路卡展开并折叠开发出口（`SAF / Webhook`），消除列表刷新闪烁；**今日**页新增下拉同步与 14 天纯数字基线偏差条并消除空闲闪烁重建；**设置**页新增按服务端能力显示的云端/会员卡（自托管自动隐藏）。
 - **应用内更新与版本号信息**：
   - 已下载并通过校验的更新安装包会本地缓存复用，避免重复下载。
   - 修复更新过程中意外退出再回到 App 后，更新按钮点击失效的问题。
