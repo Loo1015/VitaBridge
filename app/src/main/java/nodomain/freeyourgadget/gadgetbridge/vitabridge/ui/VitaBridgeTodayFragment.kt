@@ -50,7 +50,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.google.android.material.snackbar.Snackbar
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
-import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -73,14 +72,21 @@ import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
 import nodomain.freeyourgadget.gadgetbridge.model.DailyTotals
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.HeartRateSample
+import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils
+import nodomain.freeyourgadget.gadgetbridge.util.SleepRangeUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.CloudV1Session
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.DailyBriefInput
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDailyBriefFormatter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeLiveHeartRateController.LiveHrState
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeRestingHrEstimator
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSleepDayAttribution
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeThrottledLiveHrTransport
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.ImportedVitalMetric
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryArbiter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
 import nodomain.freeyourgadget.gadgetbridge.widgets.WidgetActions
@@ -94,6 +100,102 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Pure guard deciding whether `ACTION_DEVICE_CHANGED` should rebuild Today metric cards.
+ * Initial live-HR state is [LiveHrState.IDLE], so rebuilding on every non-DISCONNECTED state
+ * caused unnecessary full DOM teardown/flicker whenever unrelated device broadcasts arrived.
+ */
+internal fun shouldRebuildTodayCardsOnDeviceChanged(
+    selectedDate: LocalDate,
+    today: LocalDate,
+    liveHrState: LiveHrState,
+): Boolean = selectedDate == today && (
+    liveHrState is LiveHrState.CONNECTING ||
+        liveHrState is LiveHrState.STREAMING ||
+        liveHrState is LiveHrState.DEVICE_MANAGED
+)
+
+internal data class Baseline14dDeltas(
+    val sleepDeltaMinutes: Int? = null,
+    val rhrDeltaBpm: Int? = null,
+    val hrvDeltaMs: Int? = null,
+) {
+    val isEmpty: Boolean
+        get() = sleepDeltaMinutes == null && rhrDeltaBpm == null && hrvDeltaMs == null
+}
+
+/**
+ * Pure 14-day personal baseline delta calculator. Emits numeric deltas only (no subjective words).
+ */
+internal object VitaBridgeBaselineDeltaCalculator {
+    const val WINDOW_DAYS = 14
+    const val MIN_BASELINE_DAYS = 3
+
+    fun computeDeltaInt(
+        currentValue: Int?,
+        baselineDailyValues: Collection<Int>,
+        minDays: Int = MIN_BASELINE_DAYS,
+    ): Int? {
+        if (currentValue == null || currentValue <= 0) return null
+        val valid = baselineDailyValues.filter { it > 0 }
+        if (valid.size < minDays) return null
+        return (currentValue - valid.average()).roundToInt()
+    }
+
+    fun compute(
+        currentSleepMin: Int?,
+        baselineSleepMin: Collection<Int>,
+        currentRhr: Int?,
+        baselineRhr: Collection<Int>,
+        currentHrv: Int?,
+        baselineHrv: Collection<Int>,
+        minDays: Int = MIN_BASELINE_DAYS,
+    ): Baseline14dDeltas = Baseline14dDeltas(
+        sleepDeltaMinutes = computeDeltaInt(currentSleepMin, baselineSleepMin, minDays),
+        rhrDeltaBpm = computeDeltaInt(currentRhr, baselineRhr, minDays),
+        hrvDeltaMs = computeDeltaInt(currentHrv, baselineHrv, minDays),
+    )
+
+    fun formatSignedMinutes(deltaMinutes: Int): String {
+        if (deltaMinutes == 0) return "0m"
+        val sign = if (deltaMinutes > 0) "+" else "-"
+        val total = abs(deltaMinutes)
+        val hours = total / 60
+        val mins = total % 60
+        return when {
+            hours > 0 && mins > 0 -> "$sign${hours}h${mins}m"
+            hours > 0 -> "$sign${hours}h"
+            else -> "$sign${mins}m"
+        }
+    }
+
+    fun formatSignedInt(delta: Int): String = when {
+        delta > 0 -> "+$delta"
+        delta < 0 -> "$delta"
+        else -> "0"
+    }
+
+    fun formatStripText(deltas: Baseline14dDeltas, context: Context? = null): String? {
+        if (deltas.isEmpty) return null
+        val parts = mutableListOf<String>()
+        deltas.sleepDeltaMinutes?.let { d ->
+            val formatted = formatSignedMinutes(d)
+            parts += context?.getString(R.string.vb_ux_baseline_sleep_delta, formatted) ?: "Sleep $formatted"
+        }
+        deltas.rhrDeltaBpm?.let { d ->
+            val formatted = formatSignedInt(d)
+            parts += context?.getString(R.string.vb_ux_baseline_rhr_delta, formatted) ?: "RHR $formatted"
+        }
+        deltas.hrvDeltaMs?.let { d ->
+            val formatted = formatSignedInt(d)
+            parts += context?.getString(R.string.vb_ux_baseline_hrv_delta, formatted) ?: "HRV $formatted ms"
+        }
+        return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+    }
+}
 
 /**
  * VitaBridge Tab 1 ("今日"): curated fixed cards (no widget grid), three audience presets,
@@ -111,6 +213,9 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private var snapshot: TodaySnapshot? = null
     private var loadJob: Job? = null
     private var weekGoalJob: Job? = null
+    private var baselineJob: Job? = null
+    private val baselineDeltaCache = HashMap<LocalDate, Baseline14dDeltas>()
+    private var cachedSecretStore: VitaBridgeSecretStore? = null
     private var bridgePermissionJob: Job? = null
     private var bridgeHasReadPermission: Boolean? = null
     private var prefetchJob: Job? = null
@@ -169,6 +274,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     VitaBridgeTodaySnapshotLoader.invalidateCache()
                     nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository.invalidateCache()
                     weekGoalMetCache.clear()
+                    baselineDeltaCache.clear()
                     loadWeekGoalMetDays(selectedDate, force = true)
                     refreshSnapshot(forceRefresh = true)
                 }
@@ -176,6 +282,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     VitaBridgeCalendarSheet.invalidateCache()
                     VitaBridgeTodaySnapshotLoader.invalidateCache()
                     nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository.invalidateCache()
+                    baselineDeltaCache.clear()
                     renderBridgeStatus()
                     (activity as? VitaBridgeTabHost)?.refreshVitaBridgeBadge()
                     refreshSnapshot(forceRefresh = true)
@@ -197,7 +304,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                         inlineLiveHr?.let { liveHrController.bindDevice(it.mode, isConnected = true) }
                         renderInlineLiveHrState()
                     }
-                    if (selectedDate == LocalDate.now() && liveHrController.state !is LiveHrState.DISCONNECTED) {
+                    if (shouldRebuildTodayCardsOnDeviceChanged(selectedDate, LocalDate.now(), liveHrController.state)) {
                         snapshot?.takeIf { it.day == selectedDate }?.let(::renderCards)
                     }
                 }
@@ -246,6 +353,17 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         VitaBridgeUiMode.applyRippleForeground(binding.vbTodayBtnEdit, cornerRadiusDp = 99)
 
         ensurePresetInitialized()
+
+        binding.vbTodaySwipeRefresh.setColorSchemeResources(R.color.vb_teal, R.color.vb_teal_deep)
+        binding.vbTodaySwipeRefresh.setProgressBackgroundColorSchemeResource(R.color.vb_sheet)
+        binding.vbTodaySwipeRefresh.setProgressViewOffset(
+            false,
+            VitaBridgeUiMode.dp(requireContext(), 8),
+            VitaBridgeUiMode.dp(requireContext(), 56),
+        )
+        binding.vbTodaySwipeRefresh.setOnRefreshListener {
+            triggerPullToSync()
+        }
 
         binding.vbTodayBtnCalendar.setOnClickListener {
             VitaBridgeCalendarSheet.show(
@@ -328,12 +446,16 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         inlineLiveHr = null
         loadJob?.cancel()
         weekGoalJob?.cancel()
+        baselineJob?.cancel()
+        baselineJob = null
+        baselineDeltaCache.clear()
         bridgePermissionJob?.cancel()
         prefetchJob?.cancel()
         bridgePermissionJob = null
         bridgeHasReadPermission = null
         snapshot = null
         loadedWeekMonday = null
+        _binding?.vbTodaySwipeRefresh?.isRefreshing = false
         if (receiverRegistered) {
             LocalBroadcastManager.getInstance(requireContext()).unregisterReceiver(receiver)
             receiverRegistered = false
@@ -360,6 +482,27 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
         }
     }
 
+    private fun triggerPullToSync() {
+        val devices = runCatching { GBApplication.app().deviceManager.devices }.getOrDefault(emptyList())
+        for (dev in devices) {
+            if (dev.isInitialized && !dev.isBusy &&
+                runCatching { dev.deviceCoordinator.supportsDataFetching(dev) }.getOrDefault(false)
+            ) {
+                runCatching {
+                    GBApplication.deviceService(dev).onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
+                }
+            }
+        }
+        VitaBridgeCalendarSheet.invalidateCache()
+        VitaBridgeTodaySnapshotLoader.invalidateCache()
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository.invalidateCache()
+        weekGoalMetCache.clear()
+        baselineDeltaCache.clear()
+        renderBridgeStatus()
+        loadWeekGoalMetDays(selectedDate, force = true)
+        refreshSnapshot(forceRefresh = true)
+    }
+
     private fun refreshSnapshot(forceRefresh: Boolean = false) {
         val binding = _binding ?: return
         val context = requireContext()
@@ -372,8 +515,10 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             if (snapshot != cached.snapshot) {
                 snapshot = cached.snapshot
                 renderCards(cached.snapshot)
+                renderBaselineStrip(cached.snapshot)
             }
             if (!forceRefresh && cached.isFresh) {
+                binding.vbTodaySwipeRefresh.isRefreshing = false
                 loadJob?.cancel()
                 scheduleAdjacentPrefetch(day)
                 return
@@ -382,43 +527,238 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
         loadJob?.cancel()
         val loadingDate = snapshot?.day != day
-        binding.vbTodayProgress.isVisible = loadingDate
+        binding.vbTodayProgress.isVisible = loadingDate && !binding.vbTodaySwipeRefresh.isRefreshing
         binding.vbTodayCardsContainer.alpha = if (loadingDate) 0.55f else 1f
         binding.vbTodayCardsContainer.importantForAccessibility =
             if (loadingDate) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         loadJob = viewLifecycleOwner.lifecycleScope.launch {
-            val loaded = try {
-                withContext(Dispatchers.IO) {
-                    VitaBridgeTodaySnapshotLoader.load(context, day, forceRefresh = forceRefresh)
+            try {
+                val loaded = try {
+                    withContext(Dispatchers.IO) {
+                        VitaBridgeTodaySnapshotLoader.load(context, day, forceRefresh = forceRefresh)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            }
-            if (day != selectedDate || _binding !== binding) return@launch
-            if (loaded != null) {
-                if (loaded != snapshot) {
-                    snapshot = loaded
-                    renderCards(loaded)
-                }
-                scheduleAdjacentPrefetch(day)
-            } else if (loadingDate) {
-                snapshot = null
-                binding.vbTodayCardsContainer.removeAllViews()
-                binding.vbTodayCardsContainer.addView(
-                    todayMessage(
-                        getString(R.string.vb_today_empty_load_error),
-                        getString(R.string.vb_today_empty_retry) to { refreshSnapshot(forceRefresh = true) },
+                if (day != selectedDate || _binding !== binding) return@launch
+                if (loaded != null) {
+                    if (loaded != snapshot) {
+                        snapshot = loaded
+                        renderCards(loaded)
+                    }
+                    renderBaselineStrip(loaded)
+                    scheduleAdjacentPrefetch(day)
+                } else if (loadingDate) {
+                    snapshot = null
+                    baselineJob?.cancel()
+                    binding.vbTodayBaselineStrip.isVisible = false
+                    binding.vbTodayCardsContainer.removeAllViews()
+                    binding.vbTodayCardsContainer.addView(
+                        todayMessage(
+                            getString(R.string.vb_today_empty_load_error),
+                            getString(R.string.vb_today_empty_retry) to { refreshSnapshot(forceRefresh = true) },
+                        )
                     )
-                )
+                }
+                binding.vbTodayProgress.isVisible = false
+                binding.vbTodayCardsContainer.alpha = 1f
+                binding.vbTodayCardsContainer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            } finally {
+                if (_binding === binding && loadJob === coroutineContext[Job]) {
+                    binding.vbTodaySwipeRefresh.isRefreshing = false
+                }
             }
-            binding.vbTodayProgress.isVisible = false
-            binding.vbTodayCardsContainer.alpha = 1f
-            binding.vbTodayCardsContainer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         }
     }
+
+    private fun renderBaselineStrip(s: TodaySnapshot) {
+        val binding = _binding ?: return
+        val ctx = context ?: return
+        if (s.sleep == null && s.hr == null && s.hrv == null) {
+            baselineJob?.cancel()
+            binding.vbTodayBaselineStrip.isVisible = false
+            return
+        }
+        baselineDeltaCache[s.day]?.let { cached ->
+            applyBaselineStrip(cached, ctx)
+            return
+        }
+        val day = s.day
+        val currentSleep = s.sleep?.totalMinutes
+        val currentRhr = s.hr?.resting
+        val currentHrv = s.hrv?.let { if (it.lastNight > 0) it.lastNight else it.weeklyAverage }
+        val appCtx = ctx.applicationContext ?: ctx
+        baselineJob?.cancel()
+        baselineJob = viewLifecycleOwner.lifecycleScope.launch {
+            val deltas = withContext(Dispatchers.IO) {
+                loadBaseline14dDeltas(appCtx, day, currentSleep, currentRhr, currentHrv)
+            }
+            if (day != selectedDate || _binding !== binding) return@launch
+            baselineDeltaCache[day] = deltas
+            applyBaselineStrip(deltas, ctx)
+        }
+    }
+
+    private fun applyBaselineStrip(deltas: Baseline14dDeltas, ctx: Context) {
+        val binding = _binding ?: return
+        val text = VitaBridgeBaselineDeltaCalculator.formatStripText(deltas, ctx)
+        if (text.isNullOrBlank()) {
+            binding.vbTodayBaselineStrip.isVisible = false
+        } else {
+            binding.vbTodayBaselineStrip.isVisible = true
+            binding.vbTodayBaselineDeltas.text = text
+        }
+    }
+
+    private fun loadBaseline14dDeltas(
+        appCtx: Context,
+        day: LocalDate,
+        currentSleepMin: Int?,
+        currentRhr: Int?,
+        currentHrv: Int?,
+    ): Baseline14dDeltas = runCatching {
+        val zone = ZoneId.systemDefault()
+        val windowStart = day.minusDays(VitaBridgeBaselineDeltaCalculator.WINDOW_DAYS.toLong())
+        val windowEnd = day.minusDays(1L)
+        val fromSec = windowStart.atStartOfDay(zone).toEpochSecond()
+        val toSec = windowEnd.plusDays(1L).atStartOfDay(zone).toEpochSecond() - 1L
+        val fromMs = fromSec * 1000L
+        val toMs = toSec * 1000L + 999L
+        val devices = GBApplication.app().deviceManager.devices
+        val sleepByDay = HashMap<LocalDate, MutableList<Int>>()
+        val rhrByDay = HashMap<LocalDate, Pair<Long, Int>>()
+        val hrvSummaryByDay = HashMap<LocalDate, Pair<Long, Int>>()
+        val hrvRawByDay = HashMap<LocalDate, MutableList<Double>>()
+        val sleepMode = SleepRangeUtils.getMode()
+        val sleepFromSec = windowStart.minusDays(1L).atStartOfDay(zone).toEpochSecond().toInt()
+        val sleepToSec = day.atStartOfDay(zone).toEpochSecond().toInt()
+
+        if (devices.isNotEmpty()) {
+            runCatching {
+                GBApplication.acquireDbReadOnly().use { db ->
+                    val dao = db.daoSession
+                    for (dev in devices) {
+                        val coord = dev.deviceCoordinator
+                        if (currentSleepMin != null && coord.supportsSleepMeasurement(dev)) {
+                            val sessions = runCatching {
+                                coord.getSleepSessionProvider(dev, dao)
+                                    .getSleepSessionsEndingIn(sleepFromSec, sleepToSec)
+                            }.getOrDefault(emptyList())
+                            val devMinutes = HashMap<LocalDate, Long>()
+                            for (session in sessions) {
+                                val attrDay = VitaBridgeSleepDayAttribution.attributedDate(session, sleepMode, zone)
+                                if (attrDay < windowStart || attrDay > windowEnd) continue
+                                val durMin = session.totalSleepDuration / 60L
+                                if (durMin > 0L) {
+                                    devMinutes[attrDay] = (devMinutes[attrDay] ?: 0L) + durMin
+                                }
+                            }
+                            for ((d, mins) in devMinutes) {
+                                if (mins > 0L) sleepByDay.getOrPut(d) { mutableListOf() }.add(mins.toInt())
+                            }
+                        }
+                        if (currentRhr != null && coord.supportsHeartRateRestingMeasurement(dev)) {
+                            val samples = runCatching {
+                                coord.getHeartRateRestingSampleProvider(dev, dao)?.getAllSamples(fromMs, toMs)
+                            }.getOrNull().orEmpty()
+                            for (sample in samples) {
+                                val v = sample.heartRate
+                                if (!VitaBridgeRestingHrEstimator.isValid(v)) continue
+                                val sampleDay = Instant.ofEpochMilli(sample.timestamp).atZone(zone).toLocalDate()
+                                if (sampleDay < windowStart || sampleDay > windowEnd) continue
+                                val prev = rhrByDay[sampleDay]
+                                if (prev == null || sample.timestamp >= prev.first) {
+                                    rhrByDay[sampleDay] = sample.timestamp to v
+                                }
+                            }
+                        }
+                        if (currentHrv != null) {
+                            if (coord.supportsHrvMeasurement(dev)) {
+                                val summaries = runCatching {
+                                    coord.getHrvSummarySampleProvider(dev, dao)?.getAllSamples(fromMs, toMs)
+                                }.getOrNull().orEmpty()
+                                for (s in summaries) {
+                                    val v = s.lastNightAverage?.takeIf { it in 1..200 } ?: continue
+                                    val sampleDay = Instant.ofEpochMilli(s.timestamp).atZone(zone).toLocalDate()
+                                    if (sampleDay < windowStart || sampleDay > windowEnd) continue
+                                    val prev = hrvSummaryByDay[sampleDay]
+                                    if (prev == null || s.timestamp >= prev.first) {
+                                        hrvSummaryByDay[sampleDay] = s.timestamp to v
+                                    }
+                                }
+                            }
+                            val rawSamples = runCatching {
+                                coord.getHrvValueSampleProvider(dev, dao)?.getAllSamples(fromMs, toMs)
+                            }.getOrNull().orEmpty()
+                            for (s in rawSamples) {
+                                val v = s.value.toDouble()
+                                if (!v.isFinite() || v !in 1.0..200.0) continue
+                                val sampleDay = Instant.ofEpochMilli(s.timestamp).atZone(zone).toLocalDate()
+                                if (sampleDay < windowStart || sampleDay > windowEnd) continue
+                                hrvRawByDay.getOrPut(sampleDay) { mutableListOf() }.add(v)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val historyDb = runCatching { VitaBridgeImportedHistoryDb.getInstance(appCtx) }.getOrNull()
+        val hasImported = historyDb?.let { runCatching { it.hasAnyData() }.getOrDefault(false) } ?: false
+        if (hasImported && historyDb != null) {
+            val fromStr = windowStart.toString()
+            val toStr = windowEnd.toString()
+            if (currentSleepMin != null) {
+                val hwDates = sleepByDay.keys.mapTo(HashSet()) { it.toString() }
+                val fallbackSleep = VitaBridgeImportedHistoryArbiter.selectSleepFallbackByDate(
+                    hwDates,
+                    runCatching { historyDb.querySleep(fromStr, toStr) }.getOrDefault(emptyList()),
+                )
+                for ((dateStr, records) in fallbackSleep) {
+                    val parsedDay = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+                    val total = records.sumOf { maxOf(it.deepMinutes + it.lightMinutes + it.remMinutes, it.totalMinutes) }
+                    if (total > 0) sleepByDay.getOrPut(parsedDay) { mutableListOf() }.add(total)
+                }
+            }
+            if (currentRhr != null) {
+                val hwDates = rhrByDay.keys.mapTo(HashSet()) { it.toString() }
+                val fallbackVitals = VitaBridgeImportedHistoryArbiter.selectVitalDailyFallbackForMetric(
+                    hwDates,
+                    runCatching { historyDb.queryVitalDaily(fromStr, toStr, ImportedVitalMetric.RESTING_HR) }.getOrDefault(emptyList()),
+                )
+                for ((dateStr, rec) in fallbackVitals) {
+                    val parsedDay = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
+                    if (VitaBridgeRestingHrEstimator.isValid(rec.latestValue) && parsedDay !in rhrByDay) {
+                        rhrByDay[parsedDay] = 0L to rec.latestValue
+                    }
+                }
+            }
+        }
+
+        val baselineSleep = sleepByDay.values.map { list -> list.average().roundToInt() }.filter { it > 0 }
+        val baselineRhr = rhrByDay.values.map { it.second }.filter { it > 0 }
+        val baselineHrv = buildList {
+            var cursor = windowStart
+            while (!cursor.isAfter(windowEnd)) {
+                val v = hrvSummaryByDay[cursor]?.second
+                    ?: hrvRawByDay[cursor]?.takeIf { it.isNotEmpty() }?.average()?.roundToInt()
+                if (v != null && v > 0) add(v)
+                cursor = cursor.plusDays(1L)
+            }
+        }
+
+        VitaBridgeBaselineDeltaCalculator.compute(
+            currentSleepMin = currentSleepMin,
+            baselineSleepMin = baselineSleep,
+            currentRhr = currentRhr,
+            baselineRhr = baselineRhr,
+            currentHrv = currentHrv,
+            baselineHrv = baselineHrv,
+        )
+    }.getOrDefault(Baseline14dDeltas())
 
     private fun scheduleAdjacentPrefetch(anchorDay: LocalDate) {
         val appCtx = context?.applicationContext ?: return
@@ -2077,6 +2417,13 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
     // ---------------- Bottom status / hint ----------------
 
+    private fun readCloudSession(ctx: Context): CloudV1Session? = runCatching {
+        val store = cachedSecretStore ?: VitaBridgeSecretStore(ctx.applicationContext).also {
+            cachedSecretStore = it
+        }
+        store.cloudV1Session()
+    }.getOrNull()
+
     private fun renderBridgeStatus() {
         val binding = _binding ?: return
         val ctx = context ?: return
@@ -2088,21 +2435,26 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             return
         }
         binding.vbTodayBridgeCard.isVisible = true
+        val cloudSession = readCloudSession(ctx)
+        val cloud = store.getSinkHealth(VitaBridgePrefs.SINK_CLOUD)
         val wh = store.getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
         val saf = store.getSinkHealth(VitaBridgePrefs.SINK_SAF)
+        val cloudActive = prefs.cloudEnabled && cloudSession != null
         val whActive = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
         val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
         val warnCount = store.countActionNeededSinks(prefs)
         val hasUnconfiguredEnabledOutlet =
-            (prefs.webhookEnabled && prefs.webhookUrl.isBlank()) ||
+            (prefs.cloudEnabled && cloudSession == null) ||
+                (prefs.webhookEnabled && prefs.webhookUrl.isBlank()) ||
                 (prefs.safEnabled && prefs.safTreeUri.isBlank())
-        val setupProgress = listOf(devices.isNotEmpty(), bridgeHasReadPermission == true, whActive || safActive)
+        val setupProgress = listOf(devices.isNotEmpty(), bridgeHasReadPermission == true, cloudActive || whActive || safActive)
         val decision = VitaBridgeStatusLampRules.resolveTodayBridge(
             hasDevices = devices.isNotEmpty(),
             webhookActive = whActive,
             safActive = safActive,
             warnCount = warnCount,
             hasUnconfiguredEnabledOutlet = hasUnconfiguredEnabledOutlet,
+            cloudActive = cloudActive,
         )
         val lamp = binding.vbTodayBridgeLamp
 
@@ -2112,10 +2464,12 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 binding.vbTodayBridgeCard.strokeColor = ContextCompat.getColor(ctx, R.color.vb_amber_border)
                 binding.vbTodayBridgeCard.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_amber_wash))
                 if (warnCount > 0) {
-                    val code = if (whActive && wh.needsAttention) {
-                        wh.httpCode?.let { "HTTP $it" } ?: VitaBridgeUiMode.formatSinkErrorKind(wh.errorKind)
-                    } else {
-                        VitaBridgeUiMode.formatSinkErrorKind(saf.errorKind)
+                    val code = when {
+                        cloudActive && cloud.needsAttention ->
+                            cloud.httpCode?.let { "HTTP $it" } ?: VitaBridgeUiMode.formatSinkErrorKind(cloud.errorKind)
+                        whActive && wh.needsAttention ->
+                            wh.httpCode?.let { "HTTP $it" } ?: VitaBridgeUiMode.formatSinkErrorKind(wh.errorKind)
+                        else -> VitaBridgeUiMode.formatSinkErrorKind(saf.errorKind)
                     }
                     binding.vbTodayBridgeDetail.text = ctx.getString(R.string.vb_r2_tdy_outlet_error_prefix, code)
                 } else {
@@ -2136,8 +2490,8 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                     }
                     binding.vbTodayBridgeDetail.setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
                 } else {
-                    // Devices paired but both outlets are switched off: keep it calm and grey,
-                    // never the false green "同步正常".
+                    // Devices paired but outlets are switched off: keep it calm and grey,
+                    // never the false green status.
                     binding.vbTodayBridgeDetail.setText(
                         if (devices.any { it.isConnected }) R.string.vb_lamp_outlets_off_detail
                         else R.string.vb_lamp_outlets_off_paired_detail
@@ -2150,6 +2504,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 binding.vbTodayBridgeCard.strokeColor = Color.TRANSPARENT
                 binding.vbTodayBridgeCard.setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_sheet))
                 val latest = listOfNotNull(
+                    cloud.takeIf { cloudActive && it.lastSuccessMs > 0L },
                     wh.takeIf { whActive && it.lastSuccessMs > 0L },
                     saf.takeIf { safActive && it.lastSuccessMs > 0L },
                 ).maxByOrNull { it.lastSuccessMs }

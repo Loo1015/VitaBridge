@@ -99,11 +99,17 @@ internal object VitaBridgeStatusLampRules {
         safEnabled: Boolean,
         safConfigured: Boolean,
         actionNeededCount: Int,
+        cloudEnabled: Boolean = false,
+        cloudConfigured: Boolean = false,
     ): LampDecision = when {
         actionNeededCount > 0 -> LampDecision(LampState.WARN, LampLabel.WARNING, count = actionNeededCount)
-        (webhookEnabled && !webhookConfigured) || (safEnabled && !safConfigured) ->
+        (webhookEnabled && !webhookConfigured) ||
+            (safEnabled && !safConfigured) ||
+            (cloudEnabled && !cloudConfigured) ->
             LampDecision(LampState.WARN, LampLabel.UNCONFIGURED)
-        (webhookEnabled && webhookConfigured) || (safEnabled && safConfigured) ->
+        (webhookEnabled && webhookConfigured) ||
+            (safEnabled && safConfigured) ||
+            (cloudEnabled && cloudConfigured) ->
             LampDecision(LampState.OK, LampLabel.ENABLED)
         else -> LampDecision(LampState.OFF, LampLabel.DISABLED)
     }
@@ -116,10 +122,11 @@ internal object VitaBridgeStatusLampRules {
         safActive: Boolean,
         warnCount: Int,
         hasUnconfiguredEnabledOutlet: Boolean,
+        cloudActive: Boolean = false,
     ): LampDecision = when {
         warnCount > 0 -> LampDecision(LampState.WARN, LampLabel.ATTENTION, count = warnCount)
         hasUnconfiguredEnabledOutlet -> LampDecision(LampState.WARN, LampLabel.UNCONFIGURED)
-        webhookActive || safActive -> LampDecision(LampState.OK, LampLabel.SYNC_OK)
+        webhookActive || safActive || cloudActive -> LampDecision(LampState.OK, LampLabel.SYNC_OK)
         hasDevices -> LampDecision(LampState.OFF, LampLabel.OUTLETS_OFF)
         else -> LampDecision(LampState.OFF, LampLabel.SETUP_PENDING)
     }

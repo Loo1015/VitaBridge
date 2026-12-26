@@ -185,6 +185,18 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Capability-driven Cloud & Membership status card slot (hidden when offline or billing_mode="none") -->
+        <LinearLayout
+            android:id="@+id/vb_settings_cloud_card_slot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="12dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/vb_settings_sections"
             android:layout_width="match_parent"
