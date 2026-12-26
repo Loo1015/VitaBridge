@@ -75,10 +75,10 @@ class VitaBridgeHealthReader private constructor(
         zoneId: ZoneId = ZoneId.systemDefault(),
         nowProvider: () -> Instant = { Instant.now() }
     ) : this(
-        client = client,
-        zoneId = zoneId,
-        nowProvider = nowProvider,
-        tokenSignatureStore = defaultTokenSignatureStore(nowProvider)
+        client,
+        zoneId,
+        nowProvider,
+        defaultTokenSignatureStore(nowProvider)
     )
 
     internal constructor(
@@ -87,10 +87,10 @@ class VitaBridgeHealthReader private constructor(
         zoneId: ZoneId = ZoneId.systemDefault(),
         nowProvider: () -> Instant = { Instant.now() }
     ) : this(
-        client = client,
-        zoneId = zoneId,
-        nowProvider = nowProvider,
-        tokenSignatureStore = tokenSignatureStore
+        client,
+        zoneId,
+        nowProvider,
+        tokenSignatureStore
     )
 
     internal interface TokenSignatureStore {
