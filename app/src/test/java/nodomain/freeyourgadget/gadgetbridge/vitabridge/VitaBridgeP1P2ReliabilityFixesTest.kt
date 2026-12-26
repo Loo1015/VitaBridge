@@ -555,12 +555,13 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
             val scheduled = shadowAlarm.scheduledAlarms
             assertEquals(1, scheduled.size)
             assertEquals(AlarmManager.RTC_WAKEUP, scheduled.first().type)
-            val savedIntent = Shadows.shadowOf(scheduled.first().operation).savedIntent
+            val firstOperation = checkNotNull(scheduled.first().operation)
+            val savedIntent = Shadows.shadowOf(firstOperation).savedIntent
             assertEquals(VitaBridgeScaleWakeReceiver::class.java.name, savedIntent.component?.className)
             assertEquals(VitaBridgeScalePowerManager.ACTION_SCALE_WINDOW_BOUNDARY, savedIntent.action)
 
             // Simulate process death by canceling and delivering directly to manifest-registered receiver
-            alarmManager.cancel(scheduled.first().operation)
+            alarmManager.cancel(firstOperation)
             assertTrue(shadowAlarm.scheduledAlarms.isEmpty())
             VitaBridgeScaleWakeReceiver().onReceive(app, savedIntent)
             assertEquals(1, shadowAlarm.scheduledAlarms.size)
