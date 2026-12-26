@@ -119,7 +119,7 @@ class VitaBridgePerfCoreTest : TestBase() {
                 val active = dbActive.incrementAndGet()
                 updateMax(dbMax, active)
                 try {
-                    delay(20)
+                    Thread.sleep(20)
                 } finally {
                     dbActive.decrementAndGet()
                 }
@@ -134,7 +134,7 @@ class VitaBridgePerfCoreTest : TestBase() {
                 val active = imgActive.incrementAndGet()
                 updateMax(imgMax, active)
                 try {
-                    delay(25)
+                    Thread.sleep(25)
                 } finally {
                     imgActive.decrementAndGet()
                 }
