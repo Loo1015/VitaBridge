@@ -20,11 +20,16 @@ package nodomain.freeyourgadget.gadgetbridge.service.receivers;
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.SystemClock;
 
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
+import androidx.core.content.ContextCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import org.slf4j.Logger;
@@ -43,32 +48,110 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class AutoConnectIntervalReceiver extends BroadcastReceiver {
 
+    public static final int NORMAL_MAX_DELAY_MS = 64_000;
+    public static final long PROLONGED_DISCONNECT_THRESHOLD_MS = 10L * 60L * 1000L;
+    public static final long PROLONGED_MAX_DELAY_MS = 600_000L;
+
+    @VisibleForTesting
+    public interface ElapsedClock {
+        long elapsedRealtime();
+    }
+
     private final DeviceCommunicationService service;
+    private final Context appContext;
+    private final BroadcastReceiver systemResetReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            AutoConnectIntervalReceiver.this.onReceive(context, intent);
+        }
+    };
     // Delay is in milliseconds
     private static int mDelay = Integer.MAX_VALUE;
 
     /// don't increase {@link #mDelay} while alarm is already scheduled
     private static volatile boolean mScheduled = false;
     private static volatile boolean mBackingOff = false;
+    private static volatile long mDisconnectStartElapsedMs = 0L;
+    private static volatile ElapsedClock elapsedClock = SystemClock::elapsedRealtime;
 
     private static final Logger LOG = LoggerFactory.getLogger(AutoConnectIntervalReceiver.class);
 
     public AutoConnectIntervalReceiver(DeviceCommunicationService service) {
         this.service = service;
+        Context resolved = service.getApplicationContext();
+        this.appContext = resolved != null ? resolved : service;
+
         IntentFilter filterLocal = new IntentFilter();
         filterLocal.addAction(DeviceManager.ACTION_DEVICES_CHANGED);
-        LocalBroadcastManager.getInstance(service).registerReceiver(this, filterLocal);
+        LocalBroadcastManager.getInstance(appContext).registerReceiver(this, filterLocal);
+
+        IntentFilter resetFilter = new IntentFilter();
+        resetFilter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+        resetFilter.addAction(Intent.ACTION_USER_PRESENT);
+        resetFilter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
+        ContextCompat.registerReceiver(appContext, systemResetReceiver, resetFilter, ContextCompat.RECEIVER_EXPORTED);
+    }
+
+    public static int computeMaxDelayMs(long disconnectDurationMs) {
+        if (disconnectDurationMs <= PROLONGED_DISCONNECT_THRESHOLD_MS) {
+            return NORMAL_MAX_DELAY_MS;
+        }
+        if (disconnectDurationMs <= PROLONGED_DISCONNECT_THRESHOLD_MS * 2L) {
+            return 128_000;
+        }
+        if (disconnectDurationMs <= PROLONGED_DISCONNECT_THRESHOLD_MS * 3L) {
+            return 256_000;
+        }
+        if (disconnectDurationMs <= PROLONGED_DISCONNECT_THRESHOLD_MS * 4L) {
+            return 512_000;
+        }
+        return (int) PROLONGED_MAX_DELAY_MS;
+    }
+
+    @VisibleForTesting
+    public static void setElapsedClockForTest(@Nullable ElapsedClock clock) {
+        elapsedClock = clock != null ? clock : SystemClock::elapsedRealtime;
+    }
+
+    @VisibleForTesting
+    public static void resetStateForTest() {
+        mDelay = Integer.MAX_VALUE;
+        mScheduled = false;
+        mBackingOff = false;
+        mDisconnectStartElapsedMs = 0L;
     }
 
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (intent == null) {
+            return;
+        }
         String action = intent.getAction();
         if (action == null) {
             return;
         }
 
+        if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+            int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+            if (state == BluetoothAdapter.STATE_ON) {
+                resetBackoffAndRescheduleIfNeeded("bluetooth_on");
+            }
+            return;
+        }
+        if (Intent.ACTION_USER_PRESENT.equals(action)) {
+            resetBackoffAndRescheduleIfNeeded("user_present");
+            return;
+        }
+        if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) {
+            resetBackoffAndRescheduleIfNeeded("acl_connected");
+            return;
+        }
+
         GBDevice[] devices = service.getGBDevices();
+        if (devices == null) {
+            return;
+        }
         if (action.equals(DeviceManager.ACTION_DEVICES_CHANGED)) {
             boolean scheduleAutoConnect = false;
             boolean allDevicesInitialized = true;
@@ -99,6 +182,7 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
                 LOG.info("will reset connection delay, all devices are initialized!");
                 mDelay = Integer.MAX_VALUE;
                 mBackingOff = false;
+                mDisconnectStartElapsedMs = 0L;
                 if (mScheduled) {
                     cancelScheduledReconnect();
                 }
@@ -131,12 +215,50 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
         }
     }
 
+    private void resetBackoffAndRescheduleIfNeeded(String reason) {
+        if (mBackingOff || mScheduled) {
+            LOG.debug("resetting auto-connect backoff due to {}", reason);
+        }
+        mDelay = Integer.MAX_VALUE;
+        mBackingOff = false;
+        mDisconnectStartElapsedMs = 0L;
+        if (mScheduled) {
+            cancelScheduledReconnect();
+        }
+        GBDevice[] devices = service.getGBDevices();
+        if (devices == null) {
+            return;
+        }
+        boolean scheduleAutoConnect = false;
+        for (GBDevice device : devices) {
+            if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(device)) {
+                continue;
+            }
+            if (VitaBridgeScalePowerManager.isManagedByHardwareScan(device)) {
+                continue;
+            }
+            if (!device.isInitialized() && device.getState() == GBDevice.State.WAITING_FOR_RECONNECT) {
+                scheduleAutoConnect = true;
+                mDelay = Math.min(mDelay, device.getDeviceCoordinator().getReconnectionDelay());
+            }
+        }
+        if (scheduleAutoConnect) {
+            scheduleReconnect();
+        }
+    }
+
     private void scheduleReconnect() {
+        final long now = elapsedClock.elapsedRealtime();
+        if (!mBackingOff || mDisconnectStartElapsedMs <= 0L) {
+            mDisconnectStartElapsedMs = now;
+        }
         scheduleReconnect(mDelay);
 
-        // Exponential backoff with a limit of 64 seconds.
+        // Exponential backoff: capped at 64s normally, widening up to 10 minutes after >10m offline.
         mBackingOff = true;
-        mDelay = Math.min(mDelay * 2, 64000);
+        final long disconnectDurationMs = Math.max(0L, now - mDisconnectStartElapsedMs);
+        final int maxDelayMs = computeMaxDelayMs(disconnectDurationMs);
+        mDelay = (int) Math.min((long) mDelay * 2L, maxDelayMs);
     }
 
     private PendingIntent buildReconnectPendingIntent() {
@@ -148,6 +270,10 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
     private void scheduleReconnect(int delay) {
         LOG.info("scheduling reconnect in {}ms", delay);
         AlarmManager am = (AlarmManager) (GBApplication.getContext().getSystemService(Context.ALARM_SERVICE));
+        if (am == null) {
+            LOG.warn("AlarmManager unavailable, cannot schedule reconnect");
+            return;
+        }
         am.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 Calendar.getInstance().
@@ -167,7 +293,11 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
 
     public void destroy() {
         cancelScheduledReconnect();
-        LocalBroadcastManager.getInstance(service).unregisterReceiver(this);
+        LocalBroadcastManager.getInstance(appContext).unregisterReceiver(this);
+        try {
+            appContext.unregisterReceiver(systemResetReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
     }
 
 }

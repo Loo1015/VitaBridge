@@ -245,8 +245,30 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     /** Programmatic host for the this-week vs last-week delta pills. */
     private var weeklyDeltaBadges: FlexboxLayout? = null
     private var searchBarHandle: VitaBridgeSearchBar.Handle? = null
+    /** Cached vb_num typefaces to avoid repeated font resource lookups per workout card. */
+    private var numTypefaceLoaded = false
+    private var cachedNumTypeface: Typeface? = null
+    private var cachedNumBoldTypeface: Typeface? = null
     /** Day header views by date, so the 7-day bar strip can scroll the list to its group. */
     private val dayHeaderViews = mutableMapOf<LocalDate, View>()
+
+    private fun ensureNumTypefaces(ctx: Context) {
+        if (numTypefaceLoaded) return
+        val base = ResourcesCompat.getFont(ctx, R.font.vb_num)
+        cachedNumTypeface = base
+        cachedNumBoldTypeface = Typeface.create(base, Typeface.BOLD)
+        numTypefaceLoaded = true
+    }
+
+    private fun numTypeface(ctx: Context): Typeface? {
+        ensureNumTypefaces(ctx)
+        return cachedNumTypeface
+    }
+
+    private fun numBoldTypeface(ctx: Context): Typeface? {
+        ensureNumTypefaces(ctx)
+        return cachedNumBoldTypeface
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -732,7 +754,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             return
         }
         host.isVisible = true
-        val numFont = ResourcesCompat.getFont(ctx, R.font.vb_num)
+        val numFont = numTypeface(ctx)
         for ((label, positive) in items) {
             host.addView(
                 TextView(ctx).apply {
@@ -798,7 +820,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun buildWorkoutCard(ctx: Context, workout: UnifiedWorkout, zone: ZoneId): View {
         val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        val numTypeface = ResourcesCompat.getFont(ctx, R.font.vb_num)
+        val numBold = numBoldTypeface(ctx)
 
         val card = VitaBridgeSurfaces.card(ctx, VitaBridgeSurfaces.Level.SURFACE, bottomMarginDp = 10).apply {
             isClickable = true
@@ -1054,7 +1076,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                     TextView(ctx).apply {
                         text = buildValueWithUnit(ctx, value, unit, unitSizeSp = 12)
                         textSize = 18.5f
-                        typeface = Typeface.create(numTypeface, Typeface.BOLD)
+                        typeface = numBold
                         fontFeatureSettings = "tnum"
                         setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink))
                         setPadding(0, dp(2), 0, 0)

@@ -39,6 +39,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.Parcel;
 
 import androidx.annotation.RequiresApi;
@@ -80,6 +81,25 @@ public class BLEScanService extends Service {
     private BluetoothLeScanner scanner;
 
     private Logger LOG = LoggerFactory.getLogger(getClass());
+    private final Handler restartScanHandler = new Handler(Looper.getMainLooper());
+    private boolean isDestroyed = false;
+    private final Runnable restartScanRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isDestroyed) {
+                return;
+            }
+            LOG.debug("restarting scan...");
+            try {
+                restartScan(true);
+            } catch (Exception e) {
+                LOG.error("error during scheduled scan restart", e);
+            }
+            if (!isDestroyed) {
+                scheduleRestartScan();
+            }
+        }
+    };
     // private final ArrayList<ScanFilter> currentFilters = new ArrayList<>();
 
     private enum ScanningState {
@@ -144,7 +164,9 @@ public class BLEScanService extends Service {
         super.onCreate();
 
         bluetoothManager = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
-        scanner = bluetoothManager.getAdapter().getBluetoothLeScanner();
+        if (bluetoothManager != null && bluetoothManager.getAdapter() != null) {
+            scanner = bluetoothManager.getAdapter().getBluetoothLeScanner();
+        }
 
         localBroadcastManager = LocalBroadcastManager.getInstance(this);
 
@@ -169,22 +191,46 @@ public class BLEScanService extends Service {
     }
 
     private void scheduleRestartScan(long millis) {
-        Handler handler = new Handler();
-        handler.postDelayed(() -> {
-            LOG.debug("restarting scan...");
-            try {
-                restartScan(true);
-            } catch (Exception e) {
-                LOG.error("error during scheduled scan restart", e);
-            }
-            scheduleRestartScan();
-        }, millis);
+        if (isDestroyed) {
+            return;
+        }
+        restartScanHandler.removeCallbacks(restartScanRunnable);
+        restartScanHandler.postDelayed(restartScanRunnable, millis);
+    }
+
+    @SuppressLint("MissingPermission")
+    private void stopActiveScanSafely() {
+        final BluetoothLeScanner activeScanner = scanner;
+        final boolean wasScanning = currentState.isDoingAnyScan();
+        currentState = ScanningState.NOT_SCANNING;
+        if (!wasScanning || activeScanner == null) {
+            return;
+        }
+        if (!hasBluetoothPermission()) {
+            LOG.warn("Missing Bluetooth scan permission while stopping scan");
+            return;
+        }
+        if (bluetoothManager != null && bluetoothManager.getAdapter() != null
+                && bluetoothManager.getAdapter().getState() != BluetoothAdapter.STATE_ON) {
+            LOG.debug("Bluetooth adapter not on while stopping scan");
+            return;
+        }
+        try {
+            activeScanner.stopScan(scanCallback);
+        } catch (SecurityException | IllegalStateException e) {
+            LOG.warn("Failed to stop BLE scan cleanly", e);
+        } catch (Exception e) {
+            LOG.error("Unexpected error while stopping BLE scan", e);
+        }
     }
 
     @Override
     public void onDestroy() {
-        super.onDestroy();
+        isDestroyed = true;
+        restartScanHandler.removeCallbacks(restartScanRunnable);
+        stopActiveScanSafely();
         unregisterReceivers();
+        super.onDestroy();
     }
 
     private void updateNotification(boolean isScanning, int scannedDeviceCount) {
@@ -304,15 +350,7 @@ public class BLEScanService extends Service {
             }
             if (GBApplication.ACTION_QUIT.equals(intent.getAction())) {
                 LOG.debug("stopping scan service...");
-                if (currentState.isDoingAnyScan()) {
-                    if (ActivityCompat.checkSelfPermission(getApplicationContext(), Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) {
-                        // this should never happen
-                        LOG.error("No BLUETOOTH_SCAN permission");
-                        return;
-                    }
-
-                    scanner.stopScan(scanCallback);
-                }
+                stopActiveScanSafely();
                 stopSelf();
             }
         }
@@ -355,9 +393,13 @@ public class BLEScanService extends Service {
     }
 
     private void unregisterReceivers() {
-        localBroadcastManager.unregisterReceiver(deviceStateUpdateReceiver);
-
-        unregisterReceiver(bluetoothStateChangedReceiver);
+        if (localBroadcastManager != null) {
+            localBroadcastManager.unregisterReceiver(deviceStateUpdateReceiver);
+        }
+        try {
+            unregisterReceiver(bluetoothStateChangedReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
     }
 
     private boolean hasBluetoothPermission() {
@@ -378,6 +420,10 @@ public class BLEScanService extends Service {
             return;
         }
 
+        if (bluetoothManager == null || bluetoothManager.getAdapter() == null) {
+            LOG.debug("Bluetooth adapter unavailable");
+            return;
+        }
         if (scanner == null) {
             scanner = bluetoothManager.getAdapter().getBluetoothLeScanner();
         }

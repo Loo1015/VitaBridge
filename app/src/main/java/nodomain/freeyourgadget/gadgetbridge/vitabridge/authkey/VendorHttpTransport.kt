@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.authkey
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHttp
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Cookie
@@ -233,14 +234,14 @@ class OkHttpVendorTransport(
     private val cookieJar: InMemoryVendorCookieJar = InMemoryVendorCookieJar(),
 ) : VendorHttpTransport {
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = VitaBridgeHttp.derive(
+        connectTimeoutMs = 15_000L,
+        readTimeoutMs = 20_000L,
+        writeTimeoutMs = 15_000L,
+        followRedirects = false,
+    ).newBuilder()
         .cache(null)
-        .followRedirects(false)
-        .followSslRedirects(false)
         .cookieJar(cookieJar)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
         .build()
 
     override suspend fun execute(request: VendorHttpRequest): VendorHttpResponse {

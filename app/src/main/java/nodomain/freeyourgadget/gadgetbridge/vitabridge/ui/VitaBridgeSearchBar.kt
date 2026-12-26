@@ -17,6 +17,8 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -33,9 +35,44 @@ import com.google.android.material.card.MaterialCardView
 import nodomain.freeyourgadget.gadgetbridge.R
 
 internal object VitaBridgeSearchBar {
+    internal const val DEFAULT_DEBOUNCE_MS = 180L
+
     class Handle(val card: MaterialCardView, val input: AppCompatEditText, val clearButton: View) {
         fun onQueryChanged(listener: (String) -> Unit) {
-            input.doAfterTextChanged { listener(it?.toString().orEmpty()) }
+            onQueryChanged(DEFAULT_DEBOUNCE_MS, listener)
+        }
+
+        fun onQueryChanged(debounceMs: Long, listener: (String) -> Unit) {
+            val mainHandler = Handler(Looper.getMainLooper())
+            var pendingRunnable: Runnable? = null
+
+            fun cancelPending() {
+                pendingRunnable?.let { mainHandler.removeCallbacks(it) }
+                pendingRunnable = null
+            }
+
+            input.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+
+                override fun onViewDetachedFromWindow(v: View) {
+                    cancelPending()
+                }
+            })
+
+            input.doAfterTextChanged { editable ->
+                cancelPending()
+                val query = editable?.toString().orEmpty()
+                if (debounceMs <= 0L || query.isEmpty() || !input.isAttachedToWindow) {
+                    listener(query)
+                } else {
+                    val runnable = Runnable {
+                        pendingRunnable = null
+                        listener(query)
+                    }
+                    pendingRunnable = runnable
+                    mainHandler.postDelayed(runnable, debounceMs)
+                }
+            }
         }
     }
 
