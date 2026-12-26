@@ -106,6 +106,8 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         private GBDevice device;
         private DeviceCoordinator coordinator;
         private DeviceSupport deviceSupport;
+        @Nullable
+        private GBDevice.State lastObservedState;
 
         public GBDevice getDevice() {
             return device;
@@ -113,6 +115,15 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
         public void setDevice(GBDevice device) {
             this.device = device;
+        }
+
+        @Nullable
+        public GBDevice.State getLastObservedState() {
+            return lastObservedState;
+        }
+
+        public void setLastObservedState(@Nullable GBDevice.State lastObservedState) {
+            this.lastObservedState = lastObservedState;
         }
 
         public DeviceCoordinator getCoordinator() {
@@ -177,6 +188,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private boolean allowBluetoothIntentApi = false;
     private boolean reconnectViaScan = GBPrefs.RECONNECT_SCAN_DEFAULT;
     private boolean previousProcessFailed = false;
+    private boolean isForeground = false;
 
     private static final long RESTART_RECONNECT_MIN_INTERVAL_MS = 10 * 60 * 1000L;
 
@@ -284,15 +296,33 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
                 // create a new instance of the changed devices coordinator, in case it's capabilities changed
                 DeviceStruct cachedStruct = getDeviceStructOrNull(device);
+                GBDevice.State prevState = null;
+                Class<? extends DeviceCoordinator> prevCoordinatorClass = null;
+                DeviceCoordinator newCoordinator = null;
                 if (cachedStruct != null) {
+                    prevState = cachedStruct.getLastObservedState();
+                    if (prevState == null && cachedStruct.getDevice() != null) {
+                        prevState = cachedStruct.getDevice().getState();
+                    }
+                    final DeviceCoordinator prevCoordinator = cachedStruct.getCoordinator();
+                    if (prevCoordinator != null) {
+                        prevCoordinatorClass = prevCoordinator.getClass();
+                    }
                     cachedStruct.setDevice(device);
-                    DeviceCoordinator newCoordinator = device.getDeviceCoordinator();
+                    cachedStruct.setLastObservedState(device.getState());
+                    newCoordinator = device.getDeviceCoordinator();
                     cachedStruct.setCoordinator(newCoordinator);
                 } else {
                     LOG.trace("Got null struct for changed device {}", device);
                 }
                 final GBDevice.DeviceUpdateSubject subject = (GBDevice.DeviceUpdateSubject) intent.getSerializableExtra(GBDevice.EXTRA_UPDATE_SUBJECT);
-                if (shouldUpdateReceiversForSubject(subject)) {
+                if (shouldUpdateReceiversForDeviceChange(
+                        subject,
+                        prevState,
+                        device.getState(),
+                        prevCoordinatorClass,
+                        newCoordinator != null ? newCoordinator.getClass() : null
+                )) {
                     updateReceiversState();
                 }
 
@@ -397,6 +427,31 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         return subject == null
                 || subject == GBDevice.DeviceUpdateSubject.DEVICE_STATE
                 || subject == GBDevice.DeviceUpdateSubject.CONNECTION_STATE;
+    }
+
+    public static boolean shouldUpdateReceiversForDeviceChange(
+            @Nullable final GBDevice.DeviceUpdateSubject subject,
+            @Nullable final GBDevice.State prevState,
+            @Nullable final GBDevice.State newState,
+            @Nullable final Class<? extends DeviceCoordinator> prevCoordinatorClass,
+            @Nullable final Class<? extends DeviceCoordinator> newCoordinatorClass
+    ) {
+        if (shouldUpdateReceiversForSubject(subject)) {
+            return true;
+        }
+        if (prevState != null && prevState != newState) {
+            return true;
+        }
+        return prevCoordinatorClass != null
+                && newCoordinatorClass != null
+                && prevCoordinatorClass != newCoordinatorClass;
+    }
+
+    public static boolean shouldPromoteForegroundOnStartCommand(
+            final boolean isForeground,
+            @Nullable final String action
+    ) {
+        return !isForeground && ACTION_CONNECT.equals(action);
     }
 
     private void updateReceiversState() {
@@ -620,6 +675,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private DeviceStruct createDeviceStruct(GBDevice target) {
         DeviceStruct registeredStruct = new DeviceStruct();
         registeredStruct.setDevice(target);
+        registeredStruct.setLastObservedState(target != null ? target.getState() : null);
         registeredStruct.setCoordinator(target.getDeviceCoordinator());
         deviceStructs.add(registeredStruct);
         registerDeviceSpecificPrefsListener(target);
@@ -718,6 +774,8 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             if (registeredStruct == null) {
                 LOG.debug("connectToDevice - {} create new device struct", deviceAddress);
                 registeredStruct = createDeviceStruct(gbDevice);
+            } else {
+                registerDeviceSpecificPrefsListener(gbDevice);
             }
 
             try {
@@ -826,6 +884,10 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         if (action == null) {
             LOG.info("no action");
             return START_STICKY;
+        }
+
+        if (shouldPromoteForegroundOnStartCommand(isForeground, action)) {
+            startForeground();
         }
 
         // when we get past this, we should have valid mDeviceSupport and mGBDevice instances
@@ -961,16 +1023,20 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     }
 
     private void removeDeviceSupport(GBDevice device) throws DeviceNotFoundException {
-        DeviceStruct struct = getDeviceStruct(device);
-        DeviceSupport support = struct.getDeviceSupport();
-        if (support != null) {
-            if (BuildConfig.DEBUG) {
-                stressTestDispose(support);
-            } else {
-                support.dispose();
+        try {
+            DeviceStruct struct = getDeviceStruct(device);
+            DeviceSupport support = struct.getDeviceSupport();
+            if (support != null) {
+                if (BuildConfig.DEBUG) {
+                    stressTestDispose(support);
+                } else {
+                    support.dispose();
+                }
             }
+            struct.setDeviceSupport(null);
+        } finally {
+            unregisterDeviceSpecificPrefsListener(device);
         }
-        struct.setDeviceSupport(null);
     }
 
     private GBDevice resolveEffectiveDevice(@NonNull final GBDevice device) {
@@ -1095,6 +1161,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     GB.createNotification(getString(R.string.gadgetbridge_running), this),
                     foregroundServiceType
             );
+            isForeground = true;
         } catch (IllegalStateException | SecurityException e) {
             LOG.warn("Unable to start DeviceCommunicationService in foreground: {}", e.getMessage(), e);
         }
@@ -1244,6 +1311,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
     @Override
     public void onDestroy() {
+        isForeground = false;
         if (hasPrefs()) {
             getPrefs().getPreferences().unregisterOnSharedPreferenceChangeListener(this);
         }
@@ -1342,6 +1410,23 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         }
         for (final GBDevice device : devices) {
             registerDeviceSpecificPrefsListener(device);
+        }
+    }
+
+    private void unregisterDeviceSpecificPrefsListener(@Nullable final GBDevice device) {
+        if (device == null) {
+            return;
+        }
+        final String address = device.getAddress();
+        if (address == null || address.isEmpty()) {
+            return;
+        }
+        final SharedPreferences prefs = deviceSpecificPrefs.remove(address);
+        if (prefs != null) {
+            try {
+                prefs.unregisterOnSharedPreferenceChangeListener(deviceSpecificPrefsListener);
+            } catch (Exception ignored) {
+            }
         }
     }
 

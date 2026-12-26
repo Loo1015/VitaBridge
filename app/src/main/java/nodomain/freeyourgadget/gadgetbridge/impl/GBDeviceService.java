@@ -22,9 +22,11 @@ package nodomain.freeyourgadget.gadgetbridge.impl;
 
 import static nodomain.freeyourgadget.gadgetbridge.util.JavaExtensions.coalesce;
 
+import android.Manifest;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.location.Location;
 import android.net.Uri;
@@ -121,6 +123,12 @@ public class GBDeviceService implements DeviceService {
         } catch (IllegalStateException e) {
             final String action = intent.getAction();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isColdStartForegroundAction(action)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                        && ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_SCAN)
+                        != PackageManager.PERMISSION_GRANTED) {
+                    LOG.warn("startService({}) blocked in background; skipping startForegroundService because BLUETOOTH_SCAN is denied", action);
+                    return;
+                }
                 try {
                     LOG.info("startService({}) blocked in background; falling back to startForegroundService", action);
                     ContextCompat.startForegroundService(mContext, intent);

@@ -16,12 +16,15 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.Manifest
 import android.app.Application
 import android.content.ComponentName
 import android.content.ContextWrapper
 import android.content.Intent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import nodomain.freeyourgadget.gadgetbridge.devices.AbstractBLEDeviceCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.UnknownDeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
@@ -40,6 +43,7 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -140,12 +144,154 @@ class VitaBridgeP0ReliabilityFixesTest {
     }
 
     @Test
+    @Config(sdk = [34])
+    fun gbDeviceService_api34SkipsForegroundFallbackWhenBluetoothScanDeniedAndAllowsWhenGranted() {
+        val app = RuntimeEnvironment.getApplication()
+        val shadowApp = Shadows.shadowOf(app)
+        val recordedForegroundIntents = mutableListOf<Intent>()
+        val wrapper = object : ContextWrapper(app) {
+            override fun startService(service: Intent?): ComponentName? {
+                throw IllegalStateException("Not allowed to start service Intent in background")
+            }
+
+            override fun startForegroundService(service: Intent?): ComponentName? {
+                if (service != null) {
+                    recordedForegroundIntents.add(service)
+                }
+                return null
+            }
+        }
+
+        shadowApp.denyPermissions(Manifest.permission.BLUETOOTH_SCAN)
+        GBDeviceService(wrapper).connect()
+        assertTrue(
+            "API 34+ must skip startForegroundService fallback when BLUETOOTH_SCAN is denied",
+            recordedForegroundIntents.isEmpty(),
+        )
+
+        shadowApp.grantPermissions(Manifest.permission.BLUETOOTH_SCAN)
+        GBDeviceService(wrapper).connect()
+        assertEquals(1, recordedForegroundIntents.size)
+        assertEquals(DeviceService.ACTION_CONNECT, recordedForegroundIntents[0].action)
+    }
+
+    @Test
+    fun deviceCommunicationService_onStartCommandPromotesForegroundOnlyWhenNotForegroundAndConnect() {
+        assertTrue(
+            DeviceCommunicationService.shouldPromoteForegroundOnStartCommand(
+                false,
+                DeviceService.ACTION_CONNECT,
+            ),
+        )
+        assertFalse(
+            DeviceCommunicationService.shouldPromoteForegroundOnStartCommand(
+                true,
+                DeviceService.ACTION_CONNECT,
+            ),
+        )
+        assertFalse(
+            DeviceCommunicationService.shouldPromoteForegroundOnStartCommand(
+                false,
+                DeviceService.ACTION_DISCONNECT,
+            ),
+        )
+        assertFalse(
+            DeviceCommunicationService.shouldPromoteForegroundOnStartCommand(
+                false,
+                DeviceService.ACTION_NOTIFICATION,
+            ),
+        )
+        assertFalse(
+            DeviceCommunicationService.shouldPromoteForegroundOnStartCommand(
+                false,
+                null,
+            ),
+        )
+    }
+
+    @Test
     fun deviceCommunicationService_updateReceiversStateFilterOnlyAllowsStateChangesAndNull() {
         assertTrue(DeviceCommunicationService.shouldUpdateReceiversForSubject(GBDevice.DeviceUpdateSubject.DEVICE_STATE))
         assertTrue(DeviceCommunicationService.shouldUpdateReceiversForSubject(GBDevice.DeviceUpdateSubject.CONNECTION_STATE))
         assertTrue(DeviceCommunicationService.shouldUpdateReceiversForSubject(null))
         assertFalse(DeviceCommunicationService.shouldUpdateReceiversForSubject(GBDevice.DeviceUpdateSubject.UNKNOWN))
         assertFalse(DeviceCommunicationService.shouldUpdateReceiversForSubject(GBDevice.DeviceUpdateSubject.NOTHING))
+    }
+
+    @Test
+    fun deviceCommunicationService_unknownSubjectStillTriggersOnStateOrCoordinatorClassChange() {
+        // Same state and same coordinator class -> UNKNOWN/NOTHING spam remains suppressed.
+        assertFalse(
+            DeviceCommunicationService.shouldUpdateReceiversForDeviceChange(
+                GBDevice.DeviceUpdateSubject.UNKNOWN,
+                GBDevice.State.INITIALIZED,
+                GBDevice.State.INITIALIZED,
+                UnknownDeviceCoordinator::class.java,
+                UnknownDeviceCoordinator::class.java,
+            ),
+        )
+        assertFalse(
+            DeviceCommunicationService.shouldUpdateReceiversForDeviceChange(
+                GBDevice.DeviceUpdateSubject.NOTHING,
+                GBDevice.State.INITIALIZED,
+                GBDevice.State.INITIALIZED,
+                UnknownDeviceCoordinator::class.java,
+                UnknownDeviceCoordinator::class.java,
+            ),
+        )
+
+        // Untracked device (cachedStruct == null -> prevState == null) -> UNKNOWN spam stays suppressed.
+        assertFalse(
+            DeviceCommunicationService.shouldUpdateReceiversForDeviceChange(
+                GBDevice.DeviceUpdateSubject.UNKNOWN,
+                null,
+                GBDevice.State.NOT_CONNECTED,
+                null,
+                null,
+            ),
+        )
+
+        // 1-arg sendDeviceUpdateIntent(ctx) (UNKNOWN) with state transition (e.g. WAITING_FOR_RECONNECT) must trigger.
+        assertTrue(
+            DeviceCommunicationService.shouldUpdateReceiversForDeviceChange(
+                GBDevice.DeviceUpdateSubject.UNKNOWN,
+                GBDevice.State.INITIALIZED,
+                GBDevice.State.WAITING_FOR_RECONNECT,
+                UnknownDeviceCoordinator::class.java,
+                UnknownDeviceCoordinator::class.java,
+            ),
+        )
+
+        // 1-arg sendDeviceUpdateIntent(ctx) (UNKNOWN) with coordinator class change must trigger.
+        assertTrue(
+            DeviceCommunicationService.shouldUpdateReceiversForDeviceChange(
+                GBDevice.DeviceUpdateSubject.UNKNOWN,
+                GBDevice.State.INITIALIZED,
+                GBDevice.State.INITIALIZED,
+                UnknownDeviceCoordinator::class.java,
+                AbstractBLEDeviceCoordinator::class.java,
+            ),
+        )
+
+        // DeviceStruct.lastObservedState preserves prevState across in-place GBDevice mutation.
+        val device = mock(GBDevice::class.java)
+        `when`(device.state).thenReturn(GBDevice.State.INITIALIZED)
+        val struct = DeviceCommunicationService.DeviceStruct().apply {
+            setDevice(device)
+            setLastObservedState(device.state)
+        }
+        assertEquals(GBDevice.State.INITIALIZED, struct.lastObservedState)
+
+        `when`(device.state).thenReturn(GBDevice.State.WAITING_FOR_RECONNECT)
+        assertTrue(
+            DeviceCommunicationService.shouldUpdateReceiversForDeviceChange(
+                GBDevice.DeviceUpdateSubject.UNKNOWN,
+                struct.lastObservedState,
+                device.state,
+                UnknownDeviceCoordinator::class.java,
+                UnknownDeviceCoordinator::class.java,
+            ),
+        )
     }
 
     @Test
@@ -183,11 +329,17 @@ class VitaBridgeP0ReliabilityFixesTest {
             "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/service/DeviceCommunicationService.java",
         ).readText()
 
+        assertTrue(source.contains("private boolean isForeground = false;"))
         assertTrue(source.contains("ServiceCompat.startForeground("))
+        assertTrue(source.contains("isForeground = true;"))
+        assertTrue(source.contains("isForeground = false;"))
+        assertTrue(source.contains("if (shouldPromoteForegroundOnStartCommand(isForeground, action))"))
         assertTrue(source.contains("catch (IllegalStateException | SecurityException e)"))
         assertTrue(source.contains("GBApplication.getDeviceSpecificSharedPrefs(address)"))
+        assertTrue(source.contains("unregisterDeviceSpecificPrefsListener(device);"))
         assertTrue(source.contains("unregisterDeviceSpecificPrefsListeners();"))
-        assertTrue(source.contains("if (shouldUpdateReceiversForSubject(subject))"))
+        assertTrue(source.contains("if (shouldUpdateReceiversForDeviceChange("))
+        assertTrue(source.contains("cachedStruct.setLastObservedState(device.getState());"))
         assertTrue(source.contains("applyAutoReconnectToStructs(deviceStructs, getPrefs());"))
     }
 
@@ -217,6 +369,39 @@ class VitaBridgeP0ReliabilityFixesTest {
         assertTrue(source.contains("runCatching {"))
         assertFalse(source.contains(".commit()"))
         assertTrue(source.contains(".apply()"))
+    }
+
+    @Test
+    fun cloudBackfillWorker_accountUploadedChunkAvoidsDoubleCountOnDeduplicatedResume() {
+        // Mid-slice resume: prior uploaded=1300 (included 300 from chunk 1), slice has 500 -> optimistic knownTotal=1800.
+        val afterDedupChunk = VitaBridgeCloudBackfillWorker.accountUploadedChunk(
+            uploaded = 1300,
+            knownTotal = 1800,
+            chunkRecordCount = 300,
+            deduplicated = true,
+        )
+        assertEquals(1300, afterDedupChunk.uploaded)
+        assertEquals(1500, afterDedupChunk.knownTotal)
+
+        // Next chunk (200 records) is fresh -> uploaded reaches exact 1500 without double-counting.
+        val afterFreshChunk = VitaBridgeCloudBackfillWorker.accountUploadedChunk(
+            uploaded = afterDedupChunk.uploaded,
+            knownTotal = afterDedupChunk.knownTotal,
+            chunkRecordCount = 200,
+            deduplicated = false,
+        )
+        assertEquals(1500, afterFreshChunk.uploaded)
+        assertEquals(1500, afterFreshChunk.knownTotal)
+
+        // Fresh run where every chunk is deduplicated never yields knownTotal < uploaded.
+        val allDedup = VitaBridgeCloudBackfillWorker.accountUploadedChunk(
+            uploaded = 0,
+            knownTotal = 100,
+            chunkRecordCount = 150,
+            deduplicated = true,
+        )
+        assertEquals(0, allDedup.uploaded)
+        assertEquals(0, allDedup.knownTotal)
     }
 
     @Test
@@ -300,6 +485,7 @@ class VitaBridgeP0ReliabilityFixesTest {
                 clearCheckpointIdx > postLoopStopIdx &&
                 completedEmitIdx > postLoopStopIdx,
         )
+        assertTrue(source.contains("accountUploadedChunk("))
     }
 
     private fun locateRepoRoot(): File {

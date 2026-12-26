@@ -235,8 +235,14 @@ class VitaBridgeCloudBackfillWorker(
                         }
                         actualEarliest?.let { prefs.cloudBackfillResumeEarliestDate = it.toString() }
                         recordOffset += chunkRecordCount
-                        uploaded += chunkRecordCount
-                        knownTotal = knownTotal.coerceAtLeast(uploaded)
+                        val accounting = accountUploadedChunk(
+                            uploaded = uploaded,
+                            knownTotal = knownTotal,
+                            chunkRecordCount = chunkRecordCount,
+                            deduplicated = result.deduplicated,
+                        )
+                        uploaded = accounting.uploaded
+                        knownTotal = accounting.knownTotal
                         prefs.cloudBackfillResumeUploaded = uploaded
                         prefs.cloudBackfillResumeTotal = knownTotal
                         setProgress(
@@ -363,6 +369,31 @@ class VitaBridgeCloudBackfillWorker(
         const val STATE_COMPLETED = "completed"
         const val STATE_FAILED = "failed"
         const val STATE_CANCELLED = "cancelled"
+
+        internal data class ChunkAccounting(
+            val uploaded: Int,
+            val knownTotal: Int,
+        )
+
+        internal fun accountUploadedChunk(
+            uploaded: Int,
+            knownTotal: Int,
+            chunkRecordCount: Int,
+            deduplicated: Boolean,
+        ): ChunkAccounting {
+            if (chunkRecordCount <= 0) {
+                return ChunkAccounting(uploaded = uploaded, knownTotal = knownTotal.coerceAtLeast(uploaded))
+            }
+            return if (deduplicated) {
+                // Chunk was already counted before a mid-slice interruption/resume; do not double-count
+                // uploaded records, and trim the slice's optimistic knownTotal inflation accordingly.
+                val adjustedTotal = (knownTotal - chunkRecordCount).coerceAtLeast(uploaded)
+                ChunkAccounting(uploaded = uploaded, knownTotal = adjustedTotal)
+            } else {
+                val nextUploaded = uploaded + chunkRecordCount
+                ChunkAccounting(uploaded = nextUploaded, knownTotal = knownTotal.coerceAtLeast(nextUploaded))
+            }
+        }
 
         internal fun computeSlicePercent(
             completedSlices: Int,
