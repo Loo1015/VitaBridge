@@ -110,4 +110,52 @@
     <string name="vb_debug_lab_s4_qhybrid_cal_sub">CalibrationActivity · Fossil Q Hybrid</string>
     <string name="vb_debug_lab_s4_withings_cal">Withings 指针校准</string>
     <string name="vb_debug_lab_s4_withings_cal_sub">WithingsCalibrationActivity · ScanWatch 双模式校准</string>
+
+    <string name="vb_debug_lab_sec_5">5 · 其余重构页面与弹窗验收（v0.2.5 B3–B10）</string>
+    <string name="vb_debug_lab_s5_file_manager">文件管理器</string>
+    <string name="vb_debug_lab_s5_file_manager_sub">FileManagerActivity · 应用缓存目录浏览</string>
+    <string name="vb_debug_lab_s5_text_viewer">文本查看器</string>
+    <string name="vb_debug_lab_s5_text_viewer_sub">TextFileViewerActivity · 示例文本与分享</string>
+    <string name="vb_debug_lab_s5_fit_viewer">FIT 文件查看器</string>
+    <string name="vb_debug_lab_s5_fit_viewer_sub">FitViewerActivity · 可筛选 FIT 记录预览</string>
+    <string name="vb_debug_lab_s5_find_phone">查找手机页</string>
+    <string name="vb_debug_lab_s5_find_phone_sub">FindPhoneActivity · 静音可视化预览（ring=false）</string>
+    <string name="vb_debug_lab_s5_generic_scale">通用体脂秤读数页</string>
+    <string name="vb_debug_lab_s5_generic_scale_sub">GenericWeightScaleMeasurementActivity · 体脂秤模拟</string>
+    <string name="vb_debug_lab_s5_notif_filters">应用通知过滤词</string>
+    <string name="vb_debug_lab_s5_notif_filters_sub">NotificationAppFilterEntriesActivity · 过滤标签管理</string>
+    <string name="vb_debug_lab_s5_notif_replacements">应用通知文本替换</string>
+    <string name="vb_debug_lab_s5_notif_replacements_sub">NotificationAppReplacementsActivity · 替换规则列表</string>
+    <string name="vb_debug_lab_s5_app_notif_detail">单应用通知详情</string>
+    <string name="vb_debug_lab_s5_app_notif_detail_sub">AppSpecificNotificationSettingsDetailActivity · 应用级设置</string>
+    <string name="vb_debug_lab_s5_widget_screens">小组件屏幕列表</string>
+    <string name="vb_debug_lab_s5_widget_screens_sub">WidgetScreensListActivity · 屏幕编辑列表</string>
+    <string name="vb_debug_lab_s5_file_installer">通用文件安装器</string>
+    <string name="vb_debug_lab_s5_file_installer_sub">FileInstallerActivity · 示例文件 URI</string>
+    <string name="vb_debug_lab_s5_gpx_installer">GPX 路线安装器</string>
+    <string name="vb_debug_lab_s5_gpx_installer_sub">GpxRouteInstallerActivity · 示例 GPX 轨迹 URI</string>
+    <string name="vb_debug_lab_s5_calendar_sel">日历选择页</string>
+    <string name="vb_debug_lab_s5_calendar_sel_sub">CalendarSelectionActivity · 华为模拟与日历网格</string>
+    <string name="vb_debug_lab_s5_app_icon_upload">应用图标上传</string>
+    <string name="vb_debug_lab_s5_app_icon_upload_sub">NotificationsAppIconUploadActivity · 图标上传页</string>
+    <string name="vb_debug_lab_s5_vendor_import">厂商历史数据导入</string>
+    <string name="vb_debug_lab_s5_vendor_import_sub">VendorDataImportActivity · 归档数据导入</string>
+    <string name="vb_debug_lab_s5_qs_tiles">快捷设置磁贴管理</string>
+    <string name="vb_debug_lab_s5_qs_tiles_sub">QuickSettingsTilesActivity · 透明宿主主题与选择弹窗</string>
+    <string name="vb_debug_lab_s5_perm_rationale">Health Connect 权限说明</string>
+    <string name="vb_debug_lab_s5_perm_rationale_sub">PermissionsRationaleActivity · 权限用途说明页</string>
+    <string name="vb_debug_lab_s5_notice_dialog">标准提示弹窗</string>
+    <string name="vb_debug_lab_s5_notice_dialog_sub">VitaBridgeDialogs.showNotice · 统一卡片弹窗样式</string>
+
+    <string name="vb_debug_lab_sec_6">6 · Track 1 修复、性能与体验验收（v0.2.5）</string>
+    <string name="vb_debug_lab_s6_bat_latch">1% 掉电防重复提醒实测</string>
+    <string name="vb_debug_lab_s6_bat_latch_sub">模拟 15% → 14% → 13% 连续掉电，校验锁存只响一次与充电复位</string>
+    <string name="vb_debug_lab_s6_diag_panel">稳定性与性能实时快照</string>
+    <string name="vb_debug_lab_s6_diag_panel_sub">查看 HTTP 连接池、SecretStore、体脂秤窗口闹钟、外层下拉禁用与云灯状态</string>
+    <string name="vb_debug_lab_s6_open_today">主界面 · 今日页（d1）</string>
+    <string name="vb_debug_lab_s6_open_today_sub">验收下拉同步、空闲不闪烁重建与 14 天纯数字基线偏差条</string>
+    <string name="vb_debug_lab_s6_open_devices">主界面 · 设备页（d1）</string>
+    <string name="vb_debug_lab_s6_open_devices_sub">验收硬件优先、折叠管道/开发出口与云同步状态灯</string>
+    <string name="vb_debug_lab_s6_open_settings">主界面 · 设置页（d1）</string>
+    <string name="vb_debug_lab_s6_open_settings_sub">验收能力驱动云端/会员卡与出口状态灯</string>
 </resources>

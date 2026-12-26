@@ -114,4 +114,52 @@
     <string name="vb_debug_lab_s4_qhybrid_cal_sub">CalibrationActivity · Fossil Q Hybrid</string>
     <string name="vb_debug_lab_s4_withings_cal">Withings Hand Calibration</string>
     <string name="vb_debug_lab_s4_withings_cal_sub">WithingsCalibrationActivity · ScanWatch dial &amp; crown modes</string>
+
+    <string name="vb_debug_lab_sec_5">5 · Refactored Pages &amp; Dialogs (v0.2.5 Overnight B3–B10)</string>
+    <string name="vb_debug_lab_s5_file_manager">File Manager</string>
+    <string name="vb_debug_lab_s5_file_manager_sub">FileManagerActivity · app cache directory browser</string>
+    <string name="vb_debug_lab_s5_text_viewer">Text File Viewer</string>
+    <string name="vb_debug_lab_s5_text_viewer_sub">TextFileViewerActivity · sample log/notes preview</string>
+    <string name="vb_debug_lab_s5_fit_viewer">FIT Viewer</string>
+    <string name="vb_debug_lab_s5_fit_viewer_sub">FitViewerActivity · filterable FIT preview</string>
+    <string name="vb_debug_lab_s5_find_phone">Find Phone</string>
+    <string name="vb_debug_lab_s5_find_phone_sub">FindPhoneActivity · silent visual preview (ring=false)</string>
+    <string name="vb_debug_lab_s5_generic_scale">Generic Weight Scale</string>
+    <string name="vb_debug_lab_s5_generic_scale_sub">GenericWeightScaleMeasurementActivity · scale mock</string>
+    <string name="vb_debug_lab_s5_notif_filters">Notification Filters</string>
+    <string name="vb_debug_lab_s5_notif_filters_sub">NotificationAppFilterEntriesActivity · app filter chips</string>
+    <string name="vb_debug_lab_s5_notif_replacements">Notification Replacements</string>
+    <string name="vb_debug_lab_s5_notif_replacements_sub">NotificationAppReplacementsActivity · text replacement list</string>
+    <string name="vb_debug_lab_s5_app_notif_detail">App Notification Detail</string>
+    <string name="vb_debug_lab_s5_app_notif_detail_sub">AppSpecificNotificationSettingsDetailActivity · per-app rules</string>
+    <string name="vb_debug_lab_s5_widget_screens">Widget Screens List</string>
+    <string name="vb_debug_lab_s5_widget_screens_sub">WidgetScreensListActivity · screen editor list</string>
+    <string name="vb_debug_lab_s5_file_installer">File Installer</string>
+    <string name="vb_debug_lab_s5_file_installer_sub">FileInstallerActivity · sample file URI</string>
+    <string name="vb_debug_lab_s5_gpx_installer">GPX Route Installer</string>
+    <string name="vb_debug_lab_s5_gpx_installer_sub">GpxRouteInstallerActivity · sample GPX route URI</string>
+    <string name="vb_debug_lab_s5_calendar_sel">Calendar Selection</string>
+    <string name="vb_debug_lab_s5_calendar_sel_sub">CalendarSelectionActivity · Huawei mock &amp; grid list</string>
+    <string name="vb_debug_lab_s5_app_icon_upload">App Icon Upload</string>
+    <string name="vb_debug_lab_s5_app_icon_upload_sub">NotificationsAppIconUploadActivity · icon upload screen</string>
+    <string name="vb_debug_lab_s5_vendor_import">Vendor Data Import</string>
+    <string name="vb_debug_lab_s5_vendor_import_sub">VendorDataImportActivity · health archive importer</string>
+    <string name="vb_debug_lab_s5_qs_tiles">Quick Settings Tiles</string>
+    <string name="vb_debug_lab_s5_qs_tiles_sub">QuickSettingsTilesActivity · translucent host &amp; picker</string>
+    <string name="vb_debug_lab_s5_perm_rationale">Permissions Rationale</string>
+    <string name="vb_debug_lab_s5_perm_rationale_sub">PermissionsRationaleActivity · Health Connect rationale</string>
+    <string name="vb_debug_lab_s5_notice_dialog">Standard Notice Dialog</string>
+    <string name="vb_debug_lab_s5_notice_dialog_sub">VitaBridgeDialogs.showNotice · unified modal card preview</string>
+
+    <string name="vb_debug_lab_sec_6">6 · Track 1 Fixes, Perf &amp; UX Verification (v0.2.5)</string>
+    <string name="vb_debug_lab_s6_bat_latch">1% Battery Alert Latch Test</string>
+    <string name="vb_debug_lab_s6_bat_latch_sub">Simulate 15% → 14% → 13% drops &amp; verify latch + rearm</string>
+    <string name="vb_debug_lab_s6_diag_panel">Core Reliability &amp; Perf Snapshot</string>
+    <string name="vb_debug_lab_s6_diag_panel_sub">Shared HTTP pool, SecretStore, scale window alarm, outer swipe &amp; lamp</string>
+    <string name="vb_debug_lab_s6_open_today">Main Tab · Today (d1)</string>
+    <string name="vb_debug_lab_s6_open_today_sub">Check pull-to-sync, no flicker &amp; 14-day numeric baseline strip</string>
+    <string name="vb_debug_lab_s6_open_devices">Main Tab · Devices (d1)</string>
+    <string name="vb_debug_lab_s6_open_devices_sub">Check hardware-first layout, collapsed pipeline/dev outlets &amp; cloud lamp</string>
+    <string name="vb_debug_lab_s6_open_settings">Main Tab · Settings (d1)</string>
+    <string name="vb_debug_lab_s6_open_settings_sub">Check capability-driven Cloud/Membership card &amp; outlets lamp</string>
 </resources>

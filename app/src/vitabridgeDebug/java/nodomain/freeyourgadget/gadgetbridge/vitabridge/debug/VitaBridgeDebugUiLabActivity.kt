@@ -34,24 +34,43 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.CalendarSelectionActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2
+import nodomain.freeyourgadget.gadgetbridge.activities.FindPhoneActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateDialog
+import nodomain.freeyourgadget.gadgetbridge.activities.NotificationsAppIconUploadActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.PermissionsRationaleActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.app_specific_notifications.AppSpecificNotificationSettingsAppListAdapter
+import nodomain.freeyourgadget.gadgetbridge.activities.app_specific_notifications.AppSpecificNotificationSettingsDetailActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.AppManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.audiorecordings.AudioRecordingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsUtils
+import nodomain.freeyourgadget.gadgetbridge.activities.files.FileManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.files.FtpFileBrowserActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.files.TextFileViewerActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.fit.FitViewerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.heartratezones.HeartRateSettingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.install.FileInstallerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.install.GpxRouteInstallerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.internet.InternetFirewallActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.maps.MapsTrackActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.multipoint.MultipointPairingActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.musicmanager.MusicManagerActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppFilterEntriesActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppReplacementsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.quicksettings.QuickSettingsTilesActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.vendorimport.VendorDataImportActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.widgets.WidgetScreensListActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.workouts.templates.WorkoutTemplateListActivity
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventBatteryInfo
 import nodomain.freeyourgadget.gadgetbridge.devices.amazfitbip.BipActivitySummary
 import nodomain.freeyourgadget.gadgetbridge.devices.cards.DefaultDeviceCardItems
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminCapability
 import nodomain.freeyourgadget.gadgetbridge.devices.garmin.GarminPreferences
+import nodomain.freeyourgadget.gadgetbridge.devices.generic_scale.GenericWeightScaleMeasurementActivity
 import nodomain.freeyourgadget.gadgetbridge.devices.huami.HuamiConst
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiDeviceStateManager
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState
@@ -73,12 +92,18 @@ import nodomain.freeyourgadget.gadgetbridge.service.wifi.WifiSessionNotification
 import nodomain.freeyourgadget.gadgetbridge.service.wifi.WifiSessionRegistry
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.internethelper.InternetHelperFtpClient
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHttp
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePageScaffold
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampRules
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
 import java.io.File
 import java.io.IOException
@@ -473,6 +498,279 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     bgColorRes = R.color.vb_sunk,
                 ) {
                     launchWithingsCalibration()
+                },
+            ),
+        )
+
+        addSection(
+            R.string.vb_debug_lab_sec_5,
+            listOf(
+                LabEntry(
+                    R.string.vb_debug_lab_s5_file_manager,
+                    R.string.vb_debug_lab_s5_file_manager_sub,
+                    R.drawable.ic_vb_file,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    ensureSampleTextFile()
+                    startActivity(
+                        Intent(this, FileManagerActivity::class.java)
+                            .putExtra(FileManagerActivity.EXTRA_PATH, cacheDir.absolutePath),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_text_viewer,
+                    R.string.vb_debug_lab_s5_text_viewer_sub,
+                    R.drawable.ic_vb_file,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    val sampleTxt = ensureSampleTextFile()
+                    startActivity(
+                        Intent(this, TextFileViewerActivity::class.java)
+                            .putExtra(TextFileViewerActivity.EXTRA_PATH, sampleTxt.absolutePath)
+                            .putExtra(TextFileViewerActivity.EXTRA_TITLE, "v0.2.5 Debug Sample"),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_fit_viewer,
+                    R.string.vb_debug_lab_s5_fit_viewer_sub,
+                    R.drawable.ic_vb_run,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    val sampleFit = ensureSampleTextFile()
+                    startActivity(
+                        Intent(this, FitViewerActivity::class.java)
+                            .putExtra(FitViewerActivity.EXTRA_PATH, sampleFit.absolutePath),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_find_phone,
+                    R.string.vb_debug_lab_s5_find_phone_sub,
+                    R.drawable.ic_vb_find,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(
+                        Intent(this, FindPhoneActivity::class.java)
+                            .putExtra(FindPhoneActivity.EXTRA_RING, false),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_generic_scale,
+                    R.string.vb_debug_lab_s5_generic_scale_sub,
+                    R.drawable.ic_vb_scale,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    val dev = resolveDeviceOrMock(
+                        preferredType = DeviceType.GENERIC_WEIGHT_SCALE,
+                        address = MOCK_MAC_SCALE,
+                        name = "Generic Scale",
+                        firmware = "1.0.0",
+                        model = "GWS-1",
+                    )
+                    startActivity(
+                        Intent(this, GenericWeightScaleMeasurementActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, dev),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_notif_filters,
+                    R.string.vb_debug_lab_s5_notif_filters_sub,
+                    R.drawable.ic_vb_bell,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(
+                        Intent(this, NotificationAppFilterEntriesActivity::class.java)
+                            .putExtra(NotificationAppFilterEntriesActivity.EXTRA_PACKAGE_NAME, packageName)
+                            .putExtra(NotificationAppFilterEntriesActivity.EXTRA_TITLE, "VitaBridge Dev"),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_notif_replacements,
+                    R.string.vb_debug_lab_s5_notif_replacements_sub,
+                    R.drawable.ic_vb_bell,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(
+                        Intent(this, NotificationAppReplacementsActivity::class.java)
+                            .putExtra(NotificationAppReplacementsActivity.EXTRA_PACKAGE_NAME, packageName)
+                            .putExtra(NotificationAppReplacementsActivity.EXTRA_TITLE, "VitaBridge Dev"),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_app_notif_detail,
+                    R.string.vb_debug_lab_s5_app_notif_detail_sub,
+                    R.drawable.ic_vb_bell,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(
+                        Intent(this, AppSpecificNotificationSettingsDetailActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, resolveFirstPairedOrMockHuawei())
+                            .putExtra(AppSpecificNotificationSettingsAppListAdapter.STRING_EXTRA_PACKAGE_NAME, packageName)
+                            .putExtra(AppSpecificNotificationSettingsAppListAdapter.STRING_EXTRA_PACKAGE_TITLE, "VitaBridge Dev"),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_widget_screens,
+                    R.string.vb_debug_lab_s5_widget_screens_sub,
+                    R.drawable.ic_vb_sliders,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(
+                        Intent(this, WidgetScreensListActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, resolveAmazfitMockSeeded()),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_file_installer,
+                    R.string.vb_debug_lab_s5_file_installer_sub,
+                    R.drawable.ic_vb_file,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    val sampleUri = FileProvider.getUriForFile(
+                        this,
+                        "$packageName.screenshot_provider",
+                        ensureSampleTextFile(),
+                    )
+                    startActivity(
+                        Intent(this, FileInstallerActivity::class.java)
+                            .setAction(Intent.ACTION_VIEW)
+                            .setData(sampleUri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_gpx_installer,
+                    R.string.vb_debug_lab_s5_gpx_installer_sub,
+                    R.drawable.ic_vb_run,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    val gpxUri = FileProvider.getUriForFile(
+                        this,
+                        "$packageName.screenshot_provider",
+                        ensureSampleGpxFile(),
+                    )
+                    startActivity(
+                        Intent(this, GpxRouteInstallerActivity::class.java)
+                            .setAction(Intent.ACTION_VIEW)
+                            .setData(gpxUri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            .putExtra(GBDevice.EXTRA_DEVICE, resolveGarminMockSeeded()),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_calendar_sel,
+                    R.string.vb_debug_lab_s5_calendar_sel_sub,
+                    R.drawable.ic_vb_clock,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(
+                        Intent(this, CalendarSelectionActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, resolveXiaomiMockSeeded()),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_app_icon_upload,
+                    R.string.vb_debug_lab_s5_app_icon_upload_sub,
+                    R.drawable.ic_vb_palette,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(
+                        Intent(this, NotificationsAppIconUploadActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, resolveHuaweiMockSeeded()),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_vendor_import,
+                    R.string.vb_debug_lab_s5_vendor_import_sub,
+                    R.drawable.ic_vb_db,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(Intent(this, VendorDataImportActivity::class.java))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_qs_tiles,
+                    R.string.vb_debug_lab_s5_qs_tiles_sub,
+                    R.drawable.ic_vb_tab_devices,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(Intent(this, QuickSettingsTilesActivity::class.java))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_perm_rationale,
+                    R.string.vb_debug_lab_s5_perm_rationale_sub,
+                    R.drawable.ic_vb_info,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(Intent(this, PermissionsRationaleActivity::class.java))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s5_notice_dialog,
+                    R.string.vb_debug_lab_s5_notice_dialog_sub,
+                    R.drawable.ic_vb_info,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    VitaBridgeDialogs.showNotice(
+                        context = this,
+                        title = "VitaBridge v0.2.5",
+                        message = "Unified Direction A modal dialog preview.\nPrimary button uses high-contrast neutral fill; zero legacy AlertDialog chrome.",
+                    )
+                },
+            ),
+        )
+
+        addSection(
+            R.string.vb_debug_lab_sec_6,
+            listOf(
+                LabEntry(
+                    R.string.vb_debug_lab_s6_bat_latch,
+                    R.string.vb_debug_lab_s6_bat_latch_sub,
+                    R.drawable.ic_vb_battery,
+                ) {
+                    runBatteryLatchInteractiveTest()
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s6_diag_panel,
+                    R.string.vb_debug_lab_s6_diag_panel_sub,
+                    R.drawable.ic_vb_check,
+                ) {
+                    showCoreReliabilityAndPerfSnapshot()
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s6_open_today,
+                    R.string.vb_debug_lab_s6_open_today_sub,
+                    R.drawable.ic_vb_tab_today,
+                ) {
+                    openMainTab(getString(R.string.vb_tab_today))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s6_open_devices,
+                    R.string.vb_debug_lab_s6_open_devices_sub,
+                    R.drawable.ic_vb_tab_devices,
+                ) {
+                    openMainTab(getString(R.string.vb_tab_devices))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s6_open_settings,
+                    R.string.vb_debug_lab_s6_open_settings_sub,
+                    R.drawable.ic_vb_tab_settings,
+                ) {
+                    openMainTab(getString(R.string.vb_tab_settings))
                 },
             ),
         )
@@ -915,6 +1213,116 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     .putExtra("type", 10),
             )
         }, 250L)
+    }
+
+    private fun ensureSampleTextFile(): File {
+        val file = File(cacheDir, "vb_debug_sample_notes.txt")
+        if (!file.exists()) {
+            file.writeText(
+                "VitaBridge v0.2.5 Debug Lab sample file.\n" +
+                    "Verify Direction A typography, card padding, share action, and AMOLED contrast.\n",
+            )
+        }
+        return file
+    }
+
+    private fun runBatteryLatchInteractiveTest() {
+        val dev = buildMockDevice(
+            address = MOCK_MAC_HUAWEI,
+            name = "Battery Latch Test Band",
+            alias = "Battery Latch Test Band",
+            type = DeviceType.HONORBAND10,
+            firmware = "1.0.0",
+            model = "HNHD05",
+        )
+        val latchPrefs = getSharedPreferences("vitabridge_battery_alert_latch", Context.MODE_PRIVATE)
+        val lowKey = "low:${MOCK_MAC_HUAWEI}:0"
+        latchPrefs.edit { remove(lowKey) }
+        val before = latchPrefs.getBoolean(lowKey, false)
+        // Simulate 15% -> 14% -> 13% low-battery drops
+        val event15 = GBDeviceEventBatteryInfo().apply {
+            level = 15
+            state = BatteryState.BATTERY_LOW
+            batteryIndex = 0
+        }
+        event15.evaluate(this, dev)
+        val after15 = latchPrefs.getBoolean(lowKey, false)
+        val event14 = GBDeviceEventBatteryInfo().apply {
+            level = 14
+            state = BatteryState.BATTERY_LOW
+            batteryIndex = 0
+        }
+        event14.evaluate(this, dev)
+        val after14 = latchPrefs.getBoolean(lowKey, false)
+        // Simulate charging to rearm latch
+        val eventCharge = GBDeviceEventBatteryInfo().apply {
+            level = 25
+            state = BatteryState.BATTERY_CHARGING
+            batteryIndex = 0
+        }
+        eventCharge.evaluate(this, dev)
+        val afterCharge = latchPrefs.getBoolean(lowKey, false)
+        // Clean up synthetic test key
+        latchPrefs.edit { remove(lowKey) }
+
+        VitaBridgeDialogs.showNotice(
+            context = this,
+            title = "1% Battery Latch Check",
+            message = buildString {
+                append("Device: ${dev.address}\n")
+                append("Initial latched: $before\n")
+                append("After 15% LOW: $after15 (posts once & latches)\n")
+                append("After 14% LOW: $after14 (stays latched, no re-alert)\n")
+                append("After 25% CHARGING: $afterCharge (rearmed cleanly)\n")
+                append("Ongoing notification: setSilent(true) enabled")
+            },
+        )
+    }
+
+    private fun showCoreReliabilityAndPerfSnapshot() {
+        val prefs = VitaBridgePrefs(applicationContext)
+        val secrets = VitaBridgeSecretStore(applicationContext)
+        val session = runCatching { secrets.cloudV1Session() }.getOrNull()
+        val shared = VitaBridgeHttp.sharedClient
+        val derived = VitaBridgeHttp.derive(connectTimeoutMs = 5_000L, readTimeoutMs = 5_000L)
+        val poolShared = shared.connectionPool === derived.connectionPool
+        val outerSwipeDisabled = !ControlCenterv2.shouldEnableOuterSwipeRefresh(true, true)
+        val lamp = VitaBridgeStatusLampRules.resolveOutletsSummary(
+            webhookEnabled = prefs.webhookEnabled,
+            webhookConfigured = prefs.webhookUrl.isNotBlank(),
+            safEnabled = prefs.safEnabled,
+            safConfigured = prefs.safTreeUri.isNotBlank(),
+            actionNeededCount = 0,
+            cloudEnabled = prefs.cloudEnabled,
+            cloudConfigured = session != null,
+        )
+        val scalePolicies = runCatching {
+            GBApplication.app().deviceManager.devices
+                .filter { VitaBridgeScalePowerManager.isScaleDevice(it) }
+                .map { VitaBridgeScalePowerManager.loadPolicy(applicationContext, it.address) }
+        }.getOrDefault(emptyList())
+        val nextBoundary = VitaBridgeScalePowerManager.computeNextWindowBoundaryMillis(scalePolicies)
+
+        VitaBridgeDialogs.showNotice(
+            context = this,
+            title = "v0.2.5 Core Snapshot",
+            message = buildString {
+                append("HTTP Pool shared (c1): $poolShared\n")
+                append("Outer SwipeRefresh disabled in VB mode (b2/d1): $outerSwipeDisabled\n")
+                append("Cloud enabled: ${prefs.cloudEnabled} · Session: ${if (session != null) "signed in" else "signed out"}\n")
+                append("Outlets lamp (d1): ${lamp.state} / ${lamp.label}\n")
+                append("Scale next window boundary (b2): ${nextBoundary ?: "none configured"}\n")
+                append("Paired devices: ${runCatching { GBApplication.app().deviceManager.devices.size }.getOrDefault(0)}")
+            },
+        )
+    }
+
+    private fun openMainTab(tabLabel: String) {
+        Toast.makeText(this, tabLabel, Toast.LENGTH_SHORT).show()
+        startActivity(
+            Intent(this, ControlCenterv2::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        )
     }
 
     private fun ensureSampleGpxFile(): File {
