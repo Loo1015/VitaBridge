@@ -86,6 +86,7 @@ internal data class CloudMembershipCapability(
     val periodEndsAt: String? = null,
     val graceEndsAt: String? = null,
     val retentionDays: Int? = null,
+    val watchfaceProPass: Boolean = false,
 )
 
 internal enum class CloudMembershipCardState {
@@ -94,6 +95,7 @@ internal enum class CloudMembershipCardState {
     SIGNED_IN_MANAGED,
     TRIALING,
     PRO,
+    WATCHFACE_PASS,
     GRACE,
     EXPIRED,
 }
@@ -167,17 +169,37 @@ internal object VitaBridgeCloudMembershipCardPolicy {
                 endDateIso = cap.graceEndsAt?.take(10)?.takeIf { it.isNotBlank() },
                 retentionDays = cap.retentionDays,
             )
-            "expired" -> CloudMembershipCardDecision(
-                state = CloudMembershipCardState.EXPIRED,
-                lampState = LampState.WARN,
-                retentionDays = cap.retentionDays,
-            )
+            "expired" -> if (cap.watchfaceProPass) {
+                CloudMembershipCardDecision(
+                    state = CloudMembershipCardState.WATCHFACE_PASS,
+                    lampState = LampState.OK,
+                    endDateIso = cap.periodEndsAt?.take(10)?.takeIf { it.isNotBlank() },
+                    retentionDays = cap.retentionDays,
+                )
+            } else {
+                CloudMembershipCardDecision(
+                    state = CloudMembershipCardState.EXPIRED,
+                    lampState = LampState.WARN,
+                    retentionDays = cap.retentionDays,
+                )
+            }
             else -> CloudMembershipCardDecision(
                 state = CloudMembershipCardState.SIGNED_IN_MANAGED,
                 lampState = if (cloudEnabled) LampState.OK else LampState.OFF,
                 retentionDays = cap.retentionDays,
             )
         }
+    }
+
+    fun shouldCacheCapability(
+        hasCloudSession: Boolean,
+        capability: CloudMembershipCapability,
+    ): Boolean {
+        val billingMode = capability.billingMode.trim().lowercase(Locale.US)
+        if (hasCloudSession && billingMode.isNotEmpty() && billingMode != "none" && capability.tier == null) {
+            return false
+        }
+        return true
     }
 
     fun parseCapabilitiesJson(rawJson: String): CloudMembershipCapability? = runCatching {
@@ -191,6 +213,7 @@ internal object VitaBridgeCloudMembershipCardPolicy {
         val upgradeUrl = root.optString("upgrade_url", "").trim().takeIf { it.isNotEmpty() && !root.isNull("upgrade_url") }
         val ent = root.optJSONObject("entitlement")
         val limits = ent?.optJSONObject("limits")
+        val features = ent?.optJSONObject("features")
         CloudMembershipCapability(
             billingMode = billingMode,
             trialDays = trialDays,
@@ -207,6 +230,7 @@ internal object VitaBridgeCloudMembershipCardPolicy {
                     null
                 }
             },
+            watchfaceProPass = features?.optBoolean("watchface_pro_pass", false) ?: false,
         )
     }.getOrNull()
 }
@@ -247,6 +271,12 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 result.data?.getStringExtra(VitaBridgeSettingsSearchActivity.EXTRA_ENTRY)
             )?.let(::revealSearchResult)
         }
+    }
+
+    private val accountLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        invalidateCapabilityCache()
+        renderOutlets()
+        refreshCloudMembershipCard()
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
@@ -713,17 +743,19 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         }
 
         cloudMembershipJob?.cancel()
-        val accessToken = session?.accessToken
+        val appCtx = ctx.applicationContext ?: ctx
         cloudMembershipJob = viewLifecycleOwner.lifecycleScope.launch {
             val fetched = withContext(Dispatchers.IO) {
-                fetchCapabilitiesWithOptionalAuth(normalizedServer, accessToken)
+                fetchCapabilitiesWithOptionalAuth(appCtx, normalizedServer, session)
             }
             if (_binding !== binding || !isAdded) return@launch
-            if (fetched != null) {
-                capabilityCache[cacheKey] = CachedCapability(fetched, System.currentTimeMillis())
-            }
             val latestSession = readCloudSession(ctx)
             val latestPrefs = VitaBridgePrefs(ctx)
+            if (fetched != null &&
+                VitaBridgeCloudMembershipCardPolicy.shouldCacheCapability(latestSession != null, fetched)
+            ) {
+                capabilityCache[cacheKey] = CachedCapability(fetched, System.currentTimeMillis())
+            }
             val decision = VitaBridgeCloudMembershipCardPolicy.resolve(
                 internetAccessEnabled = BuildConfig.INTERNET_ACCESS,
                 hasCloudSession = latestSession != null,
@@ -736,6 +768,31 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun fetchCapabilitiesWithOptionalAuth(
+        appCtx: Context,
+        normalizedServer: String,
+        session: CloudV1Session?,
+    ): CloudMembershipCapability? {
+        val initial = requestCapabilities(normalizedServer, session?.accessToken) ?: return null
+        if (session == null ||
+            VitaBridgeCloudMembershipCardPolicy.shouldCacheCapability(true, initial) ||
+            session.refreshToken.isBlank()
+        ) {
+            return initial
+        }
+        val refreshedTokens = runCatching {
+            VitaBridgeCloudClient(normalizedServer).refresh(session.refreshToken)
+        }.getOrNull() ?: return initial
+        val (newAccess, newRefresh) = refreshedTokens
+        val store = cachedSecretStore ?: VitaBridgeSecretStore(appCtx).also { cachedSecretStore = it }
+        val current = runCatching { store.cloudV1Session() }.getOrNull()
+        if (current != null && current.accountId == session.accountId && current.server == session.server) {
+            runCatching { store.updateCloudV1Tokens(newAccess, newRefresh) }
+            return requestCapabilities(normalizedServer, newAccess) ?: initial
+        }
+        return initial
+    }
+
+    private fun requestCapabilities(
         normalizedServer: String,
         accessToken: String?,
     ): CloudMembershipCapability? = try {
@@ -773,6 +830,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         val lamp = VitaBridgeStatusLampView(ctx)
         val lampLabel = when (decision.state) {
             CloudMembershipCardState.PRO -> getString(R.string.vb_ux_settings_cloud_lamp_pro)
+            CloudMembershipCardState.WATCHFACE_PASS -> getString(R.string.vb_ux_settings_cloud_lamp_watchface_pass)
             CloudMembershipCardState.TRIALING -> getString(R.string.vb_ux_settings_cloud_lamp_trial)
             CloudMembershipCardState.GRACE -> getString(R.string.vb_ux_settings_cloud_lamp_grace)
             CloudMembershipCardState.EXPIRED -> getString(R.string.vb_ux_settings_cloud_lamp_expired)
@@ -816,7 +874,8 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 trailing = lamp,
                 showChevron = true,
             ) {
-                startActivity(Intent(ctx, VitaBridgeAccountActivity::class.java))
+                invalidateCapabilityCache()
+                accountLauncher.launch(Intent(ctx, VitaBridgeAccountActivity::class.java))
             }.root,
         )
         slot.addView(card)
@@ -923,6 +982,10 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(8, TimeUnit.SECONDS)
                 .build()
+        }
+
+        fun invalidateCapabilityCache() {
+            capabilityCache.clear()
         }
     }
 }

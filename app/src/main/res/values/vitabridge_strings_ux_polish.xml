@@ -8,6 +8,7 @@
 
     <!-- Devices Outlets (Health Connect + Collapsible Developer & Automation Outlets) -->
     <string name="vb_ux_outlet_hc_sub_granted">%1$d/%2$d data types authorized</string>
+    <string name="vb_ux_outlet_hc_sub_checking">Checking Health Connect status…</string>
     <string name="vb_ux_outlet_hc_sub_ungranted">Tap to authorize Health Connect</string>
     <string name="vb_ux_outlet_hc_sub_unavailable">Health Connect unavailable on this device</string>
     <string name="vb_ux_dev_outlets_title">Developer &amp; Automation Outlets</string>
@@ -35,6 +36,7 @@
     <string name="vb_ux_settings_cloud_lamp_trial">Trial</string>
     <string name="vb_ux_settings_cloud_lamp_grace">Grace</string>
     <string name="vb_ux_settings_cloud_lamp_expired">Expired</string>
+    <string name="vb_ux_settings_cloud_lamp_watchface_pass">Watchface Pass</string>
     <string name="vb_ux_settings_cloud_lamp_connected">Cloud</string>
     <string name="vb_ux_settings_cloud_lamp_paused">Paused</string>
     <string name="vb_ux_settings_cloud_lamp_trial_days">%1$dd trial</string>

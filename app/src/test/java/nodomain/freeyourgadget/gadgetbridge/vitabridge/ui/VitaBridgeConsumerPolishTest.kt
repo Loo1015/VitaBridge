@@ -336,6 +336,23 @@ class VitaBridgeConsumerPolishTest {
         )
         assertEquals(CloudMembershipCardState.EXPIRED, expiredDecision.state)
         assertEquals(LampState.WARN, expiredDecision.lampState)
+
+        val watchfacePassCap = P.parseCapabilitiesJson(
+            """{"billing_mode":"managed","entitlement":{"tier":"expired","period_ends_at":"2027-08-15T00:00:00Z","limits":{"retention_days":30},"features":{"watchface_pro_pass":true}}}""",
+        )
+        assertNotNull(watchfacePassCap)
+        assertTrue(watchfacePassCap!!.watchfaceProPass)
+        val watchfacePassDecision = P.resolve(true, true, false, false, watchfacePassCap)
+        assertEquals(CloudMembershipCardState.WATCHFACE_PASS, watchfacePassDecision.state)
+        assertEquals(LampState.OK, watchfacePassDecision.lampState)
+        assertEquals("2027-08-15", watchfacePassDecision.endDateIso)
+
+        // P1-9: degraded entitlement=null responses for signed-in managed accounts must not be cached.
+        assertFalse(P.shouldCacheCapability(hasCloudSession = true, CloudMembershipCapability("managed", tier = null)))
+        assertTrue(P.shouldCacheCapability(hasCloudSession = true, CloudMembershipCapability("managed", tier = "pro")))
+        assertTrue(P.shouldCacheCapability(hasCloudSession = false, CloudMembershipCapability("managed", tier = null)))
+        assertTrue(P.shouldCacheCapability(hasCloudSession = true, CloudMembershipCapability("none", tier = null)))
+        VitaBridgeSettingsTabFragment.invalidateCapabilityCache()
     }
 
     // ---- 6. Layout XML structural, clipChildren, and Design System cap invariants -------------
@@ -414,10 +431,12 @@ class VitaBridgeConsumerPolishTest {
 
     @Test
     fun uxPolishStringsHaveExactParityZeroEnCjkEscapedQuotesAndPositionalSpecifiers() {
-        val enFile = File(repoRoot, "app/src/main/res/values/vb_ux_polish_strings.xml")
-        val zhFile = File(repoRoot, "app/src/main/res/values-zh-rCN/vb_ux_polish_strings.xml")
+        val enFile = File(repoRoot, "app/src/main/res/values/vitabridge_strings_ux_polish.xml")
+        val zhFile = File(repoRoot, "app/src/main/res/values-zh-rCN/vitabridge_strings_ux_polish.xml")
         assertTrue("Missing $enFile", enFile.isFile)
         assertTrue("Missing $zhFile", zhFile.isFile)
+        assertFalse("Legacy vb_ux_polish_strings.xml must be renamed", File(repoRoot, "app/src/main/res/values/vb_ux_polish_strings.xml").exists())
+        assertFalse("Legacy zh vb_ux_polish_strings.xml must be renamed", File(repoRoot, "app/src/main/res/values-zh-rCN/vb_ux_polish_strings.xml").exists())
 
         val enMap = extractStrings(parseXml(enFile))
         val zhMap = extractStrings(parseXml(zhFile))

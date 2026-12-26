@@ -961,7 +961,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val hcTotal = VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size
         if (!hcPermissionLoaded) {
             binding.vbOutletHcLamp.bindChecking()
-            binding.vbOutletHcStatus.text = getString(R.string.vb_ux_outlet_hc_sub_ungranted)
+            binding.vbOutletHcStatus.text = getString(R.string.vb_ux_outlet_hc_sub_checking)
         } else {
             val hcLamp = VitaBridgeStatusLampRules.resolveHealthConnect(grantedHcTypes, hcTotal)
             binding.vbOutletHcLamp.bind(hcLamp)

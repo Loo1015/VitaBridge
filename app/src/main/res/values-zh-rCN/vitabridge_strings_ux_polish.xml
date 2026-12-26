@@ -8,6 +8,7 @@
 
     <!-- Devices Outlets (Health Connect + Collapsible Developer & Automation Outlets) -->
     <string name="vb_ux_outlet_hc_sub_granted">已授权 %1$d/%2$d 类健康数据</string>
+    <string name="vb_ux_outlet_hc_sub_checking">正在检测 Health Connect 状态…</string>
     <string name="vb_ux_outlet_hc_sub_ungranted">点击授权 Health Connect 读写权限</string>
     <string name="vb_ux_outlet_hc_sub_unavailable">当前设备不可用 Health Connect</string>
     <string name="vb_ux_dev_outlets_title">开发者与自动化出口</string>
@@ -35,6 +36,7 @@
     <string name="vb_ux_settings_cloud_lamp_trial">试用中</string>
     <string name="vb_ux_settings_cloud_lamp_grace">宽限期</string>
     <string name="vb_ux_settings_cloud_lamp_expired">已到期</string>
+    <string name="vb_ux_settings_cloud_lamp_watchface_pass">表盘通票</string>
     <string name="vb_ux_settings_cloud_lamp_connected">云同步</string>
     <string name="vb_ux_settings_cloud_lamp_paused">已暂停</string>
     <string name="vb_ux_settings_cloud_lamp_trial_days">%1$d 天试用</string>

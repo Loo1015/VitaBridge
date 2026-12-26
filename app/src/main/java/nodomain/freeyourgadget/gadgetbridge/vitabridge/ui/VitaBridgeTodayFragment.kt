@@ -51,7 +51,6 @@ import com.google.android.material.snackbar.Snackbar
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -358,16 +357,11 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
 
         binding.vbTodaySwipeRefresh.setColorSchemeResources(R.color.vb_teal, R.color.vb_teal_deep)
         binding.vbTodaySwipeRefresh.setProgressBackgroundColorSchemeResource(R.color.vb_sheet)
-        ViewCompat.setOnApplyWindowInsetsListener(binding.vbTodaySwipeRefresh) { view, insets ->
-            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
-            val ctx = view.context
-            binding.vbTodaySwipeRefresh.setProgressViewOffset(
-                false,
-                top + VitaBridgeUiMode.dp(ctx, 8),
-                top + VitaBridgeUiMode.dp(ctx, 56),
-            )
-            insets
-        }
+        binding.vbTodaySwipeRefresh.setProgressViewOffset(
+            false,
+            VitaBridgeUiMode.dp(requireContext(), 8),
+            VitaBridgeUiMode.dp(requireContext(), 56),
+        )
         binding.vbTodaySwipeRefresh.setOnRefreshListener {
             triggerPullToSync()
         }
@@ -492,7 +486,9 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
     private fun triggerPullToSync() {
         val devices = runCatching { GBApplication.app().deviceManager.devices }.getOrDefault(emptyList())
         for (dev in devices) {
-            if (dev.isInitialized && !dev.isBusy) {
+            if (dev.isInitialized && !dev.isBusy &&
+                runCatching { dev.deviceCoordinator.supportsDataFetching(dev) }.getOrDefault(false)
+            ) {
                 runCatching {
                     GBApplication.deviceService(dev).onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
                 }
@@ -572,7 +568,7 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
                 binding.vbTodayCardsContainer.alpha = 1f
                 binding.vbTodayCardsContainer.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             } finally {
-                if (_binding === binding) {
+                if (_binding === binding && loadJob === coroutineContext[Job]) {
                     binding.vbTodaySwipeRefresh.isRefreshing = false
                 }
             }
@@ -730,12 +726,12 @@ class VitaBridgeTodayFragment : Fragment(), VitaBridgeScrollableTab {
             }
             if (currentRhr != null) {
                 val hwDates = rhrByDay.keys.mapTo(HashSet()) { it.toString() }
-                val fallbackVitals = VitaBridgeImportedHistoryArbiter.selectVitalDailyFallback(
+                val fallbackVitals = VitaBridgeImportedHistoryArbiter.selectVitalDailyFallbackForMetric(
                     hwDates,
                     runCatching { historyDb.queryVitalDaily(fromStr, toStr, ImportedVitalMetric.RESTING_HR) }.getOrDefault(emptyList()),
                 )
-                for ((pair, rec) in fallbackVitals) {
-                    val parsedDay = runCatching { LocalDate.parse(pair.first) }.getOrNull() ?: continue
+                for ((dateStr, rec) in fallbackVitals) {
+                    val parsedDay = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: continue
                     if (VitaBridgeRestingHrEstimator.isValid(rec.latestValue) && parsedDay !in rhrByDay) {
                         rhrByDay[parsedDay] = 0L to rec.latestValue
                     }
