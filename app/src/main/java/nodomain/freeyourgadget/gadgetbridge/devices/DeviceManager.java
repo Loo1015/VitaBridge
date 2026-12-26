@@ -146,7 +146,12 @@ public class DeviceManager {
                     updateSelectedDevices();
                     if (newDevice) {
                         GB.updateNotification(selectedDevices, context);
-                        refreshPairedDevices();
+                        if (dev != null && dev.isInitialized()) {
+                            sortDevices();
+                            notifyDevicesChanged();
+                        } else {
+                            refreshPairedDevices();
+                        }
                     } else if (!deviceChangedPending) {
                         deviceChangedPending = true;
                         handler.postDelayed(deviceChangedRunnable, DEVICE_CHANGED_THROTTLE_MS);
@@ -247,7 +252,7 @@ public class DeviceManager {
                 return;
             }
             final boolean isInFlight = snapshot.address().equals(inFlightPersistAddress);
-            if (!isInFlight && Objects.equals(lastPersistedMetadata.get(snapshot.address()), snapshot)) {
+            if (!refreshAfterPersist && !isInFlight && Objects.equals(lastPersistedMetadata.get(snapshot.address()), snapshot)) {
                 pendingPersistMetadata.remove(snapshot.address());
                 return;
             }
@@ -298,7 +303,7 @@ public class DeviceManager {
                 iterator.remove();
                 snapshot = entry.getValue();
                 shouldRefresh = pendingRefreshAddresses.remove(snapshot.address());
-                if (Objects.equals(lastPersistedMetadata.get(snapshot.address()), snapshot)) {
+                if (!shouldRefresh && Objects.equals(lastPersistedMetadata.get(snapshot.address()), snapshot)) {
                     inFlightPersistAddress = null;
                     continue;
                 }

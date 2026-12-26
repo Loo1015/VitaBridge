@@ -67,6 +67,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 class VitaBridgePerfCoreTest : TestBase() {
 
@@ -295,6 +296,186 @@ class VitaBridgePerfCoreTest : TestBase() {
             }),
         )
         assertTrue(pendingPersist.isEmpty())
+    }
+
+    @Test
+    fun newlyInitializedUnbondedDeviceStaysInDeviceListUntilAsyncPersistCompletes() {
+        dbHandler.close()
+        dbHandler = null
+
+        val mac = "AA:BB:CC:DD:EE:99"
+        val liveDevice = createDummyGDevice(mac).apply {
+            name = "FreshUnbondedBand"
+            state = GBDevice.State.INITIALIZED
+        }
+        val manager = app.deviceManagerInstance
+        assertNull(manager.getDeviceByAddress(mac))
+
+        val writeLockHeld = CountDownLatch(1)
+        val releaseWriteLock = CountDownLatch(1)
+        val writerThread = Thread {
+            GBApplication.acquireDB().use {
+                writeLockHeld.countDown()
+                releaseWriteLock.await(5, TimeUnit.SECONDS)
+            }
+        }
+        writerThread.start()
+        try {
+            assertTrue(writeLockHeld.await(5, TimeUnit.SECONDS))
+            LocalBroadcastManager.getInstance(app).sendBroadcastSync(
+                Intent(GBDevice.ACTION_DEVICE_CHANGED).putExtra(GBDevice.EXTRA_DEVICE, liveDevice),
+            )
+
+            // Must NOT be evicted before async DB insert completes.
+            assertSame(liveDevice, manager.getDeviceByAddress(mac))
+            assertTrue(manager.selectedDevices.contains(liveDevice))
+        } finally {
+            releaseWriteLock.countDown()
+            writerThread.join(5_000)
+        }
+
+        // Wait for background single-thread executor to insert the device row.
+        val deadline = System.currentTimeMillis() + 5_000L
+        var persistedName: String? = null
+        while (System.currentTimeMillis() < deadline) {
+            persistedName = GBApplication.acquireDbReadOnly().use { db ->
+                DBHelper.findDevice(liveDevice, db.daoSession)?.name
+            }
+            if (persistedName == "FreshUnbondedBand") break
+            Thread.sleep(25)
+        }
+        assertEquals("FreshUnbondedBand", persistedName)
+
+        // Post-persist refreshPairedDevices() reconciles knownAddresses while preserving live instance.
+        shadowOf(Looper.getMainLooper()).idle()
+        assertSame(liveDevice, manager.getDeviceByAddress(mac))
+        val knownAddresses = readPrivateField<Set<String>>(manager, "knownAddresses")
+        assertTrue(knownAddresses.contains(mac))
+    }
+
+    @Test
+    fun secretStoreSerializesConcurrentV1MutationsBetweenPrefsAndCache() {
+        val inFlightCommits = AtomicInteger(0)
+        val maxConcurrentCommits = AtomicInteger(0)
+        lateinit var rawDelegatePrefs: SharedPreferences
+
+        VitaBridgeSecretStore.clearCacheForTesting()
+        VitaBridgeSecretStore.encryptedPrefsFactory = { ctx, fileName ->
+            val delegate = ctx.getSharedPreferences("perf-serial-$fileName", Context.MODE_PRIVATE)
+            delegate.edit().clear().commit()
+            if (fileName == "vitabridge_cloud_secrets") {
+                rawDelegatePrefs = delegate
+                object : SharedPreferences by delegate {
+                    override fun edit(): SharedPreferences.Editor {
+                        val editor = delegate.edit()
+                        return object : SharedPreferences.Editor {
+                            override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                                editor.putString(key, value)
+                                return this
+                            }
+
+                            override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor {
+                                editor.putStringSet(key, values)
+                                return this
+                            }
+
+                            override fun putInt(key: String?, value: Int): SharedPreferences.Editor {
+                                editor.putInt(key, value)
+                                return this
+                            }
+
+                            override fun putLong(key: String?, value: Long): SharedPreferences.Editor {
+                                editor.putLong(key, value)
+                                return this
+                            }
+
+                            override fun putFloat(key: String?, value: Float): SharedPreferences.Editor {
+                                editor.putFloat(key, value)
+                                return this
+                            }
+
+                            override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor {
+                                editor.putBoolean(key, value)
+                                return this
+                            }
+
+                            override fun remove(key: String?): SharedPreferences.Editor {
+                                editor.remove(key)
+                                return this
+                            }
+
+                            override fun clear(): SharedPreferences.Editor {
+                                editor.clear()
+                                return this
+                            }
+
+                            override fun commit(): Boolean {
+                                val active = inFlightCommits.incrementAndGet()
+                                updateMax(maxConcurrentCommits, active)
+                                return try {
+                                    Thread.sleep(5)
+                                    editor.commit()
+                                } finally {
+                                    inFlightCommits.decrementAndGet()
+                                }
+                            }
+
+                            override fun apply() {
+                                editor.apply()
+                            }
+                        }
+                    }
+                }
+            } else {
+                delegate
+            }
+        }
+        try {
+            val baseSession = CloudV1Session(
+                server = "https://api.vitabridge.org",
+                accountId = "vb_serial",
+                accessToken = "acc_0",
+                refreshToken = "ref_0",
+            )
+            val storeA = VitaBridgeSecretStore(app)
+            val storeB = VitaBridgeSecretStore(app)
+            val failure = AtomicReference<Throwable?>(null)
+
+            val t1 = Thread {
+                try {
+                    repeat(15) { i ->
+                        storeA.saveCloudV1Session(baseSession.copy(accessToken = "a_$i", refreshToken = "r_$i"))
+                        storeA.updateCloudV1Tokens("a_rot_$i", "r_rot_$i")
+                    }
+                } catch (t: Throwable) {
+                    failure.compareAndSet(null, t)
+                }
+            }
+            val t2 = Thread {
+                try {
+                    repeat(15) { i ->
+                        storeB.clearCloudV1Session()
+                        storeB.saveCloudV1Session(baseSession.copy(accessToken = "b_$i", refreshToken = "rb_$i"))
+                    }
+                } catch (t: Throwable) {
+                    failure.compareAndSet(null, t)
+                }
+            }
+            t1.start()
+            t2.start()
+            t1.join(10_000)
+            t2.join(10_000)
+
+            assertNull(failure.get())
+            assertEquals("Expected strictly serialized V1 commits", 1, maxConcurrentCommits.get())
+
+            val cached = VitaBridgeSecretStore(app).cloudV1Session()
+            val disk = VitaBridgeSecretStore(app, rawDelegatePrefs).cloudV1Session()
+            assertEquals(disk, cached)
+        } finally {
+            VitaBridgeSecretStore.encryptedPrefsFactory = null
+            VitaBridgeSecretStore.clearCacheForTesting()
+        }
     }
 
     @Test

@@ -216,7 +216,9 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
     }
 
     private void resetBackoffAndRescheduleIfNeeded(String reason) {
-        LOG.info("resetting auto-connect backoff due to {}", reason);
+        if (mBackingOff || mScheduled) {
+            LOG.debug("resetting auto-connect backoff due to {}", reason);
+        }
         mDelay = Integer.MAX_VALUE;
         mBackingOff = false;
         mDisconnectStartElapsedMs = 0L;

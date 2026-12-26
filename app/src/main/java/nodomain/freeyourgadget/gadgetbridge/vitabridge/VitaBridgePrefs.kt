@@ -176,11 +176,9 @@ class VitaBridgeSecretStore(
         }
     }
 
-    private fun updateCachedV1Session(transform: (CloudV1Session) -> CloudV1Session) {
-        synchronized(v1SessionLock()) {
-            val current = getCachedV1SessionBox()?.session ?: return
-            setCachedV1SessionBox(CachedV1Session(transform(current)))
-        }
+    private fun updateCachedV1SessionLocked(transform: (CloudV1Session) -> CloudV1Session) {
+        val current = getCachedV1SessionBox()?.session ?: return
+        setCachedV1SessionBox(CachedV1Session(transform(current)))
     }
 
     private fun normalizeV1Session(session: CloudV1Session): CloudV1Session {
@@ -196,7 +194,7 @@ class VitaBridgeSecretStore(
         )
     }
 
-    fun saveCloudV1Session(session: CloudV1Session) {
+    fun saveCloudV1Session(session: CloudV1Session) = synchronized(v1SessionLock()) {
         val editor = cloudPreferences.edit()
             .putString(KEY_V1_SERVER, session.server)
             .putString(KEY_V1_ACCOUNT_ID, session.accountId)
@@ -226,18 +224,16 @@ class VitaBridgeSecretStore(
         editor.putString(KEY_V1_EMAIL_FULL, session.emailFull)
         editor.putString(KEY_V1_AUTH_MODE, session.authMode)
         if (!editor.commit()) throw IOException("Could not save cloud v1 session")
-        synchronized(v1SessionLock()) {
-            setCachedV1SessionBox(CachedV1Session(normalizeV1Session(session)))
-        }
+        setCachedV1SessionBox(CachedV1Session(normalizeV1Session(session)))
     }
 
-    fun updateCloudV1Tokens(accessToken: String, refreshToken: String) {
+    fun updateCloudV1Tokens(accessToken: String, refreshToken: String) = synchronized(v1SessionLock()) {
         if (!cloudPreferences.edit()
                 .putString(KEY_V1_ACCESS_TOKEN, accessToken)
                 .putString(KEY_V1_REFRESH_TOKEN, refreshToken)
                 .commit()
         ) throw IOException("Could not update cloud v1 tokens")
-        updateCachedV1Session { it.copy(accessToken = accessToken, refreshToken = refreshToken) }
+        updateCachedV1SessionLocked { it.copy(accessToken = accessToken, refreshToken = refreshToken) }
     }
 
     fun listLocalMcpKeys(): List<LocalMcpKeyEntry> {
@@ -267,7 +263,7 @@ class VitaBridgeSecretStore(
         mcpToken: String,
         mcpTokenPrefix: String,
         makeDefault: Boolean = true,
-    ) {
+    ) = synchronized(v1SessionLock()) {
         val cleanLabel = label.trim()
         val updated = listLocalMcpKeys()
             .filterNot { (id != null && it.id == id) || it.prefix == mcpTokenPrefix } +
@@ -281,7 +277,7 @@ class VitaBridgeSecretStore(
         }
         if (!editor.commit()) throw IOException("Could not save local MCP key")
         if (makeDefault) {
-            updateCachedV1Session {
+            updateCachedV1SessionLocked {
                 it.copy(
                     mcpToken = mcpToken,
                     mcpTokenPrefix = mcpTokenPrefix,
@@ -291,7 +287,7 @@ class VitaBridgeSecretStore(
         }
     }
 
-    fun selectLocalMcpKey(entry: LocalMcpKeyEntry, labelOverride: String? = null) {
+    fun selectLocalMcpKey(entry: LocalMcpKeyEntry, labelOverride: String? = null) = synchronized(v1SessionLock()) {
         val effectiveLabel = labelOverride?.trim()?.takeIf { it.isNotEmpty() } ?: entry.label.trim()
         val updated = listLocalMcpKeys().map { existing ->
             val same = (entry.id != null && existing.id == entry.id) || existing.prefix == entry.prefix
@@ -303,7 +299,7 @@ class VitaBridgeSecretStore(
             .putString(KEY_V1_MCP_PREFIX, entry.prefix)
         if (effectiveLabel.isNotEmpty()) editor.putString(KEY_V1_MCP_LABEL, effectiveLabel) else editor.remove(KEY_V1_MCP_LABEL)
         if (!editor.commit()) throw IOException("Could not select local MCP key")
-        updateCachedV1Session {
+        updateCachedV1SessionLocked {
             it.copy(
                 mcpToken = entry.token,
                 mcpTokenPrefix = entry.prefix,
@@ -312,7 +308,7 @@ class VitaBridgeSecretStore(
         }
     }
 
-    fun syncVaultMetadataFromServer(serverItems: List<CloudMcpTokenItem>) {
+    fun syncVaultMetadataFromServer(serverItems: List<CloudMcpTokenItem>) = synchronized(v1SessionLock()) {
         val existing = listLocalMcpKeys()
         val byId = serverItems.associateBy { it.id }
         val byPrefix = serverItems.associateBy { it.tokenPrefix }
@@ -336,7 +332,7 @@ class VitaBridgeSecretStore(
             editor.remove(KEY_V1_MCP_LABEL)
         }
         if (editor.commit()) {
-            updateCachedV1Session {
+            updateCachedV1SessionLocked {
                 if (activeEntry != null) {
                     it.copy(
                         mcpToken = activeEntry.token,
@@ -350,7 +346,7 @@ class VitaBridgeSecretStore(
         }
     }
 
-    fun removeLocalMcpKey(id: Int?, prefix: String) {
+    fun removeLocalMcpKey(id: Int?, prefix: String) = synchronized(v1SessionLock()) {
         val remaining = listLocalMcpKeys().filterNot {
             (id != null && it.id == id) || it.prefix == prefix
         }
@@ -370,7 +366,7 @@ class VitaBridgeSecretStore(
             }
         }
         if (editor.commit() && currentPrefix == prefix) {
-            updateCachedV1Session {
+            updateCachedV1SessionLocked {
                 if (promoted != null) {
                     it.copy(
                         mcpToken = promoted.token,
@@ -384,7 +380,7 @@ class VitaBridgeSecretStore(
         }
     }
 
-    fun replaceLocalMcpKeyVault(mcpToken: String, mcpTokenPrefix: String, label: String? = null) {
+    fun replaceLocalMcpKeyVault(mcpToken: String, mcpTokenPrefix: String, label: String? = null) = synchronized(v1SessionLock()) {
         val cleanLabel = label?.trim().orEmpty()
         val fresh = listOf(LocalMcpKeyEntry(id = null, label = cleanLabel, prefix = mcpTokenPrefix, token = mcpToken))
         val editor = cloudPreferences.edit()
@@ -393,7 +389,7 @@ class VitaBridgeSecretStore(
             .putString(KEY_V1_MCP_PREFIX, mcpTokenPrefix)
         if (cleanLabel.isNotEmpty()) editor.putString(KEY_V1_MCP_LABEL, cleanLabel) else editor.remove(KEY_V1_MCP_LABEL)
         if (!editor.commit()) throw IOException("Could not replace local MCP key vault")
-        updateCachedV1Session {
+        updateCachedV1SessionLocked {
             it.copy(
                 mcpToken = mcpToken,
                 mcpTokenPrefix = mcpTokenPrefix,
@@ -406,10 +402,10 @@ class VitaBridgeSecretStore(
         saveLocalMcpKey(id = null, label = "", mcpToken = mcpToken, mcpTokenPrefix = mcpTokenPrefix, makeDefault = true)
     }
 
-    fun clearCloudV1McpTokenIfPrefixMatches(revokedPrefix: String, nextActivePrefix: String?) {
+    fun clearCloudV1McpTokenIfPrefixMatches(revokedPrefix: String, nextActivePrefix: String?) = synchronized(v1SessionLock()) {
         val remaining = listLocalMcpKeys().filterNot { it.prefix == revokedPrefix }
         val currentPrefix = cloudPreferences.getString(KEY_V1_MCP_PREFIX, null)
-        if (currentPrefix != revokedPrefix) return
+        if (currentPrefix != revokedPrefix) return@synchronized
         val editor = cloudPreferences.edit()
             .putString(KEY_V1_MCP_KEY_VAULT, encodeLocalMcpKeyVault(remaining))
             .remove(KEY_V1_MCP_TOKEN)
@@ -420,7 +416,7 @@ class VitaBridgeSecretStore(
             editor.remove(KEY_V1_MCP_PREFIX)
         }
         if (editor.commit()) {
-            updateCachedV1Session {
+            updateCachedV1SessionLocked {
                 it.copy(
                     mcpToken = null,
                     mcpTokenLabel = null,
@@ -430,13 +426,13 @@ class VitaBridgeSecretStore(
         }
     }
 
-    fun updateCloudV1ServerPolicy(retentionDays: Int, backfillRetentionDays: Int, encryptionEnabled: Boolean) {
+    fun updateCloudV1ServerPolicy(retentionDays: Int, backfillRetentionDays: Int, encryptionEnabled: Boolean) = synchronized(v1SessionLock()) {
         cloudPreferences.edit()
             .putInt(KEY_V1_RETENTION_DAYS, retentionDays)
             .putInt(KEY_V1_BACKFILL_RETENTION_DAYS, backfillRetentionDays)
             .putBoolean(KEY_V1_ENCRYPTION_ENABLED, encryptionEnabled)
             .apply()
-        updateCachedV1Session {
+        updateCachedV1SessionLocked {
             it.copy(
                 retentionDays = retentionDays,
                 backfillRetentionDays = backfillRetentionDays,
@@ -445,7 +441,7 @@ class VitaBridgeSecretStore(
         }
     }
 
-    fun clearCloudV1Session() {
+    fun clearCloudV1Session() = synchronized(v1SessionLock()) {
         if (!cloudPreferences.edit()
                 .remove(KEY_V1_SERVER)
                 .remove(KEY_V1_ACCOUNT_ID)
@@ -464,9 +460,7 @@ class VitaBridgeSecretStore(
                 .remove(KEY_V1_ENCRYPTION_ENABLED)
                 .commit()
         ) throw IOException("Could not clear cloud v1 session")
-        synchronized(v1SessionLock()) {
-            setCachedV1SessionBox(CachedV1Session(null))
-        }
+        setCachedV1SessionBox(CachedV1Session(null))
     }
 
     var bearerToken: String
