@@ -268,12 +268,6 @@ class VitaBridgeConsumerPolishTest {
 
     @Test
     fun devicesPipelineAndDevOutletsCollapseRulesMatchSpec() {
-        assertFalse(resolvePipelineExpanded(userOverride = null, hasWarning = false, hasUnconfigured = false))
-        assertTrue(resolvePipelineExpanded(userOverride = null, hasWarning = true, hasUnconfigured = false))
-        assertTrue(resolvePipelineExpanded(userOverride = null, hasWarning = false, hasUnconfigured = true))
-        assertTrue(resolvePipelineExpanded(userOverride = true, hasWarning = false, hasUnconfigured = false))
-        assertFalse(resolvePipelineExpanded(userOverride = false, hasWarning = true, hasUnconfigured = true))
-
         assertFalse(shouldExpandDevOutlets(userOverride = null, safHasError = false, webhookHasError = false))
         assertTrue(shouldExpandDevOutlets(userOverride = null, safHasError = true, webhookHasError = false))
         assertTrue(shouldExpandDevOutlets(userOverride = null, safHasError = false, webhookHasError = true))

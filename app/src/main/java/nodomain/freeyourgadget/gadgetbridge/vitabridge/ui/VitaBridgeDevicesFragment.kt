@@ -158,12 +158,6 @@ internal fun countConfiguredAlarms(alarms: List<Alarm>): Pair<Int, Int> {
     return configured.size to configured.count { it.enabled }
 }
 
-internal fun resolvePipelineExpanded(
-    userOverride: Boolean?,
-    hasWarning: Boolean,
-    hasUnconfigured: Boolean,
-): Boolean = userOverride ?: (hasWarning || hasUnconfigured)
-
 internal fun shouldExpandDevOutlets(
     userOverride: Boolean?,
     safHasError: Boolean,
@@ -213,9 +207,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var grantedHcTypes: Int = -1
     private var hcPermissionLoaded = false
     private var hiddenSectionExpanded = false
-    private var pipelineExpandedOverride: Boolean? = null
     private var devOutletsExpandedOverride: Boolean? = null
-    private var pipelineChevronView: ImageView? = null
     private var devOutletsChevronView: ImageView? = null
     private var cachedSecretStore: VitaBridgeSecretStore? = null
     private val renderHandler = Handler(Looper.getMainLooper())
@@ -325,17 +317,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbDevicesBtnSupported.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeSupportedDevicesActivity::class.java))
         }
-        pipelineChevronView = VitaBridgeRows.chevron(requireContext(), marginStartDp = 0).also {
-            binding.vbPipelineChevronSlot.removeAllViews()
-            binding.vbPipelineChevronSlot.addView(it)
-        }
         devOutletsChevronView = VitaBridgeRows.chevron(requireContext(), marginStartDp = 0).also {
             binding.vbOutletDevChevronSlot.removeAllViews()
             binding.vbOutletDevChevronSlot.addView(it)
-        }
-        binding.vbPipelineSummaryBar.setOnClickListener {
-            pipelineExpandedOverride = !binding.vbPipelineDetailContainer.isVisible
-            renderPipelineCard()
         }
         binding.vbStageHc.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeHealthConnectActivity::class.java))
@@ -873,30 +857,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbDevicesSubtitle.text = getString(
             R.string.vb_devices_subtitle, devices.size, onlineCount,
         )
-        val hcPart = if (grantedHcTypes >= 0) {
-            getString(R.string.vb_ux_pipeline_bar_hc_count, grantedHcTypes, hcTotal)
-        } else {
-            getString(R.string.vb_ux_pipeline_bar_hc_none)
-        }
-        binding.vbPipelineSummaryText.text = getString(
-            R.string.vb_ux_pipeline_bar_summary, onlineCount, devices.size, hcPart, outletCount,
-        )
-        val summaryLampDecision = VitaBridgeStatusLampRules.resolveTodayBridge(
-            hasDevices = devices.isNotEmpty(),
-            webhookActive = whActive,
-            safActive = safActive,
-            warnCount = warnCount,
-            hasUnconfiguredEnabledOutlet = hasUnconfigured,
-            cloudActive = cloudActive,
-        )
-        binding.vbPipelineSummaryLamp.bind(summaryLampDecision, bold = summaryLampDecision.state == LampState.WARN)
-        val expanded = resolvePipelineExpanded(
-            userOverride = pipelineExpandedOverride,
-            hasWarning = warnCount > 0,
-            hasUnconfigured = hasUnconfigured,
-        )
-        binding.vbPipelineDetailContainer.isVisible = expanded
-        pipelineChevronView?.rotation = if (expanded) 270f else 90f
 
         binding.vbStageSourceSub.text = getString(R.string.vb_devices_online_count, devices.size)
         binding.vbStageHcSub.text = if (grantedHcTypes > 0) {
