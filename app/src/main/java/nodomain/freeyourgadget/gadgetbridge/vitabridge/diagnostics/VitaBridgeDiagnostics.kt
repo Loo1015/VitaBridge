@@ -77,13 +77,18 @@ object VitaBridgeDiagnostics {
         fun record(now: Long, stage: Stage, outcome: Outcome, target: String?): Boolean {
             if (sealed) return false
             val elapsed = now - start
-            if (elapsed !in 0 until WINDOW_MS || events.size >= MAX_EVENTS) return false
+            if (elapsed !in 0 until WINDOW_MS) return false
             val matches = when (stage) {
                 Stage.SCAN -> pairing && address == null
                 Stage.PAIR -> pairing && address != null && address == target
                 else -> address != null && address == target
             }
-            if (matches) events.add(Event(stage, outcome, elapsed))
+            if (matches) {
+                if (events.size >= MAX_EVENTS) {
+                    events.removeAt(HEAD_RESERVE_EVENTS)
+                }
+                events.add(Event(stage, outcome, elapsed))
+            }
             return matches
         }
     }
@@ -102,11 +107,13 @@ object VitaBridgeDiagnostics {
         val generation: Long,
         val immediate: Boolean,
         val nowElapsedMs: Long,
+        val autoSealed: Boolean = false,
     )
 
     private const val SESSION_FILE_NAME = "vitabridge-diagnostics-session.json"
     internal const val WINDOW_MS = 120_000L
-    private const val MAX_EVENTS = 40
+    internal const val MAX_EVENTS = 100
+    internal const val HEAD_RESERVE_EVENTS = 20
     internal const val READY_SESSION_TTL_MS = 24L * 60L * 60L * 1000L
     private const val RECORDING_NOTIF_THROTTLE_MS = 1_000L
 
@@ -139,10 +146,17 @@ object VitaBridgeDiagnostics {
         val (snap, dispatch) = synchronized(this) {
             val appCtx = context.applicationContext ?: context
             appContext = appCtx
-            val changed = ensureLoadedAndEvaluateLocked(appCtx, nowWallMs, nowElapsedMs)
+            val (changed, autoSealed) = ensureLoadedAndEvaluateLocked(appCtx, nowWallMs, nowElapsedMs)
             val currentSnap = buildSnapshotLocked(nowElapsedMs)
             val sideEffect = if (changed) {
-                SideEffectDispatch(appCtx, currentSnap, sessionGeneration, immediate = true, nowElapsedMs = nowElapsedMs)
+                SideEffectDispatch(
+                    appCtx,
+                    currentSnap,
+                    sessionGeneration,
+                    immediate = true,
+                    nowElapsedMs = nowElapsedMs,
+                    autoSealed = autoSealed,
+                )
             } else {
                 null
             }
@@ -187,6 +201,7 @@ object VitaBridgeDiagnostics {
             val currentSnap = buildSnapshotLocked(nowElapsedMs)
             currentSnap to SideEffectDispatch(appCtx, currentSnap, gen, immediate = true, nowElapsedMs = nowElapsedMs)
         }
+        VitaBridgeDiagnosticsPrompt.clearPending()
         dispatchUiSideEffects(dispatch)
         return snap
     }
@@ -228,7 +243,7 @@ object VitaBridgeDiagnostics {
         val (capture, dispatch) = synchronized(this) {
             val appCtx = context.applicationContext ?: context
             appContext = appCtx
-            var stateChanged = ensureLoadedAndEvaluateLocked(appCtx, nowWallMs, nowElapsedMs)
+            var stateChanged = ensureLoadedAndEvaluateLocked(appCtx, nowWallMs, nowElapsedMs).first
             val active = recording
             if (active != null && !active.sealed) {
                 val duration = if (nowElapsedMs < active.start) {
@@ -256,6 +271,7 @@ object VitaBridgeDiagnostics {
             }
             resultCapture to sideEffect
         }
+        VitaBridgeDiagnosticsPrompt.clearPending()
         if (dispatch != null) {
             dispatchUiSideEffects(dispatch)
         }
@@ -298,6 +314,7 @@ object VitaBridgeDiagnostics {
                 null
             }
         }
+        VitaBridgeDiagnosticsPrompt.clearPending()
         if (dispatch != null) {
             dispatchUiSideEffects(dispatch)
         }
@@ -321,6 +338,7 @@ object VitaBridgeDiagnostics {
                         sessionGeneration,
                         immediate = true,
                         nowElapsedMs = nowElapsedMs,
+                        autoSealed = recording?.sealed == true,
                     )
                 }
                 return@synchronized null
@@ -369,6 +387,7 @@ object VitaBridgeDiagnostics {
                         sessionGeneration,
                         immediate = true,
                         nowElapsedMs = nowElapsedMs,
+                        autoSealed = recording?.sealed == true,
                     )
                 }
                 return@synchronized null
@@ -453,8 +472,9 @@ object VitaBridgeDiagnostics {
         appCtx: Context,
         nowWallMs: Long,
         nowElapsedMs: Long,
-    ): Boolean {
+    ): Pair<Boolean, Boolean> {
         var stateChanged = false
+        var autoSealed = false
         if (!loadedFromDisk) {
             loadedFromDisk = true
             if (recording == null) {
@@ -479,11 +499,12 @@ object VitaBridgeDiagnostics {
             }
         }
 
-        val current = recording ?: return stateChanged
+        val current = recording ?: return stateChanged to autoSealed
         if (!current.sealed) {
             if (nowElapsedMs < current.start || nowElapsedMs - current.start >= WINDOW_MS) {
                 if (sealOrPruneExpiredLocked(current, appCtx, nowWallMs, nowElapsedMs)) {
                     stateChanged = true
+                    autoSealed = recording?.sealed == true
                 }
             }
         } else if (isStaleReady(current.endedAtWallMs, current.startedAtWallMs, nowWallMs)) {
@@ -494,7 +515,7 @@ object VitaBridgeDiagnostics {
             sessionGeneration++
             stateChanged = true
         }
-        return stateChanged
+        return stateChanged to autoSealed
     }
 
     private fun sealOrPruneExpiredLocked(
@@ -800,6 +821,9 @@ object VitaBridgeDiagnostics {
                     VitaBridgeDiagnosticsNotifier.update(dispatch.context, dispatch.snapshot)
                 }
             }
+        }
+        if (stillCurrent && dispatch.autoSealed && dispatch.snapshot.phase == Phase.READY) {
+            VitaBridgeDiagnosticsPrompt.onAutoSealed(dispatch.context, dispatch.snapshot, dispatch.generation)
         }
     }
 

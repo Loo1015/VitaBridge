@@ -6,6 +6,7 @@
     <item name="vb_battery_back" type="id" />
     <item name="vb_battery_header_title" type="id" />
     <item name="vb_battery_hero_card" type="id" />
+    <item name="vb_battery_device_icon_orb" type="id" />
     <item name="vb_battery_status_lamp" type="id" />
     <item name="vb_battery_level_bar" type="id" />
     <item name="vb_battery_switcher_divider" type="id" />

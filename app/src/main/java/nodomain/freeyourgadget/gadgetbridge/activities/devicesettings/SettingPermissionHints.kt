@@ -1,6 +1,7 @@
 package nodomain.freeyourgadget.gadgetbridge.activities.devicesettings
 
 import android.content.Context
+import android.content.Intent
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
@@ -19,6 +20,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.permissions.DevicePermiss
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.CompanionDeviceUtil
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeKeepAliveActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 /**
  * The hints above a device setting that needs a permission that is not granted.
@@ -39,14 +42,20 @@ class SettingPermissionHints(
                 isPersistent = false
                 setIcon(R.drawable.ic_warning)
                 setOnPreferenceClickListener {
-                    settingsFragment.startActivity(
-                        DevicePermissionsActivity.newIntent(
-                            context,
-                            device,
-                            setting.title?.toString(),
-                            requirement.permissions
+                    if (VitaBridgeUiMode.isEnabled()) {
+                        settingsFragment.startActivity(
+                            Intent(context, VitaBridgeKeepAliveActivity::class.java)
                         )
-                    )
+                    } else {
+                        settingsFragment.startActivity(
+                            DevicePermissionsActivity.newIntent(
+                                context,
+                                device,
+                                setting.title?.toString(),
+                                requirement.permissions
+                            )
+                        )
+                    }
                     true
                 }
             }

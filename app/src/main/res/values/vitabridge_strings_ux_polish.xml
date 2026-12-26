@@ -5,16 +5,7 @@
     <string name="vb_ux_outlet_hc_sub_checking">Checking Health Connect status…</string>
     <string name="vb_ux_outlet_hc_sub_ungranted">Tap to authorize Health Connect</string>
     <string name="vb_ux_outlet_hc_sub_unavailable">Health Connect unavailable on this device</string>
-    <string name="vb_ux_dev_outlets_title">Developer &amp; Automation Outlets</string>
-    <string name="vb_ux_dev_outlets_sub_off">SAF JSONL · HTTPS Webhook</string>
-    <string name="vb_ux_dev_outlets_sub_active">%1$d active · SAF JSONL / Webhook</string>
-    <string name="vb_ux_dev_outlets_sub_warn">Action needed · SAF JSONL / Webhook</string>
 
-    <!-- Today 14-day personal baseline delta strip (numeric only) -->
-    <string name="vb_ux_baseline_14d_tag">14d</string>
-    <string name="vb_ux_baseline_sleep_delta">Sleep %1$s</string>
-    <string name="vb_ux_baseline_rhr_delta">RHR %1$s</string>
-    <string name="vb_ux_baseline_hrv_delta">HRV %1$s ms</string>
     <string name="vb_ux_today_pull_refresh_cd">Pull to sync devices and refresh today</string>
 
     <!-- Settings Outlets Cloud summary -->

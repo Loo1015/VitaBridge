@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
@@ -53,6 +54,7 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        VitaBridgeDiagnosticsPrompt.clearPending()
         if (savedInstanceState != null) {
             targetPairing = savedInstanceState.getBoolean(
                 STATE_TARGET_PAIRING,
@@ -126,6 +128,111 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
     }
 
     private fun canRecord(): Boolean = targetPairing || !targetAddress.isNullOrBlank()
+
+    private data class RecordTargetOption(
+        val label: String,
+        val subtitle: String?,
+        val pairing: Boolean,
+        val address: String?,
+        val model: String?,
+        val firmware: String?,
+    )
+
+    private fun buildRecordTargetOptions(): List<RecordTargetOption> = buildList {
+        val devices = runCatching { GBApplication.app().deviceManager.devices }.getOrDefault(emptyList())
+        for (dev in devices) {
+            val address = dev.address?.takeIf { it.isNotBlank() } ?: continue
+            val model = dev.model?.takeIf { it.isNotBlank() }
+                ?: runCatching { getString(dev.deviceCoordinator.deviceNameResource) }.getOrNull()
+            add(
+                RecordTargetOption(
+                    label = dev.aliasOrName,
+                    subtitle = model?.takeIf { it != dev.aliasOrName },
+                    pairing = false,
+                    address = address,
+                    model = model ?: dev.aliasOrName,
+                    firmware = dev.firmwareVersion,
+                )
+            )
+        }
+        add(
+            RecordTargetOption(
+                label = getString(R.string.vb_diagnostics_target_pairing),
+                subtitle = getString(R.string.vb_diagnostics_target_pairing_hint),
+                pairing = true,
+                address = null,
+                model = null,
+                firmware = null,
+            )
+        )
+    }
+
+    private fun applyRecordTarget(option: RecordTargetOption) {
+        targetPairing = option.pairing
+        targetAddress = option.address
+        targetModel = option.model
+        targetFirmware = option.firmware
+    }
+
+    private fun startPage() {
+        reset()
+        val showTargetPicker = !canRecord()
+        val options = if (showTargetPicker) buildRecordTargetOptions() else emptyList()
+        var selectedIdx = 0
+        if (showTargetPicker && options.isNotEmpty()) {
+            applyRecordTarget(options[0])
+        }
+
+        val recordingCard = page.section(getString(R.string.vb_diagnostics_recording))
+        text(getString(R.string.vb_diagnostics_scope), recordingCard)
+        if (showTargetPicker && options.isNotEmpty()) {
+            page.divider(recordingCard)
+            lateinit var targetValue: TextView
+            targetValue = page.choiceRow(
+                recordingCard,
+                getString(R.string.vb_diagnostics_recording_target),
+                options[selectedIdx].label,
+                subtitle = options[selectedIdx].subtitle,
+            ) {
+                val choices = options.map { VitaBridgeDialogs.ChoiceItem(it.label, it.subtitle) }
+                VitaBridgeDialogs.showSingleChoice(
+                    this,
+                    getString(R.string.vb_diagnostics_target_select_title),
+                    choices,
+                    selectedIndex = selectedIdx,
+                ) { index ->
+                    selectedIdx = index
+                    val picked = options[index]
+                    applyRecordTarget(picked)
+                    targetValue.text = picked.label
+                }
+            }
+        }
+
+        button(R.string.vb_diagnostics_start, primary = true) {
+            VitaBridgeDiagnostics.begin(
+                applicationContext,
+                pairing = targetPairing,
+                address = targetAddress,
+                model = targetModel,
+                firmware = targetFirmware,
+            )
+            Toast.makeText(this, R.string.vb_diagnostics_started, Toast.LENGTH_LONG).show()
+            finish()
+        }
+        button(R.string.vb_diagnostics_describe, primary = false) {
+            edit(
+                VitaBridgeDiagnostics.Capture(
+                    events = JSONArray(),
+                    model = targetModel,
+                    firmware = targetFirmware,
+                    fromRecording = false,
+                    pairing = targetPairing,
+                    address = targetAddress,
+                )
+            )
+        }
+    }
 
     private fun renderInitial(savedDraft: String? = null, wasPreview: Boolean = false) {
         reset()
@@ -327,36 +434,6 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
                     delay(1_000L)
                 }
             }
-        }
-    }
-
-    private fun startPage() {
-        reset()
-        text(getString(R.string.vb_diagnostics_scope), page.section(getString(R.string.vb_diagnostics_recording)))
-        if (canRecord()) {
-            button(R.string.vb_diagnostics_start, primary = true) {
-                VitaBridgeDiagnostics.begin(
-                    applicationContext,
-                    pairing = targetPairing,
-                    address = targetAddress,
-                    model = targetModel,
-                    firmware = targetFirmware,
-                )
-                Toast.makeText(this, R.string.vb_diagnostics_started, Toast.LENGTH_LONG).show()
-                finish()
-            }
-        }
-        button(R.string.vb_diagnostics_describe, primary = !canRecord()) {
-            edit(
-                VitaBridgeDiagnostics.Capture(
-                    events = JSONArray(),
-                    model = targetModel,
-                    firmware = targetFirmware,
-                    fromRecording = false,
-                    pairing = targetPairing,
-                    address = targetAddress,
-                )
-            )
         }
     }
 

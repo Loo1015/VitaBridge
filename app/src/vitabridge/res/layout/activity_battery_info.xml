@@ -111,7 +111,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:padding="16dp">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -120,18 +120,18 @@
                         android:orientation="horizontal">
 
                         <FrameLayout
-                            android:layout_width="44dp"
-                            android:layout_height="44dp"
-                            android:background="@drawable/vb_bg_tile_15">
+                            android:id="@id/vb_battery_device_icon_orb"
+                            android:layout_width="42dp"
+                            android:layout_height="42dp">
 
                             <ImageView
                                 android:id="@+id/battery_status_device_icon"
-                                android:layout_width="26dp"
-                                android:layout_height="26dp"
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
                                 android:layout_gravity="center"
                                 android:contentDescription="@string/candidate_item_device_image"
                                 android:scaleType="fitCenter"
-                                app:srcCompat="@drawable/ic_devices_other" />
+                                app:srcCompat="@drawable/ic_vb_tab_devices" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -180,7 +180,7 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="18dp"
+                        android:layout_marginTop="12dp"
                         android:gravity="bottom"
                         android:orientation="horizontal">
 
@@ -192,7 +192,7 @@
                             android:fontFeatureSettings="tnum"
                             android:includeFontPadding="false"
                             android:textColor="@color/vb_ink"
-                            android:textSize="52sp"
+                            android:textSize="44sp"
                             android:textStyle="bold"
                             app:fontFamily="@font/vb_num"
                             tools:text="84%" />
@@ -229,7 +229,7 @@
                         android:id="@id/vb_battery_level_bar"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="10dp"
                         android:max="100"
                         app:indicatorColor="@color/vb_leaf"
                         app:trackColor="@color/vb_sunk"

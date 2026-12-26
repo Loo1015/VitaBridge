@@ -315,12 +315,11 @@ object VitaBridgeStitchedModuleViews {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = dp(context, 36)
-                    setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4))
+                    setPadding(dp(context, 6), dp(context, 4), dp(context, 4), dp(context, 4))
                     if (clickAction != null) {
                         isClickable = true
                         isFocusable = true
-                        setBackgroundResource(R.drawable.vb_bg_pill_sunk_outline)
-                        VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 18)
+                        VitaBridgeUiMode.applyRippleForeground(this, cornerRadiusDp = 12)
                         setOnClickListener { clickAction() }
                     }
                     addView(VitaBridgeBatteryGaugeView(context, acc.percent, colors.batteryStroke, colors.barFill))
@@ -334,7 +333,7 @@ object VitaBridgeStitchedModuleViews {
                     })
                 }
                 right.addView(gaugeAndText)
-                right.addView(VitaBridgeRows.chevron(context, marginStartDp = 4))
+                right.addView(VitaBridgeRows.chevron(context, marginStartDp = 2))
             }
             is HeaderRightAccessory.ActionPill -> {
                 right.addView(

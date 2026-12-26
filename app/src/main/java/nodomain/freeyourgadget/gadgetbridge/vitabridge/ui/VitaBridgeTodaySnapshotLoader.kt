@@ -202,6 +202,10 @@ object VitaBridgeTodaySnapshotLoader {
     private var cachedProfileFingerprint: String? = null
     private var cachedProfile: CalorieUserProfile? = null
 
+    /** Optional debug-only snapshot enhancer; always null in release builds. */
+    @Volatile
+    internal var debugSnapshotEnhancer: ((LocalDate, TodaySnapshot) -> TodaySnapshot)? = null
+
     /**
      * Resolves the effective locale from [context] (falling back to [Locale.getDefault]).
      */
@@ -572,7 +576,9 @@ object VitaBridgeTodaySnapshotLoader {
                 },
                 stressMin = core.stressMin,
                 stressMax = core.stressMax,
-            )
+            ).let { snapshot ->
+                debugSnapshotEnhancer?.invoke(day, snapshot) ?: snapshot
+            }
         }
     }
 

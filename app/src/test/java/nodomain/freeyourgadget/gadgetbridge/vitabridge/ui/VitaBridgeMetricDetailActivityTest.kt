@@ -67,16 +67,26 @@ class VitaBridgeMetricDetailActivityTest : TestBase() {
         val today = LocalDate.now()
         withActivity(TodayCardId.STEPS, today.plusDays(1)) { activity ->
             assertFalse(nextDay(activity).isEnabled)
-            val locale = activity.resources.configuration.locales[0]
-            val weekday = if (locale.language == "zh") {
-                "周${"一二三四五六日"[today.dayOfWeek.value - 1]}"
-            } else {
-                today.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+            val dateText = VitaBridgeInlineDateStepper.formatDate(activity, today, today)
+            assertEquals(dateText, activity.dateStepper.dateLabel.text.toString())
+            // Calendar icon button lives symmetrically in the top AppBarLayout, not in a standalone bar
+            val calMatches = ArrayList<View>()
+            activity.window.decorView.findViewsWithText(
+                calMatches,
+                activity.getString(R.string.vb_cd_show_calendar),
+                View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION,
+            )
+            assertEquals(1, calMatches.size)
+            var p = calMatches.single().parent
+            var insideAppBar = false
+            while (p != null) {
+                if (p is AppBarLayout) {
+                    insideAppBar = true
+                    break
+                }
+                p = p.parent
             }
-            val dateText = activity.getString(R.string.vb_r2_dtl_stepper_date, today.monthValue, today.dayOfMonth, weekday)
-            val matches = ArrayList<View>()
-            activity.window.decorView.findViewsWithText(matches, dateText, View.FIND_VIEWS_WITH_TEXT)
-            assertTrue(matches.isNotEmpty())
+            assertTrue("Calendar button must live in the top AppBarLayout", insideAppBar)
         }
     }
 
@@ -337,6 +347,37 @@ class VitaBridgeMetricDetailActivityTest : TestBase() {
         } finally {
             energyCtrl.pause().stop().destroy()
         }
+    }
+
+    @Test
+    fun chartHeightDpTightensDensityWhilePreservingPeakAndSleepReadability() {
+        assertEquals(68, VitaBridgeMetricDetailActivity.chartHeightDp(MetricMiniChart.Empty("No records")))
+        assertEquals(
+            96,
+            VitaBridgeMetricDetailActivity.chartHeightDp(
+                MetricMiniChart.RoundedBars(listOf(1f, 2f), emptyList(), R.color.vb_teal, 2f),
+            ),
+        )
+        assertEquals(
+            96,
+            VitaBridgeMetricDetailActivity.chartHeightDp(
+                MetricMiniChart.SmoothLine(listOf(0f to 96f, 1f to 98f), emptyList(), R.color.vb_sky, 90f, 100f),
+            ),
+        )
+        assertEquals(
+            104,
+            VitaBridgeMetricDetailActivity.chartHeightDp(
+                MetricMiniChart.SmoothLine(
+                    listOf(0f to 60f, 1f to 90f), emptyList(), R.color.vb_coral, 50f, 100f, showPeakLabels = true,
+                ),
+            ),
+        )
+        assertEquals(
+            104,
+            VitaBridgeMetricDetailActivity.chartHeightDp(
+                MetricMiniChart.SleepHypnogram(emptyList(), emptyList()),
+            ),
+        )
     }
 
     @Test

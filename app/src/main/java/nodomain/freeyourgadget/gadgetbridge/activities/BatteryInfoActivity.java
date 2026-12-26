@@ -71,10 +71,14 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryConfig;
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceSurfaceCategory;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.ResolvedDeviceSurfaceColors;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceBatteryMapper;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceSurfaceTheme;
 
 public class BatteryInfoActivity extends AbstractGBActivity {
     private static final Logger LOG = LoggerFactory.getLogger(BatteryInfoActivity.class);
@@ -688,18 +692,27 @@ public class BatteryInfoActivity extends AbstractGBActivity {
         }
 
         if (VitaBridgeUiMode.isEnabled()) {
-            int iconRes = coordinator.getDefaultIconResource();
-            if (matchingConfig != null
-                    && matchingConfig.getBatteryIcon() != GBDevice.BATTERY_ICON_DEFAULT
-                    && matchingConfig.getBatteryIcon() != 0) {
-                iconRes = matchingConfig.getBatteryIcon();
+            final boolean isScale = VitaBridgeScalePowerManager.INSTANCE.isScaleDevice(gbDevice);
+            DeviceCoordinator.DeviceKind kind = null;
+            try {
+                kind = coordinator.getDeviceKind(gbDevice);
+            } catch (Exception ignored) {
+            }
+            final DeviceSurfaceCategory category = VitaBridgeDeviceSurfaceTheme.categoryFor(kind, isScale);
+            final ResolvedDeviceSurfaceColors colors = VitaBridgeDeviceSurfaceTheme.resolve(this, category);
+            final int iconRes = VitaBridgeDeviceSurfaceTheme.iconResFor(kind, isScale);
+
+            final View orbView = findViewById(R.id.vb_battery_device_icon_orb);
+            if (orbView != null) {
+                final GradientDrawable orbBg = new GradientDrawable();
+                orbBg.setShape(GradientDrawable.OVAL);
+                orbBg.setColor(colors.getOrbBg());
+                orbView.setBackground(orbBg);
+                orbView.setAlpha(gbDevice.isInitialized() ? 1.0f : 0.55f);
             }
             batteryStatusDeviceIcon.setImageResource(iconRes);
             batteryStatusDeviceIcon.setBackground(null);
-            batteryStatusDeviceIcon.setColorFilter(ContextCompat.getColor(
-                    this,
-                    gbDevice.isInitialized() ? R.color.vb_ink : R.color.vb_ink4
-            ));
+            batteryStatusDeviceIcon.setColorFilter(colors.getOnOrb());
 
             if (battery_status_extra_name != null) {
                 final int labelRes = matchingConfig != null ? matchingConfig.getBatteryLabel() : gbDevice.getBatteryLabel(batteryIndex);

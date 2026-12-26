@@ -39,7 +39,11 @@ import kotlinx.coroutines.launch
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
+import nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.debug.DebugActivityV2
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.BatteryState
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeBottomSheet
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
@@ -274,6 +278,7 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
                 batteryPercent = 82,
             ),
         )
+        bodyContainer.addView(buildDisconnectedWearableModule(topMarginDp = 16))
         bodyContainer.addView(
             buildAudioModule(
                 topMarginDp = 16,
@@ -465,50 +470,7 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
         bodyContainer.addView(connectingModule)
 
         // 3. Disconnected wearable with interactive Connect pill
-        val discColors = VitaBridgeDeviceSurfaceTheme.resolve(this, DeviceSurfaceCategory.WEARABLE)
-        val discModule = VitaBridgeStitchedModuleViews.buildModuleContainer(this, topMarginDp = 16)
-        val discTiles = listOf(sandboxTile("details"), sandboxTile("settings"))
-        discModule.addView(
-            VitaBridgeStitchedModuleViews.buildStitchedHeader(
-                context = this,
-                model = StitchedHeaderUiModel(
-                    title = "Classic Watch GT",
-                    iconRes = R.drawable.ic_vb_tab_devices,
-                    showSpinner = false,
-                    lampKind = if (disconnectedState) VitaBridgeStatusLampView.Kind.OFF else VitaBridgeStatusLampView.Kind.OK,
-                    lampText = if (disconnectedState) "Disconnected" else "Connected",
-                    caption = "Last sync: 2 days ago",
-                    rightAccessory = if (disconnectedState) {
-                        HeaderRightAccessory.ActionPill(
-                            label = "Connect",
-                            tone = VitaBridgeButtons.Tone.TONAL,
-                            onClick = {
-                                disconnectedState = false
-                                renderPreset()
-                            },
-                        )
-                    } else {
-                        HeaderRightAccessory.BatteryIndicator(68)
-                    },
-                    onClick = {
-                        disconnectedState = !disconnectedState
-                        renderPreset()
-                    },
-                ),
-                colors = discColors,
-                corners = VitaBridgeStitchedGeometry.headerCorners(hasContentBelow = true),
-            ),
-        )
-        VitaBridgeStitchedModuleViews.buildStitchedTileGrid(
-            context = this,
-            tiles = discTiles,
-            editing = false,
-            maxSlots = VitaBridgeStitchedGeometry.MAX_TILE_SLOTS,
-            isLastSection = true,
-            colors = discColors,
-            callbacks = simpleTileCallbacks(),
-        )?.let(discModule::addView)
-        bodyContainer.addView(discModule)
+        bodyContainer.addView(buildDisconnectedWearableModule(topMarginDp = 16))
 
         // 4. Bluetooth Yield state with interactive Resume pill + 1 tile
         val yieldColors = VitaBridgeDeviceSurfaceTheme.resolve(this, DeviceSurfaceCategory.AUDIO)
@@ -534,7 +496,7 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
                             },
                         )
                     } else {
-                        HeaderRightAccessory.BatteryIndicator(74)
+                        HeaderRightAccessory.BatteryIndicator(74, onClick = { openPreviewBattery(earbuds = true, batteryPercent = 74) })
                     },
                     onClick = {
                         yieldState = !yieldState
@@ -586,7 +548,7 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
                     lampKind = VitaBridgeStatusLampView.Kind.OK,
                     lampText = "Connected",
                     caption = "Last sync: Today, 12:32",
-                    rightAccessory = HeaderRightAccessory.BatteryIndicator(batteryPercent),
+                    rightAccessory = HeaderRightAccessory.BatteryIndicator(batteryPercent, onClick = { openPreviewBattery(earbuds = false, batteryPercent = batteryPercent) }),
                     onClick = { showTap(title) },
                 ),
                 colors = colors,
@@ -657,7 +619,7 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
                     lampKind = VitaBridgeStatusLampView.Kind.OK,
                     lampText = "Connected",
                     caption = "Last sync: Today, 12:30",
-                    rightAccessory = HeaderRightAccessory.BatteryIndicator(batteryPercent),
+                    rightAccessory = HeaderRightAccessory.BatteryIndicator(batteryPercent, onClick = { openPreviewBattery(earbuds = true, batteryPercent = batteryPercent) }),
                     onClick = { showTap(title) },
                 ),
                 colors = colors,
@@ -855,6 +817,103 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
         return module
     }
 
+    private fun buildDisconnectedWearableModule(topMarginDp: Int): View {
+        val discColors = VitaBridgeDeviceSurfaceTheme.resolve(this, DeviceSurfaceCategory.WEARABLE)
+        val discModule = VitaBridgeStitchedModuleViews.buildModuleContainer(this, topMarginDp = topMarginDp)
+        val discTiles = listOf(sandboxTile("details"), sandboxTile("settings"))
+        discModule.addView(
+            VitaBridgeStitchedModuleViews.buildStitchedHeader(
+                context = this,
+                model = StitchedHeaderUiModel(
+                    title = "Classic Watch GT",
+                    iconRes = R.drawable.ic_vb_tab_devices,
+                    showSpinner = false,
+                    lampKind = if (disconnectedState) VitaBridgeStatusLampView.Kind.OFF else VitaBridgeStatusLampView.Kind.OK,
+                    lampText = if (disconnectedState) "Disconnected" else "Connected",
+                    caption = "Last sync: 2 days ago",
+                    rightAccessory = if (disconnectedState) {
+                        HeaderRightAccessory.ActionPill(
+                            label = getString(R.string.vb_devices_action_connect),
+                            iconRes = R.drawable.ic_vb_link,
+                            tone = VitaBridgeButtons.Tone.PRIMARY,
+                            onClick = {
+                                disconnectedState = false
+                                renderPreset()
+                            },
+                        )
+                    } else {
+                        HeaderRightAccessory.BatteryIndicator(
+                            percent = 68,
+                            onClick = { openPreviewBattery(earbuds = false, batteryPercent = 68) },
+                        )
+                    },
+                    onClick = {
+                        disconnectedState = !disconnectedState
+                        renderPreset()
+                    },
+                ),
+                colors = discColors,
+                corners = VitaBridgeStitchedGeometry.headerCorners(hasContentBelow = true),
+            ),
+        )
+        VitaBridgeStitchedModuleViews.buildStitchedTileGrid(
+            context = this,
+            tiles = discTiles,
+            editing = false,
+            maxSlots = VitaBridgeStitchedGeometry.MAX_TILE_SLOTS,
+            isLastSection = true,
+            colors = discColors,
+            callbacks = simpleTileCallbacks(),
+        )?.let(discModule::addView)
+        return discModule
+    }
+
+    private fun openPreviewBattery(earbuds: Boolean, batteryPercent: Int) {
+        VitaBridgeDebugPreviewData.attachMemoryHooks()
+        val dev = if (earbuds) {
+            GBDevice(
+                "00:DB:00:00:00:22",
+                "Galaxy Buds Pro",
+                "Galaxy Buds Pro (Mock)",
+                null,
+                DeviceType.GALAXY_BUDS_PRO,
+            ).apply {
+                state = GBDevice.State.INITIALIZED
+                firmwareVersion = "R190XXU0AWA5"
+                model = "SM-R190"
+                setBatteryLevel(batteryPercent, 0)
+                setBatteryVoltage(4.10f, 0)
+                setBatteryState(BatteryState.BATTERY_NORMAL, 0)
+                setBatteryLevel(90, 1)
+                setBatteryState(BatteryState.BATTERY_NORMAL, 1)
+                setBatteryVoltage(4.15f, 1)
+                setBatteryLevel(96, 2)
+                setBatteryState(BatteryState.BATTERY_NORMAL, 2)
+                setBatteryVoltage(4.18f, 2)
+            }
+        } else {
+            GBDevice(
+                "00:DB:00:00:00:10",
+                "HONOR Band 10",
+                "HONOR Band 10 (Mock)",
+                null,
+                DeviceType.HONORBAND10,
+            ).apply {
+                state = GBDevice.State.INITIALIZED
+                firmwareVersion = "19.0.0.96"
+                model = "Venice-B39S"
+                setBatteryLevel(batteryPercent, 0)
+                setBatteryVoltage(4.02f, 0)
+                setBatteryState(BatteryState.BATTERY_NORMAL, 0)
+            }
+        }
+        startActivity(
+            Intent(this, BatteryInfoActivity::class.java)
+                .putExtra(GBDevice.EXTRA_DEVICE, dev)
+                .putExtra(GBDevice.BATTERY_INDEX, 0),
+        )
+    }
+
     private fun buildAlarmCountStatesPreview(topMarginDp: Int): View =
         buildStaticPreviewModule(
             topMarginDp = topMarginDp,
@@ -907,7 +966,7 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
                     lampKind = VitaBridgeStatusLampView.Kind.OK,
                     lampText = "Connected",
                     caption = caption,
-                    rightAccessory = HeaderRightAccessory.BatteryIndicator(batteryPercent),
+                    rightAccessory = HeaderRightAccessory.BatteryIndicator(batteryPercent, onClick = { openPreviewBattery(earbuds = false, batteryPercent = batteryPercent) }),
                     onClick = { showTap(title) },
                 ),
                 colors = colors,

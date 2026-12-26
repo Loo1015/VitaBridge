@@ -5,16 +5,7 @@
     <string name="vb_ux_outlet_hc_sub_checking">正在检测 Health Connect 状态…</string>
     <string name="vb_ux_outlet_hc_sub_ungranted">点击授权 Health Connect 读写权限</string>
     <string name="vb_ux_outlet_hc_sub_unavailable">当前设备不可用 Health Connect</string>
-    <string name="vb_ux_dev_outlets_title">开发者与自动化出口</string>
-    <string name="vb_ux_dev_outlets_sub_off">SAF JSONL · HTTPS Webhook</string>
-    <string name="vb_ux_dev_outlets_sub_active">已开启 %1$d 项 · SAF JSONL / Webhook</string>
-    <string name="vb_ux_dev_outlets_sub_warn">有待处理项 · SAF JSONL / Webhook</string>
 
-    <!-- Today 14-day personal baseline delta strip (numeric only) -->
-    <string name="vb_ux_baseline_14d_tag">14日</string>
-    <string name="vb_ux_baseline_sleep_delta">睡眠 %1$s</string>
-    <string name="vb_ux_baseline_rhr_delta">静息心率 %1$s</string>
-    <string name="vb_ux_baseline_hrv_delta">HRV %1$s ms</string>
     <string name="vb_ux_today_pull_refresh_cd">下拉同步设备并刷新今日数据</string>
 
     <!-- Settings Outlets Cloud summary -->

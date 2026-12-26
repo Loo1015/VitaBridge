@@ -78,6 +78,10 @@ public class DeviceManager {
      */
     public static final String ACTION_REFRESH_DEVICELIST
             = "nodomain.freeyourgadget.gadgetbridge.devices.devicemanager.action.set_version";
+
+    /** Optional debug-only virtual device list fallback; always null in release builds. */
+    @Nullable
+    public static volatile java.util.function.Supplier<List<GBDevice>> debugVirtualDevicesProvider;
     private final Context context;
     /**
      * This list is final, it will never be recreated. Only its contents change.
@@ -463,6 +467,26 @@ public class DeviceManager {
      * This allows direct access to the list from ListAdapters.
      */
     public List<GBDevice> getDevices() {
+        final java.util.function.Supplier<List<GBDevice>> provider = debugVirtualDevicesProvider;
+        if (provider != null) {
+            final List<GBDevice> virtual = provider.get();
+            if (virtual != null && !virtual.isEmpty()) {
+                final List<GBDevice> merged = new ArrayList<>(virtual.size() + deviceList.size());
+                final Set<String> virtualAddrs = new HashSet<>(virtual.size());
+                for (GBDevice v : virtual) {
+                    merged.add(v);
+                    if (v.getAddress() != null) {
+                        virtualAddrs.add(v.getAddress().toLowerCase());
+                    }
+                }
+                for (GBDevice real : deviceList) {
+                    if (real.getAddress() == null || !virtualAddrs.contains(real.getAddress().toLowerCase())) {
+                        merged.add(real);
+                    }
+                }
+                return Collections.unmodifiableList(merged);
+            }
+        }
         return Collections.unmodifiableList(deviceList);
     }
 
@@ -481,6 +505,20 @@ public class DeviceManager {
 
     @Nullable
     public GBDevice getDeviceByAddress(String address){
+        if (address == null) {
+            return null;
+        }
+        final java.util.function.Supplier<List<GBDevice>> provider = debugVirtualDevicesProvider;
+        if (provider != null) {
+            final List<GBDevice> virtual = provider.get();
+            if (virtual != null) {
+                for (GBDevice device : virtual) {
+                    if (device.getAddress() != null && device.getAddress().compareToIgnoreCase(address) == 0) {
+                        return device;
+                    }
+                }
+            }
+        }
         for(GBDevice device : deviceList){
             if(device.getAddress().compareToIgnoreCase(address) == 0){
                 return device;

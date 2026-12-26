@@ -98,6 +98,8 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         "pref_screen_device_card",
         "pref_screen_activity_info",
         "pref_screen_dashboard",
+        "pref_screen_permissions",
+        "pref_device_permissions",
     )
     internal val FOLDED_ADVANCED_KEYS = setOf(
         KEY_DEVELOPER_SCREEN,
@@ -108,8 +110,6 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         "pref_screen_internet",
         "pref_screen_battery",
         "pref_screen_location",
-        "pref_screen_permissions",
-        "pref_device_permissions",
     )
     private val RETAINED_SCREEN_KEYS = HIDDEN_ROOT_KEYS + FOLDED_ADVANCED_KEYS
 
@@ -672,7 +672,59 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
     fun groupSubScreen(screen: PreferenceScreen?, rootKey: String?, promoted: PromotedSettings) {
         if (!VitaBridgeUiMode.isEnabled() || screen == null || rootKey.isNullOrBlank()) return
         groupSubScreenItems(screen, rootKey, promoted)
+        removeEmptyCategories(screen)
         ensureSubScreenNotEmpty(screen)
+    }
+
+    /**
+     * Upstream device-settings XML files frequently declare self-closing `<PreferenceCategory ... />`
+     * tags followed by sibling preferences. Move those siblings into their preceding empty category
+     * so PreferenceStyler renders real grouped cards instead of dangling empty headers.
+     */
+    private fun normalizeFlatCategories(screen: PreferenceScreen) {
+        val ordered = children(screen)
+        if (ordered.none { it is PreferenceCategory && it.preferenceCount == 0 }) return
+
+        val moves = mutableListOf<Pair<PreferenceCategory, Preference>>()
+        var activeEmptyCategory: PreferenceCategory? = null
+        for (child in ordered) {
+            when {
+                child is PreferenceCategory -> {
+                    activeEmptyCategory = if (child.preferenceCount == 0) child else null
+                }
+                activeEmptyCategory != null && child.key != SEARCH_PREFERENCE_KEY -> {
+                    moves.add(activeEmptyCategory to child)
+                }
+            }
+        }
+        for ((category, pref) in moves) {
+            screen.removePreference(pref)
+            category.isIconSpaceReserved = false
+            category.addPreference(pref)
+        }
+        ordered.forEachIndexed { index, pref ->
+            if (pref.parent === screen) {
+                pref.order = index
+            }
+        }
+        for (child in ordered) {
+            if (child is PreferenceCategory && child.parent === screen) {
+                if (child.preferenceCount == 0) {
+                    screen.removePreference(child)
+                } else {
+                    child.isVisible = (0 until child.preferenceCount).any { child.getPreference(it).isVisible }
+                }
+            }
+        }
+    }
+
+    private fun removeEmptyCategories(screen: PreferenceScreen) {
+        val topLevel = (0 until screen.preferenceCount).map(screen::getPreference)
+        for (child in topLevel) {
+            if (child is PreferenceCategory && child.preferenceCount == 0) {
+                screen.removePreference(child)
+            }
+        }
     }
 
     private fun groupSubScreenItems(screen: PreferenceScreen, rootKey: String, promoted: PromotedSettings) {
@@ -682,12 +734,17 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         // Idempotency guard: if already grouped by VitaBridge, do not re-parent again.
         if (topLevel.any { it.key?.startsWith("vb_sub_${rootKey}_") == true }) return
 
+        val domainSpec = DOMAIN_SUB_SCREEN_SPECS[rootKey]
+        if (domainSpec == null && topLevel.any { it is PreferenceCategory && it.preferenceCount == 0 }) {
+            normalizeFlatCategories(screen)
+            return
+        }
+
         val existingCategories = topLevel.filterIsInstance<PreferenceCategory>().filter { it.preferenceCount > 0 }
         val flatPrefs = topLevel.filter { it !is PreferenceCategory && it.key != SEARCH_PREFERENCE_KEY }
 
         if (flatPrefs.size < MIN_FLAT_TO_GROUP) return
 
-        val domainSpec = DOMAIN_SUB_SCREEN_SPECS[rootKey]
         if (domainSpec != null) {
             if (existingCategories.size >= 2 && flatPrefs.size <= 1) return
 

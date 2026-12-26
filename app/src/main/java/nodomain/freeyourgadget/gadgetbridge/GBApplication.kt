@@ -228,12 +228,24 @@ open class GBApplication : Application() {
         registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
         if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
             nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner.install(this)
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsPrompt.install(this)
         }
 
         weatherRepository.initialize()
 
         // Prefs and the database are ready at this point.
         deviceManagerInstance.initialize()
+
+        if (BuildConfig.DEBUG && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            runCatching {
+                val cls = Class.forName(
+                    "nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDebugPreviewData",
+                )
+                cls.getMethod("bootstrapOnAppStart", Context::class.java).invoke(null, this)
+            }.onFailure { err ->
+                LOG.warn("Debug preview bootstrap failed", err)
+            }
+        }
         if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled() && vitaBridgeDeviceSyncTracker == null) {
             vitaBridgeDeviceSyncTracker = VitaBridgeDeviceSyncTracker(this).also { it.register() }
         }

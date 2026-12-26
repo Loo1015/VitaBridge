@@ -23,6 +23,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -34,6 +35,10 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
@@ -100,17 +105,25 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHttp
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeCalendarSheet
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeEnergyDetailActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeMetricDetailActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePageScaffold
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSearchActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampRules
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWeightDetailActivity
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import java.util.Date
 
 /**
@@ -165,6 +178,204 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
         statusNotice = VitaBridgeSurfaces.noticeBox(this, "", topMarginDp = 4)
         content.addView(statusNotice)
         refreshStatusNotice()
+        VitaBridgeDebugPreviewData.attachMemoryHooks()
+        lifecycleScope.launch(Dispatchers.IO) {
+            VitaBridgeDebugPreviewData.ensureEnabledForLab(applicationContext)
+        }
+
+        val demoOn = VitaBridgeDebugPreviewData.isEnabled(this)
+        addSection(
+            R.string.vb_debug_lab_sec_0,
+            listOf(
+                LabEntry(
+                    R.string.vb_debug_lab_s0_demo_toggle,
+                    if (demoOn) R.string.vb_debug_lab_s0_demo_on else R.string.vb_debug_lab_s0_demo_off,
+                    R.drawable.ic_vb_db,
+                    iconColorRes = if (demoOn) R.color.vb_leaf_ink else R.color.vb_ink2,
+                    bgColorRes = if (demoOn) R.color.vb_leaf_tint else R.color.vb_sunk,
+                ) {
+                    lifecycleScope.launch {
+                        val nowEnabled = withContext(Dispatchers.IO) {
+                            VitaBridgeDebugPreviewData.toggle(applicationContext)
+                        }
+                        Toast.makeText(
+                            this@VitaBridgeDebugUiLabActivity,
+                            if (nowEnabled) R.string.vb_debug_lab_s0_demo_toast_on else R.string.vb_debug_lab_s0_demo_toast_off,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        recreate()
+                    }
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_today,
+                    R.string.vb_debug_lab_s0_today_sub,
+                    R.drawable.ic_vb_tab_today,
+                ) {
+                    openMainTab(getString(R.string.vb_tab_today))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_calendar,
+                    R.string.vb_debug_lab_s0_calendar_sub,
+                    R.drawable.ic_vb_cal,
+                ) {
+                    VitaBridgeCalendarSheet.show(
+                        this,
+                        lifecycleScope,
+                        LocalDate.now(),
+                        VitaBridgeCalendarSheet.Mode.DAY,
+                    ) { picked ->
+                        Toast.makeText(
+                            this,
+                            getString(R.string.vb_debug_lab_s0_cal_picked, picked.toString()),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_devices_sandbox,
+                    R.string.vb_debug_lab_s0_devices_sandbox_sub,
+                    R.drawable.ic_vb_tab_devices,
+                ) {
+                    startActivity(
+                        VitaBridgeDevicesSandboxActivity.createIntent(
+                            this,
+                            VitaBridgeDevicesSandboxActivity.PRESET_ALL,
+                        ),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_devices,
+                    R.string.vb_debug_lab_s0_devices_sub,
+                    R.drawable.ic_vb_tab_devices,
+                ) {
+                    openMainTab(getString(R.string.vb_tab_devices))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_battery,
+                    R.string.vb_debug_lab_s0_battery_sub,
+                    R.drawable.ic_vb_battery,
+                ) {
+                    val dev = resolveFirstPairedOrMockHuawei()
+                    startActivity(
+                        Intent(this, BatteryInfoActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, dev)
+                            .putExtra(GBDevice.BATTERY_INDEX, 0),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_battery_earbuds,
+                    R.string.vb_debug_lab_s0_battery_earbuds_sub,
+                    R.drawable.ic_vb_earbuds,
+                    iconColorRes = R.color.vb_dev_blue_ink,
+                    bgColorRes = R.color.vb_dev_blue_header,
+                ) {
+                    val dev = resolveEarbudsMock()
+                    startActivity(
+                        Intent(this, BatteryInfoActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, dev)
+                            .putExtra(GBDevice.BATTERY_INDEX, 0),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_hr,
+                    R.string.vb_debug_lab_s0_hr_sub,
+                    R.drawable.ic_vb_heart,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.HR))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_sleep,
+                    R.string.vb_debug_lab_s0_sleep_sub,
+                    R.drawable.ic_vb_moon,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.SLEEP))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_hrv,
+                    R.string.vb_debug_lab_s0_hrv_sub,
+                    R.drawable.ic_vb_heart,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.HRV))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_steps,
+                    R.string.vb_debug_lab_s0_steps_sub,
+                    R.drawable.ic_vb_run,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.STEPS))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_distance,
+                    R.string.vb_debug_lab_s0_distance_sub,
+                    R.drawable.ic_vb_chart,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.DISTANCE))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_active_time,
+                    R.string.vb_debug_lab_s0_active_time_sub,
+                    R.drawable.ic_vb_bolt,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.ACTIVE_TIME))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_stress,
+                    R.string.vb_debug_lab_s0_stress_sub,
+                    R.drawable.ic_vb_heart,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.STRESS))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_spo2,
+                    R.string.vb_debug_lab_s0_spo2_sub,
+                    R.drawable.ic_vb_heart,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.SPO2))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_goals,
+                    R.string.vb_debug_lab_s0_goals_sub,
+                    R.drawable.ic_vb_check,
+                ) {
+                    startActivity(VitaBridgeMetricDetailActivity.createIntent(this, TodayCardId.GOALS))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_energy,
+                    R.string.vb_debug_lab_s0_energy_sub,
+                    R.drawable.ic_vb_bolt,
+                ) {
+                    startActivity(VitaBridgeEnergyDetailActivity.createIntent(this))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_weight,
+                    R.string.vb_debug_lab_s0_weight_sub,
+                    R.drawable.ic_vb_scale,
+                ) {
+                    startActivity(VitaBridgeWeightDetailActivity.createIntent(this))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_scale_settings,
+                    R.string.vb_debug_lab_s0_scale_settings_sub,
+                    R.drawable.ic_vb_scale,
+                ) {
+                    DeviceSettingsActivity.start(this, resolveAnyScaleOrMock())
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_diagnostics,
+                    R.string.vb_debug_lab_s0_diagnostics_sub,
+                    R.drawable.ic_vb_info,
+                ) {
+                    startActivity(Intent(this, VitaBridgeDiagnosticsActivity::class.java))
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_diag_popup,
+                    R.string.vb_debug_lab_s0_diag_popup_sub,
+                    R.drawable.ic_vb_bell,
+                ) {
+                    triggerSimulatedDiagnosticsAutoSealPrompt()
+                },
+            ),
+        )
 
         addSection(
             R.string.vb_debug_lab_sec_1,
@@ -848,6 +1059,52 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                 Toast.LENGTH_LONG,
             ).show()
         }
+    }
+
+    private fun resolveAnyScaleOrMock(): GBDevice {
+        val real = runCatching {
+            GBApplication.app().deviceManager.devices.firstOrNull {
+                it.type.name.contains("SCALE", ignoreCase = true)
+            }
+        }.getOrNull()
+        return real ?: buildMockDevice(
+            address = MOCK_MAC_SCALE,
+            name = "MI SCALE2",
+            alias = "MI SCALE2 (Mock)",
+            type = DeviceType.MICOMPOSITIONSCALE,
+            firmware = "1.0.2",
+            model = "XMTZC04HM",
+        )
+    }
+
+    private fun triggerSimulatedDiagnosticsAutoSealPrompt() {
+        val dev = resolveFirstPairedOrMockHuawei()
+        val nowWall = System.currentTimeMillis()
+        val startElapsed = SystemClock.elapsedRealtime()
+        VitaBridgeDiagnostics.begin(
+            context = this,
+            pairing = false,
+            address = dev.address,
+            model = dev.model ?: dev.name,
+            firmware = dev.firmwareVersion,
+            nowWallMs = nowWall - VitaBridgeDiagnostics.WINDOW_MS,
+            nowElapsedMs = startElapsed,
+        )
+        VitaBridgeDiagnostics.record(
+            VitaBridgeDiagnostics.Stage.CONNECTION,
+            VitaBridgeDiagnostics.Outcome.STARTED,
+            dev.address,
+        )
+        VitaBridgeDiagnostics.record(
+            VitaBridgeDiagnostics.Stage.SYNC,
+            VitaBridgeDiagnostics.Outcome.FAILED,
+            dev.address,
+        )
+        VitaBridgeDiagnostics.snapshot(
+            context = this,
+            nowWallMs = nowWall,
+            nowElapsedMs = startElapsed + VitaBridgeDiagnostics.WINDOW_MS,
+        )
     }
 
     private fun resolveFirstPairedOrMockHuawei(): GBDevice =

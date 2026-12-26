@@ -37,6 +37,8 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.DeviceSurfaceCategory
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceSurfaceTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -129,6 +131,16 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
 
             assertTrue(activity.findViewById<CoordinatorLayout>(R.id.vb_battery_root).clipChildren)
             assertTrue(activity.findViewById<NestedScrollView>(R.id.activity_battery_info_layout).clipChildren)
+
+            val orbView = activity.findViewById<View>(R.id.vb_battery_device_icon_orb)
+            assertNotNull(orbView)
+            val orbBg = orbView.background as GradientDrawable
+            assertEquals(GradientDrawable.OVAL, orbBg.shape)
+            val expectedOrbColor = VitaBridgeDeviceSurfaceTheme.resolve(activity, DeviceSurfaceCategory.WEARABLE).orbBg
+            assertEquals(expectedOrbColor, orbBg.color?.defaultColor)
+
+            val chart = activity.findViewById<GbChartView>(R.id.battery_chart)
+            assertEquals(VitaBridgeUiMode.dp(activity, 168), chart.layoutParams.height)
         } finally {
             controller.pause().stop().destroy()
         }

@@ -535,53 +535,50 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
             VitaBridgeWorkoutAssembler.VENDOR_MIGRATION_SOURCE_PREFIX
         ) == true
         row.addView(
-            buildPlate(
-                when {
+            buildSourceMeta(
+                iconRes = when {
                     workout.isLocalDb -> R.drawable.ic_vb_tab_devices
                     isVendorMigration -> R.drawable.ic_vb_file
                     else -> R.drawable.ic_vb_cloud
                 },
-                if (workout.isLocalDb) workout.sourceLabel else getString(R.string.vb_workouts_from_source, workout.sourceLabel),
-                if (workout.isLocalDb || isVendorMigration) R.color.vb_teal_ink else R.color.vb_cloud,
-                if (workout.isLocalDb || isVendorMigration) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_cloud_tint
+                label = if (workout.isLocalDb) {
+                    workout.sourceLabel
+                } else {
+                    getString(R.string.vb_workouts_from_source, workout.sourceLabel)
+                },
+                textColorRes = R.color.vb_ink3,
             )
         )
 
         if (workout.hrLinkedByTimeWindow && !workout.hrSourceLabel.isNullOrBlank()) {
             row.addView(
-                ImageView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply {
-                        marginStart = dp(6)
-                        marginEnd = dp(6)
-                    }
-                    setImageResource(R.drawable.ic_vb_link)
-                    setColorFilter(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
+                TextView(this).apply {
+                    text = " · "
+                    textSize = 12.5f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink4))
                 }
             )
             row.addView(
-                buildPlate(
-                    R.drawable.ic_vb_tab_devices,
-                    getString(R.string.vb_workouts_hr_source, workout.hrSourceLabel),
-                    R.color.vb_teal_ink,
-                    R.drawable.vb_bg_pill_teal_tint
-                )
+                TextView(this).apply {
+                    text = getString(R.string.vb_workouts_hr_source, workout.hrSourceLabel)
+                    textSize = 12.5f
+                    includeFontPadding = false
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_teal_ink))
+                }
             )
         }
 
         if (workout.mergedSourceCount > 1) {
             row.addView(
                 TextView(this).apply {
-                    text = getString(R.string.vb_workouts_merged, workout.mergedSourceCount)
-                    textSize = 12f
-                    gravity = Gravity.CENTER
+                    text = " · ${getString(R.string.vb_workouts_merged, workout.mergedSourceCount)}"
+                    textSize = 12.5f
                     includeFontPadding = false
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink2))
-                    setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-                    setPadding(dp(10), dp(5), dp(10), dp(5))
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { marginStart = dp(8) }
+                    ).apply { marginStart = dp(0) }
                 }
             )
         }
@@ -1193,27 +1190,25 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         binding.vbDetailDeleteImportBtn.isVisible = true
     }
 
-    private fun buildPlate(iconRes: Int, label: String, iconColorRes: Int, bgRes: Int): View {
+    private fun buildSourceMeta(iconRes: Int, label: String, textColorRes: Int): View {
         val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setBackgroundResource(bgRes)
-            setPadding(dp(9), dp(5), dp(11), dp(5))
+            gravity = Gravity.CENTER_VERTICAL
             addView(
                 ImageView(this@VitaBridgeWorkoutDetailActivity).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(13), dp(13))
+                    layoutParams = LinearLayout.LayoutParams(dp(14), dp(14))
                     setImageResource(iconRes)
-                    setColorFilter(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, iconColorRes))
+                    setColorFilter(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, textColorRes))
                 }
             )
             addView(
                 TextView(this@VitaBridgeWorkoutDetailActivity).apply {
                     text = label
-                    textSize = 12f
+                    textSize = 12.5f
                     gravity = Gravity.CENTER_VERTICAL
                     includeFontPadding = false
-                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink2))
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, textColorRes))
                     setPadding(dp(5), 0, 0, 0)
                 }
             )

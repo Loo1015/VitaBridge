@@ -387,27 +387,11 @@ class VitaBridgeCloudAuthUiTest : TestBase() {
                 "vb_outlet_cloud_divider",
                 "vb_outlet_hc_section",
                 "vb_outlet_dev_divider",
-                "vb_outlet_dev_toggle",
-                "vb_outlet_dev_group",
-            ),
-            childIds,
-        )
-        val devGroup = (0 until innerLinear.childNodes.length)
-            .map { innerLinear.childNodes.item(it) }
-            .filterIsInstance<Element>()
-            .first { it.getAttribute("android:id") == "@+id/vb_outlet_dev_group" }
-        val devChildIds = (0 until devGroup.childNodes.length)
-            .map { devGroup.childNodes.item(it) }
-            .filterIsInstance<Element>()
-            .map { it.getAttribute("android:id").removePrefix("@+id/") }
-            .filter { it.isNotEmpty() }
-        assertEquals(
-            listOf(
                 "vb_outlet_jsonl_section",
                 "vb_outlet_divider",
                 "vb_outlet_webhook_section",
             ),
-            devChildIds,
+            childIds,
         )
 
         val en = localizedContext(Locale.US)

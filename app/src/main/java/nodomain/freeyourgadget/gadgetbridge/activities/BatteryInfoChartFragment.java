@@ -32,6 +32,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import com.google.android.material.chip.Chip;
@@ -69,6 +70,20 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
     private static final Logger LOG = LoggerFactory.getLogger(BatteryInfoChartFragment.class);
     private static final String PREF_SELECTED_METRICS_PREFIX = "chart_battery_selected_metrics_";
     private static final String STATE_SELECTED_METRICS = "selectedMetrics";
+
+    /** Optional debug-only preview provider; always null in release builds. */
+    public interface DebugPreviewProvider {
+        @Nullable
+        Map<BatteryMetric, List<BatteryMetric.Sample>> load(
+                @NonNull GBDevice device,
+                int batteryIndex,
+                int tsFrom,
+                int tsTo
+        );
+    }
+
+    @Nullable
+    public static volatile DebugPreviewProvider debugPreviewProvider;
 
     private FragmentBatteryChartBinding binding;
 
@@ -420,6 +435,28 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
 
         @Override
         protected void doInBackground(final DBHandler handler) {
+            final DebugPreviewProvider previewProvider = debugPreviewProvider;
+            if (previewProvider != null) {
+                final Map<BatteryMetric, List<BatteryMetric.Sample>> preview =
+                        previewProvider.load(device, batteryIndex, tsFrom, tsTo);
+                if (preview != null && !preview.isEmpty()) {
+                    for (final Map.Entry<BatteryMetric, List<BatteryMetric.Sample>> entry : preview.entrySet()) {
+                        final List<BatteryMetric.Sample> list = entry.getValue();
+                        if (list == null || list.isEmpty()) {
+                            continue;
+                        }
+                        availableMetrics.add(entry.getKey());
+                        samplesByMetric.put(entry.getKey(), list);
+                        latestSampleByMetric.put(entry.getKey(), list.get(list.size() - 1));
+                    }
+                    loadedMetrics = EnumSet.copyOf(requestedMetrics);
+                    loadedMetrics.retainAll(availableMetrics);
+                    if (loadedMetrics.isEmpty()) {
+                        loadedMetrics = EnumSet.of(BatteryMetric.LEVEL);
+                    }
+                    return;
+                }
+            }
             for (final BatteryMetric metric : BatteryMetric.values()) {
                 if (metric == BatteryMetric.LEVEL || metric.hasSamples(handler, device, batteryIndex)) {
                     availableMetrics.add(metric);

@@ -154,4 +154,32 @@ class VitaBridgeStitchedModuleViewsTest {
             assertEquals("headerBg and pieceBg should match for $category", colors.headerBg, colors.pieceBg)
         }
     }
+
+    @Test
+    fun batteryIndicatorBlendsWithHeaderBackgroundAndStillOpensBatteryDetail() {
+        val context = ctx()
+        val colors = VitaBridgeDeviceSurfaceTheme.resolve(context, DeviceSurfaceCategory.WEARABLE)
+        var batteryClicks = 0
+        val header = VitaBridgeStitchedModuleViews.buildStitchedHeader(
+            context = context,
+            model = StitchedHeaderUiModel(
+                title = "Honor Band 10",
+                iconRes = VitaBridgeDeviceSurfaceTheme.iconResFor(null, isScale = false),
+                showSpinner = false,
+                lampKind = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind.OK,
+                lampText = "Connected",
+                caption = "Synced now",
+                rightAccessory = HeaderRightAccessory.BatteryIndicator(84) { batteryClicks++ },
+                onClick = {},
+            ),
+            colors = colors,
+            corners = VitaBridgeStitchedGeometry.fullWidthBlockCorners(isLastInGroup = false),
+        )
+        val right = header.getChildAt(header.childCount - 1) as LinearLayout
+        val batteryHitArea = right.getChildAt(0)
+        assertTrue("Battery indicator must blend with header background (no pill background)", batteryHitArea.background == null)
+        assertTrue(batteryHitArea.isClickable)
+        batteryHitArea.performClick()
+        assertEquals(1, batteryClicks)
+    }
 }

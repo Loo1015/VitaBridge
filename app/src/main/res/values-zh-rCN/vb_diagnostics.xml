@@ -2,7 +2,7 @@
 <resources>
     <string name="vb_diagnostics_title">报告设备问题</string>
     <string name="vb_diagnostics_loading">正在加载报告…</string>
-    <string name="vb_diagnostics_scope">复现问题时最多记录两分钟设备事件。再次打开「报告设备问题」即可结束记录并查看。</string>
+    <string name="vb_diagnostics_scope">1. 选择目标并点击「开始记录」\n2. 返回应用复现问题，后台将自动记录 2 分钟内设备连接与同步过程事件（不含原始日志、设备地址与健康数据），提前复现完也可在通知栏或设备页随时结束\n3. 2 分钟计时结束后会自动弹窗提醒你填写问题报告，预览确认后再发送至云端\n\n若问题无法在 2 分钟内复现，请直接点击下方「直接描述问题」提交。</string>
     <string name="vb_diagnostics_start">开始记录</string>
     <string name="vb_diagnostics_started">已开始记录（最多 2 分钟）。复现问题后，可从通知栏或设备页返回结束。</string>
     <string name="vb_diagnostics_describe">直接描述问题</string>
@@ -57,6 +57,8 @@
     <string name="vb_diagnostics_recording_remaining">剩余时间</string>
     <string name="vb_diagnostics_recording_target">记录目标</string>
     <string name="vb_diagnostics_target_pairing">设备扫描与配对</string>
+    <string name="vb_diagnostics_target_pairing_hint">记录扫描与配对新设备时的连接事件</string>
+    <string name="vb_diagnostics_target_select_title">选择记录目标</string>
     <string name="vb_diagnostics_recording_events_label">已记录事件</string>
     <string name="vb_diagnostics_recording_hint">现在可以返回复现问题。记录会在 2 分钟后自动结束，并保留数据直到你发送或放弃。</string>
     <string name="vb_diagnostics_stop_and_edit">结束记录并填写报告</string>
@@ -76,4 +78,9 @@
     <string name="vb_diagnostics_banner_ready_action">填写报告</string>
     <string name="vb_diagnostics_sheet_recording">正在记录中</string>
     <string name="vb_diagnostics_sheet_ready">有待提交的诊断记录</string>
+    <string name="vb_diagnostics_finished_dialog_title">诊断记录已结束</string>
+    <string name="vb_diagnostics_finished_dialog_body">2 分钟诊断记录已结束（已捕获 %1$s）。现在前往填写问题报告并发送吗？</string>
+    <string name="vb_diagnostics_finished_dialog_body_empty">2 分钟诊断记录已结束，未捕获到匹配事件。你仍可直接前往填写问题描述并发送。</string>
+    <string name="vb_diagnostics_finished_dialog_fill">填写问题报告</string>
+    <string name="vb_diagnostics_finished_dialog_later">稍后</string>
 </resources>

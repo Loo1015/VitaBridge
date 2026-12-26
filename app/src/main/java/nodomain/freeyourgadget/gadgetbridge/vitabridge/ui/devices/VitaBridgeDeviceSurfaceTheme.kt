@@ -118,6 +118,8 @@ object VitaBridgeDeviceSurfaceTheme {
         dashBg = R.color.vb_dev_slate_dash_bg,
     )
 
+    @JvmStatic
+    @JvmOverloads
     fun categoryFor(
         kind: DeviceCoordinator.DeviceKind?,
         isScale: Boolean = false,
@@ -129,6 +131,20 @@ object VitaBridgeDeviceSurfaceTheme {
         else -> DeviceSurfaceCategory.WEARABLE
     }
 
+    @JvmStatic
+    @JvmOverloads
+    fun iconResFor(
+        kind: DeviceCoordinator.DeviceKind?,
+        isScale: Boolean = false,
+    ): Int = when {
+        isScale || kind == DeviceCoordinator.DeviceKind.SCALE -> R.drawable.ic_vb_scale
+        kind == DeviceCoordinator.DeviceKind.EARBUDS -> R.drawable.ic_vb_earbuds
+        kind == DeviceCoordinator.DeviceKind.HEADPHONES ||
+            kind == DeviceCoordinator.DeviceKind.SPEAKER -> R.drawable.ic_vb_headphones
+        else -> R.drawable.ic_vb_tab_devices
+    }
+
+    @JvmStatic
     fun resolve(context: Context, category: DeviceSurfaceCategory): ResolvedDeviceSurfaceColors {
         val palette = when (category) {
             DeviceSurfaceCategory.WEARABLE -> TEAL

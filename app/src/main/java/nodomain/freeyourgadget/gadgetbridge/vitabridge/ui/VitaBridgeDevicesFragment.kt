@@ -158,12 +158,6 @@ internal fun countConfiguredAlarms(alarms: List<Alarm>): Pair<Int, Int> {
     return configured.size to configured.count { it.enabled }
 }
 
-internal fun shouldExpandDevOutlets(
-    userOverride: Boolean?,
-    safHasError: Boolean,
-    webhookHasError: Boolean,
-): Boolean = userOverride ?: (safHasError || webhookHasError)
-
 internal class DevicesRenderCoalescer(
     private val delayMs: Long = DEFAULT_DEBOUNCE_MS,
     private val schedule: (Long, Runnable) -> Unit,
@@ -207,8 +201,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var grantedHcTypes: Int = -1
     private var hcPermissionLoaded = false
     private var hiddenSectionExpanded = false
-    private var devOutletsExpandedOverride: Boolean? = null
-    private var devOutletsChevronView: ImageView? = null
     private var cachedSecretStore: VitaBridgeSecretStore? = null
     private val renderHandler = Handler(Looper.getMainLooper())
     private val renderCoalescer = DevicesRenderCoalescer(
@@ -317,10 +309,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbDevicesBtnSupported.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeSupportedDevicesActivity::class.java))
         }
-        devOutletsChevronView = VitaBridgeRows.chevron(requireContext(), marginStartDp = 0).also {
-            binding.vbOutletDevChevronSlot.removeAllViews()
-            binding.vbOutletDevChevronSlot.addView(it)
-        }
         binding.vbStageHc.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeHealthConnectActivity::class.java))
         }
@@ -338,10 +326,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
         binding.vbOutletHcSection.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeHealthConnectActivity::class.java))
-        }
-        binding.vbOutletDevToggle.setOnClickListener {
-            devOutletsExpandedOverride = !binding.vbOutletDevGroup.isVisible
-            renderOutletsCard()
         }
         binding.vbOutletWebhookSection.setOnClickListener {
             openDataOutlet(VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
@@ -471,7 +455,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     override fun onDestroyView() {
         renderCoalescer.clear()
-        devOutletsChevronView = null
         activeDeviceSheet?.dismiss()
         dismissTilePicker()
         refreshDeviceSheet = null
@@ -949,40 +932,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             needsAttention = saf.needsAttention,
         )
         val safWarn = safLamp.state == LampState.WARN
-
-        // Collapsible Developer & Automation Outlets (SAF JSONL + HTTPS Webhook)
-        val devActionCount = (if (whActive && wh.needsAttention) 1 else 0) +
-            (if (safActive && saf.needsAttention) 1 else 0)
-        val devDecision = VitaBridgeStatusLampRules.resolveOutletsSummary(
-            webhookEnabled = prefs.webhookEnabled,
-            webhookConfigured = prefs.webhookUrl.isNotBlank(),
-            safEnabled = prefs.safEnabled,
-            safConfigured = prefs.safTreeUri.isNotBlank(),
-            actionNeededCount = devActionCount,
-        )
-        val devActiveCount = (if (whActive) 1 else 0) + (if (safActive) 1 else 0)
-        val devExpanded = shouldExpandDevOutlets(
-            userOverride = devOutletsExpandedOverride,
-            safHasError = safWarn,
-            webhookHasError = whWarn,
-        )
-        binding.vbOutletDevGroup.isVisible = devExpanded
-        devOutletsChevronView?.rotation = if (devExpanded) 270f else 90f
-        binding.vbOutletDevLamp.isVisible = devDecision.state != LampState.OFF
-        if (devDecision.state != LampState.OFF) {
-            binding.vbOutletDevLamp.bind(devDecision)
-        }
-        binding.vbOutletDevSummary.text = when {
-            devDecision.state == LampState.WARN -> getString(R.string.vb_ux_dev_outlets_sub_warn)
-            devActiveCount > 0 -> getString(R.string.vb_ux_dev_outlets_sub_active, devActiveCount)
-            else -> getString(R.string.vb_ux_dev_outlets_sub_off)
-        }
-        binding.vbOutletDevSummary.setTextColor(
-            ContextCompat.getColor(
-                ctx,
-                if (devDecision.state == LampState.WARN) R.color.vb_amber_ink else R.color.vb_ink3,
-            ),
-        )
 
         // Card amber border when any outlet needs attention; warm bottom wash when Webhook warns
         if (cloudWarn || whWarn || safWarn) {
@@ -1542,12 +1491,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         } else {
             lampKind
         }
-        val iconRes = when (kind) {
-            DeviceCoordinator.DeviceKind.EARBUDS -> R.drawable.ic_vb_earbuds
-            DeviceCoordinator.DeviceKind.HEADPHONES,
-            DeviceCoordinator.DeviceKind.SPEAKER -> R.drawable.ic_vb_headphones
-            else -> R.drawable.ic_vb_tab_devices
-        }
+        val iconRes = VitaBridgeDeviceSurfaceTheme.iconResFor(kind, isScale = false)
 
         val lastSync = VitaBridgePrefs(ctx).lastDeviceSyncMs(address)
         val caption = if (lastSync > 0L) {
@@ -1570,7 +1514,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             isYielded -> HeaderRightAccessory.ActionPill(
                 label = getString(R.string.vb_devices_yield_resume_short),
                 iconRes = R.drawable.ic_vb_link,
-                tone = VitaBridgeButtons.Tone.TONAL,
+                tone = VitaBridgeButtons.Tone.PRIMARY,
                 onClick = { resumeYieldedDevice(ctx, device) },
             )
             authKeyState == WearableAuthKeyState.NEEDS_KEY -> HeaderRightAccessory.ActionPill(
@@ -1593,10 +1537,14 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             else -> HeaderRightAccessory.ActionPill(
                 label = getString(if (isConnecting(device)) R.string.vb_devices_connecting else R.string.vb_devices_action_connect),
                 iconRes = R.drawable.ic_vb_link,
-                tone = VitaBridgeButtons.Tone.TONAL,
+                tone = if (isConnecting(device)) VitaBridgeButtons.Tone.TONAL else VitaBridgeButtons.Tone.PRIMARY,
                 enabled = !isConnecting(device),
                 onClick = {
                     val current = GBApplication.app().deviceManager.getDeviceByAddress(address) ?: return@ActionPill
+                    if (debugActionHandler?.invoke(ctx, current, "connect") == true) {
+                        renderAll()
+                        return@ActionPill
+                    }
                     if (!isConnecting(current)) {
                         VitaBridgeBluetoothYieldManager.clearYield(ctx, current.address)
                         maybeShowExperimentalConnectTip(ctx, current)
@@ -1684,7 +1632,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             isYielded -> HeaderRightAccessory.ActionPill(
                 label = getString(R.string.vb_devices_yield_resume_short),
                 iconRes = R.drawable.ic_vb_link,
-                tone = VitaBridgeButtons.Tone.TONAL,
+                tone = VitaBridgeButtons.Tone.PRIMARY,
                 onClick = { resumeYieldedDevice(ctx, device) },
             )
             needsWake && remaining > 0L -> HeaderRightAccessory.CountdownPill(
@@ -1703,7 +1651,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
         return StitchedHeaderUiModel(
             title = device.aliasOrName,
-            iconRes = R.drawable.ic_vb_scale,
+            iconRes = VitaBridgeDeviceSurfaceTheme.iconResFor(null, isScale = true),
             showSpinner = !isYielded && isConnecting(device),
             lampKind = effectiveLampKind,
             lampText = lampText,
@@ -2016,11 +1964,20 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         row.addView(VitaBridgeButtons.rowCapsule(
             ctx,
             getString(label),
-            tone = VitaBridgeButtons.Tone.TONAL,
+            tone = if (!syncAction && !isConnecting(device)) {
+                VitaBridgeButtons.Tone.PRIMARY
+            } else {
+                VitaBridgeButtons.Tone.TONAL
+            },
             onClick = {
                 val current = GBApplication.app().deviceManager.getDeviceByAddress(device.address)
                     ?: return@rowCapsule
                 if (current.isBusy) return@rowCapsule
+                val action = if (current.isInitialized) "sync" else "connect"
+                if (debugActionHandler?.invoke(ctx, current, action) == true) {
+                    renderAll()
+                    return@rowCapsule
+                }
                 val service = GBApplication.deviceService(current)
                 if (current.isInitialized) {
                     service.onFetchRecordedData(RecordedDataTypes.TYPE_SYNC)
@@ -2101,7 +2058,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             row.addView(VitaBridgeButtons.rowCapsule(
                 ctx,
                 getString(R.string.vb_devices_yield_resume_short),
-                tone = VitaBridgeButtons.Tone.TONAL,
+                tone = VitaBridgeButtons.Tone.PRIMARY,
                 onClick = { resumeYieldedDevice(ctx, device) },
                 leadingIconRes = R.drawable.ic_vb_link,
             ))
@@ -2141,6 +2098,10 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     private fun wakeScale(ctx: Context, address: String) {
         val device = GBApplication.app().deviceManager.getDeviceByAddress(address) ?: return
+        if (debugActionHandler?.invoke(ctx, device, "wake") == true) {
+            renderAll()
+            return
+        }
         maybeShowExperimentalConnectTip(ctx, device)
         VitaBridgeScalePowerManager.triggerTemporaryWake(ctx, device)
         renderMyDevicesCard()
@@ -2617,8 +2578,13 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             VitaBridgeButtons.full(
                 ctx,
                 getString(if (disconnect) R.string.vb_devices_disconnect else R.string.vb_devices_connect_now),
-                tone = if (disconnect) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
+                tone = if (disconnect) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.PRIMARY,
             ) {
+                val action = if (disconnect) "disconnect" else "connect"
+                if (debugActionHandler?.invoke(ctx, device, action) == true) {
+                    renderAll()
+                    return@full
+                }
                 val service = GBApplication.deviceService(device)
                 if (disconnect) {
                     val prefs = GBApplication.getPrefs()
@@ -3265,6 +3231,10 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }.getOrNull()
 
     companion object {
+        /** Optional debug-only action interceptor for virtual devices; always null in release builds. */
+        @Volatile
+        internal var debugActionHandler: ((Context, GBDevice, String) -> Boolean)? = null
+
         private const val DEBUG_SANDBOX_ENTRY_CLASS =
             "nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDevicesDebugEntry"
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")

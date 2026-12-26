@@ -870,10 +870,16 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         )
         val startStr = TIME_FMT.format(Instant.ofEpochMilli(workout.startTimeMs).atZone(zone))
         val endStr = TIME_FMT.format(Instant.ofEpochMilli(workout.endTimeMs).atZone(zone))
-        val subText = if (workout.isLocalDb) {
+        val baseSub = if (workout.isLocalDb) {
             "${workout.sourceLabel} · $startStr – $endStr"
         } else {
-            getString(R.string.vb_r2_dtl_workout_time_duration, startStr, endStr, workout.durationMinutes)
+            val durationSub = getString(R.string.vb_r2_dtl_workout_time_duration, startStr, endStr, workout.durationMinutes)
+            "$durationSub · ${getString(R.string.vb_workouts_from_source, workout.sourceLabel)}"
+        }
+        val subText = if (workout.mergedSourceCount > 1) {
+            "$baseSub · ${getString(R.string.vb_workouts_merged, workout.mergedSourceCount)}"
+        } else {
+            baseSub
         }
         titleCol.addView(
             TextView(ctx).apply {
@@ -886,46 +892,12 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
         header.addView(tile)
         header.addView(titleCol)
-
-        when {
-            workout.mergedSourceCount > 1 -> {
-                header.addView(
-                    TextView(ctx).apply {
-                        text = getString(R.string.vb_workouts_merged, workout.mergedSourceCount)
-                        textSize = 12f
-                        gravity = Gravity.CENTER
-                        includeFontPadding = false
-                        setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-                        setBackgroundResource(R.drawable.vb_bg_pill_sunk)
-                        setPadding(dp(10), dp(5), dp(10), dp(5))
-                    }
-                )
-            }
-            !workout.isLocalDb && !workout.hrLinkedByTimeWindow -> {
-                val isVendorMigration = workout.sourcePackage?.startsWith(
-                    VitaBridgeWorkoutAssembler.VENDOR_MIGRATION_SOURCE_PREFIX
-                ) == true
-                header.addView(
-                    buildSourcePlate(
-                        ctx,
-                        if (isVendorMigration) R.drawable.ic_vb_file else R.drawable.ic_vb_cloud,
-                        getString(R.string.vb_workouts_from_source, workout.sourceLabel),
-                        if (isVendorMigration) R.color.vb_teal_ink else R.color.vb_cloud,
-                        if (isVendorMigration) R.drawable.vb_bg_pill_teal_tint else R.drawable.vb_bg_pill_cloud_tint
-                    )
-                )
-            }
-            else -> {
-                header.addView(VitaBridgeRows.chevron(ctx, tintRes = R.color.vb_ink4))
-            }
-        }
+        header.addView(VitaBridgeRows.chevron(ctx, tintRes = R.color.vb_ink4))
         root.addView(header)
 
-        // Source plates + pure HC HR curve when external workout has linked band HR or HR curve
-        if (workout.hrLinkedByTimeWindow || workout.hrSeries.size >= 4) {
+        // Source attribution when external workout has linked band HR or HR curve
+        if (workout.hrLinkedByTimeWindow) {
             if (!workout.isLocalDb) {
-                // Restrained single-line attribution instead of two side-by-side colour pills:
-                // "Open Gym · 手环心率已关联" with an ACTIVE lamp.
                 val linkLine = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -936,11 +908,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
                 }
                 linkLine.addView(
                     VitaBridgeStatusLampView(ctx).apply {
-                        val linkedLabel = if (workout.hrLinkedByTimeWindow) {
-                            getString(R.string.vb_workouts_hr_linked_suffix, workout.sourceLabel)
-                        } else {
-                            getString(R.string.vb_workouts_from_source, workout.sourceLabel)
-                        }
+                        val linkedLabel = getString(R.string.vb_workouts_hr_linked_suffix, workout.sourceLabel)
                         bindState(
                             VitaBridgeStatusLampRules.resolveWorkoutLink(
                                 hrLinkedByTimeWindow = workout.hrLinkedByTimeWindow,
@@ -1089,42 +1057,6 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
 
         card.addView(root)
         return card
-    }
-
-    private fun buildSourcePlate(
-        ctx: Context,
-        iconRes: Int,
-        label: String,
-        iconColorRes: Int,
-        bgRes: Int
-    ): View {
-        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
-        return LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setBackgroundResource(bgRes)
-            setPadding(dp(9), dp(5), dp(11), dp(5))
-            addView(
-                ImageView(ctx).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(13), dp(13))
-                    setImageResource(iconRes)
-                    setColorFilter(ContextCompat.getColor(ctx, iconColorRes))
-                }
-            )
-            addView(
-                TextView(ctx).apply {
-                    text = label
-                    textSize = 12f
-                    maxLines = 1
-                    ellipsize = android.text.TextUtils.TruncateAt.END
-                    maxWidth = dp(148)
-                    gravity = Gravity.CENTER_VERTICAL
-                    includeFontPadding = false
-                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
-                    setPadding(dp(5), 0, 0, 0)
-                }
-            )
-        }
     }
 
     private fun openWorkoutDetail(workout: UnifiedWorkout) {

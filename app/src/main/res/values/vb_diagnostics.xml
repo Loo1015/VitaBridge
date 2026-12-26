@@ -4,7 +4,7 @@
     <item name="pairing_diagnostics" type="id" />
     <string name="vb_diagnostics_title">Report a device problem</string>
     <string name="vb_diagnostics_loading">Loading report…</string>
-    <string name="vb_diagnostics_scope">Record up to two minutes of device events while you reproduce the problem. Open Report a device problem again to stop and review the recording.</string>
+    <string name="vb_diagnostics_scope">1. Select a target and tap Start recording.\n2. Return to the app to reproduce the issue. VitaBridge records 2 minutes of device connection and sync events (no raw logs, device address, or health data); you can also stop early from the notification or Devices tab.\n3. When the 2-minute timer ends, a dialog prompts you to fill in the report and preview before sending to the cloud.\n\nIf the issue takes longer than 2 minutes to reproduce, use Continue without recording below.</string>
     <string name="vb_diagnostics_start">Start recording</string>
     <string name="vb_diagnostics_started">Recording started (up to 2 min). Reproduce the problem, then return via the notification or Devices tab.</string>
     <string name="vb_diagnostics_describe">Continue without recording</string>
@@ -62,6 +62,8 @@
     <string name="vb_diagnostics_recording_remaining">Time left</string>
     <string name="vb_diagnostics_recording_target">Target</string>
     <string name="vb_diagnostics_target_pairing">Device discovery &amp; pairing</string>
+    <string name="vb_diagnostics_target_pairing_hint">Capture scan and pairing events for a new device</string>
+    <string name="vb_diagnostics_target_select_title">Select recording target</string>
     <string name="vb_diagnostics_recording_events_label">Captured events</string>
     <string name="vb_diagnostics_recording_hint">Return to the app and reproduce the problem. Recording stops automatically after 2 minutes and stays saved until you send or discard it.</string>
     <string name="vb_diagnostics_stop_and_edit">Stop recording &amp; fill report</string>
@@ -81,4 +83,9 @@
     <string name="vb_diagnostics_banner_ready_action">Fill report</string>
     <string name="vb_diagnostics_sheet_recording">Recording in progress</string>
     <string name="vb_diagnostics_sheet_ready">Recording ready to review</string>
+    <string name="vb_diagnostics_finished_dialog_title">Diagnostic recording finished</string>
+    <string name="vb_diagnostics_finished_dialog_body">The 2-minute recording finished (%1$s captured). Fill in the problem report and send it now?</string>
+    <string name="vb_diagnostics_finished_dialog_body_empty">The 2-minute recording finished with no matching events captured. You can still describe the problem and send the report now.</string>
+    <string name="vb_diagnostics_finished_dialog_fill">Fill report</string>
+    <string name="vb_diagnostics_finished_dialog_later">Later</string>
 </resources>

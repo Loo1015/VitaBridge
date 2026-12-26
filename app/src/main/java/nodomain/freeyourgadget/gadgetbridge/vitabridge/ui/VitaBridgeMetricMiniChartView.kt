@@ -155,7 +155,7 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(
             getDefaultSize(suggestedMinimumWidth, widthMeasureSpec),
-            resolveSize(dp(140f).toInt(), heightMeasureSpec),
+            resolveSize(dp(96f).toInt(), heightMeasureSpec),
         )
     }
 

@@ -685,6 +685,17 @@ object VitaBridgeDeviceTileCatalog {
             warnUnavailable(context)
             return false
         }
+        if (id == DeviceTileId.SYNC_NOW ||
+            id == DeviceTileId.FIND_DEVICE ||
+            id == DeviceTileId.HEART_RATE ||
+            id == DeviceTileId.WAKE_SCALE
+        ) {
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDevicesFragment.debugActionHandler
+                    ?.invoke(context, device, "tile:${id.key}") == true
+            ) {
+                return true
+            }
+        }
         return runCatching { status.definition.execute(context, device) }.getOrElse { ex ->
             LOG.warn("Tile execute failed for {} on {}: {}", id.key, device.type, ex.javaClass.simpleName)
             warnUnavailable(context)

@@ -364,11 +364,13 @@ class VitaBridgeSettingsGrouperTest {
             setupToggle.onPreferenceClickListener!!.onPreferenceClick(setupToggle)
             assertTrue(setupCard.findPreference<Preference>("screen_huawei_features_config")!!.isVisible)
 
+            // Redundant device permissions entry is hidden in VitaBridge mode (managed in Settings -> Keep-alive & permissions).
+            assertNull(screen.findPreference<Preference>("pref_device_permissions"))
+
             // Advanced & maintenance folded cleanly.
             listOf(
                 "pref_screen_connection",
                 "pref_screen_battery",
-                "pref_device_permissions",
                 "pref_screen_developer",
             ).forEach { key ->
                 val pref = advancedCard.findPreference<Preference>(key)
@@ -722,6 +724,28 @@ class VitaBridgeSettingsGrouperTest {
         assertNotNull(notice)
         assertTrue(notice!!.isVisible)
         assertFalse(notice.isSelectable)
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN")
+    fun scaleDeveloperSubScreenGroupsFlatCategoriesWithoutEmptyHeaders() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val scaleDevice = GBDevice("AA:BB:CC:DD:EE:99", "MI SCALE2", "Mi Scale 2", null, DeviceType.MICOMPOSITIONSCALE)
+
+        withFragment(scaleDevice, rootKey = DeviceSpecificSettingsScreen.DEVELOPER.key) { fragment ->
+            val screen = requireNotNull(fragment.preferenceScreen)
+            val categories = (0 until screen.preferenceCount)
+                .map(screen::getPreference)
+                .filterIsInstance<PreferenceCategory>()
+
+            assertTrue("Expected grouped categories in developer sub-screen", categories.isNotEmpty())
+            val emptyCategories = categories.filter { it.preferenceCount == 0 }.map { it.title }
+            assertTrue("Found empty dangling category headers: $emptyCategories", emptyCategories.isEmpty())
+
+            assertNotNull(screen.findPreference<Preference>("prefs_device_support_can_reconnect"))
+            assertNotNull(screen.findPreference<Preference>("prefs_device_ble_api_characteristic_read_write"))
+            assertNotNull(screen.findPreference<Preference>("prefs_device_gatt_synchronous_writes"))
+        }
     }
 
     private fun configureHonorBand10(address: String, includeCountryRestricted: Boolean): GBDevice {

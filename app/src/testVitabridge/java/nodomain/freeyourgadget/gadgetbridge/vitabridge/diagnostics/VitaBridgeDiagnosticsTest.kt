@@ -68,8 +68,12 @@ class VitaBridgeDiagnosticsTest {
         recording.record(start + VitaBridgeDiagnostics.WINDOW_MS, Stage.SYNC, Outcome.STARTED, "target")
         assertEquals(listOf(Stage.SCAN, Stage.PAIR), recording.events.map { it.stage })
         assertEquals(setOf("stage", "outcome", "elapsed_ms"), recording.events.last().json().keys().asSequence().toSet())
-        repeat(50) { recording.record(start + 6, Stage.DRIVER, Outcome.OBSERVED, "target") }
-        assertEquals(40, recording.events.size)
+        repeat(120) { recording.record(start + 6 + it, Stage.DRIVER, Outcome.OBSERVED, "target") }
+        recording.record(start + 200, Stage.CONNECTION, Outcome.FAILED, "target")
+        assertEquals(VitaBridgeDiagnostics.MAX_EVENTS, recording.events.size)
+        assertEquals(Stage.SCAN, recording.events.first().stage)
+        assertEquals(Stage.CONNECTION, recording.events.last().stage)
+        assertEquals(Outcome.FAILED, recording.events.last().outcome)
     }
 
     @Test
@@ -447,7 +451,7 @@ class VitaBridgeDiagnosticsTest {
         val startWall = 1_700_000_000_000L
         val startElapsed = SystemClock.elapsedRealtime()
         VitaBridgeDiagnostics.begin(context, pairing = true, address = null, nowWallMs = startWall, nowElapsedMs = startElapsed)
-        repeat(45) {
+        repeat(105) {
             VitaBridgeDiagnostics.record(Stage.SCAN, Outcome.OBSERVED, null)
         }
         VitaBridgeDiagnostics.pairingStarted("AA:BB:CC:DD:EE:08", "Honor Band 10")
@@ -458,7 +462,35 @@ class VitaBridgeDiagnosticsTest {
         assertEquals(Phase.RECORDING, restored.phase)
         assertEquals("AA:BB:CC:DD:EE:08", restored.address)
         assertEquals("Honor Band 10", restored.model)
-        assertEquals(40, restored.eventCount)
+        assertEquals(VitaBridgeDiagnostics.MAX_EVENTS, restored.eventCount)
+    }
+
+    @Test
+    fun autoSealTriggersPromptOnceWhileManualStopDoesNot() {
+        VitaBridgeDiagnosticsPrompt.resetForTesting()
+        val prompts = mutableListOf<Pair<Long, Int>>()
+        VitaBridgeDiagnosticsPrompt.testPromptListener = { gen, count -> prompts += gen to count }
+        try {
+            val addr = "AA:BB:CC:DD:EE:20"
+            val startWall = 1_700_000_000_000L
+            val startElapsed = SystemClock.elapsedRealtime()
+
+            // Manual stop must not fire auto-seal prompt
+            VitaBridgeDiagnostics.begin(context, pairing = false, address = addr, nowWallMs = startWall, nowElapsedMs = startElapsed)
+            VitaBridgeDiagnostics.record(Stage.CONNECTION, Outcome.STARTED, addr)
+            VitaBridgeDiagnostics.stopRecording(context, nowWallMs = startWall + 5_000L, nowElapsedMs = startElapsed + 5_000L)
+            assertTrue("Manual stop must not trigger auto-seal dialog prompt", prompts.isEmpty())
+
+            // Auto-seal on expiry fires prompt exactly once
+            VitaBridgeDiagnostics.begin(context, pairing = false, address = addr, nowWallMs = startWall, nowElapsedMs = startElapsed)
+            VitaBridgeDiagnostics.record(Stage.SYNC, Outcome.STARTED, addr)
+            VitaBridgeDiagnostics.snapshot(context, nowWallMs = startWall + VitaBridgeDiagnostics.WINDOW_MS, nowElapsedMs = startElapsed + VitaBridgeDiagnostics.WINDOW_MS)
+            VitaBridgeDiagnostics.snapshot(context, nowWallMs = startWall + VitaBridgeDiagnostics.WINDOW_MS + 1_000L, nowElapsedMs = startElapsed + VitaBridgeDiagnostics.WINDOW_MS + 1_000L)
+            assertEquals(1, prompts.size)
+            assertEquals(1, prompts.single().second)
+        } finally {
+            VitaBridgeDiagnosticsPrompt.resetForTesting()
+        }
     }
 
     @Test

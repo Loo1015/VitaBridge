@@ -753,8 +753,10 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
     )
 
     private val dp = { v: Int -> VitaBridgeUiMode.dp(context, v) }
+    private val headRow: LinearLayout
     private val title: TextView
     private val meta: TextView
+    private var metaControl: View? = null
     private val hero: TextView
     private val delta: TextView
     private val lamp: VitaBridgeStatusLampView
@@ -780,6 +782,7 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        headRow = head
         title = TextView(context).apply {
             textSize = 12.5f
             setTextColor(ContextCompat.getColor(context, R.color.vb_ink2))
@@ -842,6 +845,22 @@ class VitaBridgeDetailCardView @JvmOverloads constructor(
             visibility = GONE
         }
         addView(statsRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = sectionGap })
+    }
+
+    fun setMetaControl(view: View?) {
+        if (metaControl === view) {
+            meta.visibility = if (view != null) GONE else VISIBLE
+            return
+        }
+        metaControl?.let { headRow.removeView(it) }
+        metaControl = view
+        if (view != null) {
+            (view.parent as? android.view.ViewGroup)?.removeView(view)
+            meta.visibility = GONE
+            headRow.addView(view, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        } else {
+            meta.visibility = VISIBLE
+        }
     }
 
     fun setContent(
@@ -1094,7 +1113,7 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val availableWidth = resolveSize(dp(280).toInt(), widthMeasureSpec)
-        val height = dp(204) + labelHeight * if (legendOnSeparateLine(availableWidth)) 4 else 3
+        val height = dp(156) + labelHeight * if (legendOnSeparateLine(availableWidth)) 4 else 3
         setMeasuredDimension(availableWidth, resolveSize(ceil(height).toInt(), heightMeasureSpec))
     }
 
@@ -1111,9 +1130,9 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
         val right = width - dp(6)
         if (right <= gutter) return
 
-        val weightTop = labelHeight + dp(12)
-        val weightPanel = RectF(gutter, weightTop, right, weightTop + dp(100))
-        val fatHeader = weightPanel.bottom + dp(24)
+        val weightTop = labelHeight + dp(10)
+        val weightPanel = RectF(gutter, weightTop, right, weightTop + dp(74))
+        val fatHeader = weightPanel.bottom + dp(18)
         val separateLegend = legendOnSeparateLine(width)
         val fatTop = fatHeader - labels.ascent() + dp(5) + if (separateLegend) labelHeight else 0f
         val fatPanel = RectF(gutter, fatTop, right, height - labelHeight - dp(13))

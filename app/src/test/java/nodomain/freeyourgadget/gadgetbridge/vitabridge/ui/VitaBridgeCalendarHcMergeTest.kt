@@ -99,4 +99,11 @@ class VitaBridgeCalendarHcMergeTest {
         )
         assertEquals(LocalDate.of(2026, 12, 4), result.keys.single())
     }
+
+    @Test
+    fun weekRowCountMatchesActualCalendarWeeks() {
+        assertEquals(4, VitaBridgeCalendarSheet.weekRowCount(java.time.YearMonth.of(2021, 2)))
+        assertEquals(5, VitaBridgeCalendarSheet.weekRowCount(java.time.YearMonth.of(2026, 12)))
+        assertEquals(6, VitaBridgeCalendarSheet.weekRowCount(java.time.YearMonth.of(2026, 8)))
+    }
 }

@@ -167,61 +167,7 @@ class VitaBridgeConsumerPolishTest {
         assertFalse(shouldRebuildTodayCardsOnDeviceChanged(yesterday, today, LiveHrState.CONNECTING(1000L)))
     }
 
-    // ---- 3. Today 14-day numeric baseline delta calculator ------------------------------------
-
-    @Test
-    fun baseline14dCalculatorHandlesInsufficientDataAndNumericOnlyFormatting() {
-        val insufficient = VitaBridgeBaselineDeltaCalculator.compute(
-            currentSleepMin = 440,
-            baselineSleepMin = listOf(420, 410),
-            currentRhr = 58,
-            baselineRhr = listOf(60),
-            currentHrv = 50,
-            baselineHrv = emptyList(),
-        )
-        assertTrue(insufficient.isEmpty)
-        assertNull(VitaBridgeBaselineDeltaCalculator.formatStripText(insufficient))
-
-        val deltas = VitaBridgeBaselineDeltaCalculator.compute(
-            currentSleepMin = 444,
-            baselineSleepMin = listOf(420, 420, 420),
-            currentRhr = 58,
-            baselineRhr = listOf(60, 60, 60),
-            currentHrv = 55,
-            baselineHrv = listOf(50, 50, 50),
-        )
-        assertEquals(24, deltas.sleepDeltaMinutes)
-        assertEquals(-2, deltas.rhrDeltaBpm)
-        assertEquals(5, deltas.hrvDeltaMs)
-
-        val stripText = VitaBridgeBaselineDeltaCalculator.formatStripText(deltas)
-        assertEquals("Sleep +24m · RHR -2 · HRV +5 ms", stripText)
-        assertNotNull(stripText)
-        assertTrue(VitaBridgeTodayLayoutEngine.isNumericOnlyLamp(stripText!!))
-        val forbiddenEnglishWords = listOf("good", "normal", "optimal", "poor", "high", "low", "great", "bad")
-        val lower = stripText.lowercase()
-        assertTrue(forbiddenEnglishWords.none { Regex("""\b$it\b""").containsMatchIn(lower) })
-
-        assertEquals("+1h15m", VitaBridgeBaselineDeltaCalculator.formatSignedMinutes(75))
-        assertEquals("-1h", VitaBridgeBaselineDeltaCalculator.formatSignedMinutes(-60))
-        assertEquals("0m", VitaBridgeBaselineDeltaCalculator.formatSignedMinutes(0))
-        assertEquals("0", VitaBridgeBaselineDeltaCalculator.formatSignedInt(0))
-
-        val partial = VitaBridgeBaselineDeltaCalculator.compute(
-            currentSleepMin = 0,
-            baselineSleepMin = listOf(400, 410, 420),
-            currentRhr = 61,
-            baselineRhr = listOf(60, 60, 60),
-            currentHrv = null,
-            baselineHrv = listOf(45, 46, 47),
-        )
-        assertNull(partial.sleepDeltaMinutes)
-        assertEquals(1, partial.rhrDeltaBpm)
-        assertNull(partial.hrvDeltaMs)
-        assertEquals("RHR +1", VitaBridgeBaselineDeltaCalculator.formatStripText(partial))
-    }
-
-    // ---- 4. Devices broadcast coalescer & collapsible rules -----------------------------------
+    // ---- 3. Devices broadcast coalescer & collapsible rules -----------------------------------
 
     @Test
     fun devicesRenderCoalescerDebouncesBurstsAndSupportsClearAndFlush() {
@@ -266,16 +212,7 @@ class VitaBridgeConsumerPolishTest {
         assertEquals(2, renderCount)
     }
 
-    @Test
-    fun devicesPipelineAndDevOutletsCollapseRulesMatchSpec() {
-        assertFalse(shouldExpandDevOutlets(userOverride = null, safHasError = false, webhookHasError = false))
-        assertTrue(shouldExpandDevOutlets(userOverride = null, safHasError = true, webhookHasError = false))
-        assertTrue(shouldExpandDevOutlets(userOverride = null, safHasError = false, webhookHasError = true))
-        assertTrue(shouldExpandDevOutlets(userOverride = true, safHasError = false, webhookHasError = false))
-        assertFalse(shouldExpandDevOutlets(userOverride = false, safHasError = true, webhookHasError = true))
-    }
-
-    // ---- 5. Settings Cloud & Membership policy ------------------------------------------------
+    // ---- 4. Settings Cloud & Membership policy ------------------------------------------------
 
     @Test
     fun cloudMembershipCardPolicyHidesOfflineAndSelfHostedAndMapsManagedTiers() {
@@ -386,30 +323,27 @@ class VitaBridgeConsumerPolishTest {
             )
         }
 
-        // Devices: always-expanded 3-stage pipeline card stays at top above hardware card; Cloud & HC outside dev group; JSONL & Webhook collapsed inside dev group.
+        // Devices: always-expanded 3-stage pipeline card stays at top above hardware card; all 4 outlets flat.
         val devicesDoc = parseXml(layouts.getValue("fragment_vb_devices.xml"))
         val devicesRaw = layouts.getValue("fragment_vb_devices.xml").readText()
         assertTrue(
             "vb_pipeline_card must appear before vb_devices_card",
             devicesRaw.indexOf("vb_pipeline_card") < devicesRaw.indexOf("vb_devices_card"),
         )
-        val devGroup = findById(devicesDoc.documentElement, "vb_outlet_dev_group")
-        assertNotNull("Missing vb_outlet_dev_group", devGroup)
-        assertEquals("gone", devGroup!!.getAttributeNS(ANDROID_NS, "visibility"))
-        assertNotNull(findById(devGroup, "vb_outlet_jsonl_section"))
-        assertNotNull(findById(devGroup, "vb_outlet_webhook_section"))
-        assertNull(findById(devGroup, "vb_outlet_cloud_section"))
-        assertNull(findById(devGroup, "vb_outlet_hc_section"))
+        assertNull("vb_outlet_dev_toggle must be removed", findById(devicesDoc.documentElement, "vb_outlet_dev_toggle"))
+        assertNull("vb_outlet_dev_group must be removed", findById(devicesDoc.documentElement, "vb_outlet_dev_group"))
+        assertNotNull(findById(devicesDoc.documentElement, "vb_outlet_cloud_section"))
+        assertNotNull(findById(devicesDoc.documentElement, "vb_outlet_hc_section"))
+        assertNotNull(findById(devicesDoc.documentElement, "vb_outlet_jsonl_section"))
+        assertNotNull(findById(devicesDoc.documentElement, "vb_outlet_webhook_section"))
 
-        // Today: SwipeRefreshLayout wraps NestedScrollView; baseline strip between week bar and cards container.
+        // Today: SwipeRefreshLayout wraps NestedScrollView; 14-day baseline strip removed.
         val todayDoc = parseXml(layouts.getValue("fragment_vb_today.xml"))
         val swipe = findById(todayDoc.documentElement, "vb_today_swipe_refresh")
         assertNotNull("Missing vb_today_swipe_refresh", swipe)
         assertTrue(swipe!!.tagName.endsWith("SwipeRefreshLayout"))
         assertNotNull("vb_today_scroll must live inside SwipeRefreshLayout", findById(swipe, "vb_today_scroll"))
-        val todayRaw = layouts.getValue("fragment_vb_today.xml").readText()
-        assertTrue(todayRaw.indexOf("vb_today_week_bar") < todayRaw.indexOf("vb_today_baseline_strip"))
-        assertTrue(todayRaw.indexOf("vb_today_baseline_strip") < todayRaw.indexOf("vb_today_cards_container"))
+        assertNull("14-day baseline strip should stay removed", findById(todayDoc.documentElement, "vb_today_baseline_strip"))
 
         // Settings: cloud card slot between profile card and sections container, hidden by default.
         val settingsDoc = parseXml(layouts.getValue("fragment_vb_settings.xml"))

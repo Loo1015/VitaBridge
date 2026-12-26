@@ -95,6 +95,13 @@ object VitaBridgeCalendarSheet {
         monthCache = java.util.concurrent.ConcurrentHashMap()
     }
 
+    internal fun weekRowCount(month: YearMonth): Int {
+        val firstGridDay = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val lastGridDay = month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+        val days = java.time.temporal.ChronoUnit.DAYS.between(firstGridDay, lastGridDay) + 1L
+        return (days / 7L).toInt().coerceIn(4, 6)
+    }
+
     fun show(
         context: Context,
         scope: CoroutineScope,
@@ -137,12 +144,12 @@ object VitaBridgeCalendarSheet {
 
         // Month calendar card (Level.NESTED: 20dp radius, 1dp elevation inside the modal sheet)
         val (calendarCard, cardBox) = VitaBridgeSurfaces.cardContainer(context, VitaBridgeSurfaces.Level.NESTED)
-        cardBox.setPadding(dp(10), dp(10), dp(10), dp(10))
+        cardBox.setPadding(dp(10), dp(8), dp(10), dp(8))
         root.addView(calendarCard)
 
         // Month nav row
         fun monthNavButton(description: String, rotationDeg: Float): FrameLayout = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(36))
             isClickable = true
             isFocusable = true
             contentDescription = description
@@ -155,7 +162,7 @@ object VitaBridgeCalendarSheet {
             })
             addView(
                 FrameLayout(context).apply {
-                    layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
+                    layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
                     setBackgroundResource(R.drawable.vb_bg_pill_sunk)
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     addView(
@@ -184,7 +191,7 @@ object VitaBridgeCalendarSheet {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(8) }
+                ).apply { bottomMargin = dp(4) }
                 addView(prevMonthBtn)
                 addView(monthTitle)
                 addView(nextMonthBtn)
@@ -198,7 +205,7 @@ object VitaBridgeCalendarSheet {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = dp(4) }
+                ).apply { bottomMargin = dp(2) }
                 val weekdayResIds = listOf(
                     R.string.vb_r2_tdy_weekday_short_mon,
                     R.string.vb_r2_tdy_weekday_short_tue,
@@ -233,18 +240,18 @@ object VitaBridgeCalendarSheet {
         }
         cardBox.addView(gridBox)
 
-        // Legend row
+        // Legend row (centered with balanced spacing instead of left-aligned thirds)
         cardBox.addView(
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(8) }
-                addView(legendItem(context, R.color.vb_teal, context.getString(R.string.vb_r2_tdy_cal_legend_goal), dp))
-                addView(legendItem(context, R.color.vb_orange, context.getString(R.string.vb_r2_tdy_cal_legend_workout), dp))
-                addView(legendItem(context, R.color.vb_today_pill_bg, context.getString(R.string.vb_r2_tdy_today), dp))
+                ).apply { topMargin = dp(6) }
+                addView(legendItem(context, R.color.vb_teal, context.getString(R.string.vb_r2_tdy_cal_legend_goal), dp, endGapDp = 14))
+                addView(legendItem(context, R.color.vb_orange, context.getString(R.string.vb_r2_tdy_cal_legend_workout), dp, endGapDp = 14))
+                addView(legendItem(context, R.color.vb_today_pill_bg, context.getString(R.string.vb_r2_tdy_today), dp, endGapDp = 0))
             }
         )
 
@@ -276,14 +283,15 @@ object VitaBridgeCalendarSheet {
             gridBox.removeAllViews()
             val gridStart = displayedMonth.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             val selectedMonday = selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            val rowCount = weekRowCount(displayedMonth)
 
-            for (row in 0 until 6) {
+            for (row in 0 until rowCount) {
                 val rowStart = gridStart.plusWeeks(row.toLong())
                 val weekHighlighted = mode == Mode.WEEK && rowStart == selectedMonday
                 val rowView = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = dp(44)
+                    minimumHeight = dp(36)
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
@@ -291,7 +299,7 @@ object VitaBridgeCalendarSheet {
                     if (weekHighlighted) {
                         background = GradientDrawable().apply {
                             shape = GradientDrawable.RECTANGLE
-                            cornerRadius = dp(12).toFloat()
+                            cornerRadius = dp(10).toFloat()
                             setColor(ContextCompat.getColor(context, R.color.vb_teal_tint))
                             alpha = (0.45f * 255).toInt()
                         }
@@ -309,7 +317,7 @@ object VitaBridgeCalendarSheet {
                     val cell = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER
-                        minimumHeight = dp(44)
+                        minimumHeight = dp(36)
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                         alpha = if (isFuture) 0.32f else 1f
                         this.isSelected = isSelected
@@ -336,7 +344,7 @@ object VitaBridgeCalendarSheet {
                         gravity = Gravity.CENTER
                         includeFontPadding = false
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        setPadding(0, dp(2), 0, dp(2))
+                        setPadding(0, 0, 0, 0)
                         when {
                             isToday -> {
                                 background = circleFill(R.color.vb_today_pill_bg, null, 0)
@@ -362,7 +370,7 @@ object VitaBridgeCalendarSheet {
                                 setTypeface(null, Typeface.NORMAL)
                             }
                         }
-                        layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                        layoutParams = LinearLayout.LayoutParams(dp(26), dp(26))
                     }
                     cell.addView(numeral)
 
@@ -371,7 +379,7 @@ object VitaBridgeCalendarSheet {
                         gravity = Gravity.CENTER
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
+                            dp(5)
                         ).apply { topMargin = dp(2) }
                     }
                     if (info?.goalMet == true) dotsRow.addView(dot(R.color.vb_teal))
@@ -595,11 +603,17 @@ object VitaBridgeCalendarSheet {
         context: Context,
         colorRes: Int,
         label: String,
-        dp: (Int) -> Int
+        dp: (Int) -> Int,
+        endGapDp: Int = 0,
     ): View = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            if (endGapDp > 0) marginEnd = dp(endGapDp)
+        }
         addView(
             View(context).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(6), dp(6)).apply {

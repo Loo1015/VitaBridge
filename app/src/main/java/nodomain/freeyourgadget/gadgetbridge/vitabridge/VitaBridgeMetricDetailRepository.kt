@@ -69,6 +69,10 @@ object VitaBridgeMetricDetailRepository {
     private val cache = LinkedHashMap<CacheKey, MetricDetailPayload>(CACHE_SIZE, 0.75f, true)
     private var generation = 0L
 
+    /** Optional debug-only preview data injector; always null in release builds. */
+    @Volatile
+    internal var debugRecordsInjector: ((TodayCardId, Bounds, Targets, Records) -> Unit)? = null
+
     internal fun buildTargetsFingerprint(
         deviceAddresses: List<String>,
         stepsGoal: Int,
@@ -207,6 +211,7 @@ object VitaBridgeMetricDetailRepository {
                     }
                 }
             }
+            debugRecordsInjector?.invoke(cardId, bounds, targets, records)
             if (cardId == TodayCardId.HR && (records.dayReadings.isNotEmpty() || records.vitals[bounds.day] != null)) {
                 records.resting = VitaBridgeRestingHrEstimator.resolve(
                     records.resting,
