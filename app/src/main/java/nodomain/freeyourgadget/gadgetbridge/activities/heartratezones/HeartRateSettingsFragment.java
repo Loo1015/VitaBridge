@@ -25,6 +25,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -48,6 +49,9 @@ import nodomain.freeyourgadget.gadgetbridge.model.heartratezones.HeartRateZones;
 import nodomain.freeyourgadget.gadgetbridge.model.heartratezones.HeartRateZonesConfig;
 import nodomain.freeyourgadget.gadgetbridge.model.heartratezones.HeartRateZonesSpec;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHeartRateSpectrumView;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class HeartRateSettingsFragment extends AbstractGBFragment implements MenuProvider {
     private static final Logger LOG = LoggerFactory.getLogger(HeartRateSettingsFragment.class);
@@ -128,6 +132,21 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         binding.hrSettingsLimits.highHrWarning.setOnCheckedChangeListener((compoundButton, b) -> saveCurrentLimitWarning(b));
         binding.saveHrZonesSettings.setOnClickListener(view2 -> saveCurrentConfig());
 
+        if (VitaBridgeUiMode.isEnabled()) {
+            binding.saveHrZonesSettings.setVisibility(View.GONE);
+            binding.hrSettingsZones.calculationMethodSpinner.setVisibility(View.GONE);
+            final View calcRow = view.findViewById(R.id.vb_hr_calc_method_row);
+            if (calcRow != null) {
+                calcRow.setVisibility(View.VISIBLE);
+                calcRow.setOnClickListener(v -> showCalcMethodPicker());
+            }
+            final View resetBtn = view.findViewById(R.id.vb_hr_reset_all_btn);
+            if (resetBtn != null) {
+                resetBtn.setVisibility(View.VISIBLE);
+                resetBtn.setOnClickListener(v -> confirmResetAllZones());
+            }
+        }
+
         updateData();
 
         return view;
@@ -144,23 +163,29 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         inflater.inflate(R.menu.menu_heart_rate_zones, menu);
     }
 
+    private void confirmResetAllZones() {
+        if (spec == null) {
+            return;
+        }
+        new MaterialAlertDialogBuilder(this.requireContext())
+                .setTitle(R.string.hr_settings_zones_remove_all)
+                .setMessage(this.getString(R.string.hr_settings_zones_remove_all_description))
+                .setIcon(R.drawable.ic_warning)
+                .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
+                    spec.clearConfig();
+                    config = spec.getDeviceConfig();
+                    updateData();
+                })
+                .setNegativeButton(android.R.string.no, null)
+                .show();
+    }
+
     @Override
     public boolean onMenuItemSelected(@NonNull final MenuItem item) {
         final int itemId = item.getItemId();
         if (itemId == R.id.hr_zones_reset_all) {
             if (spec != null) {
-                new MaterialAlertDialogBuilder(this.requireContext())
-                        .setTitle(R.string.hr_settings_zones_remove_all)
-                        .setMessage(this.getString(R.string.hr_settings_zones_remove_all_description))
-                        .setIcon(R.drawable.ic_warning)
-                        .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                            spec.clearConfig();
-                            config = spec.getDeviceConfig();
-                            updateData();
-                        })
-                        .setNegativeButton(android.R.string.no, null)
-                        .show();
-
+                confirmResetAllZones();
                 return true;
             }
         }
@@ -191,7 +216,48 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
 
     private HeartRateZonesConfig getSelectedHRConfig() {
         int pos = binding.hrSettingsTabLayout.getSelectedTabPosition();
+        if (config == null || pos < 0 || pos >= config.size()) {
+            return null;
+        }
         return config.get(pos);
+    }
+
+    boolean saveCurrentConfigFromChrome() {
+        if (spec != null && getSelectedHRConfig() != null) {
+            saveCurrentConfig();
+            return true;
+        }
+        return false;
+    }
+
+    private void showCalcMethodPicker() {
+        final HeartRateZonesConfig hrConfig = getSelectedHRConfig();
+        if (hrConfig == null) return;
+        final List<HeartRateZones> methods = hrConfig.getConfigByMethods();
+        if (methods == null || methods.isEmpty()) return;
+        final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>();
+        int selectedIdx = 0;
+        for (int i = 0; i < methods.size(); i++) {
+            final HeartRateZones zn = methods.get(i);
+            items.add(new VitaBridgeDialogs.ChoiceItem(HeartRateZones.methodToString(requireContext(), zn.getMethod()), null));
+            if (zn.getMethod() == hrConfig.getCurrentCalculationMethod()) {
+                selectedIdx = i;
+            }
+        }
+        VitaBridgeDialogs.showSingleChoice(
+                requireContext(),
+                getString(R.string.hr_settings_zones_calculation_method),
+                items,
+                selectedIdx,
+                null,
+                getString(R.string.cancel),
+                getString(R.string.ok),
+                index -> {
+                    binding.hrSettingsZones.calculationMethodSpinner.setSelection(index);
+                    updateZones();
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 
     private void saveCurrentConfig() {
@@ -233,6 +299,7 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
 
         binding.hrSettingsLimits.limitHighHr.setText(String.valueOf(hrConfig.getWarningHRLimit()));
         binding.hrSettingsLimits.highHrWarning.setChecked(hrConfig.getWarningEnable());
+        updateZones();
 
     }
 
@@ -242,6 +309,8 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
             return;
 
         final CalculateMethodItem calcMethod = (CalculateMethodItem) binding.hrSettingsZones.calculationMethodSpinner.getSelectedItem();
+        if (calcMethod == null)
+            return;
 
         HeartRateZones selected = null;
         List<HeartRateZones> methods = hrConfig.getConfigByMethods();
@@ -291,6 +360,25 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         binding.hrSettingsZones.heartRateZone3Percent.setText(String.valueOf(selected.getPercentage(selected.getZone3())));
         binding.hrSettingsZones.heartRateZone2Percent.setText(String.valueOf(selected.getPercentage(selected.getZone2())));
         binding.hrSettingsZones.heartRateZone1Percent.setText(String.valueOf(selected.getPercentage(selected.getZone1())));
+
+        if (VitaBridgeUiMode.isEnabled() && binding != null) {
+            final TextView calcChip = binding.getRoot().findViewById(R.id.vb_hr_calc_method_chip);
+            if (calcChip != null) {
+                calcChip.setText(calcMethod.name + " ›");
+            }
+            final VitaBridgeHeartRateSpectrumView spectrum = binding.getRoot().findViewById(R.id.vb_hr_spectrum_view);
+            if (spectrum != null) {
+                spectrum.setThresholds(
+                        selected.getZone1(),
+                        selected.getZone2(),
+                        selected.getZone3(),
+                        selected.getZone4(),
+                        selected.getZone5(),
+                        selected.getHRThreshold(),
+                        calcMethod.getMethod() != HeartRateZones.CalculationMethod.LTHR
+                );
+            }
+        }
     }
 
     private void setDevice(final GBDevice device) {

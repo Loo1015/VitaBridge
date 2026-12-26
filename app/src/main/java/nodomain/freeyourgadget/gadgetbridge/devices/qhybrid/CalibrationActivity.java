@@ -19,11 +19,16 @@ package nodomain.freeyourgadget.gadgetbridge.devices.qhybrid;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.Spinner;
+import android.widget.TextView;
 import android.widget.Toast;
+
+import java.util.Arrays;
+import java.util.List;
 
 import androidx.annotation.NonNull;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
@@ -33,6 +38,9 @@ import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.qhybrid.QHybridSupport;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAnalogDialView;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class CalibrationActivity extends AbstractGBActivity {
     GBDevice device;
@@ -94,6 +102,14 @@ public class CalibrationActivity extends AbstractGBActivity {
 
         localBroadcastManager = LocalBroadcastManager.getInstance(this);
 
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeSubPageChrome.wrap(
+                    this,
+                    getString(R.string.vb_v2_cal_title),
+                    device.getAliasOrName()
+            );
+        }
+
         final Intent cncIntent = new Intent(QHybridSupport.QHYBRID_COMMAND_CONTROL);
         cncIntent.putExtra(GBDevice.EXTRA_DEVICE, device);
         localBroadcastManager.sendBroadcast(cncIntent);
@@ -115,10 +131,38 @@ public class CalibrationActivity extends AbstractGBActivity {
             }
         });
 
+        final VitaBridgeAnalogDialView dialView = findViewById(R.id.vb_cal_dial_view);
+        if (dialView != null) {
+            dialView.setSingleHandAngle(0f);
+        }
+
+        final ViewGroup handSeg = findViewById(R.id.vb_qhybrid_hand_seg);
+        final TextView btnMin = findViewById(R.id.vb_qhybrid_hand_min);
+        final TextView btnHr = findViewById(R.id.vb_qhybrid_hand_hr);
+        final TextView btnSub = findViewById(R.id.vb_qhybrid_hand_sub);
+        if (VitaBridgeUiMode.isEnabled() && handSeg != null && btnMin != null && btnHr != null && btnSub != null) {
+            final List<TextView> handButtons = Arrays.asList(btnMin, btnHr, btnSub);
+            VitaBridgeSubPageChrome.styleSegmentedTrack(handSeg, handButtons, 0);
+            for (int i = 0; i < handButtons.size(); i++) {
+                final int idx = i;
+                handButtons.get(i).setOnClickListener(v -> {
+                    handSpinner.setSelection(idx);
+                    selectedHand = HAND.values()[idx];
+                    VitaBridgeSubPageChrome.styleSegmentedTrack(handSeg, handButtons, idx);
+                    if (dialView != null) {
+                        dialView.setSingleHandAngle(0f);
+                    }
+                });
+            }
+        }
+
         for(final MOVE_BUTTON buttonDeclaration : MOVE_BUTTON.values()) {
             final Button button = findViewById(buttonDeclaration.layoutId);
 
             button.setOnClickListener(v -> {
+                if (dialView != null) {
+                    dialView.setSingleHandAngle(dialView.getSingleHandAngle() + buttonDeclaration.distance * 3f);
+                }
                 final Intent intent = new Intent(QHybridSupport.QHYBRID_COMMAND_MOVE);
                 intent.putExtra(GBDevice.EXTRA_DEVICE, device);
                 intent.putExtra("EXTRA_DISTANCE_" + selectedHand.getVariableName(), (short) buttonDeclaration.distance);

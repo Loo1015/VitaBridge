@@ -46,6 +46,8 @@ import nodomain.freeyourgadget.gadgetbridge.model.workouts.spec.WorkoutTemplateS
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 
 /**
@@ -99,6 +101,21 @@ class WorkoutTemplateListActivity : AbstractGBActivity() {
 
         binding.fab.setOnClickListener {
             showAddDialog()
+        }
+        if (VitaBridgeUiMode.isEnabled()) {
+            binding.fab.visibility = View.GONE
+            val addPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_action_new),
+            ) {
+                showAddDialog()
+            }
+            VitaBridgeSubPageChrome.wrap(
+                activity = this,
+                title = getString(R.string.pref_workout_templates_title),
+                subtitle = device.aliasOrName,
+                trailing = addPill,
+            )
         }
 
         lifecycleScope.launch {

@@ -49,6 +49,8 @@ import nodomain.freeyourgadget.gadgetbridge.entities.AudioRecording;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class AudioRecordingsActivity extends AbstractGBActivity implements MenuProvider {
     private static final Logger LOG = LoggerFactory.getLogger(AudioRecordingsActivity.class);
@@ -62,6 +64,7 @@ public class AudioRecordingsActivity extends AbstractGBActivity implements MenuP
 
     private List<AudioRecording> recordings;
     private AudioRecordingsAdapter adapter;
+    private View emptyCard;
 
     private final BroadcastReceiver fetchStatusReceiver = new BroadcastReceiver() {
         @Override
@@ -77,6 +80,7 @@ public class AudioRecordingsActivity extends AbstractGBActivity implements MenuP
             recordings.addAll(AudioRecordingsRepository.listAll(device));
             // FIXME insert only new records
             adapter.notifyDataSetChanged();
+            updateEmptyState();
         }
     };
 
@@ -94,19 +98,54 @@ public class AudioRecordingsActivity extends AbstractGBActivity implements MenuP
         wifiSessionScreen = new WifiSessionScreen(this, device);
 
         setContentView(R.layout.activity_audio_recordings);
-        addMenuProvider(this);
+        if (VitaBridgeUiMode.isEnabled()) {
+            final View refreshPill = VitaBridgeSubPageChrome.actionPill(
+                    this,
+                    getString(R.string.vb_v2_action_refresh),
+                    this::triggerRefresh
+            );
+            VitaBridgeSubPageChrome.wrap(
+                    this,
+                    getString(R.string.audio_recordings),
+                    device.getAliasOrName(),
+                    refreshPill
+            );
+        } else {
+            addMenuProvider(this);
+        }
 
         final RecyclerView audioRecordingsView = findViewById(R.id.audioRecordingsListView);
         audioRecordingsView.setLayoutManager(new LinearLayoutManager(this));
 
         recordings = AudioRecordingsRepository.listAll(device);
         adapter = new AudioRecordingsAdapter(this, recordings);
+        emptyCard = findViewById(R.id.vb_audio_empty_card);
+        adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
+            @Override
+            public void onChanged() {
+                updateEmptyState();
+            }
+
+            @Override
+            public void onItemRangeInserted(final int positionStart, final int itemCount) {
+                updateEmptyState();
+            }
+
+            @Override
+            public void onItemRangeRemoved(final int positionStart, final int itemCount) {
+                updateEmptyState();
+            }
+        });
 
         audioRecordingsView.setAdapter(adapter);
+        updateEmptyState();
 
         searchView = findViewById(R.id.audioRecordingsListSearchView);
         searchView.setIconifiedByDefault(false);
-        searchView.setVisibility(View.GONE);
+        searchView.setVisibility(VitaBridgeUiMode.isEnabled() ? View.VISIBLE : View.GONE);
+        if (VitaBridgeUiMode.isEnabled()) {
+            searchView.setQueryHint(getString(R.string.vb_v2_audio_search_hint));
+        }
         searchView.setIconified(false);
         searchView.setQuery("", false);
         searchView.clearFocus();
@@ -159,6 +198,13 @@ public class AudioRecordingsActivity extends AbstractGBActivity implements MenuP
         }
 
         return false;
+    }
+
+    private void updateEmptyState() {
+        if (!VitaBridgeUiMode.isEnabled() || emptyCard == null) {
+            return;
+        }
+        emptyCard.setVisibility(adapter == null || adapter.getItemCount() == 0 ? View.VISIBLE : View.GONE);
     }
 
     private void triggerRefresh() {

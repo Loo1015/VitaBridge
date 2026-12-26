@@ -17,17 +17,23 @@
 package nodomain.freeyourgadget.gadgetbridge.activities;
 
 import android.app.Dialog;
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -72,6 +78,8 @@ public class HeartRateDialog extends Dialog {
     TextView heart_rate_dialog_label;
     @Nullable
     private VitaBridgeStatusLampView statusLamp;
+    @Nullable
+    private AnimatorSet pulseAnimator;
     private boolean cleanedUp = false;
 
     final BroadcastReceiver mReceiver = new BroadcastReceiver() {
@@ -115,11 +123,22 @@ public class HeartRateDialog extends Dialog {
         heart_rate_dialog_label.setText(getContext().getString(R.string.heart_rate_result));
 
         if (VitaBridgeUiMode.isEnabled() && statusLamp != null) {
+            stopPulseAnimation();
             statusLamp.setLamp(
                     VitaBridgeStatusLampView.Kind.OK,
                     getContext().getString(R.string.vb_core_ui_hr_result_status),
                     false
             );
+            final View closeBtn = findViewById(R.id.vb_hr_dialog_close_btn);
+            if (closeBtn instanceof Button btn) {
+                btn.setText(R.string.vb_core_ui_close);
+                btn.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                        ContextCompat.getColor(getContext(), R.color.vb_button_primary_bg)));
+                btn.setTextColor(ContextCompat.getColor(getContext(), R.color.vb_button_primary_ink));
+                if (btn instanceof com.google.android.material.button.MaterialButton mb) {
+                    mb.setStrokeWidth(0);
+                }
+            }
         }
 
         int heartRate = 0;
@@ -225,6 +244,7 @@ public class HeartRateDialog extends Dialog {
             if (closeButton != null) {
                 closeButton.setOnClickListener(v -> cancel());
             }
+            startPulseAnimation(measurement == Measurement.SPO2 ? R.color.vb_sky : R.color.vb_coral);
         }
 
         if (measurement == Measurement.HEART_RATE && device.getDeviceCoordinator().supportsLiveOnlyHeartRateDisplay(device)) {
@@ -252,11 +272,59 @@ public class HeartRateDialog extends Dialog {
         }
     }
 
+    private void startPulseAnimation(final int colorRes) {
+        stopPulseAnimation();
+        final View ring1 = findViewById(R.id.vb_hr_pulse_ring);
+        final View ring2 = findViewById(R.id.vb_hr_pulse_ring_delay);
+        if (ring1 == null || ring2 == null) {
+            return;
+        }
+        final int strokeColor = ContextCompat.getColor(getContext(), colorRes);
+        final int strokePx = Math.max(2, VitaBridgeUiMode.dp(getContext(), 2));
+        for (final View ring : new View[]{ring1, ring2}) {
+            final GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(Color.TRANSPARENT);
+            bg.setStroke(strokePx, strokeColor);
+            ring.setBackground(bg);
+        }
+        pulseAnimator = new AnimatorSet();
+        pulseAnimator.playTogether(
+                createPulseSet(ring1, 0L),
+                createPulseSet(ring2, 900L)
+        );
+        pulseAnimator.start();
+    }
+
+    private AnimatorSet createPulseSet(final View ring, final long delayMs) {
+        final ObjectAnimator sx = ObjectAnimator.ofFloat(ring, View.SCALE_X, 0.7f, 1.15f);
+        final ObjectAnimator sy = ObjectAnimator.ofFloat(ring, View.SCALE_Y, 0.7f, 1.15f);
+        final ObjectAnimator alpha = ObjectAnimator.ofFloat(ring, View.ALPHA, 0.7f, 0f);
+        for (final ObjectAnimator anim : new ObjectAnimator[]{sx, sy, alpha}) {
+            anim.setDuration(1800L);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setRepeatMode(ValueAnimator.RESTART);
+            anim.setInterpolator(new DecelerateInterpolator());
+            anim.setStartDelay(delayMs);
+        }
+        final AnimatorSet set = new AnimatorSet();
+        set.playTogether(sx, sy, alpha);
+        return set;
+    }
+
+    private void stopPulseAnimation() {
+        if (pulseAnimator != null) {
+            pulseAnimator.cancel();
+            pulseAnimator = null;
+        }
+    }
+
     private void cleanup() {
         if (cleanedUp) {
             return;
         }
         cleanedUp = true;
+        stopPulseAnimation();
         if (device.getDeviceCoordinator().supportsLiveOnlyHeartRateDisplay(device)) {
             GBApplication.deviceService(device).onEnableRealtimeHeartRateMeasurement(false);
         }

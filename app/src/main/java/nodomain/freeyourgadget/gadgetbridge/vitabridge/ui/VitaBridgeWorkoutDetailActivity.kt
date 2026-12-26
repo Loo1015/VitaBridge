@@ -46,7 +46,6 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
 import nodomain.freeyourgadget.gadgetbridge.activities.maps.MapsTrackActivity
-import nodomain.freeyourgadget.gadgetbridge.activities.workouts.WorkoutDetailsActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityVbWorkoutDetailBinding
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
@@ -1143,33 +1142,10 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
         ).apply { this.marginEnd = marginEnd }
     }
 
-    private fun renderNativeButton(workout: UnifiedWorkout) {
-        val summaryId = workout.localSummaryId
-        val decision = VitaBridgeWorkoutDeviceResolver.resolve(
-            isLocalDb = workout.isLocalDb,
-            localSummaryId = summaryId,
-            localDeviceAddress = workout.localDeviceAddress,
-            devices = GBApplication.appOrNull()?.deviceManager?.devices.orEmpty(),
-            addressOf = { it.address },
-        )
-        if (decision !is VitaBridgeWorkoutDeviceResolver.Decision.DEVICE_FOUND) {
-            binding.vbDetailNativeBtn.isVisible = false
-            return
-        }
-        val device = decision.device
+    private fun renderNativeButton(@Suppress("UNUSED_PARAMETER") workout: UnifiedWorkout) {
+        // Legacy Gadgetbridge WorkoutDetailsActivity jump is retired in VitaBridge.
         binding.vbDetailNativeBtn.removeAllViews()
-        binding.vbDetailNativeBtn.addView(
-            VitaBridgeButtons.full(
-                context = this,
-                text = getString(R.string.vb_workout_detail_open_full),
-                tone = VitaBridgeButtons.Tone.SECONDARY,
-            ) {
-                startActivity(WorkoutDetailsActivity.createSingleWorkoutIntent(this, summaryId!!, device))
-            },
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
-        binding.vbDetailNativeBtn.isVisible = true
+        binding.vbDetailNativeBtn.isVisible = false
     }
 
     private fun renderDeleteImportedButton(workout: UnifiedWorkout) {

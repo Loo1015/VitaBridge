@@ -183,10 +183,12 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
             assertNotNull(tile.findViewById<TextView>(R.id.generic_widget_value))
         }
         val hrClose = hrRoot.findViewById<MaterialButton>(R.id.vb_hr_dialog_close_btn)
+        assertEquals(ctx.getString(R.string.vb_v2_hr_cancel), hrClose.text.toString())
         assertEquals(
-            ContextCompat.getColor(ctx, R.color.vb_button_primary_bg),
+            ContextCompat.getColor(ctx, R.color.vb_button_tonal_bg),
             hrClose.backgroundTintList?.defaultColor,
         )
+        assertNotNull(hrRoot.findViewById<View>(R.id.vb_hr_pulse_stage))
 
         // MapsTrackActivity layout via ViewBinding
         val mapsBinding = ActivityMapsTrackBinding.inflate(inflater)
@@ -196,6 +198,7 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
         assertNotNull(mapsBinding.root.findViewById<TextView>(R.id.vb_maps_title))
         assertNotNull(mapsBinding.root.findViewById<View>(R.id.vb_maps_settings))
         assertNotNull(mapsBinding.root.findViewById<View>(R.id.vb_maps_loading))
+        assertNotNull(mapsBinding.root.findViewById<View>(R.id.vb_maps_summary_card))
 
         // FwAppInstallerActivity layout
         val installerRoot = inflater.inflate(R.layout.activity_appinstaller, null)
@@ -234,6 +237,7 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
         assertNotNull(amRoot.findViewById<TabLayout>(R.id.charts_pagerTabStrip))
         assertNotNull(amRoot.findViewById<ViewPager2>(R.id.appmanager_pager))
         val fab = amRoot.findViewById<FloatingActionButton>(R.id.fab)
+        assertEquals(View.GONE, fab.visibility)
         assertEquals(
             ContextCompat.getColor(ctx, R.color.vb_button_primary_bg),
             fab.backgroundTintList?.defaultColor,
@@ -242,6 +246,9 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
             ContextCompat.getColor(ctx, R.color.vb_button_primary_ink),
             fab.imageTintList?.defaultColor,
         )
+        val installPill = amRoot.findViewById<TextView>(R.id.vb_appmanager_install_pill)
+        assertNotNull(installPill)
+        assertEquals(View.VISIBLE, installPill.visibility)
         assertNotNull(amRoot.findViewById<FloatingActionButton>(R.id.fab_new))
         assertNotNull(amRoot.findViewById<FloatingActionButton>(R.id.fab_store))
 
@@ -280,6 +287,12 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
 
             assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.heart_rate_dialog_loading_layout).visibility)
             assertEquals(View.GONE, dialog.findViewById<View>(R.id.heart_rate_dialog_results_layout).visibility)
+            val actionBtn = dialog.findViewById<MaterialButton>(R.id.vb_hr_dialog_close_btn)
+            assertEquals(ctx.getString(R.string.vb_v2_hr_cancel), actionBtn.text.toString())
+            assertEquals(
+                ContextCompat.getColor(ctx, R.color.vb_button_tonal_bg),
+                actionBtn.backgroundTintList?.defaultColor,
+            )
 
             val sampleIntent = Intent(DeviceService.ACTION_REALTIME_SAMPLES).apply {
                 putExtra(GBDevice.EXTRA_DEVICE, device)
@@ -291,8 +304,13 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
             assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.heart_rate_dialog_results_layout).visibility)
             val hrValue = dialog.findViewById<View>(R.id.heart_rate_measurements1).findViewById<TextView>(R.id.generic_widget_value)
             assertEquals("72", hrValue.text.toString())
+            assertEquals(ctx.getString(R.string.vb_core_ui_close), actionBtn.text.toString())
+            assertEquals(
+                ContextCompat.getColor(ctx, R.color.vb_button_primary_bg),
+                actionBtn.backgroundTintList?.defaultColor,
+            )
 
-            dialog.findViewById<View>(R.id.vb_hr_dialog_close_btn).performClick()
+            actionBtn.performClick()
             assertFalse(dialog.isShowing)
         } finally {
             if (dialog.isShowing) dialog.dismiss()
@@ -413,14 +431,47 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
             assertNotNull(activity.findViewById<ViewPager2>(R.id.appmanager_pager).adapter)
 
             val fab = activity.findViewById<FloatingActionButton>(R.id.fab)
-            assertEquals(View.VISIBLE, fab.visibility)
-            assertEquals(
-                ContextCompat.getColor(activity, R.color.vb_button_primary_bg),
-                fab.backgroundTintList?.defaultColor,
-            )
+            assertEquals(View.GONE, fab.visibility)
+            val installPill = activity.findViewById<TextView>(R.id.vb_appmanager_install_pill)
+            assertNotNull(installPill)
+            assertEquals(View.VISIBLE, installPill.visibility)
+            assertEquals(activity.getString(R.string.vb_v2_appmgr_install), installPill.text.toString())
 
             activity.findViewById<View>(R.id.vb_appmanager_back).performClick()
             assertTrue(activity.isFinishing)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun showFindDeviceDialogForEarbudsUsesSingleStepReadyStartStopFlow() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val ctx = ContextThemeWrapper(controller.get(), R.style.GadgetbridgeTheme)
+        val earbuds = GBDevice("AA:BB:CC:DD:EE:44", "Soundpeats Q3 Pro", null, null, DeviceType.SOUNDPEATS_Q3_PRO).apply {
+            setState(GBDevice.State.INITIALIZED)
+        }
+        try {
+            DefaultDeviceCardItems.showFindDeviceDialog(ctx, earbuds)
+            assertTrue("Earbuds must wait for explicit Start before ringing", drainFindDeviceIntents().isEmpty())
+
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            assertTrue(dialog.isShowing)
+            val actionBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            assertEquals(ctx.getString(R.string.vb_core_ui_find_start), actionBtn.text.toString())
+
+            actionBtn.performClick()
+            val startIntents = drainFindDeviceIntents()
+            assertEquals(1, startIntents.size)
+            assertTrue(startIntents[0].getBooleanExtra(DeviceService.EXTRA_FIND_START, false))
+            assertEquals(ctx.getString(R.string.vb_core_ui_find_stop), actionBtn.text.toString())
+
+            actionBtn.performClick()
+            assertFalse(dialog.isShowing)
+            val stopIntents = drainFindDeviceIntents()
+            assertEquals(1, stopIntents.size)
+            assertFalse(stopIntents[0].getBooleanExtra(DeviceService.EXTRA_FIND_START, true))
         } finally {
             controller.pause().stop().destroy()
         }

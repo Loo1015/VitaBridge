@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vb_v2_battery_prev">Previous period</string>
+    <string name="vb_v2_battery_next">Next period</string>
+    <string name="vb_v2_appmgr_install">Install file</string>
+    <string name="vb_v2_hr_cancel">Cancel</string>
+    <string name="vb_v2_find_hint_earbuds">Make sure earbuds are out of your ears before ringing.</string>
+    <string name="vb_v2_find_ready">Ready</string>
+    <string name="vb_v2_find_all">All</string>
+    <string name="vb_v2_find_left">Left</string>
+    <string name="vb_v2_find_right">Right</string>
+    <string name="vb_v2_maps_distance">Distance (km)</string>
+    <string name="vb_v2_maps_duration">Duration</string>
+    <string name="vb_v2_maps_pace">Avg pace</string>
+    <string name="vb_v2_hr_save">Save</string>
+    <string name="vb_v2_hr_formula">Formula</string>
+    <string name="vb_v2_hr_formula_sub">Default percentage thresholds for zones</string>
+    <string name="vb_v2_music_upload">Upload</string>
+    <string name="vb_v2_music_new_playlist">+ New</string>
+    <string name="vb_v2_music_empty_title">No music loaded</string>
+    <string name="vb_v2_music_empty_desc">Timed out waiting for the watch. Make sure it is connected and supports local music storage.</string>
+    <string name="vb_v2_music_empty_list_desc">No tracks found in this playlist yet.</string>
+    <string name="vb_v2_music_retry">Reload</string>
+    <string name="vb_v2_music_selected">%1$d selected</string>
+    <string name="vb_v2_action_add">Add</string>
+    <string name="vb_v2_action_new">New</string>
+    <string name="vb_v2_action_refresh">Refresh</string>
+    <string name="vb_v2_action_upload">Upload</string>
+    <string name="vb_v2_cal_title">Hand calibration</string>
+    <string name="vb_v2_cal_hour">Hour</string>
+    <string name="vb_v2_cal_minute">Minute</string>
+    <string name="vb_v2_cal_second">Second</string>
+    <string name="vb_v2_cal_sub">Sub-dial</string>
+    <string name="vb_v2_cal_readout">Watch time: %1$02d:%2$02d:%3$02d</string>
+    <string name="vb_v2_cal_dial_hint">Adjust until the dial below matches the physical hands</string>
+    <string name="vb_v2_withings_app">App rotation</string>
+    <string name="vb_v2_withings_crown">Crown mode</string>
+    <string name="vb_v2_audio_empty_title">No recordings yet</string>
+    <string name="vb_v2_audio_empty_desc">Voice memos synced from your watch will appear here.</string>
+    <string name="vb_v2_audio_search_hint">Search recordings…</string>
+</resources>

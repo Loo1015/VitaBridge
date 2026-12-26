@@ -21,10 +21,12 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -34,6 +36,7 @@ import android.widget.ArrayAdapter;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -44,6 +47,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.PopupMenu;
+import androidx.core.content.ContextCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -55,6 +59,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -70,6 +75,9 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceMusic;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceMusicPlaylist;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.GridAutoFitLayoutManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class MusicManagerActivity extends AbstractGBActivity {
     private static final Logger LOG = LoggerFactory.getLogger(MusicManagerActivity.class);
@@ -82,7 +90,10 @@ public class MusicManagerActivity extends AbstractGBActivity {
     protected GBDevice mGBDevice = null;
 
     private View loadingView = null;
+    private View emptyCard = null;
+    private LinearLayout playlistChipsContainer = null;
     private TextView musicDeviceInfo = null;
+    private boolean loadTimedOut = false;
 
     private final List<GBDeviceMusic> allMusic = new ArrayList<>();
 
@@ -97,6 +108,7 @@ public class MusicManagerActivity extends AbstractGBActivity {
 
     private FloatingActionButton fabMusicUpload;
     private FloatingActionButton fabMusicPlaylistAdd;
+    private View uploadPill;
 
 
     private MaterialToolbar bottomToolbar;
@@ -119,8 +131,12 @@ public class MusicManagerActivity extends AbstractGBActivity {
     Runnable loadingRunnable = new Runnable() {
         @Override
         public void run() {
-            GB.toast(getString(R.string.music_error), Toast.LENGTH_SHORT, GB.ERROR);
+            loadTimedOut = true;
+            if (!VitaBridgeUiMode.isEnabled()) {
+                GB.toast(getString(R.string.music_error), Toast.LENGTH_SHORT, GB.ERROR);
+            }
             stopLoading();
+            updateEmptyState();
         }
     };
 
@@ -137,6 +153,25 @@ public class MusicManagerActivity extends AbstractGBActivity {
         }
         if (mGBDevice == null) {
             throw new IllegalArgumentException("Must provide a device when invoking this activity");
+        }
+
+        if (VitaBridgeUiMode.isEnabled()) {
+            uploadPill = VitaBridgeSubPageChrome.actionPill(
+                    this,
+                    getString(R.string.vb_v2_music_upload),
+                    () -> {
+                        final View fab = findViewById(R.id.fab_music_upload);
+                        if (fab != null) {
+                            fab.performClick();
+                        }
+                    }
+            );
+            VitaBridgeSubPageChrome.wrap(
+                    this,
+                    getString(R.string.title_activity_musicmanager),
+                    mGBDevice.getAliasOrName(),
+                    uploadPill
+            );
         }
 
         wifiSessionScreen = new WifiSessionScreen(this, mGBDevice);
@@ -176,6 +211,17 @@ public class MusicManagerActivity extends AbstractGBActivity {
 
         RecyclerView musicListView = findViewById(R.id.music_songs_list);
         loadingView = findViewById(R.id.music_loading);
+        emptyCard = findViewById(R.id.vb_music_empty_card);
+        playlistChipsContainer = findViewById(R.id.vb_music_playlist_chips);
+        final View retryBtn = findViewById(R.id.vb_music_empty_retry);
+        if (retryBtn != null) {
+            retryBtn.setOnClickListener(v -> wifiSessionScreen.runWhenReady(() -> {
+                loadTimedOut = false;
+                if (emptyCard != null) emptyCard.setVisibility(View.GONE);
+                startLoading(8000);
+                GBApplication.deviceService(mGBDevice).onMusicListReq();
+            }, null));
+        }
 
         musicDeviceInfo = findViewById(R.id.music_device_info);
 
@@ -301,8 +347,13 @@ public class MusicManagerActivity extends AbstractGBActivity {
         }
         if(count > 0) {
             hideActionButtons();
+            if (uploadPill != null) {
+                uploadPill.setVisibility(View.GONE);
+            }
             bottomToolbar.setVisibility(View.VISIBLE);
-            selectionInfo.setText("" + count);
+            selectionInfo.setText(VitaBridgeUiMode.isEnabled()
+                    ? getString(R.string.vb_v2_music_selected, count)
+                    : ("" + count));
             if(playlists.size() <= 1) {
                 selectionAddPlaylist.setVisibility(View.GONE);
             } else {
@@ -311,17 +362,29 @@ public class MusicManagerActivity extends AbstractGBActivity {
             selectionDelete.setVisibility(deleteSupported ? View.VISIBLE : View.GONE);
         } else {
             bottomToolbar.setVisibility(View.GONE);
+            if (uploadPill != null) {
+                uploadPill.setVisibility(View.VISIBLE);
+            }
             showActionButtons();
         }
     }
 
     private void hideActionButtons() {
+        if (VitaBridgeUiMode.isEnabled()) {
+            fabMusicUpload.setVisibility(View.GONE);
+            fabMusicPlaylistAdd.setVisibility(View.GONE);
+            return;
+        }
         fabMusicUpload.hide();
         fabMusicPlaylistAdd.hide();
-
     }
 
     private void showActionButtons() {
+        if (VitaBridgeUiMode.isEnabled()) {
+            fabMusicUpload.setVisibility(View.GONE);
+            fabMusicPlaylistAdd.setVisibility(View.GONE);
+            return;
+        }
         fabMusicUpload.show();
         if(maxPlaylistCount > 0) {
             fabMusicPlaylistAdd.show();
@@ -357,6 +420,107 @@ public class MusicManagerActivity extends AbstractGBActivity {
             musicList.addAll(filtered);
         }
         musicAdapter.notifyDataSetChanged();
+        renderPlaylistChips();
+        updateEmptyState();
+    }
+
+    private void updateEmptyState() {
+        if (!VitaBridgeUiMode.isEnabled() || emptyCard == null) return;
+        final boolean showEmpty = (loadingView == null || loadingView.getVisibility() != View.VISIBLE)
+                && musicList.isEmpty();
+        emptyCard.setVisibility(showEmpty ? View.VISIBLE : View.GONE);
+        if (showEmpty) {
+            final TextView t = findViewById(R.id.vb_music_empty_title);
+            final TextView d = findViewById(R.id.vb_music_empty_desc);
+            if (t != null) t.setText(R.string.vb_v2_music_empty_title);
+            if (d != null) d.setText(loadTimedOut
+                    ? R.string.vb_v2_music_empty_desc
+                    : R.string.vb_v2_music_empty_list_desc);
+        }
+    }
+
+    private void renderPlaylistChips() {
+        if (!VitaBridgeUiMode.isEnabled() || playlistChipsContainer == null) return;
+        playlistChipsContainer.removeAllViews();
+        final int selectedPos = playlistsSpinner != null ? Math.max(0, playlistsSpinner.getSelectedItemPosition()) : 0;
+        final int gap = VitaBridgeUiMode.dp(this, 6);
+        final int padH = VitaBridgeUiMode.dp(this, 13);
+        final int heightPx = VitaBridgeUiMode.dp(this, 32);
+
+        for (int i = 0; i < playlists.size(); i++) {
+            final int idx = i;
+            final GBDeviceMusicPlaylist pl = playlists.get(i);
+            final boolean selected = i == selectedPos;
+            final int count = pl.getId() == 0 ? allMusic.size()
+                    : (pl.getMusicIds() != null ? pl.getMusicIds().size() : 0);
+            final String label = pl.getName() + " (" + count + ")";
+            final TextView chip = new TextView(this);
+            chip.setText(label);
+            chip.setTextSize(12.5f);
+            chip.setTypeface(null, Typeface.BOLD);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(padH, 0, padH, 0);
+            chip.setMaxLines(1);
+            chip.setBackgroundResource(selected ? R.drawable.vb_bg_pill_selected : R.drawable.vb_bg_pill_sunk);
+            chip.setTextColor(ContextCompat.getColor(this,
+                    selected ? R.color.vb_button_primary_ink : R.color.vb_ink2));
+            chip.setOnClickListener(v -> {
+                if (selected && pl.getId() != 0) {
+                    showPlaylistActions(pl);
+                    return;
+                }
+                if (playlistsSpinner != null) {
+                    playlistsSpinner.setSelection(idx);
+                }
+                musicAdapter.clearSelectedItems();
+                updateCurrentMusicList();
+            });
+            if (pl.getId() != 0) {
+                chip.setOnLongClickListener(v -> {
+                    showPlaylistActions(pl);
+                    return true;
+                });
+            }
+            final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, heightPx);
+            lp.setMarginEnd(gap);
+            playlistChipsContainer.addView(chip, lp);
+        }
+        if (maxPlaylistCount > 0) {
+            final TextView addChip = new TextView(this);
+            addChip.setText(R.string.vb_v2_music_new_playlist);
+            addChip.setTextSize(12.5f);
+            addChip.setTypeface(null, Typeface.BOLD);
+            addChip.setGravity(Gravity.CENTER);
+            addChip.setPadding(padH, 0, padH, 0);
+            addChip.setBackgroundResource(R.drawable.vb_bg_pill_sunk);
+            addChip.setTextColor(ContextCompat.getColor(this, R.color.vb_ink2));
+            addChip.setOnClickListener(v -> addMusicPlaylist());
+            playlistChipsContainer.addView(addChip, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, heightPx));
+        }
+    }
+
+    private void showPlaylistActions(final GBDeviceMusicPlaylist playlist) {
+        if (playlist == null || playlist.getId() == 0) return;
+        final List<VitaBridgeDialogs.ChoiceItem> items = Arrays.asList(
+                new VitaBridgeDialogs.ChoiceItem(getString(R.string.music_rename_playlist), null),
+                new VitaBridgeDialogs.ChoiceItem(getString(R.string.music_delete), null)
+        );
+        VitaBridgeDialogs.showActionList(
+                this,
+                playlist.getName(),
+                items,
+                getString(R.string.cancel),
+                index -> {
+                    if (index == 0) {
+                        renameMusicPlaylist(playlist);
+                    } else if (index == 1) {
+                        deleteMusicPlaylist(playlist);
+                    }
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 
     private void initPlaylists() {
@@ -374,14 +538,16 @@ public class MusicManagerActivity extends AbstractGBActivity {
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, filter);
 
         wifiSessionScreen.runWhenReady(() -> {
-            // Load music data without timeout
-            startLoading(0);
+            loadTimedOut = false;
+            if (emptyCard != null) emptyCard.setVisibility(View.GONE);
+            startLoading(VitaBridgeUiMode.isEnabled() ? 8000 : 0);
             GBApplication.deviceService(mGBDevice).onMusicListReq();
         }, this::finish);
     }
 
     @Override
     public void onStop() {
+        loadingTimeout.removeCallbacks(loadingRunnable);
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mReceiver);
         super.onStop();
     }
@@ -741,8 +907,8 @@ public class MusicManagerActivity extends AbstractGBActivity {
                         LOG.info("got music list or playlist from device");
                         musicListFromDevice(intent);
                     } else if (type == 10) {
-                        updateCurrentMusicList();
                         stopLoading();
+                        updateCurrentMusicList();
                     }
                     break;
                 }

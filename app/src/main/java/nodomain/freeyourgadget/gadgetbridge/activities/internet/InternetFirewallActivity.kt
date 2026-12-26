@@ -34,6 +34,8 @@ import nodomain.freeyourgadget.gadgetbridge.entities.InternetFirewallRuleDao
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.internet.FirewallAction
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getDevice
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 
@@ -59,6 +61,21 @@ class InternetFirewallActivity : AbstractGBActivity() {
 
         // FAB
         binding.fabAddDomain.setOnClickListener { showDomainDialog(null) }
+        if (VitaBridgeUiMode.isEnabled()) {
+            binding.fabAddDomain.visibility = View.GONE
+            val addPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_action_add),
+            ) {
+                showDomainDialog(null)
+            }
+            VitaBridgeSubPageChrome.wrap(
+                activity = this,
+                title = getString(R.string.permission_internet_access_title),
+                subtitle = device?.aliasOrName,
+                trailing = addPill,
+            )
+        }
 
         // Show empty state initially, will be hidden if rules exist after load
         updateEmptyState(true)

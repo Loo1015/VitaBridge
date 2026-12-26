@@ -26,6 +26,8 @@ import nodomain.freeyourgadget.gadgetbridge.util.FileUtils
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.internethelper.InternetHelperFtpClient
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import nodomain.freeyourgadget.internethelper.aidl.ftp.FtpEntry
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
@@ -48,6 +50,7 @@ class FtpFileBrowserActivity : AbstractGBActivity(), MenuProvider {
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private lateinit var path: String
+    private var chromeHandle: VitaBridgeSubPageChrome.Handle? = null
 
     private val parentDirCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -91,7 +94,23 @@ class FtpFileBrowserActivity : AbstractGBActivity(), MenuProvider {
 
         binding = ActivityFtpFileBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        addMenuProvider(this)
+        if (VitaBridgeUiMode.isEnabled()) {
+            val uploadPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_action_upload),
+            ) {
+                sessionScreen.holdForPicker()
+                uploadLauncher.launch(arrayOf("*/*"))
+            }
+            chromeHandle = VitaBridgeSubPageChrome.wrap(
+                activity = this,
+                title = getString(R.string.ftp_file_browser),
+                subtitle = path,
+                trailing = uploadPill,
+            )
+        } else {
+            addMenuProvider(this)
+        }
         onBackPressedDispatcher.addCallback(this, parentDirCallback)
 
         adapter = FtpFileBrowserAdapter(
@@ -182,6 +201,7 @@ class FtpFileBrowserActivity : AbstractGBActivity(), MenuProvider {
                 path = newPath
                 parentDirCallback.isEnabled = path != session.rootDir
                 supportActionBar?.subtitle = path
+                chromeHandle?.setSubtitle(path)
                 adapter.setEntries(entries)
             }
         }

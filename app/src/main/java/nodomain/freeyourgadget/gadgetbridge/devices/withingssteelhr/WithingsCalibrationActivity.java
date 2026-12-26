@@ -22,11 +22,14 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.Arrays;
 import java.util.List;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
@@ -36,6 +39,8 @@ import nodomain.freeyourgadget.gadgetbridge.devices.withingsscanwatch.WithingsSc
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.withingssteelhr.WithingsBaseDeviceSupport;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class WithingsCalibrationActivity extends AbstractGBActivity {
 
@@ -82,6 +87,14 @@ public class WithingsCalibrationActivity extends AbstractGBActivity {
             Toast.makeText(this, R.string.watch_not_connected, Toast.LENGTH_LONG).show();
             finish();
             return;
+        }
+
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeSubPageChrome.wrap(
+                    this,
+                    getString(R.string.vb_v2_cal_title),
+                    device.getAliasOrName()
+            );
         }
 
         initView();
@@ -166,10 +179,34 @@ public class WithingsCalibrationActivity extends AbstractGBActivity {
 
         // Mode toggle
         RadioGroup modeGroup = findViewById(R.id.withings_calibration_mode_group);
+        ViewGroup modeSeg = findViewById(R.id.vb_withings_mode_seg);
+        TextView modeAppBtn = findViewById(R.id.vb_withings_mode_app_btn);
+        TextView modeCrownBtn = findViewById(R.id.vb_withings_mode_crown_btn);
+        RadioButton modeAppRadio = findViewById(R.id.withings_calibration_mode_app);
+        RadioButton modeCrownRadio = findViewById(R.id.withings_calibration_mode_crown);
 
         // Steel HR has no crown
         if (device.getType() == DeviceType.WITHINGS_STEEL_HR) {
             modeGroup.setVisibility(View.GONE);
+            if (modeSeg != null) modeSeg.setVisibility(View.GONE);
+        } else if (VitaBridgeUiMode.isEnabled() && modeSeg != null && modeAppBtn != null && modeCrownBtn != null) {
+            modeGroup.setVisibility(View.GONE);
+            List<TextView> modeButtons = Arrays.asList(modeAppBtn, modeCrownBtn);
+            VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, crownMode ? 1 : 0);
+            modeAppBtn.setOnClickListener(v -> {
+                if (!crownMode) return;
+                if (modeAppRadio != null) modeAppRadio.setChecked(true);
+                crownMode = false;
+                VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, 0);
+                updateUI();
+            });
+            modeCrownBtn.setOnClickListener(v -> {
+                if (crownMode) return;
+                if (modeCrownRadio != null) modeCrownRadio.setChecked(true);
+                crownMode = true;
+                VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, 1);
+                updateUI();
+            });
         } else {
             modeGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
                 @Override

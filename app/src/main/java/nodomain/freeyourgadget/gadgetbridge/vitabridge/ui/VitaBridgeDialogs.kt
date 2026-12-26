@@ -164,6 +164,23 @@ object VitaBridgeDialogs {
     ) { _, selection -> onConfirm(selection) }.also { it.show() }
 
     @JvmStatic
+    fun showMultiChoiceWithAuxiliary(
+        context: Context,
+        title: CharSequence,
+        items: List<ChoiceItem>,
+        checked: BooleanArray,
+        positiveLabel: CharSequence = context.getText(android.R.string.ok),
+        negativeLabel: CharSequence = context.getText(android.R.string.cancel),
+        auxiliaryLabel: CharSequence,
+        onAuxiliary: Runnable,
+        onConfirm: (BooleanArray) -> Unit,
+    ): AlertDialog = buildMultiChoice(
+        context, title, items, checked, null, positiveLabel, negativeLabel, null,
+        auxiliaryLabel = auxiliaryLabel,
+        onAuxiliary = { onAuxiliary.run() },
+    ) { _, selection -> onConfirm(selection) }.also { it.show() }
+
+    @JvmStatic
     fun createMultiChoiceDialog(
         context: Context,
         title: CharSequence?,
@@ -191,6 +208,8 @@ object VitaBridgeDialogs {
         icon: Drawable?,
         groupTitles: Map<Int, CharSequence> = emptyMap(),
         onToggle: DialogInterface.OnMultiChoiceClickListener? = null,
+        auxiliaryLabel: CharSequence? = null,
+        onAuxiliary: (() -> Unit)? = null,
         onConfirm: (AlertDialog, BooleanArray) -> Unit,
     ): AlertDialog {
         require(checked.size == items.size)
@@ -199,6 +218,9 @@ object VitaBridgeDialogs {
         card.addChoices(items, ChoiceKind.MULTI, { current[it] }, groupTitles) { index ->
             current[index] = !current[index]
             onToggle?.onClick(card.dialog, index, current[index])
+        }
+        if (!auxiliaryLabel.isNullOrEmpty() && onAuxiliary != null) {
+            card.addAuxiliaryAction(auxiliaryLabel, onAuxiliary)
         }
         card.addActions(negativeLabel, positiveLabel) {
             onConfirm(card.dialog, current.copyOf())
@@ -271,10 +293,11 @@ object VitaBridgeDialogs {
         bodyView: View,
         positiveLabel: CharSequence,
         negativeLabel: CharSequence? = context.getText(android.R.string.cancel),
+        hasInput: Boolean = true,
         onCancel: (() -> Unit)? = null,
         onPositive: (dialog: AlertDialog, positiveButton: Button) -> Unit,
     ): AlertDialog {
-        val card = Card(context, title, subtitle, hasInput = true)
+        val card = Card(context, title, subtitle, hasInput = hasInput)
         card.addCustomView(bodyView, topDp = 12)
         var positiveBtn: Button? = null
         positiveBtn = card.addActions(negativeLabel, positiveLabel, onCancel = onCancel) {

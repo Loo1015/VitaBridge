@@ -72,6 +72,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.BatteryConfig;
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceBatteryMapper;
 
@@ -223,6 +224,17 @@ public class BatteryInfoActivity extends AbstractGBActivity {
                 pill.setOnClickListener(v -> applyTimeSpan(spanIndex));
                 vbRangePills.add(pill);
             }
+        }
+
+        final View datePrev = findViewById(R.id.vb_battery_date_prev);
+        if (datePrev != null) {
+            VitaBridgeUiMode.applyRippleForeground(datePrev, 999);
+            datePrev.setOnClickListener(v -> shiftPeriod(-1));
+        }
+        final View dateNext = findViewById(R.id.vb_battery_date_next);
+        if (dateNext != null) {
+            VitaBridgeUiMode.applyRippleForeground(dateNext, 999);
+            dateNext.setOnClickListener(v -> shiftPeriod(1));
         }
 
         if (batteryStatusTimeSpanSeekbar != null) {
@@ -400,8 +412,28 @@ public class BatteryInfoActivity extends AbstractGBActivity {
         }
     }
 
+    private void shiftPeriod(final int direction) {
+        final int now = (int) (System.currentTimeMillis() / 1000);
+        final int updated = switch (selectedSpanIndex) {
+            case 0 -> DateTimeUtils.shiftDays(timeTo, direction);
+            case 1 -> DateTimeUtils.shiftDays(timeTo, direction * 7);
+            case 2 -> DateTimeUtils.shiftDays(timeTo, direction * 14);
+            case 3 -> DateTimeUtils.shiftMonths(timeTo, direction);
+            case 4 -> DateTimeUtils.shiftMonths(timeTo, direction * 6);
+            case 5 -> DateTimeUtils.shiftMonths(timeTo, direction * 12);
+            default -> DateTimeUtils.shiftDays(timeTo, direction * 14);
+        };
+        timeTo = Math.min(updated, now);
+        applyTimeSpan(selectedSpanIndex);
+    }
+
     private void updateRangePillSelection() {
         if (vbRangePills.isEmpty()) {
+            return;
+        }
+        final android.view.ViewGroup container = findViewById(R.id.vb_battery_range_pills);
+        if (container != null) {
+            VitaBridgeSubPageChrome.styleSegmentedTrack(container, vbRangePills, selectedSpanIndex);
             return;
         }
         final int selectedBg = ContextCompat.getColor(this, R.color.vb_today_pill_bg);
@@ -497,56 +529,128 @@ public class BatteryInfoActivity extends AbstractGBActivity {
             return;
         }
 
-        final int selectedBg = ContextCompat.getColor(this, R.color.vb_today_pill_bg);
-        final int selectedInk = ContextCompat.getColor(this, R.color.vb_today_pill_day);
+        final int selectedBorder = ContextCompat.getColor(this, R.color.vb_button_primary_bg);
+        final int selectedBg = ContextCompat.getColor(this, R.color.vb_sheet);
         final int unselectedBg = ContextCompat.getColor(this, R.color.vb_sunk);
-        final int unselectedInk = ContextCompat.getColor(this, R.color.vb_ink2);
-        final int padH = VitaBridgeUiMode.dp(this, 14);
-        final int padV = VitaBridgeUiMode.dp(this, 8);
-        final int gap = VitaBridgeUiMode.dp(this, 8);
-        final float radius = VitaBridgeUiMode.dp(this, 999);
+        final int ink = ContextCompat.getColor(this, R.color.vb_ink);
+        final int ink2 = ContextCompat.getColor(this, R.color.vb_ink2);
+        final int ink3 = ContextCompat.getColor(this, R.color.vb_ink3);
+        final int padH = VitaBridgeUiMode.dp(this, 10);
+        final int padV = VitaBridgeUiMode.dp(this, 9);
+        final int gap = VitaBridgeUiMode.dp(this, 6);
+        final float radius = VitaBridgeUiMode.dp(this, 14);
+        final int strokeW = Math.max(1, Math.round(1.5f * getResources().getDisplayMetrics().density));
+
+        final boolean fitEqualGrid = slots.size() <= 3;
+        final android.view.ViewGroup.LayoutParams containerLp = vbBatterySwitcherContainer.getLayoutParams();
+        if (containerLp != null) {
+            containerLp.width = fitEqualGrid
+                    ? android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                    : android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+            vbBatterySwitcherContainer.setLayoutParams(containerLp);
+        }
+        if (vbBatterySwitcherScroll instanceof android.widget.HorizontalScrollView hsv) {
+            hsv.setFillViewport(fitEqualGrid);
+        }
 
         for (int i = 0; i < slots.size(); i++) {
             final BatteryCellSlot slot = slots.get(i);
             final boolean selected = slot.index == batteryIndex;
             final String shortLabel = resolveCellShortLabel(slot);
             final int level = gbDevice.getBatteryLevel(slot.index);
-            final String pillText = (level >= 0 && level <= 100)
-                    ? getString(R.string.vb_battery_cell_pill_with_level, shortLabel, level)
-                    : shortLabel;
+            final boolean hasLevel = level >= 0 && level <= 100;
+            final String levelText = hasLevel
+                    ? String.format(Locale.ROOT, "%d%%", level)
+                    : getString(R.string.vb_battery_level_unknown);
 
-            final TextView pill = new TextView(this);
-            pill.setTag(slot.index);
-            pill.setText(pillText);
-            pill.setTextSize(13f);
-            pill.setTypeface(null, Typeface.BOLD);
-            pill.setGravity(Gravity.CENTER);
-            pill.setMaxLines(1);
-            pill.setEllipsize(TextUtils.TruncateAt.END);
-            pill.setIncludeFontPadding(false);
-            pill.setFontFeatureSettings("tnum");
-            pill.setMinimumHeight(VitaBridgeUiMode.dp(this, 36));
-            pill.setPadding(padH, padV, padH, padV);
-            pill.setSelected(selected);
-            pill.setTextColor(selected ? selectedInk : unselectedInk);
+            final LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setTag(slot.index);
+            cell.setPadding(padH, padV, padH, padV);
+            cell.setSelected(selected);
+            cell.setContentDescription(hasLevel
+                    ? getString(R.string.vb_battery_cell_pill_with_level, shortLabel, level)
+                    : shortLabel);
             final GradientDrawable bg = new GradientDrawable();
             bg.setShape(GradientDrawable.RECTANGLE);
             bg.setCornerRadius(radius);
             bg.setColor(selected ? selectedBg : unselectedBg);
-            pill.setBackground(bg);
-            VitaBridgeUiMode.applyRippleForeground(pill, 999);
-            pill.setClickable(true);
-            pill.setFocusable(true);
-            pill.setOnClickListener(v -> selectBatteryIndex(slot.index));
+            if (selected) {
+                bg.setStroke(strokeW, selectedBorder);
+            }
+            cell.setBackground(bg);
+            VitaBridgeUiMode.applyRippleForeground(cell, 14);
+            cell.setClickable(true);
+            cell.setFocusable(true);
+            cell.setOnClickListener(v -> selectBatteryIndex(slot.index));
 
-            final LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            final LinearLayout topRow = new LinearLayout(this);
+            topRow.setOrientation(LinearLayout.HORIZONTAL);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+            final TextView nameTv = new TextView(this);
+            nameTv.setText(shortLabel);
+            nameTv.setTextSize(12f);
+            nameTv.setTypeface(null, Typeface.BOLD);
+            nameTv.setTextColor(ink2);
+            nameTv.setMaxLines(1);
+            nameTv.setEllipsize(TextUtils.TruncateAt.END);
+            topRow.addView(nameTv, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            final String badge = (slot.labelRes == R.string.left_earbud) ? "L"
+                    : (slot.labelRes == R.string.right_earbud) ? "R"
+                    : (slot.labelRes == R.string.battery_case) ? "C"
+                    : String.valueOf(slot.index + 1);
+            final TextView badgeTv = new TextView(this);
+            badgeTv.setText(badge);
+            badgeTv.setTextSize(11f);
+            badgeTv.setTextColor(ink3);
+            topRow.addView(badgeTv);
+            cell.addView(topRow);
+
+            final TextView valTv = new TextView(this);
+            valTv.setText(levelText);
+            valTv.setTextSize(20f);
+            Typeface numTypeface = null;
+            try {
+                numTypeface = androidx.core.content.res.ResourcesCompat.getFont(this, R.font.vb_num);
+            } catch (final Exception ignored) {
+                // Robolectric API 24 cannot resolve XML font resources; fall back cleanly.
+            }
+            valTv.setTypeface(numTypeface, Typeface.BOLD);
+            valTv.setIncludeFontPadding(false);
+            valTv.setFontFeatureSettings("tnum");
+            valTv.setTextColor(ink);
+            final LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
             );
+            valLp.topMargin = VitaBridgeUiMode.dp(this, 4);
+            valLp.bottomMargin = VitaBridgeUiMode.dp(this, 6);
+            cell.addView(valTv, valLp);
+
+            final LinearProgressIndicator miniBar = new LinearProgressIndicator(this);
+            miniBar.setMax(100);
+            miniBar.setTrackThickness(VitaBridgeUiMode.dp(this, 5));
+            miniBar.setTrackCornerRadius(VitaBridgeUiMode.dp(this, 3));
+            miniBar.setTrackColor(ContextCompat.getColor(this, selected ? R.color.vb_sunk : R.color.vb_hair));
+            final int barColorRes = !hasLevel ? R.color.vb_ink4
+                    : level <= 10 ? R.color.vb_coral
+                    : level <= 20 ? R.color.vb_amber
+                    : R.color.vb_leaf;
+            miniBar.setIndicatorColor(ContextCompat.getColor(this, barColorRes));
+            miniBar.setProgressCompat(hasLevel ? level : 0, false);
+            cell.addView(miniBar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+            ));
+
+            final LinearLayout.LayoutParams lp = fitEqualGrid
+                    ? new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    : new LinearLayout.LayoutParams(VitaBridgeUiMode.dp(this, 108), LinearLayout.LayoutParams.WRAP_CONTENT);
             if (i < slots.size() - 1) {
                 lp.setMarginEnd(gap);
             }
-            vbBatterySwitcherContainer.addView(pill, lp);
+            vbBatterySwitcherContainer.addView(cell, lp);
         }
     }
 
@@ -675,7 +779,7 @@ public class BatteryInfoActivity extends AbstractGBActivity {
                 } else if (clamped <= 20) {
                     colorRes = R.color.vb_amber;
                 } else {
-                    colorRes = R.color.vb_teal_ink;
+                    colorRes = R.color.vb_leaf;
                 }
                 vbBatteryLevelBar.setIndicatorColor(ContextCompat.getColor(this, colorRes));
             }

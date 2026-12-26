@@ -16,6 +16,9 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityMultipointPairin
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableArrayListCompat
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 
 class MultipointPairingActivity : AbstractGBActivity() {
@@ -29,6 +32,7 @@ class MultipointPairingActivity : AbstractGBActivity() {
     private var isMultipointDisableSupported = false
     private var isPairingNewDeviceSupported = false
     private var pairingNewDevice = false
+    private var pairPill: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +41,24 @@ class MultipointPairingActivity : AbstractGBActivity() {
 
         gbDevice = intent.getParcelableCompat<GBDevice>(GBDevice.EXTRA_DEVICE)
             ?: throw IllegalArgumentException("GBDevice must not be null")
+
+        if (VitaBridgeUiMode.isEnabled()) {
+            val pill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.bluetooth_multipoint_pair_new),
+            ) {
+                binding.buttonPairNewDevice.performClick()
+            }
+            pairPill = pill
+            VitaBridgeSubPageChrome.wrap(
+                activity = this,
+                title = getString(R.string.bluetooth_multipoint),
+                subtitle = gbDevice.aliasOrName,
+                trailing = pill,
+            )
+            findViewById<View?>(R.id.vb_multipoint_button_container)?.visibility = View.GONE
+            findViewById<View?>(R.id.vb_multipoint_button_divider)?.visibility = View.GONE
+        }
 
         initViews()
         setupRecyclerView()
@@ -152,8 +174,21 @@ class MultipointPairingActivity : AbstractGBActivity() {
             binding.emptyStateLayout.visibility = View.GONE
         }
 
-        binding.buttonPairNewDevice.isEnabled = isPairingNewDeviceSupported &&
+        val canPair = isPairingNewDeviceSupported &&
             gbDevice.isInitialized && isMultipointEnabled && devices.count { it.isConnected } < 2
+        binding.buttonPairNewDevice.isEnabled = canPair
+        syncPairPill(canPair)
+    }
+
+    private fun syncPairPill(canPair: Boolean) {
+        pairPill?.let { pill ->
+            VitaBridgeButtons.updateRowCapsule(
+                wrapper = pill,
+                text = binding.buttonPairNewDevice.text,
+                tone = VitaBridgeButtons.Tone.PRIMARY,
+                enabled = canPair,
+            )
+        }
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -168,13 +203,15 @@ class MultipointPairingActivity : AbstractGBActivity() {
             }
         }
 
-        binding.buttonPairNewDevice.isEnabled = isPairingNewDeviceSupported &&
+        val canPair = isPairingNewDeviceSupported &&
             gbDevice.isInitialized && isMultipointEnabled && devices.count { it.isConnected } < 2
+        binding.buttonPairNewDevice.isEnabled = canPair
         binding.buttonPairNewDevice.text = if (pairingNewDevice) {
             getString(R.string.bluetooth_multipoint_pair_stop)
         } else {
             getString(R.string.bluetooth_multipoint_pair_new)
         }
+        syncPairPill(canPair)
 
         deviceAdapter.allowAction = gbDevice.isInitialized && isMultipointEnabled
         deviceAdapter.notifyDataSetChanged()

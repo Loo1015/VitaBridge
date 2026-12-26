@@ -315,7 +315,7 @@ public class BatteryInfoChartFragment extends AbstractGBFragment {
     private int lineColor(final BatteryMetric metric) {
         if (VitaBridgeUiMode.isEnabled()) {
             final int colorRes = switch (metric) {
-                case LEVEL -> R.color.vb_teal_ink;
+                case LEVEL -> R.color.vb_ink;
                 case VOLTAGE -> R.color.vb_sky;
                 case CURRENT -> R.color.vb_leaf;
                 case POWER -> R.color.vb_violet;
