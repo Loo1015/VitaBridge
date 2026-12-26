@@ -397,6 +397,89 @@ object VitaBridgeDialogs {
 
     @JvmStatic
     @JvmOverloads
+    fun showNotice(
+        context: Context,
+        title: CharSequence?,
+        message: CharSequence?,
+        positiveLabel: CharSequence = context.getText(android.R.string.ok),
+        onDismiss: Runnable? = null,
+    ): AlertDialog = showConfirm(
+        context = context,
+        title = title,
+        message = message,
+        positiveLabel = positiveLabel,
+        negativeLabel = null,
+        destructive = false,
+        onConfirm = {},
+    ).also { dialog ->
+        if (onDismiss != null) {
+            dialog.setOnDismissListener { onDismiss.run() }
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun createCustomViewDialog(
+        context: Context,
+        title: CharSequence,
+        subtitle: CharSequence? = null,
+        bodyView: View,
+        positiveLabel: CharSequence? = context.getText(android.R.string.ok),
+        negativeLabel: CharSequence? = null,
+        hasInput: Boolean = false,
+        onCancel: Runnable? = null,
+        onPositive: Runnable? = null,
+        scrollableBody: Boolean = true,
+    ): AlertDialog {
+        val card = Card(context, title, subtitle, hasInput = hasInput)
+        if (scrollableBody) {
+            card.addCustomView(bodyView, topDp = 12)
+        } else {
+            card.addNonScrollableCustomView(bodyView, topDp = 12)
+        }
+        card.addActions(
+            negativeLabel = negativeLabel,
+            positiveLabel = positiveLabel,
+            onCancel = onCancel?.let { cb -> { cb.run() } },
+        ) {
+            onPositive?.run()
+            true
+        }
+        return card.dialog.also { dialog ->
+            if (onCancel != null) {
+                dialog.setOnCancelListener { onCancel.run() }
+            }
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun showCustomViewDialog(
+        context: Context,
+        title: CharSequence,
+        subtitle: CharSequence? = null,
+        bodyView: View,
+        positiveLabel: CharSequence? = context.getText(android.R.string.ok),
+        negativeLabel: CharSequence? = null,
+        hasInput: Boolean = false,
+        onCancel: Runnable? = null,
+        onPositive: Runnable? = null,
+        scrollableBody: Boolean = true,
+    ): AlertDialog = createCustomViewDialog(
+        context = context,
+        title = title,
+        subtitle = subtitle,
+        bodyView = bodyView,
+        positiveLabel = positiveLabel,
+        negativeLabel = negativeLabel,
+        hasInput = hasInput,
+        onCancel = onCancel,
+        onPositive = onPositive,
+        scrollableBody = scrollableBody,
+    ).also { it.show() }
+
+    @JvmStatic
+    @JvmOverloads
     fun showConfirmAction(
         context: Context,
         title: CharSequence?,
@@ -818,6 +901,16 @@ object VitaBridgeDialogs {
             addContent(view, topDp)
         }
 
+        fun addNonScrollableCustomView(view: View, topDp: Int = 12) {
+            (scroll.layoutParams as? LinearLayout.LayoutParams)?.weight = 0f
+            val container = CappedFrameLayout(context).apply {
+                addView(view, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            root.addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f).apply {
+                if (content.isNotEmpty()) topMargin = context.dp(topDp)
+            })
+        }
+
         fun addInputs(
             specs: List<InputFieldSpec>,
             positiveLabel: CharSequence,
@@ -994,6 +1087,17 @@ object VitaBridgeDialogs {
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val screenCap = (context.dp(resources.configuration.screenHeightDp) * screenFraction).toInt()
+            val cap = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) screenCap
+                else minOf(screenCap, MeasureSpec.getSize(heightMeasureSpec))
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
+        }
+    }
+
+    private class CappedFrameLayout(context: Context) : FrameLayout(context) {
+        var screenFraction: Float = 0.65f
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val screenCap = (context.dp(resources.configuration.screenHeightDp) * screenFraction).toInt()

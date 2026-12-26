@@ -32,6 +32,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import org.slf4j.Logger;
@@ -92,6 +94,15 @@ public class ConfigureWorldClocks extends AbstractGBActivity {
 
                 if (mGBWorldClockListAdapter.getItemCount() >= deviceSlots) {
                     // No more free slots
+                    if (VitaBridgeUiMode.isEnabled()) {
+                        VitaBridgeDialogs.showNotice(
+                                v.getContext(),
+                                getString(R.string.world_clock_no_free_slots_title),
+                                getBaseContext().getString(R.string.world_clock_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)),
+                                getString(android.R.string.ok)
+                        );
+                        return;
+                    }
                     new MaterialAlertDialogBuilder(v.getContext())
                             .setTitle(R.string.world_clock_no_free_slots_title)
                             .setMessage(getBaseContext().getString(R.string.world_clock_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)))

@@ -52,6 +52,8 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.entities.Reminder;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 
 public class ReminderDetails extends AbstractGBActivity {
@@ -96,6 +98,27 @@ public class ReminderDetails extends AbstractGBActivity {
         cardRepeat.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
+                if (VitaBridgeUiMode.isEnabled()) {
+                    final java.util.List<VitaBridgeDialogs.ChoiceItem> items = new java.util.ArrayList<>(repeatStrings.length);
+                    for (final String s : repeatStrings) {
+                        items.add(new VitaBridgeDialogs.ChoiceItem(s, null));
+                    }
+                    VitaBridgeDialogs.showSingleChoice(
+                            ReminderDetails.this,
+                            getString(R.string.reminder_repeat),
+                            items,
+                            reminder.getRepetition(),
+                            null,
+                            getString(android.R.string.cancel),
+                            null,
+                            i -> {
+                                reminder.setRepetition(i);
+                                updateUiFromReminder();
+                                return kotlin.Unit.INSTANCE;
+                            }
+                    );
+                    return;
+                }
                 new MaterialAlertDialogBuilder(ReminderDetails.this).setAdapter(repeatAdapter, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialogInterface, int i) {

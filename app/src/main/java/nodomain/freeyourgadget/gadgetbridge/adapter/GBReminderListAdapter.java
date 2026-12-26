@@ -39,6 +39,8 @@ import java.util.Locale;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureReminders;
 import nodomain.freeyourgadget.gadgetbridge.entities.Reminder;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 /**
  * Adapter for displaying Reminder instances.
@@ -83,6 +85,17 @@ public class GBReminderListAdapter extends RecyclerView.Adapter<GBReminderListAd
         holder.container.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
+                if (VitaBridgeUiMode.isEnabled()) {
+                    VitaBridgeDialogs.showConfirmAction(
+                            v.getContext(),
+                            mContext.getString(R.string.reminder_delete_confirm_title),
+                            mContext.getString(R.string.reminder_delete_confirm_description),
+                            mContext.getString(R.string.delete),
+                            true,
+                            () -> ((ConfigureReminders) mContext).deleteReminder(reminder)
+                    );
+                    return true;
+                }
                 new MaterialAlertDialogBuilder(v.getContext())
                         .setTitle(R.string.reminder_delete_confirm_title)
                         .setMessage(R.string.reminder_delete_confirm_description)

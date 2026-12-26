@@ -31,6 +31,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -225,11 +227,30 @@ public class WorldClockDetails extends AbstractGBActivity {
 
     private void showTimeZonePicker() {
         final DialogTimezonePickerBinding pickerBinding = DialogTimezonePickerBinding.inflate(getLayoutInflater());
-        final AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.world_clock_timezone)
-            .setView(pickerBinding.getRoot())
-            .setNegativeButton(android.R.string.cancel, null)
-            .create();
+        if (VitaBridgeUiMode.isEnabled()
+                && pickerBinding.timezoneSearchLayout.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams lp) {
+            lp.setMarginStart(0);
+            lp.setMarginEnd(0);
+            pickerBinding.timezoneSearchLayout.setLayoutParams(lp);
+        }
+        final AlertDialog dialog = VitaBridgeUiMode.isEnabled()
+                ? VitaBridgeDialogs.createCustomViewDialog(
+                        this,
+                        getString(R.string.world_clock_timezone),
+                        null,
+                        pickerBinding.getRoot(),
+                        null,
+                        getString(android.R.string.cancel),
+                        true,
+                        null,
+                        null,
+                        false
+                )
+                : new MaterialAlertDialogBuilder(this)
+                        .setTitle(R.string.world_clock_timezone)
+                        .setView(pickerBinding.getRoot())
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .create();
 
         final TimeZonePickerAdapter adapter = new TimeZonePickerAdapter(worldClock.getTimeZoneId(), timeZoneId -> {
             setTimeZone(timeZoneId);

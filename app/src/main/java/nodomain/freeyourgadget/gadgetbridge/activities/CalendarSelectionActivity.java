@@ -42,6 +42,8 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.app.NavUtils;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 import java.util.List;
 
@@ -113,8 +115,15 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
             colorBox.setBackground(background);
 
             // Grey out the text if not enabled.
-            view.findViewById(R.id.calendar_name).setEnabled(enabled);
-            view.findViewById(R.id.calendar_owner_account).setEnabled(enabled);
+            TextView nameView = (TextView) view.findViewById(R.id.calendar_name);
+            TextView accountView = (TextView) view.findViewById(R.id.calendar_owner_account);
+            nameView.setEnabled(enabled);
+            accountView.setEnabled(enabled);
+            if (VitaBridgeUiMode.isEnabled()) {
+                float textAlpha = enabled ? 1.0f : 0.42f;
+                nameView.setAlpha(textAlpha);
+                accountView.setAlpha(textAlpha);
+            }
 
             // If the color selection button is enabled, make it visible if the row is also enabled.
             ImageView colorButton = (ImageView) view.findViewById(R.id.calendar_color_drop_down);
@@ -157,6 +166,21 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
                     colorListView.setAdapter(colorAdaptor);
                     colorListView.setOnItemClickListener(colorAdaptor);
 
+                    if (VitaBridgeUiMode.isEnabled()) {
+                        VitaBridgeDialogs.showCustomViewDialog(
+                                getContext(),
+                                getContext().getString(R.string.pref_title_calendar_sync_colors),
+                                null,
+                                colorView,
+                                getContext().getString(R.string.done),
+                                null,
+                                false,
+                                null,
+                                null,
+                                false
+                        );
+                        return;
+                    }
                     new MaterialAlertDialogBuilder(getContext())
                         .setTitle(R.string.pref_title_calendar_sync_colors)
                         .setView(colorView).setIcon(R.drawable.ic_calendar_cancel)

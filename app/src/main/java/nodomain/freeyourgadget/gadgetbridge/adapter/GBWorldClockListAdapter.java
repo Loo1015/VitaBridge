@@ -41,6 +41,8 @@ import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureWorldClocks;
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper;
 import nodomain.freeyourgadget.gadgetbridge.entities.WorldClock;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.StringUtils;
 
@@ -80,13 +82,26 @@ public class GBWorldClockListAdapter extends RecyclerView.Adapter<GBWorldClockLi
 
         holder.container.setOnClickListener(v -> ((ConfigureWorldClocks) mContext).configureWorldClock(worldClock, false));
 
-        holder.delete.setOnClickListener(v -> new MaterialAlertDialogBuilder(v.getContext())
-            .setTitle(v.getContext().getString(R.string.world_clock_delete_confirm_title, worldClock.getLabel()))
-            .setMessage(R.string.world_clock_delete_confirm_description)
-            .setIcon(R.drawable.ic_warning)
-            .setPositiveButton(R.string.delete, (dialog, which) -> ((ConfigureWorldClocks) mContext).deleteWorldClock(worldClock))
-            .setNegativeButton(android.R.string.cancel, null)
-            .show());
+        holder.delete.setOnClickListener(v -> {
+            if (VitaBridgeUiMode.isEnabled()) {
+                VitaBridgeDialogs.showConfirmAction(
+                        v.getContext(),
+                        v.getContext().getString(R.string.world_clock_delete_confirm_title, worldClock.getLabel()),
+                        mContext.getString(R.string.world_clock_delete_confirm_description),
+                        mContext.getString(R.string.delete),
+                        true,
+                        () -> ((ConfigureWorldClocks) mContext).deleteWorldClock(worldClock)
+                );
+                return;
+            }
+            new MaterialAlertDialogBuilder(v.getContext())
+                .setTitle(v.getContext().getString(R.string.world_clock_delete_confirm_title, worldClock.getLabel()))
+                .setMessage(R.string.world_clock_delete_confirm_description)
+                .setIcon(R.drawable.ic_warning)
+                .setPositiveButton(R.string.delete, (dialog, which) -> ((ConfigureWorldClocks) mContext).deleteWorldClock(worldClock))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+        });
 
         holder.isEnabled.setVisibility(supportsDisabledWorldClocks ? View.VISIBLE : View.GONE);
         // A recycled view still has the listener of its previous world clock

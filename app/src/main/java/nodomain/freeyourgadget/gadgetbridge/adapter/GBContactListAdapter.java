@@ -36,6 +36,8 @@ import java.util.List;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.ConfigureContacts;
 import nodomain.freeyourgadget.gadgetbridge.entities.Contact;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 /**
  * Adapter for displaying Contact instances.
@@ -70,13 +72,26 @@ public class GBContactListAdapter extends RecyclerView.Adapter<GBContactListAdap
 
         holder.container.setOnClickListener(v -> ((ConfigureContacts) mContext).configureContact(contact));
 
-        holder.delete.setOnClickListener(v -> new MaterialAlertDialogBuilder(v.getContext())
-                .setTitle(R.string.contact_delete_confirm_title)
-                .setMessage(mContext.getString(R.string.contact_delete_confirm_description, contact.getName()))
-                .setIcon(R.drawable.ic_warning)
-                .setPositiveButton(R.string.delete, (dialog, whichButton) -> ((ConfigureContacts) mContext).deleteContact(contact))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show());
+        holder.delete.setOnClickListener(v -> {
+            if (VitaBridgeUiMode.isEnabled()) {
+                VitaBridgeDialogs.showConfirmAction(
+                        v.getContext(),
+                        mContext.getString(R.string.contact_delete_confirm_title),
+                        mContext.getString(R.string.contact_delete_confirm_description, contact.getName()),
+                        mContext.getString(R.string.delete),
+                        true,
+                        () -> ((ConfigureContacts) mContext).deleteContact(contact)
+                );
+                return;
+            }
+            new MaterialAlertDialogBuilder(v.getContext())
+                    .setTitle(R.string.contact_delete_confirm_title)
+                    .setMessage(mContext.getString(R.string.contact_delete_confirm_description, contact.getName()))
+                    .setIcon(R.drawable.ic_warning)
+                    .setPositiveButton(R.string.delete, (dialog, whichButton) -> ((ConfigureContacts) mContext).deleteContact(contact))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        });
 
         holder.contactName.setText(contact.getName());
         holder.contactNumber.setText(contact.getNumber());
