@@ -79,12 +79,15 @@ public class ZipBackupImportJob extends AbstractZipBackupJob {
 
     @Override
     public void run() {
+        File tmpFile = null;
+        ZipFile zipFile = null;
         try {
             updateProgress(0, R.string.backup_restore_importing_loading);
 
             // Load zip to temporary file so we can seek
             LOG.debug("Getting zip file from {}", mUri);
-            final ZipFile zipFile = getZipFromUri(getContext(), mUri);
+            tmpFile = copyUriToTempFile(getContext(), mUri);
+            zipFile = new ZipFile(tmpFile);
 
             if (isAborted()) return;
 
@@ -297,13 +300,22 @@ public class ZipBackupImportJob extends AbstractZipBackupJob {
         } catch (final Exception e) {
             LOG.error("Import failed", e);
             onFailure(e.getLocalizedMessage());
+        } finally {
+            if (zipFile != null) {
+                try {
+                    zipFile.close();
+                } catch (final IOException e) {
+                    LOG.warn("Failed to close backup zip file", e);
+                }
+            }
+            if (tmpFile != null && tmpFile.exists() && !tmpFile.delete()) {
+                LOG.warn("Failed to delete temporary backup zip file: {}", tmpFile);
+            }
         }
     }
 
-    private ZipFile getZipFromUri(final Context context, final Uri uri) throws IOException {
+    private File copyUriToTempFile(final Context context, final Uri uri) throws IOException {
         final File tmpFile = File.createTempFile("gb-backup-zip-import", "zip", context.getCacheDir());
-        tmpFile.deleteOnExit();
-
         try (InputStream inputStream = context.getContentResolver().openInputStream(uri);
              FileOutputStream outputStream = new FileOutputStream(tmpFile)) {
             if (inputStream == null) {
@@ -314,9 +326,13 @@ public class ZipBackupImportJob extends AbstractZipBackupJob {
             while ((len = inputStream.read(copyBuffer)) != -1) {
                 outputStream.write(copyBuffer, 0, len);
             }
+            return tmpFile;
+        } catch (final IOException | RuntimeException e) {
+            if (tmpFile.exists() && !tmpFile.delete()) {
+                LOG.warn("Failed to delete incomplete temporary backup zip file: {}", tmpFile);
+            }
+            throw e;
         }
-
-        return new ZipFile(tmpFile);
     }
 
     private static boolean isKnownAppId(@Nullable final String appId) {
@@ -328,11 +344,13 @@ public class ZipBackupImportJob extends AbstractZipBackupJob {
         if (metadataEntry == null) {
             throw new IOException("Zip file has no metadata");
         }
-        final InputStream inputStream = zipFile.getInputStream(metadataEntry);
-        final ZipBackupMetadata zipBackupMetadata = GSON.fromJson(
-                new InputStreamReader(inputStream, StandardCharsets.UTF_8),
-                ZipBackupMetadata.class
-        );
+        final ZipBackupMetadata zipBackupMetadata;
+        try (InputStream inputStream = zipFile.getInputStream(metadataEntry)) {
+            zipBackupMetadata = GSON.fromJson(
+                    new InputStreamReader(inputStream, StandardCharsets.UTF_8),
+                    ZipBackupMetadata.class
+            );
+        }
 
         if (zipBackupMetadata.getBackupVersion() > VERSION) {
             throw new IOException("Unsupported backup version " + zipBackupMetadata.getBackupVersion());

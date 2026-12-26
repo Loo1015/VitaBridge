@@ -39,6 +39,7 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.ActionBarDrawerToggle;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
@@ -544,20 +545,22 @@ public class ControlCenterv2 extends AppCompatActivity
 
         // Make sure the SwipeRefreshLayout doesn't interfere with the ViewPager2
         viewPager.getChildAt(0).setOnTouchListener((v, event) -> {
-            if (prefs.refreshOnSwipe()) {
+            if (shouldEnableOuterSwipeRefresh(VitaBridgeUiMode.isEnabled(), prefs.refreshOnSwipe())) {
                 if (event.getAction() == MotionEvent.ACTION_MOVE) {
                     swipeLayout.setEnabled(false);
                 } else {
                     swipeLayout.setEnabled(true);
                 }
+            } else if (swipeLayout.isEnabled()) {
+                swipeLayout.setEnabled(false);
             }
             return false;
         });
 
         // Set pull-down-to-refresh action
-        swipeLayout.setEnabled(prefs.refreshOnSwipe());
+        syncOuterSwipeRefreshState(prefs);
         swipeLayout.setOnRefreshListener(() -> {
-            if (prefs.refreshOnSwipe()) {
+            if (shouldEnableOuterSwipeRefresh(VitaBridgeUiMode.isEnabled(), prefs.refreshOnSwipe())) {
                 List<GBDevice> devices1 = GBApplication.app().getDeviceManager().getDevices();
                 final boolean anyConnected = devices1.stream().anyMatch(GBDevice::isInitialized);
                 if (!anyConnected) {
@@ -675,19 +678,29 @@ public class ControlCenterv2 extends AppCompatActivity
             // onResume only runs for the current page, DashboardFragment consumes this
             selectTab(NavTab.DASHBOARD);
         }
+        boolean recreating = false;
         if (isLanguageInvalid || isLayoutInvalid) {
             isLanguageInvalid = false;
             isLayoutInvalid = false;
+            recreating = true;
             recreate();
         }
         VitaBridgeSettingsSearchActivity.handleControlCenterIntent(this, getIntent());
+        syncOuterSwipeRefreshState(GBApplication.getPrefs());
         refreshVitaBridgeBadge();
+        if (!recreating && VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeUpdateUi.maybeCheckOnForeground(this);
+        }
     }
 
     @Override
     protected void onNewIntent(final Intent intent) {
         super.onNewIntent(intent);
-        VitaBridgeSettingsSearchActivity.handleControlCenterIntent(this, intent);
+        setIntent(intent);
+        handleShortcut(intent);
+        if (intent != null) {
+            VitaBridgeSettingsSearchActivity.handleControlCenterIntent(this, intent);
+        }
     }
 
     @Override
@@ -772,18 +785,44 @@ public class ControlCenterv2 extends AppCompatActivity
         startActivity(new Intent(this, DiscoveryActivityV2.class));
     }
 
-    private void handleShortcut(Intent intent) {
-        if (ACTION_CONNECT.equals(intent.getAction())) {
-            String btDeviceAddress = intent.getStringExtra("device");
-            if (btDeviceAddress != null) {
-                GBDevice candidate = DeviceHelper.getInstance().findAvailableDevice(btDeviceAddress);
-                if (candidate != null && !candidate.isConnected()) {
-                    if (VitaBridgeUiMode.isEnabled()) {
-                        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
-                                .clearYield(this, candidate.getAddress());
-                    }
-                    GBApplication.deviceService(candidate).connect();
+    @VisibleForTesting
+    public static boolean shouldEnableOuterSwipeRefresh(final boolean vitaBridgeUiEnabled, final boolean refreshOnSwipePref) {
+        return !vitaBridgeUiEnabled && refreshOnSwipePref;
+    }
+
+    private void syncOuterSwipeRefreshState(final GBPrefs prefs) {
+        if (swipeLayout == null) {
+            return;
+        }
+        final boolean enabled = shouldEnableOuterSwipeRefresh(VitaBridgeUiMode.isEnabled(), prefs.refreshOnSwipe());
+        swipeLayout.setEnabled(enabled);
+        if (!enabled) {
+            swipeLayout.setRefreshing(false);
+        }
+    }
+
+    @VisibleForTesting
+    @Nullable
+    public static String consumeConnectShortcutDeviceAddress(@Nullable final Intent intent) {
+        if (intent == null || !ACTION_CONNECT.equals(intent.getAction())) {
+            return null;
+        }
+        final String btDeviceAddress = intent.getStringExtra("device");
+        intent.setAction(null);
+        intent.removeExtra("device");
+        return btDeviceAddress;
+    }
+
+    private void handleShortcut(@Nullable final Intent intent) {
+        final String btDeviceAddress = consumeConnectShortcutDeviceAddress(intent);
+        if (btDeviceAddress != null) {
+            GBDevice candidate = DeviceHelper.getInstance().findAvailableDevice(btDeviceAddress);
+            if (candidate != null && !candidate.isConnected()) {
+                if (VitaBridgeUiMode.isEnabled()) {
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                            .clearYield(this, candidate.getAddress());
                 }
+                GBApplication.deviceService(candidate).connect();
             }
         }
     }

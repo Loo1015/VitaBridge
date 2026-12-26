@@ -98,6 +98,9 @@ class VitaBridgeScaleWakeReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED -> {
                 VitaBridgeScalePowerManager.syncHardwareScanWatch(context.applicationContext)
             }
+            VitaBridgeScalePowerManager.ACTION_SCALE_WINDOW_BOUNDARY -> {
+                VitaBridgeScalePowerManager.onWindowBoundaryAlarm(context.applicationContext)
+            }
         }
     }
 
