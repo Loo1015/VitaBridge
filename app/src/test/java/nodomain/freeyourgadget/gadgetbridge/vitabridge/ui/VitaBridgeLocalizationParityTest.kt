@@ -92,7 +92,15 @@ class VitaBridgeLocalizationParityTest {
 
     @Test
     fun allResourceStringsFollowAndroidLintEscapingAndPositionalRules() {
-        val allFiles = discoverStringFiles(mainEnValuesDir) + discoverStringFiles(mainZhValuesDir)
+        val enFlavorDir = File(repoRoot, "app/src/vitabridge/res/values")
+        val zhFlavorDir = File(repoRoot, "app/src/vitabridge/res/values-zh-rCN")
+        val allFiles = (
+            discoverStringFiles(mainEnValuesDir) +
+                discoverStringFiles(mainZhValuesDir) +
+                listOf(flavorEnStrings, flavorZhStrings).filter { it.isFile } +
+                discoverStringFiles(enFlavorDir) +
+                discoverStringFiles(zhFlavorDir)
+            ).distinctBy { it.canonicalPath }
         val unescapedQuotes = mutableListOf<String>()
         val nonPositionalMultiArgs = mutableListOf<String>()
 
@@ -275,6 +283,93 @@ class VitaBridgeLocalizationParityTest {
             zhEntries.getValue("about_description").text
         )
         assertEquals("VitaBridge 正在后台运行", zhEntries.getValue("gadgetbridge_running").text)
+
+        val brandCleanKeys = listOf(
+            "health_connect_sleep_session_notes",
+            "qs_tile_label_1",
+            "qs_tile_label_2",
+            "qs_tile_label_3",
+            "qs_tile_label_4",
+            "qs_tile_label_5",
+            "qs_tile_label_6",
+            "qs_tile_label_7",
+            "qs_tile_label_8",
+            "qs_tile_label_9",
+            "qs_tile_label_10",
+            "service_notification_collector_service_title",
+            "prompt_restart_gadgetbridge",
+            "share_log_warning",
+            "wifi_ftp_explainer",
+        )
+        for (key in brandCleanKeys) {
+            val en = enEntries[key]
+            val zh = zhEntries[key]
+            assertTrue("Missing $key in vitabridge/res/values/strings.xml", en != null)
+            assertTrue("Missing $key in vitabridge/res/values-zh-rCN/strings.xml", zh != null)
+            assertFalse("Brand leak in EN $key: ${en!!.text}", en.text.contains("gadgetbridge", ignoreCase = true))
+            assertFalse("Brand leak in ZH $key: ${zh!!.text}", zh.text.contains("gadgetbridge", ignoreCase = true))
+        }
+    }
+
+    @Test
+    fun vitabridgeFlavorOverrideStringFilesHaveZhCnParity() {
+        val enFlavorDir = File(repoRoot, "app/src/vitabridge/res/values")
+        val zhFlavorDir = File(repoRoot, "app/src/vitabridge/res/values-zh-rCN")
+        val enFiles = enFlavorDir.listFiles { file ->
+            file.isFile && file.name.startsWith("vitabridge_strings_") && file.name.endsWith(".xml")
+        }?.sortedBy { it.name }.orEmpty()
+        assertTrue("Expected flavor override string files under ${enFlavorDir.path}", enFiles.isNotEmpty())
+
+        val offenders = mutableListOf<String>()
+        for (enFile in enFiles) {
+            val zhFile = File(zhFlavorDir, enFile.name)
+            if (!zhFile.isFile) {
+                offenders += "Missing zh-rCN file: ${enFile.name}"
+                continue
+            }
+            val enStrings = extractStrings(parseXml(enFile))
+            val zhStrings = extractStrings(parseXml(zhFile))
+            for ((name, entry) in enStrings) {
+                if (!entry.translatable) continue
+                val zhEntry = zhStrings[name]
+                if (zhEntry == null) {
+                    offenders += "${enFile.name}:$name missing in zh-rCN"
+                    continue
+                }
+                val enSpecs = normalizeFormatSpecs(entry.text)
+                val zhSpecs = normalizeFormatSpecs(zhEntry.text)
+                if (enSpecs != zhSpecs) {
+                    offenders += "${enFile.name}:$name placeholder mismatch EN=$enSpecs ZH=$zhSpecs"
+                }
+            }
+        }
+        assertTrue("Flavor override parity violations:\n${offenders.joinToString("\n")}", offenders.isEmpty())
+    }
+
+    @Test
+    fun upstreamMainStringsContainsNoMisplacedVbKeys() {
+        val mainStrings = File(mainEnValuesDir, "strings.xml")
+        val entries = extractStrings(parseXml(mainStrings))
+        val misplaced = entries.keys.filter { it.startsWith("vb_") }.sorted()
+        assertTrue(
+            "Found VitaBridge vb_* keys misplaced in upstream main/res/values/strings.xml: $misplaced",
+            misplaced.isEmpty(),
+        )
+    }
+
+    @Test
+    fun dayAndNightVitaBridgeColorTokensMatchOneToOne() {
+        val dayFile = File(repoRoot, "app/src/main/res/values/vitabridge_colors.xml")
+        val nightFile = File(repoRoot, "app/src/main/res/values-night/vitabridge_colors.xml")
+        val dayColors = extractColorNames(parseXml(dayFile))
+        val nightColors = extractColorNames(parseXml(nightFile))
+        val missingInNight = (dayColors - nightColors).sorted()
+        val missingInDay = (nightColors - dayColors).sorted()
+        assertTrue(
+            "Color parity mismatch between values/ and values-night/ vitabridge_colors.xml " +
+                "(missingInNight=$missingInNight, missingInDay=$missingInDay)",
+            missingInNight.isEmpty() && missingInDay.isEmpty(),
+        )
     }
 
     @Test
@@ -296,8 +391,23 @@ class VitaBridgeLocalizationParityTest {
 
     private fun discoverStringFiles(dir: File): List<File> =
         dir.listFiles { file ->
-            file.isFile && file.name.startsWith("vitabridge_strings") && file.name.endsWith(".xml")
+            file.isFile && file.extension == "xml" && (
+                file.name.startsWith("vitabridge_strings") ||
+                    (file.name.startsWith("vitabridge_") && file.name.endsWith("_strings.xml")) ||
+                    (file.name.startsWith("vb_") && file.name.endsWith("_strings.xml")) ||
+                    file.name == "vb_diagnostics.xml"
+                )
         }?.sortedBy { it.name }.orEmpty()
+
+    private fun extractColorNames(doc: Document): Set<String> {
+        val out = linkedSetOf<String>()
+        val list = doc.getElementsByTagName("color")
+        for (i in 0 until list.length) {
+            val el = list.item(i) as Element
+            out += el.getAttribute("name")
+        }
+        return out
+    }
 
     private fun findDuplicateStringKeys(files: List<File>): List<String> {
         val seen = mutableMapOf<String, String>()

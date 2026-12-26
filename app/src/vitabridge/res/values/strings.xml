@@ -27,4 +27,21 @@
     <string name="pref_heart_rate_realtime_mode">Continuous heart rate mode (real-time)</string>
     <string name="pref_heart_rate_realtime_mode_summary">Uses continuous real-time monitoring instead of smart interval mode. Consumes more battery.</string>
 
+    <!-- Brand-clean overrides for Health Connect, Quick Settings, notifications, logs & Wi-Fi transfer -->
+    <string name="health_connect_sleep_session_notes">Sleep data from VitaBridge device: %1$s.</string>
+    <string name="qs_tile_label_1">VitaBridge 1</string>
+    <string name="qs_tile_label_2">VitaBridge 2</string>
+    <string name="qs_tile_label_3">VitaBridge 3</string>
+    <string name="qs_tile_label_4">VitaBridge 4</string>
+    <string name="qs_tile_label_5">VitaBridge 5</string>
+    <string name="qs_tile_label_6">VitaBridge 6</string>
+    <string name="qs_tile_label_7">VitaBridge 7</string>
+    <string name="qs_tile_label_8">VitaBridge 8</string>
+    <string name="qs_tile_label_9">VitaBridge 9</string>
+    <string name="qs_tile_label_10">VitaBridge 10</string>
+    <string name="service_notification_collector_service_title">VitaBridge Notification Monitor</string>
+    <string name="prompt_restart_gadgetbridge">Please restart VitaBridge for changes to take effect.</string>
+    <string name="share_log_warning">Please keep in mind VitaBridge log files may contain personal info, including health data, unique identifiers (such as a device\'s MAC address), and music preferences. Consider editing the file and removing sensitive info before sharing it in a public issue report.</string>
+    <string name="wifi_ftp_explainer">To transfer files, VitaBridge starts a Wi-Fi hotspot on the device, and the Internet Helper connects the phone to it. Android asks you to confirm this connection.\n\nWhile the connection is open, the phone can disconnect from other Wi-Fi networks, and the device uses more battery. The connection will be closed automatically when you leave the screen. You can also close it from the notification.</string>
+
 </resources>

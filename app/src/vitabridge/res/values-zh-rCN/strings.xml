@@ -40,4 +40,19 @@
     <!-- 区分「启用自动心率测量」与「连续/智能监测模式」开关文案 -->
     <string name="pref_heart_rate_realtime_mode">连续心率模式（实时监测）</string>
     <string name="pref_heart_rate_realtime_mode_summary">开启后使用连续实时监测，关闭则使用智能间隔模式（更省电）。</string>
+    <!-- 快捷设置磁贴、通知监听、重启提示、日志警告与 Wi-Fi 传输品牌覆写 -->
+    <string name="qs_tile_label_1">VitaBridge 1</string>
+    <string name="qs_tile_label_2">VitaBridge 2</string>
+    <string name="qs_tile_label_3">VitaBridge 3</string>
+    <string name="qs_tile_label_4">VitaBridge 4</string>
+    <string name="qs_tile_label_5">VitaBridge 5</string>
+    <string name="qs_tile_label_6">VitaBridge 6</string>
+    <string name="qs_tile_label_7">VitaBridge 7</string>
+    <string name="qs_tile_label_8">VitaBridge 8</string>
+    <string name="qs_tile_label_9">VitaBridge 9</string>
+    <string name="qs_tile_label_10">VitaBridge 10</string>
+    <string name="service_notification_collector_service_title">VitaBridge 通知监听服务</string>
+    <string name="prompt_restart_gadgetbridge">请重启 VitaBridge 以使更改生效。</string>
+    <string name="share_log_warning">请注意，VitaBridge 日志文件可能包含大量个人信息，包括健康数据、设备 MAC 地址、音乐偏好等。在提交到公开问题反馈前，请先检查并清理敏感信息。</string>
+    <string name="wifi_ftp_explainer">为了传输文件，VitaBridge 会在设备上开启 Wi-Fi 热点，并由 Internet Helper 应用将手机连接到该热点。Android 系统会弹出连接确认提示。\n\n连接期间，手机可能会暂时断开其他 Wi-Fi 网络，且设备耗电会增加。离开此页面后连接将自动关闭，您也可以随时从通知栏关闭。</string>
 </resources>
