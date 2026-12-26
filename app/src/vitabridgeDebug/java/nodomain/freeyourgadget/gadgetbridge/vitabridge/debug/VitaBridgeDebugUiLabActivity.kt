@@ -40,8 +40,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.FindPhoneActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.HeartRateDialog
 import nodomain.freeyourgadget.gadgetbridge.activities.NotificationsAppIconUploadActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.PermissionsRationaleActivity
-import nodomain.freeyourgadget.gadgetbridge.activities.app_specific_notifications.AppSpecificNotificationSettingsAppListAdapter
 import nodomain.freeyourgadget.gadgetbridge.activities.app_specific_notifications.AppSpecificNotificationSettingsDetailActivity
+import nodomain.freeyourgadget.gadgetbridge.adapter.AppSpecificNotificationSettingsAppListAdapter
 import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.AppManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.audiorecordings.AudioRecordingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
@@ -670,7 +670,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                 LabEntry(
                     R.string.vb_debug_lab_s5_calendar_sel,
                     R.string.vb_debug_lab_s5_calendar_sel_sub,
-                    R.drawable.ic_vb_clock,
+                    R.drawable.ic_vb_sliders,
                     iconColorRes = R.color.vb_ink2,
                     bgColorRes = R.color.vb_sunk,
                 ) {
