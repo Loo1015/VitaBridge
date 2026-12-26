@@ -40,6 +40,7 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceScreen
+import androidx.preference.PreferenceViewHolder
 import androidx.preference.SeekBarPreference
 import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
@@ -98,6 +99,19 @@ object VitaBridgePreferenceStyler {
     )
 
     @JvmStatic
+    @Suppress("RestrictedApi")
+    fun createAdapter(
+        fragment: PreferenceFragmentCompat,
+        preferenceScreen: PreferenceScreen,
+    ): RecyclerView.Adapter<*> = object : PreferenceGroupAdapter(preferenceScreen) {
+        override fun onBindViewHolder(holder: PreferenceViewHolder, position: Int) {
+            super.onBindViewHolder(holder, position)
+            val rv = runCatching { fragment.listView }.getOrNull() ?: return
+            styleRow(holder.itemView.context, rv, holder.itemView, getItem(position), position)
+        }
+    }
+
+    @JvmStatic
     fun apply(fragment: PreferenceFragmentCompat) {
         if (!VitaBridgeUiMode.isEnabled()) return
         val ctx = fragment.context ?: return
@@ -138,13 +152,29 @@ object VitaBridgePreferenceStyler {
         })
 
         val restyleAll = Runnable { restyleVisibleChildren(ctx, rv) }
+        var pendingSiblingRestyle = false
+        val scheduleSiblingRestyle = {
+            pendingSiblingRestyle = true
+            rv.postOnAnimation {
+                if (pendingSiblingRestyle && !rv.isComputingLayout) {
+                    pendingSiblingRestyle = false
+                    restyleVisibleChildren(ctx, rv)
+                }
+            }
+        }
+        rv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (pendingSiblingRestyle) {
+                pendingSiblingRestyle = false
+                rv.post(restyleAll)
+            }
+        }
         rv.adapter?.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onChanged() { rv.post(restyleAll) }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { rv.post(restyleAll) }
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
-            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
-            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) { rv.post(restyleAll) }
+            override fun onChanged() { scheduleSiblingRestyle() }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) { scheduleSiblingRestyle() }
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { scheduleSiblingRestyle() }
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { scheduleSiblingRestyle() }
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { scheduleSiblingRestyle() }
+            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) { scheduleSiblingRestyle() }
         })
     }
 
@@ -307,9 +337,15 @@ object VitaBridgePreferenceStyler {
         )
     }
 
-    private fun styleRow(ctx: Context, rv: RecyclerView, view: View) {
-        val pos = rv.getChildAdapterPosition(view)
-        val pref = if (pos != RecyclerView.NO_POSITION) preferenceAt(rv, pos) else null
+    private fun styleRow(
+        ctx: Context,
+        rv: RecyclerView,
+        view: View,
+        prefOverride: Preference? = null,
+        posOverride: Int = RecyclerView.NO_POSITION,
+    ) {
+        val pos = if (posOverride != RecyclerView.NO_POSITION) posOverride else rv.getChildAdapterPosition(view)
+        val pref = prefOverride ?: if (pos != RecyclerView.NO_POSITION) preferenceAt(rv, pos) else null
         val isCategory = if (pref != null) {
             pref is PreferenceCategory
         } else if (pos != RecyclerView.NO_POSITION) {

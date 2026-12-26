@@ -45,7 +45,12 @@
 package com.mobeta.android.dslv;
 
 
+import android.app.Dialog;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.os.Bundle;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.ArrayAdapter;
 
 import androidx.annotation.NonNull;
@@ -59,11 +64,58 @@ import java.util.List;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.util.dialogs.MaterialListPreferenceDialogFragment;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 
 public class DragSortListPreferenceFragment extends MaterialListPreferenceDialogFragment implements ListPreference.TargetFragment {
 	protected DragSortListView mListView;
 	protected ArrayAdapter<CharSequence> mAdapter;
+
+	@NonNull
+	@Override
+	public Dialog onCreateDialog(Bundle savedInstanceState) {
+		if (!VitaBridgeUiMode.isEnabled()) {
+			return super.onCreateDialog(savedInstanceState);
+		}
+		onClick(null, DialogInterface.BUTTON_NEGATIVE);
+		final Context context = requireContext();
+		final View contentView = onCreateDialogView(context);
+		if (contentView == null) {
+			return super.onCreateDialog(savedInstanceState);
+		}
+		onBindDialogView(contentView);
+
+		CharSequence title = getDialogTitle();
+		if (title == null) {
+			final Preference pref = getPreference();
+			title = pref != null ? pref.getTitle() : "";
+		}
+		if (title == null) {
+			title = "";
+		}
+		CharSequence positive = getPositiveButtonText();
+		if (positive == null) {
+			positive = context.getText(android.R.string.ok);
+		}
+		CharSequence negative = getNegativeButtonText();
+		if (negative == null) {
+			negative = context.getText(android.R.string.cancel);
+		}
+
+		return VitaBridgeDialogs.createCustomViewDialog(
+				context,
+				title,
+				getDialogMessage(),
+				contentView,
+				positive,
+				negative,
+				false,
+				() -> onClick(null, DialogInterface.BUTTON_NEGATIVE),
+				() -> onClick(null, DialogInterface.BUTTON_POSITIVE),
+				false
+		);
+	}
 
 
 	@Override
@@ -71,6 +123,12 @@ public class DragSortListPreferenceFragment extends MaterialListPreferenceDialog
 		super.onBindDialogView(view);
 
 		mListView = (DragSortListView) view.findViewById(android.R.id.list);
+		if (VitaBridgeUiMode.isEnabled()) {
+			view.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+			view.setClipToOutline(true);
+			mListView.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+			mListView.setClipToOutline(true);
+		}
 		mAdapter = new ArrayAdapter<>(mListView.getContext(),
 				R.layout.list_item_checkable, R.id.text);
 		mListView.setAdapter(mAdapter);
@@ -117,17 +175,25 @@ public class DragSortListPreferenceFragment extends MaterialListPreferenceDialog
 		// must be empty
 	}
 
+	@Override
 	public void onDialogClosed(boolean positiveResult) {
-		DragSortListPreference dslp = ((DragSortListPreference)getPreference());
+		if (!positiveResult || mAdapter == null || mListView == null) {
+			return;
+		}
+		DragSortListPreference dslp = ((DragSortListPreference) getPreference());
+		if (dslp == null) {
+			return;
+		}
 
 		List<CharSequence> values = new ArrayList<>();
 
 		CharSequence[] entryValues = dslp.getEntryValues();
-		if (positiveResult && entryValues != null) {
-			for (int i = 0; i < entryValues.length; i++) {
-				String val = (String) mAdapter.getItem(i);
+		if (entryValues != null) {
+			int count = mAdapter.getCount();
+			for (int i = 0; i < count; i++) {
+				CharSequence val = mAdapter.getItem(i);
 				boolean isChecked = mListView.isItemChecked(i);
-				if (isChecked) {
+				if (isChecked && val != null) {
 					values.add(entryValues[dslp.getValueTitleIndex(val)]);
 				}
 			}
@@ -136,7 +202,6 @@ public class DragSortListPreferenceFragment extends MaterialListPreferenceDialog
 			dslp.setValueAndEvent(value);
 			dslp.persistStringValue(value);
 		}
-
 	}
 
 	@Override
