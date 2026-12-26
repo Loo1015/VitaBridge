@@ -111,6 +111,32 @@ public class CalendarManagerSyncPrefsTest extends TestBase {
         }
     }
 
+    @Test
+    public void resolveEventEndMillisHandlesExplicitEndRfc5545DurationsAndInvalidValues() {
+        final long start = 1_800_000_000_000L;
+        final long explicitEnd = start + 5_400_000L;
+
+        assertEquals(explicitEnd, CalendarManager.resolveEventEndMillis(start, explicitEnd, "PT1H"));
+        assertEquals(start + 3_600_000L, CalendarManager.resolveEventEndMillis(start, 0L, "P3600S"));
+        assertEquals(start + 5_400_000L, CalendarManager.resolveEventEndMillis(start, 0L, "PT1H30M"));
+        assertEquals(start + 86_400_000L, CalendarManager.resolveEventEndMillis(start, 0L, "P1D"));
+        assertEquals(start + 604_800_000L, CalendarManager.resolveEventEndMillis(start, 0L, "P1W"));
+        assertEquals(start + 2 * 86_400_000L + 1_800_000L, CalendarManager.resolveEventEndMillis(start, 0L, "+P2DT30M"));
+        assertEquals(start, CalendarManager.resolveEventEndMillis(start, 0L, null));
+        assertEquals(start, CalendarManager.resolveEventEndMillis(start, 0L, ""));
+        assertEquals(start, CalendarManager.resolveEventEndMillis(start, 0L, "invalid"));
+    }
+
+    @Test
+    public void isExtendedPropertyTypeBlacklistedHandlesNullAndFilterFlags() {
+        assertFalse(CalendarManager.isExtendedPropertyTypeBlacklisted(null, true, true));
+        assertTrue(CalendarManager.isExtendedPropertyTypeBlacklisted("USER_STATUS_FOCUS_TIME", true, false));
+        assertFalse(CalendarManager.isExtendedPropertyTypeBlacklisted("USER_STATUS_FOCUS_TIME", false, true));
+        assertTrue(CalendarManager.isExtendedPropertyTypeBlacklisted("WORKING_LOCATION", false, true));
+        assertFalse(CalendarManager.isExtendedPropertyTypeBlacklisted("WORKING_LOCATION", true, false));
+        assertFalse(CalendarManager.isExtendedPropertyTypeBlacklisted("DEFAULT", true, true));
+    }
+
     private static void insertInstanceRow(
             final SQLiteDatabase db,
             final String title,

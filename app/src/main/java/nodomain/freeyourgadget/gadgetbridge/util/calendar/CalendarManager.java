@@ -26,7 +26,6 @@ import android.net.Uri;
 import android.provider.CalendarContract;
 import android.provider.CalendarContract.Instances;
 import android.provider.ContactsContract;
-import android.text.format.Time;
 
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
@@ -52,6 +51,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
@@ -62,6 +63,66 @@ import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 
 public class CalendarManager {
     private static final Logger LOG = LoggerFactory.getLogger(CalendarManager.class);
+
+    private static final Pattern RFC5545_DURATION_PATTERN = Pattern.compile(
+            "^\\+?P(?:(\\d+)W)?(?:(\\d+)D)?(?:T?(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?)?$"
+    );
+
+    @VisibleForTesting
+    static long resolveEventEndMillis(final long start, final long end, @Nullable final String durationStr) {
+        if (end > 0) {
+            return end;
+        }
+        if (durationStr == null) {
+            return start;
+        }
+        final String trimmed = durationStr.trim();
+        if (trimmed.isEmpty()) {
+            return start;
+        }
+        final Matcher matcher = RFC5545_DURATION_PATTERN.matcher(trimmed);
+        if (!matcher.matches()) {
+            LOG.warn("Could not parse calendar duration '{}', falling back to start time", durationStr);
+            return start;
+        }
+        final String weeksStr = matcher.group(1);
+        final String daysStr = matcher.group(2);
+        final String hoursStr = matcher.group(3);
+        final String minutesStr = matcher.group(4);
+        final String secondsStr = matcher.group(5);
+        if (weeksStr == null && daysStr == null && hoursStr == null && minutesStr == null && secondsStr == null) {
+            LOG.warn("Could not parse calendar duration '{}', falling back to start time", durationStr);
+            return start;
+        }
+        try {
+            final long weeks = weeksStr != null ? Long.parseLong(weeksStr) : 0L;
+            final long days = daysStr != null ? Long.parseLong(daysStr) : 0L;
+            final long hours = hoursStr != null ? Long.parseLong(hoursStr) : 0L;
+            final long minutes = minutesStr != null ? Long.parseLong(minutesStr) : 0L;
+            final long seconds = secondsStr != null ? Long.parseLong(secondsStr) : 0L;
+            final long totalSeconds = Math.addExact(
+                    Math.addExact(
+                            Math.addExact(Math.multiplyExact(weeks, 604800L), Math.multiplyExact(days, 86400L)),
+                            Math.multiplyExact(hours, 3600L)
+                    ),
+                    Math.addExact(Math.multiplyExact(minutes, 60L), seconds)
+            );
+            return Math.addExact(start, Math.multiplyExact(totalSeconds, 1000L));
+        } catch (final NumberFormatException | ArithmeticException e) {
+            LOG.warn("Could not parse calendar duration '{}', falling back to start time", durationStr);
+            return start;
+        }
+    }
+
+    @VisibleForTesting
+    static boolean isExtendedPropertyTypeBlacklisted(
+            @Nullable final String propValue,
+            final boolean filterFocusTime,
+            final boolean filterWorkingLocations
+    ) {
+        return (filterFocusTime && "USER_STATUS_FOCUS_TIME".equals(propValue))
+                || (filterWorkingLocations && "WORKING_LOCATION".equals(propValue));
+    }
 
     // needed for pebble: time, duration, layout, reminders, actions
     // layout: type, title, subtitle, body (max 512), tinyIcon, smallIcon, largeIcon
@@ -248,76 +309,78 @@ public class CalendarManager {
                 return calendarEventList;
             }
             while (evtCursor.moveToNext()) {
-                long start = evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances.BEGIN));
-                long end = evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances.END));
-                if (end == 0) {
-                    LOG.info("no end time, will parse duration string");
-                    Time time = new Time(); //FIXME: deprecated FTW
-                    time.parse(evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.DURATION)));
-                    end = start + time.toMillis(false);
-                }
+                try {
+                    long start = evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances.BEGIN));
+                    long end = resolveEventEndMillis(
+                            start,
+                            evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances.END)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.DURATION))
+                    );
 
-                CalendarEvent calEvent = new CalendarEvent(
-                        start,
-                        end,
-                        evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances._ID)),
-                        evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances.EVENT_ID)),
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.TITLE)),
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.DESCRIPTION)),
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.EVENT_LOCATION)),
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_DISPLAY_NAME)),
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)),
-                        evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_COLOR)),
-                        evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.EVENT_COLOR)),
-                        evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.ALL_DAY)) != 0,
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.ORGANIZER)),
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_TYPE)),
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_ID)),
-                        evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.RRULE)),
-                        evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.STATUS)),
-                        evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.SELF_ATTENDEE_STATUS))
-                );
+                    CalendarEvent calEvent = new CalendarEvent(
+                            start,
+                            end,
+                            evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances._ID)),
+                            evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances.EVENT_ID)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.TITLE)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.DESCRIPTION)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.EVENT_LOCATION)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_DISPLAY_NAME)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)),
+                            evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_COLOR)),
+                            evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.EVENT_COLOR)),
+                            evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.ALL_DAY)) != 0,
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.ORGANIZER)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_TYPE)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_ID)),
+                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.RRULE)),
+                            evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.STATUS)),
+                            evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.SELF_ATTENDEE_STATUS))
+                    );
 
 
-                // Filter now to avoid any reminder looking up the reminders.
-                boolean hasExtendedProperties = evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.HAS_EXTENDED_PROPERTIES)) != 0;
-                if (isCalendarBlacklisted(calEvent.getUniqueCalName()) ||
-                    isColorBlacklistedForCalendar(calEvent.getUniqueCalName(), calEvent.getColor()) ||
-                    (hasExtendedProperties && isExtendedPropertyBlacklisted(calEvent.getEventId()))) {
-                    LOG.debug("event {} - {} skipped because it's blacklisted or filtered", calEvent.getUniqueCalName(), calEvent.getTitle());
-                    continue;
-                }
-
-                // Query reminders for this event
-                try (Cursor reminderCursor = mContext.getContentResolver().query(
-                        CalendarContract.Reminders.CONTENT_URI,
-                        null,
-                        CalendarContract.Reminders.EVENT_ID + " = ?",
-                        new String[]{String.valueOf(calEvent.getEventId())},
-                        null
-                )) {
-                    if (reminderCursor != null && reminderCursor.getCount() > 0) {
-                        final List<Long> reminders = new ArrayList<>();
-                        final int minutesColumn = reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.MINUTES);
-                        final int methodColumn = reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.METHOD);
-                        while (reminderCursor.moveToNext()) {
-                            if (reminderCursor.isNull(minutesColumn) || reminderCursor.isNull(methodColumn)) {
-                                continue;
-                            }
-                            final int minutes = reminderCursor.getInt(minutesColumn);
-                            final int method = reminderCursor.getInt(methodColumn);
-                            if (isLocalReminder(method, minutes)) {
-                                reminders.add(calEvent.getBegin() - minutes * 60_000L);
-                            }
-                        }
-
-                        calEvent.setRemindersAbsoluteTs(reminders);
+                    // Filter now to avoid any reminder looking up the reminders.
+                    boolean hasExtendedProperties = evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.HAS_EXTENDED_PROPERTIES)) != 0;
+                    if (isCalendarBlacklisted(calEvent.getUniqueCalName()) ||
+                        isColorBlacklistedForCalendar(calEvent.getUniqueCalName(), calEvent.getColor()) ||
+                        (hasExtendedProperties && isExtendedPropertyBlacklisted(calEvent.getEventId()))) {
+                        LOG.debug("event {} - {} skipped because it's blacklisted or filtered", calEvent.getUniqueCalName(), calEvent.getTitle());
+                        continue;
                     }
-                } catch (final Exception e) {
-                    LOG.warn("failed to get reminder for event", e);
-                }
 
-                calendarEventList.add(calEvent);
+                    // Query reminders for this event
+                    try (Cursor reminderCursor = mContext.getContentResolver().query(
+                            CalendarContract.Reminders.CONTENT_URI,
+                            null,
+                            CalendarContract.Reminders.EVENT_ID + " = ?",
+                            new String[]{String.valueOf(calEvent.getEventId())},
+                            null
+                    )) {
+                        if (reminderCursor != null && reminderCursor.getCount() > 0) {
+                            final List<Long> reminders = new ArrayList<>();
+                            final int minutesColumn = reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.MINUTES);
+                            final int methodColumn = reminderCursor.getColumnIndexOrThrow(CalendarContract.Reminders.METHOD);
+                            while (reminderCursor.moveToNext()) {
+                                if (reminderCursor.isNull(minutesColumn) || reminderCursor.isNull(methodColumn)) {
+                                    continue;
+                                }
+                                final int minutes = reminderCursor.getInt(minutesColumn);
+                                final int method = reminderCursor.getInt(methodColumn);
+                                if (isLocalReminder(method, minutes)) {
+                                    reminders.add(calEvent.getBegin() - minutes * 60_000L);
+                                }
+                            }
+
+                            calEvent.setRemindersAbsoluteTs(reminders);
+                        }
+                    } catch (final Exception e) {
+                        LOG.warn("failed to get reminder for event", e);
+                    }
+
+                    calendarEventList.add(calEvent);
+                } catch (final Exception e) {
+                    LOG.warn("Skipping malformed calendar event row", e);
+                }
             }
             return calendarEventList;
         } catch (final Exception e) {
@@ -476,12 +539,12 @@ public class CalendarManager {
                 null)) {
             while (propCursor != null && propCursor.moveToNext()) {
                 String propValue = propCursor.getString(propCursor.getColumnIndexOrThrow(CalendarContract.ExtendedProperties.VALUE));
-                if (filterFocusTime && propValue.equals("USER_STATUS_FOCUS_TIME")) {
-                    return true;
-                } else if (filterWorkingLocations && propValue.equals("WORKING_LOCATION")) {
+                if (isExtendedPropertyTypeBlacklisted(propValue, filterFocusTime, filterWorkingLocations)) {
                     return true;
                 }
             }
+        } catch (final Exception e) {
+            LOG.warn("Failed to query extended properties for event {}", eventId, e);
         }
         return false;
     }
