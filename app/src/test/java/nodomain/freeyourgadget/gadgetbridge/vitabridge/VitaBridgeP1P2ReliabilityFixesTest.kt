@@ -25,16 +25,19 @@ import android.bluetooth.le.BluetoothLeScanner
 import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import android.os.UserHandle
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
 import android.text.SpannableString
 import androidx.core.content.FileProvider
+import androidx.preference.PreferenceManager
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
@@ -86,6 +89,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -108,7 +112,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -372,6 +375,153 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
     }
 
     @Test
+    fun controlCenter_outerSwipeRefreshDisabledInVitaBridgeMode() {
+        assertFalse(ControlCenterv2.shouldEnableOuterSwipeRefresh(true, true))
+        assertFalse(ControlCenterv2.shouldEnableOuterSwipeRefresh(true, false))
+        assertTrue(ControlCenterv2.shouldEnableOuterSwipeRefresh(false, true))
+        assertFalse(ControlCenterv2.shouldEnableOuterSwipeRefresh(false, false))
+
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
+        val prevRefresh = prefs.getBoolean("pref_refresh_on_swipe", true)
+        prefs.edit().putBoolean("pref_refresh_on_swipe", true).commit()
+        try {
+            val activity = Robolectric.buildActivity(ControlCenterv2::class.java).get()
+            val swipe = SwipeRefreshLayout(app).apply {
+                isEnabled = true
+                isRefreshing = true
+            }
+            ReflectionHelpers.setField(activity, "swipeLayout", swipe)
+            ReflectionHelpers.callInstanceMethod<Void>(
+                activity,
+                "syncOuterSwipeRefreshState",
+                ReflectionHelpers.ClassParameter.from(
+                    nodomain.freeyourgadget.gadgetbridge.util.GBPrefs::class.java,
+                    GBApplication.getPrefs(),
+                ),
+            )
+            if (VitaBridgeUiMode.isEnabled()) {
+                assertFalse(swipe.isEnabled)
+                assertFalse(swipe.isRefreshing)
+            } else {
+                assertTrue(swipe.isEnabled)
+            }
+        } finally {
+            prefs.edit().putBoolean("pref_refresh_on_swipe", prevRefresh).commit()
+        }
+    }
+
+    @Test
+    fun cloudClient_autoRefresh_abortsWhenAccountOrServerChangesEvenWithoutExpectedSession() {
+        val store = VitaBridgeSecretStore(
+            app,
+            app.getSharedPreferences("cloud-account-switch-test", Context.MODE_PRIVATE),
+        )
+        val refreshCount = AtomicInteger(0)
+        val tokenBCalls = AtomicInteger(0)
+        val mockHttp = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                if (req.url.encodedPath == "/v1/auth/refresh") {
+                    refreshCount.incrementAndGet()
+                }
+                if (req.header("Authorization") == "Bearer token-b") {
+                    tokenBCalls.incrementAndGet()
+                }
+                Response.Builder().request(req).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body("{}".toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val client = VitaBridgeCloudClient("https://api-a.example.com", httpClient = mockHttp, internetAccessEnabled = true)
+
+        // Case 1: accountId changes while expectedSession == null
+        store.saveCloudV1Session(
+            CloudV1Session(
+                server = "https://api-a.example.com",
+                accountId = "vb_account_a",
+                accessToken = "token-a",
+                refreshToken = "refresh-a",
+            ),
+        )
+        val accountErr = assertThrows(VitaBridgeCloudClient.ApiException::class.java) {
+            client.executeWithAutoRefresh(store, expectedSession = null) {
+                store.saveCloudV1Session(
+                    CloudV1Session(
+                        server = "https://api-a.example.com",
+                        accountId = "vb_account_b",
+                        accessToken = "token-b",
+                        refreshToken = "refresh-b",
+                    ),
+                )
+                throw VitaBridgeCloudClient.ApiException(401, "invalid_token", "expired")
+            }
+        }
+        assertEquals(401, accountErr.httpCode)
+        assertEquals("account_changed", accountErr.errorCode)
+        assertEquals(0, refreshCount.get())
+        assertEquals(0, tokenBCalls.get())
+        assertEquals("vb_account_b", store.cloudV1Session()?.accountId)
+
+        // Case 2: server changes (same accountId) while expectedSession == null
+        store.saveCloudV1Session(
+            CloudV1Session(
+                server = "https://api-a.example.com",
+                accountId = "vb_account_a",
+                accessToken = "token-a",
+                refreshToken = "refresh-a",
+            ),
+        )
+        val serverErr = assertThrows(VitaBridgeCloudClient.ApiException::class.java) {
+            client.executeWithAutoRefresh(store, expectedSession = null) {
+                store.saveCloudV1Session(
+                    CloudV1Session(
+                        server = "https://api-b.example.com",
+                        accountId = "vb_account_a",
+                        accessToken = "token-b",
+                        refreshToken = "refresh-b",
+                    ),
+                )
+                throw VitaBridgeCloudClient.ApiException(401, "invalid_token", "expired")
+            }
+        }
+        assertEquals(401, serverErr.httpCode)
+        assertEquals("account_changed", serverErr.errorCode)
+        assertEquals(0, refreshCount.get())
+        assertEquals(0, tokenBCalls.get())
+    }
+
+    @Test
+    fun healthReader_tokenSignatureStore_updatingExistingKeyDoesNotOverPrune() {
+        val prefs = app.getSharedPreferences("hc-token-sig-prune-test", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        var currentMs = 1_000L
+        val store = VitaBridgeHealthReader.SharedPreferencesTokenSignatureStore(prefs) {
+            Instant.ofEpochMilli(currentMs)
+        }
+
+        for (i in 0 until 64) {
+            currentMs = 1_000L + i
+            store.putSignature("t$i", "sig-$i")
+        }
+        assertEquals(64, prefs.all.size)
+        assertEquals("sig-0", store.getSignature("t0"))
+
+        // Updating an existing key must NOT evict t0 (off-by-1 guard)
+        currentMs = 2_000L
+        store.putSignature("t10", "sig-10-updated")
+        assertEquals(64, prefs.all.size)
+        assertEquals("sig-0", store.getSignature("t0"))
+        assertEquals("sig-10-updated", store.getSignature("t10"))
+
+        // Adding a 65th distinct key evicts the oldest key (t0)
+        currentMs = 2_001L
+        store.putSignature("t64", "sig-64")
+        assertEquals(64, prefs.all.size)
+        assertNull(store.getSignature("t0"))
+        assertEquals("sig-64", store.getSignature("t64"))
+    }
+
+    @Test
     fun scalePowerManager_scheduledWindows_schedulesCancelsAndHandlesBoundaryAlarm() {
         assumeTrue(VitaBridgeUiMode.isEnabled())
         val scale = mockScale("20:00:00:00:00:AA")
@@ -405,9 +555,18 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
             val scheduled = shadowAlarm.scheduledAlarms
             assertEquals(1, scheduled.size)
             assertEquals(AlarmManager.RTC_WAKEUP, scheduled.first().type)
+            val savedIntent = Shadows.shadowOf(scheduled.first().operation).savedIntent
+            assertEquals(VitaBridgeScaleWakeReceiver::class.java.name, savedIntent.component?.className)
+            assertEquals(VitaBridgeScalePowerManager.ACTION_SCALE_WINDOW_BOUNDARY, savedIntent.action)
 
-            VitaBridgeScalePowerManager.onWindowBoundaryAlarm(app)
-            assertTrue(shadowAlarm.scheduledAlarms.isNotEmpty())
+            // Simulate process death by canceling and delivering directly to manifest-registered receiver
+            alarmManager.cancel(scheduled.first().operation)
+            assertTrue(shadowAlarm.scheduledAlarms.isEmpty())
+            VitaBridgeScaleWakeReceiver().onReceive(app, savedIntent)
+            assertEquals(1, shadowAlarm.scheduledAlarms.size)
+            val rearmedIntent = Shadows.shadowOf(shadowAlarm.scheduledAlarms.first().operation).savedIntent
+            assertEquals(VitaBridgeScaleWakeReceiver::class.java.name, rearmedIntent.component?.className)
+            assertEquals(VitaBridgeScalePowerManager.ACTION_SCALE_WINDOW_BOUNDARY, rearmedIntent.action)
 
             VitaBridgeScalePowerManager.savePolicy(app, scale.address, ScalePowerPolicy(mode = ScalePowerMode.MANUAL_WAKE))
             VitaBridgeScalePowerManager.syncWindowBoundaryAlarm(app)
@@ -421,10 +580,9 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
     @Test
     fun scalePowerManager_syncHardwareScanWatch_shortCircuitsWhenTargetMacSetUnchanged() {
         assumeTrue(VitaBridgeUiMode.isEnabled())
+        val prefs = PreferenceManager.getDefaultSharedPreferences(app)
         val scale1 = mockScale("aa:bb:cc:00:00:01")
         val scale2 = mockScale("aa:bb:cc:00:00:02")
-        VitaBridgeScalePowerManager.savePolicy(app, scale1.address, ScalePowerPolicy(mode = ScalePowerMode.ALWAYS_LISTEN))
-        VitaBridgeScalePowerManager.savePolicy(app, scale2.address, ScalePowerPolicy(mode = ScalePowerMode.ALWAYS_LISTEN))
 
         val dm = GBApplication.app().deviceManager
         val listField = dm.javaClass.getDeclaredField("deviceList").apply { isAccessible = true }
@@ -440,32 +598,61 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
         val btManager = mockk<BluetoothManager>(relaxed = true)
         every { btManager.adapter } returns adapter
 
-        val mockCtx = mockk<Context>(relaxed = true)
-        every { mockCtx.applicationContext } returns mockCtx
-        every { mockCtx.packageName } returns app.packageName
-        every { mockCtx.getSystemService(Context.BLUETOOTH_SERVICE) } returns btManager
-        every { mockCtx.getSystemService(Context.ALARM_SERVICE) } returns app.getSystemService(Context.ALARM_SERVICE)
-        every { mockCtx.checkPermission(Manifest.permission.ACCESS_FINE_LOCATION, any(), any()) } returns android.content.pm.PackageManager.PERMISSION_GRANTED
-        every { mockCtx.checkPermission(Manifest.permission.BLUETOOTH_SCAN, any(), any()) } returns android.content.pm.PackageManager.PERMISSION_GRANTED
+        val testCtx = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSystemService(name: String): Any? =
+                if (name == Context.BLUETOOTH_SERVICE) btManager else super.getSystemService(name)
+
+            override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+                if (permission == Manifest.permission.ACCESS_FINE_LOCATION ||
+                    permission == Manifest.permission.BLUETOOTH_SCAN
+                ) {
+                    PackageManager.PERMISSION_GRANTED
+                } else {
+                    super.checkPermission(permission, pid, uid)
+                }
+        }
 
         try {
             backingList.clear()
             backingList.add(scale1)
 
-            // First registration updates hardware filter
-            VitaBridgeScalePowerManager.syncHardwareScanWatch(mockCtx)
+            // Cold-start with empty active targets must still call stopScan once (P1-5)
+            VitaBridgeScalePowerManager.savePolicy(prefs, scale1.address, ScalePowerPolicy(mode = ScalePowerMode.MANUAL_WAKE))
+            VitaBridgeScalePowerManager.syncHardwareScanWatch(testCtx)
             verify(exactly = 1) { scanner.stopScan(any<android.app.PendingIntent>()) }
+            verify(exactly = 0) { scanner.startScan(any(), any(), any<android.app.PendingIntent>()) }
+
+            // Repeated empty sync short-circuits after first cold-start sync
+            VitaBridgeScalePowerManager.syncHardwareScanWatch(testCtx)
+            verify(exactly = 1) { scanner.stopScan(any<android.app.PendingIntent>()) }
+            verify(exactly = 0) { scanner.startScan(any(), any(), any<android.app.PendingIntent>()) }
+
+            // Enabling scale1 registers hardware filter (reads real SharedPreferences)
+            VitaBridgeScalePowerManager.savePolicy(prefs, scale1.address, ScalePowerPolicy(mode = ScalePowerMode.ALWAYS_LISTEN))
+            VitaBridgeScalePowerManager.syncHardwareScanWatch(testCtx)
+            verify(exactly = 2) { scanner.stopScan(any<android.app.PendingIntent>()) }
             verify(exactly = 1) { scanner.startScan(any(), any(), any<android.app.PendingIntent>()) }
 
             // Repeated call with same normalized MAC set short-circuits
-            VitaBridgeScalePowerManager.syncHardwareScanWatch(mockCtx)
-            verify(exactly = 1) { scanner.stopScan(any<android.app.PendingIntent>()) }
+            VitaBridgeScalePowerManager.syncHardwareScanWatch(testCtx)
+            verify(exactly = 2) { scanner.stopScan(any<android.app.PendingIntent>()) }
             verify(exactly = 1) { scanner.startScan(any(), any(), any<android.app.PendingIntent>()) }
 
             // Changing target MAC set triggers a real update
+            VitaBridgeScalePowerManager.savePolicy(prefs, scale2.address, ScalePowerPolicy(mode = ScalePowerMode.ALWAYS_LISTEN))
             backingList.add(scale2)
-            VitaBridgeScalePowerManager.syncHardwareScanWatch(mockCtx)
-            verify(exactly = 2) { scanner.stopScan(any<android.app.PendingIntent>()) }
+            VitaBridgeScalePowerManager.syncHardwareScanWatch(testCtx)
+            verify(exactly = 3) { scanner.stopScan(any<android.app.PendingIntent>()) }
+            verify(exactly = 2) { scanner.startScan(any(), any(), any<android.app.PendingIntent>()) }
+
+            // After clearHardwareScanWatchState(), cold-start empty again invokes stopScan
+            VitaBridgeScalePowerManager.clearHardwareScanWatchState()
+            VitaBridgeScalePowerManager.savePolicy(prefs, scale1.address, ScalePowerPolicy(mode = ScalePowerMode.MANUAL_WAKE))
+            VitaBridgeScalePowerManager.savePolicy(prefs, scale2.address, ScalePowerPolicy(mode = ScalePowerMode.MANUAL_WAKE))
+            VitaBridgeScalePowerManager.syncHardwareScanWatch(testCtx)
+            verify(exactly = 4) { scanner.stopScan(any<android.app.PendingIntent>()) }
             verify(exactly = 2) { scanner.startScan(any(), any(), any<android.app.PendingIntent>()) }
         } finally {
             backingList.clear()

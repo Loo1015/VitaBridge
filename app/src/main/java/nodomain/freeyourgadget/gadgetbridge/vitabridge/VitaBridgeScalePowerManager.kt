@@ -23,10 +23,8 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanSettings
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
@@ -100,11 +98,7 @@ object VitaBridgeScalePowerManager {
     private val lastHardwareWakeMs = ConcurrentHashMap<String, Long>()
     private val hardwareWatchedAddresses = ConcurrentHashMap.newKeySet<String>()
     private val hardwareScanLock = Any()
-    private val boundaryReceiverLock = Any()
-    @Volatile
-    private var boundaryReceiver: BroadcastReceiver? = null
-    @Volatile
-    private var boundaryReceiverContext: Context? = null
+    private var hardwareWatchSyncedOnce = false
     @Volatile
     private var lastUserPresentCheckMs: Long = 0L
 
@@ -356,6 +350,7 @@ object VitaBridgeScalePowerManager {
     fun clearHardwareScanWatchState() {
         synchronized(hardwareScanLock) {
             hardwareWatchedAddresses.clear()
+            hardwareWatchSyncedOnce = false
         }
     }
 
@@ -368,19 +363,11 @@ object VitaBridgeScalePowerManager {
                     hardwareWatchedAddresses.add(normalized)
                 }
             }
+            hardwareWatchSyncedOnce = hardwareWatchedAddresses.isNotEmpty()
         }
     }
 
     internal fun resetBoundaryAlarmStateForTest(context: Context? = null) {
-        synchronized(boundaryReceiverLock) {
-            val prevCtx = boundaryReceiverContext
-            val prevReceiver = boundaryReceiver
-            boundaryReceiver = null
-            boundaryReceiverContext = null
-            if (prevCtx != null && prevReceiver != null) {
-                runCatching { prevCtx.unregisterReceiver(prevReceiver) }
-            }
-        }
         val appCtx = context?.applicationContext ?: context
         if (appCtx != null) {
             val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
@@ -452,7 +439,6 @@ object VitaBridgeScalePowerManager {
             runCatching { alarmManager.cancel(pendingIntent) }
             return
         }
-        ensureWindowBoundaryReceiverRegistered(appCtx)
         val triggerAtMs = nextBoundaryMs.coerceAtLeast(now.toInstant().toEpochMilli() + 1_000L)
         runCatching {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
@@ -492,35 +478,10 @@ object VitaBridgeScalePowerManager {
         }
     }
 
-    private fun ensureWindowBoundaryReceiverRegistered(appCtx: Context) {
-        synchronized(boundaryReceiverLock) {
-            if (boundaryReceiver != null && boundaryReceiverContext === appCtx) return
-            boundaryReceiver?.let { prev ->
-                runCatching { boundaryReceiverContext?.unregisterReceiver(prev) }
-            }
-            val receiver = object : BroadcastReceiver() {
-                override fun onReceive(ctx: Context, intent: Intent?) {
-                    if (intent?.action != ACTION_SCALE_WINDOW_BOUNDARY) return
-                    onWindowBoundaryAlarm(ctx)
-                }
-            }
-            runCatching {
-                ContextCompat.registerReceiver(
-                    appCtx,
-                    receiver,
-                    IntentFilter(ACTION_SCALE_WINDOW_BOUNDARY),
-                    ContextCompat.RECEIVER_NOT_EXPORTED,
-                )
-                boundaryReceiver = receiver
-                boundaryReceiverContext = appCtx
-            }.onFailure { e ->
-                LOG.warn("Failed registering scale window boundary receiver: {}", e.message)
-            }
-        }
-    }
-
     private fun buildWindowBoundaryPendingIntent(context: Context): PendingIntent {
-        val intent = Intent(ACTION_SCALE_WINDOW_BOUNDARY).setPackage(context.packageName)
+        val intent = Intent(context, VitaBridgeScaleWakeReceiver::class.java).apply {
+            action = ACTION_SCALE_WINDOW_BOUNDARY
+        }
         return PendingIntent.getBroadcast(
             context,
             WINDOW_BOUNDARY_REQUEST_CODE,
@@ -581,7 +542,7 @@ object VitaBridgeScalePowerManager {
         val targetAddresses = targetScales.mapTo(LinkedHashSet()) { normalizeAddress(it.address) }
         val pendingIntent = buildHardwareScanPendingIntent(appCtx)
         synchronized(hardwareScanLock) {
-            if (targetAddresses == hardwareWatchedAddresses) {
+            if (hardwareWatchSyncedOnce && targetAddresses == hardwareWatchedAddresses) {
                 LOG.debug("Skipping hardware-filtered scale BLE scan update (target set unchanged: {})", targetAddresses.size)
                 return
             }
@@ -589,6 +550,7 @@ object VitaBridgeScalePowerManager {
                 if (targetScales.isEmpty()) {
                     scanner.stopScan(pendingIntent)
                     hardwareWatchedAddresses.clear()
+                    hardwareWatchSyncedOnce = true
                     LOG.debug("Stopped hardware-filtered scale BLE scan (no active listening scales)")
                 } else {
                     val filters = targetAddresses.map { addr ->
@@ -603,14 +565,17 @@ object VitaBridgeScalePowerManager {
                     if (status == 0) {
                         hardwareWatchedAddresses.clear()
                         hardwareWatchedAddresses.addAll(targetAddresses)
+                        hardwareWatchSyncedOnce = true
                         LOG.info("Registered hardware-filtered PendingIntent BLE scan for {} scale(s)", filters.size)
                     } else {
                         hardwareWatchedAddresses.clear()
+                        hardwareWatchSyncedOnce = false
                         LOG.warn("Hardware-filtered PendingIntent BLE scan failed with status={}", status)
                     }
                 }
             }.onFailure { e ->
                 hardwareWatchedAddresses.clear()
+                hardwareWatchSyncedOnce = false
                 LOG.warn("Failed updating hardware-filtered scale BLE scan: {}", e.message)
             }
         }

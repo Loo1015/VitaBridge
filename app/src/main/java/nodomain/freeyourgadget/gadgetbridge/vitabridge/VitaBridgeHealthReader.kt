@@ -119,28 +119,27 @@ class VitaBridgeHealthReader private constructor(
 
         override fun putSignature(token: String, signature: String) {
             val nowMs = nowProvider().toEpochMilli()
-            val editor = prefs.edit()
-            editor.putString(hashKey(token), "$nowMs|$signature")
+            val key = hashKey(token)
             val all = prefs.all
-            if (all.size >= MAX_STORED_TOKEN_SIGNATURES) {
-                val sorted = all.entries
-                    .filter { it.key.startsWith(SIG_KEY_PREFIX) }
-                    .mapNotNull { entry ->
-                        val value = entry.value as? String ?: return@mapNotNull null
-                        val ts = value.substringBefore('|', "0").toLongOrNull() ?: 0L
-                        entry.key to ts
-                    }
-                    .sortedBy { it.second }
-                val excess = (sorted.size + 1) - MAX_STORED_TOKEN_SIGNATURES
-                if (excess > 0) {
-                    val key = hashKey(token)
-                    var removed = 0
-                    for ((oldKey, _) in sorted) {
-                        if (oldKey == key) continue
-                        editor.remove(oldKey)
-                        removed++
-                        if (removed >= excess) break
-                    }
+            val isNewKey = !all.containsKey(key)
+            val sigEntries = all.entries
+                .filter { it.key.startsWith(SIG_KEY_PREFIX) }
+                .mapNotNull { entry ->
+                    val value = entry.value as? String ?: return@mapNotNull null
+                    val ts = value.substringBefore('|', "0").toLongOrNull() ?: 0L
+                    entry.key to ts
+                }
+            val editor = prefs.edit()
+            editor.putString(key, "$nowMs|$signature")
+            val projectedSize = sigEntries.size + if (isNewKey) 1 else 0
+            val excess = projectedSize - MAX_STORED_TOKEN_SIGNATURES
+            if (excess > 0) {
+                var removed = 0
+                for ((oldKey, _) in sigEntries.sortedBy { it.second }) {
+                    if (oldKey == key) continue
+                    editor.remove(oldKey)
+                    removed++
+                    if (removed >= excess) break
                 }
             }
             editor.apply()

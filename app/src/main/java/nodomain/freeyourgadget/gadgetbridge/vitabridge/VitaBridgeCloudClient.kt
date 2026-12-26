@@ -545,6 +545,9 @@ class VitaBridgeCloudClient(
             if (err.httpCode != 401) throw err
             val nextAccessToken = synchronized(REFRESH_LOCK) {
                 val latest = currentSession()
+                if (latest.accountId != initial.accountId || latest.server != initial.server) {
+                    throw ApiException(401, "account_changed", "Cloud account changed during sync")
+                }
                 if (latest.accessToken != initial.accessToken && latest.accessToken.isNotBlank()) {
                     latest.accessToken
                 } else {

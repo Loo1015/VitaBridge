@@ -545,20 +545,22 @@ public class ControlCenterv2 extends AppCompatActivity
 
         // Make sure the SwipeRefreshLayout doesn't interfere with the ViewPager2
         viewPager.getChildAt(0).setOnTouchListener((v, event) -> {
-            if (prefs.refreshOnSwipe()) {
+            if (shouldEnableOuterSwipeRefresh(VitaBridgeUiMode.isEnabled(), prefs.refreshOnSwipe())) {
                 if (event.getAction() == MotionEvent.ACTION_MOVE) {
                     swipeLayout.setEnabled(false);
                 } else {
                     swipeLayout.setEnabled(true);
                 }
+            } else if (swipeLayout.isEnabled()) {
+                swipeLayout.setEnabled(false);
             }
             return false;
         });
 
         // Set pull-down-to-refresh action
-        swipeLayout.setEnabled(prefs.refreshOnSwipe());
+        syncOuterSwipeRefreshState(prefs);
         swipeLayout.setOnRefreshListener(() -> {
-            if (prefs.refreshOnSwipe()) {
+            if (shouldEnableOuterSwipeRefresh(VitaBridgeUiMode.isEnabled(), prefs.refreshOnSwipe())) {
                 List<GBDevice> devices1 = GBApplication.app().getDeviceManager().getDevices();
                 final boolean anyConnected = devices1.stream().anyMatch(GBDevice::isInitialized);
                 if (!anyConnected) {
@@ -684,6 +686,7 @@ public class ControlCenterv2 extends AppCompatActivity
             recreate();
         }
         VitaBridgeSettingsSearchActivity.handleControlCenterIntent(this, getIntent());
+        syncOuterSwipeRefreshState(GBApplication.getPrefs());
         refreshVitaBridgeBadge();
         if (!recreating && VitaBridgeUiMode.isEnabled()) {
             VitaBridgeUpdateUi.maybeCheckOnForeground(this);
@@ -780,6 +783,22 @@ public class ControlCenterv2 extends AppCompatActivity
 
     private void launchDiscoveryActivity() {
         startActivity(new Intent(this, DiscoveryActivityV2.class));
+    }
+
+    @VisibleForTesting
+    public static boolean shouldEnableOuterSwipeRefresh(final boolean vitaBridgeUiEnabled, final boolean refreshOnSwipePref) {
+        return !vitaBridgeUiEnabled && refreshOnSwipePref;
+    }
+
+    private void syncOuterSwipeRefreshState(final GBPrefs prefs) {
+        if (swipeLayout == null) {
+            return;
+        }
+        final boolean enabled = shouldEnableOuterSwipeRefresh(VitaBridgeUiMode.isEnabled(), prefs.refreshOnSwipe());
+        swipeLayout.setEnabled(enabled);
+        if (!enabled) {
+            swipeLayout.setRefreshing(false);
+        }
     }
 
     @VisibleForTesting
