@@ -18,6 +18,7 @@
   - **Repeated 1% battery drop alerts**: Fixed low-battery and full-battery alerts firing on every 1% change after reconnects or restarts by persisting a per-device alert latch with hysteresis, correcting notification cleanup logic, removing premature Huawei/Honor level overwrites, and silencing ongoing status notifications.
   - **Xiaomi / Mi Band display settings crash ([#11](https://github.com/Loo1015/VitaBridge/issues/11))**: Fixed a crash when opening display and screen settings caused by reordering items firing premature writes or running after the view detached.
   - **Xiaomi calendar sync ([#12](https://github.com/Loo1015/VitaBridge/issues/12))**: Fixed calendar reads failing on events with empty fields, explicitly enabled calendar sync for Xiaomi devices, triggered calendar updates during manual sync, improved system calendar change detection, and guarded RFC 5545 duration parsing, null extended properties, and per-row reads so one malformed entry cannot truncate the remaining events.
+  - **Huawei / Honor sync stalls**: Fixed file download queue deadlocks on error, malformed, or empty GPS responses; added timeouts and error cleanup for file hashes, block transfers, and P2P dictionary sync; fixed activity and workout sync state tracking (including disconnect reset and GPS counter clamping); and released the busy indicator when calendar uploads fail.
 - **Reliability, Performance & Experience Polish**:
   - Added Android 14+ foreground service crash guards, serialized cloud token refresh with account-change checks, automatic Health Connect token refresh on permission changes, manifest-registered scale window Doze wakeups, VoIP notification text handling, Zip import temp cleanup, SAF fallback truncation, watchdog clock-rollback guards, and manifest-based Bluetooth Yield expiry reconnection.
   - Unblocked main-thread database locks, cached encrypted preference handles, shared the HTTP connection pool across background clients, added search debouncing and font caching, fixed BLE scan leaks on teardown, and widened idle reconnect backoff (up to 600s) with immediate wake on Bluetooth-on, unlock, or ACL connect.
@@ -63,6 +64,7 @@
   - **电量每掉 1% 重复提醒**：修复了断连重连、重启或电量波动时低电/满电提醒反复弹出的问题；现已改为按设备持久化锁存并加入回滞复位，修正通知清理条件、移除华为/荣耀提前覆写电量，并将常驻状态通知设为静音。
   - **小米 / 小米手环显示设置崩溃（[#11](https://github.com/Loo1015/VitaBridge/issues/11)）**：修复打开显示与屏幕设置时，因列表项调整顺序提前触发写入或页面销毁后继续更新视图导致的闪退。
   - **小米日历同步（[#12](https://github.com/Loo1015/VitaBridge/issues/12)）**：修复日历事件字段为空时读取失败的问题，显式开启小米设备日历同步并在手动同步时一并触发，改进系统日历变更监听，并加固 RFC 5545 时长解析、空扩展属性防空指针与单行异常隔离，避免单条异常日程阻断后续日程同步。
+  - **华为 / 荣耀同步卡死**：修复文件下载队列在异常响应、分片错误或无 GPS 文件时锁死的问题；补齐文件哈希、分片传输和 P2P 字典同步的超时与异常清理；修正活动与运动同步状态机（含断连重置和 GPS 计数下溢保护）；并确保日历上传失败时释放忙碌状态。
 - **稳定性、性能与日常体验打磨**：
   - 补齐 Android 14+ 前台服务启动兜底、云端并发刷新加锁与切号校验、Health Connect 权限变更自动刷新增量游标、体脂秤定时窗口 Doze 跨进程唤醒、VoIP 富文本通知兼容、备份导入临时文件清理、SAF 降级写入截断、通知看门狗时钟回拨保护与蓝牙让渡到期冷唤醒重连。
   - 解除主线程数据库写锁阻塞，缓存加密偏好句柄并共享 HTTP 连接池，加入搜索防抖与数字字体缓存，修复 BLE 扫描退出泄漏，并将长时间断连退避上限阶梯放宽至 600 秒（蓝牙开启、解锁或 ACL 连入立即重置重连）。
