@@ -386,12 +386,12 @@ class VitaBridgeConsumerPolishTest {
             )
         }
 
-        // Devices: hardware card before pipeline card; Cloud & HC outside dev group; JSONL & Webhook collapsed inside dev group.
+        // Devices: always-expanded 3-stage pipeline card stays at top above hardware card; Cloud & HC outside dev group; JSONL & Webhook collapsed inside dev group.
         val devicesDoc = parseXml(layouts.getValue("fragment_vb_devices.xml"))
         val devicesRaw = layouts.getValue("fragment_vb_devices.xml").readText()
         assertTrue(
-            "vb_devices_card must appear before vb_pipeline_card",
-            devicesRaw.indexOf("vb_devices_card") < devicesRaw.indexOf("vb_pipeline_card"),
+            "vb_pipeline_card must appear before vb_devices_card",
+            devicesRaw.indexOf("vb_pipeline_card") < devicesRaw.indexOf("vb_devices_card"),
         )
         val devGroup = findById(devicesDoc.documentElement, "vb_outlet_dev_group")
         assertNotNull("Missing vb_outlet_dev_group", devGroup)
