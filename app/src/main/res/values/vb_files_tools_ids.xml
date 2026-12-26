@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="vb_file_manager_empty_card" type="id" />
+    <item name="vb_text_viewer_copy_btn" type="id" />
+    <item name="vb_text_viewer_share_btn" type="id" />
+    <item name="vb_find_phone_pulse_ring" type="id" />
+    <item name="vb_find_phone_pulse_ring_delay" type="id" />
+</resources>

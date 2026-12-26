@@ -17,11 +17,16 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.activities;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.res.AssetFileDescriptor;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
@@ -31,6 +36,7 @@ import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.Button;
 
 import androidx.core.content.ContextCompat;
@@ -43,6 +49,7 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 
 public class FindPhoneActivity extends AbstractGBActivity {
@@ -80,11 +87,20 @@ public class FindPhoneActivity extends AbstractGBActivity {
     AudioManager mAudioManager;
     int userVolume;
     MediaPlayer mp;
+    private AnimatorSet pulseAnimator;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_find_phone);
+        if (VitaBridgeUiMode.isEnabled()) {
+            if (getSupportActionBar() != null) {
+                getSupportActionBar().hide();
+            }
+            setTopShade(null);
+            VitaBridgeUiMode.syncSystemBars(this);
+            startPulseAnimation();
+        }
 
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_FOUND);
@@ -125,6 +141,9 @@ public class FindPhoneActivity extends AbstractGBActivity {
 
     private void vibrate() {
         mVibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        if (mVibrator == null) {
+            return;
+        }
 
         long[] vibrationPattern = new long[]{1000, 1000};
 
@@ -160,7 +179,45 @@ public class FindPhoneActivity extends AbstractGBActivity {
     }
 
     private void stopVibration() {
-        mVibrator.cancel();
+        if (mVibrator != null) {
+            mVibrator.cancel();
+        }
+    }
+
+    private void startPulseAnimation() {
+        final View ring1 = findViewById(R.id.vb_find_phone_pulse_ring);
+        final View ring2 = findViewById(R.id.vb_find_phone_pulse_ring_delay);
+        if (ring1 == null || ring2 == null) {
+            return;
+        }
+        final int strokeColor = ContextCompat.getColor(this, R.color.vb_sky);
+        final int strokePx = Math.max(2, VitaBridgeUiMode.dp(this, 2));
+        for (final View ring : new View[]{ring1, ring2}) {
+            final GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.OVAL);
+            bg.setColor(Color.TRANSPARENT);
+            bg.setStroke(strokePx, strokeColor);
+            ring.setBackground(bg);
+        }
+        pulseAnimator = new AnimatorSet();
+        pulseAnimator.playTogether(createPulseSet(ring1, 0L), createPulseSet(ring2, 900L));
+        pulseAnimator.start();
+    }
+
+    private AnimatorSet createPulseSet(final View ring, final long delayMs) {
+        final ObjectAnimator sx = ObjectAnimator.ofFloat(ring, View.SCALE_X, 0.72f, 1.15f);
+        final ObjectAnimator sy = ObjectAnimator.ofFloat(ring, View.SCALE_Y, 0.72f, 1.15f);
+        final ObjectAnimator alpha = ObjectAnimator.ofFloat(ring, View.ALPHA, 0.72f, 0f);
+        for (final ObjectAnimator anim : new ObjectAnimator[]{sx, sy, alpha}) {
+            anim.setDuration(1800L);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setRepeatMode(ValueAnimator.RESTART);
+            anim.setInterpolator(new DecelerateInterpolator());
+            anim.setStartDelay(delayMs);
+        }
+        final AnimatorSet set = new AnimatorSet();
+        set.playTogether(sx, sy, alpha);
+        return set;
     }
 
     /**
@@ -219,6 +276,10 @@ public class FindPhoneActivity extends AbstractGBActivity {
     protected void onDestroy() {
         super.onDestroy();
 
+        if (pulseAnimator != null) {
+            pulseAnimator.cancel();
+            pulseAnimator = null;
+        }
         stopVibration();
         stopSound();
         GBApplication.deviceService().onFindPhone(false);

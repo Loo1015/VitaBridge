@@ -41,6 +41,7 @@ import java.io.IOException;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -65,7 +66,8 @@ public class FileManagerAdapter extends RecyclerView.Adapter<FileManagerAdapter.
         mDeviceNames = deviceNames;
 
         // FIXME: This can be slow, make it async
-        fileList = new ArrayList<>(Arrays.asList(directory.listFiles()));
+        final File[] listed = directory.listFiles();
+        fileList = new ArrayList<>(listed != null ? Arrays.asList(listed) : Collections.emptyList());
         fileList.sort((f1, f2) -> {
             if (f1.isDirectory() && f2.isFile())
                 return -1;

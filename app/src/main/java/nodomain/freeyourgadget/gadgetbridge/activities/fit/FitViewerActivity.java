@@ -20,6 +20,7 @@ import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -35,8 +36,10 @@ import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -47,6 +50,9 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.NativeFIT
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.RecordData;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.garmin.fit.exception.FitParseException;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class FitViewerActivity extends AbstractGBActivity implements MenuProvider {
     private static final Logger LOG = LoggerFactory.getLogger(FitViewerActivity.class);
@@ -61,7 +67,9 @@ public class FitViewerActivity extends AbstractGBActivity implements MenuProvide
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_fit_viewer);
-        addMenuProvider(this);
+        if (!VitaBridgeUiMode.isEnabled()) {
+            addMenuProvider(this);
+        }
 
         if (!getIntent().hasExtra(EXTRA_PATH)) {
             GB.toast("Missing path", Toast.LENGTH_LONG, GB.ERROR);
@@ -82,6 +90,14 @@ public class FitViewerActivity extends AbstractGBActivity implements MenuProvide
         final ActionBar actionBar = getSupportActionBar();
         if (actionBar != null) {
             actionBar.setTitle(fitPath.getName());
+        }
+        if (VitaBridgeUiMode.isEnabled()) {
+            final View filterPill = VitaBridgeSubPageChrome.actionPill(
+                    this,
+                    getString(R.string.filter_mode),
+                    this::openFilterDialog
+            );
+            VitaBridgeSubPageChrome.wrap(this, fitPath.getName(), null, filterPill);
         }
 
         try {
@@ -107,54 +123,94 @@ public class FitViewerActivity extends AbstractGBActivity implements MenuProvide
     public boolean onMenuItemSelected(@NonNull final MenuItem menuItem) {
         final int itemId = menuItem.getItemId();
         if (itemId == R.id.fit_viewer_filter) {
-            final NativeFITMessage[] globals = fitFile.getRecords().stream()
-                    .map(RecordData::getNativeFITMessage)
-                    .distinct()
-                    .sorted((a, b) -> {
-                        if (a.name().startsWith("UNK_") && b.name().startsWith("UNK_")) {
-                            return Integer.compare(a.getNumber(), b.getNumber());
-                        } else {
-                            return a.name().compareToIgnoreCase(b.name());
-                        }
-                    })
-                    .toArray(NativeFITMessage[]::new);
+            openFilterDialog();
+            return true;
+        }
+        return false;
+    }
 
-            final boolean[] checked = new boolean[globals.length];
-            for (int i = 0; i < globals.length; i++) {
-                if (filter.contains(globals[i])) {
-                    checked[i] = true;
-                }
+    private void openFilterDialog() {
+        if (fitFile == null || fitRecordAdapter == null) {
+            return;
+        }
+        final NativeFITMessage[] globals = fitFile.getRecords().stream()
+                .map(RecordData::getNativeFITMessage)
+                .distinct()
+                .sorted((a, b) -> {
+                    if (a.name().startsWith("UNK_") && b.name().startsWith("UNK_")) {
+                        return Integer.compare(a.getNumber(), b.getNumber());
+                    } else {
+                        return a.name().compareToIgnoreCase(b.name());
+                    }
+                })
+                .toArray(NativeFITMessage[]::new);
+
+        final boolean[] checked = new boolean[globals.length];
+        for (int i = 0; i < globals.length; i++) {
+            if (filter.contains(globals[i])) {
+                checked[i] = true;
             }
+        }
 
-            final CharSequence[] mEntries = Arrays.stream(globals)
-                    .map(NativeFITMessage::name)
-                    .toArray(CharSequence[]::new);
-
-            new MaterialAlertDialogBuilder(this)
-                    .setCancelable(true)
-                    .setTitle(R.string.filter_mode)
-                    .setMultiChoiceItems(mEntries, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
-                    .setPositiveButton(R.string.ok, (dialog, which) -> {
+        if (VitaBridgeUiMode.isEnabled()) {
+            final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(globals.length);
+            for (final NativeFITMessage msg : globals) {
+                items.add(new VitaBridgeDialogs.ChoiceItem(msg.name(), null));
+            }
+            VitaBridgeDialogs.showMultiChoiceWithAuxiliary(
+                    this,
+                    getString(R.string.filter_mode),
+                    items,
+                    checked,
+                    getString(R.string.ok),
+                    getString(android.R.string.cancel),
+                    getString(R.string.reset),
+                    () -> {
+                        filter.clear();
+                        fitRecordAdapter.updateFilter(filter);
+                        fitRecordAdapter.notifyDataSetChanged();
+                    },
+                    selected -> {
                         filter.clear();
                         for (int i = 0; i < globals.length; i++) {
-                            if (checked[i]) {
+                            if (selected[i]) {
                                 filter.add(globals[i]);
                             }
                         }
                         fitRecordAdapter.updateFilter(filter);
                         fitRecordAdapter.notifyDataSetChanged();
-                    })
-                    .setNegativeButton(android.R.string.cancel, (dialog, which) -> {
-                    })
-                    .setNeutralButton(R.string.reset, (dialog, which) -> {
-                        filter.clear();
-                        fitRecordAdapter.updateFilter(filter);
-                        fitRecordAdapter.notifyDataSetChanged();
-                    })
-                    .show();
-            return true;
+                        return kotlin.Unit.INSTANCE;
+                    }
+            );
+            return;
         }
-        return false;
+
+        final CharSequence[] mEntries = Arrays.stream(globals)
+                .map(NativeFITMessage::name)
+                .toArray(CharSequence[]::new);
+
+        new MaterialAlertDialogBuilder(this)
+                .setCancelable(true)
+                .setTitle(R.string.filter_mode)
+                .setMultiChoiceItems(mEntries, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton(R.string.ok, (dialog, which) -> {
+                    filter.clear();
+                    for (int i = 0; i < globals.length; i++) {
+                        if (checked[i]) {
+                            filter.add(globals[i]);
+                        }
+                    }
+                    fitRecordAdapter.updateFilter(filter);
+                    fitRecordAdapter.notifyDataSetChanged();
+                })
+                .setNegativeButton(android.R.string.cancel, (dialog, which) -> {
+                })
+                .setNeutralButton(R.string.reset, (dialog, which) -> {
+                    filter.clear();
+                    fitRecordAdapter.updateFilter(filter);
+                    fitRecordAdapter.notifyDataSetChanged();
+                })
+                .show();
     }
 
     @Override

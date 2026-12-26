@@ -7,12 +7,15 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
+import android.view.View
 import android.widget.Toast
 import androidx.core.view.MenuProvider
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityTextFileViewerBinding
 import nodomain.freeyourgadget.gadgetbridge.util.GB
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.IOException
@@ -28,7 +31,9 @@ class TextFileViewerActivity : AbstractGBActivity(), MenuProvider {
         super.onCreate(savedInstanceState)
         val binding = ActivityTextFileViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        addMenuProvider(this)
+        if (!VitaBridgeUiMode.isEnabled()) {
+            addMenuProvider(this)
+        }
 
         val path = intent.getStringExtra(EXTRA_PATH)
         val extraText = intent.getStringExtra(EXTRA_TEXT)
@@ -54,6 +59,25 @@ class TextFileViewerActivity : AbstractGBActivity(), MenuProvider {
 
         supportActionBar?.title = title
         binding.textFileContent.text = text
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeSubPageChrome.wrap(this, title)
+            findViewById<View?>(R.id.vb_text_viewer_copy_btn)?.setOnClickListener { copyContent() }
+            findViewById<View?>(R.id.vb_text_viewer_share_btn)?.setOnClickListener { shareContent() }
+        }
+    }
+
+    private fun copyContent() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText(title, text))
+        GB.toast(getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT, GB.INFO)
+    }
+
+    private fun shareContent() {
+        val shareIntent = Intent(Intent.ACTION_SEND)
+        shareIntent.type = "text/plain"
+        shareIntent.putExtra(Intent.EXTRA_SUBJECT, title)
+        shareIntent.putExtra(Intent.EXTRA_TEXT, text)
+        startActivity(Intent.createChooser(shareIntent, getString(R.string.share)))
     }
 
     override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
@@ -63,18 +87,12 @@ class TextFileViewerActivity : AbstractGBActivity(), MenuProvider {
     override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
         when (menuItem.itemId) {
             R.id.text_file_viewer_copy -> {
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText(title, text))
-                GB.toast(getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT, GB.INFO)
+                copyContent()
                 return true
             }
 
             R.id.text_file_viewer_share -> {
-                val shareIntent = Intent(Intent.ACTION_SEND)
-                shareIntent.type = "text/plain"
-                shareIntent.putExtra(Intent.EXTRA_SUBJECT, title)
-                shareIntent.putExtra(Intent.EXTRA_TEXT, text)
-                startActivity(Intent.createChooser(shareIntent, getString(R.string.share)))
+                shareContent()
                 return true
             }
         }
