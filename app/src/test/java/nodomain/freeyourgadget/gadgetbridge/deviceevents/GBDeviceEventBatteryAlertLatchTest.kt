@@ -187,6 +187,15 @@ class GBDeviceEventBatteryAlertLatchTest : TestBase() {
         val restartedDevice = createDummyGDevice(restartedMac)
         restartedDevice.setState(GBDevice.State.INITIALIZED)
         val restartedNotifId = GBDeviceEventBatteryInfo.getNotificationId(restartedDevice)
+        assertEquals(notifId, restartedNotifId)
+        assertEquals(
+            notifId,
+            GBDeviceEventBatteryInfo.getNotificationId(createDummyGDevice("  aa:bb:cc:dd:ee:01  "))
+        )
+        assertEquals(
+            0x41000001,
+            GBDeviceEventBatteryInfo.getNotificationId(createDummyGDevice("   "))
+        )
 
         evalBattery(target = restartedDevice, level = 16)
         assertNull(
@@ -262,6 +271,67 @@ class GBDeviceEventBatteryAlertLatchTest : TestBase() {
         val secondFull = shadowNm.getNotification(notifId)
         assertNotNull("Re-entering full threshold while charging after unplugging must alert again", secondFull)
         assertNotSame(firstFull, secondFull)
+    }
+
+    @Test
+    fun incrementalBatteryLevelUpdatesWhileChargingDoNotReFireFullAlert() {
+        evalBattery(level = 89, state = BatteryState.BATTERY_CHARGING)
+        assertNull(shadowNm.getNotification(notifId))
+
+        GBDeviceEventBatteryIncrementalInfo(0, 90).evaluate(app, device)
+        val firstFull = shadowNm.getNotification(notifId)
+        assertNotNull("Expected full battery notification at 90% charging", firstFull)
+
+        GBDeviceEventBatteryIncrementalInfo(0, 91).evaluate(app, device)
+        assertSame(
+            "Incremental 91% with default UNKNOWN state must not clear full latch",
+            firstFull,
+            shadowNm.getNotification(notifId)
+        )
+
+        GBDeviceEventBatteryIncrementalInfo(0, 92).evaluate(app, device)
+        assertSame(
+            "Incremental 92% with default UNKNOWN state must not re-fire full alert",
+            firstFull,
+            shadowNm.getNotification(notifId)
+        )
+
+        GBDeviceEventBatteryIncrementalInfo(0, 100).evaluate(app, device)
+        assertSame(
+            "Incremental 100% with default UNKNOWN state must not re-fire full alert",
+            firstFull,
+            shadowNm.getNotification(notifId)
+        )
+
+        GBDeviceEventBatteryIncrementalInfo(0, BatteryState.BATTERY_NORMAL).evaluate(app, device)
+        assertNull(shadowNm.getNotification(notifId))
+
+        GBDeviceEventBatteryIncrementalInfo(0, BatteryState.BATTERY_CHARGING).evaluate(app, device)
+        val secondFull = shadowNm.getNotification(notifId)
+        assertNotNull("Re-entering charging at 100% after unplugging must alert again", secondFull)
+        assertNotSame(firstFull, secondFull)
+    }
+
+    @Test
+    fun statusOnlyUnknownLevelDeviceRearmsLowAlertAfterBatteryNormal() {
+        evalBattery(level = GBDevice.BATTERY_UNKNOWN.toInt(), state = BatteryState.BATTERY_LOW)
+        val firstLow = shadowNm.getNotification(notifId)
+        assertNotNull("Expected low battery notification for status-only BATTERY_LOW", firstLow)
+
+        evalBattery(level = GBDevice.BATTERY_UNKNOWN.toInt(), state = BatteryState.BATTERY_LOW)
+        assertSame(
+            "Repeated status-only BATTERY_LOW must stay latched",
+            firstLow,
+            shadowNm.getNotification(notifId)
+        )
+
+        evalBattery(level = GBDevice.BATTERY_UNKNOWN.toInt(), state = BatteryState.BATTERY_NORMAL)
+        assertNull("BATTERY_NORMAL must clear status-only notification and rearm latch", shadowNm.getNotification(notifId))
+
+        evalBattery(level = GBDevice.BATTERY_UNKNOWN.toInt(), state = BatteryState.BATTERY_LOW)
+        val secondLow = shadowNm.getNotification(notifId)
+        assertNotNull("Subsequent status-only BATTERY_LOW after BATTERY_NORMAL must alert again", secondLow)
+        assertNotSame(firstLow, secondLow)
     }
 
     @Test

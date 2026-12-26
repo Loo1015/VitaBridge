@@ -100,6 +100,9 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
 
         setDeviceValues(device);
 
+        final int effectiveLevel = device.getBatteryLevel(batteryIndex);
+        final BatteryState effectiveState = device.getBatteryState(batteryIndex);
+
         final DevicePrefs devicePrefs = GBApplication.getDevicePrefs(device);
         final BatteryConfig batteryConfig = device.getDeviceCoordinator().getBatteryConfig(device)[batteryIndex];
         final int lowThreshold = devicePrefs.getBatteryNotifyLowThreshold(batteryConfig);
@@ -111,20 +114,21 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
             new StoreDataTask(context, device, this).executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
         }
 
-        if ((this.level != GBDevice.BATTERY_UNKNOWN && this.level > lowThreshold + HYSTERESIS_MARGIN)
-                || this.state == BatteryState.BATTERY_CHARGING
-                || this.state == BatteryState.BATTERY_CHARGING_FULL) {
+        if ((effectiveLevel != GBDevice.BATTERY_UNKNOWN && effectiveLevel > lowThreshold + HYSTERESIS_MARGIN)
+                || effectiveState == BatteryState.BATTERY_CHARGING
+                || effectiveState == BatteryState.BATTERY_CHARGING_FULL
+                || (effectiveLevel == GBDevice.BATTERY_UNKNOWN && effectiveState == BatteryState.BATTERY_NORMAL)) {
             setLowAlerted(context, device, batteryIndex, false);
         }
 
-        if ((this.state != BatteryState.BATTERY_CHARGING && this.state != BatteryState.BATTERY_CHARGING_FULL)
-                || (this.level != GBDevice.BATTERY_UNKNOWN && this.level < fullThreshold - HYSTERESIS_MARGIN)) {
+        if ((effectiveState != BatteryState.BATTERY_CHARGING && effectiveState != BatteryState.BATTERY_CHARGING_FULL)
+                || (effectiveLevel != GBDevice.BATTERY_UNKNOWN && effectiveLevel < fullThreshold - HYSTERESIS_MARGIN)) {
             setFullAlerted(context, device, batteryIndex, false);
         }
 
         if (notificationSignal < 0) {
             if (!isLowAlerted(context, device, batteryIndex)) {
-                if (this.level == GBDevice.BATTERY_UNKNOWN) {
+                if (effectiveLevel == GBDevice.BATTERY_UNKNOWN) {
                     updateBatteryLowNotification(
                             context.getString(R.string.notif_battery_low, device.getAliasOrName()),
                             this.extendedInfoAvailable() ?
@@ -135,9 +139,9 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
                             context, device, batteryIndex);
                 } else {
                     updateBatteryLowNotification(
-                            context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(this.level)),
+                            context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(effectiveLevel)),
                             this.extendedInfoAvailable() ?
-                                    context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(this.level)) + "\n" +
+                                    context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(effectiveLevel)) + "\n" +
                                             context.getString(R.string.notif_battery_low_bigtext_last_charge_time, DateFormat.getDateTimeInstance().format(this.lastChargeTime.getTime())) +
                                             context.getString(R.string.notif_battery_low_bigtext_number_of_charges, String.valueOf(this.numCharges))
                                     : "",
@@ -371,7 +375,10 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
     static int getNotificationId(@NonNull final GBDevice device) {
         final String address = device.getAddress();
         if (address != null) {
-            return 0x41000000 | (address.hashCode() & 0x0FFFFFFF);
+            final String normalized = address.trim().toUpperCase(Locale.ROOT);
+            if (!normalized.isEmpty()) {
+                return 0x41000000 | (normalized.hashCode() & 0x0FFFFFFF);
+            }
         }
         return FALLBACK_NOTIFICATION_ID;
     }
