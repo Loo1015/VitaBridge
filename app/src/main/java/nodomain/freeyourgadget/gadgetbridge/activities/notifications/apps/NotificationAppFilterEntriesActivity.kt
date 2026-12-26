@@ -4,6 +4,7 @@ import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.MenuItem
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -21,6 +22,8 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ItemNotificationAppFilte
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppConfig
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppFilterSyntax
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 /**
  * The filter entries of the app in [EXTRA_PACKAGE_NAME].
@@ -30,6 +33,7 @@ class NotificationAppFilterEntriesActivity : AbstractGBActivity() {
     private lateinit var binding: ActivityNotificationAppFilterEntriesBinding
     private val adapter = EntryAdapter()
     private var syntax = NotificationAppFilterSyntax.WORDS
+    private var chromeHandle: VitaBridgeSubPageChrome.Handle? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +46,23 @@ class NotificationAppFilterEntriesActivity : AbstractGBActivity() {
 
         binding = ActivityNotificationAppFilterEntriesBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        supportActionBar?.subtitle = intent.getCharSequenceExtra(EXTRA_TITLE)
+        val subtitleExtra = intent.getCharSequenceExtra(EXTRA_TITLE)
+        supportActionBar?.subtitle = subtitleExtra
+        if (VitaBridgeUiMode.isEnabled()) {
+            binding.fab.visibility = View.GONE
+            val addPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_action_add),
+            ) {
+                openEditor(NotificationAppFilterEntryDialog.NEW, "")
+            }
+            chromeHandle = VitaBridgeSubPageChrome.wrap(
+                activity = this,
+                title = getString(syntax.entriesTitle),
+                subtitle = subtitleExtra,
+                trailing = addPill,
+            )
+        }
 
         binding.notificationAppFilterEntryList.layoutManager = LinearLayoutManager(this)
         binding.notificationAppFilterEntryList.adapter = adapter
@@ -71,6 +91,7 @@ class NotificationAppFilterEntriesActivity : AbstractGBActivity() {
             adapter.notifyItemRangeChanged(0, adapter.itemCount)
         }
         setTitle(syntax.entriesTitle)
+        chromeHandle?.setTitle(getString(syntax.entriesTitle))
         binding.notificationAppFilterEntryListEmpty.setText(syntax.entriesEmpty)
         adapter.submitList(config.filter.entries)
         binding.notificationAppFilterEntryListEmpty.isVisible = config.filter.entries.isEmpty()

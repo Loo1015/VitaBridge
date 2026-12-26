@@ -2,6 +2,7 @@ package nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps
 
 import android.os.Bundle
 import android.view.MenuItem
+import android.view.View
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
@@ -12,6 +13,9 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ActivityNotificationAppR
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppReplacement
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppReplacementTarget
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRules
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 /**
  * The editor for the replacement rule at [EXTRA_INDEX] of the app in [EXTRA_PACKAGE_NAME].
@@ -20,6 +24,8 @@ class NotificationAppReplacementActivity : AbstractGBActivity() {
     private lateinit var binding: ActivityNotificationAppReplacementBinding
     private lateinit var appPackageName: String
     private var index = NEW
+    private var savePill: View? = null
+    private var canSave: Boolean = false
 
     private val targetButtons = mapOf(
         NotificationAppReplacementTarget.TITLE to R.id.notification_app_replacement_target_title,
@@ -39,8 +45,32 @@ class NotificationAppReplacementActivity : AbstractGBActivity() {
 
         binding = ActivityNotificationAppReplacementBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        setTitle(if (index == NEW) R.string.notification_apps_add_text_replacement else R.string.notification_apps_edit_text_replacement)
-        supportActionBar?.subtitle = intent.getCharSequenceExtra(EXTRA_TITLE)
+        val titleRes = if (index == NEW) {
+            R.string.notification_apps_add_text_replacement
+        } else {
+            R.string.notification_apps_edit_text_replacement
+        }
+        val subtitleExtra = intent.getCharSequenceExtra(EXTRA_TITLE)
+        setTitle(titleRes)
+        supportActionBar?.subtitle = subtitleExtra
+        if (VitaBridgeUiMode.isEnabled()) {
+            binding.fabSave.visibility = View.GONE
+            val pill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.save),
+            ) {
+                if (canSave) save()
+            }
+            pill.isEnabled = false
+            pill.alpha = 0.45f
+            savePill = pill
+            VitaBridgeSubPageChrome.wrap(
+                activity = this,
+                title = getString(titleRes),
+                subtitle = subtitleExtra,
+                trailing = pill,
+            )
+        }
 
         binding.notificationAppReplacementPattern.doAfterTextChanged { refresh() }
         binding.notificationAppReplacementReplacement.doAfterTextChanged { refresh() }
@@ -106,7 +136,18 @@ class NotificationAppReplacementActivity : AbstractGBActivity() {
         binding.notificationAppReplacementPatternLayout.error = patternError
         binding.notificationAppReplacementReplacementLayout.error = replacementError
         binding.notificationAppReplacementResult.text = result
-        if (value.pattern.isNotEmpty() && patternError == null && replacementError == null) {
+        canSave = value.pattern.isNotEmpty() && patternError == null && replacementError == null
+        if (VitaBridgeUiMode.isEnabled()) {
+            binding.fabSave.visibility = View.GONE
+            savePill?.let { pill ->
+                VitaBridgeButtons.updateRowCapsule(
+                    wrapper = pill,
+                    text = getString(R.string.save),
+                    tone = VitaBridgeButtons.Tone.PRIMARY,
+                    enabled = canSave,
+                )
+            }
+        } else if (canSave) {
             binding.fabSave.show()
         } else {
             binding.fabSave.hide()
