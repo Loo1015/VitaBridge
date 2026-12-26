@@ -471,7 +471,6 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     override fun onDestroyView() {
         renderCoalescer.clear()
-        pipelineChevronView = null
         devOutletsChevronView = null
         activeDeviceSheet?.dismiss()
         dismissTilePicker()

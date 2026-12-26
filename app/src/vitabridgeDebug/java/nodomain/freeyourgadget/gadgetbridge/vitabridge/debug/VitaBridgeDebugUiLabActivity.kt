@@ -615,7 +615,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     bgColorRes = R.color.vb_sunk,
                 ) {
                     val wenaMock = resolveDeviceOrMock(
-                        preferredType = DeviceType.SONY_WENA3,
+                        preferredType = DeviceType.SONY_WENA_3,
                         address = MOCK_MAC_WENA3,
                         name = "Sony Wena 3",
                         firmware = "2.0.0",
