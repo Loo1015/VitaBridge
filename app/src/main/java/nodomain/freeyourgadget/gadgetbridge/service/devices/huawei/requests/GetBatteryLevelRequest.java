@@ -67,7 +67,6 @@ public class GetBatteryLevelRequest extends Request {
 
         if (response.multi_level == null) {
             byte batteryLevel = response.level;
-            getDevice().setBatteryLevel(batteryLevel, 0);
 
             GBDeviceEventBatteryInfo batteryInfo = new GBDeviceEventBatteryInfo();
             batteryInfo.state = BatteryState.BATTERY_NORMAL;
@@ -77,7 +76,6 @@ public class GetBatteryLevelRequest extends Request {
             // Handle multiple batteries
             for (int i = 0; i < response.multi_level.length; i++) {
                 int level = (int) response.multi_level[i] & 0xff;
-                getDevice().setBatteryLevel(level, i);
 
                 GBDeviceEventBatteryInfo batteryInfo = new GBDeviceEventBatteryInfo();
                 batteryInfo.batteryIndex = i;

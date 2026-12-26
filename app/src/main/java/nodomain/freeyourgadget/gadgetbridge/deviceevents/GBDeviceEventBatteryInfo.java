@@ -22,9 +22,12 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.AsyncTask;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.core.app.NotificationCompat;
 
 import org.slf4j.Logger;
@@ -32,9 +35,7 @@ import org.slf4j.LoggerFactory;
 
 import java.text.DateFormat;
 import java.util.GregorianCalendar;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Random;
+import java.util.Locale;
 
 import nodomain.freeyourgadget.gadgetbridge.BuildConfig;
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
@@ -57,8 +58,12 @@ import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs;
 public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
     private static final Logger LOG = LoggerFactory.getLogger(GBDeviceEventBatteryInfo.class);
 
-    ///  Device Address -> Battery notification ID
-    private static final Map<String, Integer> NOTIFICATION_IDS = new HashMap<>(2);
+    private static final String PREFS_BATTERY_ALERT_LATCH = "vitabridge_battery_alert_latch";
+    private static final int FALLBACK_NOTIFICATION_ID = 0x41000001;
+    private static final int HYSTERESIS_MARGIN = 2;
+
+    @VisibleForTesting
+    static boolean allowNotificationsInLocalTestForTest = false;
 
     public GregorianCalendar lastChargeTime = null;
     public BatteryState state = BatteryState.UNKNOWN;
@@ -93,55 +98,64 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
             return;
         }
 
-        final int previousLevel = device.getBatteryLevel(this.batteryIndex);
-        final int levelDifference = previousLevel != GBDevice.BATTERY_UNKNOWN && level != GBDevice.BATTERY_UNKNOWN ?
-                level - previousLevel : 0;
-        // Treat first connect (unknown -> known) as both a potential drop and increase,
-        // so notifications fire immediately if the battery is already low or full on connect.
-        final boolean isLevelDrop = previousLevel == GBDevice.BATTERY_UNKNOWN || levelDifference < 0;
-        final boolean isLevelIncrease = previousLevel == GBDevice.BATTERY_UNKNOWN || levelDifference > 0;
-
         setDeviceValues(device);
 
+        final int effectiveLevel = device.getBatteryLevel(batteryIndex);
+        final BatteryState effectiveState = device.getBatteryState(batteryIndex);
+
         final DevicePrefs devicePrefs = GBApplication.getDevicePrefs(device);
-
+        final BatteryConfig batteryConfig = device.getDeviceCoordinator().getBatteryConfig(device)[batteryIndex];
+        final int lowThreshold = devicePrefs.getBatteryNotifyLowThreshold(batteryConfig);
+        final int fullThreshold = devicePrefs.getBatteryNotifyFullThreshold(batteryConfig);
         final int notificationSignal = shouldHaveNotification(devicePrefs, device, batteryIndex);
-        final int lowThreshold = devicePrefs.getBatteryNotifyLowThreshold(
-                device.getDeviceCoordinator().getBatteryConfig(device)[batteryIndex]);
 
-        if (this.level == GBDevice.BATTERY_UNKNOWN) {
-            // no level available, just "high" or "low"
-            if (notificationSignal < 0) {
-                updateBatteryLowNotification(
-                        context.getString(R.string.notif_battery_low, device.getAliasOrName()),
-                        this.extendedInfoAvailable() ?
-                                context.getString(R.string.notif_battery_low_extended, device.getAliasOrName(),
-                                        context.getString(R.string.notif_battery_low_bigtext_last_charge_time, DateFormat.getDateTimeInstance().format(this.lastChargeTime.getTime())) +
-                                                context.getString(R.string.notif_battery_low_bigtext_number_of_charges, String.valueOf(this.numCharges)))
-                                : ""
-                        , context, device, batteryIndex);
-            } else if (notificationSignal > 0) {
-                updateBatteryFullNotification(context, device, batteryIndex);
-            } else {
-                removeIfNoBatteryNotifying(context, device);
-            }
-        } else {
+        if (this.level != GBDevice.BATTERY_UNKNOWN) {
             //noinspection unchecked
             new StoreDataTask(context, device, this).executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+        }
 
-            if (notificationSignal < 0 && shouldNotifyLow(previousLevel, this.level, lowThreshold)) {
-                updateBatteryLowNotification(context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(this.level)),
-                        this.extendedInfoAvailable() ?
-                                context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(this.level)) + "\n" +
-                                        context.getString(R.string.notif_battery_low_bigtext_last_charge_time, DateFormat.getDateTimeInstance().format(this.lastChargeTime.getTime())) +
-                                        context.getString(R.string.notif_battery_low_bigtext_number_of_charges, String.valueOf(this.numCharges))
-                                : ""
-                        , context, device, batteryIndex);
-            } else if (notificationSignal > 0 && isLevelIncrease) {
-                updateBatteryFullNotification(context, device, batteryIndex);
-            } else {
-                removeIfNoBatteryNotifying(context, device);
+        if ((effectiveLevel != GBDevice.BATTERY_UNKNOWN && effectiveLevel > lowThreshold + HYSTERESIS_MARGIN)
+                || effectiveState == BatteryState.BATTERY_CHARGING
+                || effectiveState == BatteryState.BATTERY_CHARGING_FULL
+                || (effectiveLevel == GBDevice.BATTERY_UNKNOWN && effectiveState == BatteryState.BATTERY_NORMAL)) {
+            setLowAlerted(context, device, batteryIndex, false);
+        }
+
+        if ((effectiveState != BatteryState.BATTERY_CHARGING && effectiveState != BatteryState.BATTERY_CHARGING_FULL)
+                || (effectiveLevel != GBDevice.BATTERY_UNKNOWN && effectiveLevel < fullThreshold - HYSTERESIS_MARGIN)) {
+            setFullAlerted(context, device, batteryIndex, false);
+        }
+
+        if (notificationSignal < 0) {
+            if (!isLowAlerted(context, device, batteryIndex)) {
+                if (effectiveLevel == GBDevice.BATTERY_UNKNOWN) {
+                    updateBatteryLowNotification(
+                            context.getString(R.string.notif_battery_low, device.getAliasOrName()),
+                            this.extendedInfoAvailable() ?
+                                    context.getString(R.string.notif_battery_low_extended, device.getAliasOrName(),
+                                            context.getString(R.string.notif_battery_low_bigtext_last_charge_time, DateFormat.getDateTimeInstance().format(this.lastChargeTime.getTime())) +
+                                                    context.getString(R.string.notif_battery_low_bigtext_number_of_charges, String.valueOf(this.numCharges)))
+                                    : "",
+                            context, device, batteryIndex);
+                } else {
+                    updateBatteryLowNotification(
+                            context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(effectiveLevel)),
+                            this.extendedInfoAvailable() ?
+                                    context.getString(R.string.notif_battery_low_percent, device.getAliasOrName(), String.valueOf(effectiveLevel)) + "\n" +
+                                            context.getString(R.string.notif_battery_low_bigtext_last_charge_time, DateFormat.getDateTimeInstance().format(this.lastChargeTime.getTime())) +
+                                            context.getString(R.string.notif_battery_low_bigtext_number_of_charges, String.valueOf(this.numCharges))
+                                    : "",
+                            context, device, batteryIndex);
+                }
+                setLowAlerted(context, device, batteryIndex, true);
             }
+        } else if (notificationSignal > 0) {
+            if (!isFullAlerted(context, device, batteryIndex)) {
+                updateBatteryFullNotification(context, device, batteryIndex);
+                setFullAlerted(context, device, batteryIndex, true);
+            }
+        } else {
+            removeIfNoBatteryNotifying(context, device);
         }
 
         device.sendDeviceUpdateIntent(context);
@@ -155,7 +169,7 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
         final int batteryCount = device.getDeviceCoordinator().getBatteryCount(device);
 
         for (int batteryIndex = 0; batteryIndex < batteryCount; batteryIndex++) {
-            if (shouldHaveNotification(devicePrefs, device, batteryIndex) > 0) {
+            if (shouldHaveNotification(devicePrefs, device, batteryIndex) != 0) {
                 activeNotification = true;
                 break;
             }
@@ -222,7 +236,7 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
                                                      final Context context,
                                                      final GBDevice device,
                                                      final int batteryIndex) {
-        if (GBEnvironment.env().isLocalTest()) {
+        if (GBEnvironment.env().isLocalTest() && !allowNotificationsInLocalTestForTest) {
             return;
         }
 
@@ -261,7 +275,7 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
     private static void updateBatteryFullNotification(final Context context,
                                                       final GBDevice device,
                                                       final int batteryIndex) {
-        if (GBEnvironment.env().isLocalTest()) {
+        if (GBEnvironment.env().isLocalTest() && !allowNotificationsInLocalTestForTest) {
             return;
         }
 
@@ -292,8 +306,81 @@ public class GBDeviceEventBatteryInfo extends GBDeviceEvent {
         GB.notify(notificationId, nb.build(), context);
     }
 
-    private static int getNotificationId(final GBDevice device) {
-        return NOTIFICATION_IDS.computeIfAbsent(device.getAddress(), ignored -> new Random().nextInt(Integer.MAX_VALUE));
+    private static SharedPreferences getAlertLatchPrefs(@NonNull final Context context) {
+        final Context appContext = context.getApplicationContext();
+        return (appContext != null ? appContext : context)
+                .getSharedPreferences(PREFS_BATTERY_ALERT_LATCH, Context.MODE_PRIVATE);
+    }
+
+    private static String normalizeAddress(@Nullable final String address) {
+        if (address == null) {
+            return "UNKNOWN";
+        }
+        final String trimmed = address.trim();
+        return trimmed.isEmpty() ? "UNKNOWN" : trimmed.toUpperCase(Locale.ROOT);
+    }
+
+    private static String lowAlertKey(@NonNull final GBDevice device, final int batteryIndex) {
+        return "low:" + normalizeAddress(device.getAddress()) + ":" + batteryIndex;
+    }
+
+    private static String fullAlertKey(@NonNull final GBDevice device, final int batteryIndex) {
+        return "full:" + normalizeAddress(device.getAddress()) + ":" + batteryIndex;
+    }
+
+    private static boolean isLowAlerted(@NonNull final Context context,
+                                        @NonNull final GBDevice device,
+                                        final int batteryIndex) {
+        return getAlertLatchPrefs(context).getBoolean(lowAlertKey(device, batteryIndex), false);
+    }
+
+    private static void setLowAlerted(@NonNull final Context context,
+                                      @NonNull final GBDevice device,
+                                      final int batteryIndex,
+                                      final boolean alerted) {
+        final SharedPreferences prefs = getAlertLatchPrefs(context);
+        final String key = lowAlertKey(device, batteryIndex);
+        if (alerted) {
+            prefs.edit().putBoolean(key, true).apply();
+        } else if (prefs.contains(key)) {
+            prefs.edit().remove(key).apply();
+        }
+    }
+
+    private static boolean isFullAlerted(@NonNull final Context context,
+                                         @NonNull final GBDevice device,
+                                         final int batteryIndex) {
+        return getAlertLatchPrefs(context).getBoolean(fullAlertKey(device, batteryIndex), false);
+    }
+
+    private static void setFullAlerted(@NonNull final Context context,
+                                       @NonNull final GBDevice device,
+                                       final int batteryIndex,
+                                       final boolean alerted) {
+        final SharedPreferences prefs = getAlertLatchPrefs(context);
+        final String key = fullAlertKey(device, batteryIndex);
+        if (alerted) {
+            prefs.edit().putBoolean(key, true).apply();
+        } else if (prefs.contains(key)) {
+            prefs.edit().remove(key).apply();
+        }
+    }
+
+    @VisibleForTesting
+    static void resetAlertLatchForTest(@NonNull final Context context) {
+        getAlertLatchPrefs(context).edit().clear().commit();
+    }
+
+    @VisibleForTesting
+    static int getNotificationId(@NonNull final GBDevice device) {
+        final String address = device.getAddress();
+        if (address != null) {
+            final String normalized = address.trim().toUpperCase(Locale.ROOT);
+            if (!normalized.isEmpty()) {
+                return 0x41000000 | (normalized.hashCode() & 0x0FFFFFFF);
+            }
+        }
+        return FALLBACK_NOTIFICATION_ID;
     }
 
     private static class StoreDataTask extends DBAccess {

@@ -766,7 +766,6 @@ public class AsynchronousResponse {
 
             if (resp.multi_level == null) {
                 byte batteryLevel = resp.level;
-                this.support.getDevice().setBatteryLevel(batteryLevel, 0);
 
                 GBDeviceEventBatteryInfo batteryInfo = new GBDeviceEventBatteryInfo();
                 batteryInfo.state = BatteryState.BATTERY_NORMAL;
@@ -776,7 +775,6 @@ public class AsynchronousResponse {
                 // Handle multiple batteries
                 for (int i = 0; i < resp.multi_level.length; i++) {
                     int level = (int) resp.multi_level[i] & 0xff;
-                    this.support.getDevice().setBatteryLevel(level, i);
 
                     GBDeviceEventBatteryInfo batteryInfo = new GBDeviceEventBatteryInfo();
                     batteryInfo.batteryIndex = i;
