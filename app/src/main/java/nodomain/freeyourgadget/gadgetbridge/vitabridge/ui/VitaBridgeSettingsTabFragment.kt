@@ -254,6 +254,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
     private var keepAliveLamp: VitaBridgeStatusLampView? = null
     private var statusJob: Job? = null
     private var cloudMembershipJob: Job? = null
+    @Volatile
     private var cachedSecretStore: VitaBridgeSecretStore? = null
 
     private val receiver = object : BroadcastReceiver() {
@@ -772,24 +773,29 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         normalizedServer: String,
         session: CloudV1Session?,
     ): CloudMembershipCapability? {
-        val initial = requestCapabilities(normalizedServer, session?.accessToken) ?: return null
-        if (session == null ||
-            VitaBridgeCloudMembershipCardPolicy.shouldCacheCapability(true, initial) ||
-            session.refreshToken.isBlank()
-        ) {
-            return initial
-        }
-        val refreshedTokens = runCatching {
-            VitaBridgeCloudClient(normalizedServer).refresh(session.refreshToken)
-        }.getOrNull() ?: return initial
-        val (newAccess, newRefresh) = refreshedTokens
+        if (session == null) return requestCapabilities(normalizedServer, null)
         val store = cachedSecretStore ?: VitaBridgeSecretStore(appCtx).also { cachedSecretStore = it }
-        val current = runCatching { store.cloudV1Session() }.getOrNull()
-        if (current != null && current.accountId == session.accountId && current.server == session.server) {
-            runCatching { store.updateCloudV1Tokens(newAccess, newRefresh) }
-            return requestCapabilities(normalizedServer, newAccess) ?: initial
+        val client = VitaBridgeCloudClient(normalizedServer, httpClient = capabilityHttpClient)
+        var degradedFallback: CloudMembershipCapability? = null
+        return try {
+            client.executeWithAutoRefresh(store, expectedSession = session) { accessToken ->
+                val cap = requestCapabilities(normalizedServer, accessToken)
+                    ?: return@executeWithAutoRefresh null
+                if (!VitaBridgeCloudMembershipCardPolicy.shouldCacheCapability(true, cap)) {
+                    degradedFallback = cap
+                    throw VitaBridgeCloudClient.ApiException(
+                        401,
+                        "capability_entitlement_missing",
+                        "Capabilities entitlement missing; retry with refreshed token",
+                    )
+                }
+                cap
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            degradedFallback
         }
-        return initial
     }
 
     private fun requestCapabilities(
