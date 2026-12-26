@@ -34,6 +34,8 @@ import nodomain.freeyourgadget.gadgetbridge.entities.InternetFirewallRuleDao
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.internet.FirewallAction
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getDevice
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.Logger
@@ -122,6 +124,10 @@ class InternetFirewallActivity : AbstractGBActivity() {
     }
 
     private fun showDomainDialog(existingRule: InternetFirewallRule? = null) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            showVitaBridgeDomainDialog(existingRule)
+            return
+        }
         val dialogBinding = DialogFirewallAddRuleBinding.inflate(LayoutInflater.from(this))
         val isEditing = existingRule != null
 
@@ -202,6 +208,109 @@ class InternetFirewallActivity : AbstractGBActivity() {
                 //}
             }
         })
+    }
+
+    private fun showVitaBridgeDomainDialog(existingRule: InternetFirewallRule?) {
+        val isEditing = existingRule != null
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+        val body = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+        }
+        val domainField = VitaBridgeDialogs.createInputField(
+            context = this,
+            spec = VitaBridgeDialogs.InputFieldSpec(
+                label = getString(R.string.internet_firewall_domain),
+                initialText = existingRule?.domain.orEmpty(),
+                selectAllOnFocus = isEditing,
+            ),
+        )
+        body.addView(domainField.root)
+
+        var selectedAction = if (existingRule?.action == FirewallAction.BLOCK.name) {
+            FirewallAction.BLOCK
+        } else {
+            FirewallAction.ALLOW
+        }
+        val seg = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val allowBtn = android.widget.TextView(this).apply {
+            text = getString(R.string.internet_firewall_allow)
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+            minHeight = dp(36)
+        }
+        val blockBtn = android.widget.TextView(this).apply {
+            text = getString(R.string.internet_firewall_block)
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+            minHeight = dp(36)
+        }
+        val buttons = listOf(allowBtn, blockBtn)
+        allowBtn.setOnClickListener {
+            selectedAction = FirewallAction.ALLOW
+            VitaBridgeSubPageChrome.styleSegmentedTrack(seg, buttons, 0)
+        }
+        blockBtn.setOnClickListener {
+            selectedAction = FirewallAction.BLOCK
+            VitaBridgeSubPageChrome.styleSegmentedTrack(seg, buttons, 1)
+        }
+        seg.addView(allowBtn, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        seg.addView(blockBtn, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        VitaBridgeSubPageChrome.styleSegmentedTrack(seg, buttons, if (selectedAction == FirewallAction.ALLOW) 0 else 1)
+        body.addView(
+            seg,
+            android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(14) },
+        )
+
+        var dialogRef: AlertDialog? = null
+        if (isEditing) {
+            val deleteBtn = VitaBridgeButtons.full(
+                context = this,
+                text = getString(R.string.delete),
+                tone = VitaBridgeButtons.Tone.DANGER_TONAL,
+            ) {
+                deleteRuleFromDatabase(existingRule)
+                loadRules()
+                dialogRef?.dismiss()
+            }
+            body.addView(
+                deleteBtn,
+                android.widget.LinearLayout.LayoutParams(
+                    android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(14) },
+            )
+        }
+
+        dialogRef = VitaBridgeDialogs.showCustomForm(
+            context = this,
+            title = getString(if (isEditing) R.string.internet_firewall_edit_domain else R.string.internet_firewall_add_domain),
+            bodyView = body,
+            positiveLabel = getString(if (isEditing) R.string.save else R.string.ok),
+            negativeLabel = getString(R.string.cancel),
+            hasInput = true,
+            onPositive = { dlg, _ ->
+                val domain = domainField.value.trim()
+                if (domain.isBlank()) {
+                    domainField.showError(getString(R.string.vb_dialog_invalid_value))
+                    return@showCustomForm
+                }
+                if (isEditing) {
+                    updateRuleInDatabase(existingRule, domain, selectedAction.name)
+                } else {
+                    saveRuleToDatabase(domain, selectedAction.name)
+                }
+                loadRules()
+                dlg.dismiss()
+            },
+        )
     }
 
     private fun saveRuleToDatabase(domain: String, action: String) {

@@ -56,6 +56,8 @@ import nodomain.freeyourgadget.gadgetbridge.util.DateTimeUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.FileUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.StringUtils;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class AudioRecordingsAdapter extends RecyclerView.Adapter<AudioRecordingsAdapter.AudioRecordingsViewHolder> {
     protected static final Logger LOG = LoggerFactory.getLogger(AudioRecordingsAdapter.class);
@@ -110,6 +112,26 @@ public class AudioRecordingsAdapter extends RecyclerView.Adapter<AudioRecordings
                 final int itemId = item.getItemId();
 
                 if (itemId == R.id.audio_recording_item_menu_rename) {
+                    if (VitaBridgeUiMode.isEnabled()) {
+                        VitaBridgeDialogs.showTextInputAction(
+                                mContext,
+                                mContext.getString(R.string.activity_summary_edit_name_title),
+                                (recording.getLabel() != null) ? recording.getLabel() : "",
+                                null,
+                                mContext.getString(R.string.ok),
+                                true,
+                                rawLabel -> {
+                                    String newLabel = rawLabel.isEmpty() ? null : rawLabel;
+                                    recording.setLabel(newLabel);
+                                    AudioRecordingsRepository.insertOrReplace(null, recording);
+                                    int pos = holder.getBindingAdapterPosition();
+                                    if (pos != RecyclerView.NO_POSITION) {
+                                        notifyItemChanged(pos);
+                                    }
+                                }
+                        );
+                        return true;
+                    }
                     final EditText input = new EditText(mContext);
                     input.setInputType(InputType.TYPE_CLASS_TEXT);
                     input.setText((recording.getLabel() != null) ? recording.getLabel() : "");
@@ -149,6 +171,24 @@ public class AudioRecordingsAdapter extends RecyclerView.Adapter<AudioRecordings
                 }
 
                 if (itemId == R.id.audio_recording_item_menu_delete) {
+                    if (VitaBridgeUiMode.isEnabled()) {
+                        VitaBridgeDialogs.showConfirmAction(
+                                mContext,
+                                mContext.getString(R.string.delete),
+                                mContext.getString(R.string.music_delete_confirm_description, name),
+                                mContext.getString(R.string.delete),
+                                true,
+                                () -> {
+                                    int idx = holder.getBindingAdapterPosition();
+                                    if (idx >= 0 && idx < recordingsList.size()) {
+                                        AudioRecordingsRepository.delete(recording);
+                                        recordingsList.remove(idx);
+                                        notifyItemRemoved(idx);
+                                    }
+                                }
+                        );
+                        return true;
+                    }
                     new MaterialAlertDialogBuilder(mContext)
                             .setTitle(R.string.delete)
                             .setMessage(mContext.getString(R.string.music_delete_confirm_description, name))

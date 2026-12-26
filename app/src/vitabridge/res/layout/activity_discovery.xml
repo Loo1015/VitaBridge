@@ -78,7 +78,7 @@
                 android:layout_marginTop="12dp"
                 android:indeterminate="true"
                 android:indeterminateOnly="true"
-                android:indeterminateTint="@color/vb_teal"
+                android:indeterminateTint="@color/vb_button_primary_bg"
                 android:visibility="gone" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>

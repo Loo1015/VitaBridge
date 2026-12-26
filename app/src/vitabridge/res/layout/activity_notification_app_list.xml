@@ -244,7 +244,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:indeterminate="true"
-            app:indicatorColor="@color/vb_teal" />
+            app:indicatorColor="@color/vb_button_primary_bg" />
 
         <include
             android:id="@+id/notification_app_filter_shade"

@@ -26,6 +26,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.FileUtils
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.internethelper.InternetHelperFtpClient
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import nodomain.freeyourgadget.internethelper.aidl.ftp.FtpEntry
@@ -243,6 +244,23 @@ class FtpFileBrowserActivity : AbstractGBActivity(), MenuProvider {
     }
 
     private fun confirmDelete(entry: FtpEntry) {
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showConfirm(
+                context = this,
+                title = getString(R.string.delete),
+                message = getString(R.string.music_delete_confirm_description, entry.name),
+                positiveLabel = getString(R.string.delete),
+                destructive = true,
+            ) {
+                val remotePath = childPath(entry)
+                runFtp { ftpClient ->
+                    LOG.debug("Deleting {}", remotePath)
+                    ftpClient.delete(remotePath)
+                    runOnUiThread { list(path) }
+                }
+            }
+            return
+        }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.delete)
             .setMessage(getString(R.string.music_delete_confirm_description, entry.name))

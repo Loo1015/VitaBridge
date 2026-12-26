@@ -46,6 +46,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.workouts.spec.WorkoutTemplateS
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.slf4j.LoggerFactory
@@ -168,6 +169,26 @@ class WorkoutTemplateListActivity : AbstractGBActivity() {
 
     private fun showAddDialog() {
         val sports = spec.sports.keys.sortedBy { it.getLabel(this) }
+        if (VitaBridgeUiMode.isEnabled()) {
+            if (sports.isEmpty()) {
+                VitaBridgeDialogs.showConfirm(
+                    context = this,
+                    title = getString(R.string.workout_template_add),
+                    message = getString(R.string.workout_template_no_sports_supported),
+                    positiveLabel = getString(android.R.string.ok),
+                    negativeLabel = null,
+                ) {}
+                return
+            }
+            VitaBridgeDialogs.showActionList(
+                context = this,
+                title = getString(R.string.workout_template_add),
+                items = sports.map { VitaBridgeDialogs.ChoiceItem(it.getLabel(this)) },
+            ) { which ->
+                openEditor(activityKind = sports[which], templateId = null)
+            }
+            return
+        }
         if (sports.isEmpty()) {
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.workout_template_add)
@@ -286,6 +307,18 @@ class WorkoutTemplateListActivity : AbstractGBActivity() {
 
     private fun confirmDelete(item: WorkoutTemplateListItem) {
         val id = item.template.id ?: return
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showConfirm(
+                context = this,
+                title = getString(R.string.delete),
+                message = getString(R.string.workout_template_delete_confirm, item.template.name),
+                positiveLabel = getString(R.string.delete),
+                destructive = true,
+            ) {
+                viewModel.delete(id, device, spec)
+            }
+            return
+        }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.delete)
             .setMessage(getString(R.string.workout_template_delete_confirm, item.template.name))
@@ -296,6 +329,22 @@ class WorkoutTemplateListActivity : AbstractGBActivity() {
 
     private fun duplicate(item: WorkoutTemplateListItem) {
         val id = item.template.id ?: return
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showTextInput(
+                context = this,
+                title = getString(R.string.widgets_duplicate),
+                field = VitaBridgeDialogs.InputFieldSpec(
+                    initialText = getString(R.string.workout_template_copy_name, item.template.name),
+                    selectAllOnFocus = true,
+                ),
+                positiveLabel = getString(R.string.widgets_duplicate),
+            ) { rawName ->
+                val name = rawName.ifBlank { item.template.name }
+                viewModel.duplicate(id, name, device, spec)
+                true
+            }
+            return
+        }
         val input = EditText(this).apply {
             setText(getString(R.string.workout_template_copy_name, item.template.name))
         }

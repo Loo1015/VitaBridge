@@ -124,7 +124,9 @@ public class ConfigureAlarms extends AbstractGBActivity {
         defaultSecondaryTextColors = capacityLabel.getTextColors();
 
         swipeRefreshLayout = findViewById(R.id.alarm_swipe_refresh);
-        swipeRefreshLayout.setColorSchemeColors(ContextCompat.getColor(this, R.color.vb_teal));
+        swipeRefreshLayout.setColorSchemeColors(ContextCompat.getColor(
+                this,
+                VitaBridgeUiMode.isEnabled() ? R.color.vb_button_primary_bg : R.color.vb_teal));
         swipeRefreshLayout.setEnabled(supportsRefreshFromDevice());
         swipeRefreshLayout.setOnRefreshListener(() -> requestRefreshFromDevice(true));
 
@@ -338,7 +340,9 @@ public class ConfigureAlarms extends AbstractGBActivity {
             capacityLabel.setText(R.string.vb_alarms_slots_title);
             capacityLabel.setTextColor(defaultSecondaryTextColors);
             capacityCount.setTextColor(defaultPrimaryTextColors);
-            capacityProgress.setIndicatorColor(ContextCompat.getColor(this, R.color.vb_teal));
+            capacityProgress.setIndicatorColor(ContextCompat.getColor(
+                    this,
+                    VitaBridgeUiMode.isEnabled() ? R.color.vb_button_primary_bg : R.color.vb_teal));
             fab.setAlpha(1.0f);
         }
     }

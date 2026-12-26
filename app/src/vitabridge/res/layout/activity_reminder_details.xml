@@ -264,9 +264,9 @@
         android:layout_height="wrap_content"
         android:layout_margin="20dp"
         android:contentDescription="@string/save"
-        app:backgroundTint="@color/vb_teal"
+        app:backgroundTint="@color/vb_button_primary_bg"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:srcCompat="@drawable/ic_save"
-        app:tint="@color/vb_paper" />
+        app:tint="@color/vb_button_primary_ink" />
 </androidx.constraintlayout.widget.ConstraintLayout>
