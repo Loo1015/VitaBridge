@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHttp
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -63,10 +64,12 @@ internal class VitaBridgeDiagnosticsUpload(
 
     companion object {
         private val lock = Mutex()
-        private val client = OkHttpClient.Builder()
-            .followRedirects(false)
-            .retryOnConnectionFailure(false)
-            .callTimeout(20, TimeUnit.SECONDS)
-            .build()
+        private val client: OkHttpClient by lazy {
+            VitaBridgeHttp.derive(followRedirects = false)
+                .newBuilder()
+                .retryOnConnectionFailure(false)
+                .callTimeout(20, TimeUnit.SECONDS)
+                .build()
+        }
     }
 }

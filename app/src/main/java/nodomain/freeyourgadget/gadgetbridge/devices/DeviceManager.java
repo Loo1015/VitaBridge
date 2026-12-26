@@ -38,16 +38,22 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler;
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
 import nodomain.freeyourgadget.gadgetbridge.util.DeviceHelper;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
@@ -91,7 +97,17 @@ public class DeviceManager {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable deviceChangedRunnable = this::onDeviceChanged;
     private boolean deviceChangedPending = false;
-    private boolean initialized = false;
+    private volatile boolean initialized = false;
+
+    private final Object dbPersistLock = new Object();
+    private final Map<String, DeviceMetadataSnapshot> lastPersistedMetadata = new HashMap<>();
+    private final Map<String, DeviceMetadataSnapshot> pendingPersistMetadata = new LinkedHashMap<>();
+    private final Set<String> pendingRefreshAddresses = new HashSet<>();
+    @Nullable
+    private String inFlightPersistAddress;
+    private boolean persistDrainScheduled = false;
+    @Nullable
+    private ExecutorService dbPersistExecutor;
 
     private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
         @Override
@@ -124,10 +140,7 @@ public class DeviceManager {
                             newDevice = true;
                         }
                         if (dev.isInitialized()) {
-                            try (DBHandler dbHandler = GBApplication.acquireDB()) {
-                                DBHelper.getDevice(dev, dbHandler.getDaoSession()); // implicitly creates the device in database if not present, and updates device attributes
-                            } catch (Exception ignore) {
-                            }
+                            scheduleDeviceMetadataPersist(dev, newDevice);
                         }
                     }
                     updateSelectedDevices();
@@ -168,14 +181,27 @@ public class DeviceManager {
      */
     @MainThread
     public void shutdown() {
-        if (!initialized) {
-            return;
+        final ExecutorService executorToShutdown;
+        synchronized (dbPersistLock) {
+            if (!initialized) {
+                return;
+            }
+            initialized = false;
+            pendingPersistMetadata.clear();
+            pendingRefreshAddresses.clear();
+            lastPersistedMetadata.clear();
+            inFlightPersistAddress = null;
+            persistDrainScheduled = false;
+            executorToShutdown = dbPersistExecutor;
+            dbPersistExecutor = null;
         }
-        initialized = false;
         LocalBroadcastManager.getInstance(context).unregisterReceiver(mReceiver);
         context.unregisterReceiver(mReceiver);
         handler.removeCallbacks(deviceChangedRunnable);
         deviceChangedPending = false;
+        if (executorToShutdown != null) {
+            executorToShutdown.shutdownNow();
+        }
     }
 
     private void registerReceivers() {
@@ -213,6 +239,99 @@ public class DeviceManager {
         }
     }
 
+    private void scheduleDeviceMetadataPersist(final GBDevice dev, final boolean refreshAfterPersist) {
+        final DeviceMetadataSnapshot snapshot = DeviceMetadataSnapshot.from(dev);
+        final ExecutorService executor;
+        synchronized (dbPersistLock) {
+            if (!initialized) {
+                return;
+            }
+            final boolean isInFlight = snapshot.address().equals(inFlightPersistAddress);
+            if (!isInFlight && Objects.equals(lastPersistedMetadata.get(snapshot.address()), snapshot)) {
+                pendingPersistMetadata.remove(snapshot.address());
+                return;
+            }
+            pendingPersistMetadata.put(snapshot.address(), snapshot);
+            if (refreshAfterPersist) {
+                pendingRefreshAddresses.add(snapshot.address());
+            }
+            if (persistDrainScheduled) {
+                return;
+            }
+            persistDrainScheduled = true;
+            executor = getOrCreateDbPersistExecutorLocked();
+        }
+        try {
+            executor.execute(this::drainPendingDeviceMetadataPersists);
+        } catch (RejectedExecutionException e) {
+            synchronized (dbPersistLock) {
+                persistDrainScheduled = false;
+            }
+            LOG.debug("Skipping device metadata persist after executor shutdown for {}", snapshot.address(), e);
+        }
+    }
+
+    private ExecutorService getOrCreateDbPersistExecutorLocked() {
+        if (dbPersistExecutor == null || dbPersistExecutor.isShutdown()) {
+            dbPersistExecutor = Executors.newSingleThreadExecutor(r -> {
+                Thread thread = new Thread(r, "DeviceManager-DB");
+                thread.setDaemon(true);
+                return thread;
+            });
+        }
+        return dbPersistExecutor;
+    }
+
+    private void drainPendingDeviceMetadataPersists() {
+        while (true) {
+            final DeviceMetadataSnapshot snapshot;
+            final boolean shouldRefresh;
+            synchronized (dbPersistLock) {
+                if (!initialized || pendingPersistMetadata.isEmpty()) {
+                    persistDrainScheduled = false;
+                    inFlightPersistAddress = null;
+                    return;
+                }
+                Iterator<Map.Entry<String, DeviceMetadataSnapshot>> iterator =
+                        pendingPersistMetadata.entrySet().iterator();
+                Map.Entry<String, DeviceMetadataSnapshot> entry = iterator.next();
+                iterator.remove();
+                snapshot = entry.getValue();
+                shouldRefresh = pendingRefreshAddresses.remove(snapshot.address());
+                if (Objects.equals(lastPersistedMetadata.get(snapshot.address()), snapshot)) {
+                    inFlightPersistAddress = null;
+                    continue;
+                }
+                inFlightPersistAddress = snapshot.address();
+            }
+
+            final boolean persisted = persistDeviceMetadata(snapshot);
+            synchronized (dbPersistLock) {
+                inFlightPersistAddress = null;
+                if (persisted && initialized) {
+                    lastPersistedMetadata.put(snapshot.address(), snapshot);
+                }
+            }
+            if (persisted && shouldRefresh && initialized) {
+                handler.post(() -> {
+                    if (initialized) {
+                        refreshPairedDevices();
+                    }
+                });
+            }
+        }
+    }
+
+    private boolean persistDeviceMetadata(final DeviceMetadataSnapshot snapshot) {
+        try (DBHandler dbHandler = GBApplication.acquireDB()) {
+            DBHelper.getDevice(snapshot.toInitializedDevice(), dbHandler.getDaoSession());
+            return true;
+        } catch (Exception e) {
+            LOG.debug("Failed to persist device metadata for {}", snapshot.address(), e);
+            return false;
+        }
+    }
+
     private void onDeviceChanged() {
         deviceChangedPending = false;
         GB.updateNotification(selectedDevices, context);
@@ -232,6 +351,9 @@ public class DeviceManager {
             }
         }
         knownAddresses = addressesOf(availableDevices);
+        synchronized (dbPersistLock) {
+            lastPersistedMetadata.keySet().retainAll(knownAddresses);
+        }
         deviceList.retainAll(availableDevices);
         for (GBDevice availableDevice : availableDevices) {
             if (!deviceList.contains(availableDevice)) {
@@ -291,6 +413,39 @@ public class DeviceManager {
             }
             return collator.compare(lhsKey.aliasOrName, rhsKey.aliasOrName);
         });
+    }
+
+    private record DeviceMetadataSnapshot(
+            String address,
+            String name,
+            @Nullable String alias,
+            DeviceType type,
+            @Nullable String model,
+            @Nullable String firmwareVersion,
+            @Nullable String firmwareVersion2,
+            @Nullable String volatileAddress
+    ) {
+        static DeviceMetadataSnapshot from(GBDevice device) {
+            return new DeviceMetadataSnapshot(
+                    device.getAddress(),
+                    device.getName(),
+                    device.getAlias(),
+                    device.getType(),
+                    device.getModel(),
+                    device.getFirmwareVersion(),
+                    device.getFirmwareVersion2(),
+                    device.getVolatileAddress()
+            );
+        }
+
+        GBDevice toInitializedDevice() {
+            GBDevice copy = new GBDevice(address, volatileAddress, name, alias, null, type);
+            copy.setModel(model);
+            copy.setFirmwareVersion(firmwareVersion);
+            copy.setFirmwareVersion2(firmwareVersion2);
+            copy.setState(GBDevice.State.INITIALIZED);
+            return copy;
+        }
     }
 
     private record DeviceSortKey(int stateOrdinal,

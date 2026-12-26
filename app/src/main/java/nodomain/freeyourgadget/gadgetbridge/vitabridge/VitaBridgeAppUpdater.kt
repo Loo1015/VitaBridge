@@ -41,7 +41,6 @@ import java.io.IOException
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -869,19 +868,25 @@ object VitaBridgeAppUpdater {
         return locale.language.equals("zh", ignoreCase = true)
     }
 
-    private fun apiClient(): OkHttpClient = OkHttpClient.Builder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .build()
+    private val sharedApiClient: OkHttpClient by lazy {
+        VitaBridgeHttp.derive(
+            connectTimeoutMs = 10_000L,
+            readTimeoutMs = 15_000L,
+            followRedirects = false,
+        )
+    }
 
-    private fun downloadClient(): OkHttpClient = OkHttpClient.Builder()
-        .followRedirects(false)
-        .followSslRedirects(false)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .build()
+    private val sharedDownloadClient: OkHttpClient by lazy {
+        VitaBridgeHttp.derive(
+            connectTimeoutMs = 15_000L,
+            readTimeoutMs = 60_000L,
+            followRedirects = false,
+        )
+    }
+
+    private fun apiClient(): OkHttpClient = sharedApiClient
+
+    private fun downloadClient(): OkHttpClient = sharedDownloadClient
 }
 
 /** Flavor-scoped FileProvider for sharing downloaded APK updates with the system installer. */

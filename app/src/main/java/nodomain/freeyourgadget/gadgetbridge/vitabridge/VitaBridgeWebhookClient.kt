@@ -27,7 +27,6 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.time.Instant
-import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
@@ -171,10 +170,15 @@ class VitaBridgeWebhookClient(
             return "sha256=$hex"
         }
 
-        private fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .build()
+        private val sharedDefaultClient: OkHttpClient by lazy {
+            VitaBridgeHttp.derive(
+                connectTimeoutMs = 15_000L,
+                readTimeoutMs = 30_000L,
+                writeTimeoutMs = 30_000L,
+                followRedirects = true,
+            )
+        }
+
+        private fun defaultClient(): OkHttpClient = sharedDefaultClient
     }
 }
