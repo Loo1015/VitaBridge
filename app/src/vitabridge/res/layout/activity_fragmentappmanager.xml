@@ -5,7 +5,7 @@
     android:id="@id/vb_appmanager_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vb_paper"
+    android:background="?android:attr/windowBackground"
     tools:context=".activities.appmanager.AppManagerActivity">
 
     <LinearLayout

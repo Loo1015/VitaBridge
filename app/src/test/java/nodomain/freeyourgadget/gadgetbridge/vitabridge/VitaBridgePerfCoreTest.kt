@@ -273,22 +273,25 @@ class VitaBridgePerfCoreTest : TestBase() {
             writerThread.join(5_000)
         }
 
-        // Wait for background single-thread executor to persist the device metadata.
+        // Wait for background single-thread executor to persist the device metadata AND update lastPersistedMetadata.
+        val dbPersistLock = readPrivateField<Any>(app.deviceManagerInstance, "dbPersistLock")
+        val lastPersisted = readPrivateField<Map<String, *>>(app.deviceManagerInstance, "lastPersistedMetadata")
         val deadline = System.currentTimeMillis() + 5_000L
         var persistedName: String? = null
+        var metadataRecorded = false
         while (System.currentTimeMillis() < deadline) {
             persistedName = GBApplication.acquireDbReadOnly().use { db ->
                 DBHelper.findDevice(device, db.daoSession)?.name
             }
-            if (persistedName == "AsyncBand") break
+            metadataRecorded = synchronized(dbPersistLock) { lastPersisted.containsKey(mac) }
+            if (persistedName == "AsyncBand" && metadataRecorded) break
             Thread.sleep(25)
         }
         assertEquals("AsyncBand", persistedName)
+        assertTrue(synchronized(dbPersistLock) { lastPersisted.containsKey(mac) })
 
         // Sending identical metadata again must not enqueue a redundant DB write.
-        val lastPersisted = readPrivateField<Map<String, *>>(app.deviceManagerInstance, "lastPersistedMetadata")
         val pendingPersist = readPrivateField<Map<String, *>>(app.deviceManagerInstance, "pendingPersistMetadata")
-        assertTrue(lastPersisted.containsKey(mac))
         LocalBroadcastManager.getInstance(app).sendBroadcastSync(
             Intent(GBDevice.ACTION_DEVICE_CHANGED).putExtra(GBDevice.EXTRA_DEVICE, createDummyGDevice(mac).apply {
                 name = "AsyncBand"

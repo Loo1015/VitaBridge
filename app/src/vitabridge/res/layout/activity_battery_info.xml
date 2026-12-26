@@ -5,7 +5,7 @@
     android:id="@id/vb_battery_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/vb_paper"
+    android:background="?android:attr/windowBackground"
     android:clipChildren="true"
     android:clipToPadding="true"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.BatteryInfoActivity">
@@ -14,7 +14,7 @@
         android:id="@id/vb_battery_appbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/vb_paper"
+        android:background="?android:attr/windowBackground"
         android:stateListAnimator="@null"
         app:elevation="0dp"
         app:liftOnScroll="false">

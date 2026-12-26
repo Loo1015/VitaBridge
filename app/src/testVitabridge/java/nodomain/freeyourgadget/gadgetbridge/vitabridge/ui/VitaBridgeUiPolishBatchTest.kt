@@ -125,9 +125,10 @@ class VitaBridgeUiPolishBatchTest {
         }
 
         val lightCtx = themedContext(Locale.US, night = false)
-        assertEquals(0xFFDDF5F1.toInt(), lightCtx.getColor(R.color.vb_teal_tint))
-        assertEquals(0xFFEBF6F4.toInt(), lightCtx.getColor(R.color.vb_button_tonal_bg))
-        assertEquals(0xFFC7E5E0.toInt(), lightCtx.getColor(R.color.vb_button_tonal_stroke))
+        assertEquals(0xFFDDF5F1.toInt(), lightCtx.getColor(R.color.vb_nav_indicator))
+        assertEquals(0xFFEEF2F5.toInt(), lightCtx.getColor(R.color.vb_teal_tint))
+        assertEquals(0xFFEDF1F4.toInt(), lightCtx.getColor(R.color.vb_button_tonal_bg))
+        assertEquals(0xFFD6DFE6.toInt(), lightCtx.getColor(R.color.vb_button_tonal_stroke))
     }
 
     private companion object {

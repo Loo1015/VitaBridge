@@ -360,7 +360,7 @@ class VitaBridgeKeepAliveManualCardTest {
     @Test
     fun unconfirmedManualConfirmAndPermissionRowUseHighContrastPrimaryTone() {
         val ctx = lightContext()
-        val onAccent = ContextCompat.getColor(ctx, R.color.vb_on_accent)
+        val primaryInk = ContextCompat.getColor(ctx, R.color.vb_button_primary_ink)
         val secondaryInk = ContextCompat.getColor(ctx, R.color.vb_ink2)
         val leafInk = ContextCompat.getColor(ctx, R.color.vb_leaf_ink)
 
@@ -370,7 +370,7 @@ class VitaBridgeKeepAliveManualCardTest {
             onConfirm = {},
         )
         val confirmPill = VitaBridgeButtons.pillOf(bottomButtonsOf(unconfirmedCard).getChildAt(0))
-        assertEquals(onAccent, confirmPill.currentTextColor)
+        assertEquals(primaryInk, confirmPill.currentTextColor)
         assertNotEquals(leafInk, confirmPill.currentTextColor)
 
         val confirmedCard = VitaBridgeKeepAliveManualCardSupport.buildRecentsLockManualCard(
@@ -389,6 +389,6 @@ class VitaBridgeKeepAliveManualCardTest {
         val requestView = row.getChildAt(2)
         assertFalse("Granted pill must stay read-only", grantedView.isClickable)
         assertEquals(leafInk, grantedView.currentTextColor)
-        assertEquals(onAccent, VitaBridgeButtons.pillOf(requestView).currentTextColor)
+        assertEquals(primaryInk, VitaBridgeButtons.pillOf(requestView).currentTextColor)
     }
 }
