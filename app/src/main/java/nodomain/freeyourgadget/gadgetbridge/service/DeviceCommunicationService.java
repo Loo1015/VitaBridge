@@ -163,6 +163,13 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private BroadcastReceiver mVbYieldExpiryReceiver = null;
 
     private final HashMap<String, Long> deviceLastScannedTimestamps = new HashMap<>();
+    private final HashMap<String, SharedPreferences> deviceSpecificPrefs = new HashMap<>();
+    private final SharedPreferences.OnSharedPreferenceChangeListener deviceSpecificPrefsListener =
+            (sharedPreferences, key) -> {
+                if (GBPrefs.DEVICE_AUTO_RECONNECT.equals(key)) {
+                    syncAutoReconnectForAllDevices();
+                }
+            };
 
     private final int NOTIFICATIONS_CACHE_MAX = 10;  // maximum amount of notifications to cache per device while disconnected
 
@@ -284,9 +291,10 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 } else {
                     LOG.trace("Got null struct for changed device {}", device);
                 }
-                updateReceiversState();
-
-                GBDevice.DeviceUpdateSubject subject = (GBDevice.DeviceUpdateSubject) intent.getSerializableExtra(GBDevice.EXTRA_UPDATE_SUBJECT);
+                final GBDevice.DeviceUpdateSubject subject = (GBDevice.DeviceUpdateSubject) intent.getSerializableExtra(GBDevice.EXTRA_UPDATE_SUBJECT);
+                if (shouldUpdateReceiversForSubject(subject)) {
+                    updateReceiversState();
+                }
 
                 if (subject == GBDevice.DeviceUpdateSubject.DEVICE_STATE && device.isInitialized()) {
                     //Store the time the device was initialized for optional sorting in Control Center
@@ -385,6 +393,12 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         }
     }
 
+    public static boolean shouldUpdateReceiversForSubject(@Nullable final GBDevice.DeviceUpdateSubject subject) {
+        return subject == null
+                || subject == GBDevice.DeviceUpdateSubject.DEVICE_STATE
+                || subject == GBDevice.DeviceUpdateSubject.CONNECTION_STATE;
+    }
+
     private void updateReceiversState() {
         boolean enableReceivers = false;
         boolean anyDeviceInitialized = false;
@@ -457,6 +471,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             allowBluetoothIntentApi = getPrefs().getBoolean(GBPrefs.PREF_ALLOW_INTENT_API, false);
             reconnectViaScan = getPrefs().getAutoReconnectByScan();
         }
+        registerKnownDeviceSpecificPrefsListeners();
 
         startForeground();
         updateReceiversState();
@@ -607,6 +622,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         registeredStruct.setDevice(target);
         registeredStruct.setCoordinator(target.getDeviceCoordinator());
         deviceStructs.add(registeredStruct);
+        registerDeviceSpecificPrefsListener(target);
         return registeredStruct;
     }
 
@@ -1061,13 +1077,26 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private void startForeground() {
         GB.createNotificationChannels(this);
 
+        final int foregroundServiceType;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_DENIED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+                    && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_DENIED) {
                 return;
-
-            ServiceCompat.startForeground(this, GB.NOTIFICATION_ID, GB.createNotification(getString(R.string.gadgetbridge_running), this), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+            }
+            foregroundServiceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
         } else {
-            ServiceCompat.startForeground(this, GB.NOTIFICATION_ID, GB.createNotification(getString(R.string.gadgetbridge_running), this), 0);
+            foregroundServiceType = 0;
+        }
+
+        try {
+            ServiceCompat.startForeground(
+                    this,
+                    GB.NOTIFICATION_ID,
+                    GB.createNotification(getString(R.string.gadgetbridge_running), this),
+                    foregroundServiceType
+            );
+        } catch (IllegalStateException | SecurityException e) {
+            LOG.warn("Unable to start DeviceCommunicationService in foreground: {}", e.getMessage(), e);
         }
     }
 
@@ -1218,6 +1247,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         if (hasPrefs()) {
             getPrefs().getPreferences().unregisterOnSharedPreferenceChangeListener(this);
         }
+        unregisterDeviceSpecificPrefsListeners();
 
         LOG.debug("DeviceCommunicationService is being destroyed");
         super.onDestroy();
@@ -1268,12 +1298,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         if (key == null) return;
 
         switch (key) {
-            case GBPrefs.DEVICE_AUTO_RECONNECT -> {
-                for (DeviceStruct deviceStruct : deviceStructs) {
-                    boolean autoReconnect = getPrefs().getAutoReconnect(deviceStruct.getDevice());
-                    deviceStruct.getDeviceSupport().setAutoReconnect(autoReconnect);
-                }
-            }
+            case GBPrefs.DEVICE_AUTO_RECONNECT -> syncAutoReconnectForAllDevices();
             case GBPrefs.CHART_MAX_HEART_RATE, GBPrefs.CHART_MIN_HEART_RATE ->
                     HeartRateUtils.getInstance().updateCachedHeartRatePreferences();
             case GBPrefs.PREF_ALLOW_INTENT_API -> {
@@ -1284,6 +1309,71 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         }
 
         deviceReceiversManager.onSharedPreferenceChanged(sharedPreferences, key);
+    }
+
+    private void registerDeviceSpecificPrefsListener(@Nullable final GBDevice device) {
+        if (device == null) {
+            return;
+        }
+        final String address = device.getAddress();
+        if (address == null || address.isEmpty() || deviceSpecificPrefs.containsKey(address)) {
+            return;
+        }
+        if (GBApplication.appOrNull() == null) {
+            return;
+        }
+        try {
+            final SharedPreferences prefs = GBApplication.getDeviceSpecificSharedPrefs(address);
+            prefs.registerOnSharedPreferenceChangeListener(deviceSpecificPrefsListener);
+            deviceSpecificPrefs.put(address, prefs);
+        } catch (Exception e) {
+            LOG.warn("Failed to register device-specific preference listener for {}", address, e);
+        }
+    }
+
+    private void registerKnownDeviceSpecificPrefsListeners() {
+        final GBApplication app = GBApplication.appOrNull();
+        if (app == null) {
+            return;
+        }
+        final List<GBDevice> devices = app.getDeviceManager().getDevices();
+        if (devices == null) {
+            return;
+        }
+        for (final GBDevice device : devices) {
+            registerDeviceSpecificPrefsListener(device);
+        }
+    }
+
+    private void unregisterDeviceSpecificPrefsListeners() {
+        for (final SharedPreferences prefs : deviceSpecificPrefs.values()) {
+            try {
+                prefs.unregisterOnSharedPreferenceChangeListener(deviceSpecificPrefsListener);
+            } catch (Exception ignored) {
+            }
+        }
+        deviceSpecificPrefs.clear();
+    }
+
+    void syncAutoReconnectForAllDevices() {
+        if (!hasPrefs()) {
+            return;
+        }
+        applyAutoReconnectToStructs(deviceStructs, getPrefs());
+    }
+
+    public static void applyAutoReconnectToStructs(
+            @NonNull final List<DeviceStruct> structs,
+            @NonNull final GBPrefs prefs
+    ) {
+        for (final DeviceStruct deviceStruct : structs) {
+            final GBDevice device = deviceStruct.getDevice();
+            final DeviceSupport deviceSupport = deviceStruct.getDeviceSupport();
+            if (device != null && deviceSupport != null) {
+                final boolean autoReconnect = prefs.getAutoReconnect(device);
+                deviceSupport.setAutoReconnect(autoReconnect);
+            }
+        }
     }
 
     protected boolean hasPrefs() {

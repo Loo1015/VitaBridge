@@ -35,10 +35,10 @@ import java.time.format.DateTimeFormatter
 /**
  * Background worker for on-demand historical cloud backfill (`90d` / `1y` / `all`).
  *
- * - Phase 1 (`counting`): scans whitelisted records in the requested range to calculate total
- *   record count and earliest local date.
- * - Phase 2 (`uploading`): pushes newest -> oldest in 30-day slices (sub-chunked to <= 300 items
- *   and <= 850 KB UTF-8 JSON, gzip-compressed) with `mode="backfill"` so records expire after
+ * - Resolves the requested date range into 30-day slices (emitting brief `counting` state while
+ *   resolving the start boundary), without a redundant full history double-scan.
+ * - Uploads newest -> oldest in a single pass per slice (sub-chunked to <= 300 items and
+ *   <= 850 KB UTF-8 JSON, gzip-compressed) with `mode="backfill"` so records expire after
  *   `BACKFILL_RETENTION_DAYS` (default 7d) and NEVER spam `health_events`.
  * - Deterministic `delivery_id` + persisted cursor date support safe cancellation and idempotent resume.
  */
@@ -58,13 +58,10 @@ class VitaBridgeCloudBackfillWorker(
         val resumeRequested = inputData.getBoolean(INPUT_RESUME, false)
         val zoneId = ZoneId.systemDefault()
         val today = LocalDate.now(zoneId)
-        val user = VitaBridgeCloudCollector.loadUserContext(appCtx, prefs)
-
-        val resolvedStart = VitaBridgeCloudCollector.resolveStartDate(rangeKey, today, zoneId, context = appCtx)
-        val effectiveEnd = if (resumeRequested &&
+        val hasValidCheckpoint = resumeRequested &&
             prefs.cloudBackfillResumeRange == rangeKey &&
             prefs.cloudBackfillResumeCursorDate.isNotBlank()
-        ) {
+        val effectiveEnd = if (hasValidCheckpoint) {
             runCatching { LocalDate.parse(prefs.cloudBackfillResumeCursorDate) }
                 .getOrDefault(today)
                 .let { if (it.isAfter(today)) today else it }
@@ -73,113 +70,93 @@ class VitaBridgeCloudBackfillWorker(
             today
         }
 
+        val priorUploaded = if (hasValidCheckpoint) prefs.cloudBackfillResumeUploaded else 0
+        val priorTotal = if (hasValidCheckpoint) prefs.cloudBackfillResumeTotal else 0
+        var actualEarliest: LocalDate? = if (hasValidCheckpoint) {
+            prefs.cloudBackfillResumeEarliestDate
+                .takeIf { it.isNotBlank() }
+                ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        } else {
+            null
+        }
+
+        // Briefly report counting state while resolving the start boundary for the requested range.
+        setProgress(
+            progressData(
+                state = STATE_COUNTING,
+                range = rangeKey,
+                uploaded = priorUploaded,
+                total = priorTotal,
+                currentMonth = MONTH_FMT.format(effectiveEnd),
+                earliestDate = actualEarliest?.toString().orEmpty(),
+            ),
+        )
+
+        val resolvedStart = VitaBridgeCloudCollector.resolveStartDate(rangeKey, today, zoneId, context = appCtx)
+        if (isStopped) return Result.failure(cancelledData(rangeKey, prefs))
+
+        val allSlices = VitaBridgeCloudCollector.reverseDateSlices(resolvedStart, today, SLICE_DAYS)
         val slices = VitaBridgeCloudCollector.reverseDateSlices(resolvedStart, effectiveEnd, SLICE_DAYS)
+        if (isStopped) return Result.failure(cancelledData(rangeKey, prefs))
+
+        val displayEarliest = resolvedStart.toString()
         if (slices.isEmpty()) {
             prefs.clearCloudBackfillCheckpoint()
             val done = progressData(
                 state = STATE_COMPLETED,
                 range = rangeKey,
-                uploaded = prefs.cloudBackfillResumeUploaded,
-                total = prefs.cloudBackfillResumeTotal,
-                currentMonth = MONTH_FMT.format(resolvedStart),
-                earliestDate = resolvedStart.toString(),
-            )
-            setProgress(done)
-            return Result.success(done)
-        }
-
-        // Phase 1: Count target whitelisted records & find actual earliest date.
-        setProgress(
-            progressData(
-                state = STATE_COUNTING,
-                range = rangeKey,
-                uploaded = if (resumeRequested) prefs.cloudBackfillResumeUploaded else 0,
-                total = if (resumeRequested) prefs.cloudBackfillResumeTotal else 0,
-                currentMonth = MONTH_FMT.format(effectiveEnd),
-                earliestDate = resolvedStart.toString(),
-            ),
-        )
-
-        val sliceCounts = IntArray(slices.size)
-        var remainingTotal = 0
-        var actualEarliest: LocalDate? = null
-        try {
-            for (idx in slices.indices) {
-                if (isStopped) return Result.failure(cancelledData(rangeKey, prefs))
-                val (sStart, sEnd) = slices[idx]
-                val records = VitaBridgeCloudCollector.collectSlice(
-                    context = appCtx,
-                    startDate = sStart,
-                    endDate = sEnd,
-                    zoneId = zoneId,
-                    user = user,
-                    includeHighResSeries = false,
-                    includeTrackDetails = false,
-                    isCancelled = { isStopped },
-                )
-                sliceCounts[idx] = records.size
-                remainingTotal += records.size
-                for (r in records) {
-                    val d = runCatching { LocalDate.parse(r.localDate) }.getOrNull() ?: continue
-                    if (actualEarliest == null || d.isBefore(actualEarliest)) actualEarliest = d
-                }
-            }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        }
-
-        val priorUploaded = if (resumeRequested) prefs.cloudBackfillResumeUploaded else 0
-        val grandTotal = (priorUploaded + remainingTotal).coerceAtLeast(priorUploaded)
-        val earliestStr = actualEarliest?.toString()
-            ?: prefs.cloudBackfillResumeEarliestDate.ifBlank { resolvedStart.toString() }
-
-        if (remainingTotal == 0) {
-            prefs.clearCloudBackfillCheckpoint()
-            val done = progressData(
-                state = STATE_COMPLETED,
-                range = rangeKey,
                 uploaded = priorUploaded,
-                total = grandTotal,
+                total = priorUploaded,
                 currentMonth = MONTH_FMT.format(resolvedStart),
-                earliestDate = earliestStr,
+                earliestDate = actualEarliest?.toString() ?: displayEarliest,
             )
             setProgress(done)
             return Result.success(done)
         }
+
+        val totalSlices = allSlices.size.coerceAtLeast(slices.size)
+        val priorCompletedSlices = (totalSlices - slices.size).coerceAtLeast(0)
+        var uploaded = priorUploaded
+        var knownTotal = priorTotal.coerceAtLeast(priorUploaded)
 
         // Persist initial checkpoint so interruption resumes smoothly.
         prefs.cloudBackfillResumeRange = rangeKey
         prefs.cloudBackfillResumeCursorDate = effectiveEnd.toString()
         prefs.cloudBackfillResumeUploaded = priorUploaded
-        prefs.cloudBackfillResumeTotal = grandTotal
-        prefs.cloudBackfillResumeEarliestDate = earliestStr
+        prefs.cloudBackfillResumeTotal = knownTotal
+        actualEarliest?.let { prefs.cloudBackfillResumeEarliestDate = it.toString() }
 
         val client = VitaBridgeCloudClient(session.server)
-        var uploaded = priorUploaded
 
         setProgress(
             progressData(
                 state = STATE_UPLOADING,
                 range = rangeKey,
                 uploaded = uploaded,
-                total = grandTotal,
+                total = knownTotal,
                 currentMonth = MONTH_FMT.format(effectiveEnd),
-                earliestDate = earliestStr,
+                earliestDate = actualEarliest?.toString() ?: displayEarliest,
+                percent = computeSlicePercent(priorCompletedSlices, totalSlices),
             ),
         )
 
         for (idx in slices.indices) {
-            if (isStopped) return Result.failure(cancelledData(rangeKey, prefs))
-            if (sliceCounts[idx] == 0) {
-                val nextCursor = slices[idx].first.minusDays(1L)
-                prefs.cloudBackfillResumeCursorDate = nextCursor.toString()
-                continue
+            if (isStopped) {
+                return Result.failure(
+                    cancelledData(rangeKey, prefs, computeSlicePercent(priorCompletedSlices + idx, totalSlices)),
+                )
             }
 
+            val completedBeforeSlice = priorCompletedSlices + idx
             val (sStart, sEnd) = slices[idx]
             // Serialize each slice with live calibration delivery so neither can overwrite
             // the other's payload with data collected before an intervening calibration edit.
             val failure = VitaBridgeSyncCoordinator.withCloudDeliveryLock {
+                if (isStopped) {
+                    return@withCloudDeliveryLock Result.failure(
+                        cancelledData(rangeKey, prefs, computeSlicePercent(completedBeforeSlice, totalSlices)),
+                    )
+                }
                 val currentMonth = MONTH_FMT.format(sEnd)
                 val records = VitaBridgeCloudCollector.collectSlice(
                     context = appCtx,
@@ -191,10 +168,31 @@ class VitaBridgeCloudBackfillWorker(
                     includeTrackDetails = true,
                     isCancelled = { isStopped },
                 )
+                // Always check cancellation BEFORE treating an empty list as a completed slice,
+                // otherwise stopping mid-slice would advance the cursor past un-uploaded records.
+                if (isStopped) {
+                    return@withCloudDeliveryLock Result.failure(
+                        cancelledData(rangeKey, prefs, computeSlicePercent(completedBeforeSlice, totalSlices)),
+                    )
+                }
                 if (records.isEmpty()) {
                     prefs.cloudBackfillResumeCursorDate = sStart.minusDays(1L).toString()
+                    setProgress(
+                        progressData(
+                            state = STATE_UPLOADING,
+                            range = rangeKey,
+                            uploaded = uploaded,
+                            total = knownTotal,
+                            currentMonth = currentMonth,
+                            earliestDate = actualEarliest?.toString() ?: displayEarliest,
+                            percent = computeSlicePercent(completedBeforeSlice + 1, totalSlices),
+                        ),
+                    )
                     return@withCloudDeliveryLock null
                 }
+
+                knownTotal = (uploaded + records.size).coerceAtLeast(knownTotal)
+                prefs.cloudBackfillResumeTotal = knownTotal
 
                 val sentAt = VitaBridgeJson.formatTimestamp(Instant.now(), zoneId)
                 val chunks = VitaBridgeCloudPayloadBuilder.buildChunkedIngestBodies(
@@ -209,28 +207,47 @@ class VitaBridgeCloudBackfillWorker(
 
                 var recordOffset = 0
                 for ((bodyJson, chunkRecordCount) in chunks) {
-                    if (isStopped) return@withCloudDeliveryLock Result.failure(cancelledData(rangeKey, prefs))
+                    if (isStopped) {
+                        return@withCloudDeliveryLock Result.failure(
+                            cancelledData(
+                                rangeKey,
+                                prefs,
+                                computeSlicePercent(completedBeforeSlice, totalSlices, recordOffset, records.size),
+                            ),
+                        )
+                    }
                     try {
                         val result = client.executeWithAutoRefresh(secrets, expectedSession = session) { accessToken ->
                             client.ingest(accessToken, bodyJson, gzip = true)
                         }
+                        val sentRecords = records.subList(recordOffset, recordOffset + chunkRecordCount)
                         if (!result.deduplicated) {
-                            val sentRecords = records.subList(recordOffset, recordOffset + chunkRecordCount)
                             val affectedDates = VitaBridgeBodyCalibrationResync.replacementRecords(sentRecords)
                                 .mapTo(HashSet()) { it.localDate }
                             prefs.recordCloudBackfillDates(session, affectedDates, Instant.now())
                         }
+                        for (r in sentRecords) {
+                            val d = runCatching { LocalDate.parse(r.localDate) }.getOrNull() ?: continue
+                            val currentEarliest = actualEarliest
+                            if (currentEarliest == null || d.isBefore(currentEarliest)) {
+                                actualEarliest = d
+                            }
+                        }
+                        actualEarliest?.let { prefs.cloudBackfillResumeEarliestDate = it.toString() }
                         recordOffset += chunkRecordCount
-                        uploaded = (uploaded + chunkRecordCount).coerceAtMost(grandTotal)
+                        uploaded += chunkRecordCount
+                        knownTotal = knownTotal.coerceAtLeast(uploaded)
                         prefs.cloudBackfillResumeUploaded = uploaded
+                        prefs.cloudBackfillResumeTotal = knownTotal
                         setProgress(
                             progressData(
                                 state = STATE_UPLOADING,
                                 range = rangeKey,
                                 uploaded = uploaded,
-                                total = grandTotal,
+                                total = knownTotal,
                                 currentMonth = currentMonth,
-                                earliestDate = earliestStr,
+                                earliestDate = actualEarliest?.toString() ?: displayEarliest,
+                                percent = computeSlicePercent(completedBeforeSlice, totalSlices, recordOffset, records.size),
                             ),
                         )
                     } catch (cancel: CancellationException) {
@@ -257,10 +274,11 @@ class VitaBridgeCloudBackfillWorker(
                                 state = STATE_FAILED,
                                 range = rangeKey,
                                 uploaded = uploaded,
-                                total = grandTotal,
+                                total = knownTotal,
                                 currentMonth = currentMonth,
-                                earliestDate = earliestStr,
+                                earliestDate = actualEarliest?.toString() ?: displayEarliest,
                                 errorMessage = reason,
+                                percent = computeSlicePercent(completedBeforeSlice, totalSlices, recordOffset, records.size),
                             ),
                         )
                     }
@@ -273,6 +291,14 @@ class VitaBridgeCloudBackfillWorker(
             if (failure != null) return failure
         }
 
+        if (isStopped) {
+            return Result.failure(
+                cancelledData(rangeKey, prefs, computeSlicePercent(totalSlices, totalSlices)),
+            )
+        }
+
+        val finalEarliest = actualEarliest ?: resolvedStart
+        val earliestStr = finalEarliest.toString()
         prefs.clearCloudBackfillCheckpoint()
         VitaBridgeHealthStore(appCtx).recordDelivery(
             sinkId = VitaBridgePrefs.SINK_CLOUD,
@@ -286,21 +312,22 @@ class VitaBridgeCloudBackfillWorker(
             state = STATE_COMPLETED,
             range = rangeKey,
             uploaded = uploaded,
-            total = grandTotal.coerceAtLeast(uploaded),
-            currentMonth = MONTH_FMT.format(actualEarliest ?: resolvedStart),
+            total = uploaded,
+            currentMonth = MONTH_FMT.format(finalEarliest),
             earliestDate = earliestStr,
         )
         setProgress(completed)
         return Result.success(completed)
     }
 
-    private fun cancelledData(range: String, prefs: VitaBridgePrefs): Data = progressData(
+    private fun cancelledData(range: String, prefs: VitaBridgePrefs, percent: Int? = null): Data = progressData(
         state = STATE_CANCELLED,
         range = range,
         uploaded = prefs.cloudBackfillResumeUploaded,
         total = prefs.cloudBackfillResumeTotal,
         currentMonth = prefs.cloudBackfillResumeCursorDate.take(7),
         earliestDate = prefs.cloudBackfillResumeEarliestDate,
+        percent = percent,
     )
 
     private fun errorData(message: String): Data = Data.Builder()
@@ -337,6 +364,24 @@ class VitaBridgeCloudBackfillWorker(
         const val STATE_FAILED = "failed"
         const val STATE_CANCELLED = "cancelled"
 
+        internal fun computeSlicePercent(
+            completedSlices: Int,
+            totalSlices: Int,
+            sliceRecordsUploaded: Int = 0,
+            sliceRecordCount: Int = 0,
+        ): Int {
+            if (totalSlices <= 0) return 0
+            val clampedCompleted = completedSlices.coerceIn(0, totalSlices)
+            val sliceFraction = if (sliceRecordCount > 0) {
+                (sliceRecordsUploaded.toDouble() / sliceRecordCount.toDouble()).coerceIn(0.0, 1.0)
+            } else {
+                0.0
+            }
+            return (((clampedCompleted + sliceFraction) / totalSlices.toDouble()) * 100.0)
+                .toInt()
+                .coerceIn(0, 99)
+        }
+
         fun progressData(
             state: String,
             range: String,
@@ -345,9 +390,11 @@ class VitaBridgeCloudBackfillWorker(
             currentMonth: String,
             earliestDate: String,
             errorMessage: String = "",
+            percent: Int? = null,
         ): Data {
             val pct = when {
                 state == STATE_COMPLETED -> 100
+                percent != null -> percent.coerceIn(0, 99)
                 total <= 0 -> 0
                 else -> ((uploaded.toLong() * 100L) / total.toLong()).toInt().coerceIn(0, 99)
             }

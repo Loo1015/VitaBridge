@@ -26,6 +26,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -51,6 +52,26 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
         // Serializes all Health Connect sync/resync/rebuild workers even when enqueued under
         // distinct unique work names (NewDataReceiver, VitaBridgeEventWorker, calibration resync).
         private val syncMutex = Mutex()
+
+        internal suspend fun tryPromoteForeground(promote: suspend () -> Unit): Boolean {
+            return runCatching {
+                promote()
+                true
+            }.getOrElse { e ->
+                when (e) {
+                    is CancellationException -> throw e
+                    is IllegalStateException, is SecurityException -> {
+                        LOG.warn(
+                            "Unable to promote HealthConnectSyncWorker to foreground; degrading to background execution: {}",
+                            e.message,
+                            e,
+                        )
+                        false
+                    }
+                    else -> throw e
+                }
+            }
+        }
     }
 
     override suspend fun doWork(): Result {
@@ -58,6 +79,8 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
 
         return try {
             performSync()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LOG.error("Health Connect sync worker failed", e)
             Result.failure()
@@ -72,7 +95,7 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
             return Result.failure()
         }
 
-        setForeground(createForegroundInfo())
+        tryPromoteForeground { setForeground(createForegroundInfo()) }
         setProgress(
             Data.Builder().putString("progress", applicationContext.getString(R.string.health_connect_syncing)).build()
         )
@@ -114,12 +137,9 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
                 summary
             }
             if (!inProgress) {
-                val saved = GBApplication.getPrefs().preferences.edit()
+                GBApplication.getPrefs().preferences.edit()
                     .putString(GBPrefs.HEALTH_CONNECT_SYNC_STATUS, decorated)
-                    .commit()
-                if (!saved) {
-                    LOG.warn("Failed to save final sync status to SharedPreferences")
-                }
+                    .apply()
             }
             setProgressAsync(Data.Builder().putString("progress", decorated).build())
         }
