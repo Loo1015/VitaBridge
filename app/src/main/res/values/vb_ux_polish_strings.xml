@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Devices compact 1-line data-flow status bar -->
+    <string name="vb_ux_pipeline_bar_summary">%1$d/%2$d online · HC %3$s · %4$d outlets</string>
+    <string name="vb_ux_pipeline_bar_hc_count">%1$d/%2$d</string>
+    <string name="vb_ux_pipeline_bar_hc_none">--</string>
+    <string name="vb_ux_pipeline_bar_toggle_cd">Toggle data pipeline details</string>
+
+    <!-- Devices Outlets (Health Connect + Collapsible Developer & Automation Outlets) -->
+    <string name="vb_ux_outlet_hc_sub_granted">%1$d/%2$d data types authorized</string>
+    <string name="vb_ux_outlet_hc_sub_ungranted">Tap to authorize Health Connect</string>
+    <string name="vb_ux_outlet_hc_sub_unavailable">Health Connect unavailable on this device</string>
+    <string name="vb_ux_dev_outlets_title">Developer &amp; Automation Outlets</string>
+    <string name="vb_ux_dev_outlets_sub_off">SAF JSONL · HTTPS Webhook</string>
+    <string name="vb_ux_dev_outlets_sub_active">%1$d active · SAF JSONL / Webhook</string>
+    <string name="vb_ux_dev_outlets_sub_warn">Action needed · SAF JSONL / Webhook</string>
+
+    <!-- Today 14-day personal baseline delta strip (numeric only) -->
+    <string name="vb_ux_baseline_14d_tag">14d</string>
+    <string name="vb_ux_baseline_sleep_delta">Sleep %1$s</string>
+    <string name="vb_ux_baseline_rhr_delta">RHR %1$s</string>
+    <string name="vb_ux_baseline_hrv_delta">HRV %1$s ms</string>
+    <string name="vb_ux_today_pull_refresh_cd">Pull to sync devices and refresh today</string>
+
+    <!-- Settings Outlets Cloud summary -->
+    <string name="vb_ux_settings_outlets_cloud">Cloud / AI sync active</string>
+    <string name="vb_ux_settings_outlets_active_list">%1$s active</string>
+    <string name="vb_ux_settings_outlet_name_cloud">Cloud / AI</string>
+    <string name="vb_ux_settings_outlet_name_file">Local export</string>
+    <string name="vb_ux_settings_outlet_name_webhook">Webhook</string>
+
+    <!-- Settings Cloud & Membership card (capability-driven) -->
+    <string name="vb_ux_settings_cloud_card_title">Cloud &amp; Membership</string>
+    <string name="vb_ux_settings_cloud_lamp_pro">Pro</string>
+    <string name="vb_ux_settings_cloud_lamp_trial">Trial</string>
+    <string name="vb_ux_settings_cloud_lamp_grace">Grace</string>
+    <string name="vb_ux_settings_cloud_lamp_expired">Expired</string>
+    <string name="vb_ux_settings_cloud_lamp_connected">Cloud</string>
+    <string name="vb_ux_settings_cloud_lamp_paused">Paused</string>
+    <string name="vb_ux_settings_cloud_lamp_trial_days">%1$dd trial</string>
+    <string name="vb_ux_settings_cloud_sub_account_until">%1$s · until %2$s</string>
+    <string name="vb_ux_settings_cloud_sub_account_retention">%1$s · %2$dd retention</string>
+    <string name="vb_ux_settings_cloud_sub_account_only">%1$s</string>
+    <string name="vb_ux_settings_cloud_sub_expired">%1$s · renew to resume cloud sync</string>
+    <string name="vb_ux_settings_cloud_sub_signed_out">Sign in to manage cloud sync &amp; plan</string>
+</resources>

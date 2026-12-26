@@ -54,6 +54,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -103,6 +105,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.RecordedDataTypes
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.CloudV1Session
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.SinkErrorKind
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerPolicy
@@ -155,13 +158,73 @@ internal fun countConfiguredAlarms(alarms: List<Alarm>): Pair<Int, Int> {
     return configured.size to configured.count { it.enabled }
 }
 
+internal fun resolvePipelineExpanded(
+    userOverride: Boolean?,
+    hasWarning: Boolean,
+    hasUnconfigured: Boolean,
+): Boolean = userOverride ?: (hasWarning || hasUnconfigured)
+
+internal fun shouldExpandDevOutlets(
+    userOverride: Boolean?,
+    safHasError: Boolean,
+    webhookHasError: Boolean,
+): Boolean = userOverride ?: (safHasError || webhookHasError)
+
+internal class DevicesRenderCoalescer(
+    private val delayMs: Long = DEFAULT_DEBOUNCE_MS,
+    private val schedule: (Long, Runnable) -> Unit,
+    private val cancel: (Runnable) -> Unit,
+    private val onRender: () -> Unit,
+) {
+    private var pending: Runnable? = null
+
+    fun requestRender() {
+        pending?.let(cancel)
+        val task = Runnable {
+            pending = null
+            onRender()
+        }
+        pending = task
+        schedule(delayMs, task)
+    }
+
+    fun flushNow() {
+        val task = pending ?: return
+        pending = null
+        cancel(task)
+        onRender()
+    }
+
+    fun clear() {
+        pending?.let(cancel)
+        pending = null
+    }
+
+    companion object {
+        const val DEFAULT_DEBOUNCE_MS = 150L
+    }
+}
+
 class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var _binding: FragmentVbDevicesBinding? = null
     private val binding get() = _binding!!
 
     private var receiverRegistered = false
     private var grantedHcTypes: Int = -1
+    private var hcPermissionLoaded = false
     private var hiddenSectionExpanded = false
+    private var pipelineExpandedOverride: Boolean? = null
+    private var devOutletsExpandedOverride: Boolean? = null
+    private var pipelineChevronView: ImageView? = null
+    private var devOutletsChevronView: ImageView? = null
+    private var cachedSecretStore: VitaBridgeSecretStore? = null
+    private val renderHandler = Handler(Looper.getMainLooper())
+    private val renderCoalescer = DevicesRenderCoalescer(
+        delayMs = DevicesRenderCoalescer.DEFAULT_DEBOUNCE_MS,
+        schedule = { delayMs, task -> renderHandler.postDelayed(task, delayMs) },
+        cancel = { task -> renderHandler.removeCallbacks(task) },
+        onRender = { renderAll() },
+    )
     private var activeDeviceSheet: BottomSheetDialog? = null
     private var refreshDeviceSheet: (() -> Unit)? = null
     private val experimentalTipShownAddresses = LinkedHashSet<String>()
@@ -224,7 +287,13 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             ) {
                 loadDeviceDynamicMetadata()
             }
-            renderAll()
+            if (intent.action == GBDevice.ACTION_DEVICE_CHANGED ||
+                intent.action == DeviceManager.ACTION_DEVICES_CHANGED
+            ) {
+                renderCoalescer.requestRender()
+            } else {
+                renderAll()
+            }
         }
     }
 
@@ -256,6 +325,18 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbDevicesBtnSupported.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeSupportedDevicesActivity::class.java))
         }
+        pipelineChevronView = VitaBridgeRows.chevron(requireContext(), marginStartDp = 0).also {
+            binding.vbPipelineChevronSlot.removeAllViews()
+            binding.vbPipelineChevronSlot.addView(it)
+        }
+        devOutletsChevronView = VitaBridgeRows.chevron(requireContext(), marginStartDp = 0).also {
+            binding.vbOutletDevChevronSlot.removeAllViews()
+            binding.vbOutletDevChevronSlot.addView(it)
+        }
+        binding.vbPipelineSummaryBar.setOnClickListener {
+            pipelineExpandedOverride = !binding.vbPipelineDetailContainer.isVisible
+            renderPipelineCard()
+        }
         binding.vbStageHc.setOnClickListener {
             startActivity(Intent(requireContext(), VitaBridgeHealthConnectActivity::class.java))
         }
@@ -270,6 +351,13 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         }
         binding.vbOutletCloudSection.setOnClickListener {
             startActivity(VitaBridgeDataOutletsActivity.createIntent(requireContext()))
+        }
+        binding.vbOutletHcSection.setOnClickListener {
+            startActivity(Intent(requireContext(), VitaBridgeHealthConnectActivity::class.java))
+        }
+        binding.vbOutletDevToggle.setOnClickListener {
+            devOutletsExpandedOverride = !binding.vbOutletDevGroup.isVisible
+            renderOutletsCard()
         }
         binding.vbOutletWebhookSection.setOnClickListener {
             openDataOutlet(VitaBridgeDataOutletsActivity.SECTION_WEBHOOK)
@@ -390,6 +478,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     override fun onPause() {
+        renderCoalescer.clear()
         deviceTimeRefresh?.cancel()
         diagnosticsCountdownJob?.cancel()
         diagnosticsCountdownJob = null
@@ -397,6 +486,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     override fun onDestroyView() {
+        renderCoalescer.clear()
+        pipelineChevronView = null
+        devOutletsChevronView = null
         activeDeviceSheet?.dismiss()
         dismissTilePicker()
         refreshDeviceSheet = null
@@ -437,7 +529,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 }
             }
             grantedHcTypes = count
+            hcPermissionLoaded = true
             renderPipelineCard()
+            renderOutletsCard()
         }
     }
 
@@ -465,6 +559,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun renderAll() {
+        renderCoalescer.clear()
         if (_binding == null || context == null) return
         syncTileEditingState()
         renderDiagnosticsBanner()
@@ -749,21 +844,60 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         slot.addView(card)
     }
 
+    private fun readCloudSession(ctx: Context): CloudV1Session? = runCatching {
+        val store = cachedSecretStore ?: VitaBridgeSecretStore(ctx.applicationContext).also {
+            cachedSecretStore = it
+        }
+        store.cloudV1Session()
+    }.getOrNull()
+
     private fun renderPipelineCard() {
         val binding = _binding ?: return
         val ctx = context ?: return
         val devices = GBApplication.app().deviceManager.devices
         val prefs = VitaBridgePrefs(ctx)
         val store = VitaBridgeHealthStore(ctx)
+        val cloudSession = readCloudSession(ctx)
 
+        val cloudActive = prefs.cloudEnabled && cloudSession != null
         val whActive = prefs.webhookEnabled && prefs.webhookUrl.isNotBlank()
         val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
-        val outletCount = (if (whActive) 1 else 0) + (if (safActive) 1 else 0)
+        val outletCount = (if (cloudActive) 1 else 0) + (if (whActive) 1 else 0) + (if (safActive) 1 else 0)
         val warnCount = store.countActionNeededSinks(prefs)
+        val hasUnconfigured = (prefs.cloudEnabled && cloudSession == null) ||
+            (prefs.webhookEnabled && prefs.webhookUrl.isBlank()) ||
+            (prefs.safEnabled && prefs.safTreeUri.isBlank())
+        val onlineCount = devices.count { it.isInitialized }
+        val hcTotal = VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size
 
         binding.vbDevicesSubtitle.text = getString(
-            R.string.vb_devices_subtitle, devices.size, devices.count { it.isInitialized },
+            R.string.vb_devices_subtitle, devices.size, onlineCount,
         )
+        val hcPart = if (grantedHcTypes >= 0) {
+            getString(R.string.vb_ux_pipeline_bar_hc_count, grantedHcTypes, hcTotal)
+        } else {
+            getString(R.string.vb_ux_pipeline_bar_hc_none)
+        }
+        binding.vbPipelineSummaryText.text = getString(
+            R.string.vb_ux_pipeline_bar_summary, onlineCount, devices.size, hcPart, outletCount,
+        )
+        val summaryLampDecision = VitaBridgeStatusLampRules.resolveTodayBridge(
+            hasDevices = devices.isNotEmpty(),
+            webhookActive = whActive,
+            safActive = safActive,
+            warnCount = warnCount,
+            hasUnconfiguredEnabledOutlet = hasUnconfigured,
+            cloudActive = cloudActive,
+        )
+        binding.vbPipelineSummaryLamp.bind(summaryLampDecision, bold = summaryLampDecision.state == LampState.WARN)
+        val expanded = resolvePipelineExpanded(
+            userOverride = pipelineExpandedOverride,
+            hasWarning = warnCount > 0,
+            hasUnconfigured = hasUnconfigured,
+        )
+        binding.vbPipelineDetailContainer.isVisible = expanded
+        pipelineChevronView?.rotation = if (expanded) 270f else 90f
+
         binding.vbStageSourceSub.text = getString(R.string.vb_devices_online_count, devices.size)
         binding.vbStageHcSub.text = if (grantedHcTypes > 0) {
             getString(R.string.vb_devices_hc_granted, grantedHcTypes)
@@ -771,14 +905,18 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             getString(R.string.vb_devices_hc_ungranted)
         }
 
-        val hasWarning = warnCount > 0
+        val hasWarning = warnCount > 0 || hasUnconfigured
         binding.vbPipelineTrack.setState(hasWarning = hasWarning, hasActiveOutlets = outletCount > 0)
         binding.vbStageOutletDot.isVisible = hasWarning
         if (hasWarning) {
             binding.vbStageOutletDot.background?.mutate()?.setTint(ContextCompat.getColor(ctx, R.color.vb_amber))
             binding.vbStageOutletCircle.setBackgroundResource(R.drawable.vb_bg_pill_amber_tint)
             binding.vbStageOutletIcon.setColorFilter(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
-            binding.vbStageOutletSub.text = getString(R.string.vb_devices_outlet_warn, warnCount)
+            binding.vbStageOutletSub.text = if (warnCount > 0) {
+                getString(R.string.vb_devices_outlet_warn, warnCount)
+            } else {
+                getString(R.string.vb_lamp_unconfigured)
+            }
             binding.vbStageOutletSub.setTextColor(ContextCompat.getColor(ctx, R.color.vb_amber_ink))
         } else {
             binding.vbStageOutletCircle.setBackgroundResource(R.drawable.vb_bg_pill_cloud_tint)
@@ -806,18 +944,32 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val ctx = context ?: return
         val prefs = VitaBridgePrefs(ctx)
         val store = VitaBridgeHealthStore(ctx)
-        val cloudSession = runCatching { VitaBridgeSecretStore(ctx.applicationContext).cloudV1Session() }.getOrNull()
+        val cloudSession = readCloudSession(ctx)
         val cloudHealth = store.getSinkHealth(VitaBridgePrefs.SINK_CLOUD)
         val cloudLamp = VitaBridgeStatusLampRules.resolveSingleOutlet(
-            enabled = prefs.cloudEnabled && cloudSession != null,
+            enabled = prefs.cloudEnabled,
             targetConfigured = cloudSession != null,
             needsAttention = cloudHealth.needsAttention,
         )
+        val cloudWarn = cloudLamp.state == LampState.WARN
         binding.vbOutletCloudLamp.bind(cloudLamp)
         binding.vbOutletCloudStatus.text = when {
             cloudSession == null -> getString(R.string.vb_outlet_cloud_card_sub_off)
             prefs.cloudEnabled -> getString(R.string.vb_outlet_cloud_card_sub_ready, cloudSession.displayLabel)
             else -> getString(R.string.vb_outlet_cloud_card_sub_paused, cloudSession.displayLabel)
+        }
+        val hcTotal = VitaBridgeHealthReader.SUPPORTED_RECORD_TYPES.size
+        if (!hcPermissionLoaded) {
+            binding.vbOutletHcLamp.bindChecking()
+            binding.vbOutletHcStatus.text = getString(R.string.vb_ux_outlet_hc_sub_ungranted)
+        } else {
+            val hcLamp = VitaBridgeStatusLampRules.resolveHealthConnect(grantedHcTypes, hcTotal)
+            binding.vbOutletHcLamp.bind(hcLamp)
+            binding.vbOutletHcStatus.text = when {
+                grantedHcTypes < 0 -> getString(R.string.vb_ux_outlet_hc_sub_unavailable)
+                grantedHcTypes > 0 -> getString(R.string.vb_ux_outlet_hc_sub_granted, grantedHcTypes, hcTotal)
+                else -> getString(R.string.vb_ux_outlet_hc_sub_ungranted)
+            }
         }
         val wh = store.getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
         val saf = store.getSinkHealth(VitaBridgePrefs.SINK_SAF)
@@ -831,17 +983,62 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val whWarn = whLamp.state == LampState.WARN
         val whUnconfigured = whLamp.label == LampLabel.UNCONFIGURED
 
-        // Card amber border & warm bottom wash when Webhook needs attention
-        if (whWarn) {
+        val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
+        val safLamp = VitaBridgeStatusLampRules.resolveSingleOutlet(
+            enabled = prefs.safEnabled,
+            targetConfigured = prefs.safTreeUri.isNotBlank(),
+            needsAttention = saf.needsAttention,
+        )
+        val safWarn = safLamp.state == LampState.WARN
+
+        // Collapsible Developer & Automation Outlets (SAF JSONL + HTTPS Webhook)
+        val devActionCount = (if (whActive && wh.needsAttention) 1 else 0) +
+            (if (safActive && saf.needsAttention) 1 else 0)
+        val devDecision = VitaBridgeStatusLampRules.resolveOutletsSummary(
+            webhookEnabled = prefs.webhookEnabled,
+            webhookConfigured = prefs.webhookUrl.isNotBlank(),
+            safEnabled = prefs.safEnabled,
+            safConfigured = prefs.safTreeUri.isNotBlank(),
+            actionNeededCount = devActionCount,
+        )
+        val devActiveCount = (if (whActive) 1 else 0) + (if (safActive) 1 else 0)
+        val devExpanded = shouldExpandDevOutlets(
+            userOverride = devOutletsExpandedOverride,
+            safHasError = safWarn,
+            webhookHasError = whWarn,
+        )
+        binding.vbOutletDevGroup.isVisible = devExpanded
+        devOutletsChevronView?.rotation = if (devExpanded) 270f else 90f
+        binding.vbOutletDevLamp.isVisible = devDecision.state != LampState.OFF
+        if (devDecision.state != LampState.OFF) {
+            binding.vbOutletDevLamp.bind(devDecision)
+        }
+        binding.vbOutletDevSummary.text = when {
+            devDecision.state == LampState.WARN -> getString(R.string.vb_ux_dev_outlets_sub_warn)
+            devActiveCount > 0 -> getString(R.string.vb_ux_dev_outlets_sub_active, devActiveCount)
+            else -> getString(R.string.vb_ux_dev_outlets_sub_off)
+        }
+        binding.vbOutletDevSummary.setTextColor(
+            ContextCompat.getColor(
+                ctx,
+                if (devDecision.state == LampState.WARN) R.color.vb_amber_ink else R.color.vb_ink3,
+            ),
+        )
+
+        // Card amber border when any outlet needs attention; warm bottom wash when Webhook warns
+        if (cloudWarn || whWarn || safWarn) {
             binding.vbOutletsCard.strokeWidth = VitaBridgeUiMode.dp(ctx, 1)
             binding.vbOutletsCard.strokeColor = ContextCompat.getColor(ctx, R.color.vb_amber_border)
-            binding.vbOutletWebhookSection.setBackgroundResource(R.drawable.vb_bg_amber_bottom_wash)
-            binding.vbOutletDivider.setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_amber_hair))
         } else {
             val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)
             binding.vbOutletsCard.strokeWidth = if (contrasting) VitaBridgeUiMode.dp(ctx, 1) else 0
             binding.vbOutletsCard.strokeColor =
                 if (contrasting) ContextCompat.getColor(ctx, R.color.vb_hair) else Color.TRANSPARENT
+        }
+        if (whWarn) {
+            binding.vbOutletWebhookSection.setBackgroundResource(R.drawable.vb_bg_amber_bottom_wash)
+            binding.vbOutletDivider.setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_amber_hair))
+        } else {
             binding.vbOutletWebhookSection.background = null
             binding.vbOutletDivider.setBackgroundColor(ContextCompat.getColor(ctx, R.color.vb_hair))
         }
@@ -943,15 +1140,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             binding.vbOutletWebhookPrimaryBtn.isVisible || binding.vbOutletWebhookRetryBtn.isVisible
 
         // JSONL row
-        val safActive = prefs.safEnabled && prefs.safTreeUri.isNotBlank()
-        val safLamp = VitaBridgeStatusLampRules.resolveSingleOutlet(
-            enabled = prefs.safEnabled,
-            targetConfigured = prefs.safTreeUri.isNotBlank(),
-            needsAttention = saf.needsAttention,
-        )
         binding.vbOutletJsonlLamp.bind(safLamp)
         binding.vbOutletJsonlDetails.isVisible = safLamp.label != LampLabel.OFF
-        val safWarn = safLamp.state == LampState.WARN
         val targetLabel = VitaBridgeSafExporter.formatShortTarget(ctx, prefs.safTreeUri)
 
         when {

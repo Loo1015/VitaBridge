@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Devices compact 1-line data-flow status bar -->
+    <string name="vb_ux_pipeline_bar_summary">%1$d/%2$d 在线 · HC %3$s · %4$d 出口</string>
+    <string name="vb_ux_pipeline_bar_hc_count">%1$d/%2$d</string>
+    <string name="vb_ux_pipeline_bar_hc_none">--</string>
+    <string name="vb_ux_pipeline_bar_toggle_cd">展开或收起数据流详情</string>
+
+    <!-- Devices Outlets (Health Connect + Collapsible Developer & Automation Outlets) -->
+    <string name="vb_ux_outlet_hc_sub_granted">已授权 %1$d/%2$d 类健康数据</string>
+    <string name="vb_ux_outlet_hc_sub_ungranted">点击授权 Health Connect 读写权限</string>
+    <string name="vb_ux_outlet_hc_sub_unavailable">当前设备不可用 Health Connect</string>
+    <string name="vb_ux_dev_outlets_title">开发者与自动化出口</string>
+    <string name="vb_ux_dev_outlets_sub_off">SAF JSONL · HTTPS Webhook</string>
+    <string name="vb_ux_dev_outlets_sub_active">已开启 %1$d 项 · SAF JSONL / Webhook</string>
+    <string name="vb_ux_dev_outlets_sub_warn">有待处理项 · SAF JSONL / Webhook</string>
+
+    <!-- Today 14-day personal baseline delta strip (numeric only) -->
+    <string name="vb_ux_baseline_14d_tag">14日</string>
+    <string name="vb_ux_baseline_sleep_delta">睡眠 %1$s</string>
+    <string name="vb_ux_baseline_rhr_delta">静息心率 %1$s</string>
+    <string name="vb_ux_baseline_hrv_delta">HRV %1$s ms</string>
+    <string name="vb_ux_today_pull_refresh_cd">下拉同步设备并刷新今日数据</string>
+
+    <!-- Settings Outlets Cloud summary -->
+    <string name="vb_ux_settings_outlets_cloud">已开启云端 / AI 同步</string>
+    <string name="vb_ux_settings_outlets_active_list">已开启 %1$s</string>
+    <string name="vb_ux_settings_outlet_name_cloud">云端 / AI</string>
+    <string name="vb_ux_settings_outlet_name_file">本地导出</string>
+    <string name="vb_ux_settings_outlet_name_webhook">Webhook</string>
+
+    <!-- Settings Cloud & Membership card (capability-driven) -->
+    <string name="vb_ux_settings_cloud_card_title">云同步与会员</string>
+    <string name="vb_ux_settings_cloud_lamp_pro">Pro</string>
+    <string name="vb_ux_settings_cloud_lamp_trial">试用中</string>
+    <string name="vb_ux_settings_cloud_lamp_grace">宽限期</string>
+    <string name="vb_ux_settings_cloud_lamp_expired">已到期</string>
+    <string name="vb_ux_settings_cloud_lamp_connected">云同步</string>
+    <string name="vb_ux_settings_cloud_lamp_paused">已暂停</string>
+    <string name="vb_ux_settings_cloud_lamp_trial_days">%1$d 天试用</string>
+    <string name="vb_ux_settings_cloud_sub_account_until">%1$s · 至 %2$s</string>
+    <string name="vb_ux_settings_cloud_sub_account_retention">%1$s · 保留 %2$d 天</string>
+    <string name="vb_ux_settings_cloud_sub_account_only">%1$s</string>
+    <string name="vb_ux_settings_cloud_sub_expired">%1$s · 续费后恢复云同步</string>
+    <string name="vb_ux_settings_cloud_sub_signed_out">登录以管理云端同步与会员方案</string>
+</resources>
