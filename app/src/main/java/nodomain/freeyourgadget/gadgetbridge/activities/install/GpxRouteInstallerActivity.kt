@@ -29,6 +29,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.gpx.model.GpxFile
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableArrayListCompat
 import nodomain.freeyourgadget.gadgetbridge.util.kotlin.getParcelableCompat
 import nodomain.freeyourgadget.gadgetbridge.util.maps.MapsManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome
 import org.slf4j.LoggerFactory
 
 class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
@@ -136,11 +137,13 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
                 // done!
             }
         }
+        syncProgressCardVisibility()
     }
 
     private fun setProgressIndeterminate(indeterminate: Boolean) {
         binding.installProgressBar.visibility = View.VISIBLE
         binding.installProgressBar.isIndeterminate = indeterminate
+        syncProgressCardVisibility()
     }
 
     private fun setProgressBarProgress(progress: Int) {
@@ -150,6 +153,14 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
     fun setProgressText(text: CharSequence) {
         binding.installProgressText.visibility = View.VISIBLE
         binding.installProgressText.text = text
+        syncProgressCardVisibility()
+    }
+
+    private fun syncProgressCardVisibility() {
+        val visible = binding.installProgressBar.visibility == View.VISIBLE ||
+            binding.installProgressText.visibility == View.VISIBLE ||
+            details.isNotEmpty()
+        findViewById<View>(R.id.vb_gpx_progress_card)?.visibility = if (visible) View.VISIBLE else View.GONE
     }
 
     private fun connect() {
@@ -214,6 +225,7 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
             finish()
             return
         }
+        VitaBridgeSubPageChrome.wrap(this, getString(R.string.title_activity_gps_track_installer), device.aliasOrName)
 
         mayConnect = true
         itemAdapter = ItemWithDetailsAdapter(this, items)
@@ -222,6 +234,7 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
             size = ItemWithDetailsAdapter.SIZE_SMALL
         }
         binding.detailsListView.adapter = detailsAdapter
+        syncProgressCardVisibility()
 
         setInstallEnabled(false)
         val filter = IntentFilter().apply {
@@ -329,7 +342,9 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
 
     override fun setPreview(bitmap: Bitmap?) {
         binding.previewImage.setImageBitmap(bitmap)
-        binding.previewImage.visibility = if (bitmap == null) View.GONE else View.VISIBLE
+        val visibility = if (bitmap == null) View.GONE else View.VISIBLE
+        binding.previewImage.visibility = visibility
+        findViewById<View>(R.id.vb_gpx_preview_card)?.visibility = visibility
     }
 
     override fun getInfoText(): CharSequence? = binding.infoTextView.text
@@ -340,6 +355,7 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
         binding.installButton.visibility = if (isEnabled) View.VISIBLE else View.GONE
         binding.gpxMapView.visibility = if (isEnabled) View.VISIBLE else View.GONE
         binding.trackNameInputLayout.visibility = if (isEnabled) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.vb_gpx_route_card)?.visibility = if (isEnabled) View.VISIBLE else View.GONE
         binding.tbtToggle.visibility = if (isEnabled && supportsTurnByTurnNavigation) View.VISIBLE else View.GONE
         binding.tbtStraightToggle.visibility = if (isEnabled && supportsTurnByTurnNavigation && binding.tbtToggle.isChecked) View.VISIBLE else View.GONE
         if (isEnabled) {
@@ -366,5 +382,6 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
     private fun addMessage(message: String, severity: Int) {
         details.add(GenericItem(message))
         detailsAdapter.notifyDataSetChanged()
+        syncProgressCardVisibility()
     }
 }

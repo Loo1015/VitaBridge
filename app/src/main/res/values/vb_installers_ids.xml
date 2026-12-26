@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="vb_file_installer_loading_card" />
+    <item type="id" name="vb_file_installer_status_card" />
+    <item type="id" name="vb_file_installer_devices_hint" />
+    <item type="id" name="vb_install_session_progress_card" />
+    <item type="id" name="vb_gpx_preview_card" />
+    <item type="id" name="vb_gpx_route_card" />
+    <item type="id" name="vb_gpx_progress_card" />
+</resources>
