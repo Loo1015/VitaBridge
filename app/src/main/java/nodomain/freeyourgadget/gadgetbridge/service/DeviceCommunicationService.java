@@ -986,6 +986,9 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             } catch (DeviceNotFoundException e) {
                 LOG.error("Failed to find device in handleAction to disconnect: {}", device);
             }
+            if (device.getState() != GBDevice.State.NOT_CONNECTED) {
+                VitaBridgeDiagnostics.record(Stage.CONNECTION, Outcome.OBSERVED, device.getAddress());
+            }
             device.setState(GBDevice.State.NOT_CONNECTED);
             device.sendDeviceUpdateIntent(this, GBDevice.DeviceUpdateSubject.CONNECTION_STATE);
             updateReceiversState();

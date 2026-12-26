@@ -16,6 +16,9 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.p2p;
 
+import android.os.Handler;
+import android.os.Looper;
+
 import androidx.annotation.NonNull;
 
 import org.slf4j.Logger;
@@ -47,8 +50,11 @@ public class HuaweiP2PDataDictionarySyncService extends HuaweiBaseP2PService {
     private final Logger LOG = LoggerFactory.getLogger(HuaweiP2PDataDictionarySyncService.class);
 
     public static final String MODULE = "hw.unitedevice.datadictionarysync";
+    static final long SYNC_REQUEST_TIMEOUT_MS = 30_000L;
 
     private final AtomicBoolean serviceAvailable = new AtomicBoolean(false);
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Map<Integer, Runnable> requestTimeouts = new HashMap<>();
 
 
     private List<Integer> classesToSync = null;
@@ -143,6 +149,21 @@ public class HuaweiP2PDataDictionarySyncService extends HuaweiBaseP2PService {
         sendSyncRequest(classesToSync.remove(0), 0, callback);
     }
 
+    private void cancelRequestTimeout(int dictClass) {
+        Runnable timeoutTask = requestTimeouts.remove(dictClass);
+        if (timeoutTask != null) {
+            handler.removeCallbacks(timeoutTask);
+        }
+    }
+
+    private void failSync(int dictClass, DictionarySyncCallback callback, String reason) {
+        cancelRequestTimeout(dictClass);
+        currentRequests.remove(dictClass);
+        classesToSync = null;
+        LOG.warn("P2PDataDictionarySyncService failing sync for class {}: {}", dictClass, reason);
+        callback.onComplete(false);
+    }
+
     private void sendSyncRequest(int dictClass, long startTime, DictionarySyncCallback callback) {
 
         LOG.info("P2PDataDictionarySyncService class {}", dictClass);
@@ -196,8 +217,22 @@ public class HuaweiP2PDataDictionarySyncService extends HuaweiBaseP2PService {
 
         LOG.info("P2PDataDictionarySyncService send command");
         currentRequests.put(dictClass, callback);
+        Runnable timeoutTask = () -> {
+            requestTimeouts.remove(dictClass);
+            DictionarySyncCallback timedOutCallback = currentRequests.remove(dictClass);
+            if (timedOutCallback != null) {
+                classesToSync = null;
+                LOG.warn("P2PDataDictionarySyncService request timed out for class {}", dictClass);
+                timedOutCallback.onComplete(false);
+            }
+        };
+        cancelRequestTimeout(dictClass);
+        requestTimeouts.put(dictClass, timeoutTask);
+        handler.postDelayed(timeoutTask, SYNC_REQUEST_TIMEOUT_MS);
 
-        sendCommand(packet.array(), null);
+        if (!sendCommandChecked(packet.array(), null)) {
+            failSync(dictClass, callback, "IOException sending P2P dictionary sync request");
+        }
     }
 
     @Override
@@ -212,6 +247,12 @@ public class HuaweiP2PDataDictionarySyncService extends HuaweiBaseP2PService {
     @Override
     public void unregister() {
         serviceAvailable.set(false);
+        for (Runnable timeoutTask : requestTimeouts.values()) {
+            handler.removeCallbacks(timeoutTask);
+        }
+        requestTimeouts.clear();
+        currentRequests.clear();
+        classesToSync = null;
     }
 
     public static class DictData {
@@ -305,6 +346,10 @@ public class HuaweiP2PDataDictionarySyncService extends HuaweiBaseP2PService {
 
     @Override
     public void handleData(byte[] data) {
+        if (data == null || data.length == 0) {
+            LOG.warn("P2PDataDictionarySyncService received empty data");
+            return;
+        }
         LOG.info("P2PDataDictionarySyncService handleData: {}", data.length);
         if (data[0] == 1) {
             DictionarySyncCallback callback = null;
@@ -319,16 +364,17 @@ public class HuaweiP2PDataDictionarySyncService extends HuaweiBaseP2PService {
                     return;
                 }
                 callback = currentRequests.remove(dictClass);
+                cancelRequestTimeout(dictClass);
 
                 if (callback == null) {
                     return;
                 }
 
                 if (operation != 1) {
-                    LOG.info("P2PDataDictionarySyncService unknown operation: {}", operation);
+                    LOG.warn("P2PDataDictionarySyncService unknown operation: {}", operation);
+                    classesToSync = null;
+                    callback.onComplete(false);
                     return;
-                    //I never see value differ from 1. So I don't know how to interpret others. Just ignore for now
-                    //callback.onComplete(true);
                 }
 
                 //NOTE: all tags with high bit set should be parsed as container
@@ -367,15 +413,16 @@ public class HuaweiP2PDataDictionarySyncService extends HuaweiBaseP2PService {
                 if (!result.isEmpty()) {
                     sendSyncRequest(dictClass, lastTimestamp, callback);
                 } else {
-                    if (classesToSync.isEmpty()) {
+                    if (classesToSync == null || classesToSync.isEmpty()) {
                         classesToSync = null;
                         callback.onComplete(true);
                     } else {
                         sendSyncRequest(classesToSync.remove(0), 0, callback);
                     }
                 }
-            } catch (HuaweiPacket.MissingTagException e) {
+            } catch (HuaweiPacket.MissingTagException | RuntimeException e) {
                 LOG.error("P2PDataDictionarySyncService parse error", e);
+                classesToSync = null;
                 if (callback != null) {
                     callback.onComplete(false);
                 }

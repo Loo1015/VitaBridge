@@ -449,8 +449,11 @@ public class HuaweiP2PCalendarService extends HuaweiBaseP2PService {
 
             @Override
             public void onError(int code) {
-                // TODO: maybe we should retry resend on error, at least 3 times.
-                // currently I don't understand the mandatory of this action because file sends always successfully,
+                LOG.warn("HuaweiP2PCalendarService upload error: {}", code);
+                if (manager.getSupportProvider().getDevice().isBusy()) {
+                    manager.getSupportProvider().getDevice().unsetBusyTask();
+                    manager.getSupportProvider().getDevice().sendDeviceUpdateIntent(manager.getSupportProvider().getContext());
+                }
             }
         });
 

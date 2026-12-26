@@ -1932,8 +1932,11 @@ public class HuaweiSupportProvider {
                     }
                     return;
                 }
-                if (!(downloadTruSleepData(start, end) && downloadStressData(start, end) && downloadEcgData(ecgSyncStart, end)))
+                downloadStressData(start, end);
+                downloadEcgData(ecgSyncStart, end);
+                if (!downloadTruSleepData(start, end)) {
                     syncState.stopActivitySync();
+                }
             }
 
             @Override
@@ -3375,6 +3378,7 @@ public class HuaweiSupportProvider {
         syncState.resetSyncState();
         dualChannelHelper.reset();
         honorAppIconSyncManager.dispose();
+        huaweiWorkoutSyncManager.dispose();
         huaweiFileDownloadManager.dispose();
         huaweiWeatherManager.reset();
         responseManager.dispose();

@@ -87,7 +87,7 @@ class HuaweiSyncState {
     public void stopActivitySync() {
         LOG.debug("Set activity sync state to false");
         this.activitySync = false;
-        if (!p2pSync && !this.stressSync) {
+        if (!p2pSync && !this.stressSync && !this.ecgSync) {
             this.syncQueue.remove((Integer) RecordedDataTypes.TYPE_ACTIVITY);
             supportProvider.fetchRecodedDataFromQueue();
         }
@@ -141,7 +141,7 @@ class HuaweiSyncState {
         // We cannot do the syncActive check for the stress sync as it runs in parallel with the activity sync (sleep file specifically)
         LOG.debug("Set ECG sync state to {}", state);
         this.ecgSync = state;
-        if (!state && !this.activitySync && !this.p2pSync) {
+        if (!state && !this.activitySync && !this.p2pSync && !this.stressSync) {
             this.syncQueue.remove((Integer) RecordedDataTypes.TYPE_ACTIVITY);
             supportProvider.fetchRecodedDataFromQueue();
         }
@@ -177,7 +177,11 @@ class HuaweiSyncState {
     }
 
     public void stopWorkoutGpsDownload() {
-        this.workoutGpsDownload -= 1;
+        if (this.workoutGpsDownload > 0) {
+            this.workoutGpsDownload -= 1;
+        } else {
+            LOG.warn("Attempted to decrement workoutGpsDownload below 0 (current={})", this.workoutGpsDownload);
+        }
         LOG.debug("Subtract GPS download: {}", this.workoutGpsDownload);
         if (this.workoutGpsDownload == 0 && !this.workoutSync) {
             this.syncQueue.remove((Integer) RecordedDataTypes.TYPE_GPS_TRACKS);

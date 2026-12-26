@@ -463,8 +463,18 @@ public class HuaweiFileDownloadManager {
     // Note that the timeout is not ready for concurrent downloads
     private boolean isBusy;
 
+    private static final long DEFAULT_DATA_TIMEOUT_MS = 30_000L;
+    private static final long MIN_DATA_TIMEOUT_MS = 5_000L;
+
     private final ArrayList<FileRequest> fileRequests;
     private FileRequest currentFileRequest;
+
+    private static long getDataTimeoutMs(@Nullable FileRequest request) {
+        if (request == null || request.timeout <= 0) {
+            return DEFAULT_DATA_TIMEOUT_MS;
+        }
+        return Math.max(MIN_DATA_TIMEOUT_MS, request.timeout * 1000L);
+    }
 
     // If the GB interface needs to be updated at the end of the queue of downloads
     private boolean needSync = false;
@@ -511,9 +521,12 @@ public class HuaweiFileDownloadManager {
             fileDataReceiver.setFinalizeReq(new Request.RequestCallback() {
                 @Override
                 public void call() {
+                    if (currentFileRequest == null) {
+                        return;
+                    }
                     // Reset timeout
                     handler.removeCallbacks(HuaweiFileDownloadManager.this.timeout);
-                    handler.postDelayed(HuaweiFileDownloadManager.this.timeout, currentFileRequest.timeout * 1000L);
+                    handler.postDelayed(HuaweiFileDownloadManager.this.timeout, getDataTimeoutMs(currentFileRequest));
 
                     // Handle data
                     handleFileData(fileDataReceiver.newSync, fileDataReceiver.number, fileDataReceiver.data);
@@ -521,7 +534,13 @@ public class HuaweiFileDownloadManager {
 
                 @Override
                 public void handleException(Request.ResponseParseException e) {
-                    currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadRequestException(null, this.getClass(), e));
+                    handler.removeCallbacks(HuaweiFileDownloadManager.this.timeout);
+                    if (currentFileRequest != null) {
+                        currentFileRequest.fileDownloadCallback.downloadException(
+                                new HuaweiFileDownloadRequestException(currentFileRequest, this.getClass(), e)
+                        );
+                    }
+                    reset();
                 }
             });
         }
@@ -579,6 +598,9 @@ public class HuaweiFileDownloadManager {
         getFileDownloadInitRequest.setFinalizeReq(new Request.RequestCallback() {
             @Override
             public void call(Request request) {
+                if (currentFileRequest == null) {
+                    return;
+                }
                 // For multi-download, match to file instead of assuming current
                 GetFileDownloadInitRequest r = (GetFileDownloadInitRequest) request;
                 if (r.newSync) {
@@ -608,34 +630,38 @@ public class HuaweiFileDownloadManager {
                     getFileInfo();
                 } else {
                     if (currentFileRequest.fileType == FileType.GPS) {
-                        if (r.filenames.length == 0) {
-                            reset();
-                            return;
-                        }
-                        for (String filename : r.filenames) {
+                        String[] filenames = r.filenames != null ? r.filenames : new String[0];
+                        ArrayList<FileRequest> gpsRequests = new ArrayList<>();
+                        for (String filename : filenames) {
                             // We only download the gps file itself right now
-                            if (!filename.contains("_gps.bin"))
+                            if (filename == null || !filename.contains("_gps.bin"))
                                 continue;
 
-                            // Add download request with the filename at the start of the queue
-                            FileRequest fileRequest = new FileRequest(
+                            gpsRequests.add(new FileRequest(
                                     filename,
                                     FileType.GPS,
                                     currentFileRequest.newSync,
                                     currentFileRequest.workoutId,
                                     currentFileRequest.databaseId,
                                     currentFileRequest.fileDownloadCallback
+                            ));
+                        }
+                        if (gpsRequests.isEmpty()) {
+                            currentFileRequest.fileDownloadCallback.downloadException(
+                                    new HuaweiFileDownloadFileMismatchException(currentFileRequest, filenames)
                             );
-                            synchronized (supportProvider) {
-                                fileRequests.add(0, fileRequest);
-                            }
+                            reset();
+                            return;
+                        }
+                        synchronized (supportProvider) {
+                            fileRequests.addAll(0, gpsRequests);
                         }
                         currentFileRequest = fileRequests.remove(0); // Replace with the file to download
                     } else {
-                        if (!arrayContains(r.filenames, currentFileRequest.filename)) {
+                        if (r.filenames == null || !arrayContains(r.filenames, currentFileRequest.filename)) {
                             currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadFileMismatchException(
                                     currentFileRequest,
-                                    r.filenames
+                                    r.filenames != null ? r.filenames : new String[0]
                             ));
                             reset();
                             return;
@@ -648,7 +674,12 @@ public class HuaweiFileDownloadManager {
 
             @Override
             public void handleException(Request.ResponseParseException e) {
-                currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadRequestException(currentFileRequest, this.getClass(), e));
+                if (currentFileRequest != null) {
+                    currentFileRequest.fileDownloadCallback.downloadException(
+                            new HuaweiFileDownloadRequestException(currentFileRequest, this.getClass(), e)
+                    );
+                }
+                reset();
             }
 
             @Override
@@ -716,7 +747,11 @@ public class HuaweiFileDownloadManager {
 
             @Override
             public void handleException(Request.ResponseParseException e) {
-                currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadRequestException(null, this.getClass(), e));
+                if (currentFileRequest != null) {
+                    currentFileRequest.fileDownloadCallback.downloadException(
+                            new HuaweiFileDownloadRequestException(currentFileRequest, this.getClass(), e)
+                    );
+                }
                 reset();
             }
 
@@ -745,9 +780,13 @@ public class HuaweiFileDownloadManager {
             return;
         }
         GetFileHashRequest getFileHashRequest = new GetFileHashRequest(supportProvider, currentFileRequest);
+        getFileHashRequest.setupTimeoutUntilNext(30000);
         getFileHashRequest.setFinalizeReq(new Request.RequestCallback() {
             @Override
             public void call(Request request) {
+                if (currentFileRequest == null) {
+                    return;
+                }
                 GetFileHashRequest r = (GetFileHashRequest) request;
                 if (currentFileRequest.fileId != r.fileId) {
                     currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadFileMismatchException(currentFileRequest, r.fileId, true));
@@ -760,7 +799,22 @@ public class HuaweiFileDownloadManager {
 
             @Override
             public void handleException(Request.ResponseParseException e) {
-                currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadRequestException(null, this.getClass(), e));
+                if (currentFileRequest != null) {
+                    currentFileRequest.fileDownloadCallback.downloadException(
+                            new HuaweiFileDownloadRequestException(currentFileRequest, this.getClass(), e)
+                    );
+                }
+                reset();
+            }
+
+            @Override
+            public void timeout(Request request) {
+                supportProvider.removeInProgressRequests(request);
+                if (currentFileRequest == null) {
+                    return;
+                }
+                LOG.warn("Timeout waiting for file hash, aborting download of {}", currentFileRequest.filename);
+                currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadTimeoutException(currentFileRequest));
                 reset();
             }
         });
@@ -805,7 +859,11 @@ public class HuaweiFileDownloadManager {
 
             @Override
             public void handleException(Request.ResponseParseException e) {
-                currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadRequestException(null, this.getClass(), e));
+                if (currentFileRequest != null) {
+                    currentFileRequest.fileDownloadCallback.downloadException(
+                            new HuaweiFileDownloadRequestException(currentFileRequest, this.getClass(), e)
+                    );
+                }
                 reset();
             }
 
@@ -829,6 +887,9 @@ public class HuaweiFileDownloadManager {
     }
 
     private void downloadNextFileBlock() {
+        if (currentFileRequest == null) {
+            return;
+        }
         if (currentFileRequest.buffer == null) { // New file
             if (currentFileRequest.fileSize < 0) {
                 // The watch reported an invalid/negative file size (seen as 0xFFFFFFFF, together with
@@ -842,6 +903,12 @@ public class HuaweiFileDownloadManager {
             }
             currentFileRequest.buffer = ByteBuffer.allocate(currentFileRequest.fileSize);
         }
+        if (currentFileRequest.maxBlockSize <= 0) {
+            currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadException(
+                    currentFileRequest, "Invalid max block size reported by device: " + currentFileRequest.maxBlockSize));
+            reset();
+            return;
+        }
         currentFileRequest.lastPacketNumber = -1; // Counts per block
         currentFileRequest.startOfBlockOffset = currentFileRequest.buffer.position();
         currentFileRequest.currentBlockSize = Math.min(
@@ -853,26 +920,44 @@ public class HuaweiFileDownloadManager {
         this.supportProvider.addInProgressRequest(fileDataReceiver);
 
         handler.removeCallbacks(this.timeout);
-        handler.postDelayed(HuaweiFileDownloadManager.this.timeout, currentFileRequest.timeout * 1000L);
+        handler.postDelayed(HuaweiFileDownloadManager.this.timeout, getDataTimeoutMs(currentFileRequest));
 
         GetFileBlockRequest getFileBlockRequest = new GetFileBlockRequest(supportProvider, currentFileRequest);
         getFileBlockRequest.setFinalizeReq(new Request.RequestCallback() {
             @Override
             public void call() {
+                if (currentFileRequest == null) {
+                    return;
+                }
                 // Reset timeout
                 handler.removeCallbacks(HuaweiFileDownloadManager.this.timeout);
-                handler.postDelayed(HuaweiFileDownloadManager.this.timeout, currentFileRequest.timeout * 1000L);
+                handler.postDelayed(HuaweiFileDownloadManager.this.timeout, getDataTimeoutMs(currentFileRequest));
+            }
+
+            @Override
+            public void handleException(Request.ResponseParseException e) {
+                handler.removeCallbacks(HuaweiFileDownloadManager.this.timeout);
+                if (currentFileRequest != null) {
+                    currentFileRequest.fileDownloadCallback.downloadException(
+                            new HuaweiFileDownloadRequestException(currentFileRequest, this.getClass(), e)
+                    );
+                }
+                reset();
             }
         });
         try {
             getFileBlockRequest.doPerform();
         } catch (IOException e) {
+            handler.removeCallbacks(this.timeout);
             currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadSendException(currentFileRequest, getFileBlockRequest, e));
             reset();
         }
     }
 
     private void handleFileData(boolean newSync, byte number, byte[] data) {
+        if (currentFileRequest == null || currentFileRequest.buffer == null) {
+            return;
+        }
         if (newSync && currentFileRequest.fileId != number) {
             currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadFileMismatchException(currentFileRequest, number, true));
             reset();
@@ -885,6 +970,16 @@ public class HuaweiFileDownloadManager {
                 return;
             }
             currentFileRequest.lastPacketNumber = number;
+        }
+        if (data == null || data.length > currentFileRequest.buffer.remaining()) {
+            handler.removeCallbacks(this.timeout);
+            currentFileRequest.fileDownloadCallback.downloadException(new HuaweiFileDownloadException(
+                    currentFileRequest,
+                    "Unexpected file chunk length: " + (data == null ? "null" : data.length)
+                            + " (remaining=" + currentFileRequest.buffer.remaining() + ")"
+            ));
+            reset();
+            return;
         }
 
         currentFileRequest.buffer.put(data);
@@ -1011,6 +1106,8 @@ public class HuaweiFileDownloadManager {
     }
 
     private void reset() {
+        this.handler.removeCallbacks(this.timeout);
+
         // Stop listening for file data, if we were doing that
         this.supportProvider.removeInProgressRequests(this.fileDataReceiver);
 

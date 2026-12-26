@@ -136,6 +136,10 @@ public class HuaweiWorkoutSyncManager {
         syncNextFromQueue();
     }
 
+    void dispose() {
+        resetState();
+    }
+
     private void resetState() {
         synchronized (this.supportProvider) {
             this.callback = null;
