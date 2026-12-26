@@ -16,6 +16,8 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.changes.DeletionChange
 import androidx.health.connect.client.changes.UpsertionChange
@@ -49,20 +51,119 @@ import androidx.health.connect.client.records.WeightRecord
 import androidx.health.connect.client.request.ChangesTokenRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import org.slf4j.LoggerFactory
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KClass
 
 /**
  * Incremental reader over Health Connect using Changes API with clean lookback backfill
  * on first sync or when a ChangesToken expires.
  */
-class VitaBridgeHealthReader(
+class VitaBridgeHealthReader private constructor(
     private val client: HealthConnectClient,
-    private val zoneId: ZoneId = ZoneId.systemDefault(),
-    private val nowProvider: () -> Instant = { Instant.now() }
+    private val zoneId: ZoneId,
+    private val nowProvider: () -> Instant,
+    private val tokenSignatureStore: TokenSignatureStore
 ) {
+    constructor(
+        client: HealthConnectClient,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        nowProvider: () -> Instant = { Instant.now() }
+    ) : this(
+        client = client,
+        zoneId = zoneId,
+        nowProvider = nowProvider,
+        tokenSignatureStore = defaultTokenSignatureStore(nowProvider)
+    )
+
+    internal constructor(
+        client: HealthConnectClient,
+        tokenSignatureStore: TokenSignatureStore,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        nowProvider: () -> Instant = { Instant.now() }
+    ) : this(
+        client = client,
+        zoneId = zoneId,
+        nowProvider = nowProvider,
+        tokenSignatureStore = tokenSignatureStore
+    )
+
+    internal interface TokenSignatureStore {
+        fun getSignature(token: String): String?
+        fun putSignature(token: String, signature: String)
+    }
+
+    internal class InMemoryTokenSignatureStore : TokenSignatureStore {
+        private val map = ConcurrentHashMap<String, String>()
+
+        override fun getSignature(token: String): String? = map[token]
+
+        override fun putSignature(token: String, signature: String) {
+            map[token] = signature
+        }
+    }
+
+    internal class SharedPreferencesTokenSignatureStore(
+        private val prefs: SharedPreferences,
+        private val nowProvider: () -> Instant = { Instant.now() }
+    ) : TokenSignatureStore {
+        override fun getSignature(token: String): String? {
+            val raw = prefs.getString(hashKey(token), null) ?: return null
+            return raw.substringAfter('|', raw)
+        }
+
+        override fun putSignature(token: String, signature: String) {
+            val nowMs = nowProvider().toEpochMilli()
+            val editor = prefs.edit()
+            editor.putString(hashKey(token), "$nowMs|$signature")
+            val all = prefs.all
+            if (all.size >= MAX_STORED_TOKEN_SIGNATURES) {
+                val sorted = all.entries
+                    .filter { it.key.startsWith(SIG_KEY_PREFIX) }
+                    .mapNotNull { entry ->
+                        val value = entry.value as? String ?: return@mapNotNull null
+                        val ts = value.substringBefore('|', "0").toLongOrNull() ?: 0L
+                        entry.key to ts
+                    }
+                    .sortedBy { it.second }
+                val excess = (sorted.size + 1) - MAX_STORED_TOKEN_SIGNATURES
+                if (excess > 0) {
+                    val key = hashKey(token)
+                    var removed = 0
+                    for ((oldKey, _) in sorted) {
+                        if (oldKey == key) continue
+                        editor.remove(oldKey)
+                        removed++
+                        if (removed >= excess) break
+                    }
+                }
+            }
+            editor.apply()
+        }
+
+        private fun hashKey(token: String): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(token.toByteArray(StandardCharsets.UTF_8))
+            val hex = buildString(digest.size * 2) {
+                for (b in digest) {
+                    val v = b.toInt() and 0xFF
+                    append(HEX_CHARS[v ushr 4])
+                    append(HEX_CHARS[v and 0x0F])
+                }
+            }
+            return "$SIG_KEY_PREFIX$hex"
+        }
+
+        companion object {
+            private const val SIG_KEY_PREFIX = "sig_"
+            private const val HEX_CHARS = "0123456789abcdef"
+        }
+    }
     data class ReadResult(
         val syncPayload: SyncPayload?,
         val grantedRecordTypeCount: Int,
@@ -104,20 +205,29 @@ class VitaBridgeHealthReader(
         }
 
         val now = nowProvider()
+        val currentSignature = computeRecordTypesSignature(authorizedTypes)
         if (!storedToken.isNullOrBlank()) {
-            val incrementalResult = tryReadIncremental(storedToken, now)
-            if (incrementalResult != null) {
-                return ReadResult(
-                    syncPayload = incrementalResult,
-                    grantedRecordTypeCount = authorizedTypes.size,
-                    missingReadPermissions = false
-                )
+            val storedSignature = tokenSignatureStore.getSignature(storedToken)
+            if (storedSignature != null && storedSignature != currentSignature) {
+                LOG.info("Health Connect granted record types changed; refreshing ChangesToken via backfill")
+            } else {
+                val incrementalResult = tryReadIncremental(storedToken, now)
+                if (incrementalResult != null) {
+                    incrementalResult.hcTokenAfter?.takeIf { it.isNotBlank() }?.let { nextToken ->
+                        tokenSignatureStore.putSignature(nextToken, currentSignature)
+                    }
+                    return ReadResult(
+                        syncPayload = incrementalResult,
+                        grantedRecordTypeCount = authorizedTypes.size,
+                        missingReadPermissions = false
+                    )
+                }
+                LOG.info("Health Connect ChangesToken expired or invalid; falling back to backfill")
             }
-            LOG.info("Health Connect ChangesToken expired or invalid; falling back to backfill")
         }
 
         val windowStart = now.minusSeconds(lookbackDays.coerceIn(1, 30) * 86400L)
-        val backfillPayload = readBackfill(authorizedTypes, windowStart, now)
+        val backfillPayload = readBackfill(authorizedTypes, windowStart, now, currentSignature)
         return ReadResult(
             syncPayload = backfillPayload,
             grantedRecordTypeCount = authorizedTypes.size,
@@ -134,7 +244,12 @@ class VitaBridgeHealthReader(
         var currentToken = startToken
 
         while (true) {
-            val response = client.getChanges(currentToken)
+            val response = try {
+                client.getChanges(currentToken)
+            } catch (e: SecurityException) {
+                LOG.warn("Health Connect getChanges denied (likely revoked record type); reissuing ChangesToken", e)
+                return null
+            }
             if (response.changesTokenExpired) {
                 return null
             }
@@ -164,12 +279,14 @@ class VitaBridgeHealthReader(
     private suspend fun readBackfill(
         authorizedTypes: Set<KClass<out Record>>,
         windowStart: Instant,
-        windowEnd: Instant
+        windowEnd: Instant,
+        currentSignature: String
     ): SyncPayload {
         // Acquire the ChangesToken before enumerating slices so concurrent writes are not missed.
         val nextToken = client.getChangesToken(
             ChangesTokenRequest(recordTypes = authorizedTypes)
         )
+        tokenSignatureStore.putSignature(nextToken, currentSignature)
 
         val builder = VitaBridgeRecordMapper.Builder(zoneId)
         val filter = TimeRangeFilter.between(windowStart, windowEnd)
@@ -199,7 +316,9 @@ class VitaBridgeHealthReader(
             HealthPermission.getReadPermission(it) in grantedPermissions
         }.toSet()
         if (authorizedTypes.isEmpty()) return null
-        return client.getChangesToken(ChangesTokenRequest(recordTypes = authorizedTypes))
+        val token = client.getChangesToken(ChangesTokenRequest(recordTypes = authorizedTypes))
+        tokenSignatureStore.putSignature(token, computeRecordTypesSignature(authorizedTypes))
+        return token
     }
 
     /**
@@ -248,6 +367,30 @@ class VitaBridgeHealthReader(
         private val LOG = LoggerFactory.getLogger(VitaBridgeHealthReader::class.java)
         const val MODE_INCREMENTAL = "incremental"
         const val MODE_BACKFILL = "backfill"
+        internal const val PREFS_TOKEN_SIGNATURES = "vitabridge_hc_token_signatures"
+        private const val MAX_STORED_TOKEN_SIGNATURES = 64
+
+        internal fun computeRecordTypesSignature(authorizedTypes: Set<KClass<out Record>>): String =
+            authorizedTypes.map { HealthPermission.getReadPermission(it) }.sorted().joinToString(separator = ",")
+
+        private fun defaultTokenSignatureStore(nowProvider: () -> Instant): TokenSignatureStore {
+            val fallback = InMemoryTokenSignatureStore()
+            return object : TokenSignatureStore {
+                private fun delegate(): TokenSignatureStore {
+                    val prefs = GBApplication.appOrNull()?.getSharedPreferences(
+                        PREFS_TOKEN_SIGNATURES,
+                        Context.MODE_PRIVATE
+                    )
+                    return if (prefs != null) SharedPreferencesTokenSignatureStore(prefs, nowProvider) else fallback
+                }
+
+                override fun getSignature(token: String): String? = delegate().getSignature(token)
+
+                override fun putSignature(token: String, signature: String) {
+                    delegate().putSignature(token, signature)
+                }
+            }
+        }
 
         val SUPPORTED_RECORD_TYPES: List<KClass<out Record>> = listOf(
             WeightRecord::class,

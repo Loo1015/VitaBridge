@@ -28,6 +28,7 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import androidx.annotation.VisibleForTesting
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,6 +72,10 @@ object VitaBridgeNotificationWatchdog {
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private var pendingDisconnectRebind: Runnable? = null
+    @VisibleForTesting
+    internal var rebindInvoker: (ComponentName) -> Unit = { component ->
+        NotificationListenerService.requestRebind(component)
+    }
 
     /**
      * Domestic OEM phone dialer / in-call UI packages that should be excluded from VoIP call
@@ -339,7 +344,7 @@ object VitaBridgeNotificationWatchdog {
             return false
         }
         val lastAttempt = lastRebindRequestAtMs.get()
-        if (!force && lastAttempt > 0L && nowMs - lastAttempt < REBIND_COOLDOWN_MS) {
+        if (!force && lastAttempt > 0L && nowMs >= lastAttempt && nowMs - lastAttempt < REBIND_COOLDOWN_MS) {
             LOG.debug("Skipping NotificationListener rebind ({}): within cooldown", reason)
             return false
         }
@@ -351,7 +356,7 @@ object VitaBridgeNotificationWatchdog {
         }
         return try {
             val component = ComponentName(appContext, NotificationListener::class.java)
-            NotificationListenerService.requestRebind(component)
+            rebindInvoker(component)
             LOG.info("Requested NotificationListener rebind (reason={}, force={})", reason, force)
             true
         } catch (e: Exception) {
@@ -691,5 +696,6 @@ object VitaBridgeNotificationWatchdog {
         blockedByQuietHours.set(false)
         lastAutoReviveAtMs.clear()
         pendingDisconnectRebind = null
+        rebindInvoker = { component -> NotificationListenerService.requestRebind(component) }
     }
 }

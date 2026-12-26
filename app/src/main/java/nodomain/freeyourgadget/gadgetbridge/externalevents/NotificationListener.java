@@ -897,25 +897,33 @@ public class NotificationListener extends NotificationListenerService {
         String notiTitle = null;
         String notiText = null;
         String appName = NotificationUtils.getApplicationLabel(this, app);
-        if (noti.extras.containsKey(Notification.EXTRA_PEOPLE)) {
-            String[] people = noti.extras.getStringArray(Notification.EXTRA_PEOPLE);
-            if (people != null && people.length > 0 && people[0] != null) {
-                number = people[0];
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && noti.extras.containsKey(Notification.EXTRA_PEOPLE_LIST)) {
-            List<Person> people = noti.extras.getParcelableArrayList(Notification.EXTRA_PEOPLE_LIST);
-            if (people != null && !people.isEmpty()) {
-                Person firstPerson = people.get(0);
-                if (firstPerson != null && firstPerson.getName() != null) {
-                    number = firstPerson.getName().toString();
+        if (noti.extras != null) {
+            if (noti.extras.containsKey(Notification.EXTRA_PEOPLE)) {
+                String[] people = noti.extras.getStringArray(Notification.EXTRA_PEOPLE);
+                if (people != null && people.length > 0 && people[0] != null) {
+                    number = people[0];
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && noti.extras.containsKey(Notification.EXTRA_PEOPLE_LIST)) {
+                List<Person> people = noti.extras.getParcelableArrayList(Notification.EXTRA_PEOPLE_LIST);
+                if (people != null && !people.isEmpty()) {
+                    Person firstPerson = people.get(0);
+                    if (firstPerson != null && firstPerson.getName() != null) {
+                        number = firstPerson.getName().toString();
+                    }
                 }
             }
-        }
-        if (noti.extras.containsKey(Notification.EXTRA_TEXT)) {
-            notiText = noti.extras.getString(Notification.EXTRA_TEXT);
-        }
-        if (noti.extras.containsKey(Notification.EXTRA_TITLE)) {
-            notiTitle = noti.extras.getString(Notification.EXTRA_TITLE);
+            if (noti.extras.containsKey(Notification.EXTRA_TEXT)) {
+                final CharSequence textCs = noti.extras.getCharSequence(Notification.EXTRA_TEXT);
+                if (textCs != null) {
+                    notiText = textCs.toString();
+                }
+            }
+            if (noti.extras.containsKey(Notification.EXTRA_TITLE)) {
+                final CharSequence titleCs = noti.extras.getCharSequence(Notification.EXTRA_TITLE);
+                if (titleCs != null) {
+                    notiTitle = titleCs.toString();
+                }
+            }
         }
         if (number == null) {
             boolean useTitle = NOTI_USE_TITLE_APPS.contains(app)

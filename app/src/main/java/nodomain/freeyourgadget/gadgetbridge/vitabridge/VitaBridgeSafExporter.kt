@@ -219,10 +219,14 @@ class VitaBridgeSafExporter(
                 }
                 try {
                     // Prefer "wt" (truncate+write), then "w", then ParcelFileDescriptor fallback
-                    val stream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
-                        ?: runCatching { context.contentResolver.openOutputStream(uri, "w") }.getOrNull()
+                    val wtStream = runCatching { context.contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+                    if (wtStream != null) return wtStream
+                    val fallbackStream = runCatching { context.contentResolver.openOutputStream(uri, "w") }.getOrNull()
                         ?: context.contentResolver.openOutputStream(uri)
-                    if (stream != null) return stream
+                    if (fallbackStream != null) {
+                        truncateFileStreamIfSeekable(fallbackStream)
+                        return fallbackStream
+                    }
                 } catch (e: SecurityException) {
                     throw e
                 } catch (e: FileNotFoundException) {
@@ -241,7 +245,7 @@ class VitaBridgeSafExporter(
                 try {
                     val pfd = context.contentResolver.openFileDescriptor(uri, "w")
                     if (pfd != null) {
-                        return object : FileOutputStream(pfd.fileDescriptor) {
+                        val fos = object : FileOutputStream(pfd.fileDescriptor) {
                             override fun close() {
                                 try {
                                     super.close()
@@ -250,6 +254,8 @@ class VitaBridgeSafExporter(
                                 }
                             }
                         }
+                        truncateFileStreamIfSeekable(fos)
+                        return fos
                     }
                 } catch (e: SecurityException) {
                     throw e
@@ -268,6 +274,17 @@ class VitaBridgeSafExporter(
                 "Unable to open output stream for SAF document: ${lastError?.message ?: targetUriString}",
                 lastError
             )
+        }
+
+        private fun truncateFileStreamIfSeekable(stream: OutputStream) {
+            if (stream !is FileOutputStream) return
+            runCatching {
+                val channel = stream.channel
+                channel.truncate(0L)
+                channel.position(0L)
+            }.onFailure {
+                LOG.debug("Skipping FileChannel.truncate(0) on non-seekable SAF stream: {}", it.message)
+            }
         }
 
         private fun isNoContentProviderError(t: Throwable): Boolean {

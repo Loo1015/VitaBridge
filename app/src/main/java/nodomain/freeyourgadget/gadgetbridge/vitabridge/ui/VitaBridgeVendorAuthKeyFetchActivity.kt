@@ -146,6 +146,13 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
             return
         }
 
+        if (savedInstanceState != null) {
+            launchedBrowserRequestId = savedInstanceState.getLong(STATE_LAUNCHED_BROWSER_REQUEST_ID, -1L)
+            showQrCodeInBrowserFlow = savedInstanceState.getBoolean(STATE_SHOW_QR_CODE_IN_BROWSER_FLOW, false)
+            qrModeRequestId = savedInstanceState.getLong(STATE_QR_MODE_REQUEST_ID, -1L)
+            launchedInTaskCustomTab = savedInstanceState.getBoolean(STATE_LAUNCHED_IN_TASK_CUSTOM_TAB, false)
+        }
+
         val targetMac = intent.getStringExtra(EXTRA_TARGET_MAC).orEmpty().trim()
         val targetName = intent.getStringExtra(EXTRA_TARGET_NAME).orEmpty().trim()
         val defaultProvider = AuthKeyProvider.fromId(intent.getStringExtra(EXTRA_DEFAULT_PROVIDER))
@@ -214,6 +221,14 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putLong(STATE_LAUNCHED_BROWSER_REQUEST_ID, launchedBrowserRequestId)
+        outState.putBoolean(STATE_SHOW_QR_CODE_IN_BROWSER_FLOW, showQrCodeInBrowserFlow)
+        outState.putLong(STATE_QR_MODE_REQUEST_ID, qrModeRequestId)
+        outState.putBoolean(STATE_LAUNCHED_IN_TASK_CUSTOM_TAB, launchedInTaskCustomTab)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1567,6 +1582,10 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         private const val KEY_XIAOMI_RATE_LIMIT_UNTIL = "xiaomi_rate_limit_until_ms"
         private const val NOTIFICATION_ID_AUTHKEY_RETURN = 0x5642_414B
         private const val AUTH_RETURN_NOTIFICATION_TIMEOUT_MS = 90_000L
+        private const val STATE_LAUNCHED_BROWSER_REQUEST_ID = "vb_ak_launched_browser_req_id"
+        private const val STATE_SHOW_QR_CODE_IN_BROWSER_FLOW = "vb_ak_show_qr_in_browser_flow"
+        private const val STATE_QR_MODE_REQUEST_ID = "vb_ak_qr_mode_req_id"
+        private const val STATE_LAUNCHED_IN_TASK_CUSTOM_TAB = "vb_ak_launched_in_task_custom_tab"
 
         internal fun normalizeManual32HexKey(rawInput: String): String? {
             var cleaned = rawInput.replace(Regex("[\\s:-]+"), "")

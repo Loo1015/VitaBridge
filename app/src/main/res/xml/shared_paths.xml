@@ -10,4 +10,5 @@
     <cache-path name="audio" path="audio/" />
     <cache-path name="images" path="images/" />
     <cache-path name="pdf" path="pdf/" />
+    <cache-path name="qr_cache" path="qr/" />
 </paths>

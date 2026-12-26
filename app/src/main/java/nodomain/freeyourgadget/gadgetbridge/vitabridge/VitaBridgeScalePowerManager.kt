@@ -17,13 +17,16 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
@@ -38,6 +41,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import org.slf4j.LoggerFactory
 import java.time.LocalTime
+import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -86,6 +90,8 @@ object VitaBridgeScalePowerManager {
     private const val KEY_EVENING_END_MIN = "vitabridge_scale_evening_end_min"
 
     const val DEFAULT_TEMP_WAKE_MS = 3 * 60 * 1000L
+    const val ACTION_SCALE_WINDOW_BOUNDARY =
+        "nodomain.freeyourgadget.gadgetbridge.vitabridge.ACTION_SCALE_WINDOW_BOUNDARY"
 
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val tempWakeUntilMs = ConcurrentHashMap<String, Long>()
@@ -93,12 +99,19 @@ object VitaBridgeScalePowerManager {
     private val pendingSleepRunnables = ConcurrentHashMap<String, Runnable>()
     private val lastHardwareWakeMs = ConcurrentHashMap<String, Long>()
     private val hardwareWatchedAddresses = ConcurrentHashMap.newKeySet<String>()
+    private val hardwareScanLock = Any()
+    private val boundaryReceiverLock = Any()
+    @Volatile
+    private var boundaryReceiver: BroadcastReceiver? = null
+    @Volatile
+    private var boundaryReceiverContext: Context? = null
     @Volatile
     private var lastUserPresentCheckMs: Long = 0L
 
     private const val HARDWARE_WAKE_DEBOUNCE_MS = 15_000L
     private const val USER_PRESENT_THROTTLE_MS = 3 * 60_000L
     private const val HW_SCAN_REQUEST_CODE = 0x5642
+    private const val WINDOW_BOUNDARY_REQUEST_CODE = 0x5643
 
     @JvmStatic
     fun isScaleDevice(device: GBDevice?): Boolean {
@@ -341,17 +354,179 @@ object VitaBridgeScalePowerManager {
 
     @JvmStatic
     fun clearHardwareScanWatchState() {
-        hardwareWatchedAddresses.clear()
+        synchronized(hardwareScanLock) {
+            hardwareWatchedAddresses.clear()
+        }
     }
 
     internal fun setHardwareWatchedAddressesForTest(addresses: Collection<String>) {
-        hardwareWatchedAddresses.clear()
-        for (addr in addresses) {
-            val normalized = addr.trim().uppercase(Locale.US)
-            if (normalized.isNotEmpty()) {
-                hardwareWatchedAddresses.add(normalized)
+        synchronized(hardwareScanLock) {
+            hardwareWatchedAddresses.clear()
+            for (addr in addresses) {
+                val normalized = addr.trim().uppercase(Locale.US)
+                if (normalized.isNotEmpty()) {
+                    hardwareWatchedAddresses.add(normalized)
+                }
             }
         }
+    }
+
+    internal fun resetBoundaryAlarmStateForTest(context: Context? = null) {
+        synchronized(boundaryReceiverLock) {
+            val prevCtx = boundaryReceiverContext
+            val prevReceiver = boundaryReceiver
+            boundaryReceiver = null
+            boundaryReceiverContext = null
+            if (prevCtx != null && prevReceiver != null) {
+                runCatching { prevCtx.unregisterReceiver(prevReceiver) }
+            }
+        }
+        val appCtx = context?.applicationContext ?: context
+        if (appCtx != null) {
+            val am = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            if (am != null) {
+                runCatching { am.cancel(buildWindowBoundaryPendingIntent(appCtx)) }
+            }
+        }
+    }
+
+    /**
+     * Computes the earliest upcoming start/end boundary across all [ScalePowerMode.SCHEDULED_WINDOWS]
+     * policies strictly after [now]. Returns `null` when no policy defines a non-degenerate window.
+     */
+    fun computeNextWindowBoundaryMillis(
+        policies: Collection<ScalePowerPolicy>,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ): Long? {
+        val boundaryMinutes = LinkedHashSet<Int>()
+        for (policy in policies) {
+            if (policy.mode != ScalePowerMode.SCHEDULED_WINDOWS) continue
+            if (policy.morningEnabled && policy.morningStartMinute != policy.morningEndMinute) {
+                boundaryMinutes.add(policy.morningStartMinute.coerceIn(0, 1439))
+                boundaryMinutes.add(policy.morningEndMinute.coerceIn(0, 1439))
+            }
+            if (policy.eveningEnabled && policy.eveningStartMinute != policy.eveningEndMinute) {
+                boundaryMinutes.add(policy.eveningStartMinute.coerceIn(0, 1439))
+                boundaryMinutes.add(policy.eveningEndMinute.coerceIn(0, 1439))
+            }
+        }
+        if (boundaryMinutes.isEmpty()) return null
+        val today = now.toLocalDate()
+        val tomorrow = today.plusDays(1)
+        return boundaryMinutes.minOfOrNull { minute ->
+            val time = LocalTime.of(minute / 60, minute % 60)
+            val todayCandidate = today.atTime(time).atZone(now.zone)
+            val nextCandidate = if (todayCandidate.isAfter(now)) {
+                todayCandidate
+            } else {
+                tomorrow.atTime(time).atZone(now.zone)
+            }
+            nextCandidate.toInstant().toEpochMilli()
+        }
+    }
+
+    /**
+     * Arms (or cancels) a wakeup [AlarmManager] alarm for the next [ScalePowerMode.SCHEDULED_WINDOWS]
+     * start/end boundary so morning and evening weigh-in windows activate without unlocking the phone.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun syncWindowBoundaryAlarm(
+        context: Context,
+        now: ZonedDateTime = ZonedDateTime.now(),
+    ) {
+        val appCtx = context.applicationContext ?: context
+        val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val pendingIntent = buildWindowBoundaryPendingIntent(appCtx)
+        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            runCatching { alarmManager.cancel(pendingIntent) }
+            return
+        }
+        val policies = runCatching { GBApplication.appOrNull()?.deviceManager?.devices }
+            .getOrNull()
+            .orEmpty()
+            .filter { dev -> isScaleDevice(dev) && !VitaBridgeBluetoothYieldManager.isYielded(appCtx, dev.address) }
+            .map { dev -> loadPolicy(appCtx, dev.address) }
+        val nextBoundaryMs = computeNextWindowBoundaryMillis(policies, now)
+        if (nextBoundaryMs == null) {
+            runCatching { alarmManager.cancel(pendingIntent) }
+            return
+        }
+        ensureWindowBoundaryReceiverRegistered(appCtx)
+        val triggerAtMs = nextBoundaryMs.coerceAtLeast(now.toInstant().toEpochMilli() + 1_000L)
+        runCatching {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
+            }
+        }.onFailure { e ->
+            LOG.warn("Failed scheduling scale window boundary alarm: {}", e.message)
+        }
+    }
+
+    @JvmStatic
+    fun onWindowBoundaryAlarm(context: Context) {
+        val appCtx = context.applicationContext ?: context
+        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) return
+        syncHardwareScanWatch(appCtx)
+        val devices = runCatching { GBApplication.appOrNull()?.deviceManager?.devices }
+            .getOrNull()
+            .orEmpty()
+        for (dev in devices) {
+            if (!isScaleDevice(dev)) continue
+            val normAddr = normalizeAddress(dev.address)
+            if (normAddr.isEmpty()) continue
+            if (VitaBridgeBluetoothYieldManager.isYielded(appCtx, normAddr)) continue
+            val policy = loadPolicy(appCtx, normAddr)
+            if (policy.mode != ScalePowerMode.SCHEDULED_WINDOWS) continue
+            if (shouldAllowAutoReconnect(dev)) {
+                if (!isManagedByHardwareScan(dev) && dev.state == GBDevice.State.NOT_CONNECTED) {
+                    LOG.info("Scale window boundary opened; connecting {}", dev.aliasOrName)
+                    runCatching { GBApplication.deviceService(dev).connect() }
+                }
+            } else if (!pendingSleepRunnables.containsKey(normAddr) && dev.state != GBDevice.State.NOT_CONNECTED) {
+                LOG.info("Scale window boundary closed; disconnecting {}", dev.aliasOrName)
+                runCatching { GBApplication.deviceService(dev).disconnect() }
+            }
+        }
+    }
+
+    private fun ensureWindowBoundaryReceiverRegistered(appCtx: Context) {
+        synchronized(boundaryReceiverLock) {
+            if (boundaryReceiver != null && boundaryReceiverContext === appCtx) return
+            boundaryReceiver?.let { prev ->
+                runCatching { boundaryReceiverContext?.unregisterReceiver(prev) }
+            }
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context, intent: Intent?) {
+                    if (intent?.action != ACTION_SCALE_WINDOW_BOUNDARY) return
+                    onWindowBoundaryAlarm(ctx)
+                }
+            }
+            runCatching {
+                ContextCompat.registerReceiver(
+                    appCtx,
+                    receiver,
+                    IntentFilter(ACTION_SCALE_WINDOW_BOUNDARY),
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+                boundaryReceiver = receiver
+                boundaryReceiverContext = appCtx
+            }.onFailure { e ->
+                LOG.warn("Failed registering scale window boundary receiver: {}", e.message)
+            }
+        }
+    }
+
+    private fun buildWindowBoundaryPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(ACTION_SCALE_WINDOW_BOUNDARY).setPackage(context.packageName)
+        return PendingIntent.getBroadcast(
+            context,
+            WINDOW_BOUNDARY_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     /**
@@ -361,29 +536,31 @@ object VitaBridgeScalePowerManager {
      */
     @JvmStatic
     fun syncHardwareScanWatch(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            hardwareWatchedAddresses.clear()
-            return
-        }
+        val appCtx = context.applicationContext ?: context
         if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            hardwareWatchedAddresses.clear()
+            clearHardwareScanWatchState()
+            syncWindowBoundaryAlarm(appCtx)
             return
         }
-        val appCtx = context.applicationContext
+        syncWindowBoundaryAlarm(appCtx)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            clearHardwareScanWatchState()
+            return
+        }
         if (!hasScanPermission(appCtx)) {
-            hardwareWatchedAddresses.clear()
+            clearHardwareScanWatchState()
             return
         }
 
         val btManager = appCtx.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter = btManager?.adapter
         if (adapter == null || adapter.state != BluetoothAdapter.STATE_ON) {
-            hardwareWatchedAddresses.clear()
+            clearHardwareScanWatchState()
             return
         }
         val scanner = adapter.bluetoothLeScanner
         if (scanner == null) {
-            hardwareWatchedAddresses.clear()
+            clearHardwareScanWatchState()
             return
         }
 
@@ -401,35 +578,41 @@ object VitaBridgeScalePowerManager {
                 shouldAllowReconnectAt(policy, nowMs, nowTime, tempWakeUntilMs[normAddr] ?: 0L)
             }
 
+        val targetAddresses = targetScales.mapTo(LinkedHashSet()) { normalizeAddress(it.address) }
         val pendingIntent = buildHardwareScanPendingIntent(appCtx)
-        runCatching {
-            if (targetScales.isEmpty()) {
-                scanner.stopScan(pendingIntent)
-                hardwareWatchedAddresses.clear()
-                LOG.debug("Stopped hardware-filtered scale BLE scan (no active listening scales)")
-            } else {
-                val filters = targetScales.map { dev ->
-                    ScanFilter.Builder().setDeviceAddress(dev.address).build()
-                }
-                val settings = ScanSettings.Builder()
-                    .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
-                    .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
-                    .build()
-                scanner.stopScan(pendingIntent)
-                val status = scanner.startScan(filters, settings, pendingIntent)
-                if (status == 0) {
-                    val watched = targetScales.mapNotNull { it.address?.trim()?.uppercase(Locale.US) }
-                    hardwareWatchedAddresses.clear()
-                    hardwareWatchedAddresses.addAll(watched)
-                    LOG.info("Registered hardware-filtered PendingIntent BLE scan for {} scale(s)", filters.size)
-                } else {
-                    hardwareWatchedAddresses.clear()
-                    LOG.warn("Hardware-filtered PendingIntent BLE scan failed with status={}", status)
-                }
+        synchronized(hardwareScanLock) {
+            if (targetAddresses == hardwareWatchedAddresses) {
+                LOG.debug("Skipping hardware-filtered scale BLE scan update (target set unchanged: {})", targetAddresses.size)
+                return
             }
-        }.onFailure { e ->
-            hardwareWatchedAddresses.clear()
-            LOG.warn("Failed updating hardware-filtered scale BLE scan: {}", e.message)
+            runCatching {
+                if (targetScales.isEmpty()) {
+                    scanner.stopScan(pendingIntent)
+                    hardwareWatchedAddresses.clear()
+                    LOG.debug("Stopped hardware-filtered scale BLE scan (no active listening scales)")
+                } else {
+                    val filters = targetAddresses.map { addr ->
+                        ScanFilter.Builder().setDeviceAddress(addr).build()
+                    }
+                    val settings = ScanSettings.Builder()
+                        .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+                        .setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
+                        .build()
+                    scanner.stopScan(pendingIntent)
+                    val status = scanner.startScan(filters, settings, pendingIntent)
+                    if (status == 0) {
+                        hardwareWatchedAddresses.clear()
+                        hardwareWatchedAddresses.addAll(targetAddresses)
+                        LOG.info("Registered hardware-filtered PendingIntent BLE scan for {} scale(s)", filters.size)
+                    } else {
+                        hardwareWatchedAddresses.clear()
+                        LOG.warn("Hardware-filtered PendingIntent BLE scan failed with status={}", status)
+                    }
+                }
+            }.onFailure { e ->
+                hardwareWatchedAddresses.clear()
+                LOG.warn("Failed updating hardware-filtered scale BLE scan: {}", e.message)
+            }
         }
     }
 

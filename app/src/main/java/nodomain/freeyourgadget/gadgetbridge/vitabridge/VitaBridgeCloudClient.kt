@@ -538,15 +538,27 @@ class VitaBridgeCloudClient(
             }
             return current
         }
-        val current = currentSession()
+        val initial = currentSession()
         return try {
-            action(current.accessToken)
+            action(initial.accessToken)
         } catch (err: ApiException) {
-            if (err.httpCode != 401 || current.refreshToken.isBlank()) throw err
-            val (newAccess, newRefresh) = refresh(current.refreshToken)
-            if (expectedSession != null) currentSession()
-            secrets.updateCloudV1Tokens(newAccess, newRefresh)
-            action(newAccess)
+            if (err.httpCode != 401) throw err
+            val nextAccessToken = synchronized(REFRESH_LOCK) {
+                val latest = currentSession()
+                if (latest.accessToken != initial.accessToken && latest.accessToken.isNotBlank()) {
+                    latest.accessToken
+                } else {
+                    if (latest.refreshToken.isBlank()) throw err
+                    val (newAccess, newRefresh) = refresh(latest.refreshToken)
+                    val after = currentSession()
+                    if (after.accountId != latest.accountId || after.server != latest.server) {
+                        throw ApiException(401, "account_changed", "Cloud account changed during sync")
+                    }
+                    secrets.updateCloudV1Tokens(newAccess, newRefresh)
+                    newAccess
+                }
+            }
+            action(nextAccessToken)
         }
     }
 
@@ -607,6 +619,7 @@ class VitaBridgeCloudClient(
 
     companion object {
         private val LOG = LoggerFactory.getLogger(VitaBridgeCloudClient::class.java)
+        private val REFRESH_LOCK = Any()
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val EMAIL_REGEX = Regex(
             "^[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$",
