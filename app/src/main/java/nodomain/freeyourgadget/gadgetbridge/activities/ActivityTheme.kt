@@ -1,6 +1,7 @@
 package nodomain.freeyourgadget.gadgetbridge.activities
 
 import android.app.Activity
+import android.util.TypedValue
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.flow.StateFlow
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -28,7 +29,8 @@ object ActivityTheme {
     internal fun apply(activity: Activity, noActionBar: Boolean, themeSettings: StateFlow<ThemeSettings>) {
         val applied = themeSettings.value
         val dark = applied.isDark(activity.resources.configuration)
-        activity.setTheme(applied.themeStyle(dark, noActionBar))
+        val preserveTranslucent = VitaBridgeUiMode.isEnabled() && isWindowTranslucent(activity)
+        activity.setTheme(applied.themeStyle(dark, noActionBar || preserveTranslucent))
         applied.applyOverlays(activity.theme, dark)
         if (VitaBridgeUiMode.isEnabled()) {
             if (applied.dynamicColorSelected) {
@@ -40,13 +42,22 @@ object ActivityTheme {
                 }
                 activity.theme.applyStyle(neutralSurfaces, true)
             }
-            VitaBridgeUiMode.syncSystemBars(activity)
-            activity.window?.decorView?.post {
+            if (preserveTranslucent) {
+                activity.theme.applyStyle(R.style.ThemeOverlay_App_Translucent, true)
+            } else {
                 VitaBridgeUiMode.syncSystemBars(activity)
+                activity.window?.decorView?.post {
+                    VitaBridgeUiMode.syncSystemBars(activity)
+                }
             }
         }
         if (activity is LifecycleOwner) {
             activity.lifecycle.addObserver(ThemeChangeObserver(activity, themeSettings, applied))
         }
+    }
+
+    private fun isWindowTranslucent(activity: Activity): Boolean {
+        val out = TypedValue()
+        return activity.theme.resolveAttribute(android.R.attr.windowIsTranslucent, out, true) && out.data != 0
     }
 }

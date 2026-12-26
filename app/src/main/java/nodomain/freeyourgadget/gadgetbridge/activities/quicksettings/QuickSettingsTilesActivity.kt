@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.activities.quicksettings
 
 import android.content.ComponentName
+import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
 import android.service.quicksettings.TileService
@@ -27,6 +28,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractSettingsActivityV2
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.dsl.QuickSettings
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 /**
  * Configuration activity for the Quick Settings tiles.
@@ -40,6 +43,11 @@ class QuickSettingsTilesActivity : AbstractGBActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (VitaBridgeUiMode.isEnabled()) {
+            theme.applyStyle(R.style.ThemeOverlay_App_Translucent, true)
+            window?.setBackgroundDrawableResource(android.R.color.transparent)
+            supportActionBar?.hide()
+        }
         val tileIndex = intent.getIntExtra(EXTRA_TILE_INDEX, -1)
         if (tileIndex in 0 until NUM_TILES) {
             showDevicePicker(tileIndex)
@@ -65,6 +73,19 @@ class QuickSettingsTilesActivity : AbstractGBActivity() {
             }
         }.toTypedArray()
 
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showActionList(
+                context = this,
+                title = getString(R.string.qs_tile_activity_title),
+                items = labels.map { VitaBridgeDialogs.ChoiceItem(it) },
+                cancelLabel = getString(android.R.string.cancel),
+            ) { which -> showDevicePicker(which) }.apply {
+                setOnCancelListener { finish() }
+                getButton(DialogInterface.BUTTON_NEGATIVE)?.setOnClickListener { cancel() }
+            }
+            return
+        }
+
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.qs_tile_activity_title)
             .setItems(labels) { _, which -> showDevicePicker(which) }
@@ -77,6 +98,29 @@ class QuickSettingsTilesActivity : AbstractGBActivity() {
             .filter { QuickSettings.listFor(it).isNotEmpty() }
         val deviceLabels = (listOf(getString(R.string.qs_tile_clear)) + devices.map { it.aliasOrName })
             .toTypedArray()
+
+        if (VitaBridgeUiMode.isEnabled()) {
+            VitaBridgeDialogs.showActionList(
+                context = this,
+                title = getString(R.string.widget_settings_select_device_title),
+                items = deviceLabels.map { VitaBridgeDialogs.ChoiceItem(it) },
+                cancelLabel = getString(android.R.string.cancel),
+            ) { which ->
+                if (which == 0) {
+                    DeviceTilePrefs.clear(tileIndex)
+                    refreshTile(tileIndex)
+                    finish()
+                } else {
+                    showSettingPicker(tileIndex, devices[which - 1])
+                }
+            }.apply {
+                setOnCancelListener {
+                    if (intent.hasExtra(EXTRA_TILE_INDEX)) finish() else showTileList()
+                }
+                getButton(DialogInterface.BUTTON_NEGATIVE)?.setOnClickListener { cancel() }
+            }
+            return
+        }
 
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.widget_settings_select_device_title)
