@@ -18,5 +18,5 @@ message CalendarInfo {
   optional uint32 start = 4; // unix epoch sec
   optional uint32 end = 5; // unix epoch sec
   optional bool allDay = 6;
-  optional uint32 notifyMinutesBefore = 7;
+  optional int32 notifyMinutesBefore = 7;
 }

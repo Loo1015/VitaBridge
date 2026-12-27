@@ -306,8 +306,10 @@ public class CalendarManager {
 
         try (Cursor evtCursor = mContext.getContentResolver().query(eventsUri, EVENT_INSTANCE_PROJECTION, query.selection(), query.selectionArgs(), Instances.BEGIN + " ASC")) {
             if (evtCursor == null || evtCursor.getCount() == 0) {
+                LOG.debug("Queried calendar events: lookaheadDays={}, rawRows=0, kept=0", lookaheadDays);
                 return calendarEventList;
             }
+            final int rawRows = evtCursor.getCount();
             while (evtCursor.moveToNext()) {
                 try {
                     long start = evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances.BEGIN));
@@ -382,6 +384,7 @@ public class CalendarManager {
                     LOG.warn("Skipping malformed calendar event row", e);
                 }
             }
+            LOG.debug("Queried calendar events: lookaheadDays={}, rawRows={}, kept={}", lookaheadDays, rawRows, calendarEventList.size());
             return calendarEventList;
         } catch (final Exception e) {
             LOG.error("could not query calendar, permission denied?", e);
