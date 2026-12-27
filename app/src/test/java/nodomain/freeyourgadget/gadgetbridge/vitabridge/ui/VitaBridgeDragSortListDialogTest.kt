@@ -17,8 +17,11 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.DialogInterface
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
@@ -36,6 +39,7 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreferenceCompat
 import com.mobeta.android.dslv.DragSortListPreference
 import com.mobeta.android.dslv.DragSortListPreferenceFragment
 import com.mobeta.android.dslv.DragSortListView
@@ -338,6 +342,211 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
 
         assertEquals("workout,stats", prefFragment.dragSortPref.value)
         assertDisplayItemsRowStyled()
+    }
+
+    class HealthCardTestPrefFragment : AbstractPreferenceFragment() {
+        lateinit var autoHrSwitch: SwitchPreferenceCompat
+        lateinit var continuousHrSwitch: SwitchPreferenceCompat
+        lateinit var highAlertPref: ListPreference
+        lateinit var lowAlertPref: ListPreference
+
+        override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+            val context = preferenceManager.context
+            val screen = preferenceManager.createPreferenceScreen(context)
+            val category = PreferenceCategory(context).apply {
+                key = "vb_hr_cat"
+                title = "Heart rate monitoring"
+            }
+            screen.addPreference(category)
+
+            autoHrSwitch = SwitchPreferenceCompat(context).apply {
+                key = "heartrate_automatic_enable"
+                title = "Auto HR"
+                isChecked = true
+            }
+            category.addPreference(autoHrSwitch)
+
+            continuousHrSwitch = SwitchPreferenceCompat(context).apply {
+                key = "heartrate_continuous_enable"
+                title = "Continuous HR"
+                isChecked = false
+            }
+            category.addPreference(continuousHrSwitch)
+
+            highAlertPref = ListPreference(context).apply {
+                key = "pref_huawei_heart_rate_high_alert"
+                title = "High HR alert"
+                entries = arrayOf("Off", "100 bpm", "120 bpm")
+                entryValues = arrayOf("0", "100", "120")
+                value = "0"
+                summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
+            }
+            category.addPreference(highAlertPref)
+
+            lowAlertPref = ListPreference(context).apply {
+                key = "pref_huawei_heart_rate_low_alert"
+                title = "Low HR alert"
+                entries = arrayOf("Off", "40 bpm", "50 bpm")
+                entryValues = arrayOf("0", "40", "50")
+                value = "0"
+                summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
+            }
+            category.addPreference(lowAlertPref)
+
+            preferenceScreen = screen
+            continuousHrSwitch.dependency = "heartrate_automatic_enable"
+            highAlertPref.dependency = "heartrate_automatic_enable"
+            lowAlertPref.dependency = "heartrate_automatic_enable"
+        }
+    }
+
+    @Test
+    fun healthCardInPlaceRebindsAndOutlineFallbackNeverClipRowsInvisible() {
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val prefFragment = HealthCardTestPrefFragment()
+        activity.supportFragmentManager.beginTransaction()
+            .add(android.R.id.content, prefFragment, "health_prefs")
+            .commitNow()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = prefFragment.listView
+        fun measureAndLayout() {
+            rv.measure(
+                MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY),
+            )
+            rv.layout(0, 0, 360, 720)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        measureAndLayout()
+
+        fun assertAllRowsVisibleAndNonEmptyOutline(expectedMiddleClipToOutline: Boolean) {
+            val titles = listOf("Auto HR", "Continuous HR", "High HR alert", "Low HR alert")
+            titles.forEachIndexed { idx, title ->
+                val row = findRowByTitle(rv, title)
+                assertNotNull("Missing row '$title'", row)
+                row!!
+                assertEquals("Row '$title' must stay VISIBLE", View.VISIBLE, row.visibility)
+                assertEquals("Row '$title' must stay opaque", 1f, row.alpha, 0.001f)
+                assertTrue(
+                    "Row '$title' background must be GradientDrawable, was ${row.background?.javaClass?.simpleName}",
+                    row.background is GradientDrawable,
+                )
+                val isMiddle = idx == 1 || idx == 2
+                if (isMiddle) {
+                    assertEquals(
+                        "Middle row '$title' clipToOutline mismatch",
+                        expectedMiddleClipToOutline,
+                        row.clipToOutline,
+                    )
+                } else {
+                    assertTrue("Edge row '$title' should clip rounded corners", row.clipToOutline)
+                }
+                val outline = Outline()
+                row.outlineProvider.getOutline(row, outline)
+                assertFalse("Row '$title' outline must never be empty", outline.isEmpty)
+            }
+        }
+
+        assertAllRowsVisibleAndNonEmptyOutline(expectedMiddleClipToOutline = false)
+
+        // Simulate changing the middle ListPreference value (Issue #15 trigger).
+        prefFragment.highAlertPref.value = "120"
+        measureAndLayout()
+        assertAllRowsVisibleAndNonEmptyOutline(expectedMiddleClipToOutline = false)
+
+        // Simulate toggling the controlling SwitchPreferenceCompat (dependency in-place rebind).
+        prefFragment.autoHrSwitch.isChecked = false
+        measureAndLayout()
+        assertEquals(0.42f, findRowByTitle(rv, "High HR alert")!!.alpha, 0.001f)
+        prefFragment.autoHrSwitch.isChecked = true
+        measureAndLayout()
+        assertAllRowsVisibleAndNonEmptyOutline(expectedMiddleClipToOutline = false)
+
+        // Defense-in-depth: even if a rounded row's background is forcibly replaced with a
+        // mask-only RippleDrawable or null, SafeRoundedRowOutlineProvider never emits an empty outline.
+        val firstRow = findRowByTitle(rv, "Auto HR")!!
+        assertTrue(firstRow.clipToOutline)
+        val maskOnlyRipple = RippleDrawable(
+            ColorStateList.valueOf(Color.LTGRAY),
+            null,
+            GradientDrawable().apply { setColor(Color.WHITE) },
+        )
+        firstRow.background = maskOnlyRipple
+        val rippleOutline = Outline()
+        firstRow.outlineProvider.getOutline(firstRow, rippleOutline)
+        assertFalse("Fallback outline must stay non-empty with mask-only RippleDrawable", rippleOutline.isEmpty)
+
+        firstRow.background = null
+        val nullBgOutline = Outline()
+        firstRow.outlineProvider.getOutline(firstRow, nullBgOutline)
+        assertFalse("Fallback outline must stay non-empty with null background", nullBgOutline.isEmpty)
+    }
+
+    @Test
+    fun adapterReplacementKeepsSiblingCornerRestylingAndHighlightRestoresRoundedSheet() {
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val prefFragment = HealthCardTestPrefFragment()
+        activity.supportFragmentManager.beginTransaction()
+            .add(android.R.id.content, prefFragment, "replace_prefs")
+            .commitNow()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = prefFragment.listView
+        fun measureAndLayout() {
+            rv.measure(
+                MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY),
+            )
+            rv.layout(0, 0, 360, 720)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+
+        // Replace PreferenceScreen after onViewCreated() so a new adapter instance is attached.
+        val replacementCtx = prefFragment.preferenceManager.context
+        val newScreen = prefFragment.preferenceManager.createPreferenceScreen(replacementCtx)
+        val cat = PreferenceCategory(replacementCtx).apply {
+            key = "new_cat"
+            title = "Group"
+        }
+        val first = Preference(replacementCtx).apply {
+            key = "p_first"
+            title = "First"
+        }
+        val second = Preference(replacementCtx).apply {
+            key = "p_second"
+            title = "Second"
+        }
+        newScreen.addPreference(cat)
+        cat.addPreference(first)
+        cat.addPreference(second)
+        prefFragment.preferenceScreen = newScreen
+        measureAndLayout()
+
+        val firstRowBefore = findRowByTitle(rv, "First")!!
+        assertTrue(firstRowBefore.clipToOutline)
+        val secondRowBefore = findRowByTitle(rv, "Second")!!
+        assertTrue(secondRowBefore.clipToOutline)
+
+        // Hide the last row; the first row becomes single-row card with rounded bottom corners.
+        second.isVisible = false
+        measureAndLayout()
+        val firstBg = findRowByTitle(rv, "First")!!.background as GradientDrawable
+        assertTrue("Single remaining row should have rounded bottom corners", firstBg.cornerRadii!![4] > 0f)
+
+        // Highlight row via VitaBridgePreferenceStyler.highlightRow and confirm safe restoration.
+        val firstPos = rv.getChildAdapterPosition(findRowByTitle(rv, "First")!!)
+        assertTrue(VitaBridgePreferenceStyler.highlightRow(prefFragment, firstPos))
+        val highlightedBg = findRowByTitle(rv, "First")!!.background
+        assertTrue("Highlighted row must keep GradientDrawable background", highlightedBg is GradientDrawable)
+
+        shadowOf(Looper.getMainLooper()).idleFor(1100L, java.util.concurrent.TimeUnit.MILLISECONDS)
+        measureAndLayout()
+        val restoredBg = findRowByTitle(rv, "First")!!.background as GradientDrawable
+        assertEquals(
+            ContextCompat.getColor(rv.context, R.color.vb_sheet),
+            restoredBg.color!!.defaultColor,
+        )
     }
 
     @Test

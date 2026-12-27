@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -34,6 +35,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.preference.DialogPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
@@ -104,11 +106,94 @@ object VitaBridgePreferenceStyler {
         fragment: PreferenceFragmentCompat,
         preferenceScreen: PreferenceScreen,
     ): RecyclerView.Adapter<*> = object : PreferenceGroupAdapter(preferenceScreen) {
+        private var attachedRv: RecyclerView? = null
+        private var pendingSiblingRestyle = false
+
+        private val layoutChangeListener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (pendingSiblingRestyle && v is RecyclerView) {
+                pendingSiblingRestyle = false
+                v.post { restyleVisibleChildren(v.context, v) }
+            }
+        }
+
+        private val observer = object : RecyclerView.AdapterDataObserver() {
+            private fun scheduleSiblingRestyle() {
+                val rv = attachedRv ?: return
+                pendingSiblingRestyle = true
+                rv.postOnAnimation {
+                    if (pendingSiblingRestyle && !rv.isComputingLayout) {
+                        pendingSiblingRestyle = false
+                        restyleVisibleChildren(rv.context, rv)
+                    }
+                }
+            }
+
+            override fun onChanged() = scheduleSiblingRestyle()
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = scheduleSiblingRestyle()
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) = scheduleSiblingRestyle()
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = scheduleSiblingRestyle()
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = scheduleSiblingRestyle()
+            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) = scheduleSiblingRestyle()
+        }
+
+        override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+            super.onAttachedToRecyclerView(recyclerView)
+            detachObserver()
+            attachedRv = recyclerView
+            registerAdapterDataObserver(observer)
+            recyclerView.addOnLayoutChangeListener(layoutChangeListener)
+        }
+
+        override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+            detachObserver()
+            super.onDetachedFromRecyclerView(recyclerView)
+        }
+
+        private fun detachObserver() {
+            val prev = attachedRv ?: return
+            runCatching { unregisterAdapterDataObserver(observer) }
+            prev.removeOnLayoutChangeListener(layoutChangeListener)
+            pendingSiblingRestyle = false
+            attachedRv = null
+        }
+
         override fun onBindViewHolder(holder: PreferenceViewHolder, position: Int) {
             super.onBindViewHolder(holder, position)
             val rv = runCatching { fragment.listView }.getOrNull() ?: return
             styleRow(holder.itemView.context, rv, holder.itemView, getItem(position), position)
         }
+    }
+
+    @JvmStatic
+    fun highlightRow(fragment: PreferenceFragmentCompat, position: Int): Boolean {
+        if (!VitaBridgeUiMode.isEnabled()) return false
+        val rv = runCatching { fragment.listView }.getOrNull() ?: return false
+        val holder = rv.findViewHolderForAdapterPosition(position) ?: return false
+        val ctx = holder.itemView.context
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val (isStart, isEnd) = computeGroupFlags(rv, position)
+        val r = dp(20).toFloat()
+        val topR = if (isStart) r else 0f
+        val botR = if (isEnd) r else 0f
+        val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)
+        val highlightColor = ColorUtils.blendARGB(
+            ContextCompat.getColor(ctx, R.color.vb_sheet),
+            ContextCompat.getColor(ctx, R.color.vb_ink),
+            0.12f,
+        )
+        holder.itemView.background = GradientDrawable().apply {
+            setColor(highlightColor)
+            cornerRadii = floatArrayOf(topR, topR, topR, topR, botR, botR, botR, botR)
+            if (contrasting) {
+                setStroke(dp(1).coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.vb_hair))
+            }
+        }
+        rv.postDelayed({
+            if (!fragment.isAdded) return@postDelayed
+            val currentRv = runCatching { fragment.listView }.getOrNull() ?: return@postDelayed
+            restyleVisibleChildren(currentRv.context, currentRv)
+        }, 1000L)
+        return true
     }
 
     @JvmStatic
@@ -149,32 +234,6 @@ object VitaBridgePreferenceStyler {
             }
 
             override fun onChildViewDetachedFromWindow(view: View) = Unit
-        })
-
-        val restyleAll = Runnable { restyleVisibleChildren(ctx, rv) }
-        var pendingSiblingRestyle = false
-        val scheduleSiblingRestyle = {
-            pendingSiblingRestyle = true
-            rv.postOnAnimation {
-                if (pendingSiblingRestyle && !rv.isComputingLayout) {
-                    pendingSiblingRestyle = false
-                    restyleVisibleChildren(ctx, rv)
-                }
-            }
-        }
-        rv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (pendingSiblingRestyle) {
-                pendingSiblingRestyle = false
-                rv.post(restyleAll)
-            }
-        }
-        rv.adapter?.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onChanged() { scheduleSiblingRestyle() }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) { scheduleSiblingRestyle() }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { scheduleSiblingRestyle() }
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { scheduleSiblingRestyle() }
-            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { scheduleSiblingRestyle() }
-            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) { scheduleSiblingRestyle() }
         })
     }
 
@@ -362,6 +421,7 @@ object VitaBridgePreferenceStyler {
             view.background = null
             view.foreground = null
             view.elevation = 0f
+            view.outlineProvider = ViewOutlineProvider.BACKGROUND
             view.clipToOutline = false
             view.alpha = 1f
             view.minimumHeight = 0
@@ -414,8 +474,8 @@ object VitaBridgePreferenceStyler {
             }
         }
         view.background = bg
-        view.outlineProvider = ViewOutlineProvider.BACKGROUND
-        view.clipToOutline = true
+        view.outlineProvider = SafeRoundedRowOutlineProvider(topR, botR)
+        view.clipToOutline = topR > 0f || botR > 0f
         view.elevation = dp(1).toFloat()
 
         // Strip AndroidX's built-in 16dp top/bottom inner container padding so single-line
@@ -633,6 +693,30 @@ object VitaBridgePreferenceStyler {
     private fun removeTrailingWidget(view: View) {
         val existing = view.findViewWithTag<View?>(TRAILING_WIDGET_TAG) ?: return
         (existing.parent as? ViewGroup)?.removeView(existing)
+    }
+
+    private class SafeRoundedRowOutlineProvider(
+        private val topRadius: Float,
+        private val bottomRadius: Float,
+    ) : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            if (view.width <= 0 || view.height <= 0) {
+                outline.setEmpty()
+                return
+            }
+            val bg = view.background
+            if (bg != null) {
+                bg.getOutline(outline)
+                if (!outline.isEmpty) {
+                    return
+                }
+            }
+            if (topRadius > 0f && topRadius == bottomRadius) {
+                outline.setRoundRect(0, 0, view.width, view.height, topRadius)
+            } else {
+                outline.setRect(0, 0, view.width, view.height)
+            }
+        }
     }
 
     private class GroupedCardDecoration(ctx: Context) : RecyclerView.ItemDecoration() {

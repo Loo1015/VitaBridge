@@ -41,6 +41,9 @@ public class SearchPreferenceHighlighter {
                 recyclerView.postDelayed(() -> {
                     RecyclerView.ViewHolder holder = recyclerView.findViewHolderForAdapterPosition(position);
                     if (holder != null) {
+                        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePreferenceStyler.highlightRow(prefsFragment, position)) {
+                            return;
+                        }
                         Drawable oldBackground = holder.itemView.getBackground();
                         int color = getColorFromAttr(prefsFragment.getContext(), android.R.attr.textColorPrimary);
                         holder.itemView.setBackgroundColor(color & 0xffffff | 0x33000000);

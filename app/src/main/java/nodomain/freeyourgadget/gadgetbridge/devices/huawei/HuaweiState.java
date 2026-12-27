@@ -32,6 +32,7 @@ import org.slf4j.Logger;
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.activities.CameraActivity;
 import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.AppManagerActivity;
+import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.App;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.HrRriTest;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications;
@@ -73,7 +74,14 @@ public class HuaweiState {
 
     private final String address;
 
+    public static final int DEFAULT_EVENT_ALARM_SLOT_COUNT = 5;
+    public static final int HARMONY_WATCH_EVENT_ALARM_SLOT_COUNT = 10;
+    public static final int SLEEP_MODE_EVENT_ALARM_SLOT_COUNT = 14;
+    public static final int MAX_EVENT_ALARM_SLOT_COUNT = 30;
+    private static final String PREF_MAX_EVENT_ALARM_COUNT = "maxEventAlarmCount";
+
     private int maxContactsCount = 0;
+    private int maxEventAlarmCount = 0;
 
     private String otaSoftwareVersion = null;
     private int otaSignatureLength = 256;
@@ -92,6 +100,7 @@ public class HuaweiState {
                         GB.hexdump(Notifications.defaultConstraints)
                 )));
         this.maxContactsCount = getCapabilitiesSharedPreferences().getInt("maxContactsCount", 0);
+        this.maxEventAlarmCount = clampEventAlarmCount(getCapabilitiesSharedPreferences().getInt(PREF_MAX_EVENT_ALARM_COUNT, 0));
 
         for (String key : getCapabilitiesSharedPreferences().getAll().keySet()) {
             int service;
@@ -144,6 +153,41 @@ public class HuaweiState {
     public void saveMaxContactsCount(int maxContactsCount) {
         this.maxContactsCount = maxContactsCount;
         getCapabilitiesSharedPreferences().edit().putInt("maxContactsCount", maxContactsCount).apply();
+    }
+
+    private static int clampEventAlarmCount(int count) {
+        return Math.max(0, Math.min(MAX_EVENT_ALARM_SLOT_COUNT, count));
+    }
+
+    public boolean supportsSyncSleepMode() {
+        return supportsCommandForService(0x07, 0x35);
+    }
+
+    public void updateObservedEventAlarmCount(int observedCount) {
+        int clamped = clampEventAlarmCount(observedCount);
+        if (clamped > this.maxEventAlarmCount) {
+            this.maxEventAlarmCount = clamped;
+            getCapabilitiesSharedPreferences().edit().putInt(PREF_MAX_EVENT_ALARM_COUNT, clamped).apply();
+        }
+    }
+
+    public int getEventAlarmSlotCount(@Nullable GBDevice gbDevice) {
+        if (!supportsEventAlarm()) {
+            return 0;
+        }
+        int count = DEFAULT_EVENT_ALARM_SLOT_COUNT;
+        if (supportsSyncSleepMode()) {
+            count = Math.max(count, SLEEP_MODE_EVENT_ALARM_SLOT_COUNT);
+        }
+        if (gbDevice != null) {
+            DeviceCoordinator coordinator = gbDevice.getDeviceCoordinator();
+            if (coordinator != null
+                    && coordinator.getDeviceKind(gbDevice) == DeviceCoordinator.DeviceKind.WATCH
+                    && coordinator.supportsUnicodeEmojis(gbDevice)) {
+                count = Math.max(count, HARMONY_WATCH_EVENT_ALARM_SLOT_COUNT);
+            }
+        }
+        return Math.min(MAX_EVENT_ALARM_SLOT_COUNT, Math.max(count, maxEventAlarmCount));
     }
 
     public void addCommandsForService(int service, byte[] commands) {
@@ -974,9 +1018,7 @@ public class HuaweiState {
     }
 
     public int getAlarmSlotCount(GBDevice gbDevice) {
-        int alarmCount = 0;
-        if (supportsEventAlarm())
-            alarmCount += 5; // Always five event alarms
+        int alarmCount = getEventAlarmSlotCount(gbDevice);
         if (supportsSmartAlarm(gbDevice))
             alarmCount += 1; // Always a single smart alarm
         return alarmCount;

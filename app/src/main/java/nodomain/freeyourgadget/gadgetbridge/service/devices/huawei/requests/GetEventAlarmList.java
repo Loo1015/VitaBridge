@@ -17,9 +17,12 @@
 package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Alarms;
 import nodomain.freeyourgadget.gadgetbridge.entities.Alarm;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider;
@@ -62,13 +65,18 @@ public class GetEventAlarmList extends Request {
         else
             positionOffset = -1;
 
-        byte usedBitmap = 0;
+        Set<Integer> usedIndices = new HashSet<>();
+        int maxObservedIndex = 0;
 
         for (Alarms.EventAlarm eventAlarm : ((Alarms.EventAlarmsList.Response) receivedPacket).eventAlarms) {
+            int index = eventAlarm.index & 0xFF;
+            if (index < 1 || index > HuaweiState.MAX_EVENT_ALARM_SLOT_COUNT) {
+                continue;
+            }
             alarms.add(new Alarm(
                     0,
                     0,
-                    eventAlarm.index + positionOffset,
+                    index + positionOffset,
                     eventAlarm.status,
                     false,
                     null,
@@ -82,12 +90,22 @@ public class GetEventAlarmList extends Request {
                     0,
                     true
             ));
-            usedBitmap |= 1 << eventAlarm.index;
+            usedIndices.add(index);
+            maxObservedIndex = Math.max(maxObservedIndex, index);
         }
 
+        HuaweiState deviceState = supportProvider.getDeviceState();
+        if (maxObservedIndex > 0) {
+            deviceState.updateObservedEventAlarmCount(maxObservedIndex);
+        }
+        int effectiveEventAlarmSlots = Math.max(
+                deviceState.getEventAlarmSlotCount(supportProvider.getDevice()),
+                maxObservedIndex
+        );
+
         // Add all unused alarms as unused
-        for (int i = 1; i < 6; i++) {
-            if ((usedBitmap & (1 << i)) == 0) {
+        for (int i = 1; i <= effectiveEventAlarmSlots; i++) {
+            if (!usedIndices.contains(i)) {
                 alarms.add(new Alarm(
                         0,
                         0,
@@ -108,6 +126,6 @@ public class GetEventAlarmList extends Request {
             }
         }
 
-        supportProvider.saveAlarms(alarms.toArray(new Alarm[]{}));
+        supportProvider.saveAlarms(alarms.toArray(new Alarm[0]));
     }
 }
