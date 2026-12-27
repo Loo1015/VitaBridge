@@ -16,21 +16,36 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import android.widget.Toast;
 
+import androidx.annotation.Nullable;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
-import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Alarms;
 import nodomain.freeyourgadget.gadgetbridge.entities.Alarm;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider;
+import nodomain.freeyourgadget.gadgetbridge.util.GB;
 
 public class GetEventAlarmList extends Request {
+    private static final Logger LOG = LoggerFactory.getLogger(GetEventAlarmList.class);
+
+    @Nullable
+    private final Integer expectedActiveEventAlarms;
 
     public GetEventAlarmList(HuaweiSupportProvider support) {
+        this(support, null);
+    }
+
+    public GetEventAlarmList(HuaweiSupportProvider support, @Nullable Integer expectedActiveEventAlarms) {
         super(support);
+        this.expectedActiveEventAlarms = expectedActiveEventAlarms;
 
         this.serviceId = Alarms.id;
         this.commandId = Alarms.EventAlarmsList.id;
@@ -59,18 +74,12 @@ public class GetEventAlarmList extends Request {
 
         // Correct for position of smart alarm
         // Note that the band uses 1 as the first index for event alarms
-        int positionOffset;
-        if (supportProvider.getDeviceState().supportsSmartAlarm(supportProvider.getDevice()))
-            positionOffset = 0;
-        else
-            positionOffset = -1;
-
-        Set<Integer> usedIndices = new HashSet<>();
-        int maxObservedIndex = 0;
+        boolean supportsSmartAlarm = supportProvider.getDeviceState().supportsSmartAlarm(supportProvider.getDevice());
+        int positionOffset = supportsSmartAlarm ? 0 : -1;
 
         for (Alarms.EventAlarm eventAlarm : ((Alarms.EventAlarmsList.Response) receivedPacket).eventAlarms) {
             int index = eventAlarm.index & 0xFF;
-            if (index < 1 || index > HuaweiState.MAX_EVENT_ALARM_SLOT_COUNT) {
+            if (index < 1) {
                 continue;
             }
             alarms.add(new Alarm(
@@ -90,42 +99,19 @@ public class GetEventAlarmList extends Request {
                     0,
                     true
             ));
-            usedIndices.add(index);
-            maxObservedIndex = Math.max(maxObservedIndex, index);
         }
 
-        HuaweiState deviceState = supportProvider.getDeviceState();
-        if (maxObservedIndex > 0) {
-            deviceState.updateObservedEventAlarmCount(maxObservedIndex);
-        }
-        int effectiveEventAlarmSlots = Math.max(
-                deviceState.getEventAlarmSlotCount(supportProvider.getDevice()),
-                maxObservedIndex
-        );
+        supportProvider.syncEventAlarms(alarms, supportsSmartAlarm);
 
-        // Add all unused alarms as unused
-        for (int i = 1; i <= effectiveEventAlarmSlots; i++) {
-            if (!usedIndices.contains(i)) {
-                alarms.add(new Alarm(
-                        0,
-                        0,
-                        i + positionOffset,
-                        false,
-                        false,
-                        null,
-                        false,
-                        0,
-                        0,
-                        0,
-                        true,
-                        "",
-                        "",
-                        0,
-                        true
-                ));
-            }
+        if (expectedActiveEventAlarms != null && alarms.size() < expectedActiveEventAlarms) {
+            LOG.warn("Watch kept {} of {} sent event alarms (device limit reached)",
+                    alarms.size(), expectedActiveEventAlarms);
+            GB.toast(
+                    getContext(),
+                    getContext().getString(R.string.vb_alarms_device_limit_synced, alarms.size()),
+                    Toast.LENGTH_LONG,
+                    GB.WARN
+            );
         }
-
-        supportProvider.saveAlarms(alarms.toArray(new Alarm[0]));
     }
 }

@@ -50,6 +50,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 import de.greenrobot.dao.Property;
@@ -111,6 +112,7 @@ import nodomain.freeyourgadget.gadgetbridge.externalevents.gps.GBLocationProvide
 import nodomain.freeyourgadget.gadgetbridge.externalevents.gps.GBLocationService;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.entities.Alarm;
+import nodomain.freeyourgadget.gadgetbridge.entities.AlarmDao;
 import nodomain.freeyourgadget.gadgetbridge.entities.DaoSession;
 import nodomain.freeyourgadget.gadgetbridge.entities.Device;
 import nodomain.freeyourgadget.gadgetbridge.entities.User;
@@ -1387,6 +1389,19 @@ public class HuaweiSupportProvider {
         // Populate alarms in order to specify important data
         List<Alarm> alarms = DBHelper.getAlarms(gbDevice);
         DeviceCoordinator coordinator = this.gbDevice.getDeviceCoordinator();
+        if (coordinator.supportsDynamicAlarmSlots(gbDevice)) {
+            if (getDeviceState().supportsSmartAlarm(gbDevice) && alarms.isEmpty()) {
+                try (DBHandler db = GBApplication.acquireDB()) {
+                    DaoSession daoSession = db.getDaoSession();
+                    Device device = DBHelper.getDevice(gbDevice, daoSession);
+                    User user = DBHelper.getUser(daoSession);
+                    DBHelper.store(createDefaultAlarm(device, user, 0));
+                } catch (Exception e) {
+                    LOG.error("Error accessing database", e);
+                }
+            }
+            return;
+        }
         int supportedNumAlarms = coordinator.getAlarmSlotCount(gbDevice);
         if (alarms.isEmpty()) {
             try (DBHandler db = GBApplication.acquireDB()) {
@@ -1448,6 +1463,64 @@ public class HuaweiSupportProvider {
         } catch (IOException e) {
             GB.toast(context, "Error sending event alarm list request", Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Error sending event alarm list request", e);
+        }
+    }
+
+    public void refreshEventAlarmsFromDevice(@Nullable Integer expectedEventAlarmCount) {
+        if (!getDeviceState().supportsChangingAlarm())
+            return;
+
+        GetEventAlarmList getEventAlarmList = new GetEventAlarmList(this, expectedEventAlarmCount);
+        try {
+            getEventAlarmList.doPerform();
+        } catch (IOException e) {
+            LOG.error("Error refreshing event alarm list from device", e);
+        }
+    }
+
+    public void syncEventAlarms(List<Alarm> eventAlarms, boolean preserveSmartSlotZero) {
+        boolean changed = false;
+        try (DBHandler db = GBApplication.acquireDB()) {
+            DaoSession daoSession = db.getDaoSession();
+            Device device = DBHelper.getDevice(gbDevice, daoSession);
+            User user = DBHelper.getUser(daoSession);
+            AlarmDao alarmDao = daoSession.getAlarmDao();
+
+            List<Alarm> existingAlarms = alarmDao.queryBuilder()
+                    .where(
+                            AlarmDao.Properties.DeviceId.eq(device.getId()),
+                            AlarmDao.Properties.UserId.eq(user.getId())
+                    )
+                    .build()
+                    .list();
+
+            Set<Integer> activePositions = new HashSet<>();
+            for (Alarm alarm : eventAlarms) {
+                alarm.setDeviceId(device.getId());
+                alarm.setUserId(user.getId());
+                activePositions.add(alarm.getPosition());
+                daoSession.insertOrReplace(alarm);
+                changed = true;
+            }
+
+            for (Alarm existing : existingAlarms) {
+                int pos = existing.getPosition();
+                if (activePositions.contains(pos)) {
+                    continue;
+                }
+                if (preserveSmartSlotZero && pos == 0) {
+                    continue;
+                }
+                alarmDao.delete(existing);
+                changed = true;
+            }
+
+            if (changed) {
+                LocalBroadcastManager.getInstance(context).sendBroadcast(new Intent(DeviceService.ACTION_SAVE_ALARMS));
+            }
+        } catch (Exception e) {
+            GB.toast(context, "Error syncing event alarms", Toast.LENGTH_SHORT, GB.ERROR, e);
+            LOG.error("Error syncing event alarms", e);
         }
     }
 

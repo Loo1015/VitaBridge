@@ -698,6 +698,17 @@ public interface DeviceCoordinator {
     int getAlarmSlotCount(@NonNull final GBDevice device);
 
     /**
+     * Whether this device's alarm protocol uses a variable-length list rather than a fixed
+     * array of pre-allocated slots. When {@code true}, {@link DBHelper#getAlarms(GBDevice)}
+     * does not truncate by {@link #getAlarmSlotCount(GBDevice)}, {@link DBHelper#fillMissingAlarms}
+     * does not pre-fill dummy slots (other than any forced dedicated smart slot), and the alarm
+     * UI hides the fixed capacity bar and allocates the next free position on demand.
+     */
+    default boolean supportsDynamicAlarmSlots(@NonNull final GBDevice device) {
+        return false;
+    }
+
+    /**
      * Whether the device can push its current alarms to the app on request. Coordinators that support
      * this let the alarm settings screen ask for a fresh list while connected, so alarms added or
      * edited on the device itself become visible without a reconnect. Defaults to false.

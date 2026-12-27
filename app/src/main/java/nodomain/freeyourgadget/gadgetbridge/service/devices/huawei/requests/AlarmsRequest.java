@@ -19,24 +19,32 @@ package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests;
 import static nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Alarms.EventAlarmsRequest;
 import static nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Alarms.SmartAlarmRequest;
 
+import android.widget.Toast;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
 
+import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiConstants;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Alarms;
 import nodomain.freeyourgadget.gadgetbridge.model.Alarm;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider;
+import nodomain.freeyourgadget.gadgetbridge.util.GB;
 
 public class AlarmsRequest extends Request {
     private static final Logger LOG = LoggerFactory.getLogger(AlarmsRequest.class);
 
+    private final boolean smart;
+    private int expectedEventAlarmCount = 0;
     private EventAlarmsRequest eventAlarmsRequest = null;
     private SmartAlarmRequest smartAlarmRequest = null;
 
     public AlarmsRequest(HuaweiSupportProvider support, boolean smart) {
         super(support);
+        this.smart = smart;
         this.serviceId = Alarms.id;
         this.commandId = smart ? SmartAlarmRequest.id : EventAlarmsRequest.id;
         if (!smart)
@@ -45,17 +53,20 @@ public class AlarmsRequest extends Request {
 
     public void addEventAlarm(Alarm alarm, boolean increasePosition) {
         if (!alarm.getUnused()) {
-            byte position = (byte) alarm.getPosition();
-            if (increasePosition)
-                position += 1;
+            int index = alarm.getPosition() + (increasePosition ? 1 : 0);
+            if (index < 1 || index > 255) {
+                LOG.warn("Skipping out-of-range Huawei event alarm index {}", index);
+                return;
+            }
             eventAlarmsRequest.addEventAlarm(new Alarms.EventAlarm(
-                    position,
+                    (byte) index,
                     alarm.getEnabled(),
                     (byte) alarm.getHour(),
                     (byte) alarm.getMinute(),
                     (byte) alarm.getRepetition(),
                     alarm.getTitle()
             ));
+            expectedEventAlarmCount++;
         }
     }
 
@@ -90,6 +101,27 @@ public class AlarmsRequest extends Request {
 
     @Override
     protected void processResponse() {
-        LOG.debug("handle Alarm");
+        Integer resultCode = (receivedPacket != null && receivedPacket.getTlv() != null)
+                ? receivedPacket.getTlv().getInteger(0x7F, null)
+                : null;
+        if (resultCode != null && resultCode != HuaweiConstants.RESULT_SUCCESS_INT) {
+            LOG.warn("Huawei alarm write rejected (cmd=0x{}, code={})",
+                    Integer.toHexString(this.commandId & 0xFF), resultCode);
+            GB.toast(
+                    getContext(),
+                    getContext().getString(R.string.vb_alarms_write_rejected_limit),
+                    Toast.LENGTH_LONG,
+                    GB.WARN
+            );
+            if (!smart && supportProvider.getDeviceState().supportsChangingAlarm()) {
+                supportProvider.refreshEventAlarmsFromDevice(null);
+            }
+            return;
+        }
+        LOG.debug("handle Alarm (cmd=0x{}, code={})",
+                Integer.toHexString(this.commandId & 0xFF), resultCode);
+        if (!smart && supportProvider.getDeviceState().supportsChangingAlarm()) {
+            supportProvider.refreshEventAlarmsFromDevice(expectedEventAlarmCount);
+        }
     }
 }

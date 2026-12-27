@@ -131,6 +131,9 @@ class QHybridCoordinator : AbstractBLEDeviceCoordinator() {
         return if (supportsAlarmConfiguration(device)) 5 else 0
     }
 
+    override fun supportsDynamicAlarmSlots(device: GBDevice): Boolean =
+        getAlarmSlotCount(device) > 0
+
     override fun getCannedRepliesSlotCount(device: GBDevice): Int {
         if (isHybridHR(device)) {
             return 16

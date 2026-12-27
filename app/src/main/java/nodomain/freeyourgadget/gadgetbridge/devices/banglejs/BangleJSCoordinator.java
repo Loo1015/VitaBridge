@@ -174,6 +174,11 @@ public class BangleJSCoordinator extends AbstractBLEDeviceCoordinator {
     }
 
     @Override
+    public boolean supportsDynamicAlarmSlots(@NonNull final GBDevice device) {
+        return true;
+    }
+
+    @Override
     public boolean supportsAppsManagement(@NonNull final GBDevice device) {
         return GBApplication.hasInternetAccess();
     }

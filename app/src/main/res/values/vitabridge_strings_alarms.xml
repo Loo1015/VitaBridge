@@ -5,6 +5,8 @@
     <string name="vb_alarms_slots_count">%1$d / %2$d</string>
     <string name="vb_alarms_slots_limit_reached">Limit reached — delete an alarm to add more</string>
     <string name="vb_alarms_slots_limit_toast">This device supports up to %1$d alarms. Delete an existing alarm first.</string>
+    <string name="vb_alarms_write_rejected_limit">The device rejected the alarm change (alarm limit may be reached). Synced with device.</string>
+    <string name="vb_alarms_device_limit_synced">The device kept %1$d alarms (limit reached). Synced with device.</string>
     <string name="vb_alarms_empty_title">No alarms</string>
     <string name="vb_alarms_empty_hint">Tap + to add an alarm for your device.</string>
     <string name="vb_alarms_empty_hint_refreshable">Tap + to add an alarm, or pull down to refresh from your device.</string>
