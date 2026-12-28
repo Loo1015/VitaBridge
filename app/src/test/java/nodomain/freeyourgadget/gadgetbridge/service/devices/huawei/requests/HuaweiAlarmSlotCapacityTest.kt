@@ -16,8 +16,12 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.core.content.edit
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.activities.AlarmSlots
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
@@ -29,16 +33,21 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTLV
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Alarms
 import nodomain.freeyourgadget.gadgetbridge.entities.Alarm
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiLESupport
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowToast
 
 class HuaweiAlarmSlotCapacityTest : TestBase() {
 
@@ -275,5 +284,109 @@ class HuaweiAlarmSlotCapacityTest : TestBase() {
         assertTrue(okReq.handleResponse(buildAckResponse(Alarms.EventAlarmsRequest.id, HuaweiConstants.RESULT_SUCCESS_INT)))
         okReq.processResponse()
         assertEquals(listOf<Int?>(2), okRefreshArgs)
+    }
+
+    @Test
+    fun syncEventAlarmsDeletesLegacyPlaceholdersAndPreservesSmartSlotZero() {
+        val band = createDevice(BAND_MAC, "HONOR Band 10", DeviceType.HONORBAND10)
+        HuaweiDeviceStateManager.get(band).addCommandsForService(0x08, byteArrayOf(0x01, 0x02, 0x03))
+
+        GBApplication.acquireDB().use { db ->
+            val session = db.daoSession
+            val dbDevice = DBHelper.getDevice(band, session)
+            val user = DBHelper.getUser(session)
+            session.insertOrReplace(
+                Alarm(
+                    dbDevice.id!!, user.id!!, 0, true, true, 30, false,
+                    0, 6, 45, false, "Smart", "", 0, true,
+                ),
+            )
+            for (pos in 1..5) {
+                session.insertOrReplace(
+                    Alarm(
+                        dbDevice.id!!, user.id!!, pos, false, false, null, false,
+                        0, 0, 0, true, "", "", 0, true,
+                    ),
+                )
+            }
+        }
+
+        val provider = HuaweiSupportProvider(Mockito.mock(HuaweiLESupport::class.java))
+        provider.setContext(band, GBApplication.getContext())
+
+        val activePos1 = Alarm(
+            0L, 0L, 1, true, false, null, false,
+            0, 7, 30, false, "Morning", "", 0, true,
+        )
+
+        ShadowToast.reset()
+        provider.syncEventAlarms(listOf(activePos1), true)
+
+        assertNull("syncEventAlarms must not show error toast", ShadowToast.getLatestToast())
+        val stored = DBHelper.getAlarms(band)
+        assertEquals(listOf(0, 1), stored.map { it.position })
+        assertEquals("Smart", stored[0].title)
+        assertTrue(stored[0].smartWakeup)
+        assertEquals(6, stored[0].hour)
+        assertEquals(45, stored[0].minute)
+        assertEquals("Morning", stored[1].title)
+        assertEquals(7, stored[1].hour)
+        assertEquals(30, stored[1].minute)
+    }
+
+    @Test
+    fun syncEventAlarmsDeletesDownToZeroWithoutTouchingOtherDevices() {
+        val gt5 = createDevice(GT5_MAC, "HUAWEI WATCH GT 5", DeviceType.HUAWEIWATCHGT5)
+        HuaweiDeviceStateManager.get(gt5).addCommandsForService(0x08, byteArrayOf(0x01, 0x03))
+        val band = createDevice(BAND_MAC, "HONOR Band 10", DeviceType.HONORBAND10)
+        HuaweiDeviceStateManager.get(band).addCommandsForService(0x08, byteArrayOf(0x01, 0x02, 0x03))
+
+        GBApplication.acquireDB().use { db ->
+            val session = db.daoSession
+            val dbGt5 = DBHelper.getDevice(gt5, session)
+            val dbBand = DBHelper.getDevice(band, session)
+            val user = DBHelper.getUser(session)
+            for (pos in 0..2) {
+                session.insertOrReplace(
+                    Alarm(
+                        dbGt5.id!!, user.id!!, pos, true, false, null, false,
+                        0, 7 + pos, 0, false, "GT5 $pos", "", 0, true,
+                    ),
+                )
+            }
+            session.insertOrReplace(
+                Alarm(
+                    dbBand.id!!, user.id!!, 1, true, false, null, false,
+                    0, 8, 15, false, "Band Keep", "", 0, true,
+                ),
+            )
+        }
+
+        val provider = HuaweiSupportProvider(Mockito.mock(HuaweiLESupport::class.java))
+        provider.setContext(gt5, GBApplication.getContext())
+
+        var broadcastCount = 0
+        val lbm = LocalBroadcastManager.getInstance(GBApplication.getContext())
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                broadcastCount++
+            }
+        }
+        lbm.registerReceiver(receiver, IntentFilter(DeviceService.ACTION_SAVE_ALARMS))
+        try {
+            ShadowToast.reset()
+            provider.syncEventAlarms(emptyList(), false)
+            ShadowLooper.idleMainLooper()
+        } finally {
+            lbm.unregisterReceiver(receiver)
+        }
+
+        assertNull("syncEventAlarms must not show error toast", ShadowToast.getLatestToast())
+        assertEquals(1, broadcastCount)
+        assertTrue(DBHelper.getAlarms(gt5).isEmpty())
+        val bandAlarms = DBHelper.getAlarms(band)
+        assertEquals(1, bandAlarms.size)
+        assertEquals(1, bandAlarms[0].position)
+        assertEquals("Band Keep", bandAlarms[0].title)
     }
 }

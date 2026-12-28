@@ -1479,47 +1479,61 @@ public class HuaweiSupportProvider {
     }
 
     public void syncEventAlarms(List<Alarm> eventAlarms, boolean preserveSmartSlotZero) {
-        boolean changed = false;
+        final boolean[] changed = {false};
         try (DBHandler db = GBApplication.acquireDB()) {
             DaoSession daoSession = db.getDaoSession();
             Device device = DBHelper.getDevice(gbDevice, daoSession);
             User user = DBHelper.getUser(daoSession);
             AlarmDao alarmDao = daoSession.getAlarmDao();
 
-            List<Alarm> existingAlarms = alarmDao.queryBuilder()
-                    .where(
-                            AlarmDao.Properties.DeviceId.eq(device.getId()),
-                            AlarmDao.Properties.UserId.eq(user.getId())
-                    )
-                    .build()
-                    .list();
+            daoSession.runInTx(() -> {
+                List<Alarm> existingAlarms = alarmDao.queryBuilder()
+                        .where(
+                                AlarmDao.Properties.DeviceId.eq(device.getId()),
+                                AlarmDao.Properties.UserId.eq(user.getId())
+                        )
+                        .build()
+                        .list();
 
-            Set<Integer> activePositions = new HashSet<>();
-            for (Alarm alarm : eventAlarms) {
-                alarm.setDeviceId(device.getId());
-                alarm.setUserId(user.getId());
-                activePositions.add(alarm.getPosition());
-                daoSession.insertOrReplace(alarm);
-                changed = true;
-            }
-
-            for (Alarm existing : existingAlarms) {
-                int pos = existing.getPosition();
-                if (activePositions.contains(pos)) {
-                    continue;
+                Set<Integer> activePositions = new HashSet<>();
+                for (Alarm alarm : eventAlarms) {
+                    alarm.setDeviceId(device.getId());
+                    alarm.setUserId(user.getId());
+                    activePositions.add(alarm.getPosition());
+                    daoSession.insertOrReplace(alarm);
+                    changed[0] = true;
                 }
-                if (preserveSmartSlotZero && pos == 0) {
-                    continue;
-                }
-                alarmDao.delete(existing);
-                changed = true;
-            }
 
-            if (changed) {
+                List<Integer> stalePositions = new ArrayList<>();
+                for (Alarm existing : existingAlarms) {
+                    int pos = existing.getPosition();
+                    if (activePositions.contains(pos)) {
+                        continue;
+                    }
+                    if (preserveSmartSlotZero && pos == 0) {
+                        continue;
+                    }
+                    stalePositions.add(pos);
+                }
+
+                if (!stalePositions.isEmpty()) {
+                    alarmDao.queryBuilder()
+                            .where(
+                                    AlarmDao.Properties.DeviceId.eq(device.getId()),
+                                    AlarmDao.Properties.UserId.eq(user.getId()),
+                                    AlarmDao.Properties.Position.in(stalePositions)
+                            )
+                            .buildDelete()
+                            .executeDeleteWithoutDetachingEntities();
+                    changed[0] = true;
+                }
+            });
+
+            if (changed[0]) {
                 LocalBroadcastManager.getInstance(context).sendBroadcast(new Intent(DeviceService.ACTION_SAVE_ALARMS));
             }
         } catch (Exception e) {
-            GB.toast(context, "Error syncing event alarms", Toast.LENGTH_SHORT, GB.ERROR, e);
+            GB.toast(context, context.getString(R.string.vb_alarms_sync_failed), Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Error syncing event alarms", e);
         }
     }
@@ -1538,7 +1552,7 @@ public class HuaweiSupportProvider {
                 LocalBroadcastManager.getInstance(context).sendBroadcast(new Intent(DeviceService.ACTION_SAVE_ALARMS));
             }
         } catch (Exception e) {
-            GB.toast(context, "Error saving alarms", Toast.LENGTH_SHORT, GB.ERROR, e);
+            GB.toast(context, context.getString(R.string.vb_alarms_save_failed), Toast.LENGTH_SHORT, GB.ERROR, e);
             LOG.error("Error saving alarms", e);
         }
     }
