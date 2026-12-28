@@ -21,6 +21,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 
+import androidx.annotation.VisibleForTesting;
+
 import com.google.protobuf.InvalidProtocolBufferException;
 
 import org.slf4j.Logger;
@@ -31,9 +33,11 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
@@ -71,7 +75,14 @@ public class XiaomiSystemService extends AbstractXiaomiService implements Xiaomi
 
     // We persist the settings code when receiving the display items,
     // so we can enforce it when sending them
-    private static final String PREF_SETTINGS_DISPLAY_ITEM_CODE = "xiaomi_settings_display_item_code";
+    @VisibleForTesting
+    static final String PREF_SETTINGS_DISPLAY_ITEM_CODE = "xiaomi_settings_display_item_code";
+    @VisibleForTesting
+    static final String PREF_DISPLAY_ITEMS_PERSIST_CODES = "xiaomi_display_items_persist_codes";
+    @VisibleForTesting
+    static final String PREF_DISPLAY_ITEMS_CAN_MORE_CODES = "xiaomi_display_items_can_more_codes";
+    @VisibleForTesting
+    static final String MORE_SECTION_CODE = "more";
 
     public static final int COMMAND_TYPE = 2;
 
@@ -206,6 +217,9 @@ public class XiaomiSystemService extends AbstractXiaomiService implements Xiaomi
                 return;
             case CMD_DISPLAY_ITEMS_GET:
                 handleDisplayItems(cmd.getSystem().getDisplayItems());
+                return;
+            case CMD_DISPLAY_ITEMS_SET:
+                LOG.debug("Got display items set ack, status={}", cmd.getStatus());
                 return;
             case CMD_WORKOUT_TYPES_GET:
                 handleWorkoutTypes(cmd.getSystem().getWorkoutTypes());
@@ -541,12 +555,22 @@ public class XiaomiSystemService extends AbstractXiaomiService implements Xiaomi
         );
     }
 
-    private void setDisplayItems() {
+    private static String joinComma(final List<String> items) {
+        return items.isEmpty() ? "" : StringUtils.join(",", items.toArray(new String[0])).toString();
+    }
+
+    @VisibleForTesting
+    void setDisplayItems() {
         final Prefs prefs = getDevicePrefs();
         final List<String> allScreens = new ArrayList<>(prefs.getList(DeviceSettingsUtils.getPrefPossibleValuesKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE), Collections.emptyList()));
         final List<String> allLabels = new ArrayList<>(prefs.getList(DeviceSettingsUtils.getPrefPossibleValueLabelsKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE), Collections.emptyList()));
         final List<String> enabledScreens = new ArrayList<>(prefs.getList(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE, Collections.emptyList()));
         final String settingsCode = prefs.getString(PREF_SETTINGS_DISPLAY_ITEM_CODE, null);
+        final Set<String> persistCodes = new HashSet<>(prefs.getList(PREF_DISPLAY_ITEMS_PERSIST_CODES, Collections.emptyList()));
+        if (settingsCode != null && !settingsCode.isEmpty()) {
+            persistCodes.add(settingsCode);
+        }
+        final Set<String> canMoreCodes = new HashSet<>(prefs.getList(PREF_DISPLAY_ITEMS_CAN_MORE_CODES, Collections.emptyList()));
 
         if (allScreens.isEmpty()) {
             LOG.warn("No list of all screens");
@@ -562,57 +586,11 @@ public class XiaomiSystemService extends AbstractXiaomiService implements Xiaomi
             return;
         }
 
-        final Map<String, String> labelsMap = new HashMap<>();
-        for (int i = 0; i < allScreens.size(); i++) {
-            labelsMap.put(allScreens.get(i), allLabels.get(i));
-        }
-
         LOG.debug("Setting display items: {}", enabledScreens);
 
-        if (settingsCode != null && !enabledScreens.contains(settingsCode)) {
-            enabledScreens.add(settingsCode);
-        }
-
-        boolean inMoreSection = false;
-        final var displayItems = XiaomiSystem.DisplayItems.newBuilder();
-        for (final String enabledScreen : enabledScreens) {
-            if (enabledScreen.equals("more")) {
-                inMoreSection = true;
-                continue;
-            }
-            if (labelsMap.get(enabledScreen) == null) {
-                continue;
-            }
-
-            final var displayItem = XiaomiSystem.DisplayItem.newBuilder()
-                    .setCode(enabledScreen)
-                    .setName(labelsMap.get(enabledScreen))
-                    .setUnknown5(1);
-
-            if (inMoreSection) {
-                displayItem.setInMoreSection(true);
-            }
-
-            if (enabledScreen.equals(settingsCode)) {
-                displayItem.setIsSettings(1);
-            }
-
-            displayItems.addDisplayItem(displayItem);
-        }
-
-        for (final String screen : allScreens) {
-            if (enabledScreens.contains(screen)) {
-                continue;
-            }
-
-            final var displayItem = XiaomiSystem.DisplayItem.newBuilder()
-                    .setCode(screen)
-                    .setName(labelsMap.get(screen))
-                    .setDisabled(true)
-                    .setUnknown5(1);
-
-            displayItems.addDisplayItem(displayItem);
-        }
+        final XiaomiSystem.DisplayItems displayItems = buildDisplayItemsPayload(
+                allScreens, allLabels, enabledScreens, persistCodes, canMoreCodes
+        );
 
         getSupport().sendCommand(
                 "set display items",
@@ -624,48 +602,152 @@ public class XiaomiSystemService extends AbstractXiaomiService implements Xiaomi
         );
     }
 
-    private void handleDisplayItems(final XiaomiSystem.DisplayItems displayItems) {
+    @VisibleForTesting
+    static XiaomiSystem.DisplayItems buildDisplayItemsPayload(
+            final List<String> allScreens,
+            final List<String> allLabels,
+            final List<String> enabledScreensInput,
+            final Set<String> persistCodes,
+            final Set<String> canMoreCodes
+    ) {
+        final Map<String, String> labelsMap = new HashMap<>();
+        for (int i = 0; i < allScreens.size(); i++) {
+            labelsMap.put(allScreens.get(i), allLabels.get(i));
+        }
+
+        final List<String> enabledScreens = new ArrayList<>(enabledScreensInput);
+        // Ensure every permanent/non-hideable item stays visible (and before "more").
+        for (final String screen : allScreens) {
+            if (MORE_SECTION_CODE.equals(screen)) {
+                continue;
+            }
+            if (persistCodes.contains(screen) && !enabledScreens.contains(screen)) {
+                final int moreIndex = enabledScreens.indexOf(MORE_SECTION_CODE);
+                if (moreIndex >= 0) {
+                    enabledScreens.add(moreIndex, screen);
+                } else {
+                    enabledScreens.add(screen);
+                }
+            }
+        }
+
+        final Set<String> emitted = new HashSet<>();
+        boolean inMoreSection = false;
+        final var displayItems = XiaomiSystem.DisplayItems.newBuilder();
+        for (final String enabledScreen : enabledScreens) {
+            if (MORE_SECTION_CODE.equals(enabledScreen)) {
+                inMoreSection = true;
+                continue;
+            }
+            final String label = labelsMap.get(enabledScreen);
+            if (label == null || !emitted.add(enabledScreen)) {
+                continue;
+            }
+
+            final var displayItem = XiaomiSystem.DisplayItem.newBuilder()
+                    .setCode(enabledScreen);
+
+            if (!label.isEmpty()) {
+                displayItem.setName(label);
+            }
+
+            if (persistCodes.contains(enabledScreen)) {
+                displayItem.setIsSettings(1);
+            }
+
+            final boolean canMore = canMoreCodes.contains(enabledScreen);
+            if (canMore) {
+                displayItem.setUnknown5(1);
+            }
+
+            if (inMoreSection && canMore) {
+                displayItem.setInMoreSection(true);
+            }
+
+            displayItems.addDisplayItem(displayItem);
+        }
+
+        for (final String screen : allScreens) {
+            if (MORE_SECTION_CODE.equals(screen) || emitted.contains(screen)) {
+                continue;
+            }
+            emitted.add(screen);
+
+            final var displayItem = XiaomiSystem.DisplayItem.newBuilder()
+                    .setCode(screen)
+                    .setDisabled(true);
+
+            final String label = labelsMap.get(screen);
+            if (label != null && !label.isEmpty()) {
+                displayItem.setName(label);
+            }
+
+            if (canMoreCodes.contains(screen)) {
+                displayItem.setUnknown5(1);
+            }
+
+            displayItems.addDisplayItem(displayItem);
+        }
+
+        return displayItems.build();
+    }
+
+    @VisibleForTesting
+    void handleDisplayItems(final XiaomiSystem.DisplayItems displayItems) {
         LOG.debug("Got {} display items", displayItems.getDisplayItemCount());
 
         final List<String> allScreens = new ArrayList<>();
         final List<String> allScreensLabels = new ArrayList<>();
         final List<String> mainScreens = new ArrayList<>();
         final List<String> moreScreens = new ArrayList<>();
+        final List<String> persistCodes = new ArrayList<>();
+        final List<String> canMoreCodes = new ArrayList<>();
         String settingsCode = null;
         for (final var displayItem : displayItems.getDisplayItemList()) {
-            allScreens.add(displayItem.getCode());
+            final String code = displayItem.getCode();
+            allScreens.add(code);
             allScreensLabels.add(displayItem.getName().replace(",", ""));
             if (!displayItem.getDisabled()) {
                 if (displayItem.getInMoreSection()) {
-                    moreScreens.add(displayItem.getCode());
+                    moreScreens.add(code);
                 } else {
-                    mainScreens.add(displayItem.getCode());
+                    mainScreens.add(code);
                 }
             }
 
             if (displayItem.getIsSettings() == 1) {
-                settingsCode = displayItem.getCode();
+                persistCodes.add(code);
+                settingsCode = code;
+            }
+
+            if (displayItem.getUnknown5() == 1) {
+                canMoreCodes.add(code);
             }
         }
 
+        final boolean supportMore = !canMoreCodes.isEmpty() || !moreScreens.isEmpty();
         final List<String> enabledScreens = new ArrayList<>(mainScreens);
         if (!moreScreens.isEmpty()) {
-            enabledScreens.add("more");
+            enabledScreens.add(MORE_SECTION_CODE);
             enabledScreens.addAll(moreScreens);
         }
 
-        allScreens.add("more");
-        allScreensLabels.add(getSupport().getContext().getString(R.string.menuitem_more));
+        if (supportMore) {
+            allScreens.add(MORE_SECTION_CODE);
+            allScreensLabels.add(getSupport().getContext().getString(R.string.menuitem_more));
+        }
 
-        final String allScreensPrefValue = StringUtils.join(",", allScreens.toArray(new String[0])).toString();
-        final String allScreensLabelsPrefValue = StringUtils.join(",", allScreensLabels.toArray(new String[0])).toString();
-        final String prefValue = StringUtils.join(",", enabledScreens.toArray(new String[0])).toString();
+        final String allScreensPrefValue = joinComma(allScreens);
+        final String allScreensLabelsPrefValue = joinComma(allScreensLabels);
+        final String prefValue = joinComma(enabledScreens);
 
         final GBDeviceEventUpdatePreferences eventUpdatePreferences = new GBDeviceEventUpdatePreferences()
                 .withPreference(XiaomiPreferences.FEAT_DISPLAY_ITEMS, displayItems.getDisplayItemCount() > 0)
                 .withPreference(DeviceSettingsUtils.getPrefPossibleValuesKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE), allScreensPrefValue)
                 .withPreference(DeviceSettingsUtils.getPrefPossibleValueLabelsKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE), allScreensLabelsPrefValue)
                 .withPreference(PREF_SETTINGS_DISPLAY_ITEM_CODE, settingsCode)
+                .withPreference(PREF_DISPLAY_ITEMS_PERSIST_CODES, joinComma(persistCodes))
+                .withPreference(PREF_DISPLAY_ITEMS_CAN_MORE_CODES, joinComma(canMoreCodes))
                 .withPreference(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE, prefValue);
 
         getSupport().evaluateGBDeviceEvent(eventUpdatePreferences);
