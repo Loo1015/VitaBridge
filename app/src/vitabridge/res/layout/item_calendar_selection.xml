@@ -5,8 +5,8 @@
     android:layout_height="wrap_content"
     android:background="?attr/selectableItemBackground"
     android:minHeight="60dp"
-    android:paddingStart="12dp"
-    android:paddingEnd="4dp">
+    android:paddingStart="16dp"
+    android:paddingEnd="6dp">
 
     <RelativeLayout
         android:id="@+id/calendar_entry"
@@ -19,13 +19,18 @@
 
         <CheckBox
             android:id="@+id/item_checkbox"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:layout_alignParentStart="true"
             android:layout_centerVertical="true"
-            android:buttonTint="@color/vb_button_primary_bg"
             android:clickable="false"
-            android:focusable="false" />
+            android:focusable="false"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp"
+            app:buttonIconTint="@color/vb_button_primary_ink"
+            app:buttonTint="@color/vb_checkbox_tint"
+            app:useMaterialThemeColors="false" />
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/calendar_color_frame"
@@ -34,6 +39,7 @@
             android:layout_centerVertical="true"
             android:layout_marginStart="8dp"
             android:layout_toEndOf="@+id/item_checkbox"
+            android:visibility="gone"
             app:cardCornerRadius="8dp"
             app:cardElevation="0dp"
             app:strokeWidth="0dp">
@@ -49,9 +55,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_centerVertical="true"
-            android:layout_marginStart="12dp"
+            android:layout_marginStart="14dp"
             android:layout_marginEnd="8dp"
-            android:layout_toEndOf="@+id/calendar_color_frame"
+            android:layout_toEndOf="@+id/item_checkbox"
             android:orientation="vertical">
 
             <TextView

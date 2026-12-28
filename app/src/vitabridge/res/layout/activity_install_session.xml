@@ -93,10 +93,12 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:buttonTint="@color/vb_button_primary_bg"
                         android:textColor="@color/vb_ink"
                         android:textSize="13.5sp"
-                        android:visibility="gone" />
+                        android:visibility="gone"
+                        app:buttonIconTint="@color/vb_button_primary_ink"
+                        app:buttonTint="@color/vb_checkbox_tint"
+                        app:useMaterialThemeColors="false" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

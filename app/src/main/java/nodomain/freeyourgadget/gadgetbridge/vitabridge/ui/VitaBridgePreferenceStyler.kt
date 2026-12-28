@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
@@ -49,6 +50,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import nodomain.freeyourgadget.gadgetbridge.R
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * VitaBridge Preference Styler v4:
@@ -218,7 +220,12 @@ object VitaBridgePreferenceStyler {
 
         // Disable cross-fade change animations so toggling SwitchPreferenceCompat never
         // leaves recycled/transitioning rows in NO_POSITION with stale alpha or missing siblings.
-        (rv.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        (rv.itemAnimator as? SimpleItemAnimator)?.apply {
+            supportsChangeAnimations = false
+            moveDuration = 160L
+            addDuration = 140L
+            removeDuration = 120L
+        }
 
         val tagKey = R.id.vb_pref_styler_tag
         if (rv.getTag(tagKey) == true) {
@@ -720,9 +727,11 @@ object VitaBridgePreferenceStyler {
     }
 
     private class GroupedCardDecoration(ctx: Context) : RecyclerView.ItemDecoration() {
+        private val baseHairColor = ContextCompat.getColor(ctx, R.color.vb_hair)
+        private val baseHairAlpha = Color.alpha(baseHairColor)
         private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = ContextCompat.getColor(ctx, R.color.vb_hair)
+            color = baseHairColor
         }
         private val dividerInset = VitaBridgeUiMode.dp(ctx, 16).toFloat()
         private val dividerHeight = VitaBridgeUiMode.dp(ctx, 1).toFloat().coerceAtLeast(1f)
@@ -763,15 +772,27 @@ object VitaBridgePreferenceStyler {
 
                 val (_, isEnd) = computeGroupFlags(parent, pos)
                 if (!isEnd) {
-                    val divY = child.bottom.toFloat()
+                    val childBottom = child.bottom.toFloat() + child.translationY
+                    val nextView = parent.findViewHolderForAdapterPosition(pos + 1)?.itemView
+                    if (nextView != null) {
+                        val nextTop = nextView.top.toFloat() + nextView.translationY
+                        if (abs(nextTop - childBottom) > dividerHeight * 2f) continue
+                    }
+                    val effectiveAlpha = (if (nextView != null) minOf(child.alpha, nextView.alpha) else child.alpha).coerceIn(0f, 1f)
+                    if (effectiveAlpha <= 0.01f) continue
+                    dividerPaint.alpha = (baseHairAlpha * effectiveAlpha).toInt()
                     c.drawRect(
                         left + dividerInset,
-                        divY - dividerHeight,
+                        childBottom - dividerHeight,
                         right - dividerInset,
-                        divY,
+                        childBottom,
                         dividerPaint
                     )
                 }
+            }
+            dividerPaint.alpha = baseHairAlpha
+            if (parent.itemAnimator?.isRunning == true) {
+                parent.postInvalidateOnAnimation()
             }
         }
     }

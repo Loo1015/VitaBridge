@@ -18,14 +18,18 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.DialogInterface
 import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.TextView
+import com.google.android.material.checkbox.MaterialCheckBox
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 import org.w3c.dom.Element
@@ -189,6 +193,67 @@ class VitaBridgeHardwareDialogsBatchTest : TestBase() {
             if (!text.contains("VitaBridgeDialogs.")) offenders += "$rel: missing VitaBridgeDialogs.*"
         }
         assertTrue("Batch 9 dialog migration guard violations:\n${offenders.joinToString("\n")}", offenders.isEmpty())
+    }
+
+    @Test
+    fun vitabridgeCheckboxesUseContrastingIconTintAndCalendarHidesColorSwatch() {
+        val tintFile = File(repoRoot, "app/src/vitabridge/res/color/vb_checkbox_tint.xml")
+        assertTrue("Missing vb_checkbox_tint.xml", tintFile.isFile)
+        val tintText = tintFile.readText()
+        assertTrue(
+            "vb_checkbox_tint.xml must not contain forbidden @color/vb_teal",
+            !Regex("""@color/vb_teal\b""").containsMatchIn(tintText),
+        )
+
+        val checkboxLayouts = listOf(
+            "item_calendar_selection.xml",
+            "item_notification_app.xml",
+            "item_vendor_import_category.xml",
+            "activity_appinstaller.xml",
+            "activity_install_session.xml",
+        )
+        val offenders = mutableListOf<String>()
+        for (name in checkboxLayouts) {
+            val file = File(vitaLayouts, name)
+            assertTrue("Missing layout: $name", file.isFile)
+            val text = file.readText()
+            if (!text.contains("""app:buttonTint="@color/vb_checkbox_tint"""")) {
+                offenders += "$name: missing app:buttonTint=\"@color/vb_checkbox_tint\""
+            }
+            if (!text.contains("""app:buttonIconTint="@color/vb_button_primary_ink"""")) {
+                offenders += "$name: missing app:buttonIconTint=\"@color/vb_button_primary_ink\""
+            }
+            if (text.contains("""buttonTint="@color/vb_button_primary_bg"""")) {
+                offenders += "$name: still uses buttonTint=\"@color/vb_button_primary_bg\""
+            }
+        }
+        assertTrue("Checkbox tint violations:\n${offenders.joinToString("\n")}", offenders.isEmpty())
+
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val activity = org.robolectric.Robolectric.buildActivity(
+            VitaBridgeDragSortListDialogTest.HostActivity::class.java,
+        ).setup().get()
+        val row = LayoutInflater.from(activity).inflate(R.layout.item_calendar_selection, null, false)
+        val colorFrameId = activity.resources.getIdentifier("calendar_color_frame", "id", activity.packageName)
+        assertTrue("Expected calendar_color_frame id in vitabridge flavor", colorFrameId != 0)
+        val colorFrame = row.findViewById<View>(colorFrameId)
+        assertNotNull(colorFrame)
+        assertEquals(View.GONE, colorFrame.visibility)
+        assertNotNull(row.findViewById<View>(R.id.calendar_color))
+
+        val checkbox = row.findViewById<View>(R.id.item_checkbox)
+        assertTrue("Expected MaterialCheckBox in calendar row", checkbox is MaterialCheckBox)
+        checkbox as MaterialCheckBox
+        val checkedBoxColor = checkbox.buttonTintList!!.getColorForState(
+            intArrayOf(android.R.attr.state_checked),
+            0,
+        )
+        val iconColor = checkbox.buttonIconTintList!!.defaultColor
+        assertNotEquals(
+            "Checked box tint and checkmark icon tint must contrast",
+            checkedBoxColor,
+            iconColor,
+        )
     }
 
     private fun parseXml(file: File) = DocumentBuilderFactory.newInstance()

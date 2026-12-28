@@ -18,8 +18,10 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.DialogInterface
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
@@ -40,6 +42,8 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.mobeta.android.dslv.DragSortListPreference
 import com.mobeta.android.dslv.DragSortListPreferenceFragment
 import com.mobeta.android.dslv.DragSortListView
@@ -555,6 +559,87 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
             ContextCompat.getColor(rv.context, R.color.vb_sheet),
             restoredBg.color!!.defaultColor,
         )
+    }
+
+    @Test
+    fun groupedCardDecorationSyncsDividerAlphaTranslationAndGap() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val prefFragment = HealthCardTestPrefFragment()
+        activity.supportFragmentManager.beginTransaction()
+            .add(android.R.id.content, prefFragment, "divider_prefs")
+            .commitNow()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val rv = prefFragment.listView
+        rv.measure(
+            MeasureSpec.makeMeasureSpec(360, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY),
+        )
+        rv.layout(0, 0, 360, 720)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val animator = rv.itemAnimator as SimpleItemAnimator
+        assertFalse(animator.supportsChangeAnimations)
+        assertEquals(160L, animator.moveDuration)
+        assertEquals(140L, animator.addDuration)
+        assertEquals(120L, animator.removeDuration)
+
+        val row0 = findRowByTitle(rv, "Auto HR")!!
+        val row1 = findRowByTitle(rv, "Continuous HR")!!
+        val decoration = (0 until rv.itemDecorationCount)
+            .map { rv.getItemDecorationAt(it) }
+            .first { it.javaClass.simpleName == "GroupedCardDecoration" }
+        val baseAlpha = Color.alpha(ContextCompat.getColor(rv.context, R.color.vb_hair))
+
+        fun captureDividers(): List<Triple<Float, Float, Int>> {
+            val drawn = mutableListOf<Triple<Float, Float, Int>>()
+            val canvas = object : Canvas() {
+                override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) {
+                    drawn += Triple(top, bottom, paint.alpha)
+                }
+            }
+            decoration.onDrawOver(canvas, rv, RecyclerView.State())
+            return drawn
+        }
+
+        // 1. Steady state
+        row0.alpha = 1f
+        row1.alpha = 1f
+        row0.translationY = 0f
+        row1.translationY = 0f
+        val steady = captureDividers().find { kotlin.math.abs(it.second - row0.bottom.toFloat()) <= 1f }
+        assertNotNull("Expected divider below row0 in steady state", steady)
+        assertEquals(baseAlpha, steady!!.third)
+
+        // 2. Expanding hidden row (row1.alpha = 0f): no divider drawn for row0
+        row1.alpha = 0f
+        val hidden = captureDividers().find { kotlin.math.abs(it.second - row0.bottom.toFloat()) <= 1f }
+        assertNull("Must not draw divider while next row alpha is 0", hidden)
+
+        // 3. Half-faded expanding row (row1.alpha = 0.5f): divider alpha scaled
+        row1.alpha = 0.5f
+        val half = captureDividers().find { kotlin.math.abs(it.second - row0.bottom.toFloat()) <= 1f }
+        assertNotNull("Expected divider below row0 when next row alpha is 0.5", half)
+        val expectedHalf = (baseAlpha * 0.5f).toInt()
+        assertTrue(
+            "Expected divider alpha near $expectedHalf, got ${half!!.third}",
+            kotlin.math.abs(half.third - expectedHalf) <= 1,
+        )
+
+        // 4. Translated sliding card
+        row0.alpha = 1f
+        row1.alpha = 1f
+        row0.translationY = 24f
+        row1.translationY = 24f
+        val translated = captureDividers().find { kotlin.math.abs(it.second - (row0.bottom + 24f)) <= 1f }
+        assertNotNull("Expected divider to follow row0 translationY", translated)
+
+        // 5. Collapsing gap
+        row0.translationY = 0f
+        row1.translationY = 48f
+        val gapped = captureDividers().find { kotlin.math.abs(it.second - row0.bottom.toFloat()) <= 1f }
+        assertNull("Must not draw orphan divider when rows are separated", gapped)
     }
 
     @Test
