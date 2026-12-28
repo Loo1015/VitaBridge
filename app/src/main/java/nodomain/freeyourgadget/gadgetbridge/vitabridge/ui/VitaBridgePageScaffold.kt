@@ -36,6 +36,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.AppBarLayout
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 
 /**
  * Direction A single source of truth for every VitaBridge page skeleton and header bar.
@@ -100,7 +101,18 @@ object VitaBridgePageScaffold {
     ): Scaffold {
         val scaffold = buildRoot(activity, title, subtitle, trailing, avoidKeyboard, collapsing, onBack, content)
         activity.supportActionBar?.hide()
+        // Mount CoordinatorLayout directly as content child 0 (several callers/tests expect it).
+        // assemble() already routes top/side insets to appBar and bottom/side/IME insets to content
+        // so CoordinatorLayout padding stays 0 and AppBarLayout$BaseBehavior.canScrollChildren()
+        // never locks the header expanded.
         activity.setContentView(scaffold.root)
+        if (activity is AbstractGBActivity) {
+            activity.setTopShade(null)
+            activity.findViewById<View>(android.R.id.content)?.let { contentFrame ->
+                ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null)
+                contentFrame.setPadding(0, 0, 0, 0)
+            }
+        }
         return scaffold
     }
 
@@ -333,11 +345,32 @@ object VitaBridgePageScaffold {
             addView(scroll)
         }
 
+        val baseAppBarLeft = appBar.paddingLeft
+        val baseAppBarTop = appBar.paddingTop
+        val baseAppBarRight = appBar.paddingRight
+        val baseAppBarBottom = appBar.paddingBottom
+        val baseContentLeft = content.paddingLeft
+        val baseContentTop = content.paddingTop
+        val baseContentRight = content.paddingRight
+        val baseContentBottom = content.paddingBottom
         val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
         val insetTypes = if (avoidKeyboard) bars or WindowInsetsCompat.Type.ime() else bars
-        ViewCompat.setOnApplyWindowInsetsListener(coordinator) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(coordinator) { _, insets ->
             val safeArea = insets.getInsets(insetTypes)
-            view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom)
+            // Keep CoordinatorLayout padding at 0 so AppBarLayout$BaseBehavior.canScrollChildren()
+            // never locks the header expanded on devices with tall system bars or open IME.
+            appBar.setPadding(
+                baseAppBarLeft + safeArea.left,
+                baseAppBarTop + safeArea.top,
+                baseAppBarRight + safeArea.right,
+                baseAppBarBottom,
+            )
+            content.setPadding(
+                baseContentLeft + safeArea.left,
+                baseContentTop,
+                baseContentRight + safeArea.right,
+                baseContentBottom + safeArea.bottom,
+            )
             insets
         }
 

@@ -67,10 +67,17 @@ public class DataManagementActivity extends AbstractGBActivity {
         setContentView(R.layout.activity_data_management);
         if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
             if (getSupportActionBar() != null) getSupportActionBar().hide();
+            setTopShade(null);
+            final View contentFrame = findViewById(android.R.id.content);
+            if (contentFrame != null) {
+                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
+                contentFrame.setPadding(0, 0, 0, 0);
+            }
             final View vbRoot = findViewById(R.id.vb_data_mgmt_root);
             if (vbRoot != null) {
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyPaperOrBlackBackground(vbRoot);
-                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(vbRoot, (v, insets) -> {
+                final View insetHost = vbRoot.getParent() instanceof View parent ? parent : vbRoot;
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyPaperOrBlackBackground(insetHost);
+                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(insetHost, (v, insets) -> {
                     final androidx.core.graphics.Insets bars = insets.getInsets(
                             androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
                     v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
