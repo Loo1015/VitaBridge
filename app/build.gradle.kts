@@ -75,12 +75,12 @@ android {
     defaultConfig {
         minSdk = 24
         targetSdk = 35
-        manifestPlaceholders["oauthRedirectScheme"] = "nodomain.freeyourgadget.gadgetbridge"
-        applicationId = "nodomain.freeyourgadget.gadgetbridge"
+        manifestPlaceholders["oauthRedirectScheme"] = "nodomain.freeyourgadget.vitabridge"
+        applicationId = "nodomain.freeyourgadget.vitabridge"
         // Note: always bump BOTH versionCode and versionName!
-        versionName = "2026.11.1"
-        versionCode = 257
-        buildConfigField("boolean", "INTERNET_ACCESS", "false")
+        versionName = "0.2.9"
+        versionCode = 272
+        buildConfigField("boolean", "INTERNET_ACCESS", "true")
     }
 
     compileOptions {
@@ -109,11 +109,6 @@ android {
         baseline = layout.projectDirectory.file("lint-baseline.xml").asFile
     }
 
-    val nightlyStoreFile = providers.systemProperty("nightly_store_file")
-    val nightlyStorePassword = providers.systemProperty("nightly_store_password")
-    val nightlyKeyAlias = providers.systemProperty("nightly_key_alias")
-    val nightlyKeyPassword = providers.systemProperty("nightly_key_password")
-
     val releaseStoreFile = providers.gradleProperty("VITABRIDGE_STORE_FILE")
         .orElse(providers.environmentVariable("VITABRIDGE_STORE_FILE"))
     val releaseStorePassword = providers.gradleProperty("VITABRIDGE_STORE_PASSWORD")
@@ -125,14 +120,6 @@ android {
     val hasReleaseSigning = releaseStoreFile.isPresent && releaseStoreFile.get().isNotBlank()
 
     signingConfigs {
-        create("nightly") {
-            if (nightlyStoreFile.isPresent) {
-                storeFile = file(nightlyStoreFile.get())
-                storePassword = nightlyStorePassword.orNull
-                keyAlias = nightlyKeyAlias.orNull
-                keyPassword = nightlyKeyPassword.orNull
-            }
-        }
         create("release") {
             if (hasReleaseSigning) {
                 storeFile = file(releaseStoreFile.get())
@@ -145,20 +132,8 @@ android {
 
     flavorDimensions.add("device_type")
     productFlavors {
-        create("mainline") {
-            isDefault = true
-            dimension = "device_type"
-        }
-
-        create("banglejs") {
-            dimension = "device_type"
-            applicationId = "com.espruino.gadgetbridge"
-            applicationIdSuffix = ".banglejs"
-            versionNameSuffix = "-banglejs"
-            buildConfigField("boolean", "INTERNET_ACCESS", "true")
-        }
-
         create("vitabridge") {
+            isDefault = true
             dimension = "device_type"
             applicationId = "nodomain.freeyourgadget.vitabridge"
             versionCode = 272
@@ -181,32 +156,6 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
-
-        val nightlySigning = if (nightlyStoreFile.isPresent)
-            signingConfigs.getByName("nightly")
-        else
-            signingConfigs.getByName("debug")
-
-        create("nightly") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".nightly"
-            signingConfig = nightlySigning
-        }
-
-        create("nopebble") {
-            initWith(getByName("release"))
-            applicationIdSuffix = ".nightly_nopebble"
-            signingConfig = nightlySigning
-        }
-    }
-}
-
-val defaultConfigVersionName: Provider<String> = providers.provider {
-    android.defaultConfig.versionName?.takeIf { it.isNotEmpty() } ?: "1.0.0"
-}
-val flavorVersionNameSuffixes: Provider<Map<String, String>> = providers.provider {
-    android.productFlavors.associate { flavor ->
-        flavor.name to (flavor.versionNameSuffix?.takeIf { s -> s.isNotEmpty() } ?: "")
     }
 }
 
@@ -252,26 +201,6 @@ androidComponents {
         variant.sources.kotlin?.addGeneratedSourceDirectory(wireKaitaiAux) { it.destinationDirectory }
 
         variant.sources.res?.addGeneratedSourceDirectory(changelogGen) { it.outputDirectory }
-
-        if (variant.buildType == "nightly" || variant.buildType == "nopebble") {
-            variant.outputs.forEach { output ->
-                output.versionCode.set(git.commitCount)
-
-                val baseVersion = defaultConfigVersionName
-                val flavorSuffixes = variant.productFlavors.map { (_, flavorName) ->
-                    flavorVersionNameSuffixes.get()[flavorName] ?: ""
-                }.joinToString("")
-                val finalVersionName = baseVersion.zip(git.gitHashShort) { version, hash ->
-                    "${version}${flavorSuffixes}-${hash}"
-                }
-                output.versionName.set(finalVersionName)
-                output.outputFileName.set(
-                    variant.applicationId.zip(finalVersionName) { appId, versionName ->
-                        "${appId}_${versionName}.apk"
-                    }
-                )
-            }
-        }
     }
 }
 

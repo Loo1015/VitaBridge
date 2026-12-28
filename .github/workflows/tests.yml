@@ -1,9 +1,8 @@
 name: tests
 
 # 依据上游 .woodpecker/run_tests.yml 的做法（Codeberg CI），改为 GitHub Actions 实现。
-# 分层策略：普通分支 push 只跑 vitabridge flavor（几分钟快速反馈）；
-# PR 或 push 到 master 跑全量三个 flavor（上游 mainline/banglejs + vitabridge），
-# 因为本仓库改动了上游 widgets/impl、Huawei* 等文件，上游测试是回归网，不能省。
+# 单风味策略：仅保留 vitabridge 风味；:app:testVitabridgeDebugUnitTest 已覆盖
+# 全部上游设备驱动与 VitaBridge 自身单测，不再重复跑已移除的 mainline/banglejs 风味。
 # workflow_dispatch 提供手动触发入口。
 on:
   push:
@@ -84,14 +83,6 @@ jobs:
       # HTTP 429 rate limits on shared GitHub-hosted runner IPs.
       - name: Run VitaBridge unit tests
         run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:testVitabridgeDebugUnitTest --max-workers=1 --console=plain --stacktrace
-
-      - name: Run Mainline unit tests
-        if: github.event_name == 'pull_request' || github.ref_name == 'master'
-        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:testMainlineDebugUnitTest --max-workers=1 --console=plain --stacktrace
-
-      - name: Run Bangle.js unit tests
-        if: github.event_name == 'pull_request' || github.ref_name == 'master'
-        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:testBanglejsDebugUnitTest --max-workers=1 --console=plain --stacktrace
 
       # vitabridge Debug APK，从 artifact 直接下载装机，不用本机编译
       - name: Assemble Vitabridge Debug APK
