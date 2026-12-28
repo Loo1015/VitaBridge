@@ -74,6 +74,10 @@ class VitaBridgeBottomCutoffInsetTest : TestBase() {
         assertEquals(0, scaffold.root.paddingBottom)
         assertEquals(baseAppBarTop + 36, scaffold.appBar.paddingTop)
         assertEquals(baseContentBottom + 300, scaffold.content.paddingBottom)
+        val statusBarMask = scaffold.root.findViewWithTag<android.view.View>(
+            VitaBridgePageScaffold.STATUS_BAR_MASK_TAG,
+        )
+        assertEquals(36, statusBarMask.layoutParams.height)
     }
 
     @Test
@@ -89,19 +93,18 @@ class VitaBridgeBottomCutoffInsetTest : TestBase() {
                 scaffold.root,
                 contentFrame.getChildAt(0),
             )
-            val baseAppBarTop = scaffold.appBar.paddingTop
-            val baseContentBottom = scaffold.content.paddingBottom
 
             val insets = WindowInsetsCompat.Builder()
                 .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 40, 0, 0))
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 56))
                 .build()
-            ViewCompat.dispatchApplyWindowInsets(scaffold.root, insets)
+            ViewCompat.dispatchApplyWindowInsets(contentFrame, insets)
 
+            assertEquals(40, contentFrame.paddingTop)
+            assertEquals(56, contentFrame.paddingBottom)
             assertEquals(0, scaffold.root.paddingTop)
             assertEquals(0, scaffold.root.paddingBottom)
-            assertEquals(baseAppBarTop + 40, scaffold.appBar.paddingTop)
-            assertEquals(baseContentBottom + 56, scaffold.content.paddingBottom)
+            assertEquals(0, scaffold.appBar.paddingTop)
         } finally {
             controller.pause().stop().destroy()
         }
@@ -124,10 +127,12 @@ class VitaBridgeBottomCutoffInsetTest : TestBase() {
                 .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 48))
                 .build()
             ViewCompat.dispatchApplyWindowInsets(contentFrame, insets)
-            assertEquals(0, contentFrame.paddingTop)
-            assertEquals(0, contentFrame.paddingBottom)
+            assertEquals(32, contentFrame.paddingTop)
+            assertEquals(48, contentFrame.paddingBottom)
             assertEquals(0, coordinator.paddingTop)
             assertEquals(0, coordinator.paddingBottom)
+            val appBar = (coordinator as androidx.coordinatorlayout.widget.CoordinatorLayout).getChildAt(0)
+            assertEquals(0, appBar.paddingTop)
         } finally {
             controller.pause().stop().destroy()
         }
