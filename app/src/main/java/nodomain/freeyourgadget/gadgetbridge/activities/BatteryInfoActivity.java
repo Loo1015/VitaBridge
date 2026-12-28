@@ -332,7 +332,9 @@ public class BatteryInfoActivity extends AbstractGBActivity {
         final View vbRoot = findViewById(R.id.vb_battery_root);
         if (vbRoot != null) {
             vbRoot.setBackgroundColor(canvas);
-            ViewCompat.setOnApplyWindowInsetsListener(vbRoot, (v, insets) -> {
+            final View insetHost = vbRoot.getParent() instanceof View parent ? parent : vbRoot;
+            insetHost.setBackgroundColor(canvas);
+            ViewCompat.setOnApplyWindowInsetsListener(insetHost, (v, insets) -> {
                 final Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                 return insets;

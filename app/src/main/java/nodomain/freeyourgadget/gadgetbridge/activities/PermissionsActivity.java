@@ -17,6 +17,9 @@
 package nodomain.freeyourgadget.gadgetbridge.activities;
 
 import android.os.Bundle;
+import android.view.View;
+
+import androidx.core.view.ViewCompat;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.activities.welcome.WelcomeFragmentPermissions;
@@ -31,8 +34,14 @@ public class PermissionsActivity extends AbstractGBActivity {
         }
         setContentView(R.layout.activity_permissions);
         if (VitaBridgeUiMode.isEnabled()) {
-            // AbstractGBActivity applies system-bar and display-cutout insets to this same canvas.
-            VitaBridgeUiMode.applyPaperOrBlackBackground(findViewById(android.R.id.content));
+            // VitaBridgePermissionsView hosts a VitaBridgePageScaffold that applies system-bar and
+            // display-cutout insets itself, so clear AbstractGBActivity's android.R.id.content insets.
+            final View contentFrame = findViewById(android.R.id.content);
+            if (contentFrame != null) {
+                ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
+                contentFrame.setPadding(0, 0, 0, 0);
+                VitaBridgeUiMode.applyPaperOrBlackBackground(contentFrame);
+            }
             VitaBridgeUiMode.syncSystemBars(this);
             setTopShade(null);
         }

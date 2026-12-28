@@ -5,6 +5,8 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
@@ -32,13 +34,21 @@ class VitaBridgePermissionsView(private val activity: Activity) : LinearLayout(a
         orientation = VERTICAL
         clipChildren = false
         clipToPadding = false
+        setBackgroundColor(VitaBridgeUiMode.canvasColor(activity))
+        val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+        ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
+            val safeArea = insets.getInsets(bars)
+            v.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom)
+            insets
+        }
         // Always the exact scaffold skeleton (CoordinatorLayout + collapsing AppBar + strict
         // NestedScrollView), whether this view is the whole page or host chrome wraps it. When the
         // host still shows its ActionBar the in-view header would duplicate the title, so it collapses.
-        val root = VitaBridgePageScaffold.buildRoot(
+        val root = VitaBridgePageScaffold.buildRootInternal(
             activity,
             headerHandle = headerHandle(),
             content = permissionContent(),
+            applyInsetsOnSelf = false,
         )
         root.scrollView.id = R.id.permissions_list
         if ((activity as? AppCompatActivity)?.supportActionBar?.isShowing == true) {

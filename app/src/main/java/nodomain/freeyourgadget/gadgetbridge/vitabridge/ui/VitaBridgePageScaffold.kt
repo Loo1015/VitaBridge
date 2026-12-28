@@ -36,6 +36,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.appbar.AppBarLayout
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 
 /**
  * Direction A single source of truth for every VitaBridge page skeleton and header bar.
@@ -59,6 +60,7 @@ object VitaBridgePageScaffold {
     const val BACK_VISUAL_DP = 40
     const val BACK_TOUCH_TARGET_DP = 48
     const val BACK_ICON_DP = 18
+    internal const val STATUS_BAR_MASK_TAG = "vb_scaffold_status_bar_mask"
 
     data class Scaffold(
         val root: CoordinatorLayout,
@@ -98,9 +100,34 @@ object VitaBridgePageScaffold {
         onBack: () -> Unit = { activity.finish() },
         content: LinearLayout = newContent(activity),
     ): Scaffold {
-        val scaffold = buildRoot(activity, title, subtitle, trailing, avoidKeyboard, collapsing, onBack, content)
+        val scaffold = assemble(
+            context = activity,
+            handle = buildHeader(activity, title, subtitle, trailing, onBack),
+            avoidKeyboard = avoidKeyboard,
+            collapsing = collapsing,
+            content = content,
+            applyInsetsOnSelf = false,
+        )
         activity.supportActionBar?.hide()
+        // Mount CoordinatorLayout directly as content child 0 (several callers/tests expect it).
+        // Route system-bar / cutout / IME insets to the outer android.R.id.content FrameLayout so
+        // CoordinatorLayout keeps 0 padding (AppBarLayout$BaseBehavior.canScrollChildren() never
+        // locks) AND the collapsing AppBarLayout is clipped strictly below the status bar.
         activity.setContentView(scaffold.root)
+        if (activity is AbstractGBActivity) {
+            activity.setTopShade(null)
+        }
+        activity.findViewById<View>(android.R.id.content)?.let { contentFrame ->
+            contentFrame.setBackgroundColor(VitaBridgeUiMode.canvasColor(activity))
+            val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            val insetTypes = if (avoidKeyboard) bars or WindowInsetsCompat.Type.ime() else bars
+            ViewCompat.setOnApplyWindowInsetsListener(contentFrame) { v, insets ->
+                val safeArea = insets.getInsets(insetTypes)
+                v.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom)
+                insets
+            }
+            ViewCompat.requestApplyInsets(contentFrame)
+        }
         return scaffold
     }
 
@@ -277,12 +304,22 @@ object VitaBridgePageScaffold {
     // Internals
     // ---------------------------------------------------------------------------------------
 
+    internal fun buildRootInternal(
+        context: Context,
+        headerHandle: HeaderHandle,
+        avoidKeyboard: Boolean = false,
+        collapsing: Boolean = true,
+        content: LinearLayout = newContent(context),
+        applyInsetsOnSelf: Boolean = true,
+    ): Scaffold = assemble(context, headerHandle, avoidKeyboard, collapsing, content, applyInsetsOnSelf)
+
     private fun assemble(
         context: Context,
         handle: HeaderHandle,
         avoidKeyboard: Boolean,
         collapsing: Boolean,
         content: LinearLayout,
+        applyInsetsOnSelf: Boolean = true,
     ): Scaffold {
         content.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
@@ -333,12 +370,51 @@ object VitaBridgePageScaffold {
             addView(scroll)
         }
 
-        val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-        val insetTypes = if (avoidKeyboard) bars or WindowInsetsCompat.Type.ime() else bars
-        ViewCompat.setOnApplyWindowInsetsListener(coordinator) { view, insets ->
-            val safeArea = insets.getInsets(insetTypes)
-            view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom)
-            insets
+        val baseAppBarLeft = appBar.paddingLeft
+        val baseAppBarTop = appBar.paddingTop
+        val baseAppBarRight = appBar.paddingRight
+        val baseAppBarBottom = appBar.paddingBottom
+        val baseContentLeft = content.paddingLeft
+        val baseContentTop = content.paddingTop
+        val baseContentRight = content.paddingRight
+        val baseContentBottom = content.paddingBottom
+        if (applyInsetsOnSelf) {
+            val statusBarMask = View(context).apply {
+                tag = STATUS_BAR_MASK_TAG
+                setBackgroundColor(VitaBridgeUiMode.canvasColor(context))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            coordinator.addView(
+                statusBarMask,
+                CoordinatorLayout.LayoutParams(MATCH_PARENT, 0).apply {
+                    gravity = Gravity.TOP
+                },
+            )
+            val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            val insetTypes = if (avoidKeyboard) bars or WindowInsetsCompat.Type.ime() else bars
+            ViewCompat.setOnApplyWindowInsetsListener(coordinator) { _, insets ->
+                val safeArea = insets.getInsets(insetTypes)
+                // Keep CoordinatorLayout padding at 0 so AppBarLayout$BaseBehavior.canScrollChildren()
+                // never locks the header expanded on devices with tall system bars or open IME.
+                val maskLp = statusBarMask.layoutParams
+                if (maskLp.height != safeArea.top) {
+                    maskLp.height = safeArea.top
+                    statusBarMask.layoutParams = maskLp
+                }
+                appBar.setPadding(
+                    baseAppBarLeft + safeArea.left,
+                    baseAppBarTop + safeArea.top,
+                    baseAppBarRight + safeArea.right,
+                    baseAppBarBottom,
+                )
+                content.setPadding(
+                    baseContentLeft + safeArea.left,
+                    baseContentTop,
+                    baseContentRight + safeArea.right,
+                    baseContentBottom + safeArea.bottom,
+                )
+                insets
+            }
         }
 
         return Scaffold(

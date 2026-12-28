@@ -71,8 +71,14 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
             final View vbRoot = findViewById(R.id.vb_settings_root);
             if (vbRoot != null) {
                 vbRoot.setBackgroundColor(canvas);
-                ViewCompat.setOnApplyWindowInsetsListener(vbRoot, (v, insets) -> {
-                    final Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                final View insetHost = vbRoot.getParent() instanceof View parent ? parent : vbRoot;
+                insetHost.setBackgroundColor(canvas);
+                ViewCompat.setOnApplyWindowInsetsListener(insetHost, (v, insets) -> {
+                    final Insets bars = insets.getInsets(
+                            WindowInsetsCompat.Type.systemBars()
+                                    | WindowInsetsCompat.Type.displayCutout()
+                                    | WindowInsetsCompat.Type.ime()
+                    );
                     v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                     return insets;
                 });
