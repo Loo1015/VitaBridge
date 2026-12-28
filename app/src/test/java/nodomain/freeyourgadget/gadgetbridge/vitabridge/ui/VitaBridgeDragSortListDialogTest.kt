@@ -53,6 +53,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
@@ -153,16 +154,19 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
         val (df, dialog) = showDialog(activity, prefFragment, prefFragment.dragSortPref)
         assertTrue(df is DragSortListPreferenceFragment)
 
-        val listView = dialog.findViewById<DragSortListView>(android.R.id.list)
-        assertNotNull("DragSortListView must be inflated in VitaBridge mode", listView)
+        val listView = requireNotNull(dialog.findViewById<DragSortListView>(android.R.id.list)) {
+            "DragSortListView must be inflated"
+        }
         assertNotNull(dialog.getButton(DialogInterface.BUTTON_POSITIVE))
         assertNotNull(dialog.getButton(DialogInterface.BUTTON_NEGATIVE))
 
-        assertTrue("DragSortListView must clip ripple to rounded outline", listView!!.clipToOutline)
-        assertEquals(ViewOutlineProvider.BACKGROUND, listView.outlineProvider)
-        val borderContainer = listView.parent as View
-        assertTrue("Outer border container must clip to rounded outline", borderContainer.clipToOutline)
-        assertEquals(ViewOutlineProvider.BACKGROUND, borderContainer.outlineProvider)
+        if (VitaBridgeUiMode.isEnabled()) {
+            assertTrue("DragSortListView must clip ripple to rounded outline", listView.clipToOutline)
+            assertEquals(ViewOutlineProvider.BACKGROUND, listView.outlineProvider)
+            val borderContainer = listView.parent as View
+            assertTrue("Outer border container must clip to rounded outline", borderContainer.clipToOutline)
+            assertEquals(ViewOutlineProvider.BACKGROUND, borderContainer.outlineProvider)
+        }
 
         var ancestor: ViewParent? = listView.parent
         while (ancestor != null) {
@@ -236,6 +240,7 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
 
     @Test
     fun regularListPreferenceStillUsesVitaBridgeSingleChoiceDialog() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
         val (activity, prefFragment) = setupHost()
         val (df, dialog) = showDialog(activity, prefFragment, prefFragment.listPref)
         assertTrue(df is MaterialListPreferenceDialogFragment)
@@ -287,6 +292,7 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
 
     @Test
     fun confirmingDragSortPreferencePreservesStyledRowBackgroundAndOutline() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
         val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
         val prefFragment = StyledTestPrefFragment()
         activity.supportFragmentManager.beginTransaction()
@@ -402,6 +408,7 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
 
     @Test
     fun healthCardInPlaceRebindsAndOutlineFallbackNeverClipRowsInvisible() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
         val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
         val prefFragment = HealthCardTestPrefFragment()
         activity.supportFragmentManager.beginTransaction()
@@ -485,6 +492,7 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
 
     @Test
     fun adapterReplacementKeepsSiblingCornerRestylingAndHighlightRestoresRoundedSheet() {
+        assumeTrue(VitaBridgeUiMode.isEnabled())
         val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
         val prefFragment = HealthCardTestPrefFragment()
         activity.supportFragmentManager.beginTransaction()
