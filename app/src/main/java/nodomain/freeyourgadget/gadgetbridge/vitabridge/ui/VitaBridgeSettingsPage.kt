@@ -51,6 +51,9 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
     private val theme = ThemeEntryPoint.themeRepository(activity).themeSettings.value
     val isDark = theme.isDark(activity.resources.configuration)
 
+    var scaffold: VitaBridgePageScaffold.Scaffold? = null
+        private set
+
     // Row geometry, icon tiles and chevrons are owned by VitaBridgeRows (design-system Batch 3);
     // this grammar only keeps its historical signatures so existing pages migrate unchanged.
     typealias IconBadge = VitaBridgeRows.IconBadge
@@ -60,7 +63,7 @@ internal class VitaBridgeSettingsPage(private val activity: Context, val content
     ) {
         // Page skeleton (back header + collapsing AppBar + clipped scroll viewport) is owned by
         // VitaBridgePageScaffold so every 2nd-level settings page shares identical chrome.
-        VitaBridgePageScaffold.attach(
+        scaffold = VitaBridgePageScaffold.attach(
             activity,
             title = title,
             avoidKeyboard = avoidKeyboard,

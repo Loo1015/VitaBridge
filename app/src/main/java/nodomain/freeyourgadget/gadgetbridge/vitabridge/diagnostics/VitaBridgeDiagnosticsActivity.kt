@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
@@ -12,13 +13,18 @@ import android.text.InputType
 import android.util.Patterns
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -35,6 +41,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsPage
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -42,6 +49,7 @@ import java.util.UUID
 class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
     private lateinit var upload: VitaBridgeDiagnosticsUpload
     private lateinit var page: VitaBridgeSettingsPage
+    private lateinit var footerBar: LinearLayout
     private var busy = false
     private var saveDraft: (() -> JSONObject)? = null
     private var previewedDraft: String? = null
@@ -70,6 +78,18 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
             readTargetsFromIntent(intent)
         }
         page = VitaBridgeSettingsPage(this, getString(R.string.vb_diagnostics_title), avoidKeyboard = true)
+        footerBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = ColorDrawable(VitaBridgeUiMode.canvasColor(this@VitaBridgeDiagnosticsActivity))
+            visibility = View.GONE
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncFooterInset() }
+        }
+        page.scaffold?.root?.addView(
+            footerBar,
+            CoordinatorLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                gravity = Gravity.BOTTOM
+            },
+        )
         upload = VitaBridgeDiagnosticsUpload(applicationContext)
         renderInitial(savedInstanceState?.getString("draft"), savedInstanceState?.getBoolean("preview") == true)
     }
@@ -289,12 +309,25 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         }
     }
 
+    private fun syncFooterInset() {
+        val scroll = page.scaffold?.scrollView ?: return
+        val lp = scroll.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val targetBottom = if (footerBar.visibility == View.VISIBLE) footerBar.height else 0
+        if (lp.bottomMargin != targetBottom) {
+            lp.bottomMargin = targetBottom
+            scroll.layoutParams = lp
+        }
+    }
+
     private fun reset() {
         countdownJob?.cancel()
         countdownJob = null
         previewedDraft = null
         saveDraft = null
         page.content.removeAllViews()
+        footerBar.removeAllViews()
+        footerBar.visibility = View.GONE
+        syncFooterInset()
         (page.content.parent as? View)?.scrollTo(0, 0)
     }
 
@@ -320,6 +353,29 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
                 topMargin = page.dp(if (resolvedTone == VitaBridgeButtons.Tone.PRIMARY) 16 else 8)
             })
         }
+    }
+
+    private fun stickyButton(label: Int, action: () -> Unit): View {
+        footerBar.removeAllViews()
+        footerBar.addView(
+            View(this).apply {
+                setBackgroundColor(page.color(R.color.vb_hair))
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LinearLayout.LayoutParams(MATCH_PARENT, page.dp(1)),
+        )
+        val btn = VitaBridgeButtons.full(this, getString(label), tone = VitaBridgeButtons.Tone.PRIMARY, heightDp = 48) {
+            if (!busy) action()
+        }
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(page.dp(20), page.dp(12), page.dp(20), page.dp(12))
+            addView(btn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        footerBar.addView(wrap, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        footerBar.visibility = View.VISIBLE
+        syncFooterInset()
+        return btn
     }
 
     private fun formatEventCount(count: Int): String =
@@ -437,7 +493,39 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         }
     }
 
-    private fun input(parent: LinearLayout, label: Int, value: String, type: Int, limit: Int): EditText {
+    private data class FormField(
+        val editText: EditText,
+        val errorView: TextView,
+        val sectionCard: View,
+    )
+
+    private fun clearFieldError(field: FormField) {
+        field.errorView.text = ""
+        field.errorView.visibility = View.GONE
+        field.editText.error = null
+        field.editText.backgroundTintList = ColorStateList.valueOf(page.color(R.color.vb_teal))
+    }
+
+    private fun showFieldError(field: FormField, messageRes: Int) {
+        field.errorView.text = getString(messageRes)
+        field.errorView.visibility = View.VISIBLE
+        field.editText.backgroundTintList = ColorStateList.valueOf(page.color(R.color.vb_coral))
+        field.editText.requestFocus()
+        field.editText.setSelection(field.editText.text?.length ?: 0)
+        val scrollView = page.scaffold?.scrollView ?: return
+        scrollView.post {
+            var targetTop = 0
+            var node: View? = field.sectionCard
+            while (node != null && node !== page.content) {
+                targetTop += node.top
+                node = node.parent as? View
+            }
+            scrollView.smoothScrollTo(0, (targetTop - page.dp(12)).coerceAtLeast(0))
+        }
+    }
+
+    private fun input(parent: LinearLayout, label: Int, value: String, type: Int, limit: Int): FormField {
+        val sectionCard = parent.parent as? View ?: parent
         val labelView = page.label(getString(label), 13f, R.color.vb_ink2, bold = true).apply {
             setPadding(page.dp(16), page.dp(12), page.dp(16), 0)
         }
@@ -455,12 +543,22 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
             }
             setText(value)
         }
+        val errorView = TextView(this).apply {
+            textSize = 12f
+            setTextColor(page.color(R.color.vb_coral))
+            setPadding(page.dp(16), 0, page.dp(16), page.dp(10))
+            visibility = View.GONE
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        val formField = FormField(field, errorView, sectionCard)
+        field.doAfterTextChanged { clearFieldError(formField) }
         labelView.labelFor = field.id
         parent.addView(labelView)
         parent.addView(field, LinearLayout.LayoutParams(-1, -2).apply {
-            setMargins(page.dp(16), 0, page.dp(16), page.dp(12))
+            setMargins(page.dp(16), 0, page.dp(16), page.dp(8))
         })
-        return field
+        parent.addView(errorView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        return formField
     }
 
     private fun edit(capture: VitaBridgeDiagnostics.Capture, draft: JSONObject? = null) {
@@ -545,25 +643,27 @@ class VitaBridgeDiagnosticsActivity : AbstractGBActivity() {
         saveDraft = {
             JSONObject()
                 .put("report_id", id)
-                .put("model", model.text.toString().trim().take(120))
+                .put("model", model.editText.text.toString().trim().take(120))
                 .put("firmware", effectiveFirmware)
                 .put("app_version", BuildConfig.VERSION_NAME.trim().take(120))
                 .put("android_version", Build.VERSION.RELEASE.orEmpty().trim().take(120).ifEmpty { "unknown" })
                 .put("category", categories[selected])
-                .put("description", description.text.toString().trim())
-                .put("contact_email", email.text.toString().trim())
+                .put("description", description.editText.text.toString().trim())
+                .put("contact_email", email.editText.text.toString().trim())
                 .put("events", capture.events)
         }
-        button(R.string.vb_diagnostics_preview) {
-            val details = description.text.toString().trim()
-            val contact = email.text.toString().trim()
+        stickyButton(R.string.vb_diagnostics_preview) {
+            clearFieldError(description)
+            clearFieldError(email)
+            val details = description.editText.text.toString().trim()
+            val contact = email.editText.text.toString().trim()
             if (details.isEmpty()) {
-                description.error = getString(R.string.vb_diagnostics_description_required)
-                return@button
+                showFieldError(description, R.string.vb_diagnostics_description_required)
+                return@stickyButton
             }
             if (contact.isNotEmpty() && !Patterns.EMAIL_ADDRESS.matcher(contact).matches()) {
-                email.error = getString(R.string.vb_diagnostics_email_invalid)
-                return@button
+                showFieldError(email, R.string.vb_diagnostics_email_invalid)
+                return@stickyButton
             }
             val report = checkNotNull(saveDraft).invoke()
             if (report.getString("model").isEmpty()) report.put("model", "unknown")
