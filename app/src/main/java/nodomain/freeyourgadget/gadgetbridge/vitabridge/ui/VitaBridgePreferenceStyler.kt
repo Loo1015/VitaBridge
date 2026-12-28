@@ -18,6 +18,8 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
@@ -34,18 +36,21 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import androidx.preference.DialogPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceScreen
+import androidx.preference.PreferenceViewHolder
 import androidx.preference.SeekBarPreference
 import androidx.preference.TwoStatePreference
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import nodomain.freeyourgadget.gadgetbridge.R
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * VitaBridge Preference Styler v4:
@@ -98,6 +103,102 @@ object VitaBridgePreferenceStyler {
     )
 
     @JvmStatic
+    @Suppress("RestrictedApi")
+    fun createAdapter(
+        fragment: PreferenceFragmentCompat,
+        preferenceScreen: PreferenceScreen,
+    ): RecyclerView.Adapter<*> = object : PreferenceGroupAdapter(preferenceScreen) {
+        private var attachedRv: RecyclerView? = null
+        private var pendingSiblingRestyle = false
+
+        private val layoutChangeListener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (pendingSiblingRestyle && v is RecyclerView) {
+                pendingSiblingRestyle = false
+                v.post { restyleVisibleChildren(v.context, v) }
+            }
+        }
+
+        private val observer = object : RecyclerView.AdapterDataObserver() {
+            private fun scheduleSiblingRestyle() {
+                val rv = attachedRv ?: return
+                pendingSiblingRestyle = true
+                rv.postOnAnimation {
+                    if (pendingSiblingRestyle && !rv.isComputingLayout) {
+                        pendingSiblingRestyle = false
+                        restyleVisibleChildren(rv.context, rv)
+                    }
+                }
+            }
+
+            override fun onChanged() = scheduleSiblingRestyle()
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) = scheduleSiblingRestyle()
+            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) = scheduleSiblingRestyle()
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = scheduleSiblingRestyle()
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = scheduleSiblingRestyle()
+            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) = scheduleSiblingRestyle()
+        }
+
+        override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+            super.onAttachedToRecyclerView(recyclerView)
+            detachObserver()
+            attachedRv = recyclerView
+            registerAdapterDataObserver(observer)
+            recyclerView.addOnLayoutChangeListener(layoutChangeListener)
+        }
+
+        override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+            detachObserver()
+            super.onDetachedFromRecyclerView(recyclerView)
+        }
+
+        private fun detachObserver() {
+            val prev = attachedRv ?: return
+            runCatching { unregisterAdapterDataObserver(observer) }
+            prev.removeOnLayoutChangeListener(layoutChangeListener)
+            pendingSiblingRestyle = false
+            attachedRv = null
+        }
+
+        override fun onBindViewHolder(holder: PreferenceViewHolder, position: Int) {
+            super.onBindViewHolder(holder, position)
+            val rv = runCatching { fragment.listView }.getOrNull() ?: return
+            styleRow(holder.itemView.context, rv, holder.itemView, getItem(position), position)
+        }
+    }
+
+    @JvmStatic
+    fun highlightRow(fragment: PreferenceFragmentCompat, position: Int): Boolean {
+        if (!VitaBridgeUiMode.isEnabled()) return false
+        val rv = runCatching { fragment.listView }.getOrNull() ?: return false
+        val holder = rv.findViewHolderForAdapterPosition(position) ?: return false
+        val ctx = holder.itemView.context
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val (isStart, isEnd) = computeGroupFlags(rv, position)
+        val r = dp(20).toFloat()
+        val topR = if (isStart) r else 0f
+        val botR = if (isEnd) r else 0f
+        val contrasting = VitaBridgeUiMode.isContrastingSurfaces(ctx)
+        val highlightColor = ColorUtils.blendARGB(
+            ContextCompat.getColor(ctx, R.color.vb_sheet),
+            ContextCompat.getColor(ctx, R.color.vb_ink),
+            0.12f,
+        )
+        holder.itemView.background = GradientDrawable().apply {
+            setColor(highlightColor)
+            cornerRadii = floatArrayOf(topR, topR, topR, topR, botR, botR, botR, botR)
+            if (contrasting) {
+                setStroke(dp(1).coerceAtLeast(1), ContextCompat.getColor(ctx, R.color.vb_hair))
+            }
+        }
+        rv.postDelayed({
+            if (!fragment.isAdded) return@postDelayed
+            val currentRv = runCatching { fragment.listView }.getOrNull() ?: return@postDelayed
+            restyleVisibleChildren(currentRv.context, currentRv)
+        }, 1000L)
+        return true
+    }
+
+    @JvmStatic
     fun apply(fragment: PreferenceFragmentCompat) {
         if (!VitaBridgeUiMode.isEnabled()) return
         val ctx = fragment.context ?: return
@@ -119,7 +220,12 @@ object VitaBridgePreferenceStyler {
 
         // Disable cross-fade change animations so toggling SwitchPreferenceCompat never
         // leaves recycled/transitioning rows in NO_POSITION with stale alpha or missing siblings.
-        (rv.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        (rv.itemAnimator as? SimpleItemAnimator)?.apply {
+            supportsChangeAnimations = false
+            moveDuration = 160L
+            addDuration = 140L
+            removeDuration = 120L
+        }
 
         val tagKey = R.id.vb_pref_styler_tag
         if (rv.getTag(tagKey) == true) {
@@ -135,16 +241,6 @@ object VitaBridgePreferenceStyler {
             }
 
             override fun onChildViewDetachedFromWindow(view: View) = Unit
-        })
-
-        val restyleAll = Runnable { restyleVisibleChildren(ctx, rv) }
-        rv.adapter?.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onChanged() { rv.post(restyleAll) }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
-            override fun onItemRangeChanged(positionStart: Int, itemCount: Int, payload: Any?) { rv.post(restyleAll) }
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
-            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) { rv.post(restyleAll) }
-            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) { rv.post(restyleAll) }
         })
     }
 
@@ -307,9 +403,15 @@ object VitaBridgePreferenceStyler {
         )
     }
 
-    private fun styleRow(ctx: Context, rv: RecyclerView, view: View) {
-        val pos = rv.getChildAdapterPosition(view)
-        val pref = if (pos != RecyclerView.NO_POSITION) preferenceAt(rv, pos) else null
+    private fun styleRow(
+        ctx: Context,
+        rv: RecyclerView,
+        view: View,
+        prefOverride: Preference? = null,
+        posOverride: Int = RecyclerView.NO_POSITION,
+    ) {
+        val pos = if (posOverride != RecyclerView.NO_POSITION) posOverride else rv.getChildAdapterPosition(view)
+        val pref = prefOverride ?: if (pos != RecyclerView.NO_POSITION) preferenceAt(rv, pos) else null
         val isCategory = if (pref != null) {
             pref is PreferenceCategory
         } else if (pos != RecyclerView.NO_POSITION) {
@@ -326,6 +428,7 @@ object VitaBridgePreferenceStyler {
             view.background = null
             view.foreground = null
             view.elevation = 0f
+            view.outlineProvider = ViewOutlineProvider.BACKGROUND
             view.clipToOutline = false
             view.alpha = 1f
             view.minimumHeight = 0
@@ -378,8 +481,8 @@ object VitaBridgePreferenceStyler {
             }
         }
         view.background = bg
-        view.outlineProvider = ViewOutlineProvider.BACKGROUND
-        view.clipToOutline = true
+        view.outlineProvider = SafeRoundedRowOutlineProvider(topR, botR)
+        view.clipToOutline = topR > 0f || botR > 0f
         view.elevation = dp(1).toFloat()
 
         // Strip AndroidX's built-in 16dp top/bottom inner container padding so single-line
@@ -599,10 +702,36 @@ object VitaBridgePreferenceStyler {
         (existing.parent as? ViewGroup)?.removeView(existing)
     }
 
+    private class SafeRoundedRowOutlineProvider(
+        private val topRadius: Float,
+        private val bottomRadius: Float,
+    ) : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            if (view.width <= 0 || view.height <= 0) {
+                outline.setEmpty()
+                return
+            }
+            val bg = view.background
+            if (bg != null) {
+                bg.getOutline(outline)
+                if (!outline.isEmpty) {
+                    return
+                }
+            }
+            if (topRadius > 0f && topRadius == bottomRadius) {
+                outline.setRoundRect(0, 0, view.width, view.height, topRadius)
+            } else {
+                outline.setRect(0, 0, view.width, view.height)
+            }
+        }
+    }
+
     private class GroupedCardDecoration(ctx: Context) : RecyclerView.ItemDecoration() {
+        private val baseHairColor = ContextCompat.getColor(ctx, R.color.vb_hair)
+        private val baseHairAlpha = Color.alpha(baseHairColor)
         private val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = ContextCompat.getColor(ctx, R.color.vb_hair)
+            color = baseHairColor
         }
         private val dividerInset = VitaBridgeUiMode.dp(ctx, 16).toFloat()
         private val dividerHeight = VitaBridgeUiMode.dp(ctx, 1).toFloat().coerceAtLeast(1f)
@@ -643,15 +772,27 @@ object VitaBridgePreferenceStyler {
 
                 val (_, isEnd) = computeGroupFlags(parent, pos)
                 if (!isEnd) {
-                    val divY = child.bottom.toFloat()
+                    val childBottom = child.bottom.toFloat() + child.translationY
+                    val nextView = parent.findViewHolderForAdapterPosition(pos + 1)?.itemView
+                    if (nextView != null) {
+                        val nextTop = nextView.top.toFloat() + nextView.translationY
+                        if (abs(nextTop - childBottom) > dividerHeight * 2f) continue
+                    }
+                    val effectiveAlpha = (if (nextView != null) minOf(child.alpha, nextView.alpha) else child.alpha).coerceIn(0f, 1f)
+                    if (effectiveAlpha <= 0.01f) continue
+                    dividerPaint.alpha = (baseHairAlpha * effectiveAlpha).toInt()
                     c.drawRect(
                         left + dividerInset,
-                        divY - dividerHeight,
+                        childBottom - dividerHeight,
                         right - dividerInset,
-                        divY,
+                        childBottom,
                         dividerPaint
                     )
                 }
+            }
+            dividerPaint.alpha = baseHairAlpha
+            if (parent.itemAnimator?.isRunning == true) {
+                parent.postInvalidateOnAnimation()
             }
         }
     }

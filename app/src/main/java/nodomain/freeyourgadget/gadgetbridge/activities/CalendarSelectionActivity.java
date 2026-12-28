@@ -21,7 +21,9 @@ import android.Manifest;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -40,7 +42,10 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 import androidx.core.app.NavUtils;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.ColorUtils;
 
+import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
@@ -237,8 +242,28 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
             }
             CheckBox checked = (CheckBox) view.findViewById(R.id.item_event_color);
             checked.setChecked(!calendarManager.isColorBlacklistedForCalendar(calendarUniqueName, color));
-            checked.setButtonTintList(ColorStateList.valueOf(0xFF000000 | color));
-            checked.setBackgroundColor(0xFF000000 | color);
+            int opaqueColor = 0xFF000000 | color;
+            if (VitaBridgeUiMode.isEnabled()) {
+                GradientDrawable swatch = new GradientDrawable();
+                swatch.setShape(GradientDrawable.RECTANGLE);
+                swatch.setCornerRadius(VitaBridgeUiMode.dp(getContext(), 12));
+                swatch.setColor(opaqueColor);
+                swatch.setStroke(
+                        Math.max(1, VitaBridgeUiMode.dp(getContext(), 1)),
+                        ContextCompat.getColor(getContext(), R.color.vb_hair)
+                );
+                checked.setBackground(swatch);
+                int contrasting = ColorUtils.calculateLuminance(opaqueColor) > 0.5
+                        ? ContextCompat.getColor(getContext(), R.color.vb_ink)
+                        : Color.WHITE;
+                checked.setButtonTintList(ColorStateList.valueOf(contrasting));
+                if (checked instanceof MaterialCheckBox) {
+                    ((MaterialCheckBox) checked).setButtonIconTintList(ColorStateList.valueOf(opaqueColor));
+                }
+            } else {
+                checked.setButtonTintList(ColorStateList.valueOf(opaqueColor));
+                checked.setBackgroundColor(opaqueColor);
+            }
             return view;
         }
 

@@ -349,10 +349,19 @@ class VitaBridgePerfCoreTest : TestBase() {
         }
         assertEquals("FreshUnbondedBand", persistedName)
 
-        // Post-persist refreshPairedDevices() reconciles knownAddresses while preserving live instance.
-        shadowOf(Looper.getMainLooper()).idle()
+        // Post-persist refreshPairedDevices() is posted to the main looper AFTER persistDeviceMetadata()
+        // commits to SQLite, so idle the main looper until the posted runnable arrives and reconciles
+        // knownAddresses while preserving the live instance.
+        val reconcileDeadline = System.currentTimeMillis() + 5_000L
+        var knownAddresses = readPrivateField<Set<String>>(manager, "knownAddresses")
+        while (!knownAddresses.contains(mac) && System.currentTimeMillis() < reconcileDeadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            knownAddresses = readPrivateField<Set<String>>(manager, "knownAddresses")
+            if (!knownAddresses.contains(mac)) {
+                Thread.sleep(25)
+            }
+        }
         assertSame(liveDevice, manager.getDeviceByAddress(mac))
-        val knownAddresses = readPrivateField<Set<String>>(manager, "knownAddresses")
         assertTrue(knownAddresses.contains(mac))
     }
 

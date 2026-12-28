@@ -183,7 +183,8 @@ class VitaBridgeAlarmEditorSheetTest : TestBase() {
     fun dedicatedSlotIsOptInAndToggleDoesNotWriteUntilSave() {
         val device = dedicatedDevice("51")
         val slots = DBHelper.getAlarmsWithDefaults(device)
-        assertEquals(6, slots.size)
+        assertEquals(1, slots.size)
+        assertEquals(0, slots[0].position)
         val regular = AlarmSlots.firstFree(device, slots)!!
         assertEquals(1, regular.position)
         fun open() = VitaBridgeAlarmEditorSheet.show(activity, device, regular, true, {}, {}, {}, slots)
@@ -220,17 +221,19 @@ class VitaBridgeAlarmEditorSheetTest : TestBase() {
             hour = 7
             minute = 35
         }
-        slots[1].unused = false
-        slots[1].title = "Unrelated"
+        val occupied = AlarmSlots.firstFree(device, listOf(smart))!!.apply {
+            unused = false
+            title = "Unrelated"
+        }
         DBHelper.store(smart)
-        DBHelper.store(slots[1])
-        val editor = VitaBridgeAlarmEditorSheet.show(activity, device, smart, false, {}, {}, {}, slots)
+        DBHelper.store(occupied)
+        val editor = VitaBridgeAlarmEditorSheet.show(activity, device, smart, false, {}, {}, {}, listOf(smart, occupied))
         assertTrue(editor.findViewById<View>(R.id.vb_alarm_smart)!!.performClick())
         editor.findViewById<View>(R.id.vb_alarm_save)!!.performClick()
         val updated = DBHelper.getAlarmsWithDefaults(device)
         assertTrue(updated[0].unused && !updated[0].enabled)
-        assertEquals("Unrelated", updated[1].title)
-        val regular = updated[2]
+        assertEquals("Unrelated", updated.single { it.position == 1 }.title)
+        val regular = updated.single { it.position == 2 }
         assertTrue(regular.enabled && !regular.unused && !regular.smartWakeup)
         assertEquals(null, regular.smartWakeupInterval)
         assertEquals("Train", regular.title)
@@ -245,26 +248,29 @@ class VitaBridgeAlarmEditorSheetTest : TestBase() {
         val slots = DBHelper.getAlarmsWithDefaults(device)
         val smart = slots[0].apply { unused = false; smartWakeup = true }
         DBHelper.store(smart)
-        assertEquals(null, AlarmSlots(device, slots[1], slots).smart)
-        val editor = VitaBridgeAlarmEditorSheet.show(activity, device, smart, false, {}, {}, {}, slots)
+        val regular1 = AlarmSlots.firstFree(device, listOf(smart))!!
+        assertEquals(null, AlarmSlots(device, regular1, listOf(smart, regular1)).smart)
+        val editor = VitaBridgeAlarmEditorSheet.show(activity, device, smart, false, {}, {}, {}, listOf(smart))
         editor.findViewById<View>(R.id.vb_alarm_smart)!!.performClick()
-        DBHelper.store(slots[1].apply { unused = false; title = "From watch" })
+        DBHelper.store(Alarm(smart.deviceId, smart.userId, 1, false, false, null, false,
+            AlarmModel.ALARM_ONCE.toInt(), 7, 0, false, "From watch", "", 0, true))
         editor.findViewById<View>(R.id.vb_alarm_save)!!.performClick()
         assertTrue(editor.isShowing)
-        assertEquals("From watch", DBHelper.getAlarmsWithDefaults(device)[1].title)
-        assertFalse(DBHelper.getAlarmsWithDefaults(device)[0].unused)
+        assertEquals("From watch", DBHelper.getAlarmsWithDefaults(device).single { it.position == 1 }.title)
+        assertFalse(DBHelper.getAlarmsWithDefaults(device).single { it.position == 0 }.unused)
         editor.dismiss()
-        slots.forEach { it.unused = false }
-        assertEquals(null, AlarmSlots(device, smart, slots).regular)
+        // Dynamic-slot device always provides a new regular destination on demand.
+        assertNotNull(AlarmSlots(device, smart, listOf(smart)).regular)
     }
 
     @Test
     fun missingSmartCommandLeavesFirstPositionRegularAndHidesControl() {
         val device = dedicatedDevice("54", "01")
         val slots = DBHelper.getAlarmsWithDefaults(device)
-        assertEquals(5, slots.size)
-        assertEquals(0, AlarmSlots.firstFree(device, slots)!!.position)
-        val editor = VitaBridgeAlarmEditorSheet.show(activity, device, slots[0], true, {}, {}, {}, slots)
+        assertEquals(0, slots.size)
+        val first = AlarmSlots.firstFree(device, slots)!!
+        assertEquals(0, first.position)
+        val editor = VitaBridgeAlarmEditorSheet.show(activity, device, first, true, {}, {}, {}, slots)
         assertEquals(null, editor.findViewById<View>(R.id.vb_alarm_smart))
         editor.dismiss()
     }

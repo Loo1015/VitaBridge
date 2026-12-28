@@ -251,6 +251,11 @@ public abstract class HuaweiCoordinator extends AbstractDeviceCoordinator {
     }
 
     @Override
+    public boolean supportsDynamicAlarmSlots(@NonNull final GBDevice device) {
+        return HuaweiDeviceStateManager.get(device).supportsEventAlarm();
+    }
+
+    @Override
     public int getContactsSlotCount(GBDevice device) {
         return HuaweiDeviceStateManager.get(device).getContactsSlotCount(device);
     }

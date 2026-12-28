@@ -1,7 +1,6 @@
 package nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.services;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -24,9 +23,16 @@ public class XiaomiCalendarReminderTest {
     }
 
     @Test
-    public void silentEventKeepsScheduleWithoutEncodingZero() throws IOException {
+    public void silentEventAlwaysEncodesRequiredZeroReminder() throws IOException {
         CalendarInfo silent = roundTrip(START - HOUR);
-        assertFalse(silent.hasNotifyMinutesBefore());
+        assertTrue(silent.hasTitle());
+        assertTrue(silent.hasDescription());
+        assertTrue(silent.hasLocation());
+        assertTrue(silent.hasStart());
+        assertTrue(silent.hasEnd());
+        assertTrue(silent.hasAllDay());
+        assertTrue(silent.hasNotifyMinutesBefore());
+        assertEquals(0, silent.getNotifyMinutesBefore());
         assertEquals("Meeting", silent.getTitle());
         assertEquals(START / 1000, silent.getStart());
         assertEquals((START + HOUR) / 1000, silent.getEnd());
@@ -50,7 +56,9 @@ public class XiaomiCalendarReminderTest {
     }
 
     @Test
-    public void expiredAndPostStartRemindersNeverBecomeUnsignedOffsets() throws IOException {
-        assertFalse(roundTrip(START - 1, START - HOUR, START + HOUR).hasNotifyMinutesBefore());
+    public void expiredAndPostStartRemindersFallBackToZero() throws IOException {
+        CalendarInfo info = roundTrip(START - 1, START - HOUR, START + HOUR);
+        assertTrue(info.hasNotifyMinutesBefore());
+        assertEquals(0, info.getNotifyMinutesBefore());
     }
 }

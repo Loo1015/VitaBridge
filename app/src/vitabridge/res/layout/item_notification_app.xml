@@ -86,7 +86,9 @@
             android:focusable="false"
             android:importantForAccessibility="no"
             android:visibility="gone"
-            app:buttonTint="@color/vb_button_primary_bg" />
+            app:buttonIconTint="@color/vb_button_primary_ink"
+            app:buttonTint="@color/vb_checkbox_tint"
+            app:useMaterialThemeColors="false" />
     </LinearLayout>
 
 </com.google.android.material.card.MaterialCardView>

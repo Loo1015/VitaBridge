@@ -620,7 +620,10 @@ public class DBHelper {
                 QueryBuilder<Alarm> qb = alarmDao.queryBuilder();
                 qb.where(
                         AlarmDao.Properties.UserId.eq(user.getId()),
-                        AlarmDao.Properties.DeviceId.eq(deviceId)).orderAsc(AlarmDao.Properties.Position).limit(alarmSlots - reservedSlots);
+                        AlarmDao.Properties.DeviceId.eq(deviceId)).orderAsc(AlarmDao.Properties.Position);
+                if (!coordinator.supportsDynamicAlarmSlots(gbDevice)) {
+                    qb.limit(alarmSlots - reservedSlots);
+                }
                 return qb.build().list();
             }
         } catch (Exception e) {
@@ -651,6 +654,28 @@ public class DBHelper {
      */
     public static void fillMissingAlarms(@NonNull GBDevice gbDevice, List<Alarm> alarms) {
         DeviceCoordinator coordinator = gbDevice.getDeviceCoordinator();
+        if (coordinator.supportsDynamicAlarmSlots(gbDevice)) {
+            if (coordinator.forcedSmartWakeup(gbDevice, 0)) {
+                boolean hasSlotZero = false;
+                for (Alarm alarm : alarms) {
+                    if (alarm.getPosition() == 0) {
+                        hasSlotZero = true;
+                        break;
+                    }
+                }
+                if (!hasSlotZero) {
+                    try (DBHandler db = GBApplication.acquireDB()) {
+                        DaoSession daoSession = db.getDaoSession();
+                        Alarm smartPlaceholder = AlarmUtils.createUnusedAlarm(daoSession, gbDevice, 0);
+                        smartPlaceholder.setSmartWakeup(true);
+                        alarms.add(0, smartPlaceholder);
+                    } catch (Exception e) {
+                        LOG.error("Error accessing database", e);
+                    }
+                }
+            }
+            return;
+        }
         int supportedNumAlarms = coordinator.getAlarmSlotCount(gbDevice);
         if (supportedNumAlarms > alarms.size()) {
             try (DBHandler db = GBApplication.acquireDB()) {

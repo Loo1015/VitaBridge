@@ -309,15 +309,16 @@ public class ConfigureAlarms extends AbstractGBActivity {
         }
         visibleAlarms.sort(Comparator.comparingInt(Alarm::getHour).thenComparingInt(Alarm::getMinute));
 
-        updateCapacityUi(visibleAlarms.size(), fullAlarmList.size());
+        updateCapacityUi(visibleAlarms.size(), fullAlarmList.size(), current);
         updateEmptyStateUi(visibleAlarms.isEmpty());
 
         mGBAlarmListAdapter.setAlarmList(visibleAlarms);
         mGBAlarmListAdapter.notifyDataSetChanged();
     }
 
-    private void updateCapacityUi(final int usedCount, final int totalSlots) {
-        if (totalSlots <= 0) {
+    private void updateCapacityUi(final int usedCount, final int totalSlots, final GBDevice current) {
+        if ((current != null && current.getDeviceCoordinator().supportsDynamicAlarmSlots(current))
+                || totalSlots <= 0) {
             capacityCard.setVisibility(View.GONE);
             fab.setAlpha(1.0f);
             return;
@@ -360,7 +361,8 @@ public class ConfigureAlarms extends AbstractGBActivity {
      */
     private void addAlarm() {
         final GBDevice current = resolveCurrentDevice();
-        final Alarm slot = current != null && VitaBridgeUiMode.isEnabled()
+        final Alarm slot = current != null
+                && (VitaBridgeUiMode.isEnabled() || current.getDeviceCoordinator().supportsDynamicAlarmSlots(current))
                 ? AlarmSlots.firstFree(current, fullAlarmList)
                 : fullAlarmList.stream().filter(Alarm::getUnused).findFirst().orElse(null);
         if (slot != null) {

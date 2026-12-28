@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:dslv="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/vb_bg_dialog_options"
+    android:padding="1dp">
+
+    <com.mobeta.android.dslv.DragSortListView
+        android:id="@android:id/list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/vb_bg_dialog_options_inner"
+        android:choiceMode="multipleChoice"
+        android:divider="@color/vb_hair"
+        android:dividerHeight="1dp"
+        android:drawSelectorOnTop="false"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:listSelector="@drawable/vb_drag_sort_list_selector"
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        dslv:drag_handle_id="@id/drag_handle"
+        dslv:float_background_color="@color/vb_sunk"
+        dslv:remove_enabled="false"
+        dslv:sort_enabled="true" />
+
+</FrameLayout>

@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.services;
 
 import static nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR;
 
+import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
 import org.slf4j.Logger;
@@ -27,14 +28,12 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
-import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
 import nodomain.freeyourgadget.gadgetbridge.model.CalendarEventSpec;
 import nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.Calendar;
 import nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.CalendarInfo;
 import nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.XiaomiProto;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiSupport;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
-import nodomain.freeyourgadget.gadgetbridge.util.StringUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.calendar.CalendarEvent;
 import nodomain.freeyourgadget.gadgetbridge.util.calendar.CalendarManager;
 
@@ -44,8 +43,12 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
     public static final int COMMAND_TYPE = 12;
 
     private static final int CMD_CALENDAR_SET = 1;
+    private static final int CMD_CALENDAR_WEAR_REQUEST = 2;
 
-    private static final int MAX_EVENTS = 50; // TODO confirm actual limit
+    static final int MAX_EVENTS = 20;
+    static final int MAX_TITLE_BYTES = 90;
+    static final int MAX_DESCRIPTION_BYTES = 45;
+    static final int MAX_LOCATION_BYTES = 60;
 
     private CalendarInfo.List lastSync;
 
@@ -55,7 +58,21 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
 
     @Override
     public void handleCommand(final XiaomiProto.Command cmd) {
-        LOG.warn("Unknown calendar command {}", cmd.getSubtype());
+        switch (cmd.getSubtype()) {
+            case CMD_CALENDAR_SET:
+                if (cmd.hasStatus() && cmd.getStatus() != 0) {
+                    LOG.warn("Calendar sync returned non-zero status {}", cmd.getStatus());
+                } else {
+                    LOG.debug("Got calendar sync ack, status={}", cmd.getStatus());
+                }
+                return;
+            case CMD_CALENDAR_WEAR_REQUEST:
+                LOG.debug("Device requested calendar sync");
+                syncCalendar(true);
+                return;
+            default:
+                LOG.warn("Unknown calendar command {}", cmd.getSubtype());
+        }
     }
 
     @Override
@@ -119,15 +136,14 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
             return;
         }
 
-        LOG.debug("Syncing {} calendar events (force={}, disabled={})", payload.getEventCount(), force, payload.getDisabled());
-        getSupport().sendCommand(
-                "sync calendar",
-                XiaomiProto.Command.newBuilder()
-                        .setType(COMMAND_TYPE)
-                        .setSubtype(CMD_CALENDAR_SET)
-                        .setCalendar(Calendar.newBuilder().setCalendarSync(payload))
-                        .build()
-        );
+        final XiaomiProto.Command command = XiaomiProto.Command.newBuilder()
+                .setType(COMMAND_TYPE)
+                .setSubtype(CMD_CALENDAR_SET)
+                .setCalendar(Calendar.newBuilder().setCalendarSync(payload))
+                .build();
+        LOG.debug("Syncing {} calendar events ({} bytes, force={}, disabled={})",
+                payload.getEventCount(), command.getSerializedSize(), force, payload.getDisabled());
+        getSupport().sendCommand("sync calendar", command);
         lastSync = payload;
     }
 
@@ -158,24 +174,55 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
 
     static CalendarInfo buildEvent(final CalendarEvent event, final long now) {
         final CalendarInfo.Builder builder = CalendarInfo.newBuilder()
-                .setTitle(StringUtils.ensureNotNull(event.getTitle()))
-                .setDescription(StringUtils.ensureNotNull(event.getDescription()))
-                .setLocation(StringUtils.ensureNotNull(event.getLocation()))
+                .setTitle(truncateUtf8Bytes(event.getTitle(), MAX_TITLE_BYTES))
+                .setDescription(truncateUtf8Bytes(event.getDescription(), MAX_DESCRIPTION_BYTES))
+                .setLocation(truncateUtf8Bytes(event.getLocation(), MAX_LOCATION_BYTES))
                 .setStart(event.getBeginSeconds())
                 .setEnd((int) (event.getEnd() / 1000))
                 .setAllDay(event.isAllDay());
 
-        // Xiaomi has one optional offset. Absence and an explicit zero (at start) are distinct.
-        // Reminder rows are unordered. Pick the next one, never an expired alarm.
+        // Xiaomi firmware treats tag 7 (reminder_minutes) as proto2 required int32 (default 0 in
+        // Mi Fitness v3.62.0). Omitting it causes the decoder to drop the entire CalendarInfo.List packet.
+        // Reminder rows are unordered. Pick the next upcoming one, falling back to 0 when none apply.
         long next = Long.MAX_VALUE;
         for (final long reminder : event.getRemindersAbsoluteTs()) {
             if (reminder >= now && reminder <= event.getBegin() && reminder < next) {
                 next = reminder;
             }
         }
-        if (next != Long.MAX_VALUE) {
-            builder.setNotifyMinutesBefore((int) TimeUnit.MILLISECONDS.toMinutes(event.getBegin() - next));
-        }
+        final int notifyMinutesBefore = (next != Long.MAX_VALUE)
+                ? (int) TimeUnit.MILLISECONDS.toMinutes(event.getBegin() - next)
+                : 0;
+        builder.setNotifyMinutesBefore(notifyMinutesBefore);
         return builder.build();
+    }
+
+    @VisibleForTesting
+    static String truncateUtf8Bytes(@Nullable final String value, final int maxBytes) {
+        if (value == null || value.isEmpty() || maxBytes <= 0) {
+            return "";
+        }
+        int byteCount = 0;
+        int i = 0;
+        final int len = value.length();
+        while (i < len) {
+            final int cp = value.codePointAt(i);
+            final int cpBytes;
+            if (cp <= 0x7F) {
+                cpBytes = 1;
+            } else if (cp <= 0x7FF) {
+                cpBytes = 2;
+            } else if (cp <= 0xFFFF) {
+                cpBytes = 3;
+            } else {
+                cpBytes = 4;
+            }
+            if (byteCount + cpBytes > maxBytes) {
+                return value.substring(0, i);
+            }
+            byteCount += cpBytes;
+            i += Character.charCount(cp);
+        }
+        return value;
     }
 }

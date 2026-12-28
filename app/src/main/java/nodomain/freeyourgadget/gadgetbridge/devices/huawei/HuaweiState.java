@@ -976,7 +976,7 @@ public class HuaweiState {
     public int getAlarmSlotCount(GBDevice gbDevice) {
         int alarmCount = 0;
         if (supportsEventAlarm())
-            alarmCount += 5; // Always five event alarms
+            alarmCount += 5;
         if (supportsSmartAlarm(gbDevice))
             alarmCount += 1; // Always a single smart alarm
         return alarmCount;

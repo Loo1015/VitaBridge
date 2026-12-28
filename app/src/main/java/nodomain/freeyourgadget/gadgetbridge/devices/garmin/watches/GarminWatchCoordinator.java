@@ -36,6 +36,11 @@ public abstract class GarminWatchCoordinator extends GarminCoordinator {
     }
 
     @Override
+    public boolean supportsDynamicAlarmSlots(@NonNull final GBDevice device) {
+        return getAlarmSlotCount(device) > 0;
+    }
+
+    @Override
     public boolean supportsAlarmSounds(@NonNull final GBDevice device) {
         return true;
     }

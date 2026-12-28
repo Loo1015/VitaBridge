@@ -106,7 +106,11 @@ class VitaBridgeDialogsAndTealPolishTest : TestBase() {
         val notifRow = inflater.inflate(R.layout.item_notification_app, null)
         val checkbox = notifRow.findViewById<MaterialCheckBox>(R.id.notification_app_checkbox)
         assertNotNull(checkbox)
-        assertEquals(expectedBg, checkbox.buttonTintList?.defaultColor)
+        assertEquals(
+            expectedBg,
+            checkbox.buttonTintList?.getColorForState(intArrayOf(android.R.attr.state_checked), 0),
+        )
+        assertEquals(expectedInk, checkbox.buttonIconTintList?.defaultColor)
     }
 
     @Test

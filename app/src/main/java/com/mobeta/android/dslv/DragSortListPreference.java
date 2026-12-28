@@ -127,22 +127,28 @@ public class DragSortListPreference extends ListPreference {
     }
 
     CharSequence[] restoreEntries() {
+        entryChecked.clear();
 
         ArrayList<CharSequence> orderedList = new ArrayList<>();
 
         // Initially populated with all of the values in the determined list.
         CharSequence[] values = decodeValue(getValue());
-        for (CharSequence value : values) {
-            orderedList.add(value);
-            entryChecked.put(value, true);
+        if (values != null) {
+            for (CharSequence value : values) {
+                orderedList.add(value);
+                entryChecked.put(value, true);
+            }
         }
 
         // This loop sets the default states, and adds to the name list if not
         // on the list.
-        for (CharSequence value : getEntryValues()) {
-            if (!orderedList.contains(value)) {
-                orderedList.add(value);
-                entryChecked.put(value, false);
+        CharSequence[] entryValues = getEntryValues();
+        if (entryValues != null) {
+            for (CharSequence value : entryValues) {
+                if (!orderedList.contains(value)) {
+                    orderedList.add(value);
+                    entryChecked.put(value, false);
+                }
             }
         }
 
