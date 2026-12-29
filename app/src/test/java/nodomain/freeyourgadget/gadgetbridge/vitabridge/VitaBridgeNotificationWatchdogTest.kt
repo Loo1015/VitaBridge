@@ -18,6 +18,7 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.app.NotificationManager
 import android.content.Context
+import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppSendState
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationType
 import org.junit.After
@@ -41,21 +42,49 @@ class VitaBridgeNotificationWatchdogTest {
     }
 
     @Test
-    fun localOnly_forwardedInVitaBridgeUiModeForDomesticApps() {
-        assertFalse(
-            VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
-                isLocalOnly = true,
-                forwardLocalOnly = false,
-                type = NotificationType.GENERIC_EMAIL,
-                vitaBridgeUiEnabled = true,
-            )
-        )
+    fun localOnly_forwardedInVitaBridgeUiModeOnlyWhenExplicitlyAllowed() {
         assertFalse(
             VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
                 isLocalOnly = true,
                 forwardLocalOnly = false,
                 type = NotificationType.UNKNOWN,
                 vitaBridgeUiEnabled = true,
+                sendState = NotificationAppSendState.ALWAYS,
+            )
+        )
+        assertTrue(
+            VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
+                isLocalOnly = true,
+                forwardLocalOnly = false,
+                type = NotificationType.GENERIC_EMAIL,
+                vitaBridgeUiEnabled = true,
+                sendState = NotificationAppSendState.DEFAULT,
+            )
+        )
+        assertTrue(
+            VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
+                isLocalOnly = true,
+                forwardLocalOnly = false,
+                type = NotificationType.UNKNOWN,
+                vitaBridgeUiEnabled = true,
+            )
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
+                isLocalOnly = true,
+                forwardLocalOnly = true,
+                type = NotificationType.UNKNOWN,
+                vitaBridgeUiEnabled = true,
+                sendState = NotificationAppSendState.DEFAULT,
+            )
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
+                isLocalOnly = true,
+                forwardLocalOnly = false,
+                type = NotificationType.WECHAT,
+                vitaBridgeUiEnabled = true,
+                sendState = NotificationAppSendState.DEFAULT,
             )
         )
     }

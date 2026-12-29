@@ -54,15 +54,52 @@ public class SendNotificationRequest extends Request {
         return sentMsgId;
     }
 
+    public boolean hasPacket() {
+        return this.packet != null;
+    }
+
+    public static boolean hasDisplayableText(String... values) {
+        if (values == null) {
+            return false;
+        }
+        for (String value : values) {
+            if (value != null && !value.trim().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static byte getNotificationType(NotificationType type) {
         return HuaweiNotificationHelper.resolveNotificationType(type);
     }
     
     public void buildNotificationTLVFromNotificationSpec(NotificationSpec notificationSpec) {
+        if (notificationSpec == null || !hasDisplayableText(
+                notificationSpec.getTitle(),
+                notificationSpec.getSender(),
+                notificationSpec.getBody(),
+                notificationSpec.getSubject(),
+                notificationSpec.getConversationTitle(),
+                notificationSpec.getConversationBody()
+        )) {
+            this.packet = null;
+            this.sentMsgId = -1;
+            LOG.info("Skipping empty Huawei notification packet for {}",
+                    notificationSpec != null ? notificationSpec.getSourceAppId() : "null");
+            return;
+        }
         final int contentLength = supportProvider.getDeviceState().getContentLength();
         String title = HuaweiNotificationHelper.resolveTitle(notificationSpec, contentLength);
         String sender = HuaweiNotificationHelper.resolveSender(notificationSpec, contentLength);
         String body = HuaweiNotificationHelper.resolveBody(notificationSpec, contentLength);
+        if (!hasDisplayableText(title, sender, body)) {
+            this.packet = null;
+            this.sentMsgId = -1;
+            LOG.info("Skipping Huawei notification packet with blank resolved text for {}",
+                    notificationSpec.getSourceAppId());
+            return;
+        }
 
         String replyKey = "";
         final boolean hasActions = (null != notificationSpec.getAttachedActions() && !notificationSpec.getAttachedActions().isEmpty());
@@ -218,6 +255,9 @@ public class SendNotificationRequest extends Request {
 
     @Override
     protected List<byte[]> createRequest() throws RequestCreationException {
+        if (this.packet == null) {
+            return java.util.Collections.emptyList();
+        }
         try {
             return this.packet.serialize();
         } catch (HuaweiPacket.CryptoException e) {

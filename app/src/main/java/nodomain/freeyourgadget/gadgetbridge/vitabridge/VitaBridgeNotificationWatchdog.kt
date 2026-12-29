@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener
 import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.CompiledNotificationAppConfig
+import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppSendState
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationType
@@ -382,23 +383,27 @@ object VitaBridgeNotificationWatchdog {
             forwardLocalOnly = appConfig?.config?.forwardLocalOnly == true,
             type = type,
             vitaBridgeUiEnabled = VitaBridgeUiMode.isEnabled(),
+            sendState = appConfig?.config?.sendState ?: NotificationAppSendState.DEFAULT,
         )
     }
 
     @JvmStatic
+    @JvmOverloads
     fun shouldIgnoreLocalOnly(
         isLocalOnly: Boolean,
         forwardLocalOnly: Boolean,
         type: NotificationType?,
         vitaBridgeUiEnabled: Boolean,
+        sendState: NotificationAppSendState = NotificationAppSendState.DEFAULT,
     ): Boolean {
         if (!isLocalOnly) {
             return false
         }
-        if (vitaBridgeUiEnabled) {
+        if (forwardLocalOnly) {
             return false
         }
-        if (forwardLocalOnly) {
+        // Only bypass FLAG_LOCAL_ONLY in VitaBridge UI mode when the user explicitly opted the app in.
+        if (vitaBridgeUiEnabled && sendState == NotificationAppSendState.ALWAYS) {
             return false
         }
         return type != NotificationType.WECHAT &&
