@@ -13,6 +13,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -334,21 +335,42 @@ public class SoundcoreProtocolImplV1 extends AbstractSoundcoreProtocol {
         return decodeStandardEarbudDeviceInfo(payload, 6);
     }
 
+    /** Offset of the charging-case battery byte within CMD_GET_DEVICE_INFO payload, or -1 if none. */
+    protected int getDeviceInfoCaseBatteryOffset() {
+        return -1;
+    }
+
     protected final GBDeviceEvent[] decodeStandardEarbudDeviceInfo(final byte[] payload, final int firmwareOffset) {
         if (payload == null || firmwareOffset > payload.length - 26) {
             return new GBDeviceEvent[0];
         }
 
         final GBDeviceEvent[] batteryEvents = handleBatteryInfo(new byte[]{payload[2], payload[3]});
-        return new GBDeviceEvent[]{
-            batteryEvents[0],
-            batteryEvents[1],
-            buildVersionInfo(
+        if (firmwareOffset == 6 && batteryEvents.length >= 2) {
+            applyDeviceInfoChargingFlag((GBDeviceEventBatteryInfo) batteryEvents[0], payload[4]);
+            applyDeviceInfoChargingFlag((GBDeviceEventBatteryInfo) batteryEvents[1], payload[5]);
+        }
+
+        final List<GBDeviceEvent> events = new ArrayList<>(4);
+        Collections.addAll(events, batteryEvents);
+        final int caseOffset = getDeviceInfoCaseBatteryOffset();
+        if (caseOffset >= 0 && payload.length > caseOffset) {
+            events.add(buildBatteryInfo(battery_case, decodeBatteryLevel(payload[caseOffset])));
+        }
+        events.add(buildVersionInfo(
                 readString(payload, firmwareOffset, 5), // firmware1
                 readString(payload, firmwareOffset + 5, 5), // firmware2
                 readString(payload, firmwareOffset + 10, 16) // serialnumber
-            )
-        };
+        ));
+        return events.toArray(new GBDeviceEvent[0]);
+    }
+
+    private void applyDeviceInfoChargingFlag(final GBDeviceEventBatteryInfo info, final byte flag) {
+        if (flag == 0x01) {
+            info.state = BatteryState.BATTERY_CHARGING;
+        } else if (flag == 0x00) {
+            info.state = BatteryState.BATTERY_NORMAL;
+        }
     }
 
     /** Hook for the device-specific CMD_GET_EXTENDED_INFO payload layout. */
@@ -363,9 +385,13 @@ public class SoundcoreProtocolImplV1 extends AbstractSoundcoreProtocol {
 
     /** Converts a raw battery value using the concrete device model's encoding. */
     protected final int decodeBatteryLevel(final byte rawValue) {
+        final int unsigned = Byte.toUnsignedInt(rawValue);
+        if (unsigned == 0xFF) {
+            return GBDevice.BATTERY_UNKNOWN;
+        }
         final SoundcoreEarbudsCoordinator.BatteryProperties settings =
                 ((SoundcoreEarbudsCoordinator) getDevice().getDeviceCoordinator()).getBatteryProperties();
-        return (rawValue + settings.getOffset()) * settings.getMultiplier();
+        return clamp((unsigned + settings.getOffset()) * settings.getMultiplier(), 0, 100);
     }
 
     /** Builds a battery event for devices, such as Q30, with one battery value. */

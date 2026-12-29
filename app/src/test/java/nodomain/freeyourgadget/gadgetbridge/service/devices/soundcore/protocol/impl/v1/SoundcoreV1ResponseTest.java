@@ -18,8 +18,11 @@ import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventBatteryInf
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventVersionInfo;
 import nodomain.freeyourgadget.gadgetbridge.devices.MockCoordinatorDependencies;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.model.BatteryState;
 import nodomain.freeyourgadget.gadgetbridge.devices.soundcore.SoundcoreAeroFit2Coordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.soundcore.SoundcoreLiberty3ProCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.soundcore.SoundcoreLiberty4NCCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.soundcore.devices.SoundcoreLiberty4NCProtocol;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.soundcore.devices.SoundcoreLibertyProtocol;
 
 public class SoundcoreV1ResponseTest {
@@ -211,6 +214,101 @@ public class SoundcoreV1ResponseTest {
         assertEquals(4, protocol.lastEqualizer.getIndex());
         assertArrayEquals(new int[]{3, 3, -2, -2, 0, 2, 3, 4, 0},
                 protocol.lastEqualizer.getBands());
+    }
+
+    @Test
+    public void liberty4NcDecodesCaseBatteryAndChargingFromDeviceInfo() {
+        final SoundcoreLiberty4NCProtocol protocol = new SoundcoreLiberty4NCProtocol(liberty4NcDevice());
+        final byte[] info = buildLiberty4NcDeviceInfoPayload((byte) 5, (byte) 5, (byte) 1, (byte) 1, (byte) 4);
+
+        final GBDeviceEvent[] events = protocol.decodeResponse(
+                devicePacket(SoundcoreProtocolImplV1.CMD_GET_DEVICE_INFO, info)
+        );
+
+        assertEquals(4, events.length);
+        final GBDeviceEventBatteryInfo left = (GBDeviceEventBatteryInfo) events[0];
+        final GBDeviceEventBatteryInfo right = (GBDeviceEventBatteryInfo) events[1];
+        final GBDeviceEventBatteryInfo caseBattery = (GBDeviceEventBatteryInfo) events[2];
+        final GBDeviceEventVersionInfo version = (GBDeviceEventVersionInfo) events[3];
+        assertEquals(1, left.batteryIndex);
+        assertEquals(100, left.level);
+        assertEquals(BatteryState.BATTERY_CHARGING, left.state);
+        assertEquals(2, right.batteryIndex);
+        assertEquals(100, right.level);
+        assertEquals(BatteryState.BATTERY_CHARGING, right.state);
+        assertEquals(0, caseBattery.batteryIndex);
+        assertEquals(80, caseBattery.level);
+        assertEquals("07.61", version.fwVersion);
+    }
+
+    @Test
+    public void liberty4NcReportsUnknownCaseBatteryWhenUnavailable() {
+        final SoundcoreLiberty4NCProtocol protocol = new SoundcoreLiberty4NCProtocol(liberty4NcDevice());
+        final byte[] info = buildLiberty4NcDeviceInfoPayload((byte) 5, (byte) 4, (byte) 0, (byte) 0, (byte) 0xFF);
+
+        final GBDeviceEvent[] events = protocol.decodeResponse(
+                devicePacket(SoundcoreProtocolImplV1.CMD_GET_DEVICE_INFO, info)
+        );
+
+        assertEquals(4, events.length);
+        assertEquals(BatteryState.BATTERY_NORMAL, ((GBDeviceEventBatteryInfo) events[0]).state);
+        assertEquals(BatteryState.BATTERY_NORMAL, ((GBDeviceEventBatteryInfo) events[1]).state);
+        final GBDeviceEventBatteryInfo caseBattery = (GBDeviceEventBatteryInfo) events[2];
+        assertEquals(0, caseBattery.batteryIndex);
+        assertEquals(GBDevice.BATTERY_UNKNOWN, caseBattery.level);
+    }
+
+    @Test
+    public void liberty4NcBatteryNotificationDoesNotOverwriteCaseBattery() {
+        final SoundcoreLiberty4NCProtocol protocol = new SoundcoreLiberty4NCProtocol(liberty4NcDevice());
+
+        final GBDeviceEvent[] events = protocol.decodeResponse(
+                devicePacket(SoundcoreProtocolImplV1.CMD_NOTIFY_BATTERY_INFO, new byte[]{4, 5, 4, 5})
+        );
+
+        assertEquals(2, events.length);
+        assertEquals(1, ((GBDeviceEventBatteryInfo) events[0]).batteryIndex);
+        assertEquals(80, ((GBDeviceEventBatteryInfo) events[0]).level);
+        assertEquals(2, ((GBDeviceEventBatteryInfo) events[1]).batteryIndex);
+        assertEquals(100, ((GBDeviceEventBatteryInfo) events[1]).level);
+    }
+
+    @Test
+    public void unavailableBatteryByteMapsToUnknownAcrossEncodings() {
+        final TestLibertyProtocol liberty = new TestLibertyProtocol();
+        assertEquals(GBDevice.BATTERY_UNKNOWN, liberty.decodeBatteryLevel((byte) 0xFF));
+
+        final GBDevice aeroFitDevice = org.mockito.Mockito.mock(GBDevice.class);
+        org.mockito.Mockito.when(aeroFitDevice.getDeviceCoordinator()).thenReturn(new SoundcoreAeroFit2Coordinator());
+        final SoundcoreProtocolImplV1 aeroFit = new SoundcoreAeroFit2Coordinator().createProtocol(aeroFitDevice);
+        assertEquals(GBDevice.BATTERY_UNKNOWN, aeroFit.decodeBatteryLevel((byte) 0xFF));
+    }
+
+    private static byte[] buildLiberty4NcDeviceInfoPayload(
+            final byte leftLevel,
+            final byte rightLevel,
+            final byte leftCharging,
+            final byte rightCharging,
+            final byte caseLevel
+    ) {
+        final byte[] info = new byte[159];
+        info[0] = 1;
+        info[1] = 1;
+        info[2] = leftLevel;
+        info[3] = rightLevel;
+        info[4] = leftCharging;
+        info[5] = rightCharging;
+        putAscii(info, 6, "07.61");
+        putAscii(info, 11, "07.61");
+        putAscii(info, 16, "0000000000000000");
+        info[139] = caseLevel;
+        return info;
+    }
+
+    private static GBDevice liberty4NcDevice() {
+        final GBDevice device = org.mockito.Mockito.mock(GBDevice.class);
+        org.mockito.Mockito.when(device.getDeviceCoordinator()).thenReturn(new SoundcoreLiberty4NCCoordinator());
+        return device;
     }
 
     private static void putAscii(final byte[] target, final int offset, final String value) {
