@@ -100,6 +100,7 @@ public class DeviceSettingsPreferenceConst {
     public static final String PREF_CALENDAR_SYNC_WORKING_LOCATION = "calendar_sync_working_location";
     public static final String PREF_CALENDAR_SYNC_COLOR_BLACKLIST = "calendar_sync_color_blacklist";
     public static final String PREF_CALENDAR_SYNC_EVENT_REMINDERS = "calendar_sync_event_reminders";
+    public static final String PREF_CALENDAR_STRIP_EMOJIS = "calendar_strip_emojis";
     public static final String PREF_TIME_SYNC = "time_sync";
     public static final String PREF_KEEP_ACTIVITY_DATA_ON_DEVICE = "keep_activity_data_on_device";
     public static final String PREF_FETCH_UNKNOWN_FILES = "fetch_unknown_files";

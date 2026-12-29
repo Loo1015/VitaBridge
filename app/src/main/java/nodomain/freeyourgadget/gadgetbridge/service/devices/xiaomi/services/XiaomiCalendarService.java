@@ -45,7 +45,7 @@ public class XiaomiCalendarService extends AbstractXiaomiService {
     private static final int CMD_CALENDAR_SET = 1;
     private static final int CMD_CALENDAR_WEAR_REQUEST = 2;
 
-    static final int MAX_EVENTS = 20;
+    public static final int MAX_EVENTS = 20;
     static final int MAX_TITLE_BYTES = 90;
     static final int MAX_DESCRIPTION_BYTES = 45;
     static final int MAX_LOCATION_BYTES = 60;

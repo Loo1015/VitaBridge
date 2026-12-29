@@ -1271,6 +1271,7 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
             addPreferenceHandlerFor(PREF_CALENDAR_SYNC_ALL_DAY);
             addPreferenceHandlerFor(PREF_CALENDAR_SYNC_WORKING_LOCATION);
             addPreferenceHandlerFor(PREF_CALENDAR_SYNC_EVENT_REMINDERS);
+            addPreferenceHandlerFor(PREF_CALENDAR_STRIP_EMOJIS);
         }
 
         addPreferenceHandlerFor(PREF_ATC_BLE_OEPL_MODEL);
@@ -1614,10 +1615,19 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
         final EditTextPreference calendarLookahead = findPreference(DeviceSettingsPreferenceConst.PREF_CALENDAR_LOOKAHEAD_DAYS);
         if (calendarLookahead != null) {
             setInputTypeFor(DeviceSettingsPreferenceConst.PREF_CALENDAR_LOOKAHEAD_DAYS, InputType.TYPE_CLASS_NUMBER);
-            calendarLookahead.setSummaryProvider(new GBSimpleSummaryProvider(
-                    requireContext().getString(R.string.pref_summary_calendar_lookahead, "7"),
-                    R.string.pref_summary_calendar_lookahead
-            ));
+            final int maxCalendarEvents = coordinator.getMaxCalendarEvents(device);
+            if (maxCalendarEvents > 0) {
+                calendarLookahead.setSummaryProvider((Preference.SummaryProvider<EditTextPreference>) preference -> {
+                    final String text = preference.getText();
+                    final String days = (text == null || text.trim().isEmpty()) ? "7" : text.trim();
+                    return preference.getContext().getString(R.string.vb_pref_summary_calendar_lookahead_capped, days, maxCalendarEvents);
+                });
+            } else {
+                calendarLookahead.setSummaryProvider(new GBSimpleSummaryProvider(
+                        requireContext().getString(R.string.pref_summary_calendar_lookahead, "7"),
+                        R.string.pref_summary_calendar_lookahead
+                ));
+            }
         }
 
         setInputTypeFor(HuamiConst.PREF_BUTTON_ACTION_BROADCAST_DELAY, InputType.TYPE_CLASS_NUMBER);

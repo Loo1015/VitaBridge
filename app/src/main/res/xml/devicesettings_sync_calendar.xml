@@ -71,4 +71,12 @@
         android:layout="@layout/preference_checkbox"
         android:summary="@string/pref_summary_calendar_sync_working_location"
         android:title="@string/pref_title_calendar_sync_working_location" />
+    <SwitchPreferenceCompat
+        android:defaultValue="false"
+        android:dependency="sync_calendar"
+        android:icon="@drawable/ic_calendar_sync"
+        android:key="calendar_strip_emojis"
+        android:layout="@layout/preference_checkbox"
+        android:summary="@string/vb_pref_summary_calendar_strip_emojis"
+        android:title="@string/vb_pref_title_calendar_strip_emojis" />
 </androidx.preference.PreferenceScreen>

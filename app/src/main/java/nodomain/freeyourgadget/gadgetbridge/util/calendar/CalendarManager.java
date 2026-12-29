@@ -179,6 +179,59 @@ public class CalendarManager {
         return new SelectionQuery(selection.toString(), selectionArgsList.toArray(new String[0]));
     }
 
+    private static final Pattern KEYCAP_EMOJI_PATTERN = Pattern.compile("[0-9#*]\\uFE0F?\\u20E3");
+    private static final Pattern EMOJI_TAG_PATTERN = Pattern.compile("\\uDB40[\\uDC20-\\uDC7F]");
+
+    @VisibleForTesting
+    @Nullable
+    static String stripEmojis(@Nullable final String text, final boolean preserveNonBlankFallback) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+        String withoutSequences = KEYCAP_EMOJI_PATTERN.matcher(text).replaceAll("");
+        withoutSequences = EMOJI_TAG_PATTERN.matcher(withoutSequences).replaceAll("");
+
+        final StringBuilder sb = new StringBuilder(withoutSequences.length());
+        for (int i = 0; i < withoutSequences.length(); ) {
+            final int cp = withoutSequences.codePointAt(i);
+            final int charCount = Character.charCount(cp);
+            if (!isEmojiCodePoint(cp)) {
+                sb.appendCodePoint(cp);
+            }
+            i += charCount;
+        }
+
+        final String[] lines = sb.toString().replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        final StringBuilder normalized = new StringBuilder(sb.length());
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                normalized.append('\n');
+            }
+            normalized.append(lines[i].replaceAll("[ \\t]{2,}", " ").replaceAll("^[ \\t]+|[ \\t]+$", ""));
+        }
+        final String cleaned = normalized.toString().trim();
+        if (preserveNonBlankFallback && cleaned.isEmpty() && !text.trim().isEmpty()) {
+            return text.trim();
+        }
+        return cleaned;
+    }
+
+    private static boolean isEmojiCodePoint(final int cp) {
+        return (cp >= 0x1F000 && cp <= 0x1FAFF)
+                || (cp >= 0x2600 && cp <= 0x27BF)
+                || cp == 0x231A
+                || cp == 0x231B
+                || (cp >= 0x23E9 && cp <= 0x23FA)
+                || cp == 0x200D
+                || cp == 0xFE0F
+                || cp == 0xFE0E
+                || cp == 0x20E3
+                || cp == 0x203C
+                || cp == 0x2049
+                || cp == 0x2B50
+                || cp == 0x2B55;
+    }
+
     public static boolean isCalendarSyncPreference(@Nullable final String config) {
         if (config == null) {
             return false;
@@ -194,7 +247,8 @@ public class CalendarManager {
                  DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_FOCUS_TIME,
                  DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_ALL_DAY,
                  DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_WORKING_LOCATION,
-                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_EVENT_REMINDERS -> true;
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_EVENT_REMINDERS,
+                 DeviceSettingsPreferenceConst.PREF_CALENDAR_STRIP_EMOJIS -> true;
             default -> false;
         };
     }
@@ -301,6 +355,7 @@ public class CalendarManager {
         };
 
         final Prefs prefs = new Prefs(GBApplication.getDeviceSpecificSharedPrefs(deviceAddress));
+        final boolean stripEmojis = prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_STRIP_EMOJIS, false);
         final EventFilterSettings filters = resolveEventFilterSettings(prefs);
         final SelectionQuery query = buildEventSelection(filters);
 
@@ -319,14 +374,17 @@ public class CalendarManager {
                             evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.DURATION))
                     );
 
+                    final String rawTitle = evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.TITLE));
+                    final String rawDescription = evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.DESCRIPTION));
+                    final String rawLocation = evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.EVENT_LOCATION));
                     CalendarEvent calEvent = new CalendarEvent(
                             start,
                             end,
                             evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances._ID)),
                             evtCursor.getLong(evtCursor.getColumnIndexOrThrow(Instances.EVENT_ID)),
-                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.TITLE)),
-                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.DESCRIPTION)),
-                            evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.EVENT_LOCATION)),
+                            stripEmojis ? stripEmojis(rawTitle, true) : rawTitle,
+                            stripEmojis ? stripEmojis(rawDescription, false) : rawDescription,
+                            stripEmojis ? stripEmojis(rawLocation, false) : rawLocation,
                             evtCursor.getString(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_DISPLAY_NAME)),
                             evtCursor.getString(evtCursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)),
                             evtCursor.getInt(evtCursor.getColumnIndexOrThrow(Instances.CALENDAR_COLOR)),
@@ -406,6 +464,8 @@ public class CalendarManager {
         };
         final List<CalendarEvent> birthdays = new LinkedList<>();
         final LocalDate maxDate = LocalDate.now().plusDays(lookaheadDays);
+        final boolean stripEmojis = new Prefs(GBApplication.getDeviceSpecificSharedPrefs(deviceAddress))
+                .getBoolean(DeviceSettingsPreferenceConst.PREF_CALENDAR_STRIP_EMOJIS, false);
 
         try (Cursor birthdayCursor = mContext.getContentResolver().query(ContactsContract.Data.CONTENT_URI, projection, selection, selectionArgs, ContactsContract.CommonDataKinds.Event.START_DATE + " ASC")) {
             if (birthdayCursor == null || birthdayCursor.getCount() == 0) {
@@ -424,12 +484,13 @@ public class CalendarManager {
                 // timestamp at the UTC midnight boundary
                 final long startTimestampUtc = DateTimeUtils.dayStartUtc(birthday).getTime();
 
+                final String rawBirthdayTitle = mContext.getString(R.string.contact_birthday, displayName);
                 birthdays.add(new CalendarEvent(
                         startTimestampUtc,
                         startTimestampUtc + 86400000L - 1L,
                         contactId.hashCode(),
                         contactId.hashCode(),
-                        mContext.getString(R.string.contact_birthday, displayName),
+                        stripEmojis ? stripEmojis(rawBirthdayTitle, true) : rawBirthdayTitle,
                         null,
                         null,
                         mContext.getString(R.string.birthdays),

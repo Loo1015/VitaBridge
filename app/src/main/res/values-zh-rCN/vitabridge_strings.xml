@@ -1117,4 +1117,7 @@
     <string name="vb_devices_battery_right_short">右耳</string>
     <string name="vb_devices_battery_case_short">充电盒</string>
     <string name="vb_devices_battery_multi_title">电量明细</string>
+    <string name="vb_pref_summary_calendar_lookahead_capped">最多提前 %1$s 天同步日程（设备上限 %2$d 条未来日程）</string>
+    <string name="vb_pref_title_calendar_strip_emojis">同步日程时移除 Emoji</string>
+    <string name="vb_pref_summary_calendar_strip_emojis">移除日程标题、备注和地点中的 Emoji，避免在不支持显示的手环上变成空白方框</string>
 </resources>

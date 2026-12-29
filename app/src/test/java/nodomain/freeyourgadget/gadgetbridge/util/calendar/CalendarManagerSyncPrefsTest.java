@@ -20,14 +20,20 @@ import java.util.Set;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
+import nodomain.freeyourgadget.gadgetbridge.devices.evenrealities.G1DeviceCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.devices.moyoung.AbstractMoyoungDeviceCoordinator;
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase;
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
+
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
 
 public class CalendarManagerSyncPrefsTest extends TestBase {
     private static final String TEST_DEVICE_ADDRESS = "00:11:22:33:44:55";
 
     @Test
-    public void isCalendarSyncPreferenceMatchesAllElevenGenericKeys() {
+    public void isCalendarSyncPreferenceMatchesAllTwelveGenericKeys() {
         assertTrue(CalendarManager.isCalendarSyncPreference(DeviceSettingsPreferenceConst.PREF_SYNC_CALENDAR));
         assertTrue(CalendarManager.isCalendarSyncPreference(GBPrefs.CALENDAR_BLACKLIST));
         assertTrue(CalendarManager.isCalendarSyncPreference(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_COLOR_BLACKLIST));
@@ -39,6 +45,7 @@ public class CalendarManagerSyncPrefsTest extends TestBase {
         assertTrue(CalendarManager.isCalendarSyncPreference(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_ALL_DAY));
         assertTrue(CalendarManager.isCalendarSyncPreference(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_WORKING_LOCATION));
         assertTrue(CalendarManager.isCalendarSyncPreference(DeviceSettingsPreferenceConst.PREF_CALENDAR_SYNC_EVENT_REMINDERS));
+        assertTrue(CalendarManager.isCalendarSyncPreference(DeviceSettingsPreferenceConst.PREF_CALENDAR_STRIP_EMOJIS));
 
         assertFalse(CalendarManager.isCalendarSyncPreference(null));
         assertFalse(CalendarManager.isCalendarSyncPreference(""));
@@ -135,6 +142,27 @@ public class CalendarManagerSyncPrefsTest extends TestBase {
         assertTrue(CalendarManager.isExtendedPropertyTypeBlacklisted("WORKING_LOCATION", false, true));
         assertFalse(CalendarManager.isExtendedPropertyTypeBlacklisted("WORKING_LOCATION", true, false));
         assertFalse(CalendarManager.isExtendedPropertyTypeBlacklisted("DEFAULT", true, true));
+    }
+
+    @Test
+    public void stripEmojisRemovesSymbolsWhilePreservingNormalTextAndFallback() {
+        assertEquals("Gym — Leg Day", CalendarManager.stripEmojis("🏋️ Gym — Leg Day 💪", true));
+        assertEquals("开会 10:00 (2楼)", CalendarManager.stripEmojis("开会 📅 10:00 (2楼)", true));
+        assertEquals("First #2 *Note*", CalendarManager.stripEmojis("1️⃣ First #2 *Note*", true));
+        assertEquals("Team Sync", CalendarManager.stripEmojis("Team 🇺🇸 Sync 👨‍👩‍👧‍👦", true));
+        assertEquals("Line 1\nLine 2", CalendarManager.stripEmojis("Line 1 🎉\r\n  🔥 Line 2  ", false));
+        assertEquals("🎉🎂", CalendarManager.stripEmojis("🎉🎂", true));
+        assertEquals("", CalendarManager.stripEmojis("🎉🎂", false));
+        assertEquals(null, CalendarManager.stripEmojis(null, true));
+        assertEquals("", CalendarManager.stripEmojis("", true));
+    }
+
+    @Test
+    public void coordinatorsWithFixedCalendarCapsExposeTheirLimits() {
+        final GBDevice device = mock(GBDevice.class);
+        assertEquals(8, new G1DeviceCoordinator().getMaxCalendarEvents(device));
+        final AbstractMoyoungDeviceCoordinator moyoung = mock(AbstractMoyoungDeviceCoordinator.class, CALLS_REAL_METHODS);
+        assertEquals(12, moyoung.getMaxCalendarEvents(device));
     }
 
     private static void insertInstanceRow(

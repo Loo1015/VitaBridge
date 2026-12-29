@@ -99,4 +99,12 @@ fun DeviceSettingsScope.syncCalendar() {
         defaultValue = true,
         dependency = "sync_calendar",
     )
+    switchSetting(
+        key = "calendar_strip_emojis",
+        title = R.string.vb_pref_title_calendar_strip_emojis,
+        summary = R.string.vb_pref_summary_calendar_strip_emojis,
+        icon = R.drawable.ic_calendar_sync,
+        defaultValue = false,
+        dependency = "sync_calendar",
+    )
 }

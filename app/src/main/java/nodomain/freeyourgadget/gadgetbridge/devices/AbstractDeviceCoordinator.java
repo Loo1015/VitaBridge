@@ -833,6 +833,11 @@ public abstract class AbstractDeviceCoordinator implements DeviceCoordinator {
     }
 
     @Override
+    public int getMaxCalendarEvents(@NonNull final GBDevice device) {
+        return 0;
+    }
+
+    @Override
     public boolean supportsDebugLogs(@NonNull GBDevice device) {
         return false;
     }

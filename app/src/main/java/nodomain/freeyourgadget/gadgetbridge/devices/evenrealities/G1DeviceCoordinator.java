@@ -240,4 +240,9 @@ public class G1DeviceCoordinator extends AbstractBLEDeviceCoordinator {
     public boolean supportsCalendarEvents(@NonNull final GBDevice device) {
         return true;
     }
+
+    @Override
+    public int getMaxCalendarEvents(@NonNull final GBDevice device) {
+        return G1Constants.MAX_CALENDAR_EVENTS;
+    }
 }

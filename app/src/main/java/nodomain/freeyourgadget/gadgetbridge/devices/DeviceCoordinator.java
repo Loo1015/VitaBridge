@@ -936,6 +936,11 @@ public interface DeviceCoordinator {
     boolean supportsCalendarEvents(@NonNull final GBDevice device);
 
     /**
+     * Maximum number of upcoming calendar events supported by the device, or 0 if no fixed limit.
+     */
+    int getMaxCalendarEvents(@NonNull final GBDevice device);
+
+    /**
      * Indicates whether the device supports getting a stream of live data.
      * This can be live HR, steps etc.
      */

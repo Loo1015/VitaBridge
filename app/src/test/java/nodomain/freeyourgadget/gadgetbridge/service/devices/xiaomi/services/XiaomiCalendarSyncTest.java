@@ -77,6 +77,8 @@ public class XiaomiCalendarSyncTest {
 
         final CalendarInfo.List capped = XiaomiCalendarService.buildSyncPayload(true, many, START - HOUR);
         assertEquals(20, capped.getEventCount());
+        final XiaomiCoordinator realCoordinator = mock(XiaomiCoordinator.class, org.mockito.Mockito.CALLS_REAL_METHODS);
+        assertEquals(20, realCoordinator.getMaxCalendarEvents(mock(GBDevice.class)));
         assertTrue(capped.hasDisabled());
         assertFalse(capped.getDisabled());
 

@@ -187,6 +187,11 @@ public abstract class AbstractMoyoungDeviceCoordinator extends AbstractBLEDevice
     }
 
     @Override
+    public int getMaxCalendarEvents(@NonNull final GBDevice device) {
+        return MoyoungConstants.MAX_CALENDAR_ITEMS;
+    }
+
+    @Override
     public boolean supportsRealtimeData(@NonNull GBDevice device) {
         return true;
     }
