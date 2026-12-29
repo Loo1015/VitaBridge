@@ -42,6 +42,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 @Config(sdk = [24], application = GBTestApplication::class, qualifiers = "mdpi")
@@ -343,14 +344,17 @@ class VitaBridgeWorkoutsChartsFixesTest : TestBase() {
     @Test
     fun energyDetailUsesWrapContentBarsRowAndClearsCacheOnNewDataBroadcast() {
         val today = LocalDate.now(ZoneId.systemDefault())
+        val loadCalls = AtomicInteger(0)
+        val activeKcal = AtomicInteger(300)
         VitaBridgeEnergyDetailActivity.debugPreviewDaysLoader = { dates, _ ->
-            dates.map { d -> VitaBridgeEnergyPeriodMath.Day(d, 1500, 300, 200, nodomain.freeyourgadget.gadgetbridge.vitabridge.BmrMethod.MIFFLIN_ST_JEOR, true) }
+            loadCalls.incrementAndGet()
+            val neat = activeKcal.get()
+            dates.map { d -> VitaBridgeEnergyPeriodMath.Day(d, 1500, neat, 200, nodomain.freeyourgadget.gadgetbridge.vitabridge.BmrMethod.MIFFLIN_ST_JEOR, true) }
         }
         val controller = Robolectric.buildActivity(VitaBridgeEnergyDetailActivity::class.java).setup()
         try {
             val activity = controller.get()
             val dayCacheField = VitaBridgeEnergyDetailActivity::class.java.getDeclaredField("dayCache").apply { isAccessible = true }
-            val renderedHeroDateField = VitaBridgeEnergyDetailActivity::class.java.getDeclaredField("renderedHeroDate").apply { isAccessible = true }
             val deadline = System.currentTimeMillis() + 2000L
             while (activity.periodContainer.childCount == 0 || (dayCacheField.get(activity) as Map<*, *>).isEmpty()) {
                 if (System.currentTimeMillis() > deadline) break
@@ -360,6 +364,7 @@ class VitaBridgeWorkoutsChartsFixesTest : TestBase() {
             shadowOf(activity.mainLooper).idle()
             val cacheBefore = dayCacheField.get(activity) as Map<*, *>
             assertTrue(cacheBefore.containsKey(today))
+            assertEquals(300, (cacheBefore[today] as VitaBridgeEnergyPeriodMath.Day).neatKcal)
 
             // Verify barsRow is WRAP_CONTENT (no fixed 112dp clipping)
             val chartCard = activity.periodContainer.getChildAt(0) as ViewGroup
@@ -372,10 +377,22 @@ class VitaBridgeWorkoutsChartsFixesTest : TestBase() {
             val stackHolder = firstCol.getChildAt(0) as FrameLayout
             assertEquals(VitaBridgeUiMode.dp(activity, 86), stackHolder.layoutParams.height)
 
-            // Sending ACTION_NEW_DATA resets renderedHeroDate and triggers reload
-            renderedHeroDateField.set(activity, today)
+            // Sending ACTION_NEW_DATA clears dayCache + resets renderedHeroDate and reloads fresh data
+            val callsBefore = loadCalls.get()
+            activeKcal.set(650)
             LocalBroadcastManager.getInstance(activity).sendBroadcastSync(Intent(GBApplication.ACTION_NEW_DATA))
-            assertNull(renderedHeroDateField.get(activity))
+            val reloadDeadline = System.currentTimeMillis() + 2000L
+            while (System.currentTimeMillis() <= reloadDeadline) {
+                shadowOf(activity.mainLooper).idle()
+                val reloaded = (dayCacheField.get(activity) as Map<*, *>)[today] as? VitaBridgeEnergyPeriodMath.Day
+                if (loadCalls.get() > callsBefore && reloaded?.neatKcal == 650) break
+                Thread.sleep(20)
+            }
+            shadowOf(activity.mainLooper).idle()
+            assertTrue("Expected ACTION_NEW_DATA to trigger a reload", loadCalls.get() > callsBefore)
+            val reloadedToday = (dayCacheField.get(activity) as Map<*, *>)[today] as? VitaBridgeEnergyPeriodMath.Day
+            assertNotNull("Expected reloaded entry for today", reloadedToday)
+            assertEquals(650, reloadedToday!!.neatKcal)
         } finally {
             VitaBridgeEnergyDetailActivity.debugPreviewDaysLoader = null
             controller.pause().stop().destroy()
