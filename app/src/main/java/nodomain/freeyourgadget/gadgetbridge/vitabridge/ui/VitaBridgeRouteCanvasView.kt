@@ -497,7 +497,10 @@ class VitaBridgeRouteCanvasView @JvmOverloads constructor(
     ) {
         val targetBarPx = 56f * density
         val stepMeters = chooseScaleBarStep(metersPerPx, targetBarPx.toDouble()) ?: return
-        val barPx = (stepMeters / metersPerPx).toFloat().coerceIn(24f * density, (w * 0.42f))
+        val minBarPx = 24f * density
+        val maxBarPx = w * 0.42f
+        if (maxBarPx < minBarPx) return
+        val barPx = (stepMeters / metersPerPx).toFloat().coerceIn(minBarPx, maxBarPx)
         val label = formatScaleLabel(stepMeters)
 
         val right = w - 12f * density
@@ -550,6 +553,17 @@ class VitaBridgeRouteCanvasView @JvmOverloads constructor(
             return (height * 0.5 - (lat - midLat) * scale).toFloat()
         }
     }
+
+    internal data class BasemapSpec(
+        val zoomByte: Byte,
+        val mapSize: Long,
+        val pxWest: Double,
+        val pxEast: Double,
+        val pxNorth: Double,
+        val pxSouth: Double,
+        val neededW: Int,
+        val neededH: Int,
+    )
 
     companion object {
         private val LOG = LoggerFactory.getLogger(VitaBridgeRouteCanvasView::class.java)
@@ -677,6 +691,46 @@ class VitaBridgeRouteCanvasView @JvmOverloads constructor(
             }.getOrDefault(false)
         }
 
+        internal fun computeBasemapSpec(
+            proj: Projection,
+            widthPx: Int,
+            heightPx: Int,
+            tileSize: Int = MapImageRenderer.DEFAULT_TILE_SIZE,
+            maxDimPx: Int = MAX_BASEMAP_RENDER_DIM_PX,
+        ): BasemapSpec {
+            val desiredZoom = ln((360.0 * proj.cosMid * proj.scale) / tileSize.toDouble()) / ln(2.0)
+            var zoomInt = ceil(desiredZoom).toInt().coerceIn(8, 17)
+
+            val westLon = proj.midLon - (widthPx * 0.5) / (proj.cosMid * proj.scale)
+            val eastLon = proj.midLon + (widthPx * 0.5) / (proj.cosMid * proj.scale)
+            val northLat = (proj.midLat + (heightPx * 0.5) / proj.scale).coerceIn(-85.0, 85.0)
+            val southLat = (proj.midLat - (heightPx * 0.5) / proj.scale).coerceIn(-85.0, 85.0)
+
+            var zoomByte = zoomInt.toByte()
+            var mapSize = MercatorProjection.getMapSize(zoomByte, tileSize)
+            var pxWest = MercatorProjection.longitudeToPixelX(westLon, mapSize)
+            var pxEast = MercatorProjection.longitudeToPixelX(eastLon, mapSize)
+            var pxNorth = MercatorProjection.latitudeToPixelY(northLat, mapSize)
+            var pxSouth = MercatorProjection.latitudeToPixelY(southLat, mapSize)
+
+            while (
+                zoomInt > 8 &&
+                (abs(pxEast - pxWest) > maxDimPx || abs(pxSouth - pxNorth) > maxDimPx)
+            ) {
+                zoomInt--
+                zoomByte = zoomInt.toByte()
+                mapSize = MercatorProjection.getMapSize(zoomByte, tileSize)
+                pxWest = MercatorProjection.longitudeToPixelX(westLon, mapSize)
+                pxEast = MercatorProjection.longitudeToPixelX(eastLon, mapSize)
+                pxNorth = MercatorProjection.latitudeToPixelY(northLat, mapSize)
+                pxSouth = MercatorProjection.latitudeToPixelY(southLat, mapSize)
+            }
+
+            val neededW = abs(pxEast - pxWest).roundToInt().coerceIn(1, maxDimPx)
+            val neededH = abs(pxSouth - pxNorth).roundToInt().coerceIn(1, maxDimPx)
+            return BasemapSpec(zoomByte, mapSize, pxWest, pxEast, pxNorth, pxSouth, neededW, neededH)
+        }
+
         /**
          * Renders an aligned Mapsforge offline basemap bitmap asynchronously on [Dispatchers.IO]
          * ONLY when the user has already configured offline `.map` files covering this area.
@@ -705,23 +759,15 @@ class VitaBridgeRouteCanvasView @JvmOverloads constructor(
                 if (!anyLoaded) return@withContext null
 
                 val tileSize = MapImageRenderer.DEFAULT_TILE_SIZE
-                val desiredZoom = ln((360.0 * proj.cosMid * proj.scale) / tileSize.toDouble()) / ln(2.0)
-                val zoomInt = ceil(desiredZoom).toInt().coerceIn(8, 17)
-                val zoomByte = zoomInt.toByte()
-
-                val mapSize = MercatorProjection.getMapSize(zoomByte, tileSize)
-                val westLon = proj.midLon - (widthPx * 0.5) / (proj.cosMid * proj.scale)
-                val eastLon = proj.midLon + (widthPx * 0.5) / (proj.cosMid * proj.scale)
-                val northLat = (proj.midLat + (heightPx * 0.5) / proj.scale).coerceIn(-85.0, 85.0)
-                val southLat = (proj.midLat - (heightPx * 0.5) / proj.scale).coerceIn(-85.0, 85.0)
-
-                val pxWest = MercatorProjection.longitudeToPixelX(westLon, mapSize)
-                val pxEast = MercatorProjection.longitudeToPixelX(eastLon, mapSize)
-                val pxNorth = MercatorProjection.latitudeToPixelY(northLat, mapSize)
-                val pxSouth = MercatorProjection.latitudeToPixelY(southLat, mapSize)
-
-                val neededW = abs(pxEast - pxWest).roundToInt().coerceIn(widthPx, MAX_BASEMAP_RENDER_DIM_PX)
-                val neededH = abs(pxSouth - pxNorth).roundToInt().coerceIn(heightPx, MAX_BASEMAP_RENDER_DIM_PX)
+                val spec = computeBasemapSpec(proj, widthPx, heightPx, tileSize)
+                val zoomByte = spec.zoomByte
+                val mapSize = spec.mapSize
+                val pxWest = spec.pxWest
+                val pxEast = spec.pxEast
+                val pxNorth = spec.pxNorth
+                val pxSouth = spec.pxSouth
+                val neededW = spec.neededW
+                val neededH = spec.neededH
 
                 renderer = MapImageRenderer(
                     context = context.applicationContext,
@@ -739,10 +785,10 @@ class VitaBridgeRouteCanvasView @JvmOverloads constructor(
                 val rawOriginX = centerPxX - neededW * 0.5
                 val rawOriginY = centerPxY - neededH * 0.5
 
-                val srcLeft = (pxWest - rawOriginX).roundToInt().coerceIn(0, neededW - 1)
-                val srcRight = (pxEast - rawOriginX).roundToInt().coerceIn(srcLeft + 1, neededW)
-                val srcTop = (pxNorth - rawOriginY).roundToInt().coerceIn(0, neededH - 1)
-                val srcBottom = (pxSouth - rawOriginY).roundToInt().coerceIn(srcTop + 1, neededH)
+                val srcLeft = (pxWest - rawOriginX).roundToInt().coerceIn(0, (neededW - 1).coerceAtLeast(0))
+                val srcRight = (pxEast - rawOriginX).roundToInt().coerceIn((srcLeft + 1).coerceAtMost(neededW), neededW)
+                val srcTop = (pxNorth - rawOriginY).roundToInt().coerceIn(0, (neededH - 1).coerceAtLeast(0))
+                val srcBottom = (pxSouth - rawOriginY).roundToInt().coerceIn((srcTop + 1).coerceAtMost(neededH), neededH)
 
                 if (!hasVisibleMapPixels(raw)) return@withContext null
 

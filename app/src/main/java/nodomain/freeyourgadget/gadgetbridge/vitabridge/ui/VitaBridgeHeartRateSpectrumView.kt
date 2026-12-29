@@ -21,6 +21,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -42,7 +43,7 @@ class VitaBridgeHeartRateSpectrumView @JvmOverloads constructor(
     private val rect = RectF()
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ContextCompat.getColor(context, R.color.vb_ink3)
-        textSize = 11.5f * resources.displayMetrics.scaledDensity
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, resources.displayMetrics)
         fontFeatureSettings = "tnum"
         typeface = runCatching { ResourcesCompat.getFont(context, R.font.vb_num) }.getOrNull()
     }
@@ -69,17 +70,22 @@ class VitaBridgeHeartRateSpectrumView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val fm = textPaint.fontMetrics
         val textH = (fm.descent - fm.ascent).toInt()
-        val desiredH = VitaBridgeUiMode.dp(context, 10) + VitaBridgeUiMode.dp(context, 6) + textH + VitaBridgeUiMode.dp(context, 4)
+        val desiredW = suggestedMinimumWidth + paddingLeft + paddingRight
+        val desiredH = paddingTop + VitaBridgeUiMode.dp(context, 10) + VitaBridgeUiMode.dp(context, 6) +
+            textH + VitaBridgeUiMode.dp(context, 4) + paddingBottom
         setMeasuredDimension(
-            resolveSize(suggestedMinimumWidth, widthMeasureSpec),
+            resolveSize(desiredW, widthMeasureSpec),
             resolveSize(desiredH, heightMeasureSpec),
         )
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat()
-        if (w <= 0f) return
+        val contentLeft = paddingLeft.toFloat()
+        val contentRight = (width - paddingRight).toFloat()
+        val contentTop = paddingTop.toFloat()
+        val contentW = contentRight - contentLeft
+        if (contentW <= 0f) return
         val barH = VitaBridgeUiMode.dp(context, 10).toFloat()
         val gap = VitaBridgeUiMode.dp(context, 2).toFloat()
         val radius = barH / 2f
@@ -87,31 +93,49 @@ class VitaBridgeHeartRateSpectrumView @JvmOverloads constructor(
         val minV = thresholds[0].toFloat()
         val maxV = thresholds[5].toFloat()
         val totalSpan = (maxV - minV).coerceAtLeast(1f)
-        val usableW = w - gap * 4f
+        val usableW = (contentW - gap * 4f).coerceAtLeast(0f)
 
-        var x = 0f
+        var x = contentLeft
         for (i in 0 until 5) {
             val segSpan = (thresholds[i + 1] - thresholds[i]).coerceAtLeast(1).toFloat()
             val segW = (usableW * segSpan / totalSpan).coerceAtLeast(gap * 2f)
-            val right = if (i == 4) w else (x + segW).coerceAtMost(w)
-            barPaint.color = zoneColors[i]
-            rect.set(x, 0f, right, barH)
-            canvas.drawRoundRect(rect, radius, radius, barPaint)
-            x = right + gap
+            val segLeft = x.coerceAtMost(contentRight)
+            val right = if (i == 4) contentRight else (segLeft + segW).coerceIn(segLeft, contentRight)
+            if (right > segLeft) {
+                barPaint.color = zoneColors[i]
+                rect.set(segLeft, contentTop, right, contentTop + barH)
+                canvas.drawRoundRect(rect, radius, radius, barPaint)
+            }
+            x = (right + gap).coerceAtMost(contentRight)
         }
 
-        val baseline = barH + VitaBridgeUiMode.dp(context, 6).toFloat() - textPaint.fontMetrics.ascent
+        val baseline = contentTop + barH + VitaBridgeUiMode.dp(context, 6).toFloat() - textPaint.fontMetrics.ascent
+        val labelGap = VitaBridgeUiMode.dp(context, 4).toFloat()
         val lastLabelIdx = if (showMaxThresholdLabel) 5 else 4
+        val maxLabelLeft = if (showMaxThresholdLabel) {
+            contentRight - textPaint.measureText(thresholds[lastLabelIdx].toString())
+        } else {
+            Float.POSITIVE_INFINITY
+        }
+        textPaint.textAlign = Paint.Align.CENTER
+        var lastLabelRight = Float.NEGATIVE_INFINITY
         for (i in 0..lastLabelIdx) {
             val label = thresholds[i].toString()
+            val halfW = textPaint.measureText(label) * 0.5f
+            val minCenter = contentLeft + halfW
+            val maxCenter = (contentRight - halfW).coerceAtLeast(minCenter)
             val frac = ((thresholds[i] - minV) / totalSpan).coerceIn(0f, 1f)
-            val tx = frac * w
-            textPaint.textAlign = when {
-                i == 0 -> Paint.Align.LEFT
-                i == lastLabelIdx && showMaxThresholdLabel -> Paint.Align.RIGHT
-                else -> Paint.Align.CENTER
+            val center = when {
+                i == 0 -> minCenter
+                i == lastLabelIdx && showMaxThresholdLabel -> maxCenter
+                else -> (contentLeft + frac * contentW).coerceIn(minCenter, maxCenter)
             }
-            canvas.drawText(label, tx, baseline, textPaint)
+            val drawLeft = center - halfW
+            val drawRight = center + halfW
+            val isEdge = i == 0 || (i == lastLabelIdx && showMaxThresholdLabel)
+            if (!isEdge && (drawLeft < lastLabelRight + labelGap || drawRight > maxLabelLeft - labelGap)) continue
+            canvas.drawText(label, center, baseline, textPaint)
+            lastLabelRight = drawRight
         }
     }
 }

@@ -451,6 +451,8 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                 text = VitaBridgeTrackAnalytics.formatPace(split.paceSecPerKm)
                 textSize = 13f
                 gravity = Gravity.END
+                maxLines = 1
+                minWidth = dp(50)
                 typeface = Typeface.create(numFont, if (isFastest) Typeface.BOLD else Typeface.NORMAL)
                 fontFeatureSettings = "tnum"
                 setTextColor(
@@ -459,7 +461,10 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                         if (isFastest) R.color.vb_teal_ink else R.color.vb_ink,
                     )
                 )
-                layoutParams = LinearLayout.LayoutParams(dp(50), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
                     marginStart = dp(8)
                 }
             }
@@ -473,6 +478,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                     textSize = 12.5f
                     gravity = Gravity.END
                     maxLines = 1
+                    minWidth = dp(58)
                     typeface = numFont
                     fontFeatureSettings = "tnum"
                     setTextColor(
@@ -481,7 +487,12 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                             if (split.avgHeartRateBpm != null) R.color.vb_ink2 else R.color.vb_ink3,
                         )
                     )
-                    layoutParams = LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        marginStart = dp(4)
+                    }
                 }
             )
         }
@@ -501,6 +512,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                     textSize = 12.5f
                     gravity = Gravity.END
                     maxLines = 1
+                    minWidth = dp(52)
                     typeface = numFont
                     fontFeatureSettings = "tnum"
                     setTextColor(
@@ -509,7 +521,12 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                             if (split.elevationDeltaMeters != null) R.color.vb_ink2 else R.color.vb_ink3,
                         )
                     )
-                    layoutParams = LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        marginStart = dp(4)
+                    }
                 }
             )
         }
@@ -766,7 +783,7 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
 
         if (workout.hrSeries.size >= 2) {
             binding.vbDetailHrCurve.isVisible = true
-            binding.vbDetailHrCurve.setSamples(workout.hrSeries)
+            binding.vbDetailHrCurve.setSamples(workout.hrSeries, workout.durationMinutes)
             renderHrZones(workout.hrSeries)
         } else {
             binding.vbDetailHrCurve.isVisible = false
@@ -845,8 +862,13 @@ class VitaBridgeWorkoutDetailActivity : AppCompatActivity() {
                     text = "$pctInt%"
                     textSize = 12f
                     gravity = Gravity.END
+                    maxLines = 1
+                    minWidth = dp(34)
                     setTextColor(ContextCompat.getColor(this@VitaBridgeWorkoutDetailActivity, R.color.vb_ink3))
-                    layoutParams = LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT)
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
                 }
             )
             zonesBox.addView(row)
