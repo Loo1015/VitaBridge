@@ -69,10 +69,9 @@ public class FileUpload {
                         .put(0x03, fileType);
 
                 if (fileType == Filetype.watchface) {
-                    String watchfaceName = fileName.split("_")[0];
-                    String watchfaceVersion = fileName.split("_")[1];
-                    this.tlv.put(0x05, watchfaceName)
-                            .put(0x06, watchfaceVersion);
+                    String[] parts = Watchface.WatchfaceOperation.splitFileName(fileName);
+                    this.tlv.put(0x05, parts[0])
+                            .put(0x06, parts[1]);
                 }
 
                 if (srcPackage != null && dstPackage != null) {

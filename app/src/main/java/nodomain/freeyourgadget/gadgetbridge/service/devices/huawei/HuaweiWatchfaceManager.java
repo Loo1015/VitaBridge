@@ -26,6 +26,7 @@ import org.xml.sax.InputSource;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +34,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -177,27 +180,64 @@ public class HuaweiWatchfaceManager {
         return String.format(Locale.ROOT, "%09d_1.0.0", value);
     }
 
+    private static final Pattern HEX_ID_PATTERN = Pattern.compile("[0-9a-fA-F]{1,32}");
+    private static final Pattern TRAILING_F_PADDING = Pattern.compile("[fF]+$");
+    private static final Map<String, UUID> ID_TO_UUID = new ConcurrentHashMap<>();
+    private static final Map<UUID, String> UUID_TO_ID = new ConcurrentHashMap<>();
+
+    static final class WatchfaceTarget {
+        final String id;
+        final String version;
+
+        WatchfaceTarget(String id, String version) {
+            this.id = id;
+            this.version = version;
+        }
+    }
+
     public static UUID toWatchfaceUUID(final String id) {
-        // Watchface IDs are numbers as strings - pad them to the right with F
-        // and encode as UUID
-        final String padded = String.format("%-32s", id).replace(' ', 'F');
-        return UUID.fromString(
-                padded.substring(0, 8) + "-" +
-                        padded.substring(8, 12) + "-" +
-                        padded.substring(12, 16) + "-" +
-                        padded.substring(16, 20) + "-" +
-                        padded.substring(20, 32)
-        );
+        final String safeId = id != null ? id : "";
+        final UUID cached = ID_TO_UUID.get(safeId);
+        if (cached != null) {
+            return cached;
+        }
+        final UUID uuid;
+        if (HEX_ID_PATTERN.matcher(safeId).matches()) {
+            // Preserve legacy trailing-'F' padded UUID format for numeric/hex IDs <= 32 chars.
+            final String padded = String.format(Locale.ROOT, "%-32s", safeId).replace(' ', 'F');
+            uuid = UUID.fromString(
+                    padded.substring(0, 8) + "-" +
+                            padded.substring(8, 12) + "-" +
+                            padded.substring(12, 16) + "-" +
+                            padded.substring(16, 20) + "-" +
+                            padded.substring(20, 32)
+            );
+        } else {
+            // Non-hex or >32-char IDs map deterministically without throwing IllegalArgumentException.
+            uuid = UUID.nameUUIDFromBytes(("huawei-wf:" + safeId).getBytes(StandardCharsets.UTF_8));
+        }
+        ID_TO_UUID.put(safeId, uuid);
+        UUID_TO_ID.put(uuid, safeId);
+        return uuid;
     }
 
     public static String toWatchfaceId(final UUID uuid) {
-        return uuid.toString()
-                .replaceAll("-", "")
-                .replaceAll("f", "")
-                .replaceAll("F", "");
+        if (uuid == null) {
+            return "";
+        }
+        final String mapped = UUID_TO_ID.get(uuid);
+        if (mapped != null) {
+            return mapped;
+        }
+        // Fallback for cold UUID lookups: strip ONLY trailing f/F padding, never internal hex 'f'.
+        return TRAILING_F_PADDING.matcher(uuid.toString().replace("-", "")).replaceFirst("");
     }
 
     public void handleWatchfaceList() {
+        if (installedWatchfaceInfoList == null) {
+            LOG.warn("handleWatchfaceList called before watchface list was loaded");
+            return;
+        }
 
         final List<GBDeviceApp> gbDeviceApps = new ArrayList<>();
 
@@ -220,7 +260,7 @@ public class HuaweiWatchfaceManager {
     }
 
     public void updateWatchfaceNames() {
-        if (installedWatchfaceInfoList.isEmpty()) {
+        if (installedWatchfaceInfoList == null || installedWatchfaceInfoList.isEmpty()) {
             handleWatchfaceList();
             return;
         }
@@ -270,6 +310,11 @@ public class HuaweiWatchfaceManager {
     }
 
     public void setWatchface(UUID uuid) {
+        if (installedWatchfaceInfoList == null) {
+            LOG.warn("Watchface list not loaded yet; requesting list before switching watchface {}", uuid);
+            requestWatchfaceList();
+            return;
+        }
         Request.RequestCallback finalizeReq = new Request.RequestCallback() {
             @Override
             public void call() {
@@ -282,18 +327,26 @@ public class HuaweiWatchfaceManager {
             }
         };
 
+        final WatchfaceTarget target = resolveWatchfaceTarget(uuid);
         try {
-            SendWatchfaceOperation sendWatchfaceOperation = new SendWatchfaceOperation(support,
-                    getFullFileName(uuid),
+            SendWatchfaceOperation sendWatchfaceOperation = new SendWatchfaceOperation(
+                    support,
+                    target.id,
+                    target.version,
                     Watchface.WatchfaceOperation.operationActive);
             sendWatchfaceOperation.setFinalizeReq(finalizeReq);
             sendWatchfaceOperation.doPerform();
         } catch (IOException e) {
-            LOG.error("Could not set watchface: {}", getFullFileName(uuid), e);
+            LOG.error("Could not set watchface: {} ({})", target.id, target.version, e);
         }
     }
 
     public void deleteWatchface(UUID uuid) {
+        if (installedWatchfaceInfoList == null) {
+            LOG.warn("Watchface list not loaded yet; requesting list before deleting watchface {}", uuid);
+            requestWatchfaceList();
+            return;
+        }
         Request.RequestCallback finalizeReq = new Request.RequestCallback() {
             @Override
             public void call() {
@@ -306,26 +359,45 @@ public class HuaweiWatchfaceManager {
             }
         };
 
+        final WatchfaceTarget target = resolveWatchfaceTarget(uuid);
         try {
-            SendWatchfaceOperation sendWatchfaceOperation = new SendWatchfaceOperation(support,
-                    getFullFileName(uuid),
+            SendWatchfaceOperation sendWatchfaceOperation = new SendWatchfaceOperation(
+                    support,
+                    target.id,
+                    target.version,
                     Watchface.WatchfaceOperation.operationDelete);
             sendWatchfaceOperation.setFinalizeReq(finalizeReq);
             sendWatchfaceOperation.doPerform();
         } catch (IOException e) {
-            LOG.error("Could not delete watchface: {}", getFullFileName(uuid), e);
+            LOG.error("Could not delete watchface: {} ({})", target.id, target.version, e);
         }
     }
 
-    private String getFullFileName(UUID uuid) {
+    WatchfaceTarget resolveWatchfaceTarget(UUID uuid) {
         String name = toWatchfaceId(uuid);
         String version = "";
-        for (final Watchface.InstalledWatchfaceInfo watchfaceInfo : installedWatchfaceInfoList) {
-            if (watchfaceInfo.fileName.equals(name)) {
-                version = watchfaceInfo.version;
-                break;
+        if (installedWatchfaceInfoList != null) {
+            for (final Watchface.InstalledWatchfaceInfo watchfaceInfo : installedWatchfaceInfoList) {
+                if (watchfaceInfo.fileName != null && watchfaceInfo.fileName.equals(name)) {
+                    version = watchfaceInfo.version != null ? watchfaceInfo.version : "";
+                    break;
+                }
+            }
+            if (version.isEmpty()) {
+                for (final Watchface.InstalledWatchfaceInfo watchfaceInfo : installedWatchfaceInfoList) {
+                    if (watchfaceInfo.fileName != null && watchfaceInfo.fileName.equalsIgnoreCase(name)) {
+                        name = watchfaceInfo.fileName;
+                        version = watchfaceInfo.version != null ? watchfaceInfo.version : "";
+                        break;
+                    }
+                }
             }
         }
-        return name + "_" + version;
+        return new WatchfaceTarget(name, version);
+    }
+
+    String getFullFileName(UUID uuid) {
+        final WatchfaceTarget target = resolveWatchfaceTarget(uuid);
+        return target.id + "_" + target.version;
     }
 }

@@ -98,6 +98,10 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
                         pending.removeAfterSwitch?.let { delete(device, it) }
                     }
                 }
+            } else if (intent.action == GBDevice.ACTION_DEVICE_CHANGED) {
+                if (pendingChange != null && target?.isInitialized != true) {
+                    pendingChange = null
+                }
             }
             render()
         }
@@ -135,12 +139,13 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        pendingChange = null
         LocalBroadcastManager.getInstance(this).unregisterReceiver(receiver)
         super.onDestroy()
     }
 
     private fun refresh() {
-        target?.takeIf { it.isConnected && !it.isBusy }?.let { GBApplication.deviceService(it).onAppInfoReq() }
+        target?.takeIf { it.isInitialized && !it.isBusy }?.let { GBApplication.deviceService(it).onAppInfoReq() }
     }
 
     private fun render() {
@@ -953,7 +958,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     }
 
     private fun requestChange(device: GBDevice, change: Change) {
-        if (!device.isConnected || device.isBusy) return message(getString(R.string.vb_r2_dev_wf_wait_connected_idle))
+        if (!device.isInitialized || device.isBusy) return message(getString(R.string.vb_r2_dev_wf_wait_connected_idle))
         if (pendingChange != null) return message(getString(R.string.vb_r2_dev_wf_pending_op))
         pendingChange = change
         val service = GBApplication.deviceService(device)
@@ -975,7 +980,7 @@ class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(device: GBDevice, face: Faces.Face, title: String, all: List<Faces.Face>) {
-        if (!device.isConnected || device.isBusy) return message(getString(R.string.vb_r2_dev_wf_wait_connected_idle))
+        if (!device.isInitialized || device.isBusy) return message(getString(R.string.vb_r2_dev_wf_wait_connected_idle))
         val packageName = Faces.packageName(this, device.address, face.id)
         val canReinstall = packageName != null && File(Faces.directory(this), packageName).isFile
         val reinstallPart = if (canReinstall) getString(R.string.vb_r2_dev_wf_delete_device_reinstall) else ""

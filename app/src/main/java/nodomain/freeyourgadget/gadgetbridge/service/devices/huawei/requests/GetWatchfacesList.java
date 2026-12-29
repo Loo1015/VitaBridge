@@ -30,11 +30,13 @@ public class GetWatchfacesList extends Request{
 
     private static final Logger LOG = LoggerFactory.getLogger(GetWatchfacesList.class);
 
+    private static final int RESPONSE_TIMEOUT_MS = 10_000;
+
     public GetWatchfacesList(HuaweiSupportProvider support) {
         super(support);
         this.serviceId = Watchface.id;
         this.commandId = Watchface.DeviceWatchInfo.id;
-
+        setupTimeoutUntilNext(RESPONSE_TIMEOUT_MS);
     }
 
     @Override
