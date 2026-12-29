@@ -163,24 +163,56 @@ public class Watchface {
 
         public static final byte operationActive = 1;
         public static final byte operationDelete = 2;
+        public static final int RESULT_SUCCESS = 0x000186A0;
+
+        /** Splits a legacy {@code id_version} watchface name safely without throwing on empty version or underscores in ID. */
+        public static String[] splitFileName(String fileName) {
+            if (fileName == null) {
+                return new String[]{"", ""};
+            }
+            String[] parts = fileName.split("_", 2);
+            String name = parts[0];
+            String version = parts.length > 1 ? parts[1] : "";
+            return new String[]{name, version};
+        }
 
         public static class Request extends HuaweiPacket {
             public Request(ParamsProvider paramsProvider,
-                           String fileName, byte operation) {
+                           String watchfaceId, String version, byte operation) {
                 super(paramsProvider);
                 this.serviceId = Watchface.id;
                 this.tlv = new HuaweiTLV()
-                        .put(0x01, fileName.split("_")[0])
-                        .put(0x02, fileName.split("_")[1])
+                        .put(0x01, watchfaceId != null ? watchfaceId : "")
+                        .put(0x02, version != null ? version : "")
                         .put(0x03, operation);
 
                 this.commandId = id;
             }
+
+            public Request(ParamsProvider paramsProvider,
+                           String fileName, byte operation) {
+                this(paramsProvider, splitFileName(fileName)[0], splitFileName(fileName)[1], operation);
+            }
         }
 
         public static class Response extends HuaweiPacket {
+            public int resultCode = RESULT_SUCCESS;
+            public boolean hasResultCode = false;
+
             public Response(ParamsProvider paramsProvider) {
                 super(paramsProvider);
+            }
+
+            @Override
+            public void parseTlv() throws HuaweiPacket.ParseException {
+                if (this.tlv.contains(0x7f)) {
+                    this.hasResultCode = true;
+                    this.resultCode = this.tlv.getAsInteger(0x7f);
+                }
+            }
+
+            public boolean isSuccess() {
+                return resultCode == RESULT_SUCCESS;
             }
         }
     }

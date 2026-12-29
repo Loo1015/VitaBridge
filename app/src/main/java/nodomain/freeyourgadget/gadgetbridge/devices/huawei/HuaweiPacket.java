@@ -713,6 +713,8 @@ public class HuaweiPacket {
                         return new Watchface.WatchfaceParams.Response(paramsProvider).fromPacket(this);
                     case Watchface.DeviceWatchInfo.id:
                         return new Watchface.DeviceWatchInfo.Response(paramsProvider).fromPacket(this);
+                    case Watchface.WatchfaceOperation.id:
+                        return new Watchface.WatchfaceOperation.Response(paramsProvider).fromPacket(this);
                     case Watchface.WatchfaceConfirm.id:
                         return new Watchface.WatchfaceConfirm.Response(paramsProvider).fromPacket(this);
                     case Watchface.WatchfaceNameInfo.id:
