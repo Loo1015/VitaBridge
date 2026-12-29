@@ -106,11 +106,25 @@ class VitaBridgeAnalogDialView @JvmOverloads constructor(
 
     fun getSingleHandAngle(): Float = singleHandAngleDeg
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val defaultPx = (DEFAULT_DIAL_SIZE_DP * resources.displayMetrics.density).toInt()
+        val desiredW = maxOf(suggestedMinimumWidth, defaultPx + paddingLeft + paddingRight)
+        val desiredH = maxOf(suggestedMinimumHeight, defaultPx + paddingTop + paddingBottom)
+        setMeasuredDimension(
+            resolveSize(desiredW, widthMeasureSpec),
+            resolveSize(desiredH, heightMeasureSpec),
+        )
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height / 2f
-        val outerR = min(width, height) / 2f - ringPaint.strokeWidth - 2f
+        val density = resources.displayMetrics.density
+        val contentW = (width - paddingLeft - paddingRight).toFloat()
+        val contentH = (height - paddingTop - paddingBottom).toFloat()
+        if (contentW <= 0f || contentH <= 0f) return
+        val cx = paddingLeft + contentW / 2f
+        val cy = paddingTop + contentH / 2f
+        val outerR = min(contentW, contentH) / 2f - ringPaint.strokeWidth - 2f * density
         if (outerR <= 0f) return
 
         canvas.drawCircle(cx, cy, outerR, facePaint)
@@ -176,5 +190,9 @@ class VitaBridgeAnalogDialView @JvmOverloads constructor(
             cy + length * sinA,
             paint,
         )
+    }
+
+    companion object {
+        private const val DEFAULT_DIAL_SIZE_DP = 180f
     }
 }

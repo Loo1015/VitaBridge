@@ -36,7 +36,9 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
@@ -101,6 +103,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     private var lastCalibrationRevision = -1L
     private var endDate = LocalDate.now(zone)
     private var range = MetricDetailRange.WEEK
+    private var loadJob: Job? = null
     private val dtFmt = DateTimeFormatter.ofPattern("MM-dd HH:mm", Locale.US)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -161,7 +164,8 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
     }
 
     private fun reloadData() {
-        lifecycleScope.launch {
+        loadJob?.cancel()
+        loadJob = lifecycleScope.launch {
             val now = Instant.now()
             val date = now.atZone(zone).toLocalDate()
             val loaded = withContext(Dispatchers.IO) {
@@ -252,6 +256,7 @@ class VitaBridgeWeightDetailActivity : AppCompatActivity() {
                     }
                 }.sortedByDescending { it.timestampMs }
             }
+            ensureActive()
             endDate = date
             items = loaded
             hasLoaded = true

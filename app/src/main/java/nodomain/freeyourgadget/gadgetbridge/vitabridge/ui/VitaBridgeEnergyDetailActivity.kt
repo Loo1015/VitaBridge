@@ -16,11 +16,14 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -28,11 +31,13 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import com.google.android.material.card.MaterialCardView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +55,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBodyCalibration
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeCalorieEstimator
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeEnergyPeriodMath
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeEnergyPeriodMath.Day
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeMetricDetailRepository
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWorkoutAssembler
 import nodomain.freeyourgadget.gadgetbridge.widgets.DashboardQuery
@@ -90,8 +96,16 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
     private var renderedHeroTotal: Int = -1
     private var range = MetricDetailRange.WEEK
     private var loadJob: Job? = null
+    private var hasCompletedInitialResume = false
     private val numFmt = NumberFormat.getIntegerInstance(Locale.US)
     private val mdFmt = DateTimeFormatter.ofPattern("M/d", Locale.US)
+    private val refreshReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            dayCache.clear()
+            renderedHeroDate = null
+            loadPeriod(ZoneId.systemDefault())
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ActivityTheme.apply(this, true)
@@ -169,15 +183,36 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
 
         updateDateStepper()
         renderPlaceholderHeroCard()
+        LocalBroadcastManager.getInstance(this).registerReceiver(
+            refreshReceiver,
+            IntentFilter().apply {
+                addAction(GBApplication.ACTION_NEW_DATA)
+                addAction(VitaBridgeHealthStore.ACTION_HEALTH_UPDATED)
+            },
+        )
         loadPeriod(zone)
     }
 
     override fun onResume() {
         super.onResume()
         updateDateStepper()
-        if (dayCacheCalibration != VitaBridgeBodyCalibration.load(this)) {
-            loadPeriod(ZoneId.systemDefault())
+        val zone = ZoneId.systemDefault()
+        val calibrationChanged = dayCacheCalibration != VitaBridgeBodyCalibration.load(this)
+        if (calibrationChanged) {
+            dayCache.clear()
+            renderedHeroDate = null
+            loadPeriod(zone)
+        } else if (hasCompletedInitialResume) {
+            dayCache.remove(LocalDate.now(zone))
+            renderedHeroDate = null
+            loadPeriod(zone)
         }
+        hasCompletedInitialResume = true
+    }
+
+    override fun onDestroy() {
+        LocalBroadcastManager.getInstance(this).unregisterReceiver(refreshReceiver)
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -524,9 +559,10 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
         val barsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, dp(112))
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         }
         val maxBarPx = dp(80)
+        val stackContainerPx = dp(86)
         days.forEach { item ->
             val isSel = item.date == selectedDate
             val col = LinearLayout(this).apply {
@@ -540,15 +576,18 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
                     item.date.format(mdFmt),
                     numFmt.format(item.totalKcal),
                 )
-                layoutParams = LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
                 VitaBridgeUiMode.applyRippleForeground(this)
                 setOnClickListener { selectDate(item.date) }
+            }
+            val stackHolder = FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(22), stackContainerPx)
             }
             val stack = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.BOTTOM
                 alpha = if (isSel) 1f else 0.65f
-                layoutParams = LinearLayout.LayoutParams(dp(22), WRAP_CONTENT)
+                layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM)
             }
             fun segH(v: Int): Int = ((v.toFloat() / maxTotal.toFloat()) * maxBarPx).toInt().coerceAtLeast(if (v > 0) dp(3) else 0)
             if (item.workoutKcal > 0) {
@@ -569,11 +608,14 @@ class VitaBridgeEnergyDetailActivity : AppCompatActivity() {
                     setBackgroundColor(ContextCompat.getColor(this@VitaBridgeEnergyDetailActivity, R.color.vb_sky))
                 })
             }
-            col.addView(stack)
+            stackHolder.addView(stack)
+            col.addView(stackHolder)
             col.addView(
                 TextView(this).apply {
                     text = item.date.format(mdFmt)
                     textSize = 12f
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                     setTypeface(null, if (isSel) Typeface.BOLD else Typeface.NORMAL)
                     setTextColor(
                         ContextCompat.getColor(

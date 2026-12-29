@@ -39,6 +39,7 @@ import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.Gravity
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -58,6 +59,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -74,6 +76,25 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
     private var samples: List<Float> = emptyList()
     private var durationMinutes: Int = 0
     private val density = resources.displayMetrics.density
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var downX = 0f
+    private var downY = 0f
+    private var horizontalScrubLocked = false
+    private var verticalScrollRejected = false
+
+    /** Set to false on compact list sparklines so taps and scrolls reach the card/list. */
+    var scrubEnabled: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            if (!value && activeHit != null) {
+                activeHit = null
+                horizontalScrubLocked = false
+                verticalScrollRejected = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                invalidate()
+            }
+        }
 
     /** Active scrub target; exposed for tests and the overlay renderer. */
     internal var activeHit: ScrubHit? = null
@@ -132,20 +153,48 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
     /** [durationMinutes] enables relative-time labels (e.g. "142 bpm · 18:30"). */
     @JvmOverloads
     fun setSamples(values: List<Float>, durationMinutes: Int = 0) {
-        samples = values
+        samples = values.filter { it.isFinite() }
         this.durationMinutes = durationMinutes
         activeHit = null
         invalidate()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (samples.size < 2 || width <= 0) return false
+        if (!scrubEnabled || samples.size < 2 || width <= 0) return false
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                val fractionX = (event.x / width).coerceIn(0f, 1f)
-                val points = samples.mapIndexed { index, value -> index.toFloat() / (samples.size - 1).toFloat() to value }
-                val hit = VitaBridgeChartScrubMath.hitSmoothLine(points, fractionX) ?: return false
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                horizontalScrubLocked = false
+                verticalScrollRejected = false
+                val hit = resolveScrubHit(event.x) ?: return false
+                if (activeHit?.index != hit.index) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    activeHit = hit
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (verticalScrollRejected) return false
+                if (!horizontalScrubLocked) {
+                    val dx = abs(event.x - downX)
+                    val dy = abs(event.y - downY)
+                    if (dy > touchSlop && dy > dx) {
+                        verticalScrollRejected = true
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                        if (activeHit != null) {
+                            activeHit = null
+                            invalidate()
+                        }
+                        return false
+                    }
+                    if (dx > touchSlop && dx >= dy) {
+                        horizontalScrubLocked = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                }
+                val hit = resolveScrubHit(event.x) ?: return false
                 if (activeHit?.index != hit.index) {
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     activeHit = hit
@@ -154,6 +203,8 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                horizontalScrubLocked = false
+                verticalScrollRejected = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (activeHit != null) {
                     activeHit = null
@@ -163,6 +214,12 @@ class VitaBridgeHrCurveView @JvmOverloads constructor(
             }
         }
         return false
+    }
+
+    private fun resolveScrubHit(x: Float): ScrubHit? {
+        val fractionX = (x / width).coerceIn(0f, 1f)
+        val points = samples.mapIndexed { index, value -> index.toFloat() / (samples.size - 1).toFloat() to value }
+        return VitaBridgeChartScrubMath.hitSmoothLine(points, fractionX)
     }
 
     /** Internal for tests: relative time at [fraction] of the workout, e.g. "18:30". */
@@ -1018,6 +1075,12 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     private val sheet = ContextCompat.getColor(context, R.color.vb_sheet)
     private val hair = ContextCompat.getColor(context, R.color.vb_hair)
     private val ink = ContextCompat.getColor(context, R.color.vb_ink3)
+    private val tooltipInk = ContextCompat.getColor(context, R.color.vb_ink)
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var downX = 0f
+    private var downY = 0f
+    private var horizontalScrubLocked = false
+    private var verticalScrollRejected = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val labels = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = ink
@@ -1072,12 +1135,28 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (!scrubBounds.contains(event.x, event.y)) return false
+                downX = event.x
+                downY = event.y
+                horizontalScrubLocked = false
+                verticalScrollRejected = false
                 updateScrub(event.x)
                 if (activeReading == null) return false
-                parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
-                if (activeReading == null) return false
+                if (verticalScrollRejected || activeReading == null) return false
+                if (!horizontalScrubLocked) {
+                    val dx = abs(event.x - downX)
+                    val dy = abs(event.y - downY)
+                    if (dy > touchSlop && dy > dx) {
+                        verticalScrollRejected = true
+                        stopScrubbing()
+                        return false
+                    }
+                    if (dx > touchSlop && dx >= dy) {
+                        horizontalScrubLocked = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                }
                 updateScrub(event.x)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return stopScrubbing()
@@ -1098,6 +1177,8 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
     }
 
     private fun stopScrubbing(): Boolean {
+        horizontalScrubLocked = false
+        verticalScrollRejected = false
         if (activeReading == null) return false
         activeReading = null
         parent?.requestDisallowInterceptTouchEvent(false)
@@ -1199,13 +1280,23 @@ internal class VitaBridgeWeightTrendChartView(context: Context) : View(context) 
         val boxWidth = (lines.maxOf { labels.measureText(it) } + pad * 2).coerceAtMost(width.toFloat())
         val boxHeight = labelHeight * lines.size + pad * 2
         val left = VitaBridgeChartScrubMath.clampTooltipLeft(dot.x, boxWidth, 0f, width.toFloat())
-        val top = if (dot.y < panel.centerY()) panel.bottom - boxHeight else panel.top
+        val maxTop = (height - boxHeight).coerceAtLeast(0f)
+        val top = (if (dot.y < panel.centerY()) panel.bottom - boxHeight else panel.top).coerceIn(0f, maxTop)
+        paint.style = Paint.Style.FILL
         paint.color = sheet
         canvas.drawRoundRect(left, top, left + boxWidth, top + boxHeight, pad, pad, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = dp(1)
+        paint.color = hair
+        canvas.drawRoundRect(left, top, left + boxWidth, top + boxHeight, pad, pad, paint)
+        paint.style = Paint.Style.FILL
+        val previousLabelColor = labels.color
+        labels.color = tooltipInk
         lines.forEachIndexed { index, line ->
             val text = TextUtils.ellipsize(line, TextPaint(labels), maxOf(0f, boxWidth - pad * 2), TextUtils.TruncateAt.END)
             canvas.drawText(text.toString(), left + pad, top + pad - labels.ascent() + index * labelHeight, labels)
         }
+        labels.color = previousLabelColor
     }
 
     private fun drawLegend(canvas: Canvas, baseline: Float, separateLine: Boolean) {

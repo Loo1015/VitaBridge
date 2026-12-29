@@ -13,6 +13,7 @@ import android.util.TypedValue
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
 import nodomain.freeyourgadget.gadgetbridge.R
@@ -22,7 +23,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -50,6 +53,12 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     /** Active scrub target; exposed for tests and the overlay renderer. */
     internal var activeHit: ScrubHit? = null
         private set
+
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private var downX = 0f
+    private var downY = 0f
+    private var horizontalScrubLocked = false
+    private var verticalScrollRejected = false
 
     private val readout = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = runCatching { ResourcesCompat.getFont(context, R.font.vb_num) }.getOrNull() ?: Typeface.DEFAULT
@@ -124,15 +133,39 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
         updatePlot()
         if (model is MetricMiniChart.Empty || plot.width() <= 0f) return false
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                val fractionX = ((event.x - plot.left) / plot.width()).coerceIn(0f, 1f)
-                val hit = when (model) {
-                    is MetricMiniChart.SmoothLine -> VitaBridgeChartScrubMath.hitSmoothLine(model.points, fractionX)
-                    is MetricMiniChart.RoundedBars -> VitaBridgeChartScrubMath.hitRoundedBars(model.values, fractionX)
-                    is MetricMiniChart.SleepHypnogram -> VitaBridgeChartScrubMath.hitSleepHypnogram(model.segments, fractionX)
-                    else -> null
-                } ?: return false
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                horizontalScrubLocked = false
+                verticalScrollRejected = false
+                val hit = resolveHit(model, event.x) ?: return false
+                if (activeHit?.index != hit.index) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    activeHit = hit
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (verticalScrollRejected) return false
+                if (!horizontalScrubLocked) {
+                    val dx = abs(event.x - downX)
+                    val dy = abs(event.y - downY)
+                    if (dy > touchSlop && dy > dx) {
+                        verticalScrollRejected = true
+                        parent?.requestDisallowInterceptTouchEvent(false)
+                        if (activeHit != null) {
+                            activeHit = null
+                            invalidate()
+                        }
+                        return false
+                    }
+                    if (dx > touchSlop && dx >= dy) {
+                        horizontalScrubLocked = true
+                        parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                }
+                val hit = resolveHit(model, event.x) ?: return false
                 if (activeHit?.index != hit.index) {
                     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                     activeHit = hit
@@ -141,6 +174,8 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                horizontalScrubLocked = false
+                verticalScrollRejected = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (activeHit != null) {
                     activeHit = null
@@ -150,6 +185,16 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
             }
         }
         return false
+    }
+
+    private fun resolveHit(model: MetricMiniChart, x: Float): ScrubHit? {
+        val fractionX = ((x - plot.left) / plot.width()).coerceIn(0f, 1f)
+        return when (model) {
+            is MetricMiniChart.SmoothLine -> VitaBridgeChartScrubMath.hitSmoothLine(model.points, fractionX)
+            is MetricMiniChart.RoundedBars -> VitaBridgeChartScrubMath.hitRoundedBars(model.values, fractionX)
+            is MetricMiniChart.SleepHypnogram -> VitaBridgeChartScrubMath.hitSleepHypnogram(model.segments, fractionX)
+            else -> null
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -235,8 +280,9 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
         is MetricMiniChart.SmoothLine -> {
             val value = hit.value?.let { valueText(it) } ?: "--"
             val time = if (model.startEpochSec != null && model.endEpochSec != null) {
-                val seconds = model.startEpochSec + (model.endEpochSec - model.startEpochSec) * hit.fractionX
-                Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault()).format(clock)
+                val seconds = model.startEpochSec +
+                    ((model.endEpochSec - model.startEpochSec) * hit.fractionX.toDouble()).roundToLong()
+                Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()).format(clock)
             } else {
                 ""
             }
@@ -370,7 +416,7 @@ class VitaBridgeMetricMiniChartView(context: Context) : View(context) {
     private fun drawBars(canvas: Canvas, chart: MetricMiniChart.RoundedBars) {
         if (chart.values.isEmpty() || chart.maxY <= 0f) return
         val slot = plot.width() / chart.values.size
-        val barWidth = minOf(dp(24f), slot - dp(2f)).coerceAtLeast(0f)
+        val barWidth = minOf(dp(24f), (slot - dp(2f)).coerceAtLeast(minOf(slot, dp(1.5f))))
         val bar = Path()
         val accent = color(chart.colorRes)
         paint.color = (accent and 0x00FFFFFF) or 0xE0000000.toInt()

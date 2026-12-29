@@ -13,6 +13,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -23,7 +24,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.annotation.DimenRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.res.ResourcesCompat
@@ -178,6 +178,9 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                         val binder = liveHrBinder
                         if (binder != null && device.address == binder.device?.address && !connected) {
                             binder.onDeviceDisconnected()
+                            if (!binder.isDisconnected) {
+                                ensureLiveHrCardAttached()
+                            }
                         } else if (connected) {
                             ensureLiveHrCardAttached()
                         }
@@ -186,6 +189,9 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                         val binder = hrvQuickTestBinder
                         if (binder != null && device.address == binder.device?.address && !connected) {
                             binder.onDeviceDisconnected()
+                            if (!binder.isDisconnected) {
+                                ensureHrvQuickTestCardAttached()
+                            }
                         } else if (connected) {
                             ensureHrvQuickTestCardAttached()
                         }
@@ -538,16 +544,16 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             addView(row().apply {
                 gravity = Gravity.BOTTOM
                 addView(
-                    valueWithUnit(
+                    valueWithUnitPx(
                         detail.heroValue, detail.heroUnit,
-                        dimenSp(R.dimen.vb_detail_hero_size), 13f, gap = 5, unitBottom = 5,
+                        resources.getDimension(R.dimen.vb_detail_hero_size), 13f, gap = 5, unitBottom = 5,
                     ),
                     LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f),
                 )
                 detail.deltaText?.let { delta ->
                     val ink = if (detail.deltaPositive) R.color.vb_leaf_ink else R.color.vb_amber_ink
                     val tint = if (detail.deltaPositive) R.color.vb_leaf_tint else R.color.vb_amber_tint
-                    addView(label(delta, dimenSp(R.dimen.vb_detail_delta_text), ink, bold = true).apply {
+                    addView(labelPx(delta, resources.getDimension(R.dimen.vb_detail_delta_text), ink, bold = true).apply {
                         background = rounded(tint, 99)
                         setPadding(dp(9), dp(4), dp(9), dp(4))
                     }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
@@ -606,7 +612,7 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
                 detail.stats.forEachIndexed { index, stat ->
                     addView(column().apply {
                         addView(number(stat.value, 17f))
-                        addView(label(stat.label, dimenSp(R.dimen.vb_detail_stat_label), R.color.vb_ink3))
+                        addView(labelPx(stat.label, resources.getDimension(R.dimen.vb_detail_stat_label), R.color.vb_ink3))
                     }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                         if (index > 0) marginStart = dp(8)
                     })
@@ -748,9 +754,30 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             }
         }
 
+    private fun valueWithUnitPx(value: String, unit: String, valueSizePx: Float, unitSize: Float, gap: Int = 2, unitBottom: Int = 0) =
+        row().apply {
+            gravity = Gravity.BOTTOM
+            addView(number(value, 0f).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, valueSizePx)
+            })
+            if (unit.isNotEmpty()) {
+                addView(label(unit, unitSize, R.color.vb_ink3).apply {
+                    includeFontPadding = false
+                    setPadding(0, 0, 0, dp(unitBottom))
+                }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(gap) })
+            }
+        }
+
     private fun number(value: String, size: Float) = label(value, size, R.color.vb_ink).apply {
         typeface = numberFont
         includeFontPadding = false
+    }
+
+    private fun labelPx(value: CharSequence, sizePx: Float, colorRes: Int, bold: Boolean = false) = TextView(this).apply {
+        text = value
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, sizePx)
+        setTextColor(color(colorRes))
+        if (bold) setTypeface(typeface, Typeface.BOLD)
     }
 
     private fun label(value: CharSequence, size: Float, colorRes: Int, bold: Boolean = false) = TextView(this).apply {
@@ -782,9 +809,6 @@ class VitaBridgeMetricDetailActivity : AppCompatActivity() {
             topMargin = top
             bottomMargin = bottom
         }
-
-    private fun dimenSp(@DimenRes id: Int): Float =
-        resources.getDimension(id) / resources.displayMetrics.scaledDensity
 
     private fun ripple(background: Int, radius: Int) =
         RippleDrawable(ColorStateList.valueOf(color(R.color.vb_teal_glow)), rounded(background, radius), null)

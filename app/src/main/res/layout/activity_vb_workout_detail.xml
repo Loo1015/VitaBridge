@@ -9,13 +9,13 @@
     android:orientation="vertical">
 
     <!-- Source badges row -->
-    <LinearLayout
+    <com.google.android.flexbox.FlexboxLayout
         android:id="@+id/vb_detail_sources"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal" />
+        app:alignItems="center"
+        app:flexWrap="wrap" />
 
         <!-- Hero metrics card -->
     <com.google.android.material.card.MaterialCardView
@@ -196,18 +196,22 @@
 
                     <TextView
                         android:id="@+id/vb_detail_splits_col_hr"
-                        android:layout_width="58dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
                         android:gravity="end"
+                        android:minWidth="58dp"
                         android:text="@string/vb_workout_splits_col_hr"
                         android:textColor="@color/vb_ink3"
                         android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/vb_detail_splits_col_elev"
-                        android:layout_width="52dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="4dp"
                         android:gravity="end"
+                        android:minWidth="52dp"
                         android:text="@string/vb_workout_splits_col_elev"
                         android:textColor="@color/vb_ink3"
                         android:textSize="12sp" />

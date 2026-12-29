@@ -230,6 +230,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private var importJob: Job? = null
     private var latestImportedJumpJob: Job? = null
     private var filterSnackbar: Snackbar? = null
+    private var filterPopup: PopupWindow? = null
 
     private val openDocumentsLauncher = registerForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -278,9 +279,24 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = FragmentVbWorkoutsBinding.inflate(inflater, container, false)
         _binding = binding
 
+        if (savedInstanceState != null) {
+            selectedCategory = savedInstanceState.getString(STATE_SELECTED_CATEGORY)
+                ?.let { name -> WorkoutCategory.entries.firstOrNull { it.name == name } }
+            searchQuery = savedInstanceState.getString(STATE_SEARCH_QUERY, "")
+            if (savedInstanceState.containsKey(STATE_WEEK_EPOCH_DAY)) {
+                weekReferenceDate = LocalDate.ofEpochDay(savedInstanceState.getLong(STATE_WEEK_EPOCH_DAY))
+            }
+        }
+
         // Main shell (main_content) draws the full-bleed paper/glow canvas from y=0 behind the status bar.
         binding.vbWorkoutsScroll.background = null
         VitaBridgeUiMode.applySystemTopPadding(binding.vbWorkoutsContent, extraTopDp = 8)
+        if (VitaBridgeUiMode.isContrastingSurfaces(binding.root.context)) {
+            binding.vbWkSummaryCard.strokeWidth = VitaBridgeUiMode.dp(binding.root.context, 1)
+            binding.vbWkSummaryCard.setStrokeColor(ContextCompat.getColor(binding.root.context, R.color.vb_hair))
+        } else {
+            binding.vbWkSummaryCard.strokeWidth = 0
+        }
         VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsBtnCalendar, cornerRadiusDp = 16)
         binding.vbWorkoutsFilterVisual.isDuplicateParentStateEnabled = true
         VitaBridgeUiMode.applyRippleForeground(binding.vbWorkoutsFilterVisual, cornerRadiusDp = 16)
@@ -299,6 +315,10 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         )
         binding.vbWorkoutsSearchHost.addView(search.card)
         searchBarHandle = search
+        if (searchQuery.isNotEmpty()) {
+            search.input.setText(searchQuery)
+            search.input.setSelection(searchQuery.length)
+        }
         search.onQueryChanged { query ->
             searchQuery = query
             lastResult?.let(::renderWorkoutList)
@@ -332,11 +352,19 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         triggerInboxAutoScan(force = false, showToastOnResult = false)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_SELECTED_CATEGORY, selectedCategory?.name)
+        outState.putString(STATE_SEARCH_QUERY, searchQuery)
+        outState.putLong(STATE_WEEK_EPOCH_DAY, weekReferenceDate.toEpochDay())
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onPause() {
         loadJob?.cancel()
         inboxScanJob?.cancel()
         latestImportedJumpJob?.cancel()
         dismissFilterSnackbar()
+        dismissFilterPopup()
         super.onPause()
     }
 
@@ -350,13 +378,18 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
         latestImportedJumpJob?.cancel()
         latestImportedJumpJob = null
         dismissFilterSnackbar()
+        dismissFilterPopup()
         dayHeaderViews.clear()
         weeklyDeltaBadges = null
         searchBarHandle = null
-        searchQuery = ""
         lastResult = null
         _binding = null
         super.onDestroyView()
+    }
+
+    private fun dismissFilterPopup() {
+        filterPopup?.dismiss()
+        filterPopup = null
     }
 
     override fun onVitaBridgeTabReselected() {
@@ -951,10 +984,11 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             if (workout.hrSeries.size >= 2) {
                 root.addView(
                     VitaBridgeHrCurveView(ctx).apply {
+                        scrubEnabled = false
                         layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
                             topMargin = dp(4)
                         }
-                        setSamples(workout.hrSeries)
+                        setSamples(workout.hrSeries, workout.durationMinutes)
                     }
                 )
             }
@@ -1377,6 +1411,7 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun openFilterMenu(anchor: View) {
+        dismissFilterPopup()
         val ctx = anchor.context
         val width = VitaBridgeUiMode.dp(ctx, minOf(224, ctx.resources.configuration.screenWidthDp - 32).coerceAtLeast(1))
         val popup = PopupWindow(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -1385,6 +1420,10 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
             setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
             inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
         }
+        popup.setOnDismissListener {
+            if (filterPopup === popup) filterPopup = null
+        }
+        filterPopup = popup
         val panel = buildWorkoutFilterPanel(ctx, selectedCategory, ::filterLabel) { category ->
             popup.dismiss()
             selectCategory(category)
@@ -1417,13 +1456,16 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     private fun renderFilter(binding: FragmentVbWorkoutsBinding) {
         val category = selectedCategory
         val label = filterLabel(category)
-        val color = ContextCompat.getColor(binding.root.context, if (category == null) R.color.vb_ink2 else R.color.vb_teal_ink)
+        val color = ContextCompat.getColor(
+            binding.root.context,
+            if (category == null) R.color.vb_ink2 else R.color.vb_button_primary_ink,
+        )
         binding.vbWorkoutsFilterText.text = label
         binding.vbWorkoutsFilterText.setTextColor(color)
         binding.vbWorkoutsFilterChevron.setColorFilter(color)
         VitaBridgeButtons.applySurface(
             binding.vbWorkoutsFilterVisual,
-            if (category == null) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.TONAL,
+            if (category == null) VitaBridgeButtons.Tone.SECONDARY else VitaBridgeButtons.Tone.SELECTED,
         )
         binding.vbWorkoutsFilterPill.contentDescription = getString(R.string.vb_workouts_filter_current, label)
     }
@@ -1473,6 +1515,9 @@ class VitaBridgeWorkoutsFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     companion object {
+        private const val STATE_SELECTED_CATEGORY = "vb_wk_selected_category"
+        private const val STATE_SEARCH_QUERY = "vb_wk_search_query"
+        private const val STATE_WEEK_EPOCH_DAY = "vb_wk_week_epoch_day"
         private val TIME_FMT = DateTimeFormatter.ofPattern("HH:mm")
     }
 }
