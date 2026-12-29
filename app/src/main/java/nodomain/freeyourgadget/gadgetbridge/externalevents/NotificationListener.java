@@ -1463,8 +1463,6 @@ public class NotificationListener extends NotificationListenerService {
     static boolean isSilentNoiseCategory(@Nullable final String category) {
         return NotificationCompat.CATEGORY_PROGRESS.equals(category)
                 || NotificationCompat.CATEGORY_SERVICE.equals(category)
-                || NotificationCompat.CATEGORY_STATUS.equals(category)
-                || NotificationCompat.CATEGORY_SYSTEM.equals(category)
                 || NotificationCompat.CATEGORY_RECOMMENDATION.equals(category)
                 || NotificationCompat.CATEGORY_PROMO.equals(category);
     }
@@ -1608,8 +1606,13 @@ public class NotificationListener extends NotificationListenerService {
                             : null
             );
             if (!isImportant) {
-                LOG.debug("Ignoring notification, low priority");
-                return true;
+                // notification updates with a picture are low priority
+                if (!hasPicture) {
+                    LOG.debug("Ignoring notification, low priority");
+                    return true;
+                } else {
+                    LOG.debug("Allowing low priority notification - has picture");
+                }
             }
         }
 

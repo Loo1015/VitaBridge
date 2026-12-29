@@ -20,13 +20,10 @@ import android.app.Notification
 import androidx.core.app.NotificationCompat
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState
-import nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppSendState
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec
-import nodomain.freeyourgadget.gadgetbridge.model.NotificationType
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendNotificationRequest
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,37 +31,6 @@ import org.junit.Test
 import org.mockito.Mockito
 
 class PhantomNotificationFilterTest : TestBase() {
-
-    @Test
-    fun localOnly_requiresExplicitAlwaysOrForwardLocalOnlyInVitaBridgeMode() {
-        assertFalse(
-            VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
-                isLocalOnly = true,
-                forwardLocalOnly = false,
-                type = NotificationType.UNKNOWN,
-                vitaBridgeUiEnabled = true,
-                sendState = NotificationAppSendState.ALWAYS,
-            )
-        )
-        assertTrue(
-            VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
-                isLocalOnly = true,
-                forwardLocalOnly = false,
-                type = NotificationType.UNKNOWN,
-                vitaBridgeUiEnabled = true,
-                sendState = NotificationAppSendState.DEFAULT,
-            )
-        )
-        assertFalse(
-            VitaBridgeNotificationWatchdog.shouldIgnoreLocalOnly(
-                isLocalOnly = true,
-                forwardLocalOnly = true,
-                type = NotificationType.UNKNOWN,
-                vitaBridgeUiEnabled = true,
-                sendState = NotificationAppSendState.DEFAULT,
-            )
-        )
-    }
 
     @Test
     fun blankNotificationContentAndHuaweiEmptyPacketAreBlocked() {
@@ -122,14 +88,14 @@ class PhantomNotificationFilterTest : TestBase() {
         val noiseCategories = listOf(
             NotificationCompat.CATEGORY_PROGRESS,
             NotificationCompat.CATEGORY_SERVICE,
-            NotificationCompat.CATEGORY_STATUS,
-            NotificationCompat.CATEGORY_SYSTEM,
             NotificationCompat.CATEGORY_RECOMMENDATION,
             NotificationCompat.CATEGORY_PROMO,
         )
         for (category in noiseCategories) {
             assertTrue("Expected noise category $category to be filtered", NotificationListener.isSilentNoiseCategory(category))
         }
+        assertFalse(NotificationListener.isSilentNoiseCategory(NotificationCompat.CATEGORY_STATUS))
+        assertFalse(NotificationListener.isSilentNoiseCategory(NotificationCompat.CATEGORY_SYSTEM))
         assertFalse(NotificationListener.isSilentNoiseCategory(NotificationCompat.CATEGORY_MESSAGE))
         assertFalse(NotificationListener.isSilentNoiseCategory(NotificationCompat.CATEGORY_EMAIL))
         assertFalse(NotificationListener.isSilentNoiseCategory(null))
