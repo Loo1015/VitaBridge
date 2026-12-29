@@ -71,6 +71,7 @@ import androidx.core.os.ConfigurationCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -258,6 +259,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private val tileStore = VitaBridgeDeviceTileStore()
     private val tileEditState = VitaBridgeDeviceTileEditState(tileStore)
     private var editingTileAddress: String? = null
+    private var tileEditBackCallback: OnBackPressedCallback? = null
     private var tileEditBar: VitaBridgeDeviceTileEditBar.Handle? = null
     private var tilePickerDialog: BottomSheetDialog? = null
     private var tileDraggingAddress: String? = null
@@ -386,6 +388,13 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        val backCallback = object : OnBackPressedCallback(isResumed && editingTileAddress != null) {
+            override fun handleOnBackPressed() {
+                finishTileEditing()
+            }
+        }
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
+        tileEditBackCallback = backCallback
         applyContrastingCardStrokes(view)
         renderOutletsCard()
     }
@@ -446,6 +455,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     override fun onPause() {
+        tileEditBackCallback?.isEnabled = false
         renderCoalescer.clear()
         deviceTimeRefresh?.cancel()
         diagnosticsCountdownJob?.cancel()
@@ -466,6 +476,8 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         cancelYieldCountdowns()
         tileDraggingAddress = null
         pendingMyDevicesRefresh = false
+        tileEditBackCallback?.isEnabled = false
+        tileEditBackCallback = null
         tileEditBar = null
         baseContentBottomPadding = null
         if (receiverRegistered) {
@@ -554,11 +566,16 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         tilePickerDialog = null
     }
 
+    private fun syncTileEditBackCallback() {
+        tileEditBackCallback?.isEnabled = isResumed && editingTileAddress != null
+    }
+
     private fun updateTileEditBar() {
         val handle = tileEditBar ?: return
         val binding = _binding
         val address = editingTileAddress
         if (address == null) {
+            syncTileEditBackCallback()
             VitaBridgeDeviceTileEditBar.update(handle, visible = false)
             restoreContentBottomPadding()
             return
@@ -568,10 +585,12 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             dismissTilePicker()
             tileEditState.discard(address)
             editingTileAddress = null
+            syncTileEditBackCallback()
             VitaBridgeDeviceTileEditBar.update(handle, visible = false)
             restoreContentBottomPadding()
             return
         }
+        syncTileEditBackCallback()
         VitaBridgeDeviceTileEditBar.update(handle, visible = true, deviceName = device.aliasOrName)
         if (binding != null) {
             if (baseContentBottomPadding == null) {
