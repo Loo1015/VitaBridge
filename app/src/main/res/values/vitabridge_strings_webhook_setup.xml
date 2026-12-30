@@ -75,7 +75,9 @@
 
     <string name="vb_webhook_payload_mode_title">Payload format</string>
     <string name="vb_webhook_payload_mode_raw">Raw incremental records (default)</string>
+    <string name="vb_webhook_payload_mode_raw_desc">Pushes per-record Health Connect changes (up to 25 types, kind=\"sync\"). Best for self-hosted servers or local databases.</string>
     <string name="vb_webhook_payload_mode_summary">Daily summary snapshot (lightweight)</string>
+    <string name="vb_webhook_payload_mode_summary_desc">Pushes pre-aggregated daily summaries (~10–20 KB, kind=\"summary\") without requiring Health Connect. Best for serverless scripts, spreadsheets, or feeding directly to AI.</string>
     <string name="vb_webhook_payload_mode_raw_short">Raw</string>
     <string name="vb_webhook_payload_mode_summary_short">Daily summary</string>
 

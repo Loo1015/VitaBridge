@@ -75,7 +75,9 @@
 
     <string name="vb_webhook_payload_mode_title">推送内容模式</string>
     <string name="vb_webhook_payload_mode_raw">原始增量记录（默认）</string>
+    <string name="vb_webhook_payload_mode_raw_desc">推送 Health Connect 逐条原始增量明细（最多 25 类，kind=\"sync\"），适合自建服务或本地数据库完整留档。</string>
     <string name="vb_webhook_payload_mode_summary">每日摘要快照（轻量）</string>
+    <string name="vb_webhook_payload_mode_summary_desc">推送按天聚合好的轻量摘要（约 10–20 KB，kind=\"summary\"），不依赖 Health Connect，适合云函数、在线表格或直接喂给 AI。</string>
     <string name="vb_webhook_payload_mode_raw_short">原始增量</string>
     <string name="vb_webhook_payload_mode_summary_short">每日摘要</string>
 

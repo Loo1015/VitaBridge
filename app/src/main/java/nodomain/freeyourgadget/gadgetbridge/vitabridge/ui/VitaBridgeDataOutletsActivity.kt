@@ -2155,20 +2155,33 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     this,
                     title = getString(R.string.vb_webhook_payload_mode_title),
                     subtitle = getString(
-                        if (isSummary) R.string.vb_webhook_payload_mode_summary
-                        else R.string.vb_webhook_payload_mode_raw,
+                        if (isSummary) R.string.vb_webhook_payload_mode_summary_desc
+                        else R.string.vb_webhook_payload_mode_raw_desc,
+                    ),
+                    value = getString(
+                        if (isSummary) R.string.vb_webhook_payload_mode_summary_short
+                        else R.string.vb_webhook_payload_mode_raw_short,
                     ),
                 ) {
                     val modeOptions = listOf(
-                        getString(R.string.vb_webhook_payload_mode_raw) to VitaBridgePrefs.WEBHOOK_MODE_RAW,
-                        getString(R.string.vb_webhook_payload_mode_summary) to VitaBridgePrefs.WEBHOOK_MODE_SUMMARY,
+                        Triple(
+                            getString(R.string.vb_webhook_payload_mode_raw),
+                            getString(R.string.vb_webhook_payload_mode_raw_desc),
+                            VitaBridgePrefs.WEBHOOK_MODE_RAW,
+                        ),
+                        Triple(
+                            getString(R.string.vb_webhook_payload_mode_summary),
+                            getString(R.string.vb_webhook_payload_mode_summary_desc),
+                            VitaBridgePrefs.WEBHOOK_MODE_SUMMARY,
+                        ),
                     )
-                    showSingleChoice(
-                        getString(R.string.vb_webhook_payload_mode_title),
-                        modeOptions.map { it.first },
-                        if (isSummary) 1 else 0,
+                    VitaBridgeDialogs.showSingleChoice(
+                        context = this,
+                        title = getString(R.string.vb_webhook_payload_mode_title),
+                        items = modeOptions.map { VitaBridgeDialogs.ChoiceItem(it.first, it.second) },
+                        selectedIndex = if (isSummary) 1 else 0,
                     ) { idx ->
-                        prefs.webhookPayloadMode = modeOptions[idx].second
+                        prefs.webhookPayloadMode = modeOptions[idx].third
                         renderOutletPanel()
                     }
                 }.root)
