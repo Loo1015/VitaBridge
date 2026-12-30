@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import android.telephony.TelephonyManager
 import androidx.core.content.edit
@@ -480,29 +481,28 @@ class HuaweiCallRejectSmsTest : TestBase() {
     }
 
     @Test
-    fun phoneCallReceiverMuteHandlesSecurityExceptionAndRestoresOnOffhookAndIdle() {
+    fun phoneCallReceiverMuteNeverChangesGlobalRingerMode() {
         val receiver = PhoneCallReceiver()
         val mockContext = Mockito.spy(app)
         val mockAudio = Mockito.mock(AudioManager::class.java)
+        val mockTelecom = Mockito.mock(TelecomManager::class.java)
         Mockito.`when`(mockContext.getSystemService(Context.AUDIO_SERVICE)).thenReturn(mockAudio)
+        Mockito.`when`(mockContext.getSystemService(Context.TELECOM_SERVICE)).thenReturn(mockTelecom)
 
         try {
-            // SecurityException during MUTE_CALL must not leave mRestoreMutedCall=true or crash on IDLE
-            Mockito.`when`(mockAudio.ringerMode).thenReturn(AudioManager.RINGER_MODE_NORMAL)
-            Mockito.doThrow(SecurityException("No DND access")).`when`(mockAudio).setRingerMode(AudioManager.RINGER_MODE_SILENT)
+            // Without MODIFY_PHONE_STATE (and not default dialer), neither AudioManager nor TelecomManager is invoked
+            Shadows.shadowOf(app).denyPermissions(Manifest.permission.MODIFY_PHONE_STATE)
+            Mockito.`when`(mockTelecom.defaultDialerPackage).thenReturn("com.android.dialer")
             receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_RINGING, "13800138000")
             receiver.onReceive(mockContext, Intent("nodomain.freeyourgadget.gadgetbridge.MUTE_CALL"))
-            receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_IDLE, "13800138000")
-            Mockito.verify(mockAudio, Mockito.never()).setRingerMode(AudioManager.RINGER_MODE_NORMAL)
+            Mockito.verify(mockTelecom, Mockito.never()).silenceRinger()
+            Mockito.verify(mockAudio, Mockito.never()).setRingerMode(Mockito.anyInt())
 
-            // Successful mute must restore previous ringer mode when transitioning RINGING -> OFFHOOK
-            Mockito.reset(mockAudio)
-            Mockito.`when`(mockAudio.ringerMode).thenReturn(AudioManager.RINGER_MODE_VIBRATE)
-            receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_RINGING, "13800138000")
+            // With MODIFY_PHONE_STATE granted, TelecomManager.silenceRinger() is called and AudioManager is untouched
+            Shadows.shadowOf(app).grantPermissions(Manifest.permission.MODIFY_PHONE_STATE)
             receiver.onReceive(mockContext, Intent("nodomain.freeyourgadget.gadgetbridge.MUTE_CALL"))
-            Mockito.verify(mockAudio).setRingerMode(AudioManager.RINGER_MODE_SILENT)
-            receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_OFFHOOK, "13800138000")
-            Mockito.verify(mockAudio).setRingerMode(AudioManager.RINGER_MODE_VIBRATE)
+            Mockito.verify(mockTelecom).silenceRinger()
+            Mockito.verify(mockAudio, Mockito.never()).setRingerMode(Mockito.anyInt())
         } finally {
             receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_IDLE, null)
         }

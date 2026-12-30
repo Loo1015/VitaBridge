@@ -26,7 +26,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -48,8 +47,6 @@ public class PhoneCallReceiver extends BroadcastReceiver {
 
     private static int mLastState = TelephonyManager.CALL_STATE_IDLE;
     private static String mSavedNumber;
-    private boolean mRestoreMutedCall = false;
-    private int mLastRingerMode;
 
     private final Handler delayHandler = new Handler(Looper.getMainLooper());
 
@@ -93,7 +90,6 @@ public class PhoneCallReceiver extends BroadcastReceiver {
             case TelephonyManager.CALL_STATE_OFFHOOK:
                 if (mLastState == TelephonyManager.CALL_STATE_RINGING) {
                     callCommand = CallSpec.CALL_START;
-                    restoreRingerModeIfNeeded(context);
                 } else {
                     callCommand = CallSpec.CALL_OUTGOING;
                     mSavedNumber = number;
@@ -106,7 +102,6 @@ public class PhoneCallReceiver extends BroadcastReceiver {
                 } else {
                     callCommand = CallSpec.CALL_END;
                 }
-                restoreRingerModeIfNeeded(context);
                 break;
         }
         if (callCommand != CallSpec.CALL_UNDEFINED) {
@@ -169,50 +164,21 @@ public class PhoneCallReceiver extends BroadcastReceiver {
     }
 
     private void muteIncomingCall(Context context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
-                && ContextCompat.checkSelfPermission(context, Manifest.permission.MODIFY_PHONE_STATE) == PackageManager.PERMISSION_GRANTED) {
-            try {
-                TelecomManager telecomManager = (TelecomManager) context.getSystemService(Context.TELECOM_SERVICE);
-                if (telecomManager != null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            TelecomManager telecomManager = (TelecomManager) context.getSystemService(Context.TELECOM_SERVICE);
+            boolean hasPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.MODIFY_PHONE_STATE) == PackageManager.PERMISSION_GRANTED;
+            boolean isDefaultDialer = telecomManager != null && context.getPackageName().equals(telecomManager.getDefaultDialerPackage());
+            if (telecomManager != null && (hasPermission || isDefaultDialer)) {
+                try {
                     telecomManager.silenceRinger();
                     return;
+                } catch (RuntimeException e) {
+                    LOG.warn("Failed to silence ringer via TelecomManager: {}", e.getMessage());
+                    return;
                 }
-            } catch (Exception e) {
-                LOG.warn("Failed to silence ringer via TelecomManager: {}", e.getMessage());
             }
         }
-
-        AudioManager audioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        if (audioManager == null) {
-            return;
-        }
-        int currentRingerMode = audioManager.getRingerMode();
-        if (currentRingerMode == AudioManager.RINGER_MODE_SILENT) {
-            return;
-        }
-        try {
-            audioManager.setRingerMode(AudioManager.RINGER_MODE_SILENT);
-            mLastRingerMode = currentRingerMode;
-            mRestoreMutedCall = true;
-        } catch (SecurityException e) {
-            LOG.error("SecurityException when trying to set ringer (no permission granted :/ ?), not setting it then.");
-        }
-    }
-
-    private void restoreRingerModeIfNeeded(Context context) {
-        if (!mRestoreMutedCall) {
-            return;
-        }
-        mRestoreMutedCall = false;
-        AudioManager audioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        if (audioManager == null) {
-            return;
-        }
-        try {
-            audioManager.setRingerMode(mLastRingerMode);
-        } catch (SecurityException e) {
-            LOG.warn("SecurityException when trying to restore ringer mode: {}", e.getMessage());
-        }
+        LOG.info("Skipping phone ringer mute: MODIFY_PHONE_STATE not granted (wearable alert silenced locally)");
     }
 
     private void unscheduleAllOnSetCallState() {
