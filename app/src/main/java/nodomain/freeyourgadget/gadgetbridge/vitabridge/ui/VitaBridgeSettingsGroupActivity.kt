@@ -62,6 +62,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.maps.MapsSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.notifications.apps.NotificationAppListActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.quicksettings.QuickSettingsPreferencesActivity
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.externalevents.PhoneCallReceiver
 import nodomain.freeyourgadget.gadgetbridge.externalevents.TimeChangeReceiver
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
@@ -190,6 +191,10 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
         val pushWhenScreenOn = prefs.getBoolean("notifications_generic_whenscreenon", false)
         val callsEnabled = prefs.getString("notification_mode_calls", "always") != "never"
         val voipCalls = prefs.getBoolean("notification_support_voip_calls", false)
+        val callMutePhone = prefs.getBoolean(
+            PhoneCallReceiver.PREF_MUTE_PHONE_RINGER_ON_CALL_IGNORE,
+            PhoneCallReceiver.DEFAULT_MUTE_PHONE_RINGER_ON_CALL_IGNORE,
+        )
         val phoneDndEnabled = prefs.getBoolean(
             GBPrefs.PREF_NOTIFICATION_FILTER,
             GBPrefs.PREF_NOTIFICATION_FILTER_DEFAULT,
@@ -215,6 +220,16 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             prefs.edit { putBoolean("notification_support_voip_calls", checked) }
         }
         anchorRows[Entry.VOIP] = voip.parent as View
+        page.divider(notifCard)
+        val callMutePhoneToggle = page.toggle(
+            notifCard,
+            settingsTitle(Entry.CALL_MUTE_PHONE),
+            callMutePhone,
+            getString(R.string.vb_settings_notification_call_mute_phone_hint),
+        ) { checked ->
+            prefs.edit { putBoolean(PhoneCallReceiver.PREF_MUTE_PHONE_RINGER_ON_CALL_IGNORE, checked) }
+        }
+        anchorRows[Entry.CALL_MUTE_PHONE] = callMutePhoneToggle.parent as View
         page.divider(notifCard)
         val phoneDnd = page.toggle(
             notifCard,

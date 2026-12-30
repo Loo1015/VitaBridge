@@ -26,6 +26,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -44,9 +45,13 @@ import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs;
 
 public class PhoneCallReceiver extends BroadcastReceiver {
     private static final Logger LOG = LoggerFactory.getLogger(PhoneCallReceiver.class);
+    public static final String PREF_MUTE_PHONE_RINGER_ON_CALL_IGNORE = "notification_mute_phone_ringer";
+    public static final boolean DEFAULT_MUTE_PHONE_RINGER_ON_CALL_IGNORE = false;
 
     private static int mLastState = TelephonyManager.CALL_STATE_IDLE;
     private static String mSavedNumber;
+    private boolean mRestoreMutedCall = false;
+    private int mLastRingerMode;
 
     private final Handler delayHandler = new Handler(Looper.getMainLooper());
 
@@ -90,6 +95,7 @@ public class PhoneCallReceiver extends BroadcastReceiver {
             case TelephonyManager.CALL_STATE_OFFHOOK:
                 if (mLastState == TelephonyManager.CALL_STATE_RINGING) {
                     callCommand = CallSpec.CALL_START;
+                    restoreRingerModeIfNeeded(context);
                 } else {
                     callCommand = CallSpec.CALL_OUTGOING;
                     mSavedNumber = number;
@@ -102,6 +108,7 @@ public class PhoneCallReceiver extends BroadcastReceiver {
                 } else {
                     callCommand = CallSpec.CALL_END;
                 }
+                restoreRingerModeIfNeeded(context);
                 break;
         }
         if (callCommand != CallSpec.CALL_UNDEFINED) {
@@ -178,7 +185,42 @@ public class PhoneCallReceiver extends BroadcastReceiver {
                 }
             }
         }
-        LOG.info("Skipping phone ringer mute: MODIFY_PHONE_STATE not granted (wearable alert silenced locally)");
+        final GBPrefs prefs = GBApplication.getPrefs();
+        if (prefs == null || !prefs.getBoolean(PREF_MUTE_PHONE_RINGER_ON_CALL_IGNORE, DEFAULT_MUTE_PHONE_RINGER_ON_CALL_IGNORE)) {
+            LOG.info("Skipping phone ringer mute: opt-in preference disabled (wearable alert silenced locally)");
+            return;
+        }
+        AudioManager audioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager == null) {
+            return;
+        }
+        int currentRingerMode = audioManager.getRingerMode();
+        if (currentRingerMode == AudioManager.RINGER_MODE_SILENT) {
+            return;
+        }
+        try {
+            audioManager.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+            mLastRingerMode = currentRingerMode;
+            mRestoreMutedCall = true;
+        } catch (SecurityException e) {
+            LOG.warn("SecurityException when trying to set ringer mode: {}", e.getMessage());
+        }
+    }
+
+    private void restoreRingerModeIfNeeded(Context context) {
+        if (!mRestoreMutedCall) {
+            return;
+        }
+        mRestoreMutedCall = false;
+        AudioManager audioManager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audioManager == null) {
+            return;
+        }
+        try {
+            audioManager.setRingerMode(mLastRingerMode);
+        } catch (SecurityException e) {
+            LOG.warn("SecurityException when trying to restore ringer mode: {}", e.getMessage());
+        }
     }
 
     private void unscheduleAllOnSetCallState() {

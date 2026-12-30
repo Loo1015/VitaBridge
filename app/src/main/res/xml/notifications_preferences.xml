@@ -100,6 +100,14 @@
             android:title="@string/pref_title_support_voip_calls"
             app:iconSpaceReserved="false" />
 
+        <SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="notification_mute_phone_ringer"
+            android:layout="@layout/preference_checkbox"
+            android:summary="@string/vb_settings_notification_call_mute_phone_hint"
+            android:title="@string/vb_settings_notification_call_mute_phone_title"
+            app:iconSpaceReserved="false" />
+
         <EditTextPreference
             android:defaultValue="0"
             android:digits="0123456789"

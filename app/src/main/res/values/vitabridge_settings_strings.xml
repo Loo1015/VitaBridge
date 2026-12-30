@@ -107,6 +107,8 @@
     <string name="vb_settings_notification_screen_hint">Avoid sending alerts to your wearable while using your phone</string>
     <string name="vb_settings_notification_calls_hint">Send phone call alerts to your wearable</string>
     <string name="vb_settings_notification_voip_hint">Forward voice and video calls from messaging apps</string>
+    <string name="vb_settings_notification_call_mute_phone_title">Silence phone on device call mute</string>
+    <string name="vb_settings_notification_call_mute_phone_hint">Cellular calls only. When muting an incoming call on your wearable, temporarily switch the phone to silent mode and restore afterward (some systems show a ringer-mode notice)</string>
     <string name="vb_settings_notification_phone_dnd_hint">Silence wearable alerts during manual or scheduled phone Do Not Disturb</string>
     <string name="vb_settings_notification_hours_hint">Forward alerts only within this daily window; stay quiet otherwise</string>
     <string name="vb_settings_hc_hint">Sync steps, sleep, heart rate and workouts both ways</string>

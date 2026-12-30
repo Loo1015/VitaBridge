@@ -21,6 +21,8 @@ class VitaBridgeSettingsSearchIndexTest {
             "do not disturb" to Entry.PHONE_DND,
             "incoming calls" to Entry.CALLS,
             "微信语音" to Entry.VOIP,
+            "停止震动" to Entry.CALL_MUTE_PHONE,
+            "来电静音" to Entry.CALL_MUTE_PHONE,
             "亮屏不推" to Entry.SCREEN_ON,
             "Webhook" to Entry.WEBHOOK,
             "jsonl" to Entry.JSONL,
@@ -94,7 +96,7 @@ class VitaBridgeSettingsSearchIndexTest {
         val settings = setOf(
             Entry.TODAY_LAYOUT, Entry.THEME, Entry.LANGUAGE, Entry.UNITS, Entry.AMOLED, Entry.CONTRAST,
         )
-        val notifications = setOf(Entry.CALLS, Entry.VOIP, Entry.SCREEN_ON, Entry.PHONE_DND, Entry.PUSH_HOURS)
+        val notifications = setOf(Entry.CALLS, Entry.VOIP, Entry.CALL_MUTE_PHONE, Entry.SCREEN_ON, Entry.PHONE_DND, Entry.PUSH_HOURS)
         val weather = setOf(Entry.WEATHER_AUTO, Entry.WEATHER_LOCATION, Entry.WEATHER_INTERVAL, Entry.WEATHER_REFRESH)
         val advanced = setOf(
             Entry.BLUETOOTH_RECONNECT, Entry.SCREENSHOTS, Entry.BOOT, Entry.SYNC_TIME,
@@ -127,6 +129,7 @@ class VitaBridgeSettingsSearchIndexTest {
         val keys = mapOf(
             "notification_mode_calls" to Entry.CALLS,
             "notification_support_voip_calls" to Entry.VOIP,
+            "notification_mute_phone_ringer" to Entry.CALL_MUTE_PHONE,
             "notifications_generic_whenscreenon" to Entry.SCREEN_ON,
             "notification_filter" to Entry.PHONE_DND,
             "notification_times_enabled" to Entry.PUSH_HOURS,
