@@ -1,10 +1,13 @@
 package nodomain.freeyourgadget.gadgetbridge.service.btle;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -34,6 +37,7 @@ import java.util.concurrent.TimeUnit;
 
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType;
+import nodomain.freeyourgadget.gadgetbridge.service.btle.actions.SetDeviceStateAction;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.actions.WriteAction;
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase;
 import nodomain.freeyourgadget.gadgetbridge.util.preferences.DevicePrefs;
@@ -59,12 +63,14 @@ public class BtLEQueueTest extends TestBase {
     private static class QueueFixture {
         final GBDevice device;
         final BluetoothGatt mockGatt;
+        final AbstractBTLEDeviceSupport support;
         final BtLEQueue queue;
         final BluetoothGattCallback gattCallback;
 
-        QueueFixture(GBDevice device, BluetoothGatt mockGatt, BtLEQueue queue, BluetoothGattCallback gattCallback) {
+        QueueFixture(GBDevice device, BluetoothGatt mockGatt, AbstractBTLEDeviceSupport support, BtLEQueue queue, BluetoothGattCallback gattCallback) {
             this.device = device;
             this.mockGatt = mockGatt;
+            this.support = support;
             this.queue = queue;
             this.gattCallback = gattCallback;
         }
@@ -100,7 +106,7 @@ public class BtLEQueueTest extends TestBase {
         cbField.setAccessible(true);
         BluetoothGattCallback gattCallback = (BluetoothGattCallback) cbField.get(queue);
 
-        return new QueueFixture(device, mockGatt, queue, gattCallback);
+        return new QueueFixture(device, mockGatt, support, queue, gattCallback);
     }
 
     private BluetoothGatt getCurrentGatt(BtLEQueue q) throws Exception {
@@ -329,6 +335,151 @@ public class BtLEQueueTest extends TestBase {
         verify(f.mockGatt, timeout(3000)).close();
         waitForDeviceState(f.device, GBDevice.State.WAITING_FOR_RECONNECT, 3000L);
         assertNull(getCurrentGatt(f.queue));
+        assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
+    }
+
+    @Test
+    public void onConnectionStateChange_staleConnectedAfterDisconnectDoesNotResurrectGattOrOverwriteState() throws Exception {
+        QueueFixture f = createFixture(true);
+        when(f.mockGatt.discoverServices()).thenReturn(true);
+
+        f.queue.connect();
+        assertEquals(GBDevice.State.CONNECTING, f.device.getState());
+
+        f.queue.dropConnection();
+        verify(f.mockGatt).disconnect();
+        verify(f.mockGatt).close();
+        assertNull(getCurrentGatt(f.queue));
+        assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
+
+        // Delayed callbacks from the closed BluetoothGatt instance must be ignored completely
+        f.gattCallback.onConnectionStateChange(f.mockGatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTING);
+        assertNull(getCurrentGatt(f.queue));
+        assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
+
+        f.gattCallback.onConnectionStateChange(f.mockGatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED);
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS);
+        assertNull(getCurrentGatt(f.queue));
+        assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
+    }
+
+    @Test
+    public void handleDisconnected_cleanStatusImmediateReconnectTimesOutAndEntersWaitingForReconnect() throws Exception {
+        QueueFixture f = createFixture(true);
+        when(f.mockGatt.discoverServices()).thenReturn(true);
+        when(f.mockGatt.connect()).thenReturn(true);
+
+        f.queue.connect();
+        f.gattCallback.onConnectionStateChange(f.mockGatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED);
+        ShadowLooper.idleMainLooper();
+        f.gattCallback.onServicesDiscovered(f.mockGatt, BluetoothGatt.GATT_SUCCESS);
+
+        // Clean disconnect (status=0) triggers immediate mBluetoothGatt.connect() retry
+        f.gattCallback.onConnectionStateChange(f.mockGatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_DISCONNECTED);
+        verify(f.mockGatt).connect();
+        assertEquals(GBDevice.State.CONNECTING, f.device.getState());
+        verify(f.mockGatt, never()).close();
+
+        // When the stack never delivers a callback, the reconnect timeout closes GATT and transitions to WAITING_FOR_RECONNECT
+        ShadowLooper.idleMainLooper(BtLEQueue.GATT_RECONNECT_TIMEOUT_MS + 1000L, TimeUnit.MILLISECONDS);
+        verify(f.mockGatt).disconnect();
+        verify(f.mockGatt).close();
+        assertNull(getCurrentGatt(f.queue));
+        assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
+    }
+
+    @Test
+    public void connect_recoversOrphanedConnectingStateWhenGattIsNull() throws Exception {
+        QueueFixture f = createFixture(true);
+        f.device.setState(GBDevice.State.CONNECTED);
+        assertFalse(f.queue.isConnecting());
+        assertNull(getCurrentGatt(f.queue));
+
+        assertTrue(f.queue.connect());
+        assertEquals(GBDevice.State.CONNECTING, f.device.getState());
+        assertTrue(f.queue.isConnecting());
+
+        f.queue.dropConnection();
+        f.device.setState(GBDevice.State.AUTHENTICATING);
+        assertNull(getCurrentGatt(f.queue));
+        assertFalse(f.queue.isConnecting());
+
+        assertTrue(f.queue.connect());
+        assertEquals(GBDevice.State.CONNECTING, f.device.getState());
+        assertTrue(f.queue.isConnecting());
+    }
+
+    @Test
+    public void onServicesDiscovered_initWatchdogTimesOutStuckIntermediateStateButNotInitializedOrAuthRequired() throws Exception {
+        // Stuck in AUTHENTICATING -> times out and closes GATT
+        QueueFixture f = createFixture(true);
+        when(f.mockGatt.discoverServices()).thenReturn(true);
+        f.queue.connect();
+        f.gattCallback.onConnectionStateChange(f.mockGatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED);
+        ShadowLooper.idleMainLooper();
+        f.gattCallback.onServicesDiscovered(f.mockGatt, BluetoothGatt.GATT_SUCCESS);
+        f.device.setState(GBDevice.State.AUTHENTICATING);
+
+        ShadowLooper.idleMainLooper(BtLEQueue.GATT_INIT_WATCHDOG_TIMEOUT_MS + 1000L, TimeUnit.MILLISECONDS);
+        verify(f.mockGatt).disconnect();
+        verify(f.mockGatt).close();
+        assertNull(getCurrentGatt(f.queue));
+        assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
+
+        // AUTHENTICATION_REQUIRED must NOT be dropped by the init watchdog
+        f.queue.dispose();
+        QueueFixture authFixture = createFixture(true);
+        when(authFixture.mockGatt.discoverServices()).thenReturn(true);
+        authFixture.queue.connect();
+        authFixture.gattCallback.onConnectionStateChange(authFixture.mockGatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED);
+        ShadowLooper.idleMainLooper();
+        authFixture.gattCallback.onServicesDiscovered(authFixture.mockGatt, BluetoothGatt.GATT_SUCCESS);
+        authFixture.device.setState(GBDevice.State.AUTHENTICATION_REQUIRED);
+
+        ShadowLooper.idleMainLooper(BtLEQueue.GATT_INIT_WATCHDOG_TIMEOUT_MS + 1000L, TimeUnit.MILLISECONDS);
+        verify(authFixture.mockGatt, never()).close();
+        assertEquals(GBDevice.State.AUTHENTICATION_REQUIRED, authFixture.device.getState());
+
+        // INITIALIZED must NOT be dropped by the init watchdog
+        authFixture.device.setState(GBDevice.State.INITIALIZED);
+        ShadowLooper.idleMainLooper(BtLEQueue.GATT_INIT_WATCHDOG_TIMEOUT_MS + 1000L, TimeUnit.MILLISECONDS);
+        verify(authFixture.mockGatt, never()).close();
+        assertEquals(GBDevice.State.INITIALIZED, authFixture.device.getState());
+    }
+
+    @Test
+    public void onServicesDiscovered_callbackExceptionTriggersCleanReconnect() throws Exception {
+        QueueFixture f = createFixture(true);
+        when(f.mockGatt.discoverServices()).thenReturn(true);
+        doThrow(new RuntimeException("boom")).when(f.support).onServicesDiscovered(f.mockGatt);
+
+        f.queue.connect();
+        f.gattCallback.onConnectionStateChange(f.mockGatt, BluetoothGatt.GATT_SUCCESS, BluetoothProfile.STATE_CONNECTED);
+        ShadowLooper.idleMainLooper();
+        f.gattCallback.onServicesDiscovered(f.mockGatt, BluetoothGatt.GATT_SUCCESS);
+
+        verify(f.mockGatt).disconnect();
+        verify(f.mockGatt).close();
+        assertNull(getCurrentGatt(f.queue));
+        assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
+    }
+
+    @Test
+    public void dispatchThread_setDeviceStateActionSkippedAfterDisconnect() throws Exception {
+        QueueFixture f = createFixture(true);
+        connectAndInitialize(f);
+
+        // Drop connection so mBluetoothGatt is null and state is WAITING_FOR_RECONNECT
+        f.queue.dropConnection();
+        assertNull(getCurrentGatt(f.queue));
+        assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
+
+        // Verify a stale SetDeviceStateAction cannot overwrite WAITING_FOR_RECONNECT when GATT is null
+        Transaction tx = new Transaction("stale-state");
+        tx.add(new SetDeviceStateAction(f.device, GBDevice.State.AUTHENTICATING, getContext()));
+        f.queue.add(tx);
+        Thread.sleep(150L);
+
         assertEquals(GBDevice.State.WAITING_FOR_RECONNECT, f.device.getState());
     }
 }

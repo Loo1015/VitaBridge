@@ -490,4 +490,127 @@ class VitaBridgeNotificationWatchdogTest {
         // Clock rollback -> allowed instead of wedging
         assertTrue(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(macA, 50_000L))
     }
+
+    @Test
+    fun isEligibleForStuckConnectingRecovery_enforcesDurationStateAndWearableGuards() {
+        val inProgressStates = listOf(
+            GBDevice.State.CONNECTING,
+            GBDevice.State.CONNECTED,
+            GBDevice.State.AUTHENTICATING,
+            GBDevice.State.INITIALIZING,
+        )
+        for (state in inProgressStates) {
+            assertFalse(
+                "state=$state below threshold must not trigger recovery",
+                VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                    isConnectable = true,
+                    isScale = false,
+                    isYielded = false,
+                    autoReconnect = true,
+                    reconnectOnlyToConnected = true,
+                    inLastDeviceAddresses = true,
+                    state = state,
+                    connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS - 1L,
+                ),
+            )
+            assertTrue(
+                "state=$state at threshold must trigger recovery",
+                VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                    isConnectable = true,
+                    isScale = false,
+                    isYielded = false,
+                    autoReconnect = true,
+                    reconnectOnlyToConnected = true,
+                    inLastDeviceAddresses = true,
+                    state = state,
+                    connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS,
+                ),
+            )
+        }
+
+        val excludedStates = listOf(
+            GBDevice.State.NOT_CONNECTED,
+            GBDevice.State.WAITING_FOR_RECONNECT,
+            GBDevice.State.WAITING_FOR_SCAN,
+            GBDevice.State.INITIALIZED,
+            GBDevice.State.AUTHENTICATION_REQUIRED,
+        )
+        for (state in excludedStates) {
+            assertFalse(
+                "state=$state must not trigger stuck-connecting recovery",
+                VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                    isConnectable = true,
+                    isScale = false,
+                    isYielded = false,
+                    autoReconnect = true,
+                    reconnectOnlyToConnected = false,
+                    inLastDeviceAddresses = true,
+                    state = state,
+                    connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS * 2L,
+                ),
+            )
+        }
+
+        // Wearable/yield/autoReconnect/lastDeviceAddresses guards
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                isConnectable = false,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.CONNECTING,
+                connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS,
+            ),
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                isConnectable = true,
+                isScale = true,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.CONNECTING,
+                connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS,
+            ),
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                isConnectable = true,
+                isScale = false,
+                isYielded = true,
+                autoReconnect = true,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.CONNECTING,
+                connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS,
+            ),
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                isConnectable = true,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = false,
+                reconnectOnlyToConnected = false,
+                inLastDeviceAddresses = true,
+                state = GBDevice.State.CONNECTING,
+                connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS,
+            ),
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                isConnectable = true,
+                isScale = false,
+                isYielded = false,
+                autoReconnect = true,
+                reconnectOnlyToConnected = true,
+                inLastDeviceAddresses = false,
+                state = GBDevice.State.CONNECTING,
+                connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS,
+            ),
+        )
+    }
 }
