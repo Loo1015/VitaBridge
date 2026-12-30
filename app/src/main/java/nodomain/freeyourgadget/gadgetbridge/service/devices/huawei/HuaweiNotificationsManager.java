@@ -89,6 +89,9 @@ public class HuaweiNotificationsManager {
         SendNotificationRequest sendNotificationReq = new SendNotificationRequest(this.support);
         try {
             sendNotificationReq.buildNotificationTLVFromNotificationSpec(notificationSpec);
+            if (!sendNotificationReq.hasPacket()) {
+                return;
+            }
             addNotificationToCache(notificationSpec, sendNotificationReq.getSentMsgId());
             sendNotificationReq.doPerform();
         } catch (IOException e) {

@@ -73,6 +73,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -171,6 +173,8 @@ public class NotificationListener extends NotificationListenerService {
 
     public static final ArrayList<String> notificationStack = new ArrayList<>();
     private static final ArrayList<Integer> notificationsActive = new ArrayList<>();
+    private static final int MAX_ALERT_ONCE_KEYS = 256;
+    private final Set<String> alertOnceActiveKeys = Collections.synchronizedSet(new LinkedHashSet<>());
 
     private static final Set<String> supportedPictureMimeTypes = new HashSet<>() {{
         add("image/"); //for im.vector.app
@@ -612,6 +616,16 @@ public class NotificationListener extends NotificationListenerService {
         );
 
         dissectNotificationTo(notification, notificationSpec, settings.getPreferLongText());
+        if (isBlankNotificationContent(notificationSpec)) {
+            LOG.info("Ignoring blank notification without displayable content from {}", source);
+            deleteNotificationPicture(notificationSpec.getId());
+            return;
+        }
+        if (shouldSuppressAlertOnce(alertOnceActiveKeys, sbn.getKey(), notification.flags)) {
+            LOG.info("Ignoring FLAG_ONLY_ALERT_ONCE update for active notification {}", source);
+            deleteNotificationPicture(notificationSpec.getId());
+            return;
+        }
         final String dedupTitle = notificationSpec.getTitle();
         final String dedupBody = notificationSpec.getBody();
 
@@ -670,6 +684,11 @@ public class NotificationListener extends NotificationListenerService {
         );
         notificationSpec.setTitle(replacedText.getTitle());
         notificationSpec.setBody(replacedText.getBody());
+        if (isBlankNotificationContent(notificationSpec)) {
+            LOG.info("Ignoring notification blanked out by replacement rules from {}", source);
+            deleteNotificationPicture(notificationSpec.getId());
+            return;
+        }
 
         NotificationCompat.WearableExtender wearableExtender = new NotificationCompat.WearableExtender(notification);
         List<NotificationCompat.Action> wearableActions = wearableExtender.getActions();
@@ -682,6 +701,11 @@ public class NotificationListener extends NotificationListenerService {
                 GROUP_SUMMARY_WHITELIST,
                 safeGetActiveNotifications())) {
             LOG.info("Not forwarding notification, FLAG_GROUP_SUMMARY is set with active child notifications. Notification flags: {}", notification.flags);
+            deleteNotificationPicture(notificationSpec.getId());
+            return;
+        }
+        if (isBlankGroupSummary(NotificationCompat.isGroupSummary(notification), notificationSpec)) {
+            LOG.info("Ignoring standalone FLAG_GROUP_SUMMARY notification with blank body from {}", source);
             deleteNotificationPicture(notificationSpec.getId());
             return;
         }
@@ -779,6 +803,7 @@ public class NotificationListener extends NotificationListenerService {
                 System.currentTimeMillis()
         );
         notificationsActive.add(notificationSpec.getId());
+        recordAlertOnceSent(alertOnceActiveKeys, sbn.getKey(), notification.flags);
         // NOTE for future developers: this call goes to implementations of DeviceService.onNotification(NotificationSpec), like in GBDeviceService
         // this does NOT directly go to implementations of DeviceSupport.onNotification(NotificationSpec)!
         GBApplication.deviceService().onNotification(notificationSpec);
@@ -1216,6 +1241,9 @@ public class NotificationListener extends NotificationListenerService {
         logNotification(sbn, false);
 
         notificationStack.remove(sbn.getPackageName());
+        if (sbn.getKey() != null) {
+            alertOnceActiveKeys.remove(sbn.getKey());
+        }
 
         if (isServiceNotRunningAndShouldIgnoreNotifications()) return;
 
@@ -1419,6 +1447,71 @@ public class NotificationListener extends NotificationListenerService {
         return false;
     }
 
+    static boolean isBlankNotificationContent(@Nullable final NotificationSpec spec) {
+        if (spec == null) {
+            return true;
+        }
+        return StringUtils.isBlank(spec.getTitle())
+                && StringUtils.isBlank(spec.getBody())
+                && StringUtils.isBlank(spec.getSubject())
+                && StringUtils.isBlank(spec.getSender())
+                && StringUtils.isBlank(spec.getConversationTitle())
+                && StringUtils.isBlank(spec.getConversationBody())
+                && StringUtils.isBlank(spec.getPicturePath());
+    }
+
+    static boolean isSilentNoiseCategory(@Nullable final String category) {
+        return NotificationCompat.CATEGORY_PROGRESS.equals(category)
+                || NotificationCompat.CATEGORY_SERVICE.equals(category)
+                || NotificationCompat.CATEGORY_RECOMMENDATION.equals(category)
+                || NotificationCompat.CATEGORY_PROMO.equals(category);
+    }
+
+    static boolean isBlankGroupSummary(final boolean isGroupSummary, @Nullable final NotificationSpec spec) {
+        if (!isGroupSummary) {
+            return false;
+        }
+        return spec == null
+                || (StringUtils.isBlank(spec.getBody())
+                && StringUtils.isBlank(spec.getConversationBody())
+                && StringUtils.isBlank(spec.getPicturePath()));
+    }
+
+    static boolean shouldSuppressAlertOnce(
+            final Set<String> activeKeys,
+            @Nullable final String key,
+            final int flags
+    ) {
+        if (key == null || (flags & Notification.FLAG_ONLY_ALERT_ONCE) == 0) {
+            return false;
+        }
+        synchronized (activeKeys) {
+            return activeKeys.contains(key);
+        }
+    }
+
+    static void recordAlertOnceSent(
+            final Set<String> activeKeys,
+            @Nullable final String key,
+            final int flags
+    ) {
+        if (key == null || (flags & Notification.FLAG_ONLY_ALERT_ONCE) == 0) {
+            return;
+        }
+        synchronized (activeKeys) {
+            activeKeys.remove(key);
+            activeKeys.add(key);
+            while (activeKeys.size() > MAX_ALERT_ONCE_KEYS) {
+                Iterator<String> it = activeKeys.iterator();
+                if (!it.hasNext()) {
+                    break;
+                }
+                it.next();
+                it.remove();
+            }
+        }
+    }
+
     private boolean shouldIgnoreRepeatPrevention(StatusBarNotification sbn) {
         if (isFitnessApp(sbn)) {
             return true;
@@ -1523,10 +1616,8 @@ public class NotificationListener extends NotificationListenerService {
             }
         }
 
-        if (NotificationCompat.CATEGORY_PROGRESS.equals(sbn.getNotification().category)
-                && (sbn.getPackageName().equals("com.whatsapp") || sbn.getPackageName().equals("com.whatsapp.w4b"))) {
-            // #5554 - WhatsApp progress notifications are not marked as ongoing and will spam the watch
-            LOG.debug("Ignoring WhatsApp progress notification");
+        if (isSilentNoiseCategory(sbn.getNotification().category)) {
+            LOG.debug("Ignoring notification with silent/background category: {}", sbn.getNotification().category);
             return true;
         }
 
