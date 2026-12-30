@@ -930,6 +930,12 @@ public class HuaweiSupportProvider {
             createSecretKey();
 
         if (gbDevice != null) {
+            if (!gbDevice.getState().equalsOrHigherThan(GBDevice.State.CONNECTED)) {
+                LOG.debug("Skipping initializeDeviceConfigure because device {} is no longer connected (state={})",
+                        gbDevice.getAddress(), gbDevice.getState());
+                resetSessionState();
+                return;
+            }
             gbDevice.setUpdateState(GBDevice.State.INITIALIZING, getContext());
         }
         try {
@@ -1298,6 +1304,11 @@ public class HuaweiSupportProvider {
                 @Override
                 public void call() {
                     cancelInitWatchdog();
+                    if (gbDevice == null || !gbDevice.getState().equalsOrHigherThan(GBDevice.State.CONNECTED)) {
+                        LOG.debug("Skipping INITIALIZED transition because device is no longer connected (state={})",
+                                gbDevice == null ? "null" : gbDevice.getState());
+                        return;
+                    }
                     firstConnection = false;
                     gbDevice.setUpdateState(GBDevice.State.INITIALIZED, getContext());
                     if (isBLE()) {

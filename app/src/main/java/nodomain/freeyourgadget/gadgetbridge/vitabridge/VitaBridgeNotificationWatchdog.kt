@@ -59,6 +59,7 @@ object VitaBridgeNotificationWatchdog {
     private const val REBIND_COOLDOWN_MS = 15_000L
     private const val DISCONNECT_REBIND_DELAY_MS = 3_000L
     private const val AUTO_REVIVE_COOLDOWN_MS = 60_000L
+    const val STUCK_CONNECTING_RECOVERY_MS = 90_000L
     private const val MAX_INBOX_LINES = 5
     private const val GROUP_KEY_SILENT = "silent"
 
@@ -280,6 +281,33 @@ object VitaBridgeNotificationWatchdog {
             autoReconnect &&
             (!reconnectOnlyToConnected || inLastDeviceAddresses) &&
             (state == GBDevice.State.NOT_CONNECTED || state == GBDevice.State.WAITING_FOR_RECONNECT)
+    }
+
+    @JvmStatic
+    fun isInProgressConnectingState(state: GBDevice.State): Boolean =
+        state == GBDevice.State.CONNECTING ||
+            state == GBDevice.State.CONNECTED ||
+            state == GBDevice.State.AUTHENTICATING ||
+            state == GBDevice.State.INITIALIZING
+
+    @JvmStatic
+    fun isEligibleForStuckConnectingRecovery(
+        isConnectable: Boolean,
+        isScale: Boolean,
+        isYielded: Boolean,
+        autoReconnect: Boolean,
+        reconnectOnlyToConnected: Boolean,
+        inLastDeviceAddresses: Boolean,
+        state: GBDevice.State,
+        connectingDurationMs: Long,
+    ): Boolean {
+        return isConnectable &&
+            !isScale &&
+            !isYielded &&
+            autoReconnect &&
+            (!reconnectOnlyToConnected || inLastDeviceAddresses) &&
+            isInProgressConnectingState(state) &&
+            connectingDurationMs >= STUCK_CONNECTING_RECOVERY_MS
     }
 
     @JvmStatic

@@ -59,6 +59,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.SystemClock;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -89,6 +90,8 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.externalevents.BluetoothConnectReceiver;
 import nodomain.freeyourgadget.gadgetbridge.externalevents.CalendarReceiver;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.service.btbr.AbstractBTBRDeviceSupport;
+import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLESingleDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.BLEScanService;
 import nodomain.freeyourgadget.gadgetbridge.service.receivers.AutoConnectIntervalReceiver;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
@@ -108,6 +111,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         private DeviceSupport deviceSupport;
         @Nullable
         private GBDevice.State lastObservedState;
+        private long connectingSinceElapsedMs = 0L;
 
         public GBDevice getDevice() {
             return device;
@@ -124,6 +128,20 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
         public void setLastObservedState(@Nullable GBDevice.State lastObservedState) {
             this.lastObservedState = lastObservedState;
+        }
+
+        public long getConnectingSinceElapsedMs() {
+            return connectingSinceElapsedMs;
+        }
+
+        public void updateConnectingSince(@Nullable GBDevice.State state, long nowElapsedMs) {
+            if (state != null && VitaBridgeNotificationWatchdog.isInProgressConnectingState(state)) {
+                if (connectingSinceElapsedMs == 0L) {
+                    connectingSinceElapsedMs = nowElapsedMs;
+                }
+            } else {
+                connectingSinceElapsedMs = 0L;
+            }
         }
 
         public DeviceCoordinator getCoordinator() {
@@ -309,6 +327,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     }
                     cachedStruct.setDevice(device);
                     cachedStruct.setLastObservedState(device.getState());
+                    cachedStruct.updateConnectingSince(device.getState(), SystemClock.elapsedRealtime());
                     newCoordinator = device.getDeviceCoordinator();
                     cachedStruct.setCoordinator(newCoordinator);
                 } else {
@@ -659,7 +678,9 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private DeviceStruct createDeviceStruct(GBDevice target) {
         DeviceStruct registeredStruct = new DeviceStruct();
         registeredStruct.setDevice(target);
-        registeredStruct.setLastObservedState(target != null ? target.getState() : null);
+        final GBDevice.State initialState = target != null ? target.getState() : null;
+        registeredStruct.setLastObservedState(initialState);
+        registeredStruct.updateConnectingSince(initialState, SystemClock.elapsedRealtime());
         registeredStruct.setCoordinator(target.getDeviceCoordinator());
         deviceStructs.add(registeredStruct);
         registerDeviceSpecificPrefsListener(target);
@@ -822,6 +843,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                             }
                         }
                         if (!connected) VitaBridgeDiagnostics.record(Stage.CONNECTION, Outcome.FAILED, deviceAddress);
+                        registeredStruct.updateConnectingSince(registeredStruct.getDevice().getState(), SystemClock.elapsedRealtime());
                         LOG.debug("connectToDevice - {} connected:{} firstTime:{}", deviceAddress,
                                 connected, firstTime);
                     } catch (Exception e) {
@@ -1064,6 +1086,45 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 LOG.info("VitaBridge auto-revive ({}); reconnecting wearable {} (state={})",
                         reason, effective.getAliasOrName(), effective.getState());
                 connectToDevice(effective, false);
+            } else if (VitaBridgeNotificationWatchdog.isInProgressConnectingState(effective.getState())) {
+                final DeviceStruct struct = getDeviceStructOrNull(effective);
+                final long nowElapsed = SystemClock.elapsedRealtime();
+                final long connectingDurationMs;
+                if (struct != null) {
+                    struct.updateConnectingSince(effective.getState(), nowElapsed);
+                    connectingDurationMs = Math.max(0L, nowElapsed - struct.getConnectingSinceElapsedMs());
+                } else {
+                    connectingDurationMs = VitaBridgeNotificationWatchdog.STUCK_CONNECTING_RECOVERY_MS;
+                }
+                final boolean stuckEligible = VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
+                        effective.getDeviceCoordinator().isConnectable(),
+                        VitaBridgeScalePowerManager.isScaleDevice(effective),
+                        VitaBridgeBluetoothYieldManager.isYielded(this, effective.getAddress()),
+                        prefs.getAutoReconnect(effective),
+                        reconnectOnlyToConnected,
+                        lastDeviceAddresses != null && lastDeviceAddresses.contains(effective.getAddress()),
+                        effective.getState(),
+                        connectingDurationMs
+                );
+                if (stuckEligible && VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(effective.getAddress())) {
+                    LOG.warn("VitaBridge auto-revive ({}); wearable {} stuck in {} for {}ms, resetting transport and reconnecting",
+                            reason, effective.getAliasOrName(), effective.getState(), connectingDurationMs);
+                    if (struct != null && struct.getDeviceSupport() instanceof AbstractBTLESingleDeviceSupport bleSupport) {
+                        bleSupport.dropConnection();
+                    } else if (struct != null && struct.getDeviceSupport() instanceof AbstractBTBRDeviceSupport brSupport) {
+                        brSupport.dropConnection();
+                    } else if (struct != null && struct.getDeviceSupport() != null) {
+                        try {
+                            removeDeviceSupport(effective);
+                        } catch (DeviceNotFoundException e) {
+                            LOG.debug("DeviceStruct disappeared while recovering stuck wearable {}", effective.getAddress(), e);
+                        }
+                    }
+                    if (struct != null) {
+                        struct.updateConnectingSince(GBDevice.State.NOT_CONNECTED, nowElapsed);
+                    }
+                    connectToDevice(effective, false);
+                }
             }
         }
     }

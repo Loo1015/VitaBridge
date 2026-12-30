@@ -185,6 +185,11 @@ public abstract class AbstractBTLESingleDeviceSupport extends AbstractBTLEDevice
         return (mQueue != null) && mQueue.isConnected();
     }
 
+    @Override
+    public boolean isConnecting() {
+        return (mQueue != null) && mQueue.isConnecting();
+    }
+
     /**
      * Send commands like this to the device:
      * <p>
