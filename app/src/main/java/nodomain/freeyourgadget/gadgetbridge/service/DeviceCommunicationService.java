@@ -660,6 +660,9 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private void scanAllDevices() {
         List<GBDevice> devices = GBApplication.app().getDeviceManager().getDevices();
         for (GBDevice device : devices) {
+            if (VitaBridgeUiMode.isEnabled() && nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, device.getAddress())) {
+                continue;
+            }
             if (!device.getDeviceCoordinator().getConnectionType().usesBluetoothLE()) {
                 continue;
             }
@@ -725,6 +728,13 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
         for (final GBDevice gbDevice : gbDevs) {
             final String deviceAddress = gbDevice.getAddress();
+            if (VitaBridgeUiMode.isEnabled() && nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, deviceAddress)) {
+                if (!fromExtra) {
+                    LOG.info("connectToDevice - {} skipped because device is archived (unpaired)", deviceAddress);
+                    continue;
+                }
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.unarchive(this, deviceAddress);
+            }
             if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(this, deviceAddress)) {
                 LOG.info("connectToDevice - {} skipped because Bluetooth is temporarily yielded to vendor app", deviceAddress);
                 continue;
@@ -1076,7 +1086,8 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             final boolean eligible = VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
                     effective.getDeviceCoordinator().isConnectable(),
                     VitaBridgeScalePowerManager.isScaleDevice(effective),
-                    VitaBridgeBluetoothYieldManager.isYielded(this, effective.getAddress()),
+                    VitaBridgeBluetoothYieldManager.isYielded(this, effective.getAddress())
+                            || nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, effective.getAddress()),
                     prefs.getAutoReconnect(effective),
                     reconnectOnlyToConnected,
                     lastDeviceAddresses != null && lastDeviceAddresses.contains(effective.getAddress()),
@@ -1099,7 +1110,8 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                 final boolean stuckEligible = VitaBridgeNotificationWatchdog.isEligibleForStuckConnectingRecovery(
                         effective.getDeviceCoordinator().isConnectable(),
                         VitaBridgeScalePowerManager.isScaleDevice(effective),
-                        VitaBridgeBluetoothYieldManager.isYielded(this, effective.getAddress()),
+                        VitaBridgeBluetoothYieldManager.isYielded(this, effective.getAddress())
+                                || nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, effective.getAddress()),
                         prefs.getAutoReconnect(effective),
                         reconnectOnlyToConnected,
                         lastDeviceAddresses != null && lastDeviceAddresses.contains(effective.getAddress()),

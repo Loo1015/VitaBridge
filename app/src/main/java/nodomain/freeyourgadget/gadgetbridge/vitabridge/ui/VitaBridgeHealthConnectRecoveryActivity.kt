@@ -38,7 +38,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
+import nodomain.freeyourgadget.gadgetbridge.activities.ActivityTheme
+import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeImportedHistorySync
@@ -96,12 +99,11 @@ class VitaBridgeHealthConnectRecoveryActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        VitaBridgeUiMode.applyThemeOverlay(this)
+        ActivityTheme.apply(this, true)
+        AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
-        VitaBridgeUiMode.applyWindowEdgeToEdge(this)
 
         page = VitaBridgeSettingsPage(this, getString(R.string.vb_hc_recovery_title))
-        setContentView(page.root)
 
         scopeContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         stateContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -618,7 +620,7 @@ class VitaBridgeHealthConnectRecoveryActivity : AppCompatActivity() {
         ) {
             lifecycleScope.launch {
                 val removed = withContext(Dispatchers.IO) {
-                    val ok = db.deleteBatch(batch.batchId)
+                    val ok = db.deleteBatch(batch.batchId) != null
                     if (ok) VitaBridgeImportedHistorySync.invalidateAllCaches(applicationContext)
                     ok
                 }

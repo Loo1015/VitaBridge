@@ -3339,11 +3339,11 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             subtitle = subtitle,
             items = listOf(
                 VitaBridgeDialogs.ChoiceItem(
-                    label = getString(R.string.vb_devices_remove_opt_keep_title),
+                    title = getString(R.string.vb_devices_remove_opt_keep_title),
                     subtitle = getString(R.string.vb_devices_remove_opt_keep_desc),
                 ),
                 VitaBridgeDialogs.ChoiceItem(
-                    label = getString(R.string.vb_devices_remove_opt_delete_title),
+                    title = getString(R.string.vb_devices_remove_opt_delete_title),
                     subtitle = getString(R.string.vb_devices_remove_opt_delete_desc),
                 ),
             ),

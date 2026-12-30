@@ -37,7 +37,7 @@ import androidx.health.connect.client.units.Length
 import androidx.health.connect.client.units.Mass
 import androidx.health.connect.client.units.Percentage
 import androidx.health.connect.client.units.Power
-import androidx.test.core.app.ApplicationProvider
+import org.robolectric.RuntimeEnvironment
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.WorkoutCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,7 +52,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], application = android.app.Application::class)
 class HealthConnectHistoryRecoveryEngineTest {
 
     private val zone: ZoneId = ZoneId.of("Asia/Shanghai")
@@ -207,7 +207,7 @@ class HealthConnectHistoryRecoveryEngineTest {
 
     @Test
     fun commitReplaceAndUndoInImportedHistoryDb() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val ctx: Context = RuntimeEnvironment.getApplication()
         val db = VitaBridgeImportedHistoryDb(ctx, "test_hc_recovery_${System.nanoTime()}.db")
         try {
             val raw1 = HcRecoveryRawData(
@@ -259,7 +259,7 @@ class HealthConnectHistoryRecoveryEngineTest {
             assertTrue(fallback.isEmpty())
 
             // Undo removes batch completely
-            assertTrue(db.deleteBatch(summary2.batchId))
+            assertNotNull(db.deleteBatch(summary2.batchId))
             assertFalse(db.hasAnyData())
         } finally {
             db.close()

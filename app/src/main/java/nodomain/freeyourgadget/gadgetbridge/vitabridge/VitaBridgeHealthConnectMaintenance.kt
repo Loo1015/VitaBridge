@@ -351,15 +351,15 @@ object VitaBridgeHealthConnectMaintenance {
                     val session = db.daoSession
                     for (dev in devices) {
                         val coord = runCatching { dev.deviceCoordinator }.getOrNull() ?: continue
-                        val startSec = when (scope) {
+                        val startSec: Long? = when (scope) {
                             RebuildScope.BODY_WEIGHT, RebuildScope.BODY_COMPOSITION_AND_BMR -> {
-                                runCatching {
+                                runCatching<Long?> {
                                     coord.getWeightSampleProvider(dev, session)
-                                        ?.getFirstTimeSample()?.timestamp?.div(1000L)
+                                        ?.getFirstSample()?.timestamp?.div(1000L)
                                 }.getOrNull()
                             }
                             RebuildScope.SLEEP, RebuildScope.ALL -> {
-                                runCatching {
+                                runCatching<Long?> {
                                     coord.getSampleProvider(dev, session)
                                         ?.getFirstActivitySample()?.timestamp?.toLong()
                                 }.getOrNull()

@@ -219,7 +219,7 @@ object HealthConnectHistoryRecoveryEngine {
         raw: HcRecoveryRawData,
         sink: ParsedRecordSink,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        sleepMode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.SleepRangeMode.PREVIOUS_DAY_TO_CURRENT_DAY,
+        sleepMode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.SleepRangeMode.NOON,
     ): VendorParseReport {
         emitDailyActivity(raw, sink, zoneId)
         emitSleep(raw.sleepSessions, sink, zoneId, sleepMode)
@@ -252,7 +252,7 @@ object HealthConnectHistoryRecoveryEngine {
         existingBatches: List<ImportBatchSummary>,
         scope: HealthConnectRecoveryScope,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        sleepMode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.SleepRangeMode.PREVIOUS_DAY_TO_CURRENT_DAY,
+        sleepMode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.SleepRangeMode.NOON,
     ): HealthConnectRecoveryPreview {
         val counter = CountingPreviewSink(zoneId)
         emitNormalizedRecords(raw, counter, zoneId, sleepMode)
@@ -283,7 +283,7 @@ object HealthConnectHistoryRecoveryEngine {
         scope: HealthConnectRecoveryScope,
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
-        sleepMode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.SleepRangeMode.PREVIOUS_DAY_TO_CURRENT_DAY,
+        sleepMode: SleepRangeUtils.SleepRangeMode = SleepRangeUtils.SleepRangeMode.NOON,
     ): ImportBatchSummary {
         val batchFileName = scopeBatchFileName(scope)
         val existing = db.listBatches().firstOrNull {
@@ -349,7 +349,7 @@ object HealthConnectHistoryRecoveryEngine {
         for ((date, bucket) in byDate.toSortedMap()) {
             val steps = bucket.steps.coerceIn(0L, VendorSanityBounds.MAX_DAILY_STEPS.toLong()).toInt()
             val distM = bucket.distanceMeters.roundToInt().takeIf { it > 0 }
-                ?.coerceAtMost(VendorSanityBounds.MAX_DAILY_DISTANCE_METERS)
+                ?.coerceAtMost(VendorSanityBounds.MAX_DAILY_DISTANCE_M)
             val kcal = bucket.activeKcal.roundToInt().takeIf { it > 0 }
                 ?.coerceAtMost(VendorSanityBounds.MAX_DAILY_ACTIVE_KCAL)
             val activeMin = bucket.activeMinutes.size.takeIf { it > 0 }?.coerceAtMost(1440)

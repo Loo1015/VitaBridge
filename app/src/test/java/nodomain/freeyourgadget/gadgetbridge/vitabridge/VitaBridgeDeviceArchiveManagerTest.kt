@@ -17,7 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
+import org.robolectric.RuntimeEnvironment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,12 +28,12 @@ import org.robolectric.annotation.Config
 import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28])
+@Config(sdk = [28], application = android.app.Application::class)
 class VitaBridgeDeviceArchiveManagerTest {
 
     @Test
     fun archivesUnarchivesAndPersistsNormalizedAddresses() {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val ctx: Context = RuntimeEnvironment.getApplication()
         VitaBridgeDeviceArchiveManager.clearForTest(ctx)
 
         assertFalse(VitaBridgeDeviceArchiveManager.isArchived(ctx, "aa:bb:cc:dd:ee:ff"))
