@@ -444,6 +444,10 @@ public class AsynchronousResponse {
                     }
 
                     break;
+                case CALL_MUTE:
+                    callControlEvent.event = GBDeviceEventCallControl.Event.IGNORE;
+                    LOG.info("Muted incoming call");
+                    break;
                 case CALL_REJECT:
                     callControlEvent.event = GBDeviceEventCallControl.Event.REJECT;
                     LOG.info("Rejected call");

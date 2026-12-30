@@ -33,6 +33,7 @@ public class Calls {
         public enum Action {
             CALL_ACCEPT,
             CALL_REJECT,
+            CALL_MUTE,
             UNKNOWN
         }
 
@@ -49,10 +50,14 @@ public class Calls {
 
         @Override
         public void parseTlv() throws MissingTagException {
-            if (this.tlv.getByte(0x01) == 0x01) {
+            // In Huawei/Honor 0x04/0x01 (HangupOperationType):
+            // 0x01 = HANG_UP (reject call), 0x02 = MUTE (silence vibration/ringer).
+            // Bluetooth-calling watches answer via Classic HFP, not BLE 0x04/0x01.
+            final byte op = this.tlv.getByte(0x01);
+            if (op == 0x01) {
                 this.action = Action.CALL_REJECT;
-            } else if (this.tlv.getByte(0x01) == 0x02) {
-                this.action = Action.CALL_ACCEPT;
+            } else if (op == 0x02) {
+                this.action = Action.CALL_MUTE;
             }
             // TODO: find more values, if there are any
         }

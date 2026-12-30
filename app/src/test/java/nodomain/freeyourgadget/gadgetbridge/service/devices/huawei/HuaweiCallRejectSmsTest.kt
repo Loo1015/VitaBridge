@@ -1,12 +1,18 @@
 package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
 import android.telephony.SmsManager
+import android.telephony.TelephonyManager
 import androidx.core.content.edit
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEvent
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCallControl
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventNotificationControl
+import nodomain.freeyourgadget.gadgetbridge.externalevents.PhoneCallReceiver
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.honorband10.HonorBand10Coordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiCoordinator
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiDeviceStateManager
@@ -457,5 +463,48 @@ class HuaweiCallRejectSmsTest : TestBase() {
         assertEquals(Notifications.NotificationType.call, cellularPkt.tlv.getByte(0x02))
         val cellularTypes = extractTextElements(cellularReq).map { it.getByte(0x0E).toInt() and 0xFF }
         assertTrue(cellularTypes.contains(Notifications.TextType.flight))
+    }
+
+    @Test
+    fun callControlMuteEmitsIgnoreNotAccept() {
+        val packet = buildPlainPacket(
+            Calls.id,
+            Calls.AnswerCallResponse.id,
+            HuaweiTLV().put(0x01, 0x02.toByte())
+        )
+        asyncResponse.handleResponse(packet)
+
+        assertEquals(1, capturedEvents.size)
+        val event = capturedEvents[0] as GBDeviceEventCallControl
+        assertEquals(GBDeviceEventCallControl.Event.IGNORE, event.event)
+    }
+
+    @Test
+    fun phoneCallReceiverMuteHandlesSecurityExceptionAndRestoresOnOffhookAndIdle() {
+        val receiver = PhoneCallReceiver()
+        val mockContext = Mockito.spy(app)
+        val mockAudio = Mockito.mock(AudioManager::class.java)
+        Mockito.`when`(mockContext.getSystemService(Context.AUDIO_SERVICE)).thenReturn(mockAudio)
+
+        try {
+            // SecurityException during MUTE_CALL must not leave mRestoreMutedCall=true or crash on IDLE
+            Mockito.`when`(mockAudio.ringerMode).thenReturn(AudioManager.RINGER_MODE_NORMAL)
+            Mockito.doThrow(SecurityException("No DND access")).`when`(mockAudio).setRingerMode(AudioManager.RINGER_MODE_SILENT)
+            receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_RINGING, "13800138000")
+            receiver.onReceive(mockContext, Intent("nodomain.freeyourgadget.gadgetbridge.MUTE_CALL"))
+            receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_IDLE, "13800138000")
+            Mockito.verify(mockAudio, Mockito.never()).setRingerMode(AudioManager.RINGER_MODE_NORMAL)
+
+            // Successful mute must restore previous ringer mode when transitioning RINGING -> OFFHOOK
+            Mockito.reset(mockAudio)
+            Mockito.`when`(mockAudio.ringerMode).thenReturn(AudioManager.RINGER_MODE_VIBRATE)
+            receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_RINGING, "13800138000")
+            receiver.onReceive(mockContext, Intent("nodomain.freeyourgadget.gadgetbridge.MUTE_CALL"))
+            Mockito.verify(mockAudio).setRingerMode(AudioManager.RINGER_MODE_SILENT)
+            receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_OFFHOOK, "13800138000")
+            Mockito.verify(mockAudio).setRingerMode(AudioManager.RINGER_MODE_VIBRATE)
+        } finally {
+            receiver.onCallStateChanged(mockContext, TelephonyManager.CALL_STATE_IDLE, null)
+        }
     }
 }

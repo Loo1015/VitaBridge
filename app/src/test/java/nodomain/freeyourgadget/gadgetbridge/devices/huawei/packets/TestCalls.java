@@ -27,7 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTLV;
 public class TestCalls {
 
     @Test
-    public void testAnswerCallResponseAccept() throws NoSuchFieldException, IllegalAccessException, HuaweiPacket.ParseException {
+    public void testAnswerCallResponseMute() throws NoSuchFieldException, IllegalAccessException, HuaweiPacket.ParseException {
         byte[] raw = new byte[] {(byte) 0x5A, (byte) 0x00, (byte) 0x06, (byte) 0x00, (byte) 0x04, (byte) 0x01, (byte) 0x01, (byte) 0x01, (byte) 0x02, (byte) 0x99, (byte) 0x6B};
 
         Field tlvField = HuaweiPacket.class.getDeclaredField("tlv");
@@ -43,7 +43,7 @@ public class TestCalls {
         Assert.assertEquals(expectedTlv, tlvField.get(packet));
         Assert.assertTrue(packet.complete);
         Assert.assertTrue(packet instanceof Calls.AnswerCallResponse);
-        Assert.assertEquals(Calls.AnswerCallResponse.Action.CALL_ACCEPT, ((Calls.AnswerCallResponse) packet).action);
+        Assert.assertEquals(Calls.AnswerCallResponse.Action.CALL_MUTE, ((Calls.AnswerCallResponse) packet).action);
     }
 
     @Test
