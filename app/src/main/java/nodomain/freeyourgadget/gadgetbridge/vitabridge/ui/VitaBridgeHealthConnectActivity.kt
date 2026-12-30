@@ -233,6 +233,14 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
         )
         page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_8e33adca), this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_5480e0ad), trailing = pull)
         page.divider(card)
+        page.row(
+            card,
+            getString(R.string.vb_hc_recovery_entry_section),
+            getString(R.string.vb_hc_recovery_entry_summary),
+        ) {
+            startActivity(VitaBridgeHealthConnectRecoveryActivity.createIntent(this))
+        }
+        page.divider(card)
         page.row(card, this@VitaBridgeHealthConnectActivity.getString(R.string.vb_ui_s_52a69b5c)) { openSystemSettings() }
     }
 

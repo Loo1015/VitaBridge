@@ -63,6 +63,7 @@ internal object VitaBridgeImportedHistorySync {
         ExportVendor.ZEPP_LIFE -> context.getString(R.string.vb_migration_vendor_zepp_life)
         ExportVendor.MI_FITNESS -> context.getString(R.string.vb_migration_vendor_mi_fitness)
         ExportVendor.HUAWEI_HEALTH -> context.getString(R.string.vb_migration_vendor_huawei_health)
+        ExportVendor.HEALTH_CONNECT -> context.getString(R.string.vb_migration_vendor_health_connect)
     }
 
     fun importedSourceLabel(context: Context?, vendor: ExportVendor): String = if (context != null) {
@@ -72,6 +73,7 @@ internal object VitaBridgeImportedHistorySync {
             ExportVendor.ZEPP_LIFE -> "Zepp Life"
             ExportVendor.MI_FITNESS -> "Mi Fitness"
             ExportVendor.HUAWEI_HEALTH -> "Huawei Health"
+            ExportVendor.HEALTH_CONNECT -> "Health Connect"
         }
     }
 
@@ -81,12 +83,14 @@ internal object VitaBridgeImportedHistorySync {
             ExportVendor.ZEPP_LIFE -> context.getString(R.string.vb_migration_vendor_short_zepp_life)
             ExportVendor.MI_FITNESS -> context.getString(R.string.vb_migration_vendor_short_mi_fitness)
             ExportVendor.HUAWEI_HEALTH -> context.getString(R.string.vb_migration_vendor_short_huawei_health)
+            ExportVendor.HEALTH_CONNECT -> context.getString(R.string.vb_migration_vendor_short_health_connect)
         }
     } else {
         when (vendor) {
             ExportVendor.ZEPP_LIFE -> "Zepp Life"
             ExportVendor.MI_FITNESS -> "Mi Fitness"
             ExportVendor.HUAWEI_HEALTH -> "Huawei Health"
+            ExportVendor.HEALTH_CONNECT -> "Health Connect"
         }
     }
 }

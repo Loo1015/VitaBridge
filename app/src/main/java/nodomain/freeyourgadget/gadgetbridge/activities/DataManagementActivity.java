@@ -173,6 +173,12 @@ public class DataManagementActivity extends AbstractGBActivity {
                         nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorMigrationActivity.createIntent(this)
                 ));
             }
+            final View hcRecoveryButton = findViewById(R.id.healthConnectHistoryRecoveryButton);
+            if (hcRecoveryButton != null) {
+                hcRecoveryButton.setOnClickListener(v -> startActivity(
+                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectRecoveryActivity.createIntent(this)
+                ));
+            }
         }
 
         //

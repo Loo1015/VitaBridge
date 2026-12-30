@@ -58,6 +58,9 @@ object VendorExportParserRegistry {
         ExportVendor.ZEPP_LIFE -> ZeppLifeExportParser
         ExportVendor.MI_FITNESS -> MiFitnessExportParser
         ExportVendor.HUAWEI_HEALTH -> HuaweiHealthExportParser
+        ExportVendor.HEALTH_CONNECT -> throw ArchiveUnrecognizedVendorException(
+            "Health Connect recovery is imported directly from Health Connect, not a ZIP archive"
+        )
     }
 }
 

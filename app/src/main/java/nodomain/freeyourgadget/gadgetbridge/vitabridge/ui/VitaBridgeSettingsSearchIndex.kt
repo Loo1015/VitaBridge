@@ -57,6 +57,7 @@ internal object VitaBridgeSettingsSearchIndex {
         WEBHOOK(Area.HEALTH, "Webhook 推送", "Webhook push", "服务器 HTTP web hook"),
         BACKUP(Area.HEALTH, "备份与迁移", "Backup & migration", "恢复 整库备份 厂商数据导入 restore import"),
         VENDOR_MIGRATION(Area.HEALTH, "官方导出包迁移", "Vendor export migration", "官方导出包 历史迁移 小米运动健康 华为运动健康 荣耀 Zepp Life Mi Fitness Huawei Health vendor migration export import"),
+        HC_HISTORY_RECOVERY(Area.HEALTH, "从 Health Connect 恢复历史", "Recover history from Health Connect", "恢复 历史 丢失 数据 找回 Health Connect recover restore history"),
         BLUETOOTH_RECONNECT(Area.ADVANCED, "蓝牙开启后自动重连", "Reconnect when Bluetooth turns on", "蓝牙重连 自动连接 auto connect", Destination.ADVANCED_ROW),
         KEEP_ALIVE(Area.CONNECTION, "后台运行检查", "Background operation check", "连接与服务 保活 电池优化 权限 keep alive keepalive battery optimization"),
         WEATHER_AUTO(Area.WEATHER, "自动推送天气", "Automatic weather push", "天气自动推送 内置天气 Open-Meteo OpenMeteo forecast", Destination.WEATHER_ROW),

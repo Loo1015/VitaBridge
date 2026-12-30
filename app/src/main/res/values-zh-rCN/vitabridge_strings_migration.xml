@@ -102,4 +102,38 @@
 
     <!-- Workouts empty-state navigation to imported history -->
     <string name="vb_workouts_jump_latest_imported">跳转到最近记录 (%1$s)</string>
+
+    <!-- Health Connect history recovery -->
+    <string name="vb_migration_vendor_health_connect">Health Connect 恢复</string>
+    <string name="vb_migration_vendor_short_health_connect">Health Connect</string>
+    <string name="vb_hc_recovery_entry_section">从 Health Connect 恢复历史</string>
+    <string name="vb_hc_recovery_entry_summary">重新配对或误删设备后，直接从手机 Health Connect 把已保存的历史步数、心率、睡眠分期、血氧、体重与运动记录恢复到本地历史库。本地硬件数据始终优先，不会重复计数。</string>
+    <string name="vb_hc_recovery_entry_button">从 Health Connect 恢复历史</string>
+    <string name="vb_hc_recovery_title">从 Health Connect 恢复</string>
+    <string name="vb_hc_recovery_scope_section">恢复范围</string>
+    <string name="vb_hc_recovery_intro_desc">扫描 Health Connect 中的历史记录并写入本地独立历史库（不改动设备数据库）。同一时间段内手环/手表已有数据时始终以本地硬件为准，不会重复计算；任何恢复批次均可随时撤销。</string>
+    <string name="vb_hc_recovery_scope_own_title">仅恢复 VitaBridge 写入的记录（推荐）</string>
+    <string name="vb_hc_recovery_scope_own_desc">Android 14+ 读取本应用自身的历史不受 30 天窗口限制，可完整找回此前同步进去的全部历史记录。</string>
+    <string name="vb_hc_recovery_scope_all_title">包含 Health Connect 中的全部来源</string>
+    <string name="vb_hc_recovery_scope_all_desc">一并导入其他 App 写入的记录（其他 App 通常受系统 30 天历史权限限制）。</string>
+    <string name="vb_hc_recovery_unavailable">当前设备暂不支持或未启用 Health Connect。</string>
+    <string name="vb_hc_recovery_permission_missing">尚未授予 Health Connect 读取权限，请先授权后再扫描。</string>
+    <string name="vb_hc_recovery_grant_permission">授予读取权限</string>
+    <string name="vb_hc_recovery_scan_button">扫描可恢复记录</string>
+    <string name="vb_hc_recovery_scanning">正在扫描 Health Connect 历史记录…</string>
+    <string name="vb_hc_recovery_recovering">正在恢复到本地历史数据库…</string>
+    <string name="vb_hc_recovery_preview_section">扫描结果预览</string>
+    <string name="vb_hc_recovery_preview_note">恢复后将与本地硬件数据自动融合（本地硬件始终优先，缺失日期由恢复记录补齐）。因 Health Connect 标准不含压力类型，压力曲线无法从此处恢复。</string>
+    <string name="vb_hc_recovery_replace_notice">检测到同范围的旧恢复批次，确认后将自动刷新替换该批次。</string>
+    <string name="vb_hc_recovery_skipped_permissions_fmt">以下类型未授予读取权限，本次已跳过：%1$s</string>
+    <string name="vb_hc_recovery_empty_notice">未在所选范围内扫描到可恢复的健康记录。</string>
+    <string name="vb_hc_recovery_confirm_button">恢复到本地历史</string>
+    <string name="vb_hc_recovery_success_section">恢复完成</string>
+    <string name="vb_hc_recovery_success_title">已恢复 %1$d 条历史记录</string>
+    <string name="vb_hc_recovery_success_subtitle">今日页、睡眠、运动、日历与体重趋势已自动刷新。如仍缺更早时期数据，可配合「官方导出包迁移」补齐。</string>
+    <string name="vb_hc_recovery_done_button">完成</string>
+    <string name="vb_hc_recovery_error_fmt">扫描或恢复失败：%1$s</string>
+    <string name="vb_hc_recovery_batches_section">已恢复批次</string>
+    <string name="vb_hc_recovery_batches_empty">暂未从 Health Connect 恢复过历史批次。</string>
+    <string name="vb_hc_recovery_batch_time_fmt">恢复于 %1$s</string>
 </resources>

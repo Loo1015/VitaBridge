@@ -24,7 +24,8 @@ import java.time.ZoneId
 enum class ExportVendor(val id: String, val experimental: Boolean) {
     ZEPP_LIFE("zepp_life", experimental = false),
     MI_FITNESS("mi_fitness", experimental = false),
-    HUAWEI_HEALTH("huawei_health", experimental = true);
+    HUAWEI_HEALTH("huawei_health", experimental = true),
+    HEALTH_CONNECT("health_connect", experimental = false);
 
     companion object {
         fun fromId(id: String?): ExportVendor? = entries.firstOrNull { it.id == id }
