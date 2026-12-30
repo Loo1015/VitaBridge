@@ -23,6 +23,7 @@ import java.util.List;
 
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.DeviceConfig;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSettingsSyncHelper;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider;
 
 public class SendGetDefaultSwitch extends Request {
@@ -50,6 +51,12 @@ public class SendGetDefaultSwitch extends Request {
 
     @Override
     protected void processResponse() throws Request.ResponseParseException {
+        if (!(receivedPacket instanceof DeviceConfig.GetDefaultSwitch.Response))
+            throw new ResponseTypeMismatchException(receivedPacket, DeviceConfig.GetDefaultSwitch.Response.class);
         LOG.debug("handle GetDefaultSwitch");
+        HuaweiSettingsSyncHelper.applyDefaultSwitchResponse(
+                supportProvider,
+                (DeviceConfig.GetDefaultSwitch.Response) receivedPacket
+        );
     }
 }

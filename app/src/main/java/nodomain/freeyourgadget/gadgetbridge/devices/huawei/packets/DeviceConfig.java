@@ -180,14 +180,14 @@ public class DeviceConfig {
         public static final byte id = 0x03;
 
         public static final TreeMap<Integer, byte[]> commandsPerService = new TreeMap<>() {{
-            put(0x01, new byte[] {0x04, 0x07, 0x08, 0x09, 0x0A, 0x0D, 0x0E, 0x10, 0x11, 0x12, 0x13, 0x14, 0x1B, 0x1A, 0x1D, 0x21, 0x22, 0x23, 0x24, 0x29, 0x2A, 0x2B, 0x32, 0x2E, 0x31, 0x30, 0x35, 0x36, 0x37, 0x2F});
+            put(0x01, new byte[] {0x04, 0x07, 0x08, 0x09, 0x0A, 0x0D, 0x0E, 0x10, 0x11, 0x12, 0x13, 0x14, 0x1B, 0x1A, 0x1D, 0x21, 0x22, 0x23, 0x24, 0x29, 0x2A, 0x2B, 0x32, 0x2E, 0x31, 0x30, 0x35, 0x36, 0x37, 0x2F, (byte) 0x43, (byte) 0x9A});
             put(0x02, new byte[] {0x01, 0x04, 0x05, 0x06, 0x07, 0x08});
             put(0x03, new byte[] {0x01, 0x03, 0x04});
             put(0x04, new byte[] {0x01});
             put(0x05, new byte[] {0x01});
             put(0x06, new byte[] {0x01});
             // HONOR Health checks both ThirdAlgoSciSleep commands before using this transport.
-            put(0x07, new byte[] {0x01, 0x03, 0x05, 0x07, 0x08, 0x09, 0x0A, 0x0E, 0x10, 0x13, 0x16, 0x15, 0x17, 0x18, 0x1B, 0x1C, 0x1D, 0x1E, 0x21, 0x22, 0x23, 0x24, 0x25, 0x28, 0x29, 0x06, 0x1F, 0x2B, 0x2C});
+            put(0x07, new byte[] {0x01, 0x03, 0x05, 0x07, 0x08, 0x09, 0x0A, 0x0E, 0x10, 0x13, 0x16, 0x15, 0x17, 0x18, 0x1B, 0x1C, 0x1D, 0x1E, 0x21, 0x22, 0x23, 0x24, 0x25, 0x28, 0x29, 0x06, 0x1F, 0x2B, 0x2C, 0x2F, 0x30, 0x31, 0x32});
             put(0x08, new byte[] {0x01, 0x02, 0x03});
             put(0x09, new byte[] {0x01, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F});
             put(0x0A, new byte[] {0x01, 0x09, 0x0A});
@@ -323,9 +323,14 @@ public class DeviceConfig {
                         if (commandsList == null)
                             throw new SupportedCommandsListException("Commandslist is not yet set");
                         ByteBuffer buffer = ByteBuffer.allocate(tlv.getValue().length);
-                        for (int i = 0; i < tlv.getValue().length; i++) {
-                            if ((int) tlv.getValue()[i] == 1)
-                                buffer.put((byte) (commandsPerService.get(commandsList.service)[i]));
+                        byte[] knownCommands = commandsPerService.get(commandsList.service);
+                        if (knownCommands != null) {
+                            byte[] mask = tlv.getValue();
+                            int count = Math.min(mask.length, knownCommands.length);
+                            for (int i = 0; i < count; i++) {
+                                if ((int) mask[i] == 1)
+                                    buffer.put(knownCommands[i]);
+                            }
                         }
                         commandsList.commands = new byte[buffer.position()];
                         ((ByteBuffer) buffer.rewind()).get(commandsList.commands);
@@ -1018,6 +1023,11 @@ public class DeviceConfig {
         }
 
         public static class Response extends HuaweiPacket {
+            public Integer switchMask = null;
+            public boolean sciSleepEnabled = false;
+            public boolean continuousHeartRateEnabled = false;
+            public boolean autoHeartRateEnabled = false;
+            public Integer errorCode = null;
 
             public Response(ParamsProvider paramsProvider) {
                 super(paramsProvider);
@@ -1025,7 +1035,159 @@ public class DeviceConfig {
 
             @Override
             public void parseTlv() throws ParseException {
+                if (this.tlv.contains(0x7F)) {
+                    int err = this.tlv.getAsInteger(0x7F, -1);
+                    if (err >= 0 && err != 0x186A0) {
+                        this.errorCode = err;
+                        return;
+                    }
+                }
+                if (this.tlv.contains(0x01)) {
+                    int mask = this.tlv.getAsInteger(0x01, -1);
+                    if (mask >= 0) {
+                        this.switchMask = mask;
+                        this.sciSleepEnabled = (mask & 0x01) != 0;
+                        this.continuousHeartRateEnabled = (mask & 0x02) != 0;
+                        this.autoHeartRateEnabled = (mask & 0x08) != 0;
+                    }
+                }
+            }
+        }
+    }
 
+    public static class ScreenAutoLightSwitch {
+        public static final byte id = 0x43;
+
+        public static final int SWITCH_TYPE_APP_REQUEST = 0;
+        public static final int SWITCH_TYPE_DEVICE_NOTIFY = 1;
+        public static final int SWITCH_STATE_CLOSE = 0;
+        public static final int SWITCH_STATE_OPEN = 1;
+
+        public static class Request extends HuaweiPacket {
+            public Request(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+
+                this.serviceId = DeviceConfig.id;
+                this.commandId = id;
+
+                this.tlv = new HuaweiTLV()
+                        .put(0x01, (byte) SWITCH_TYPE_APP_REQUEST);
+                this.complete = true;
+            }
+        }
+
+        public static class Response extends HuaweiPacket {
+            public Integer switchType = null;
+            public Boolean enabled = null;
+            public Integer errorCode = null;
+
+            public Response(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+                this.serviceId = DeviceConfig.id;
+                this.commandId = id;
+            }
+
+            @Override
+            public void parseTlv() throws ParseException {
+                if (this.tlv.contains(0x7F)) {
+                    int err = this.tlv.getAsInteger(0x7F, -1);
+                    if (err >= 0 && err != 0x186A0) {
+                        this.errorCode = err;
+                        return;
+                    }
+                }
+                if (this.tlv.contains(0x01)) {
+                    int type = this.tlv.getAsInteger(0x01, -1);
+                    if (type >= 0) {
+                        this.switchType = type;
+                    }
+                }
+                if (this.tlv.contains(0x02)) {
+                    int state = this.tlv.getAsInteger(0x02, -1);
+                    if (state == SWITCH_STATE_CLOSE || state == SWITCH_STATE_OPEN) {
+                        this.enabled = (state == SWITCH_STATE_OPEN);
+                    }
+                }
+            }
+        }
+    }
+
+    public static class DeviceSwitchStatus {
+        public static final byte id = (byte) 0x9A;
+
+        public static final int SWITCH_BT_DISCONNECTION_REMINDER = 0x01;
+        public static final int SWITCH_NFC = 0x02;
+        public static final int SWITCH_DO_NOT_DISTURB = 0x04;
+        public static final int SWITCH_SCHEDULE = 0x08;
+        public static final int SWITCH_GAME_MODE = 0x10;
+
+        public static class Request extends HuaweiPacket {
+            public Request(ParamsProvider paramsProvider, int queryMask) {
+                super(paramsProvider);
+
+                this.serviceId = DeviceConfig.id;
+                this.commandId = id;
+
+                this.tlv = new HuaweiTLV()
+                        .put(0x01, (byte) queryMask)
+                        .put(0x02, (byte) queryMask);
+                this.complete = true;
+            }
+        }
+
+        public static class Response extends HuaweiPacket {
+            public int capacityMask = 0;
+            public int queryMask = 0;
+            public int resultMask = 0;
+            public boolean hasCapacity = false;
+            public boolean hasResult = false;
+            public Integer errorCode = null;
+
+            public Response(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+                this.serviceId = DeviceConfig.id;
+                this.commandId = id;
+            }
+
+            @Override
+            public void parseTlv() throws ParseException {
+                if (this.tlv.contains(0x7F)) {
+                    int err = this.tlv.getAsInteger(0x7F, -1);
+                    if (err >= 0 && err != 0x186A0) {
+                        this.errorCode = err;
+                        return;
+                    }
+                }
+                if (this.tlv.contains(0x01)) {
+                    int c = this.tlv.getAsInteger(0x01, -1);
+                    if (c >= 0) {
+                        this.hasCapacity = true;
+                        this.capacityMask = c;
+                    }
+                }
+                if (this.tlv.contains(0x02)) {
+                    int q = this.tlv.getAsInteger(0x02, -1);
+                    if (q >= 0) {
+                        this.queryMask = q;
+                    }
+                }
+                if (this.tlv.contains(0x03)) {
+                    int r = this.tlv.getAsInteger(0x03, -1);
+                    if (r >= 0) {
+                        this.hasResult = true;
+                        this.resultMask = r;
+                    }
+                }
+            }
+
+            public Boolean getSwitchState(int switchBit) {
+                if (errorCode != null || !hasResult) {
+                    return null;
+                }
+                if (hasCapacity && (capacityMask & switchBit) == 0) {
+                    return null;
+                }
+                return (resultMask & switchBit) != 0;
             }
         }
     }

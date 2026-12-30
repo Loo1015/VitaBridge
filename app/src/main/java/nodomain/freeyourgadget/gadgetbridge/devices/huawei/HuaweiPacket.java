@@ -488,6 +488,10 @@ public class HuaweiPacket {
                         return new DeviceConfig.DndLiftWristType.Response(paramsProvider).fromPacket(this);
                     case DeviceConfig.GetDefaultSwitch.id:
                         return new DeviceConfig.GetDefaultSwitch.Response(paramsProvider).fromPacket(this);
+                    case DeviceConfig.ScreenAutoLightSwitch.id:
+                        return new DeviceConfig.ScreenAutoLightSwitch.Response(paramsProvider).fromPacket(this);
+                    case DeviceConfig.DeviceSwitchStatus.id:
+                        return new DeviceConfig.DeviceSwitchStatus.Response(paramsProvider).fromPacket(this);
                     case DeviceConfig.HiChain.id:
                         return new DeviceConfig.HiChain.Response(paramsProvider).fromPacket(this);
                     case DeviceConfig.PinCode.id:
@@ -556,6 +560,14 @@ public class HuaweiPacket {
                         return new FitnessData.MessageData.SleepResponse(paramsProvider).fromPacket(this);
                     case FitnessData.RunPaceConfig.id:
                         return new FitnessData.RunPaceConfig.Response(paramsProvider).fromPacket(this);
+                    case FitnessData.HeartRateSwitchStatus.id:
+                        return new FitnessData.HeartRateSwitchStatus.Response(paramsProvider).fromPacket(this);
+                    case FitnessData.Spo2SwitchStatus.id:
+                        return new FitnessData.Spo2SwitchStatus.Response(paramsProvider).fromPacket(this);
+                    case FitnessData.SleepSwitchStatus.id:
+                        return new FitnessData.SleepSwitchStatus.Response(paramsProvider).fromPacket(this);
+                    case FitnessData.StressSwitchStatus.id:
+                        return new FitnessData.StressSwitchStatus.Response(paramsProvider).fromPacket(this);
                     default:
                         this.isEncrypted = this.attemptDecrypt(); // Helps with debugging
                         return this;
