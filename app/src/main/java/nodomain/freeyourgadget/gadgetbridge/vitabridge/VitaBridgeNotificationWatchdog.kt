@@ -60,6 +60,7 @@ object VitaBridgeNotificationWatchdog {
     private const val DISCONNECT_REBIND_DELAY_MS = 3_000L
     private const val AUTO_REVIVE_COOLDOWN_MS = 60_000L
     private const val MAX_INBOX_LINES = 5
+    private const val GROUP_KEY_SILENT = "silent"
 
     private val listenerConnected = MutableStateFlow(false)
     internal val listenerBinding = listenerConnected.asStateFlow()
@@ -406,6 +407,175 @@ object VitaBridgeNotificationWatchdog {
             type != NotificationType.OUTLOOK &&
             type != NotificationType.COL_REMINDER &&
             type != NotificationType.SKYPE
+    }
+
+    /**
+     * Returns true when the notification carries ongoing, foreground-service, or non-clearable flags.
+     */
+    @JvmStatic
+    fun isNonClearableOrOngoingNotification(flags: Int): Boolean =
+        (flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_NO_CLEAR)) != 0
+
+    /**
+     * Returns true when the notification was explicitly silenced via AndroidX
+     * `NotificationCompat.Builder.setSilent(true)` (group key `"silent"` with matching
+     * group alert behavior).
+     */
+    @JvmStatic
+    fun isExplicitlySilentNotification(notification: Notification): Boolean =
+        isExplicitlySilentNotification(
+            group = NotificationCompat.getGroup(notification),
+            isGroupSummary = NotificationCompat.isGroupSummary(notification),
+            groupAlertBehavior = NotificationCompat.getGroupAlertBehavior(notification),
+        )
+
+    @JvmStatic
+    fun isExplicitlySilentNotification(
+        group: String?,
+        isGroupSummary: Boolean,
+        groupAlertBehavior: Int,
+    ): Boolean {
+        if (group != GROUP_KEY_SILENT) {
+            return false
+        }
+        return if (isGroupSummary) {
+            groupAlertBehavior == NotificationCompat.GROUP_ALERT_CHILDREN
+        } else {
+            groupAlertBehavior == NotificationCompat.GROUP_ALERT_SUMMARY
+        }
+    }
+
+    /**
+     * Returns true when the notification carries any displayable text, inbox lines, picture key,
+     * or messaging payload. Avoids unparceling bitmaps by checking `containsKey` for `EXTRA_PICTURE`.
+     */
+    @JvmStatic
+    fun hasDisplayableNotificationPayload(notification: Notification?): Boolean {
+        if (notification == null) {
+            return false
+        }
+        val extras = NotificationCompat.getExtras(notification) ?: return false
+        if (extras.containsKey(NotificationCompat.EXTRA_PICTURE)) {
+            return true
+        }
+        for (key in arrayOf(
+            Notification.EXTRA_TITLE,
+            Notification.EXTRA_TEXT,
+            NotificationCompat.EXTRA_BIG_TEXT,
+            NotificationCompat.EXTRA_SUB_TEXT,
+            NotificationCompat.EXTRA_CONVERSATION_TITLE,
+        )) {
+            if (!extras.getCharSequence(key).isNullOrBlank()) {
+                return true
+            }
+        }
+        val textLines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+        if (textLines != null && textLines.any { !it.isNullOrBlank() }) {
+            return true
+        }
+        if (extras.containsKey(Notification.EXTRA_MESSAGES)) {
+            val messagingStyle = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+            if (messagingStyle != null) {
+                if (!messagingStyle.conversationTitle.isNullOrBlank()) {
+                    return true
+                }
+                if (messagingStyle.messages.any { !it.text.isNullOrBlank() || it.dataUri != null }) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Determines whether an update to an already-active notification should be suppressed as silent
+     * (e.g. `FLAG_ONLY_ALERT_ONCE` or explicitly silent updates such as battery percentage ticks).
+     */
+    @JvmStatic
+    fun shouldSuppressSilentUpdate(
+        wasAlreadyActive: Boolean,
+        notification: Notification,
+        hasNewPicture: Boolean,
+        ignoreRepeatPrevention: Boolean,
+    ): Boolean = shouldSuppressSilentUpdate(
+        wasAlreadyActive = wasAlreadyActive,
+        flags = notification.flags,
+        explicitlySilent = isExplicitlySilentNotification(notification),
+        hasNewPicture = hasNewPicture,
+        ignoreRepeatPrevention = ignoreRepeatPrevention,
+    )
+
+    @JvmStatic
+    fun shouldSuppressSilentUpdate(
+        wasAlreadyActive: Boolean,
+        flags: Int,
+        explicitlySilent: Boolean,
+        hasNewPicture: Boolean,
+        ignoreRepeatPrevention: Boolean,
+    ): Boolean {
+        if (!wasAlreadyActive || ignoreRepeatPrevention || hasNewPicture) {
+            return false
+        }
+        return (flags and Notification.FLAG_ONLY_ALERT_ONCE) != 0 || explicitlySilent
+    }
+
+    /**
+     * Bounded LRU tracker of active notification keys currently present in the shade.
+     */
+    class ActiveNotificationTracker(
+        private val maxActiveKeys: Int = 512,
+    ) {
+        private val activeKeys = LinkedHashSet<String>()
+
+        @Synchronized
+        fun isActive(key: String?): Boolean =
+            !key.isNullOrEmpty() && activeKeys.contains(key)
+
+        @Synchronized
+        fun markActive(key: String?) {
+            if (key.isNullOrEmpty()) {
+                return
+            }
+            activeKeys.remove(key)
+            activeKeys.add(key)
+            evictIfNeeded()
+        }
+
+        @Synchronized
+        fun markRemoved(key: String?) {
+            if (key.isNullOrEmpty()) {
+                return
+            }
+            activeKeys.remove(key)
+        }
+
+        @Synchronized
+        fun syncActiveKeys(keys: Iterable<String>) {
+            activeKeys.clear()
+            for (key in keys) {
+                if (key.isNotEmpty()) {
+                    activeKeys.remove(key)
+                    activeKeys.add(key)
+                }
+            }
+            evictIfNeeded()
+        }
+
+        @Synchronized
+        fun clear() {
+            activeKeys.clear()
+        }
+
+        private fun evictIfNeeded() {
+            while (activeKeys.size > maxActiveKeys) {
+                val it = activeKeys.iterator()
+                if (!it.hasNext()) {
+                    break
+                }
+                it.next()
+                it.remove()
+            }
+        }
     }
 
     @JvmStatic
