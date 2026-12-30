@@ -301,6 +301,29 @@ class VitaBridgeDesignSystemGuardTest {
     }
 
     @Test
+    fun buttonStylesPreserveMaterialThemeOverlayAndTransparentTextBackgrounds() {
+        val styleFile = File(repoRoot, "app/src/vitabridge/res/values/vitabridge_button_styles.xml")
+        assertTrue("Missing button styles file: ${styleFile.path}", styleFile.isFile)
+        val xml = styleFile.readText()
+        assertTrue(
+            "vitabridge_button_styles.xml must not clear materialThemeOverlay to @null (triggers Color.MAGENTA fallback)",
+            !Regex("""<item\s+name="materialThemeOverlay">\s*@null\s*</item>""").containsMatchIn(xml),
+        )
+        for (styleName in listOf("Widget.VitaBridge.Button.Text", "Widget.VitaBridge.Button.Dismiss")) {
+            val blockMatch = Regex(
+                """<style\s+name="${Regex.escape(styleName)}"[^>]*>(.*?)</style>""",
+                setOf(RegexOption.DOT_MATCHES_ALL),
+            ).find(xml)
+            assertTrue("Missing style $styleName in ${styleFile.name}", blockMatch != null)
+            val body = blockMatch!!.groupValues[1]
+            assertTrue(
+                "$styleName must declare backgroundTint=@android:color/transparent",
+                Regex("""<item\s+name="backgroundTint">\s*@android:color/transparent\s*</item>""").containsMatchIn(body),
+            )
+        }
+    }
+
+    @Test
     fun unreferencedSheetCardDrawableStaysRemoved() {
         val stray = File(repoRoot, "app/src/main/res/drawable/vb_bg_sheet_card.xml")
         assertTrue("vb_bg_sheet_card.xml (22dp) was superseded by the 20dp card surface; keep it deleted", !stray.exists())
