@@ -73,8 +73,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -136,6 +134,8 @@ public class NotificationListener extends NotificationListenerService {
     private final HashMap<String, Long> notificationBurstPrevention = new HashMap<>();
     private final VitaBridgeNotificationWatchdog.NotificationDeduplicator notificationDeduplicator =
             new VitaBridgeNotificationWatchdog.NotificationDeduplicator();
+    private final VitaBridgeNotificationWatchdog.ActiveNotificationTracker activeNotificationTracker =
+            new VitaBridgeNotificationWatchdog.ActiveNotificationTracker();
 
     private static final Set<String> GROUP_SUMMARY_WHITELIST = new HashSet<>() {{
         add("com.microsoft.office.lync15");
@@ -173,8 +173,6 @@ public class NotificationListener extends NotificationListenerService {
 
     public static final ArrayList<String> notificationStack = new ArrayList<>();
     private static final ArrayList<Integer> notificationsActive = new ArrayList<>();
-    private static final int MAX_ALERT_ONCE_KEYS = 256;
-    private final Set<String> alertOnceActiveKeys = Collections.synchronizedSet(new LinkedHashSet<>());
 
     private static final Set<String> supportedPictureMimeTypes = new HashSet<>() {{
         add("image/"); //for im.vector.app
@@ -411,8 +409,20 @@ public class NotificationListener extends NotificationListenerService {
     public void onListenerConnected() {
         super.onListenerConnected();
         VitaBridgeNotificationWatchdog.onListenerConnected(safeGetCurrentInterruptionFilter());
+        syncActiveNotificationTracker();
         mediaSessionObserver.start();
         reviveDisconnectedWearables("listener_connected");
+    }
+
+    private void syncActiveNotificationTracker() {
+        final List<String> activeKeys = new ArrayList<>();
+        for (final StatusBarNotification active : safeGetActiveNotifications()) {
+            if (active != null && active.getKey() != null
+                    && VitaBridgeNotificationWatchdog.hasDisplayableNotificationPayload(active.getNotification())) {
+                activeKeys.add(active.getKey());
+            }
+        }
+        activeNotificationTracker.syncActiveKeys(activeKeys);
     }
 
     @Override
@@ -452,6 +462,7 @@ public class NotificationListener extends NotificationListenerService {
         unregisterReceiver(mExportedReceiver);
         VitaBridgeNotificationWatchdog.onListenerDestroyed();
         notificationDeduplicator.clear();
+        activeNotificationTracker.clear();
         notificationStack.clear();
         notificationsActive.clear();
         cleanUpNotificationPictureProvider();
@@ -476,6 +487,13 @@ public class NotificationListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn, RankingMap rankingMap) {
         logNotification(sbn, true);
+
+        final String notificationKey = sbn.getKey();
+        final Notification rawNotification = sbn.getNotification();
+        final boolean wasAlreadyActive = activeNotificationTracker.isActive(notificationKey);
+        if (VitaBridgeNotificationWatchdog.hasDisplayableNotificationPayload(rawNotification)) {
+            activeNotificationTracker.markActive(notificationKey);
+        }
 
         notificationStack.remove(sbn.getPackageName());
         notificationStack.add(sbn.getPackageName());
@@ -573,6 +591,17 @@ public class NotificationListener extends NotificationListenerService {
         String source = sbn.getPackageName();
         Notification notification = sbn.getNotification();
 
+        final boolean hasNewPicture = hasPicture && notification.when > lastPictureNotificationTime;
+        if (VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive,
+                notification,
+                hasNewPicture,
+                shouldIgnoreRepeatPrevention(sbn))) {
+            LOG.info("Ignoring silent in-place update for active notification {}, flags: 0x{}",
+                    source, Integer.toHexString(notification.flags));
+            return;
+        }
+
         NotificationSpec notificationSpec = new NotificationSpec(-1, notification.when);
         notificationSpec.setKey(sbn.getKey());
 
@@ -618,11 +647,6 @@ public class NotificationListener extends NotificationListenerService {
         dissectNotificationTo(notification, notificationSpec, settings.getPreferLongText());
         if (isBlankNotificationContent(notificationSpec)) {
             LOG.info("Ignoring blank notification without displayable content from {}", source);
-            deleteNotificationPicture(notificationSpec.getId());
-            return;
-        }
-        if (shouldSuppressAlertOnce(alertOnceActiveKeys, sbn.getKey(), notification.flags)) {
-            LOG.info("Ignoring FLAG_ONLY_ALERT_ONCE update for active notification {}", source);
             deleteNotificationPicture(notificationSpec.getId());
             return;
         }
@@ -803,7 +827,6 @@ public class NotificationListener extends NotificationListenerService {
                 System.currentTimeMillis()
         );
         notificationsActive.add(notificationSpec.getId());
-        recordAlertOnceSent(alertOnceActiveKeys, sbn.getKey(), notification.flags);
         // NOTE for future developers: this call goes to implementations of DeviceService.onNotification(NotificationSpec), like in GBDeviceService
         // this does NOT directly go to implementations of DeviceSupport.onNotification(NotificationSpec)!
         GBApplication.deviceService().onNotification(notificationSpec);
@@ -1240,10 +1263,8 @@ public class NotificationListener extends NotificationListenerService {
     public void onNotificationRemoved(StatusBarNotification sbn) {
         logNotification(sbn, false);
 
+        activeNotificationTracker.markRemoved(sbn.getKey());
         notificationStack.remove(sbn.getPackageName());
-        if (sbn.getKey() != null) {
-            alertOnceActiveKeys.remove(sbn.getKey());
-        }
 
         if (isServiceNotRunningAndShouldIgnoreNotifications()) return;
 
@@ -1477,41 +1498,6 @@ public class NotificationListener extends NotificationListenerService {
                 && StringUtils.isBlank(spec.getPicturePath()));
     }
 
-    static boolean shouldSuppressAlertOnce(
-            final Set<String> activeKeys,
-            @Nullable final String key,
-            final int flags
-    ) {
-        if (key == null || (flags & Notification.FLAG_ONLY_ALERT_ONCE) == 0) {
-            return false;
-        }
-        synchronized (activeKeys) {
-            return activeKeys.contains(key);
-        }
-    }
-
-    static void recordAlertOnceSent(
-            final Set<String> activeKeys,
-            @Nullable final String key,
-            final int flags
-    ) {
-        if (key == null || (flags & Notification.FLAG_ONLY_ALERT_ONCE) == 0) {
-            return;
-        }
-        synchronized (activeKeys) {
-            activeKeys.remove(key);
-            activeKeys.add(key);
-            while (activeKeys.size() > MAX_ALERT_ONCE_KEYS) {
-                Iterator<String> it = activeKeys.iterator();
-                if (!it.hasNext()) {
-                    break;
-                }
-                it.next();
-                it.remove();
-            }
-        }
-    }
-
     private boolean shouldIgnoreRepeatPrevention(StatusBarNotification sbn) {
         if (isFitnessApp(sbn)) {
             return true;
@@ -1614,6 +1600,10 @@ public class NotificationListener extends NotificationListenerService {
                     LOG.debug("Allowing low priority notification - has picture");
                 }
             }
+            if (!hasPicture && VitaBridgeNotificationWatchdog.isExplicitlySilentNotification(notification)) {
+                LOG.debug("Ignoring notification, explicitly silent");
+                return true;
+            }
         }
 
         if (isSilentNoiseCategory(sbn.getNotification().category)) {
@@ -1626,7 +1616,7 @@ public class NotificationListener extends NotificationListenerService {
             return false;
         }
 
-        return (notification.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0;
+        return VitaBridgeNotificationWatchdog.isNonClearableOrOngoingNotification(notification.flags);
     }
 
     private static class NotificationAction {

@@ -16,8 +16,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.vitabridge
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import androidx.core.app.NotificationCompat
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationType
 import org.junit.After
@@ -489,5 +491,143 @@ class VitaBridgeNotificationWatchdogTest {
         assertTrue(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(macA, 160_000L))
         // Clock rollback -> allowed instead of wedging
         assertTrue(VitaBridgeNotificationWatchdog.shouldAttemptAutoRevive(macA, 50_000L))
+    }
+
+    @Test
+    fun isNonClearableOrOngoingNotification_matchesOngoingForegroundAndNoClear() {
+        assertTrue(VitaBridgeNotificationWatchdog.isNonClearableOrOngoingNotification(Notification.FLAG_NO_CLEAR))
+        assertTrue(VitaBridgeNotificationWatchdog.isNonClearableOrOngoingNotification(Notification.FLAG_ONGOING_EVENT))
+        assertTrue(VitaBridgeNotificationWatchdog.isNonClearableOrOngoingNotification(Notification.FLAG_FOREGROUND_SERVICE))
+        assertTrue(
+            VitaBridgeNotificationWatchdog.isNonClearableOrOngoingNotification(
+                Notification.FLAG_NO_CLEAR or Notification.FLAG_ONLY_ALERT_ONCE
+            )
+        )
+        assertFalse(VitaBridgeNotificationWatchdog.isNonClearableOrOngoingNotification(0))
+        assertFalse(VitaBridgeNotificationWatchdog.isNonClearableOrOngoingNotification(Notification.FLAG_AUTO_CANCEL))
+        assertFalse(VitaBridgeNotificationWatchdog.isNonClearableOrOngoingNotification(Notification.FLAG_ONLY_ALERT_ONCE))
+    }
+
+    @Test
+    fun activeTrackerAndSilentUpdate_suppressesAlertOnceTicksUntilRemoved() {
+        val tracker = VitaBridgeNotificationWatchdog.ActiveNotificationTracker(maxActiveKeys = 2)
+        val batteryKey = "0|com.hihonor.systemmanager|1001|null|1000"
+
+        // First post (20%) is allowed even with FLAG_ONLY_ALERT_ONCE
+        val wasActiveFirst = tracker.isActive(batteryKey)
+        assertFalse(wasActiveFirst)
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = wasActiveFirst,
+                flags = Notification.FLAG_ONLY_ALERT_ONCE,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
+        tracker.markActive(batteryKey)
+
+        // Subsequent 19% / 18% in-place updates on the same key are suppressed
+        assertTrue(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(batteryKey),
+                flags = Notification.FLAG_ONLY_ALERT_ONCE,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
+        // Normal chat update (flags=0, not silent) on active key is NOT suppressed
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(batteryKey),
+                flags = 0,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
+        // New picture or fitness app overrides silent suppression
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(batteryKey),
+                flags = Notification.FLAG_ONLY_ALERT_ONCE,
+                explicitlySilent = false,
+                hasNewPicture = true,
+                ignoreRepeatPrevention = false,
+            )
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(batteryKey),
+                flags = Notification.FLAG_ONLY_ALERT_ONCE,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = true,
+            )
+        )
+
+        // Initial post with flags=0 followed by update with FLAG_ONLY_ALERT_ONCE is suppressed
+        val transitionKey = "0|com.example.power|2|null|1000"
+        assertFalse(tracker.isActive(transitionKey))
+        tracker.markActive(transitionKey)
+        assertTrue(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(transitionKey),
+                flags = Notification.FLAG_ONLY_ALERT_ONCE,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
+
+        // LRU eviction keeps recently refreshed key pinned
+        tracker.markActive(batteryKey) // refresh batteryKey so transitionKey is oldest
+        val thirdKey = "0|com.example.other|3|null|1000"
+        tracker.markActive(thirdKey)
+        assertTrue(tracker.isActive(batteryKey))
+        assertTrue(tracker.isActive(thirdKey))
+        assertFalse(tracker.isActive(transitionKey))
+
+        // Removal re-arms key for next cycle
+        tracker.markRemoved(batteryKey)
+        assertFalse(tracker.isActive(batteryKey))
+
+        // syncActiveKeys seeds current shade and drops stale entries
+        tracker.syncActiveKeys(listOf("k_reconnected"))
+        assertTrue(tracker.isActive("k_reconnected"))
+        assertFalse(tracker.isActive(thirdKey))
+    }
+
+    @Test
+    fun isExplicitlySilentNotification_matchesOnlyAndroidXSilentPattern() {
+        assertTrue(
+            VitaBridgeNotificationWatchdog.isExplicitlySilentNotification(
+                group = "silent",
+                isGroupSummary = false,
+                groupAlertBehavior = NotificationCompat.GROUP_ALERT_SUMMARY,
+            )
+        )
+        assertTrue(
+            VitaBridgeNotificationWatchdog.isExplicitlySilentNotification(
+                group = "silent",
+                isGroupSummary = true,
+                groupAlertBehavior = NotificationCompat.GROUP_ALERT_CHILDREN,
+            )
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isExplicitlySilentNotification(
+                group = "chat_group",
+                isGroupSummary = false,
+                groupAlertBehavior = NotificationCompat.GROUP_ALERT_SUMMARY,
+            )
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.isExplicitlySilentNotification(
+                group = "silent",
+                isGroupSummary = false,
+                groupAlertBehavior = NotificationCompat.GROUP_ALERT_ALL,
+            )
+        )
     }
 }

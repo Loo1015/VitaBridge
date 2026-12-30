@@ -24,6 +24,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupportProvider
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendNotificationRequest
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,19 +69,63 @@ class PhantomNotificationFilterTest : TestBase() {
 
     @Test
     fun flagOnlyAlertOnceSuppressesActiveKeyUntilRemoved() {
-        val activeKeys = LinkedHashSet<String>()
+        val tracker = VitaBridgeNotificationWatchdog.ActiveNotificationTracker()
         val key = "0|com.example.app|42|null|1000"
         val alertOnceFlags = Notification.FLAG_ONLY_ALERT_ONCE
 
-        assertFalse(NotificationListener.shouldSuppressAlertOnce(activeKeys, key, alertOnceFlags))
-        NotificationListener.recordAlertOnceSent(activeKeys, key, alertOnceFlags)
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(key),
+                flags = alertOnceFlags,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
+        tracker.markActive(key)
 
-        assertTrue(NotificationListener.shouldSuppressAlertOnce(activeKeys, key, alertOnceFlags))
-        assertFalse(NotificationListener.shouldSuppressAlertOnce(activeKeys, key, 0))
+        assertTrue(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(key),
+                flags = alertOnceFlags,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(key),
+                flags = 0,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
 
         // Removal clears the key so a subsequent post can alert again.
-        activeKeys.remove(key)
-        assertFalse(NotificationListener.shouldSuppressAlertOnce(activeKeys, key, alertOnceFlags))
+        tracker.markRemoved(key)
+        assertFalse(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(key),
+                flags = alertOnceFlags,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
+
+        // Initial post without FLAG_ONLY_ALERT_ONCE followed by alert-once update is also suppressed.
+        tracker.markActive(key)
+        assertTrue(
+            VitaBridgeNotificationWatchdog.shouldSuppressSilentUpdate(
+                wasAlreadyActive = tracker.isActive(key),
+                flags = alertOnceFlags,
+                explicitlySilent = false,
+                hasNewPicture = false,
+                ignoreRepeatPrevention = false,
+            )
+        )
     }
 
     @Test
