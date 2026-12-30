@@ -290,6 +290,14 @@ public class HuaweiState {
         return supportsCommandForService(0x03, 0x1);
     }
 
+    public boolean supportsCallControl() {
+        return supportsCommandForService(0x04, 0x01);
+    }
+
+    public boolean supportsIncomingCallRejectSms() {
+        return supportsCommandForService(0x04, 0x02);
+    }
+
     public boolean supportsCalendarEvents() {
         return supportsP2PService() && supportsCalendar();
     }

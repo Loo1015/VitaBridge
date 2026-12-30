@@ -21,14 +21,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.telephony.SmsManager;
+import android.text.TextUtils;
 
+import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.Objects;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
@@ -71,7 +75,7 @@ public class GBDeviceEventNotificationControl extends GBDeviceEvent {
                         LOG.warn("SMS permission not granted, unable to reply to {}", phoneNumber);
                         return;
                     }
-                    SmsManager.getDefault().sendTextMessage(phoneNumber, null, reply, null, null);
+                    sendSmsReply(context, phoneNumber, reply);
                     return;
                 } else {
                     LOG.info("Got notification reply for notification id {} : {}", handle, reply);
@@ -96,6 +100,35 @@ public class GBDeviceEventNotificationControl extends GBDeviceEvent {
             notificationListenerIntent.putExtra("reply", reply);
         }
         LocalBroadcastManager.getInstance(context).sendBroadcast(notificationListenerIntent);
+    }
+
+    private static void sendSmsReply(final Context context, final String phoneNumber, final String reply) {
+        final SmsManager smsManager;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            final SmsManager serviceManager = context.getSystemService(SmsManager.class);
+            smsManager = serviceManager != null ? serviceManager : SmsManager.getDefault();
+        } else {
+            smsManager = SmsManager.getDefault();
+        }
+        sendSmsWithManager(smsManager, phoneNumber, reply);
+    }
+
+    @VisibleForTesting
+    public static void sendSmsWithManager(final SmsManager smsManager, final String phoneNumber, final String reply) {
+        if (smsManager == null || TextUtils.isEmpty(phoneNumber) || TextUtils.isEmpty(reply)) {
+            LOG.warn("Unable to send SMS reply: missing manager, phone number, or message");
+            return;
+        }
+        try {
+            final ArrayList<String> parts = smsManager.divideMessage(reply);
+            if (parts != null && parts.size() > 1) {
+                smsManager.sendMultipartTextMessage(phoneNumber, null, parts, null, null);
+            } else {
+                smsManager.sendTextMessage(phoneNumber, null, reply, null, null);
+            }
+        } catch (SecurityException | IllegalArgumentException e) {
+            LOG.warn("Failed to send SMS reply to {}", phoneNumber, e);
+        }
     }
 
     public enum Event {

@@ -57,4 +57,38 @@ public class Calls {
             // TODO: find more values, if there are any
         }
     }
+
+    public static class RejectCallWithSmsResponse extends HuaweiPacket {
+        public static final byte id = 0x02;
+
+        public int operationType = 0;
+        public String phoneNumber;
+        public String message;
+        public String outgoingNumber;
+
+        public RejectCallWithSmsResponse(ParamsProvider paramsProvider) {
+            super(paramsProvider);
+
+            this.serviceId = Calls.id;
+            this.commandId = id;
+
+            this.isEncrypted = false;
+        }
+
+        @Override
+        public void parseTlv() throws ParseException {
+            if (this.tlv.contains(0x01)) {
+                this.operationType = this.tlv.getAsInteger(0x01, 0);
+            }
+            if (this.tlv.contains(0x02)) {
+                this.phoneNumber = this.tlv.getString(0x02);
+            }
+            if (this.tlv.contains(0x03)) {
+                this.message = this.tlv.getString(0x03);
+            }
+            if (this.tlv.contains(0x04)) {
+                this.outgoingNumber = this.tlv.getString(0x04);
+            }
+        }
+    }
 }

@@ -631,7 +631,10 @@ public abstract class HuaweiCoordinator extends AbstractDeviceCoordinator {
 
     @Override
     public boolean supportsSmsReply(@NonNull final GBDevice device) {
-        return HuaweiDeviceStateManager.get(device).supportsNotificationsReplyActions();
+        final HuaweiState state = HuaweiDeviceStateManager.get(device);
+        return state.supportsNotificationsReplyActions()
+                || state.supportsIncomingCallRejectSms()
+                || state.supportsCallControl();
     }
 
     @Override
