@@ -599,6 +599,30 @@ public class HuaweiState {
         return supportsCommandForService(0x01, 0x21);
     }
 
+    public boolean supportsScreenAutoLightQuery() {
+        return supportsCommandForService(0x01, 0x43);
+    }
+
+    public boolean supportsDeviceSwitchStatusQuery() {
+        return supportsCommandForService(0x01, 0x9A);
+    }
+
+    public boolean supportsHeartRateSwitchStatusQuery() {
+        return supportsCommandForService(0x07, 0x2F);
+    }
+
+    public boolean supportsSpo2SwitchStatusQuery() {
+        return supportsCommandForService(0x07, 0x30);
+    }
+
+    public boolean supportsSleepSwitchStatusQuery() {
+        return supportsCommandForService(0x07, 0x31);
+    }
+
+    public boolean supportsStressSwitchStatusQuery() {
+        return supportsCommandForService(0x07, 0x32);
+    }
+
     public boolean supportsAutoStress() {
         return supportsCommandForService(0x20, 0x09);
     }

@@ -1205,11 +1205,13 @@ public class HuaweiSupportProvider {
                 if (!huaweiDataSyncSyncDeviceService.requestConfigurationSync()) {
                     LOG.error("Failed to request wheelchair mode sync");
                 }
-                final boolean wheelchairModeEnabled = GBApplication
-                        .getDeviceSpecificSharedPrefs(getDevice().getAddress())
-                        .getBoolean(HuaweiConstants.PREF_HUAWEI_WHEELCHAIR_MODE, false);
-                if (!huaweiDataSyncWheelchairService.requestWheelchairModeStatus(wheelchairModeEnabled)) {
-                    LOG.error("Failed to request wheelchair mode status");
+                if (HuaweiSettingsSyncHelper.shouldOverwriteSettingsOnConnection(getDevice())) {
+                    final boolean wheelchairModeEnabled = GBApplication
+                            .getDeviceSpecificSharedPrefs(getDevice().getAddress())
+                            .getBoolean(HuaweiConstants.PREF_HUAWEI_WHEELCHAIR_MODE, false);
+                    if (!huaweiDataSyncWheelchairService.requestWheelchairModeStatus(wheelchairModeEnabled)) {
+                        LOG.error("Failed to request wheelchair mode status");
+                    }
                 }
             }
 
@@ -1226,9 +1228,7 @@ public class HuaweiSupportProvider {
             initRequestQueue.add(new GetActivityTypeRequest(this));
             initRequestQueue.add(new GetWearStatusRequest(this));
             initRequestQueue.add(new GetConnectStatusRequest(this));
-            initRequestQueue.add(new GetDndLiftWristTypeRequest(this));
-            initRequestQueue.add(new SendDndDeleteRequest(this));
-            initRequestQueue.add(new SendDndAddRequest(this));
+            HuaweiSettingsSyncHelper.addInitDndRequests(this, initRequestQueue);
             initRequestQueue.add(new SendMenstrualCapabilityRequest(this));
             initRequestQueue.add(new SendNotifyHeartRateCapabilityRequest(this));
             initRequestQueue.add(new SendNotifyRestHeartRateCapabilityRequest(this));
@@ -1243,26 +1243,14 @@ public class HuaweiSupportProvider {
             initRequestQueue.add(new GetWatchfaceParams(this));
             initRequestQueue.add(new SendCameraRemoteSetupEvent(this, CameraRemote.CameraRemoteSetup.Request.Event.ENABLE_CAMERA));
             initRequestQueue.add(new GetAppInfoParams(this));
-            initRequestQueue.add(new SendGetDefaultSwitch(this));
+            HuaweiSettingsSyncHelper.addInitReadbackRequests(this, initRequestQueue);
             initRequestQueue.add(new GetMusicInfoParams(this));
             initRequestQueue.add(new GetExtendedMusicInfoParams(this));
-            initRequestQueue.add(new SetActivateOnLiftRequest(this));
-            initRequestQueue.add(new SetWearLocationRequest(this));
-            initRequestQueue.add(new SetNavigateOnRotateRequest(this));
-            initRequestQueue.add(new SetNotificationRequest(this));
-            initRequestQueue.add(new SetWearMessagePushRequest(this));
-            initRequestQueue.add(new SetTimeZoneIdRequest(this));
-            initRequestQueue.add(new SetLanguageSettingRequest(this));
-            initRequestQueue.add(new SetDateFormatRequest(this));
-            initRequestQueue.add(new SetActivityReminderRequest(this, true));
-            initRequestQueue.add(new SetTruSleepRequest(this, true));
-            initRequestQueue.add(new SendSleepBreathRequest(this));
+            HuaweiSettingsSyncHelper.addInitDevicePreferenceWriteRequests(this, initRequestQueue);
             initRequestQueue.add(new GetContactsCount(this));
-            initRequestQueue.add(new SendOTASetAutoUpdate(this));
             initRequestQueue.add(new GetOTAChangeLog(this));
             initRequestQueue.add(new SendCountryCodeRequest(this));
             initRequestQueue.add(new GetWorkoutCapability(this));
-            initRequestQueue.add(new SendSetECGOpenRequest(this));
             initRequestQueue.add(new GetEventAlarmList(this));
             initRequestQueue.add(new GetSmartAlarmList(this));
 

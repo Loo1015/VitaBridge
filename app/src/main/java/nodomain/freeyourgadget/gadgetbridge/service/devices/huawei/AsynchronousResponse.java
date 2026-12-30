@@ -156,6 +156,7 @@ public class AsynchronousResponse {
             handleOTA(response);
             handleFileDownload(response);
             handleExtraMediaVolume(response);
+            handleScreenAutoLightNotify(response);
             handleHrRriTest(response);
 
         } catch (Request.ResponseParseException e) {
@@ -175,6 +176,20 @@ public class AsynchronousResponse {
         GBApplication.getDeviceSpecificSharedPrefs(support.getDeviceMac()).edit()
                 .putBoolean(DeviceSettingsPreferenceConst.PREF_HUAWEI_FREEBUDS_EXTRA_MEDIA_VOLUME, enabled)
                 .apply();
+    }
+
+    private void handleScreenAutoLightNotify(HuaweiPacket response) {
+        if (response.serviceId != DeviceConfig.id || response.commandId != DeviceConfig.ScreenAutoLightSwitch.id) {
+            return;
+        }
+        if (!(response instanceof DeviceConfig.ScreenAutoLightSwitch.Response)) {
+            LOG.warn("Unexpected ScreenAutoLightSwitch response class: {}", response.getClass());
+            return;
+        }
+        HuaweiSettingsSyncHelper.applyScreenAutoLightResponse(
+                support,
+                (DeviceConfig.ScreenAutoLightSwitch.Response) response
+        );
     }
 
     private void handleFindPhone(HuaweiPacket response) throws Request.ResponseParseException {

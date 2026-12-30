@@ -925,6 +925,199 @@ public class FitnessData {
         }
     }
 
+    private static Boolean parseSwitchBoolean(HuaweiTLV inner, int tag) {
+        if (!inner.contains(tag)) {
+            return null;
+        }
+        int v = inner.getAsInteger(tag, -1);
+        if (v == 0 || v == 1) {
+            return v == 1;
+        }
+        return null;
+    }
+
+    private static Integer parseOptionalPositiveInt(HuaweiTLV inner, int tag) {
+        if (!inner.contains(tag)) {
+            return null;
+        }
+        int v = inner.getAsInteger(tag, -1);
+        return v >= 0 ? v : null;
+    }
+
+    public static class HeartRateSwitchStatus {
+        public static final byte id = 0x2F;
+
+        public static class Request extends HuaweiPacket {
+            public Request(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+
+                this.serviceId = FitnessData.id;
+                this.commandId = id;
+
+                this.tlv = new HuaweiTLV().put(0x01);
+                this.complete = true;
+            }
+        }
+
+        public static class Response extends HuaweiPacket {
+            public Boolean raiseRemindEnabled = null;
+            public Integer raiseRemindValue = null;
+            public Boolean downRemindEnabled = null;
+            public Integer downRemindValue = null;
+            public Boolean continueMeasureEnabled = null;
+            public Boolean autoMeasureEnabled = null;
+            public Integer errorCode = null;
+
+            public Response(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+                this.serviceId = FitnessData.id;
+                this.commandId = id;
+            }
+
+            @Override
+            public void parseTlv() throws ParseException {
+                if (this.tlv.contains(0x7F)) {
+                    int err = this.tlv.getAsInteger(0x7F, -1);
+                    if (err >= 0 && err != 0x186A0) {
+                        this.errorCode = err;
+                        return;
+                    }
+                }
+                HuaweiTLV inner = this.tlv.contains(0x81) ? this.tlv.getObject(0x81) : this.tlv;
+                this.raiseRemindEnabled = parseSwitchBoolean(inner, 0x02);
+                this.raiseRemindValue = parseOptionalPositiveInt(inner, 0x03);
+                this.downRemindEnabled = parseSwitchBoolean(inner, 0x04);
+                this.downRemindValue = parseOptionalPositiveInt(inner, 0x05);
+                this.continueMeasureEnabled = parseSwitchBoolean(inner, 0x06);
+                this.autoMeasureEnabled = parseSwitchBoolean(inner, 0x07);
+            }
+        }
+    }
+
+    public static class Spo2SwitchStatus {
+        public static final byte id = 0x30;
+
+        public static class Request extends HuaweiPacket {
+            public Request(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+
+                this.serviceId = FitnessData.id;
+                this.commandId = id;
+
+                this.tlv = new HuaweiTLV().put(0x01);
+                this.complete = true;
+            }
+        }
+
+        public static class Response extends HuaweiPacket {
+            public Boolean periodicSpo2MeasureEnabled = null;
+            public Boolean spo2DownRemindEnabled = null;
+            public Integer spo2DownRemindValue = null;
+            public Integer errorCode = null;
+
+            public Response(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+                this.serviceId = FitnessData.id;
+                this.commandId = id;
+            }
+
+            @Override
+            public void parseTlv() throws ParseException {
+                if (this.tlv.contains(0x7F)) {
+                    int err = this.tlv.getAsInteger(0x7F, -1);
+                    if (err >= 0 && err != 0x186A0) {
+                        this.errorCode = err;
+                        return;
+                    }
+                }
+                HuaweiTLV inner = this.tlv.contains(0x81) ? this.tlv.getObject(0x81) : this.tlv;
+                this.periodicSpo2MeasureEnabled = parseSwitchBoolean(inner, 0x02);
+                this.spo2DownRemindEnabled = parseSwitchBoolean(inner, 0x03);
+                this.spo2DownRemindValue = parseOptionalPositiveInt(inner, 0x04);
+            }
+        }
+    }
+
+    public static class SleepSwitchStatus {
+        public static final byte id = 0x31;
+
+        public static class Request extends HuaweiPacket {
+            public Request(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+
+                this.serviceId = FitnessData.id;
+                this.commandId = id;
+
+                this.tlv = new HuaweiTLV().put(0x01);
+                this.complete = true;
+            }
+        }
+
+        public static class Response extends HuaweiPacket {
+            public Boolean sleepMonitoringEnabled = null;
+            public Integer errorCode = null;
+
+            public Response(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+                this.serviceId = FitnessData.id;
+                this.commandId = id;
+            }
+
+            @Override
+            public void parseTlv() throws ParseException {
+                if (this.tlv.contains(0x7F)) {
+                    int err = this.tlv.getAsInteger(0x7F, -1);
+                    if (err >= 0 && err != 0x186A0) {
+                        this.errorCode = err;
+                        return;
+                    }
+                }
+                HuaweiTLV inner = this.tlv.contains(0x81) ? this.tlv.getObject(0x81) : this.tlv;
+                this.sleepMonitoringEnabled = parseSwitchBoolean(inner, 0x02);
+            }
+        }
+    }
+
+    public static class StressSwitchStatus {
+        public static final byte id = 0x32;
+
+        public static class Request extends HuaweiPacket {
+            public Request(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+
+                this.serviceId = FitnessData.id;
+                this.commandId = id;
+
+                this.tlv = new HuaweiTLV().put(0x01);
+                this.complete = true;
+            }
+        }
+
+        public static class Response extends HuaweiPacket {
+            public Boolean stressMonitoringEnabled = null;
+            public Integer errorCode = null;
+
+            public Response(ParamsProvider paramsProvider) {
+                super(paramsProvider);
+                this.serviceId = FitnessData.id;
+                this.commandId = id;
+            }
+
+            @Override
+            public void parseTlv() throws ParseException {
+                if (this.tlv.contains(0x7F)) {
+                    int err = this.tlv.getAsInteger(0x7F, -1);
+                    if (err >= 0 && err != 0x186A0) {
+                        this.errorCode = err;
+                        return;
+                    }
+                }
+                HuaweiTLV inner = this.tlv.contains(0x81) ? this.tlv.getObject(0x81) : this.tlv;
+                this.stressMonitoringEnabled = parseSwitchBoolean(inner, 0x02);
+            }
+        }
+    }
+
     public static class Type {
         // TODO: enum?
 
