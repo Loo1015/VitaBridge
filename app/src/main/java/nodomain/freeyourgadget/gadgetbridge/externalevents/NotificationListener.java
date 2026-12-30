@@ -102,9 +102,11 @@ import nodomain.freeyourgadget.gadgetbridge.util.MediaSessionSelector;
 import nodomain.freeyourgadget.gadgetbridge.util.NotificationUtils;
 import nodomain.freeyourgadget.gadgetbridge.util.Prefs;
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission;
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCallControl;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeVoipCallHelper;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
 public class NotificationListener extends NotificationListenerService {
@@ -121,6 +123,8 @@ public class NotificationListener extends NotificationListenerService {
             = "nodomain.freeyourgadget.gadgetbridge.notificationlistener.action.mute";
     public static final String ACTION_REPLY
             = "nodomain.freeyourgadget.gadgetbridge.notificationlistener.action.reply";
+    public static final String ACTION_CALL_CONTROL
+            = "nodomain.freeyourgadget.gadgetbridge.notificationlistener.action.call_control";
 
     /** When true, media notifications bypass the message-notification app allow/block list. */
     public static final String PREF_MEDIA_IGNORES_APP_LIST = "notification_media_ignores_application_list";
@@ -186,6 +190,7 @@ public class NotificationListener extends NotificationListenerService {
     private File notificationPictureCacheDirectory;
 
     private long activeCallPostTime;
+    private String activeCallKey;
     private int mLastCallCommand = CallSpec.CALL_UNDEFINED;
 
     private final Handler mHandler = new Handler();
@@ -320,6 +325,59 @@ public class NotificationListener extends NotificationListenerService {
                         LOG.warn("Received ACTION_REPLY for handle {}, but cannot find the corresponding wearableAction", handle);
                     }
                     break;
+                case ACTION_CALL_CONTROL: {
+                    final int eventOrdinal = intent.getIntExtra("event", GBDeviceEventCallControl.Event.UNKNOWN.ordinal());
+                    final GBDeviceEventCallControl.Event[] values = GBDeviceEventCallControl.Event.values();
+                    if (eventOrdinal < 0 || eventOrdinal >= values.length) {
+                        LOG.warn("Invalid call control event ordinal: {}", eventOrdinal);
+                        break;
+                    }
+                    final GBDeviceEventCallControl.Event callEvent = values[eventOrdinal];
+                    final VitaBridgeVoipCallHelper.ActiveVoipCall activeCall = VitaBridgeVoipCallHelper.getActiveCall();
+                    if (activeCall == null) {
+                        LOG.debug("Ignoring VoIP call control {}: no active VoIP call", callEvent);
+                        break;
+                    }
+                    if (callEvent == GBDeviceEventCallControl.Event.REJECT
+                            || callEvent == GBDeviceEventCallControl.Event.END) {
+                        final PendingIntent target = VitaBridgeVoipCallHelper.resolveActionIntent(activeCall, true);
+                        boolean sent = false;
+                        if (target != null) {
+                            try {
+                                sendAllowingBackgroundActivityStart(target);
+                                sent = true;
+                                LOG.info("Executed VoIP call reject/end PendingIntent for {}", activeCall.getPackageName());
+                            } catch (final PendingIntent.CanceledException e) {
+                                LOG.warn("Failed to execute VoIP call reject/end PendingIntent for {}", activeCall.getPackageName(), e);
+                            }
+                        } else {
+                            LOG.info("No VoIP decline/hangup PendingIntent exposed by {}; ending wearable call alert only", activeCall.getPackageName());
+                        }
+                        activeCallPostTime = 0;
+                        activeCallKey = null;
+                        VitaBridgeVoipCallHelper.clearActiveCall();
+                        if (!sent) {
+                            final CallSpec endSpec = new CallSpec();
+                            endSpec.setCommand(CallSpec.CALL_END);
+                            mLastCallCommand = CallSpec.CALL_END;
+                            GBApplication.deviceService().onSetCallState(endSpec);
+                        }
+                    } else if (callEvent == GBDeviceEventCallControl.Event.ACCEPT
+                            || callEvent == GBDeviceEventCallControl.Event.START) {
+                        final PendingIntent target = VitaBridgeVoipCallHelper.resolveActionIntent(activeCall, false);
+                        if (target != null) {
+                            try {
+                                sendAllowingBackgroundActivityStart(target);
+                                LOG.info("Executed VoIP call answer PendingIntent for {}", activeCall.getPackageName());
+                            } catch (final PendingIntent.CanceledException e) {
+                                LOG.warn("Failed to execute VoIP call answer PendingIntent for {}", activeCall.getPackageName(), e);
+                            }
+                        } else {
+                            LOG.info("No VoIP answer PendingIntent exposed by {}", activeCall.getPackageName());
+                        }
+                    }
+                    break;
+                }
             }
         }
     };
@@ -442,6 +500,7 @@ public class NotificationListener extends NotificationListenerService {
         filterLocal.addAction(ACTION_DISMISS_ALL);
         filterLocal.addAction(ACTION_MUTE);
         filterLocal.addAction(ACTION_REPLY);
+        filterLocal.addAction(ACTION_CALL_CONTROL);
         //noinspection deprecation
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, filterLocal);
 
@@ -461,6 +520,9 @@ public class NotificationListener extends NotificationListenerService {
         LocalBroadcastManager.getInstance(this).unregisterReceiver(mReceiver);
         unregisterReceiver(mExportedReceiver);
         VitaBridgeNotificationWatchdog.onListenerDestroyed();
+        VitaBridgeVoipCallHelper.clearActiveCall();
+        activeCallKey = null;
+        activeCallPostTime = 0;
         notificationDeduplicator.clear();
         activeNotificationTracker.clear();
         notificationStack.clear();
@@ -973,23 +1035,39 @@ public class NotificationListener extends NotificationListenerService {
                 }
             }
         }
-        if (number == null) {
-            boolean useTitle = NOTI_USE_TITLE_APPS.contains(app)
-                    || VitaBridgeNotificationWatchdog.shouldUseTitleForVoipCall(app);
-            number = useTitle ? notiTitle : notiText;
-        }
-        if (number == null) {
-            number = appName != null ? appName : app;
-        }
+        boolean preferTitle = NOTI_USE_TITLE_APPS.contains(app)
+                || VitaBridgeNotificationWatchdog.shouldUseTitleForVoipCall(app);
+        String callerDisplay = VitaBridgeVoipCallHelper.resolveCallerDisplay(
+                app, appName, number, notiTitle, notiText, preferTitle
+        );
+        final VitaBridgeVoipCallHelper.VoipCallActions callActions =
+                VitaBridgeVoipCallHelper.extractCallActions(noti, callStarted);
         activeCallPostTime = sbn.getPostTime();
+        activeCallKey = sbn.getKey();
+        VitaBridgeVoipCallHelper.registerActiveCall(
+                activeCallKey, activeCallPostTime, app, callStarted, callActions
+        );
+        LOG.info("VoIP call from {}: ongoing={}, titleBlank={}, textBlank={}, actions={}, hasDecline={}, hasHangUp={}, hasAnswer={}",
+                app, callStarted, StringUtils.isBlank(notiTitle), StringUtils.isBlank(notiText),
+                noti.actions != null ? noti.actions.length : 0,
+                callActions.getDeclineIntent() != null,
+                callActions.getHangUpIntent() != null,
+                callActions.getAnswerIntent() != null);
+
         CallSpec callSpec = new CallSpec();
-        callSpec.setNumber(number);
+        callSpec.setNumber(callerDisplay);
         callSpec.setSourceAppId(app);
         if (appName != null) {
             callSpec.setSourceName(appName);
         }
 
         callSpec.setVoip(true);
+        callSpec.setCanControlCall(
+                callActions.getDeclineIntent() != null || callActions.getHangUpIntent() != null
+        );
+        if (!StringUtils.isBlank(notiText)) {
+            callSpec.setNotificationText(notiText.trim());
+        }
 
         callSpec.setKey(sbn.getKey());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1298,8 +1376,11 @@ public class NotificationListener extends NotificationListenerService {
         if (!mediaIgnoresAppList && handleMediaSessionNotification(sbn)) return;
 
         if (Notification.CATEGORY_CALL.equals(sbn.getNotification().category)
-                && activeCallPostTime == sbn.getPostTime()) {
+                && (activeCallPostTime == sbn.getPostTime()
+                || (activeCallKey != null && activeCallKey.equals(sbn.getKey())))) {
+            VitaBridgeVoipCallHelper.clearActiveCallIfMatches(sbn.getKey(), sbn.getPostTime());
             activeCallPostTime = 0;
+            activeCallKey = null;
             CallSpec callSpec = new CallSpec();
             callSpec.setCommand(CallSpec.CALL_END);
             mLastCallCommand = callSpec.getCommand();

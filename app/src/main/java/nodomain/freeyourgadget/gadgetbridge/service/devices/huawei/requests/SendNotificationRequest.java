@@ -41,9 +41,12 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.HuaweiSupport
 
 public class SendNotificationRequest extends Request {
     private static final Logger LOG = LoggerFactory.getLogger(SendNotificationRequest.class);
+    private static final byte HONOR_VOIP_TEXT_ENCODING_UTF8 = 0x02;
 
     private HuaweiPacket packet;
     private short sentMsgId = -1;
+    private byte sentNotificationType = Notifications.NotificationType.generic;
+    private boolean honorVoipNotification = false;
 
     public SendNotificationRequest(HuaweiSupportProvider support) {
         super(support);
@@ -53,6 +56,14 @@ public class SendNotificationRequest extends Request {
 
     public short getSentMsgId() {
         return sentMsgId;
+    }
+
+    public byte getSentNotificationType() {
+        return sentNotificationType;
+    }
+
+    public boolean isHonorVoipNotification() {
+        return honorVoipNotification;
     }
 
     public boolean hasPacket() {
@@ -175,6 +186,7 @@ public class SendNotificationRequest extends Request {
     }
 
     public void buildNotificationTLVFromCallSpec(CallSpec callSpec) {
+        this.honorVoipNotification = false;
         byte notificationType = callSpec.getCommand() == CallSpec.CALL_OUTGOING?Notifications.NotificationType.outgoingCall:Notifications.NotificationType.call;
         final String rawNumber = callSpec.getNumber();
         final boolean hasNumber = rawNumber != null && !rawNumber.trim().isEmpty();
@@ -187,6 +199,69 @@ public class SendNotificationRequest extends Request {
                 effectiveName,
                 bodyLimit
         );
+
+        final boolean useHonorVoipNotification = callSpec.isVoip()
+                && callSpec.getCommand() == CallSpec.CALL_INCOMING
+                && !callSpec.getCanControlCall()
+                && supportProvider.getCoordinator() != null
+                && supportProvider.getCoordinator().isNewHonorProtocol()
+                && !supportProvider.getDeviceState().supportsVoipType1()
+                && !supportProvider.getDeviceState().supportsVoipType2();
+        if (useHonorVoipNotification) {
+            notificationType = HuaweiNotificationHelper.resolveVoipNotificationType(callSpec.getSourceAppId());
+            final String sourceAppId = callSpec.getSourceAppId();
+            final String sourceName = callSpec.getSourceName();
+            final String rawBody = HuaweiNotificationHelper.resolveHonorVoipBody(
+                    effectiveName,
+                    callSpec.getNotificationText()
+            );
+            final String rawTitle = HuaweiNotificationHelper.resolveHonorVoipTitle(
+                    effectiveName,
+                    rawBody,
+                    sourceName
+            );
+            final String titleText = HuaweiNotificationHelper.truncateUtf8Bytes(rawTitle, bodyLimit);
+            final String bodyText = HuaweiNotificationHelper.truncateUtf8Bytes(rawBody, bodyLimit);
+
+            final ArrayList<Notifications.NotificationActionRequest.TextElement> content = new ArrayList<>();
+            content.add(
+                    new Notifications.NotificationActionRequest.TextElement(
+                            (byte) Notifications.TextType.title,
+                            HONOR_VOIP_TEXT_ENCODING_UTF8,
+                            titleText)
+            );
+            content.add(
+                    new Notifications.NotificationActionRequest.TextElement(
+                            (byte) Notifications.TextType.text,
+                            HONOR_VOIP_TEXT_ENCODING_UTF8,
+                            bodyText)
+            );
+            if (sourceName != null && !sourceName.trim().isEmpty()) {
+                content.add(
+                        new Notifications.NotificationActionRequest.TextElement(
+                                (byte) Notifications.TextType.appName,
+                                HONOR_VOIP_TEXT_ENCODING_UTF8,
+                                HuaweiNotificationHelper.truncateUtf8Bytes(sourceName, bodyLimit))
+                );
+            }
+            content.add(
+                    new Notifications.NotificationActionRequest.TextElement(
+                            HuaweiNotificationHelper.resolveHonorVoipCallMarker(sourceAppId))
+            );
+
+            this.sentMsgId = supportProvider.getNotificationId();
+            this.sentNotificationType = notificationType;
+            this.honorVoipNotification = true;
+            this.packet = new Notifications.NotificationActionRequest(
+                    paramsProvider,
+                    this.sentMsgId,
+                    notificationType,
+                    content,
+                    sourceAppId,
+                    null
+            );
+            return;
+        }
 
         Notifications.NotificationActionRequest.AdditionalParams params = null;
         String sourceAppId = null;
@@ -246,7 +321,7 @@ public class SendNotificationRequest extends Request {
             }
         }
 
-        if (supportProvider.getDeviceState().supportsIncomingNumber() && hasNumber) {
+        if (!callSpec.isVoip() && supportProvider.getDeviceState().supportsIncomingNumber() && hasNumber) {
             int numberLimit = supportProvider.getDeviceState().getIncomingNumberLength();
             if (numberLimit <= 0) {
                 numberLimit = 64;
@@ -261,6 +336,7 @@ public class SendNotificationRequest extends Request {
         }
 
         this.sentMsgId = supportProvider.getNotificationId();
+        this.sentNotificationType = notificationType;
         this.packet = new Notifications.NotificationActionRequest(
                 paramsProvider,
                 this.sentMsgId,

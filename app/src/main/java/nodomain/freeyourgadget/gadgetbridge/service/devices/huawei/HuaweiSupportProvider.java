@@ -210,6 +210,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetH
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetHiChainRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetSleepDataCountRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.GetStepDataCountRequest;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendNotificationRemoveRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendNotificationRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SetMusicRequest;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SetMusicStatusRequest;
@@ -270,6 +271,8 @@ public class HuaweiSupportProvider {
     // TODO: Potentially use translatable messages for the toast messages
 
     private final HuaweiSyncState syncState = new HuaweiSyncState(this);
+    private short activeHonorVoipMsgId = -1;
+    private byte activeHonorVoipMsgType = Notifications.NotificationType.generic;
 
     private final int initTimeout = 2000;
     public static final int AUTH_STEP_TIMEOUT_MS = 10000;
@@ -2239,12 +2242,22 @@ public class HuaweiSupportProvider {
             try {
                 sendNotificationReq.buildNotificationTLVFromCallSpec(callSpec);
                 sendNotificationReq.doPerform();
+                if (sendNotificationReq.isHonorVoipNotification()) {
+                    activeHonorVoipMsgId = sendNotificationReq.getSentMsgId();
+                    activeHonorVoipMsgType = sendNotificationReq.getSentNotificationType();
+                } else {
+                    activeHonorVoipMsgId = -1;
+                }
             } catch (IOException e) {
                 LOG.error("Failed to send start call notification", e);
             }
         } else if (
                 callSpec.getCommand() == CallSpec.CALL_ACCEPT ||
                         callSpec.getCommand() == CallSpec.CALL_START) {
+            if (activeHonorVoipMsgId >= 0) {
+                dismissActiveHonorVoipCall();
+                return;
+            }
             byte type = getDeviceState().supportsNotificationsStartCall() ? Notifications.NotificationType.startCall : Notifications.NotificationType.stopNotification;
             StopNotificationRequest stopNotificationRequest = new StopNotificationRequest(this, type);
             try {
@@ -2256,11 +2269,29 @@ public class HuaweiSupportProvider {
                 callSpec.getCommand() == CallSpec.CALL_REJECT ||
                         callSpec.getCommand() == CallSpec.CALL_END
         ) {
+            if (activeHonorVoipMsgId >= 0) {
+                dismissActiveHonorVoipCall();
+                return;
+            }
             StopNotificationRequest stopNotificationRequest = new StopNotificationRequest(this, Notifications.NotificationType.stopNotification);
             try {
                 stopNotificationRequest.doPerform();
             } catch (IOException e) {
                 LOG.error("Failed to send stop call notification", e);
+            }
+        }
+    }
+
+    private void dismissActiveHonorVoipCall() {
+        final short msgId = activeHonorVoipMsgId;
+        final byte msgType = activeHonorVoipMsgType;
+        activeHonorVoipMsgId = -1;
+        if (getDeviceState().supportsNotificationRemoveCommand()) {
+            SendNotificationRemoveRequest removeReq = new SendNotificationRemoveRequest(this, msgType, msgId);
+            try {
+                removeReq.doPerform();
+            } catch (IOException e) {
+                LOG.error("Failed to remove Honor VoIP call notification", e);
             }
         }
     }

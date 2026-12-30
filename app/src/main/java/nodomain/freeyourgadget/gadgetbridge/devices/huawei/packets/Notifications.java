@@ -53,11 +53,20 @@ public class Notifications {
             public byte textType;
             public byte encoding;
             public String value;
+            public final boolean includeEncoding;
 
             public TextElement(byte textType, byte encoding, String value) {
                 this.textType = textType;
                 this.value = value;
                 this.encoding = encoding;
+                this.includeEncoding = true;
+            }
+
+            public TextElement(byte textType) {
+                this.textType = textType;
+                this.encoding = 0;
+                this.value = null;
+                this.includeEncoding = false;
             }
         }
 
@@ -122,12 +131,15 @@ public class Notifications {
 
             HuaweiTLV subTlv = new HuaweiTLV();
 
-            for(TextElement el: content) {
+            for (TextElement el : content) {
                 HuaweiTLV elTlv = new HuaweiTLV()
-                        .put(0x0E, el.textType)
-                        .put(0x0F, el.encoding);
-                if(el.value != null && !el.value.isEmpty())
+                        .put(0x0E, el.textType);
+                if (el.includeEncoding) {
+                    elTlv.put(0x0F, el.encoding);
+                }
+                if (el.value != null && !el.value.isEmpty()) {
                     elTlv.put(0x10, el.value); // TODO: truncate text by capability.
+                }
                 subTlv.put(0x8D, elTlv);
             }
 
@@ -279,6 +291,10 @@ public class Notifications {
         public static final byte startCall = 0x0D;
         public static final byte missedCall = 0x0E;
         public static final byte email = 0x0F;
+        public static final byte whatsapp = 0x1A;
+        public static final byte facebookMessenger = 0x1D;
+        public static final byte line = 0x20;
+        public static final byte telegram = 0x2D;
         public static final byte outgoingCall = 0x32;
         public static final byte generic = 0x7F;
     }
@@ -288,13 +304,16 @@ public class Notifications {
         public static final int text = 0x01;
         public static final int sender = 0x02;
         public static final int title = 0x03;
+        public static final int appName = 0x04;
         public static final int yellowPage = 0x05;
         public static final int contentSign = 0x06;
         public static final int flight = 0x07;
         public static final int incomingNumber = 0x07;
         public static final int train = 0x08;
+        public static final int weChatCall = 0x09;
         public static final int warmRemind = 0x09;
         public static final int weather = 0x0A;
+        public static final int socialCall = 0x0B;
     }
 
     public static class NotificationStateRequest extends HuaweiPacket {

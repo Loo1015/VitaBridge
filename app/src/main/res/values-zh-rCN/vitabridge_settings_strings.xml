@@ -107,6 +107,8 @@
     <string name="vb_settings_notification_screen_hint">手机点亮屏幕时，不向穿戴设备重复提醒</string>
     <string name="vb_settings_notification_calls_hint">在穿戴设备上提醒手机来电</string>
     <string name="vb_settings_notification_voip_hint">转发聊天与通讯应用的语音和视频通话</string>
+    <string name="vb_settings_notification_call_mute_phone_title">来电静音时同步静音手机</string>
+    <string name="vb_settings_notification_call_mute_phone_hint">仅限运营商来电；在设备上静音时临时静音手机，结束后恢复</string>
     <string name="vb_settings_notification_phone_dnd_hint">手机开启手动或定时勿扰时，不向穿戴设备推送通知</string>
     <string name="vb_settings_notification_hours_hint">仅在设定时段内转发，其余时间静默</string>
     <string name="vb_settings_hc_hint">双向同步步数、睡眠、心率与运动记录</string>

@@ -27,7 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTLV;
 public class TestCalls {
 
     @Test
-    public void testAnswerCallResponseAccept() throws NoSuchFieldException, IllegalAccessException, HuaweiPacket.ParseException {
+    public void testAnswerCallResponseMute() throws NoSuchFieldException, IllegalAccessException, HuaweiPacket.ParseException {
         byte[] raw = new byte[] {(byte) 0x5A, (byte) 0x00, (byte) 0x06, (byte) 0x00, (byte) 0x04, (byte) 0x01, (byte) 0x01, (byte) 0x01, (byte) 0x02, (byte) 0x99, (byte) 0x6B};
 
         Field tlvField = HuaweiPacket.class.getDeclaredField("tlv");
@@ -43,7 +43,7 @@ public class TestCalls {
         Assert.assertEquals(expectedTlv, tlvField.get(packet));
         Assert.assertTrue(packet.complete);
         Assert.assertTrue(packet instanceof Calls.AnswerCallResponse);
-        Assert.assertEquals(Calls.AnswerCallResponse.Action.CALL_ACCEPT, ((Calls.AnswerCallResponse) packet).action);
+        Assert.assertEquals(Calls.AnswerCallResponse.Action.CALL_MUTE, ((Calls.AnswerCallResponse) packet).action);
     }
 
     @Test
@@ -64,5 +64,67 @@ public class TestCalls {
         Assert.assertTrue(packet.complete);
         Assert.assertTrue(packet instanceof Calls.AnswerCallResponse);
         Assert.assertEquals(Calls.AnswerCallResponse.Action.CALL_REJECT, ((Calls.AnswerCallResponse) packet).action);
+    }
+
+    @Test
+    public void testRejectCallWithSmsResponseFull() throws HuaweiPacket.ParseException {
+        HuaweiTLV tlvPayload = new HuaweiTLV()
+                .put(0x01, 1)
+                .put(0x02, "13800138000")
+                .put(0x03, "正在开会，稍后回电")
+                .put(0x04, "13900139000");
+
+        HuaweiPacket rawPacket = new HuaweiPacket(null) {
+            {
+                this.serviceId = Calls.id;
+                this.commandId = Calls.RejectCallWithSmsResponse.id;
+                this.tlv = tlvPayload;
+                this.complete = true;
+                this.isEncrypted = false;
+                this.isSliced = false;
+            }
+        };
+        byte[] raw = rawPacket.serialize().get(0);
+
+        HuaweiPacket parsed = new HuaweiPacket(null).parse(raw);
+        parsed.parseTlv();
+
+        Assert.assertEquals(Calls.id, parsed.serviceId);
+        Assert.assertEquals(Calls.RejectCallWithSmsResponse.id, parsed.commandId);
+        Assert.assertTrue(parsed instanceof Calls.RejectCallWithSmsResponse);
+        Calls.RejectCallWithSmsResponse resp = (Calls.RejectCallWithSmsResponse) parsed;
+        Assert.assertEquals(1, resp.operationType);
+        Assert.assertEquals("13800138000", resp.phoneNumber);
+        Assert.assertEquals("正在开会，稍后回电", resp.message);
+        Assert.assertEquals("13900139000", resp.outgoingNumber);
+    }
+
+    @Test
+    public void testRejectCallWithSmsResponseMinimal() throws HuaweiPacket.ParseException {
+        HuaweiTLV tlvPayload = new HuaweiTLV()
+                .put(0x02, "10086")
+                .put(0x03, "Sorry, busy now");
+
+        HuaweiPacket rawPacket = new HuaweiPacket(null) {
+            {
+                this.serviceId = Calls.id;
+                this.commandId = Calls.RejectCallWithSmsResponse.id;
+                this.tlv = tlvPayload;
+                this.complete = true;
+                this.isEncrypted = false;
+                this.isSliced = false;
+            }
+        };
+        byte[] raw = rawPacket.serialize().get(0);
+
+        HuaweiPacket parsed = new HuaweiPacket(null).parse(raw);
+        parsed.parseTlv();
+
+        Assert.assertTrue(parsed instanceof Calls.RejectCallWithSmsResponse);
+        Calls.RejectCallWithSmsResponse resp = (Calls.RejectCallWithSmsResponse) parsed;
+        Assert.assertEquals(0, resp.operationType);
+        Assert.assertEquals("10086", resp.phoneNumber);
+        Assert.assertEquals("Sorry, busy now", resp.message);
+        Assert.assertNull(resp.outgoingNumber);
     }
 }

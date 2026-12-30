@@ -544,6 +544,8 @@ public class HuaweiPacket {
             case Calls.id:
                 if (this.commandId == Calls.AnswerCallResponse.id)
                     return new Calls.AnswerCallResponse(paramsProvider).fromPacket(this);
+                if (this.commandId == Calls.RejectCallWithSmsResponse.id)
+                    return new Calls.RejectCallWithSmsResponse(paramsProvider).fromPacket(this);
                 this.isEncrypted = this.attemptDecrypt(); // Helps with debugging
                 return this;
             case FitnessData.id:

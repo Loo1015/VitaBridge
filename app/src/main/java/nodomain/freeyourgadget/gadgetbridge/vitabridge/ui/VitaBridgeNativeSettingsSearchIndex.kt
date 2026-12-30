@@ -100,6 +100,7 @@ internal object VitaBridgeNativeSettingsSearchIndex {
         "unit_temperature",
         "notification_mode_calls",
         "notification_support_voip_calls",
+        "notification_mute_phone_ringer",
         "notifications_generic_whenscreenon",
         "notification_filter",
         "notification_times_enabled",

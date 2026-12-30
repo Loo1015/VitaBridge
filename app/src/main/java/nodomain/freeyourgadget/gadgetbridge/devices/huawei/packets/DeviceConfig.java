@@ -183,7 +183,7 @@ public class DeviceConfig {
             put(0x01, new byte[] {0x04, 0x07, 0x08, 0x09, 0x0A, 0x0D, 0x0E, 0x10, 0x11, 0x12, 0x13, 0x14, 0x1B, 0x1A, 0x1D, 0x21, 0x22, 0x23, 0x24, 0x29, 0x2A, 0x2B, 0x32, 0x2E, 0x31, 0x30, 0x35, 0x36, 0x37, 0x2F, (byte) 0x43, (byte) 0x9A});
             put(0x02, new byte[] {0x01, 0x04, 0x05, 0x06, 0x07, 0x08});
             put(0x03, new byte[] {0x01, 0x03, 0x04});
-            put(0x04, new byte[] {0x01});
+            put(0x04, new byte[] {0x01, 0x02});
             put(0x05, new byte[] {0x01});
             put(0x06, new byte[] {0x01});
             // HONOR Health checks both ThirdAlgoSciSleep commands before using this transport.
@@ -2241,6 +2241,7 @@ public class DeviceConfig {
 
     public static class PermissionCheck {
         public static final byte id = 0x38;
+        public static final short PERMISSION_SEND_SMS = 0x0001;
         // NOTE: request from the watch
         public static class PermissionCheckRequest extends HuaweiPacket {
             public short permission = 0;
@@ -2254,8 +2255,9 @@ public class DeviceConfig {
 
             @Override
             public void parseTlv() throws ParseException {
-                if (this.tlv.contains(0x01))
-                    this.permission = this.tlv.getShort(0x01);
+                if (this.tlv.contains(0x01)) {
+                    this.permission = this.tlv.getAsInteger(0x01).shortValue();
+                }
             }
         }
 

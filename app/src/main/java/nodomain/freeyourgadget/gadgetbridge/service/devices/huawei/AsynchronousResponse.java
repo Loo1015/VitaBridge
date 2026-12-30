@@ -16,13 +16,18 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.service.devices.huawei;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
+import android.text.TextUtils;
 import android.widget.Toast;
+
+import androidx.core.content.ContextCompat;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,6 +49,7 @@ import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCallContro
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCameraRemote;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventFindPhone;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventMusicControl;
+import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventNotificationControl;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.App;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Calls;
@@ -453,6 +459,10 @@ public class AsynchronousResponse {
                     }
 
                     break;
+                case CALL_MUTE:
+                    callControlEvent.event = GBDeviceEventCallControl.Event.IGNORE;
+                    LOG.info("Muted incoming call");
+                    break;
                 case CALL_REJECT:
                     callControlEvent.event = GBDeviceEventCallControl.Event.REJECT;
                     LOG.info("Rejected call");
@@ -465,6 +475,31 @@ public class AsynchronousResponse {
                     break;
             }
             support.evaluateGBDeviceEvent(callControlEvent);
+        } else if (response.serviceId == Calls.id && response.commandId == Calls.RejectCallWithSmsResponse.id) {
+            if (!(response instanceof Calls.RejectCallWithSmsResponse))
+                throw new Request.ResponseTypeMismatchException(response, Calls.RejectCallWithSmsResponse.class);
+
+            SharedPreferences prefs = GBApplication.getDeviceSpecificSharedPrefs(support.getDevice().getAddress());
+            if (!prefs.getBoolean(DeviceSettingsPreferenceConst.PREF_ENABLE_CALL_REJECT, true)) {
+                LOG.info("Disabled rejecting calls, ignoring call reject SMS");
+                return;
+            }
+
+            Calls.RejectCallWithSmsResponse rejectSms = (Calls.RejectCallWithSmsResponse) response;
+            if (TextUtils.isEmpty(rejectSms.phoneNumber) || TextUtils.isEmpty(rejectSms.message)) {
+                LOG.warn("Ignoring call reject SMS with missing phone number or message");
+                return;
+            }
+            if (!HuaweiNotificationHelper.isDialableSmsPhoneNumber(rejectSms.phoneNumber)) {
+                LOG.warn("Ignoring call reject SMS with non-dialable phone number");
+                return;
+            }
+
+            GBDeviceEventNotificationControl smsReplyEvent = new GBDeviceEventNotificationControl();
+            smsReplyEvent.event = GBDeviceEventNotificationControl.Event.REPLY;
+            smsReplyEvent.phoneNumber = rejectSms.phoneNumber;
+            smsReplyEvent.reply = rejectSms.message;
+            support.evaluateGBDeviceEvent(smsReplyEvent);
         }
     }
 
@@ -827,18 +862,24 @@ public class AsynchronousResponse {
             }
             DeviceConfig.PermissionCheck.PermissionCheckRequest permissionCheckResp = (DeviceConfig.PermissionCheck.PermissionCheckRequest) response;
 
-//            short status = 1;
-//            // TODO: we should check ability to perform specific action. I do not know which action can be here,
-//            //    1 is SMS permission
-//            if(permissionCheckResp.permission == 1) {
-//                status = 0;
-//            }
-            // TODO: return no permission for now. Return status 1 for activate call reject replies. Something should be set on notification to enable processing.
-            //    Currently watch does not send call reject to the GB. Additional research required.
-            short status = 0;
-            SendPermissionCheckResponse getPhoneInfoReq = new SendPermissionCheckResponse(this.support, permissionCheckResp.permission, status);
+            if ((permissionCheckResp.permission & DeviceConfig.PermissionCheck.PERMISSION_SEND_SMS) == 0) {
+                LOG.info("Ignoring non-SMS PermissionCheck (0x01/0x38) query=0x{}",
+                        Integer.toHexString(permissionCheckResp.permission & 0xFFFF));
+                return;
+            }
+
+            final Context context = this.support.getContext();
+            final boolean hasSendSmsPermission = context != null
+                    && ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS)
+                            == PackageManager.PERMISSION_GRANTED;
+            final short status = hasSendSmsPermission ? DeviceConfig.PermissionCheck.PERMISSION_SEND_SMS : 0;
+            LOG.info("PermissionCheck (0x01/0x38) query=0x{} -> status=0x{}",
+                    Integer.toHexString(permissionCheckResp.permission & 0xFFFF),
+                    Integer.toHexString(status & 0xFFFF));
+            SendPermissionCheckResponse permissionReply = new SendPermissionCheckResponse(
+                    this.support, permissionCheckResp.permission, status);
             try {
-                getPhoneInfoReq.doPerform();
+                permissionReply.doPerform();
             } catch (IOException e) {
                 LOG.error("Failed to send permission check ACK", e);
             }
