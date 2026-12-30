@@ -38,6 +38,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClie
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPermissionManager
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampView.Kind
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHcPriorityChecker
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthConnectMaintenance
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthConnectSyncGuard
@@ -376,7 +377,9 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
         VitaBridgeHcStatusMapper.LampKind.IDLE -> Kind.IDLE
     }
 
-    private fun pairedDevices() = GBApplication.app().deviceManager.devices.sortedBy { it.aliasOrName }
+    private fun pairedDevices() = GBApplication.app().deviceManager.devices
+        .filterNot { VitaBridgeDeviceArchiveManager.isArchived(this, it.address) }
+        .sortedBy { it.aliasOrName }
 
     private fun selectedAddresses(): Set<String> =
         prefs.getStringSet(GBPrefs.HEALTH_CONNECT_DEVICE_SELECTION, emptySet()).orEmpty()

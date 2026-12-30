@@ -58,6 +58,7 @@ import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectClientProvider
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import nodomain.freeyourgadget.gadgetbridge.util.permissions.PermissionRequestQueue
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeNotificationWatchdog
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePermissionViews.actionPill
@@ -458,7 +459,9 @@ class VitaBridgeKeepAliveActivity : AppCompatActivity() {
     private fun renderCompanionAssociation(dp: (Int) -> Int) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val wearables = runCatching {
-            GBApplication.app().deviceManager.devices.filterNot { VitaBridgeScalePowerManager.isScaleDevice(it) }
+            GBApplication.app().deviceManager.devices
+                .filterNot { VitaBridgeScalePowerManager.isScaleDevice(it) }
+                .filterNot { VitaBridgeDeviceArchiveManager.isArchived(this, it.address) }
         }.getOrDefault(emptyList())
         if (wearables.isEmpty()) return
         val associated = wearables.count { device ->

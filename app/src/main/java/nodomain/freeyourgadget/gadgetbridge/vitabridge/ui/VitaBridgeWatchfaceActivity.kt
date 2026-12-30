@@ -50,6 +50,7 @@ import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHuaweiWatchfaceAdapter
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfacePreviewResolver
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces as Faces
@@ -62,7 +63,9 @@ import java.util.Locale
 class VitaBridgeWatchfaceActivity : AppCompatActivity() {
     private val address get() = intent.getStringExtra("address")
     private val isLibrary get() = intent.getBooleanExtra("library", true)
-    private val devices get() = GBApplication.app().deviceManager.devices.filter(Faces::supportsAnyWatchface)
+    private val devices get() = GBApplication.app().deviceManager.devices
+        .filterNot { VitaBridgeDeviceArchiveManager.isArchived(this, it.address) }
+        .filter(Faces::supportsAnyWatchface)
     private val target get() = devices.firstOrNull { it.address == address }
     private lateinit var page: VitaBridgeSettingsPage
     private var coverId: String? = null

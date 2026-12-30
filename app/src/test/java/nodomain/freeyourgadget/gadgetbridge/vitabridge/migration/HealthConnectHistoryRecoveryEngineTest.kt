@@ -266,4 +266,52 @@ class HealthConnectHistoryRecoveryEngineTest {
             db.databaseFile().delete()
         }
     }
+
+    @Test
+    fun deduplicatesCoarseWorkoutSpansOverlappingFineBuckets() {
+        val fineSteps = (0 until 6).map { min ->
+            val start = inst("2026-12-12T02:0${min}:00Z")
+            val end = inst("2026-12-12T02:0${min + 1}:00Z")
+            StepsRecord(start, offset, end, offset, 100L, meta)
+        }
+        val fineDistances = (0 until 6).map { min ->
+            val start = inst("2026-12-12T02:0${min}:00Z")
+            val end = inst("2026-12-12T02:0${min + 1}:00Z")
+            DistanceRecord(start, offset, end, offset, Length.meters(80.0), meta)
+        }
+        val fineCalories = (0 until 6).map { min ->
+            val start = inst("2026-12-12T02:0${min}:00Z")
+            val end = inst("2026-12-12T02:0${min + 1}:00Z")
+            ActiveCaloriesBurnedRecord(start, offset, end, offset, Energy.kilocalories(10.0), meta)
+        }
+
+        val raw = HcRecoveryRawData(
+            steps = fineSteps + listOf(
+                // Overlapping coarse workout (100% covered) -> skipped
+                StepsRecord(inst("2026-12-12T02:00:00Z"), offset, inst("2026-12-12T02:06:00Z"), offset, 600L, meta),
+                // Standalone non-overlapping workout -> kept
+                StepsRecord(inst("2026-12-12T09:00:00Z"), offset, inst("2026-12-12T09:30:00Z"), offset, 2000L, meta),
+            ),
+            distances = fineDistances + listOf(
+                // Overlapping coarse workout (6/10 = 60% covered) -> skipped
+                DistanceRecord(inst("2026-12-12T02:00:00Z"), offset, inst("2026-12-12T02:10:00Z"), offset, Length.meters(800.0), meta),
+                // Standalone non-overlapping workout -> kept
+                DistanceRecord(inst("2026-12-12T09:00:00Z"), offset, inst("2026-12-12T09:30:00Z"), offset, Length.meters(1600.0), meta),
+            ),
+            activeCalories = fineCalories + listOf(
+                // Overlapping coarse workout (100% covered) -> skipped
+                ActiveCaloriesBurnedRecord(inst("2026-12-12T02:00:00Z"), offset, inst("2026-12-12T02:06:00Z"), offset, Energy.kilocalories(60.0), meta),
+                // Standalone non-overlapping workout -> kept
+                ActiveCaloriesBurnedRecord(inst("2026-12-12T09:00:00Z"), offset, inst("2026-12-12T09:30:00Z"), offset, Energy.kilocalories(150.0), meta),
+            ),
+        )
+
+        val sink = CollectingRecordSink()
+        HealthConnectHistoryRecoveryEngine.emitNormalizedRecords(raw, sink, zone)
+        assertEquals(1, sink.dailyActivities.size)
+        val act = sink.dailyActivities.first()
+        assertEquals(2600, act.steps)
+        assertEquals(2080, act.distanceMeters)
+        assertEquals(210, act.activeKcal)
+    }
 }

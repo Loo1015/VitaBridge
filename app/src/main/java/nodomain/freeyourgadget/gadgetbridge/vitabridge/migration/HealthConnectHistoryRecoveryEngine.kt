@@ -113,6 +113,7 @@ object HealthConnectHistoryRecoveryEngine {
     private const val MAIN_SLEEP_MIN_MINUTES = 180
     private const val OVERNIGHT_MAIN_MIN_MINUTES = 120
     private const val MIN_WORKOUT_SEC = 60L
+    private const val FINE_BUCKET_MAX_MS = 120_000L
 
     private val DAY_START: LocalTime = LocalTime.of(7, 0)
     private val DAY_END: LocalTime = LocalTime.of(21, 0)
@@ -315,6 +316,56 @@ object HealthConnectHistoryRecoveryEngine {
         val activeMinutes = HashSet<Long>()
     }
 
+    /**
+     * Prevents double-counting when Health Connect holds both fine-grained (e.g. 1-minute) buckets
+     * and coarse multi-minute workout summary records of the same type. Fine buckets
+     * (`duration <= 120s`) always win; coarse spans are kept only when at most 50% of their
+     * duration is covered by already-kept fine intervals.
+     */
+    internal fun <T> deduplicateOverlappingIntervals(
+        records: List<T>,
+        startMsOf: (T) -> Long,
+        endMsOf: (T) -> Long,
+    ): List<T> {
+        if (records.size <= 1) return records
+        val (fine, coarse) = records.partition { (endMsOf(it) - startMsOf(it)) <= FINE_BUCKET_MAX_MS }
+        if (fine.isEmpty()) return records
+
+        val merged = ArrayList<LongArray>(fine.size)
+        for (rec in fine.sortedBy(startMsOf)) {
+            val s = startMsOf(rec)
+            val e = endMsOf(rec)
+            if (e <= s) continue
+            val last = merged.lastOrNull()
+            if (last != null && s <= last[1]) {
+                if (e > last[1]) last[1] = e
+            } else {
+                merged.add(longArrayOf(s, e))
+            }
+        }
+
+        val kept = ArrayList<T>(records.size)
+        kept.addAll(fine)
+        for (rec in coarse) {
+            val s = startMsOf(rec)
+            val e = endMsOf(rec)
+            val dur = e - s
+            if (dur <= 0L) continue
+            var covered = 0L
+            for (range in merged) {
+                if (range[1] <= s) continue
+                if (range[0] >= e) break
+                val overlapStart = max(s, range[0])
+                val overlapEnd = min(e, range[1])
+                if (overlapEnd > overlapStart) covered += (overlapEnd - overlapStart)
+            }
+            if (covered * 2L <= dur) {
+                kept.add(rec)
+            }
+        }
+        return kept
+    }
+
     private fun emitDailyActivity(
         raw: HcRecoveryRawData,
         sink: ParsedRecordSink,
@@ -326,19 +377,34 @@ object HealthConnectHistoryRecoveryEngine {
             return byDate.getOrPut(day) { DailyActivityAccumulator() }
         }
 
-        for (rec in raw.steps) {
+        val steps = deduplicateOverlappingIntervals(
+            raw.steps,
+            { it.startTime.toEpochMilli() },
+            { it.endTime.toEpochMilli() },
+        )
+        for (rec in steps) {
             val count = rec.count
             if (count <= 0L) continue
             val bucket = acc(rec.startTime)
             bucket.steps += count
             bucket.activeMinutes.add(rec.startTime.epochSecond / 60L)
         }
-        for (rec in raw.distances) {
+        val distances = deduplicateOverlappingIntervals(
+            raw.distances,
+            { it.startTime.toEpochMilli() },
+            { it.endTime.toEpochMilli() },
+        )
+        for (rec in distances) {
             val m = rec.distance.inMeters
             if (!m.isFinite() || m <= 0.0) continue
             acc(rec.startTime).distanceMeters += m
         }
-        for (rec in raw.activeCalories) {
+        val activeCalories = deduplicateOverlappingIntervals(
+            raw.activeCalories,
+            { it.startTime.toEpochMilli() },
+            { it.endTime.toEpochMilli() },
+        )
+        for (rec in activeCalories) {
             val kcal = rec.energy.inKilocalories
             if (!kcal.isFinite() || kcal <= 0.0) continue
             val bucket = acc(rec.startTime)
