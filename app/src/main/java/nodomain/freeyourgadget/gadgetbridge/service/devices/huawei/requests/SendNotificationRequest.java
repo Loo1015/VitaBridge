@@ -30,6 +30,7 @@ import java.util.Random;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst;
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiConstants;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiPacket;
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications;
 import nodomain.freeyourgadget.gadgetbridge.model.CallSpec;
@@ -56,6 +57,11 @@ public class SendNotificationRequest extends Request {
 
     public boolean hasPacket() {
         return this.packet != null;
+    }
+
+    @androidx.annotation.VisibleForTesting
+    public HuaweiPacket getPacket() {
+        return this.packet;
     }
 
     public static boolean hasDisplayableText(String... values) {
@@ -170,9 +176,16 @@ public class SendNotificationRequest extends Request {
 
     public void buildNotificationTLVFromCallSpec(CallSpec callSpec) {
         byte notificationType = callSpec.getCommand() == CallSpec.CALL_OUTGOING?Notifications.NotificationType.outgoingCall:Notifications.NotificationType.call;
+        final String rawNumber = callSpec.getNumber();
+        final boolean hasNumber = rawNumber != null && !rawNumber.trim().isEmpty();
+        final int bodyLimit = HuaweiNotificationHelper.resolveEffectiveBodyLimit(supportProvider.getDeviceState().getContentLength());
+        final String rawName = callSpec.getName();
+        final String effectiveName = (rawName != null && !rawName.trim().isEmpty())
+                ? rawName
+                : (hasNumber ? rawNumber : "");
         final String callerName = HuaweiNotificationHelper.truncateUtf8Bytes(
-                callSpec.getName(),
-                HuaweiNotificationHelper.resolveEffectiveBodyLimit(supportProvider.getDeviceState().getContentLength())
+                effectiveName,
+                bodyLimit
         );
 
         Notifications.NotificationActionRequest.AdditionalParams params = null;
@@ -182,7 +195,7 @@ public class SendNotificationRequest extends Request {
         content.add(
                 new Notifications.NotificationActionRequest.TextElement(
                         (byte) Notifications.TextType.text,
-                        (byte)supportProvider.getDeviceState().getContentFormat(),
+                        Notifications.normalizeTextEncoding(supportProvider.getDeviceState().getContentFormat()),
                         callerName)
         );
 
@@ -233,12 +246,17 @@ public class SendNotificationRequest extends Request {
             }
         }
 
-        if(supportProvider.getDeviceState().supportsIncomingNumber()) {
+        if (supportProvider.getDeviceState().supportsIncomingNumber() && hasNumber) {
+            int numberLimit = supportProvider.getDeviceState().getIncomingNumberLength();
+            if (numberLimit <= 0) {
+                numberLimit = 64;
+            }
+            String truncatedNumber = HuaweiNotificationHelper.truncateUtf8Bytes(rawNumber, numberLimit);
             content.add(
                     new Notifications.NotificationActionRequest.TextElement(
-                            (byte) Notifications.TextType.flight,
-                            (byte) supportProvider.getDeviceState().getIncomingNumberFormat(),
-                            callSpec.getNumber())
+                            (byte) Notifications.TextType.incomingNumber,
+                            Notifications.normalizeTextEncoding(supportProvider.getDeviceState().getIncomingNumberFormat()),
+                            truncatedNumber)
             );
         }
 
@@ -267,6 +285,16 @@ public class SendNotificationRequest extends Request {
 
     @Override
     protected void processResponse() {
+        if (receivedPacket != null && receivedPacket.getTlv() != null && receivedPacket.getTlv().contains(0x7f)) {
+            int resultCode = receivedPacket.getTlv().getInteger(0x7f, HuaweiConstants.RESULT_SUCCESS_INT);
+            if (resultCode != HuaweiConstants.RESULT_SUCCESS_INT) {
+                LOG.warn("Device rejected notification/call packet (msgId={}): resultCode={} (0x{})",
+                        sentMsgId, resultCode, Integer.toHexString(resultCode));
+                return;
+            }
+            LOG.debug("handle Notification (ok)");
+            return;
+        }
         LOG.debug("handle Notification");
     }
 }

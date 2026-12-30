@@ -227,6 +227,10 @@ public class HuaweiState {
         return constraints.getShort(which) & 0xFFFF;
     }
 
+    public static int getNormalizedNotificationTextFormat(ByteBuffer constraints, byte which) {
+        return Notifications.normalizeTextEncoding(getNotificationConstraint(constraints, which)) & 0xFF;
+    }
+
     private boolean supportsNotificationConstraint(byte which) {
         return supportsNotificationConstraint(notificationConstraints, which);
     }
@@ -942,19 +946,19 @@ public class HuaweiState {
     }
 
     public int getContentFormat() {
-        return getNotificationConstraint(NotificationConstraintsType.contentFormat);
+        return getNormalizedNotificationTextFormat(notificationConstraints, NotificationConstraintsType.contentFormat);
     }
 
     public int getYellowPagesFormat() {
-        return getNotificationConstraint(NotificationConstraintsType.yellowPagesFormat);
+        return getNormalizedNotificationTextFormat(notificationConstraints, NotificationConstraintsType.yellowPagesFormat);
     }
 
     public int getContentSignFormat() {
-        return getNotificationConstraint(NotificationConstraintsType.contentSignFormat);
+        return getNormalizedNotificationTextFormat(notificationConstraints, NotificationConstraintsType.contentSignFormat);
     }
 
     public int getIncomingNumberFormat() {
-        return getNotificationConstraint(NotificationConstraintsType.incomingNumberFormat);
+        return getNormalizedNotificationTextFormat(notificationConstraints, NotificationConstraintsType.incomingNumberFormat);
     }
 
     public int getContentLength() {

@@ -27,6 +27,18 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTLV;
 
 public class Notifications {
     public static final byte id = 0x02;
+    public static final byte TEXT_ENCODING_UCS2 = 0x01;
+    public static final byte TEXT_ENCODING_UTF8 = 0x02;
+
+    /**
+     * Normalizes the text encoding capability bitmask reported in 0x02/0x02 tag 0x13
+     * (e.g. 0x03 = UCS-2 | UTF-8) into a valid single tag 0x0F encoding enum for 0x02/0x01.
+     * HuaweiTLV.put(int, String) always emits UTF-8 bytes, so UTF-8 (0x02) is always used.
+     */
+    public static byte normalizeTextEncoding(int rawFormatMask) {
+        return TEXT_ENCODING_UTF8;
+    }
+
     public static final byte[] defaultConstraints = new byte[]{
             0x00, 0x02, 0x00, 0x0F,
             0x00, 0x00, 0x00, 0x02, 0x00, 0x1E,
@@ -212,23 +224,28 @@ public class Notifications {
                         .getObject(0x82)
                         .getObject(0x90);
                 for (HuaweiTLV subContainer : container.getObjects(0x91)) {
-                    if (subContainer.getByte(0x12) == 0x01) {
-                        putByteBuffer(constraints, NotificationConstraintsType.contentFormat, new byte[]{0x02}); //Always 0x02 even if gadget report 0x03
+                    byte fieldType = subContainer.getByte(0x12);
+                    byte[] rawFormat = subContainer.getBytes(0x13, new byte[]{TEXT_ENCODING_UTF8});
+                    byte normalizedFormat = normalizeTextEncoding(
+                            rawFormat.length > 0 ? (rawFormat[rawFormat.length - 1] & 0xFF) : TEXT_ENCODING_UTF8
+                    );
+                    if (fieldType == 0x01) {
+                        putByteBuffer(constraints, NotificationConstraintsType.contentFormat, new byte[]{normalizedFormat});
                         putByteBuffer(constraints, NotificationConstraintsType.contentLength, subContainer.getBytes(0x14));
                     }
-                    if (subContainer.getByte(0x12) == 0x05) {
+                    if (fieldType == 0x05) {
                         constraints.putShort(NotificationConstraintsType.yellowPagesSupport, (short) 0x01);
-                        putByteBuffer(constraints, NotificationConstraintsType.yellowPagesFormat, subContainer.getBytes(0x13));
+                        putByteBuffer(constraints, NotificationConstraintsType.yellowPagesFormat, new byte[]{normalizedFormat});
                         putByteBuffer(constraints, NotificationConstraintsType.yellowPagesLength, subContainer.getBytes(0x14));
                     }
-                    if (subContainer.getByte(0x12) == 0x06) {
+                    if (fieldType == 0x06) {
                         constraints.putShort(NotificationConstraintsType.contentSignSupport, (short) 0x01);
-                        putByteBuffer(constraints, NotificationConstraintsType.contentSignFormat, subContainer.getBytes(0x13));
+                        putByteBuffer(constraints, NotificationConstraintsType.contentSignFormat, new byte[]{normalizedFormat});
                         putByteBuffer(constraints, NotificationConstraintsType.contentSignLength, subContainer.getBytes(0x14));
                     }
-                    if (subContainer.getByte(0x12) == 0x07) {
+                    if (fieldType == 0x07) {
                         constraints.putShort(NotificationConstraintsType.incomingNumberSupport, (short) 0x01);
-                        putByteBuffer(constraints, NotificationConstraintsType.incomingNumberFormat, subContainer.getBytes(0x13));
+                        putByteBuffer(constraints, NotificationConstraintsType.incomingNumberFormat, new byte[]{normalizedFormat});
                         putByteBuffer(constraints, NotificationConstraintsType.incomingNumberLength, subContainer.getBytes(0x14));
                     }
                 }
@@ -274,6 +291,7 @@ public class Notifications {
         public static final int yellowPage = 0x05;
         public static final int contentSign = 0x06;
         public static final int flight = 0x07;
+        public static final int incomingNumber = 0x07;
         public static final int train = 0x08;
         public static final int warmRemind = 0x09;
         public static final int weather = 0x0A;
