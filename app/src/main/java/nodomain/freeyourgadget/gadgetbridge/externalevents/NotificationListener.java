@@ -1039,6 +1039,12 @@ public class NotificationListener extends NotificationListenerService {
         }
 
         callSpec.setVoip(true);
+        callSpec.setCanControlCall(
+                callActions.getDeclineIntent() != null || callActions.getHangUpIntent() != null
+        );
+        if (!StringUtils.isBlank(notiText)) {
+            callSpec.setNotificationText(notiText.trim());
+        }
 
         callSpec.setKey(sbn.getKey());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

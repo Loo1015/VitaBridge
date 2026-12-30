@@ -58,6 +58,69 @@ public final class HuaweiNotificationHelper {
         return Notifications.NotificationType.generic;
     }
 
+    public static boolean isWeChatPackage(@Nullable String sourceAppId) {
+        return "com.tencent.mm".equals(sourceAppId);
+    }
+
+    public static byte resolveVoipNotificationType(@Nullable String sourceAppId) {
+        if (sourceAppId == null) {
+            return Notifications.NotificationType.generic;
+        }
+        switch (sourceAppId) {
+            case "com.tencent.mm":
+                return Notifications.NotificationType.weChat;
+            case "com.tencent.mobileqq":
+                return Notifications.NotificationType.qq;
+            case "com.whatsapp":
+                return Notifications.NotificationType.whatsapp;
+            case "com.facebook.orca":
+                return Notifications.NotificationType.facebookMessenger;
+            case "jp.naver.line.android":
+                return Notifications.NotificationType.line;
+            case "org.telegram.messenger":
+                return Notifications.NotificationType.telegram;
+            default:
+                return Notifications.NotificationType.generic;
+        }
+    }
+
+    public static byte resolveHonorVoipCallMarker(@Nullable String sourceAppId) {
+        return (byte) (isWeChatPackage(sourceAppId)
+                ? Notifications.TextType.weChatCall
+                : Notifications.TextType.socialCall);
+    }
+
+    public static String resolveHonorVoipTitle(
+            @Nullable String callerName,
+            @Nullable String bodyText,
+            @Nullable String sourceName
+    ) {
+        final String cleanCaller = callerName != null ? callerName.trim() : "";
+        final String cleanBody = bodyText != null ? bodyText.trim() : "";
+        final String cleanSource = sourceName != null ? sourceName.trim() : "";
+        if (!cleanCaller.isEmpty() && !cleanCaller.equals(cleanBody)) {
+            return cleanCaller;
+        }
+        if (cleanCaller.equals(cleanBody) && !cleanSource.isEmpty()) {
+            return cleanSource;
+        }
+        if (!cleanCaller.isEmpty()) {
+            return cleanCaller;
+        }
+        return cleanSource;
+    }
+
+    public static String resolveHonorVoipBody(
+            @Nullable String callerName,
+            @Nullable String notificationText
+    ) {
+        final String cleanText = notificationText != null ? notificationText.trim() : "";
+        if (!cleanText.isEmpty()) {
+            return cleanText;
+        }
+        return callerName != null ? callerName.trim() : "";
+    }
+
     /**
      * Returns true when {@code phoneNumber} looks like a dialable SMS number (only phone-number
      * characters and at least 3 digits), preventing VoIP nicknames from being passed to SmsManager.

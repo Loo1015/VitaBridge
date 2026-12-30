@@ -34,6 +34,8 @@ data class CallSpec(
     var channelId: String? = null,
     var category: String? = null,
     var isVoip: Boolean = false,
+    var canControlCall: Boolean = false,
+    var notificationText: String? = null,
     var command: Int = CALL_UNDEFINED,
     var dndSuppressed: Int = 0
 ) : DeviceTextAdaptable<CallSpec>, Parcelable {
@@ -70,6 +72,9 @@ data class CallSpec(
         tsb.append("category", category)
         if (isVoip) {
             tsb.append("isVoip", isVoip)
+        }
+        if (canControlCall) {
+            tsb.append("canControlCall", canControlCall)
         }
         if (dndSuppressed != 0) {
             tsb.append("dndSuppressed", dndSuppressed)

@@ -312,7 +312,7 @@ class HuaweiCallRejectSmsTest : TestBase() {
     }
 
     @Test
-    fun honorVoipIncomingCallUsesCallTypeAndOmitsIncomingNumberWhileCellularIncludesIt() {
+    fun honorNonControllableWeChatVoipUsesNativeMarkerWithCallerName() {
         state.saveExpandCapabilities(byteArrayOf(0x00, 0x00, 0x12))
         state.saveNotificationConstraints(
             java.nio.ByteBuffer.wrap(
@@ -326,15 +326,120 @@ class HuaweiCallRejectSmsTest : TestBase() {
         )
         Mockito.`when`(support.getNotificationId()).thenReturn(7.toShort())
 
-        val voipCall = CallSpec().apply {
+        val wechatCall = CallSpec().apply {
             command = CallSpec.CALL_INCOMING
             isVoip = true
+            canControlCall = false
             sourceAppId = "com.tencent.mm"
             sourceName = "微信"
             number = "张三"
+            notificationText = "张三邀请你语音通话"
+        }
+        val req = SendNotificationRequest(support)
+        req.buildNotificationTLVFromCallSpec(wechatCall)
+
+        assertTrue(req.isHonorVoipNotification)
+        assertEquals(Notifications.NotificationType.weChat, req.sentNotificationType)
+        val pkt = getRequestPacket(req)
+        assertEquals(Notifications.NotificationType.weChat, pkt.tlv.getByte(0x02))
+        assertEquals("com.tencent.mm", pkt.tlv.getString(0x11))
+
+        val items = extractTextElements(req)
+        val byType = items.associateBy { it.getByte(0x0E).toInt() and 0xFF }
+        assertEquals("张三", byType[Notifications.TextType.title]?.getString(0x10))
+        assertEquals("张三邀请你语音通话", byType[Notifications.TextType.text]?.getString(0x10))
+        assertEquals("微信", byType[Notifications.TextType.appName]?.getString(0x10))
+        val marker = byType[Notifications.TextType.weChatCall]
+        assertTrue(marker != null)
+        assertFalse(marker!!.contains(0x0F))
+        assertFalse(marker.contains(0x10))
+        assertFalse(byType.containsKey(Notifications.TextType.flight))
+    }
+
+    @Test
+    fun honorNonControllablePrivacyWeChatVoipAvoidsDuplicateTitleAndBody() {
+        state.saveExpandCapabilities(byteArrayOf(0x00, 0x00, 0x12))
+        state.saveNotificationConstraints(
+            java.nio.ByteBuffer.wrap(
+                byteArrayOf(
+                    0x00, 0x02, 0x01, 0xF8.toByte(),
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40,
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40,
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40
+                )
+            )
+        )
+        Mockito.`when`(support.getNotificationId()).thenReturn(8.toShort())
+
+        val privacyCall = CallSpec().apply {
+            command = CallSpec.CALL_INCOMING
+            isVoip = true
+            canControlCall = false
+            sourceAppId = "com.tencent.mm"
+            sourceName = "微信"
+            number = "你收到一条语音通话邀请"
+            notificationText = "你收到一条语音通话邀请"
+        }
+        val req = SendNotificationRequest(support)
+        req.buildNotificationTLVFromCallSpec(privacyCall)
+
+        assertTrue(req.isHonorVoipNotification)
+        val byType = extractTextElements(req).associateBy { it.getByte(0x0E).toInt() and 0xFF }
+        assertEquals("微信", byType[Notifications.TextType.title]?.getString(0x10))
+        assertEquals("你收到一条语音通话邀请", byType[Notifications.TextType.text]?.getString(0x10))
+    }
+
+    @Test
+    fun honorNonControllableSocialVoipUsesSocialMarker() {
+        state.saveExpandCapabilities(byteArrayOf(0x00, 0x00, 0x12))
+        Mockito.`when`(support.getNotificationId()).thenReturn(9.toShort())
+
+        val qqCall = CallSpec().apply {
+            command = CallSpec.CALL_INCOMING
+            isVoip = true
+            canControlCall = false
+            sourceAppId = "com.tencent.mobileqq"
+            sourceName = "QQ"
+            number = "李四"
+            notificationText = "李四邀请你语音通话"
+        }
+        val qqReq = SendNotificationRequest(support)
+        qqReq.buildNotificationTLVFromCallSpec(qqCall)
+        assertTrue(qqReq.isHonorVoipNotification)
+        assertEquals(Notifications.NotificationType.qq, qqReq.sentNotificationType)
+        val byType = extractTextElements(qqReq).associateBy { it.getByte(0x0E).toInt() and 0xFF }
+        val marker = byType[Notifications.TextType.socialCall]
+        assertTrue(marker != null)
+        assertFalse(marker!!.contains(0x0F))
+        assertFalse(marker.contains(0x10))
+    }
+
+    @Test
+    fun honorControllableVoipIncomingCallUsesCallTypeAndOmitsIncomingNumberWhileCellularIncludesIt() {
+        state.saveExpandCapabilities(byteArrayOf(0x00, 0x00, 0x12))
+        state.saveNotificationConstraints(
+            java.nio.ByteBuffer.wrap(
+                byteArrayOf(
+                    0x00, 0x02, 0x01, 0xF8.toByte(),
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40,
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40,
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40
+                )
+            )
+        )
+        Mockito.`when`(support.getNotificationId()).thenReturn(10.toShort())
+
+        val voipCall = CallSpec().apply {
+            command = CallSpec.CALL_INCOMING
+            isVoip = true
+            canControlCall = true
+            sourceAppId = "org.telegram.messenger"
+            sourceName = "Telegram"
+            number = "Alice"
         }
         val voipReq = SendNotificationRequest(support)
         voipReq.buildNotificationTLVFromCallSpec(voipCall)
+        assertFalse(voipReq.isHonorVoipNotification)
         val voipPkt = getRequestPacket(voipReq)
         assertEquals(Notifications.NotificationType.call, voipPkt.tlv.getByte(0x02))
         val voipTypes = extractTextElements(voipReq).map { it.getByte(0x0E).toInt() and 0xFF }
@@ -347,6 +452,7 @@ class HuaweiCallRejectSmsTest : TestBase() {
         }
         val cellularReq = SendNotificationRequest(support)
         cellularReq.buildNotificationTLVFromCallSpec(cellularCall)
+        assertFalse(cellularReq.isHonorVoipNotification)
         val cellularPkt = getRequestPacket(cellularReq)
         assertEquals(Notifications.NotificationType.call, cellularPkt.tlv.getByte(0x02))
         val cellularTypes = extractTextElements(cellularReq).map { it.getByte(0x0E).toInt() and 0xFF }
