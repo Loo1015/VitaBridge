@@ -224,7 +224,7 @@ class VitaBridgeRedesignV2UiTest : TestBase() {
         assertTrue(music.contains("updateCurrentMusicList();"))
         assertTrue(music.contains("startLoading(VitaBridgeUiMode.isEnabled() ? 8000 : 0);"))
 
-        val appInstallerXml = java.io.File(root, "app/src/vitabridge/res/layout/activity_appinstaller.xml").readText()
+        val appInstallerXml = java.io.File(root, "app/src/main/res/layout/activity_appinstaller.xml").readText()
         assertTrue(appInstallerXml.contains("?android:attr/windowBackground"))
         assertTrue(!appInstallerXml.contains("@color/vb_paper"))
     }

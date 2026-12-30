@@ -671,7 +671,7 @@ class VitaBridgeSyncCoordinator(
             timezone = zoneId.id,
             kind = "sync",
             app = AppInfo(
-                flavor = BuildConfig.FLAVOR,
+                flavor = "vitabridge",
                 versionName = BuildConfig.VERSION_NAME,
                 versionCode = BuildConfig.VERSION_CODE
             ),
@@ -699,7 +699,7 @@ class VitaBridgeSyncCoordinator(
                 timezone = zoneId.id,
                 kind = "event",
                 app = AppInfo(
-                    flavor = BuildConfig.FLAVOR,
+                    flavor = "vitabridge",
                     versionName = BuildConfig.VERSION_NAME,
                     versionCode = BuildConfig.VERSION_CODE
                 ),

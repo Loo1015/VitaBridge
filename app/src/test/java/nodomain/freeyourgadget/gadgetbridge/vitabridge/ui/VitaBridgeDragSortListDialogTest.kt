@@ -649,7 +649,7 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
             "list_item_checkable.xml" to setOf("text", "drag_handle"),
         )
         for ((name, requiredIds) in checks) {
-            val file = File(repoRoot, "app/src/vitabridge/res/layout/$name")
+            val file = File(repoRoot, "app/src/main/res/layout/$name")
             assertTrue("Missing override layout: $file", file.isFile)
             val text = file.readText()
             assertFalse("$name must not contain @color/vb_teal", Regex("""@color/vb_teal\b""").containsMatchIn(text))
@@ -666,11 +666,11 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
             assertTrue("$name missing IDs: $missing", missing.isEmpty())
         }
 
-        val listLayout = File(repoRoot, "app/src/vitabridge/res/layout/sort_list_array_dialog_preference.xml").readText()
+        val listLayout = File(repoRoot, "app/src/main/res/layout/sort_list_array_dialog_preference.xml").readText()
         assertTrue(listLayout.contains("@drawable/vb_bg_dialog_options_inner"))
         assertTrue(listLayout.contains("@drawable/vb_drag_sort_list_selector"))
 
-        val itemLayout = File(repoRoot, "app/src/vitabridge/res/layout/list_item_checkable.xml").readText()
+        val itemLayout = File(repoRoot, "app/src/main/res/layout/list_item_checkable.xml").readText()
         assertTrue(itemLayout.contains("@drawable/vb_checkbox_drag_sort"))
         assertFalse(itemLayout.contains("listChoiceIndicatorMultiple"))
 
@@ -682,7 +682,7 @@ class VitaBridgeDragSortListDialogTest : TestBase() {
             "vb_checkbox_drag_sort_unchecked.xml",
         )
         for (name in newDrawables) {
-            val drawableFile = File(repoRoot, "app/src/vitabridge/res/drawable/$name")
+            val drawableFile = File(repoRoot, "app/src/main/res/drawable/$name")
             assertTrue("Missing drawable: $drawableFile", drawableFile.isFile)
             val text = drawableFile.readText()
             assertFalse("$name must not contain @color/vb_teal", Regex("""@color/vb_teal\b""").containsMatchIn(text))

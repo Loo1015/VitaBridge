@@ -130,18 +130,6 @@ android {
         }
     }
 
-    flavorDimensions.add("device_type")
-    productFlavors {
-        create("vitabridge") {
-            isDefault = true
-            dimension = "device_type"
-            applicationId = "nodomain.freeyourgadget.vitabridge"
-            versionCode = 272
-            versionName = "0.2.9"
-            buildConfigField("boolean", "INTERNET_ACCESS", "true")
-        }
-    }
-
     sourceSets {
         getByName("test") {
             (resources as PatternFilterable).exclude("FIT-test-files-main/**")
@@ -161,9 +149,9 @@ android {
 
 androidComponents {
     onVariants(selector().all()) { variant ->
-        if (variant.flavorName == "vitabridge" && variant.buildType == "debug") {
+        if (variant.buildType == "debug") {
             variant.applicationId.set("nodomain.freeyourgadget.vitabridge.debug")
-            val vitabridgeVersionName = android.productFlavors.getByName("vitabridge").versionName
+            val vitabridgeVersionName = android.defaultConfig.versionName
                 ?.takeIf { it.isNotEmpty() } ?: "0.0.0"
             variant.outputs.forEach { output ->
                 output.versionName.set("${vitabridgeVersionName}+debug")

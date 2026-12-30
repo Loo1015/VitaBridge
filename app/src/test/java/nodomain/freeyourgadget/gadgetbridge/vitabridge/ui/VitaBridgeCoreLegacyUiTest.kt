@@ -82,7 +82,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 class VitaBridgeCoreLegacyUiTest : TestBase() {
 
     private val repoRoot: File = locateRepoRoot()
-    private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
+    private val vitaLayouts = File(repoRoot, "app/src/main/res/layout")
 
     private val targetLayouts = listOf(
         "heart_rate_dialog.xml",

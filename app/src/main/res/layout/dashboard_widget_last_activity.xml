@@ -44,7 +44,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="@font/vb_num"
                 android:importantForAccessibility="no"
                 android:maxLines="1"
                 android:textColor="?attr/colorOnSurface"

@@ -333,7 +333,7 @@ class VitaBridgeAboutActivity : AppCompatActivity() {
     }
 
     private fun copyBuildInfo() {
-        val text = "App: VitaBridge\nVersion: ${BuildConfig.VERSION_NAME}\nCommit: ${BuildConfig.GIT_HASH_SHORT}${BuildConfig.GIT_DIRTY_STATUS}\nFlavor: ${BuildConfig.FLAVOR}"
+        val text = "App: VitaBridge\nVersion: ${BuildConfig.VERSION_NAME}\nCommit: ${BuildConfig.GIT_HASH_SHORT}${BuildConfig.GIT_DIRTY_STATUS}\nFlavor: vitabridge"
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         cm?.setPrimaryClip(ClipData.newPlainText("VitaBridge Build Info", text))
         Toast.makeText(this, this@VitaBridgeAboutActivity.getString(R.string.vb_ui_s_2df05316), Toast.LENGTH_SHORT).show()

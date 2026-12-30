@@ -1,4 +1,6 @@
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView
+    android:overScrollMode="never"
+    android:background="@android:color/transparent" xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
@@ -81,7 +83,7 @@
             <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView
                 android:id="@+id/acute_load_chart"
                 android:layout_width="fill_parent"
-                android:layout_height="250sp"
+                android:layout_height="240dp"
                 android:layout_weight="2" />
             <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.ChartLegendView
                 android:id="@+id/acute_load_legend"
@@ -125,7 +127,7 @@
             app:sectionTitle="@string/training_daily_load" />
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="250sp">
+            android:layout_height="240dp">
             <nodomain.freeyourgadget.gadgetbridge.activities.charts.mpchart.GbChartView
                 android:id="@+id/daily_load_chart"
                 android:layout_width="fill_parent"

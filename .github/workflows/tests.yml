@@ -1,8 +1,8 @@
 name: tests
 
 # 依据上游 .woodpecker/run_tests.yml 的做法（Codeberg CI），改为 GitHub Actions 实现。
-# 单风味策略：仅保留 vitabridge 风味；:app:testVitabridgeDebugUnitTest 已覆盖
-# 全部上游设备驱动与 VitaBridge 自身单测，不再重复跑已移除的 mainline/banglejs 风味。
+# 单风味策略：已合并至标准 main/debug/test 源集，无 productFlavors；:app:testDebugUnitTest
+# 已覆盖全部上游设备驱动与 VitaBridge 自身单测。
 # workflow_dispatch 提供手动触发入口。
 on:
   push:
@@ -82,11 +82,11 @@ jobs:
       # Use Google's Maven Central mirror first via CI-only init script to avoid Maven Central
       # HTTP 429 rate limits on shared GitHub-hosted runner IPs.
       - name: Run VitaBridge unit tests
-        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:testVitabridgeDebugUnitTest --max-workers=1 --console=plain --stacktrace
+        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:testDebugUnitTest --max-workers=1 --console=plain --stacktrace
 
       # vitabridge Debug APK，从 artifact 直接下载装机，不用本机编译
       - name: Assemble Vitabridge Debug APK
-        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:assembleVitabridgeDebug --max-workers=1 --console=plain
+        run: ./gradlew --init-script .github/ci-maven-mirror.init.gradle.kts :app:assembleDebug --max-workers=1 --console=plain
 
       - name: Upload test results on failure
         if: failure()
@@ -100,5 +100,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: vitabridge-debug-apk
-          path: app/build/outputs/apk/vitabridge/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
           retention-days: 14

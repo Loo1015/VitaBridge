@@ -1,48 +1,74 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@android:color/transparent"
     android:orientation="vertical">
 
     <LinearLayout
         android:id="@+id/hr_settings_tab_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/tab_bar_bg"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="8dp">
 
         <com.google.android.material.tabs.TabLayout
             android:id="@+id/hr_settings_tab_layout"
             style="@style/Widget.App.TabLayout.Pill"
             android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:background="@null" />
+            android:layout_height="38dp"
+            android:background="@drawable/vb_bg_pill_sunk" />
     </LinearLayout>
 
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="24dp">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical">
 
             <include
                 android:id="@+id/hr_settings_limits"
-                layout="@layout/fragment_heart_rate_settings_limit" />
+                layout="@layout/fragment_heart_rate_settings_limit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp" />
 
             <include
                 android:id="@+id/hr_settings_zones"
-                layout="@layout/fragment_heart_rate_settings_zones" />
-            <Button
-                android:id="@+id/save_hr_zones_settings"
+                layout="@layout/fragment_heart_rate_settings_zones"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/save_configuration" />
+                android:layout_marginTop="12dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/save_hr_zones_settings"
+                style="@style/Widget.VitaBridge.Button.Primary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/save_configuration"
+                android:visibility="gone" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@id/vb_hr_reset_all_btn"
+                style="@style/Widget.VitaBridge.Button.DangerTonal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/hr_settings_zones_remove_all"
+                android:visibility="gone" />
         </LinearLayout>
     </ScrollView>
-
 </LinearLayout>

@@ -52,10 +52,10 @@ class VitaBridgeDialogsAndTealPolishTest : TestBase() {
 
     @Test
     fun noVitabridgeLayoutUsesLegacyTealControlToken() {
-        val layoutsDir = File(repoRoot, "app/src/vitabridge/res/layout")
+        val layoutsDir = File(repoRoot, "app/src/main/res/layout")
         val regex = Regex("""@color/vb_teal\b""")
         val offenders = layoutsDir.walkTopDown()
-            .filter { it.isFile && it.extension == "xml" }
+            .filter { it.isFile && it.name in VitaBridgeMigratedLayouts.names }
             .flatMap { file ->
                 file.readLines().mapIndexedNotNull { idx, line ->
                     if (regex.containsMatchIn(line)) "${file.name}:${idx + 1}: ${line.trim()}" else null
@@ -63,7 +63,7 @@ class VitaBridgeDialogsAndTealPolishTest : TestBase() {
             }
             .toList()
         assertTrue(
-            "Found leftover @color/vb_teal in app/src/vitabridge/res/layout/:\n${offenders.joinToString("\n")}",
+            "Found leftover @color/vb_teal in migrated layouts under app/src/main/res/layout/:\n${offenders.joinToString("\n")}",
             offenders.isEmpty(),
         )
     }

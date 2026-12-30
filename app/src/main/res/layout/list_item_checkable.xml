@@ -1,28 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.mobeta.android.dslv.CheckableLinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="fill_parent"
-    android:layout_height="48dp"
+    android:layout_width="match_parent"
+    android:layout_height="52dp"
+    android:minHeight="52dp"
     android:orientation="horizontal">
 
     <CheckedTextView
         android:id="@+id/text"
-        android:layout_width="wrap_content"
-        android:layout_height="48dp"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
         android:layout_weight="1"
-        android:drawableStart="?android:attr/listChoiceIndicatorMultiple"
+        android:drawableStart="@drawable/vb_checkbox_drag_sort"
+        android:drawablePadding="14dp"
+        android:ellipsize="end"
         android:gravity="center_vertical"
-        android:paddingStart="16dp"
-        android:textAppearance="?android:attr/textAppearanceMedium" />
+        android:maxLines="2"
+        android:paddingStart="14dp"
+        android:paddingEnd="8dp"
+        android:textColor="@color/vb_ink"
+        android:textSize="15sp" />
 
     <ImageView
         android:id="@+id/drag_handle"
-        android:layout_width="36dp"
-        android:layout_height="48dp"
-        android:layout_alignParentEnd="true"
-        android:layout_centerVertical="true"
+        android:layout_width="44dp"
+        android:layout_height="52dp"
         android:contentDescription="@string/drag_handle"
+        android:scaleType="centerInside"
         app:srcCompat="@drawable/ic_drag_handle"
-        app:tint="?attr/textColorSecondary" />
+        app:tint="@color/vb_ink3" />
 
 </com.mobeta.android.dslv.CheckableLinearLayout>

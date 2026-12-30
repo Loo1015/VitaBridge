@@ -453,10 +453,10 @@
 
     <!-- action bar styles -->
     <style name="TextAppearance.App.ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
-        <item name="android:textSize">20sp</item>
-        <item name="android:textStyle">normal</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:textStyle">bold</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:letterSpacing">-0.015</item>
         <item name="android:textColor">?attr/toolbar_title</item>
     </style>
     <style name="TextAppearance.App.ToolbarSubtitle" parent="TextAppearance.Material3.BodySmall">
@@ -555,30 +555,32 @@
         <item name="android:textSize">18sp</item>
         <item name="android:textColor">?attr/toolbar_title</item>
     </style>
-    <style name="GadgetbridgeTheme.OverflowMenuStyle" parent="Widget.Material3.PopupMenu.Overflow" />
+    <style name="GadgetbridgeTheme.OverflowMenuStyle" parent="Widget.Material3.PopupMenu.Overflow">
+        <item name="android:popupBackground">@drawable/vb_bg_popup_menu</item>
+        <item name="android:popupElevation">6dp</item>
+        <item name="android:overlapAnchor">false</item>
+    </style>
 
     <style name="Widget.App.BottomNavigation.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
         <item name="android:color">@android:color/transparent</item>
     </style>
 
-    <style name="Widget.App.MaterialSwitch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
-        <item name="trackTint">@color/switch_track_tint</item>
-        <item name="thumbTint">@color/switch_thumb_tint</item>
-        <item name="trackDecorationTint">@android:color/transparent</item>
+    <style name="Widget.App.MaterialSwitch" parent="Widget.VitaBridge.SlimSwitch">
+        <item name="trackDecoration">@null</item>
+        <item name="thumbIcon">@null</item>
+        <item name="trackTint">@null</item>
+        <item name="thumbTint">@null</item>
     </style>
 
-    <style name="Widget.App.SwitchCompat" parent="Widget.AppCompat.CompoundButton.Switch" />
+    <style name="Widget.App.SwitchCompat" parent="Widget.VitaBridge.SlimSwitch" />
 
-    <style name="Widget.App.QuickControlSwitch" parent="Widget.App.MaterialSwitch">
-        <item name="android:scaleX">0.8</item>
-        <item name="android:scaleY">0.8</item>
-        <item name="thumbIcon">@drawable/quick_control_switch_thumb_icon</item>
-    </style>
+    <style name="Widget.App.QuickControlSwitch" parent="Widget.App.MaterialSwitch" />
 
     <!-- splash screen -->
     <style name="SplashTheme" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/window_background_light</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
+        <item name="windowSplashScreenAnimationDuration">400</item>
         <item name="postSplashScreenTheme">@style/GadgetbridgeTheme.NoActionBar</item>
         <item name="android:statusBarColor">@color/window_background_light</item>
         <item name="android:navigationBarColor">@color/window_background_light</item>
@@ -957,13 +959,13 @@
     </style>
     <style name="ThemeOverlay.App.Accent.Blue.Dark" parent="">
         <item name="tab_pill">@color/apple_blue_dark</item>
-        <item name="tab_pill_on">#FFFFFF</item>
+        <item name="tab_pill_on">@color/vb_on_accent</item>
         <item name="subtab_pill">@color/subtab_pill_dark</item>
         <item name="subtab_pill_on">@color/subtab_pill_on_dark</item>
     </style>
     <style name="ThemeOverlay.App.Accent.Blue.Light" parent="">
         <item name="tab_pill">@color/apple_blue_light</item>
-        <item name="tab_pill_on">#FFFFFF</item>
+        <item name="tab_pill_on">@color/vb_on_accent</item>
         <item name="subtab_pill">@color/subtab_pill_light</item>
         <item name="subtab_pill_on">@color/subtab_pill_on_light</item>
     </style>
@@ -1057,9 +1059,47 @@
     </style>
 
     <!-- Shared ActivityTheme references these IDs. VitaBridge supplies the actual overlays. -->
-    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Light" parent="" />
-    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Dark" parent="" />
-    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Black" parent="" />
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Light" parent="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces">
+        <item name="colorSurface">@color/window_background_light</item>
+        <item name="colorSurfaceDim">@color/surface_container_high_light</item>
+        <item name="colorSurfaceBright">@color/surface_container_lowest_light</item>
+        <item name="colorSurfaceVariant">@color/surface_container_high_light</item>
+        <item name="colorSurfaceContainerLowest">@color/surface_container_lowest_light</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low_light</item>
+        <item name="colorSurfaceContainer">@color/surface_container_light</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_container_high_light</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_container_highest_light</item>
+        <item name="colorSurfaceInverse">@color/window_background_dark</item>
+        <item name="colorOnSurfaceInverse">@color/primarytext_dark</item>
+        <item name="colorOnSurface">@color/primarytext_light</item>
+        <item name="colorOnSurfaceVariant">@color/on_surface_variant_light</item>
+        <item name="colorOutline">@color/outline_light</item>
+        <item name="colorOutlineVariant">@color/outline_variant_light</item>
+    </style>
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Dark" parent="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces">
+        <item name="colorSurface">@color/window_background_dark</item>
+        <item name="colorSurfaceDim">@color/window_background_dark</item>
+        <item name="colorSurfaceBright">@color/surface_container_high_dark</item>
+        <item name="colorSurfaceVariant">@color/surface_container_high_dark</item>
+        <item name="colorSurfaceContainerLowest">@color/surface_container_lowest_dark</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low_dark</item>
+        <item name="colorSurfaceContainer">@color/surface_container_dark</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_container_high_dark</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_container_highest_dark</item>
+        <item name="colorSurfaceInverse">@color/window_background_light</item>
+        <item name="colorOnSurfaceInverse">@color/primarytext_light</item>
+        <item name="colorOnSurface">@color/primarytext_dark</item>
+        <item name="colorOnSurfaceVariant">@color/on_surface_variant_dark</item>
+        <item name="colorOutline">@color/outline_dark</item>
+        <item name="colorOutlineVariant">@color/outline_variant_dark</item>
+    </style>
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Black" parent="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces.Dark">
+        <item name="colorSurface">@android:color/black</item>
+        <item name="colorSurfaceDim">@android:color/black</item>
+        <item name="colorSurfaceContainerLowest">@color/vb_dynamic_surface_container_lowest_black</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low_dark</item>
+        <item name="colorSurfaceContainer">@color/surface_container_lowest_dark</item>
+    </style>
 
     <style name="ThemeOverlay.App.MaterialAlertDialog.WindowBackground" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="alertDialogStyle">@style/MaterialAlertDialog.App.WindowBackground</item>
@@ -1107,5 +1147,55 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:backgroundDimEnabled">false</item>
+    </style>
+    <style name="Widget.VitaBridge.AlarmDay" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginHorizontal">2dp</item>
+        <item name="android:minHeight">26dp</item>
+        <item name="android:checkMark">@null</item>
+        <item name="checkMarkCompat">@null</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:textAlignment">center</item>
+        <item name="android:gravity">center</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:textColor">@color/vb_alarm_day_text</item>
+        <item name="android:background">@drawable/vb_bg_alarm_day</item>
+    </style>
+    <style name="Widget.VitaBridge.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">14dp</item>
+        <item name="boxCornerRadiusTopEnd">14dp</item>
+        <item name="boxCornerRadiusBottomStart">14dp</item>
+        <item name="boxCornerRadiusBottomEnd">14dp</item>
+        <item name="boxStrokeColor">@color/vb_text_input_stroke</item>
+        <item name="hintTextColor">@color/vb_ink3</item>
+        <item name="android:textColorHint">@color/vb_ink3</item>
+    </style>
+    <style name="Widget.VitaBridge.TextInputLayout.ExposedDropdownMenu" parent="Widget.VitaBridge.TextInputLayout">
+        <item name="materialThemeOverlay">@style/ThemeOverlay.Material3.AutoCompleteTextView.OutlinedBox</item>
+        <item name="endIconMode">dropdown_menu</item>
+    </style>
+    <style name="ThemeOverlay.VitaBridge.DynamicNeutralSurfaces" parent="">
+        <item name="android:windowBackground">?attr/colorSurface</item>
+        <item name="android:colorBackground">?attr/colorSurface</item>
+        <item name="android:statusBarColor">?attr/colorSurface</item>
+        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="colorOnBackground">?attr/colorOnSurface</item>
+
+        <item name="alternate_row_background">?attr/colorSurfaceContainerLow</item>
+        <item name="cardview_background_color">?attr/colorSurfaceContainerLowest</item>
+        <item name="stat_tile_bg">?attr/colorSurfaceContainerLowest</item>
+        <item name="grid_tile_bg">?attr/colorSurface</item>
+        <item name="toolbar_bg">?attr/colorSurface</item>
+        <item name="toolbar_title">?attr/colorOnSurface</item>
+        <item name="toolbar_divider">?attr/colorOutlineVariant</item>
+        <item name="stat_tile_border">?attr/colorOutlineVariant</item>
+        <item name="row_separator">?attr/colorOutlineVariant</item>
+        <item name="table_header_rule">?attr/colorOutlineVariant</item>
+        <item name="dividerColor">?attr/colorOutlineVariant</item>
     </style>
 </resources>

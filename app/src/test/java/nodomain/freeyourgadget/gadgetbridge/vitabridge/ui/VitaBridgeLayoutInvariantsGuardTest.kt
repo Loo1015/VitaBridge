@@ -30,12 +30,12 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 class VitaBridgeLayoutInvariantsGuardTest {
     private val repoRoot: File = locateRepoRoot()
-    private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
+    private val vitaLayouts = File(repoRoot, "app/src/main/res/layout")
 
     @Test
     fun allVitabridgeFlavorLayoutsParseAndObeyClippingAndTokenInvariants() {
         val layouts = vitaLayouts.listFiles().orEmpty()
-            .filter { it.isFile && it.extension == "xml" }
+            .filter { it.isFile && it.name in VitaBridgeMigratedLayouts.names }
             .sortedBy { it.name }
         assertTrue("Expected XML layouts under ${vitaLayouts.path}", layouts.isNotEmpty())
 

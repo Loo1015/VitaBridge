@@ -22,7 +22,7 @@ class VitaBridgeDesignSystemGuardTest {
     private val welcomeSource = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/welcome")
     private val notificationAppsSource = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/notifications/apps")
     private val mainLayouts = File(repoRoot, "app/src/main/res/layout")
-    private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
+    private val vitaLayouts = File(repoRoot, "app/src/main/res/layout")
 
     private val buttonConstructors = listOf(
         Regex("""\bAppCompatButton\s*\("""),
@@ -89,7 +89,7 @@ class VitaBridgeDesignSystemGuardTest {
         )
         val styleAttr = Regex("""style="@style/([^"]+)"""")
         val offenders = mutableListOf<String>()
-        for (file in vitaLayouts.listFiles().orEmpty().filter { it.extension == "xml" }) {
+        for (file in vitaLayouts.listFiles().orEmpty().filter { it.name in VitaBridgeMigratedLayouts.names }) {
             val text = file.readText()
             buttonTag.findAll(text).forEach { match ->
                 // Button tags live on a single element; read up to the tag's close.
@@ -302,7 +302,7 @@ class VitaBridgeDesignSystemGuardTest {
 
     @Test
     fun buttonStylesPreserveMaterialThemeOverlayAndTransparentTextBackgrounds() {
-        val styleFile = File(repoRoot, "app/src/vitabridge/res/values/vitabridge_button_styles.xml")
+        val styleFile = File(repoRoot, "app/src/main/res/values/vitabridge_button_styles.xml")
         assertTrue("Missing button styles file: ${styleFile.path}", styleFile.isFile)
         val xml = styleFile.readText()
         assertTrue(
@@ -554,27 +554,17 @@ class VitaBridgeDesignSystemGuardTest {
     }
 
     @Test
-    fun mainManifestContainsNoVitaBridgeComponents() {
-        val mainManifest = File(repoRoot, "app/src/main/AndroidManifest.xml").readText()
-        val vitaManifest = File(repoRoot, "app/src/vitabridge/AndroidManifest.xml").readText()
-
-        val leakedDeclarations = Regex("""android:name\s*=\s*"[^"]*\.vitabridge\.[^"]*"""")
-            .findAll(mainManifest)
-            .map { it.value }
-            .toList()
-        assertTrue(
-            "Main AndroidManifest.xml must not declare .vitabridge. components: $leakedDeclarations",
-            leakedDeclarations.isEmpty(),
-        )
+    fun mainManifestContainsRequiredVitaBridgeComponents() {
+        val manifest = File(repoRoot, "app/src/main/AndroidManifest.xml").readText()
 
         val requiredVitaComponents = listOf(
             "VitaBridgeSettingsActivity",
             "VitaBridgeSafExportSettingsActivity",
             "VitaBridgeScaleWakeReceiver",
         )
-        val missing = requiredVitaComponents.filterNot { vitaManifest.contains(it) }
+        val missing = requiredVitaComponents.filterNot { manifest.contains(it) }
         assertTrue(
-            "vitabridge AndroidManifest.xml is missing required components: $missing",
+            "AndroidManifest.xml is missing required components: $missing",
             missing.isEmpty(),
         )
     }

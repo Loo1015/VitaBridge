@@ -41,7 +41,7 @@ class VitaBridgeHardwareDialogsBatchTest : TestBase() {
 
     private val repoRoot: File = locateRepoRoot()
     private val mainLayouts = File(repoRoot, "app/src/main/res/layout")
-    private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
+    private val vitaLayouts = File(repoRoot, "app/src/main/res/layout")
 
     @Test
     fun calendarOverridesPreserveUpstreamIdsAndHaveNoVbTeal() {
@@ -162,7 +162,7 @@ class VitaBridgeHardwareDialogsBatchTest : TestBase() {
         assertTrue(calSrc.contains("VitaBridgeDialogs.showCustomViewDialog("))
         assertTrue(calSrc.contains(Regex("""VitaBridgeDialogs\.showCustomViewDialog\([\s\S]*?,\s*false\s*\)""")))
 
-        val calRowDoc = parseXml(File(repoRoot, "app/src/vitabridge/res/layout/item_calendar_selection.xml"))
+        val calRowDoc = parseXml(File(repoRoot, "app/src/main/res/layout/item_calendar_selection.xml"))
         assertEquals("RelativeLayout", calRowDoc.documentElement.tagName)
     }
 
@@ -197,7 +197,7 @@ class VitaBridgeHardwareDialogsBatchTest : TestBase() {
 
     @Test
     fun vitabridgeCheckboxesUseContrastingIconTintAndCalendarHidesColorSwatch() {
-        val tintFile = File(repoRoot, "app/src/vitabridge/res/color/vb_checkbox_tint.xml")
+        val tintFile = File(repoRoot, "app/src/main/res/color/vb_checkbox_tint.xml")
         assertTrue("Missing vb_checkbox_tint.xml", tintFile.isFile)
         val tintText = tintFile.readText()
         assertTrue(

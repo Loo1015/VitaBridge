@@ -6,7 +6,11 @@
     android:layout_height="wrap_content"
     android:layout_margin="4dp"
     android:clickable="true"
-    android:focusable="true">
+    android:focusable="true"
+    app:cardBackgroundColor="@color/vb_sheet"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="2dp"
+    app:strokeWidth="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -14,7 +18,7 @@
         android:gravity="center_vertical"
         android:minHeight="64dp"
         android:orientation="horizontal"
-        android:padding="12dp">
+        android:padding="16dp">
 
         <ImageView
             android:id="@+id/charts_overview_icon"
@@ -37,7 +41,8 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:textAppearance="?attr/textAppearanceLabelMedium"
-                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textColor="@color/vb_ink2"
+                android:textSize="12sp"
                 tools:text="@string/menuitem_stress" />
 
             <FrameLayout
@@ -51,7 +56,9 @@
                     android:layout_height="wrap_content"
                     android:maxLines="1"
                     android:textAppearance="?attr/textAppearanceTitleMedium"
-                    android:textColor="?attr/textColorPrimary"
+                    android:textColor="@color/vb_ink"
+                    android:fontFamily="@font/vb_num"
+                    android:textSize="20sp"
                     tools:text="32" />
 
                 <com.google.android.material.progressindicator.CircularProgressIndicator

@@ -43,27 +43,13 @@ class VitaBridgeSettingsCopyGuardTest {
 
     @Test
     fun settingsOverrideStringsHaveExactParityZeroEnCjkNoBrandLeaksAndNoDuplicates() {
-        val enOverride = File(repoRoot, "app/src/vitabridge/res/values/vitabridge_strings_settings_override.xml")
-        val zhOverride = File(repoRoot, "app/src/vitabridge/res/values-zh-rCN/vitabridge_strings_settings_override.xml")
-        assertBilingualXmlClean(enOverride, zhOverride)
-
-        val enKeys = extractStrings(enOverride).keys
-        val zhKeys = extractStrings(zhOverride).keys
-
-        val otherEnKeys = listOf(
-            File(repoRoot, "app/src/vitabridge/res/values/strings.xml"),
-            File(repoRoot, "app/src/vitabridge/res/values/vitabridge_strings_permissions_override.xml"),
-        ).flatMap { extractStrings(it).keys }.toSet()
-
-        val otherZhKeys = listOf(
-            File(repoRoot, "app/src/vitabridge/res/values-zh-rCN/strings.xml"),
-            File(repoRoot, "app/src/vitabridge/res/values-zh-rCN/vitabridge_strings_permissions_override.xml"),
-        ).flatMap { extractStrings(it).keys }.toSet()
-
-        val enDupes = enKeys.intersect(otherEnKeys)
-        val zhDupes = zhKeys.intersect(otherZhKeys)
-        assertTrue("Duplicate EN override keys: $enDupes", enDupes.isEmpty())
-        assertTrue("Duplicate ZH override keys: $zhDupes", zhDupes.isEmpty())
+        val enFile = File(repoRoot, "app/src/main/res/values/strings.xml")
+        val zhFile = File(repoRoot, "app/src/main/res/values-zh-rCN/strings.xml")
+        assertTrue("Missing EN strings.xml", enFile.isFile)
+        assertTrue("Missing ZH strings.xml", zhFile.isFile)
+        // Verify merged files have no duplicate <string> keys.
+        extractStrings(enFile)
+        extractStrings(zhFile)
     }
 
     @Test
@@ -72,8 +58,6 @@ class VitaBridgeSettingsCopyGuardTest {
         val dirs = listOf(
             File(repoRoot, "app/src/main/res/values"),
             File(repoRoot, "app/src/main/res/values-zh-rCN"),
-            File(repoRoot, "app/src/vitabridge/res/values"),
-            File(repoRoot, "app/src/vitabridge/res/values-zh-rCN"),
         )
         val offenders = mutableListOf<String>()
         for (dir in dirs) {

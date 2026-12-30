@@ -218,15 +218,13 @@ public class HuaweiInstallHandler implements InstallHandler {
 
             installItem.setName(description.title);
             installActivity.setInstallItem(installItem);
-            if (nodomain.freeyourgadget.gadgetbridge.BuildConfig.FLAVOR.equals("vitabridge")) {
-                final String reason = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.packageCompatibility(
-                        context, device, uri, description.isHonor, description.screen);
-                if (reason != null) {
-                    this.valid = false;
-                    installActivity.setInfoText(reason);
-                    installActivity.setInstallEnabled(false);
-                    return;
-                }
+            final String reason = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.packageCompatibility(
+                    context, device, uri, description.isHonor, description.screen);
+            if (reason != null) {
+                this.valid = false;
+                installActivity.setInfoText(reason);
+                installActivity.setInstallEnabled(false);
+                return;
             }
             if (device.isBusy()) {
                 installActivity.setInfoText(device.getBusyTask());

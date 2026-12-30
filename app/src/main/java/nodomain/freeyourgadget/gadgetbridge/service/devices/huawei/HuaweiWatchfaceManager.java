@@ -252,10 +252,8 @@ public class HuaweiWatchfaceManager {
             );
             gbDeviceApps.add(gbDeviceApp);
         }
-        if (nodomain.freeyourgadget.gadgetbridge.BuildConfig.FLAVOR.equals("vitabridge")) {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.publish(
-                    support.getContext(), support.getDevice().getAddress(), installedWatchfaceInfoList, watchfacesNames);
-        }
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.publish(
+                support.getContext(), support.getDevice().getAddress(), installedWatchfaceInfoList, watchfacesNames);
         support.setGbWatchFaces(gbDeviceApps);
     }
 

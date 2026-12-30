@@ -1,8 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="?android:attr/windowBackground"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.ConfigureWorldClocks">
 
     <androidx.recyclerview.widget.RecyclerView
@@ -11,8 +13,10 @@
         android:layout_height="match_parent"
         android:layout_alignParentTop="true"
         android:clipToPadding="false"
-        android:paddingTop="6dp"
-        android:paddingBottom="72dp" />
+        android:overScrollMode="never"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="88dp" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab"
@@ -20,7 +24,9 @@
         android:layout_height="wrap_content"
         android:layout_alignParentEnd="true"
         android:layout_alignParentBottom="true"
-        android:layout_margin="16dp"
+        android:layout_margin="20dp"
         android:contentDescription="@string/add_world_clock"
-        app:srcCompat="@drawable/ic_add" />
+        app:backgroundTint="@color/vb_button_primary_bg"
+        app:srcCompat="@drawable/ic_add"
+        app:tint="@color/vb_button_primary_ink" />
 </RelativeLayout>

@@ -200,7 +200,7 @@ class VitaBridgeCardClippingGuardTest : TestBase() {
 
     @Test
     fun fullWidthVitabridgeButtonStylesNeverDeclareNonZeroElevation() {
-        val styleFile = File(repoRoot, "app/src/vitabridge/res/values/vitabridge_button_styles.xml")
+        val styleFile = File(repoRoot, "app/src/main/res/values/vitabridge_button_styles.xml")
         val doc = parse(styleFile)
         assertNotNull("Could not parse ${styleFile.path}", doc)
         val guardedStyles = setOf(
@@ -308,9 +308,8 @@ class VitaBridgeCardClippingGuardTest : TestBase() {
     }
 
     private fun discoveredLayouts(): List<File> {
-        val vita = File(repoRoot, "app/src/vitabridge/res/layout")
         val main = File(repoRoot, "app/src/main/res/layout")
-        val vitaFiles = vita.listFiles().orEmpty().filter { it.isFile && it.extension == "xml" }
+        val vitaFiles = main.listFiles().orEmpty().filter { it.isFile && it.name in VitaBridgeMigratedLayouts.names }
         val mainFiles = main.listFiles().orEmpty().filter {
             it.isFile && it.extension == "xml" &&
                 Regex("""^(activity|fragment|item|view)_vb_.*\.xml$""").matches(it.name)

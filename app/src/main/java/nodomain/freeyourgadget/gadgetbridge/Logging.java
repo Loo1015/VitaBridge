@@ -87,7 +87,7 @@ public class Logging {
                     BuildConfig.VERSION_NAME,
                     BuildConfig.GIT_HASH_SHORT,
                     BuildConfig.GIT_DIRTY_STATUS,
-                    BuildConfig.FLAVOR,
+                    "vitabridge",
                     BuildConfig.BUILD_TYPE
             );
 

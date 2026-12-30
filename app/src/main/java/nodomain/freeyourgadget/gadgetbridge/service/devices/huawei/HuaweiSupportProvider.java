@@ -3164,7 +3164,7 @@ public class HuaweiSupportProvider {
     public void onInstallApp(Uri uri, @NonNull final Bundle options) {
         LOG.info("enter onAppInstall uri: {}", uri);
         HuaweiFwHelper huaweiFwHelper = new HuaweiFwHelper(uri, getContext());
-        if (huaweiFwHelper.isWatchface() && nodomain.freeyourgadget.gadgetbridge.BuildConfig.FLAVOR.equals("vitabridge")) {
+        if (huaweiFwHelper.isWatchface()) {
             final HuaweiWatchfaceManager.WatchfaceDescription description = huaweiFwHelper.getWatchfaceDescription();
             final String reason = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.packageCompatibility(
                     getContext(), getDevice(), uri, description.isHonor, description.screen);
@@ -3207,11 +3207,9 @@ public class HuaweiSupportProvider {
         fileInfo.setFileType(huaweiFwHelper.getFileType());
         if (huaweiFwHelper.isWatchface()) {
             fileInfo.setFileName(huaweiWatchfaceManager.getRandomName());
-            if (nodomain.freeyourgadget.gadgetbridge.BuildConfig.FLAVOR.equals("vitabridge")) {
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.rememberUpload(
-                        getContext(), getDevice().getAddress(), fileInfo.getFileName(), uri,
-                        huaweiFwHelper.getWatchfaceDescription().title, huaweiFwHelper.getPreviewBitmap());
-            }
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces.rememberUpload(
+                    getContext(), getDevice().getAddress(), fileInfo.getFileName(), uri,
+                    huaweiFwHelper.getWatchfaceDescription().title, huaweiFwHelper.getPreviewBitmap());
         } else {
             fileInfo.setFileName(huaweiFwHelper.getFileName());
         }

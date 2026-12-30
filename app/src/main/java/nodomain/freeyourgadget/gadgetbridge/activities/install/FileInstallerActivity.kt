@@ -66,7 +66,7 @@ class FileInstallerActivity : AbstractGBActivity() {
             else -> listOfNotNull(intent.getParcelableCompat<Uri>(Intent.EXTRA_STREAM))
         }
         val watchface = files.singleOrNull()
-        if (nodomain.freeyourgadget.gadgetbridge.BuildConfig.FLAVOR == "vitabridge" && watchface != null) {
+        if (watchface != null) {
             val library = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWatchfaces
             if (library.isExclusiveWatchfaceExtension(library.fileName(this, watchface))) {
                 startActivity(nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWatchfaceActivity

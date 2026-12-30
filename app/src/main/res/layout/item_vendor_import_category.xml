@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="?attr/selectableItemBackground"
@@ -8,10 +9,9 @@
     android:gravity="center_vertical"
     android:minHeight="48dp"
     android:orientation="horizontal"
-    android:paddingStart="4dp"
-    android:paddingTop="4dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="4dp">
+    android:paddingVertical="4dp"
+    android:paddingStart="2dp"
+    android:paddingEnd="8dp">
 
     <CheckBox
         android:id="@+id/vendorImportCategoryButton"
@@ -19,7 +19,10 @@
         android:layout_height="wrap_content"
         android:clickable="false"
         android:focusable="false"
-        android:importantForAccessibility="no" />
+        android:importantForAccessibility="no"
+        app:buttonIconTint="@color/vb_button_primary_ink"
+        app:buttonTint="@color/vb_checkbox_tint"
+        app:useMaterialThemeColors="false" />
 
     <TextView
         android:id="@+id/vendorImportCategoryText"
@@ -27,5 +30,6 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:layout_weight="1"
-        android:textAppearance="?attr/textAppearanceBodyMedium" />
+        android:textColor="@color/vb_ink"
+        android:textSize="14sp" />
 </LinearLayout>

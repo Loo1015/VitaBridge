@@ -1,18 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VitaBridge flavor override for activity_configure_reminders.
+     Preserves upstream ids: reminder_list(RecyclerView) · fab(FloatingActionButton). -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="?android:attr/windowBackground"
     app:layout_behavior="@string/appbar_scrolling_view_behavior"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.ConfigureReminders">
 
     <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/reminder_list"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_alignParentTop="true"
-        android:layout_centerHorizontal="true"
+        android:clipToPadding="false"
         android:divider="@null"
-        android:id="@+id/reminder_list" />
+        android:overScrollMode="never"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="88dp" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
         android:id="@+id/fab"
@@ -20,8 +28,9 @@
         android:layout_height="wrap_content"
         android:layout_alignParentBottom="true"
         android:layout_alignParentEnd="true"
+        android:layout_margin="20dp"
         android:contentDescription="@string/add_reminder"
-        android:layout_gravity="bottom|end"
+        app:backgroundTint="@color/vb_button_primary_bg"
         app:srcCompat="@drawable/ic_add"
-        android:layout_margin="16dp" />
+        app:tint="@color/vb_button_primary_ink" />
 </RelativeLayout>

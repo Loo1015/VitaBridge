@@ -100,8 +100,8 @@ class VitaBridgeDevicesContrastI18nTest {
 
     @Test
     fun flavorLayoutsContainZeroCjkCharacters() {
-        val layoutDir = File(repoRoot, "app/src/vitabridge/res/layout")
-        val xmlFiles = layoutDir.listFiles { f -> f.isFile && f.extension == "xml" }.orEmpty()
+        val layoutDir = File(repoRoot, "app/src/main/res/layout")
+        val xmlFiles = layoutDir.listFiles { f -> f.isFile && f.name in VitaBridgeMigratedLayouts.names }.orEmpty()
         assertTrue("Expected vitabridge layout XMLs", xmlFiles.isNotEmpty())
         val offenders = mutableListOf<String>()
         for (file in xmlFiles) {

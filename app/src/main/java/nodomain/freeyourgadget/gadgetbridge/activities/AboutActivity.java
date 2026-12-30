@@ -62,7 +62,7 @@ public class AboutActivity extends AbstractGBActivity {
     private void copyVersionToClipboard(View view) {
         String versions = "Version: " + BuildConfig.VERSION_NAME +
                 "\nCommit: " + BuildConfig.GIT_HASH_SHORT + BuildConfig.GIT_DIRTY_STATUS +
-                "\nFlavor: " + BuildConfig.FLAVOR;
+                "\nFlavor: vitabridge";
         ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         ClipData clip = ClipData.newPlainText("Build data", versions);
         clipboard.setPrimaryClip(clip);

@@ -10,8 +10,8 @@
         android:id="@+id/device_candidate_details_row_label"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textAppearance="?attr/textAppearanceLabelMedium"
-        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textColor="@color/vb_ink3"
+        android:textSize="12sp"
         tools:text="0xFF (Manufacturer data)" />
 
     <TextView
@@ -20,9 +20,9 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:fontFamily="monospace"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
-        android:textColor="?attr/colorOnSurface"
+        android:textColor="@color/vb_ink"
         android:textIsSelectable="true"
+        android:textSize="13.5sp"
         tools:text="5D0A0102030405" />
 
 </LinearLayout>

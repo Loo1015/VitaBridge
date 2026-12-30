@@ -32,8 +32,8 @@ class VitaBridgeLocalizationParityTest {
     private val repoRoot: File = locateRepoRoot()
     private val mainEnValuesDir = File(repoRoot, "app/src/main/res/values")
     private val mainZhValuesDir = File(repoRoot, "app/src/main/res/values-zh-rCN")
-    private val flavorEnStrings = File(repoRoot, "app/src/vitabridge/res/values/strings.xml")
-    private val flavorZhStrings = File(repoRoot, "app/src/vitabridge/res/values-zh-rCN/strings.xml")
+    private val flavorEnStrings = File(repoRoot, "app/src/main/res/values/strings.xml")
+    private val flavorZhStrings = File(repoRoot, "app/src/main/res/values-zh-rCN/strings.xml")
 
     private val hanRegex = Regex("""\p{IsHan}""")
     private val formatSpecRegex = Regex("""%(?:(\d+)\$)?[+#0,(]*(?:\d+)?(?:\.\d+)?([sdfboxXeEgGaAcChH])""")
@@ -92,14 +92,10 @@ class VitaBridgeLocalizationParityTest {
 
     @Test
     fun allResourceStringsFollowAndroidLintEscapingAndPositionalRules() {
-        val enFlavorDir = File(repoRoot, "app/src/vitabridge/res/values")
-        val zhFlavorDir = File(repoRoot, "app/src/vitabridge/res/values-zh-rCN")
         val allFiles = (
             discoverStringFiles(mainEnValuesDir) +
                 discoverStringFiles(mainZhValuesDir) +
-                listOf(flavorEnStrings, flavorZhStrings).filter { it.isFile } +
-                discoverStringFiles(enFlavorDir) +
-                discoverStringFiles(zhFlavorDir)
+                listOf(flavorEnStrings, flavorZhStrings).filter { it.isFile }
             ).distinctBy { it.canonicalPath }
         val unescapedQuotes = mutableListOf<String>()
         val nonPositionalMultiArgs = mutableListOf<String>()
@@ -313,8 +309,8 @@ class VitaBridgeLocalizationParityTest {
 
     @Test
     fun vitabridgeFlavorOverrideStringFilesHaveZhCnParity() {
-        val enFlavorDir = File(repoRoot, "app/src/vitabridge/res/values")
-        val zhFlavorDir = File(repoRoot, "app/src/vitabridge/res/values-zh-rCN")
+        val enFlavorDir = File(repoRoot, "app/src/main/res/values")
+        val zhFlavorDir = File(repoRoot, "app/src/main/res/values-zh-rCN")
         val enFiles = enFlavorDir.listFiles { file ->
             file.isFile && file.name.startsWith("vitabridge_strings_") && file.name.endsWith(".xml")
         }?.sortedBy { it.name }.orEmpty()

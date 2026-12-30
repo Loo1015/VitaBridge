@@ -1,24 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VitaBridge flavor override for activity_configure_alarms.
+     Preserves upstream and capacity/refresh ids used by ConfigureAlarms. -->
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="?android:attr/windowBackground"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.ConfigureAlarms">
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/alarm_capacity_card"
-        style="?attr/materialCardViewFilledStyle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_alignParentTop="true"
-        android:layout_marginHorizontal="12dp"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="4dp"
-        app:cardBackgroundColor="?attr/device_card_bg"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="8dp"
+        app:cardBackgroundColor="@color/vb_sheet"
         app:cardCornerRadius="20dp"
-        app:cardElevation="0dp"
-        app:strokeColor="?attr/stat_tile_border"
-        app:strokeWidth="1dp">
+        app:cardElevation="2dp"
+        app:strokeColor="@android:color/transparent"
+        app:strokeWidth="0dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -40,7 +43,7 @@
                     android:layout_marginEnd="12dp"
                     android:layout_weight="1"
                     android:text="@string/vb_alarms_slots_title"
-                    android:textColor="?android:attr/textColorSecondary"
+                    android:textColor="@color/vb_ink2"
                     android:textSize="13sp" />
 
                 <TextView
@@ -48,8 +51,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/vb_num"
-                    android:textColor="?android:attr/textColorPrimary"
-                    android:textSize="16sp"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/vb_ink"
+                    android:textSize="17sp"
                     android:textStyle="bold"
                     tools:text="2 / 10" />
             </LinearLayout>
@@ -60,9 +65,9 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:importantForAccessibility="no"
-                app:indicatorColor="@color/vb_teal"
+                app:indicatorColor="@color/vb_button_primary_bg"
                 app:indicatorTrackGapSize="0dp"
-                app:trackColor="?attr/row_separator"
+                app:trackColor="@color/vb_sunk"
                 app:trackCornerRadius="3dp"
                 app:trackStopIndicatorSize="0dp"
                 app:trackThickness="6dp"
@@ -86,8 +91,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingHorizontal="16dp"
                 android:paddingTop="6dp"
-                android:paddingBottom="84dp" />
+                android:paddingBottom="88dp" />
 
             <LinearLayout
                 android:id="@+id/alarm_empty_state"
@@ -102,10 +109,10 @@
                 <ImageView
                     android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:alpha="0.45"
+                    android:alpha="0.5"
                     android:importantForAccessibility="no"
                     android:src="@drawable/ic_access_alarms"
-                    app:tint="?android:attr/textColorSecondary" />
+                    app:tint="@color/vb_ink3" />
 
                 <TextView
                     android:id="@+id/alarm_empty_title"
@@ -113,7 +120,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:text="@string/vb_alarms_empty_title"
-                    android:textColor="?android:attr/textColorPrimary"
+                    android:textColor="@color/vb_ink"
                     android:textSize="16sp"
                     android:textStyle="bold" />
 
@@ -124,7 +131,7 @@
                     android:layout_marginTop="6dp"
                     android:gravity="center"
                     android:text="@string/vb_alarms_empty_hint"
-                    android:textColor="?android:attr/textColorSecondary"
+                    android:textColor="@color/vb_ink2"
                     android:textSize="13sp" />
             </LinearLayout>
         </FrameLayout>
@@ -136,7 +143,9 @@
         android:layout_height="wrap_content"
         android:layout_alignParentEnd="true"
         android:layout_alignParentBottom="true"
-        android:layout_margin="16dp"
+        android:layout_margin="20dp"
         android:contentDescription="@string/alarm_add"
-        app:srcCompat="@drawable/ic_add" />
+        app:backgroundTint="@color/vb_button_primary_bg"
+        app:srcCompat="@drawable/ic_add"
+        app:tint="@color/vb_button_primary_ink" />
 </RelativeLayout>

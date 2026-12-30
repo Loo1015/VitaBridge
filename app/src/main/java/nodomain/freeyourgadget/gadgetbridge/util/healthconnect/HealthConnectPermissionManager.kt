@@ -137,9 +137,6 @@ object HealthConnectPermissionManager {
     @JvmStatic
     fun getRequiredHealthConnectPermissions(context: Context): Set<String> {
         val baseWritePermissions = getRequiredHealthConnectPermissions()
-        if (BuildConfig.FLAVOR != "vitabridge") {
-            return baseWritePermissions
-        }
         val bgSupported = runCatching {
             val client = HealthConnectClientProvider.healthConnectInit(context)
             client?.features?.getFeatureStatus(

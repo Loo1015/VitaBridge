@@ -3,5 +3,10 @@
     android:id="@+id/charts_overview_list"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@android:color/transparent"
+    android:clipChildren="true"
     android:clipToPadding="false"
-    android:padding="4dp" />
+    android:paddingStart="16dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="8dp" />

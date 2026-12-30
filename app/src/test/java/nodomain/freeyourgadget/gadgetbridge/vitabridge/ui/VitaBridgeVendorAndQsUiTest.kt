@@ -45,7 +45,7 @@ class VitaBridgeVendorAndQsUiTest : TestBase() {
 
     private val repoRoot: File = locateRepoRoot()
     private val mainLayouts = File(repoRoot, "app/src/main/res/layout")
-    private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
+    private val vitaLayouts = File(repoRoot, "app/src/main/res/layout")
 
     @Test
     fun batch10OverridesPreserveUpstreamIdsAndEnforceAmoledGuards() {
@@ -159,10 +159,9 @@ class VitaBridgeVendorAndQsUiTest : TestBase() {
 
     @Test
     fun manifestOverridesQsThemeAndCandidateDetailsUsesVitaBridgeLabel() {
-        val vitaManifest = File(repoRoot, "app/src/vitabridge/AndroidManifest.xml").readText()
-        assertTrue(vitaManifest.contains("QuickSettingsTilesActivity"))
-        assertTrue(vitaManifest.contains("@style/Theme.App.Translucent"))
-        assertTrue(vitaManifest.contains("tools:replace=\"android:theme\""))
+        val manifest = File(repoRoot, "app/src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("QuickSettingsTilesActivity"))
+        assertTrue(manifest.contains("@style/Theme.App.Translucent"))
 
         val candidateDetails = File(
             repoRoot,

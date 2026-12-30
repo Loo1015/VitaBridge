@@ -160,10 +160,8 @@ class VitaBridgeCoreReliabilityFixesTest {
         )
         assertFalse(VitaBridgeBluetoothYieldManager.isYielded(app, addr))
 
-        val vitaManifest = File(repoRoot, "app/src/vitabridge/AndroidManifest.xml").readText()
-        val mainManifest = File(repoRoot, "app/src/main/AndroidManifest.xml").readText()
-        assertTrue(vitaManifest.contains("VitaBridgeYieldExpiryReceiver"))
-        assertFalse(mainManifest.contains("VitaBridgeYieldExpiryReceiver"))
+        val manifest = File(repoRoot, "app/src/main/AndroidManifest.xml").readText()
+        assertTrue(manifest.contains("VitaBridgeYieldExpiryReceiver"))
 
         val dcsSrc = File(
             repoRoot,

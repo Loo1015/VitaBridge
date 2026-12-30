@@ -58,7 +58,7 @@ object VitaBridgeUiMode {
     const val EXTRA_OPEN_SEARCH = "vitabridge_open_search"
 
     @JvmStatic
-    fun isEnabled(): Boolean = BuildConfig.FLAVOR == "vitabridge"
+    fun isEnabled(): Boolean = true
 
     @JvmStatic
     fun isAmoledBlack(context: Context): Boolean = runCatching {

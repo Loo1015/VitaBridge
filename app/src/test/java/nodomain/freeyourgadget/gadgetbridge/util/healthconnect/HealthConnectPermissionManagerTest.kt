@@ -39,15 +39,13 @@ class HealthConnectPermissionManagerTest : TestBase() {
         assertTrue(perms.contains(HealthPermission.getWritePermission(WeightRecord::class)))
         assertTrue(perms.contains(HealthPermission.getWritePermission(BodyFatRecord::class)))
 
-        if (BuildConfig.FLAVOR == "vitabridge") {
-            assertTrue(perms.contains(HealthPermission.getReadPermission(WeightRecord::class)))
-            assertTrue(perms.contains(HealthPermission.getReadPermission(SleepSessionRecord::class)))
-            assertTrue(perms.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
-            assertTrue(perms.contains(HealthPermission.getReadPermission(BloodPressureRecord::class)))
-            assertTrue(perms.contains(HealthPermission.getReadPermission(BloodGlucoseRecord::class)))
-            assertTrue(perms.contains(HealthPermission.getReadPermission(BodyTemperatureRecord::class)))
-            assertTrue(perms.contains(HealthPermission.getReadPermission(Vo2MaxRecord::class)))
-            assertTrue(perms.contains(HealthPermission.getReadPermission(ElevationGainedRecord::class)))
-        }
+        assertTrue(perms.contains(HealthPermission.getReadPermission(WeightRecord::class)))
+        assertTrue(perms.contains(HealthPermission.getReadPermission(SleepSessionRecord::class)))
+        assertTrue(perms.contains(HealthPermission.getReadPermission(ExerciseSessionRecord::class)))
+        assertTrue(perms.contains(HealthPermission.getReadPermission(BloodPressureRecord::class)))
+        assertTrue(perms.contains(HealthPermission.getReadPermission(BloodGlucoseRecord::class)))
+        assertTrue(perms.contains(HealthPermission.getReadPermission(BodyTemperatureRecord::class)))
+        assertTrue(perms.contains(HealthPermission.getReadPermission(Vo2MaxRecord::class)))
+        assertTrue(perms.contains(HealthPermission.getReadPermission(ElevationGainedRecord::class)))
     }
 }

@@ -4,6 +4,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="?android:attr/windowBackground"
     tools:context="nodomain.freeyourgadget.gadgetbridge.activities.ContactPickerActivity">
 
     <androidx.recyclerview.widget.RecyclerView
@@ -11,7 +12,9 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingTop="6dp"
+        android:overScrollMode="never"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="10dp"
         android:paddingBottom="88dp" />
 
     <ProgressBar
@@ -19,6 +22,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
+        android:indeterminateTint="@color/vb_button_primary_bg"
         android:visibility="gone" />
 
     <LinearLayout
@@ -35,13 +39,14 @@
             android:id="@+id/contact_picker_empty_text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:alpha="0.6"
             android:gravity="center"
-            android:textSize="16sp"
+            android:textColor="@color/vb_ink3"
+            android:textSize="15sp"
             tools:text="@string/permission_not_granted_contacts" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/contact_picker_open_settings"
+            style="@style/Widget.VitaBridge.Button.Secondary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
@@ -53,8 +58,10 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
+        android:layout_margin="20dp"
         android:contentDescription="@string/done"
         android:visibility="gone"
-        app:srcCompat="@drawable/ic_done" />
+        app:backgroundTint="@color/vb_button_primary_bg"
+        app:srcCompat="@drawable/ic_done"
+        app:tint="@color/vb_button_primary_ink" />
 </FrameLayout>

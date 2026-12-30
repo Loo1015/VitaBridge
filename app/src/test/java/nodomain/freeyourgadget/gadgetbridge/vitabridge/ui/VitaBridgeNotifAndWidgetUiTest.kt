@@ -44,7 +44,7 @@ class VitaBridgeNotifAndWidgetUiTest : TestBase() {
 
     private val repoRoot: File = locateRepoRoot()
     private val mainLayouts = File(repoRoot, "app/src/main/res/layout")
-    private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
+    private val vitaLayouts = File(repoRoot, "app/src/main/res/layout")
 
     @Test
     fun batch4OverridesPreserveUpstreamIdsAndEnforceDirectionAGuards() {

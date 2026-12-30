@@ -69,7 +69,6 @@ class VitaBridgeButtonsTest {
 
     @Test
     fun BackupAndMigrateButtonsUseSlimPills() {
-        assumeTrue(BuildConfig.FLAVOR == "vitabridge")
         val layout = LayoutInflater.from(context()).inflate(R.layout.activity_data_management, null)
         val buttonIds = listOf(
             R.id.backupToZipButton, R.id.restoreFromZipButton, R.id.vendorImportButton,
@@ -140,7 +139,6 @@ class VitaBridgeButtonsTest {
 
     @Test
     fun authKeySecondaryFetchButtonIsFlatOutlinedAndMatchesSlimPillGeometry() {
-        assumeTrue(BuildConfig.FLAVOR == "vitabridge")
         val layout = LayoutInflater.from(context()).inflate(R.layout.activity_auth_key, null)
         val button = layout.findViewById<MaterialButton>(R.id.vb_auth_key_cloud_fetch_button)
         measureAndLayout(button)
@@ -288,7 +286,6 @@ class VitaBridgeButtonsTest {
 
     @Test
     fun xmlButtonStylesNeverResolveToMagentaInLightOrDarkTheme() {
-        assumeTrue(BuildConfig.FLAVOR == "vitabridge")
         val app = RuntimeEnvironment.getApplication()
         val stateSets = listOf(
             "default" to intArrayOf(),

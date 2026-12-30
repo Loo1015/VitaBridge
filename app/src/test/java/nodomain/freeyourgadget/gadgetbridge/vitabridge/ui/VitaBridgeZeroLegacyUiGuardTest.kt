@@ -31,7 +31,7 @@ class VitaBridgeZeroLegacyUiGuardTest {
     private val mainJavaRoot = File(repoRoot, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge")
     private val vitaJavaRoot = File(mainJavaRoot, "vitabridge")
     private val mainLayouts = File(repoRoot, "app/src/main/res/layout")
-    private val vitaLayouts = File(repoRoot, "app/src/vitabridge/res/layout")
+    private val vitaLayouts = File(repoRoot, "app/src/main/res/layout")
 
     @Test
     fun batch2bLayoutOverridesExistPreserveIdsAndUseDirectionATokens() {
@@ -40,7 +40,7 @@ class VitaBridgeZeroLegacyUiGuardTest {
             val overrideFile = File(vitaLayouts, name)
             val originalFile = File(mainLayouts, name)
             if (!overrideFile.isFile) {
-                offenders += "$name: missing override under app/src/vitabridge/res/layout/"
+                offenders += "$name: missing override under app/src/main/res/layout/"
                 continue
             }
             if (!originalFile.isFile) {
@@ -150,7 +150,7 @@ class VitaBridgeZeroLegacyUiGuardTest {
             }
             for (layout in layouts.sorted()) {
                 if (!File(vitaLayouts, layout).isFile) {
-                    offenders += "$activityName: missing Direction A override app/src/vitabridge/res/layout/$layout"
+                    offenders += "$activityName: missing Direction A override app/src/main/res/layout/$layout"
                 }
             }
         }
