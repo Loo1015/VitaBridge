@@ -65,6 +65,7 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.externalevents.TimeChangeReceiver
 import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
+import nodomain.freeyourgadget.gadgetbridge.util.permissions.GBPermission
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.AppTheme
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeEntryPoint
 import nodomain.freeyourgadget.gadgetbridge.util.ui.data.ThemeSettingsDataSource
@@ -206,6 +207,9 @@ class VitaBridgeSettingsGroupActivity : AppCompatActivity() {
             notifCard, settingsTitle(Entry.CALLS), callsEnabled, getString(R.string.vb_settings_notification_calls_hint),
         ) { checked ->
             prefs.edit { putString("notification_mode_calls", if (checked) "always" else "never") }
+            if (checked && !GBPermission.CALLS.isGranted(this)) {
+                GBPermission.CALLS.request(this)
+            }
         }
         anchorRows[Entry.CALLS] = calls.parent as View
         page.divider(notifCard)
