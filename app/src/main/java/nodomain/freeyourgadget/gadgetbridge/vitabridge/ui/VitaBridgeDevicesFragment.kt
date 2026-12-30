@@ -112,6 +112,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ScalePowerPolicy
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothBondHelper
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthReader
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHealthStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
@@ -202,6 +203,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     private var grantedHcTypes: Int = -1
     private var hcPermissionLoaded = false
     private var hiddenSectionExpanded = false
+    private var archivedSectionExpanded = false
     private var cachedSecretStore: VitaBridgeSecretStore? = null
     private val renderHandler = Handler(Looper.getMainLooper())
     private val renderCoalescer = DevicesRenderCoalescer(
@@ -840,6 +842,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         val binding = _binding ?: return
         val ctx = context ?: return
         val devices = GBApplication.app().deviceManager.devices
+            .filterNot { VitaBridgeDeviceArchiveManager.isArchived(ctx, it.address) }
         val prefs = VitaBridgePrefs(ctx)
         val store = VitaBridgeHealthStore(ctx)
         val cloudSession = readCloudSession(ctx)
@@ -1223,7 +1226,10 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
 
         val prefs = VitaBridgePrefs(ctx)
         val devices = GBApplication.app().deviceManager.devices
-        val (dormantScales, alwaysOn) = devices.partition(VitaBridgeScalePowerManager::isScaleDevice)
+        val (archivedDevices, activeDevices) = devices.partition {
+            VitaBridgeDeviceArchiveManager.isArchived(ctx, it.address)
+        }
+        val (dormantScales, alwaysOn) = activeDevices.partition(VitaBridgeScalePowerManager::isScaleDevice)
 
         val orderedAll = alwaysOn + dormantScales
         val visibleDevices = orderedAll.filterNot { prefs.isDeviceHidden(it.address) }
@@ -1266,6 +1272,9 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
                 (invokeDebugSandboxHook("buildEmptyStateCard", Context::class.java, ctx) as? View)
                     ?.let(container::addView)
             }
+            if (archivedDevices.isNotEmpty()) {
+                container.addView(buildArchivedDevicesCard(ctx, archivedDevices, topMarginDp = 16))
+            }
             return
         }
 
@@ -1276,20 +1285,84 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             container.addView(buildDeviceStitchedModule(ctx, dev, isScale, store, prefs, topMarginDp))
         }
 
-        if (hiddenDevices.isEmpty()) return
+        if (hiddenDevices.isNotEmpty()) {
+            val (hiddenCard, hiddenRows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.SURFACE)
+            hiddenCard.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                marginStart = dp(16)
+                marginEnd = dp(16)
+                topMargin = dp(if (visibleDevices.isEmpty()) 0 else 16)
+            }
 
-        val (hiddenCard, hiddenRows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.SURFACE)
-        hiddenCard.layoutParams = LinearLayout.LayoutParams(
+            // Collapsible hidden-devices footer row
+            val footer = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                minimumHeight = dp(48)
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                VitaBridgeUiMode.applyRippleForeground(this)
+                setOnClickListener {
+                    hiddenSectionExpanded = !hiddenSectionExpanded
+                    renderMyDevicesCard()
+                }
+            }
+            footer.addView(
+                TextView(ctx).apply {
+                    text = resources.getQuantityString(
+                        R.plurals.vb_r2_dev_hidden_devices_count,
+                        hiddenDevices.size,
+                        hiddenDevices.size,
+                    )
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+            )
+            footer.addView(
+                TextView(ctx).apply {
+                    text = if (hiddenSectionExpanded) requireContext().getString(R.string.vb_ui_s_5d581564) else requireContext().getString(R.string.vb_ui_s_b0e24833)
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
+                }
+            )
+            hiddenRows.addView(footer)
+
+            if (hiddenSectionExpanded) {
+                hiddenDevices.forEach { dev ->
+                    hiddenRows.addView(buildHiddenDeviceRow(ctx, dev, prefs))
+                }
+            }
+            container.addView(hiddenCard)
+        }
+
+        if (archivedDevices.isNotEmpty()) {
+            val topMargin = if (visibleDevices.isEmpty() && hiddenDevices.isEmpty()) 0 else 16
+            container.addView(buildArchivedDevicesCard(ctx, archivedDevices, topMarginDp = topMargin))
+        }
+    }
+
+    private fun buildArchivedDevicesCard(
+        ctx: Context,
+        archivedDevices: List<GBDevice>,
+        topMarginDp: Int,
+    ): View {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(ctx, VitaBridgeSurfaces.Level.SURFACE)
+        card.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply {
             marginStart = dp(16)
             marginEnd = dp(16)
-            topMargin = dp(if (visibleDevices.isEmpty()) 0 else 16)
+            topMargin = dp(topMarginDp)
         }
 
-        // Collapsible hidden-devices footer row
-        val footer = LinearLayout(ctx).apply {
+        val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
@@ -1298,38 +1371,86 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             setPadding(dp(14), dp(11), dp(14), dp(11))
             VitaBridgeUiMode.applyRippleForeground(this)
             setOnClickListener {
-                hiddenSectionExpanded = !hiddenSectionExpanded
+                archivedSectionExpanded = !archivedSectionExpanded
                 renderMyDevicesCard()
             }
         }
-        footer.addView(
+        header.addView(
             TextView(ctx).apply {
-                text = resources.getQuantityString(
-                    R.plurals.vb_r2_dev_hidden_devices_count,
-                    hiddenDevices.size,
-                    hiddenDevices.size,
-                )
+                text = getString(R.string.vb_devices_archived_header, archivedDevices.size)
                 textSize = 12f
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
         )
-        footer.addView(
+        header.addView(
             TextView(ctx).apply {
-                text = if (hiddenSectionExpanded) requireContext().getString(R.string.vb_ui_s_5d581564) else requireContext().getString(R.string.vb_ui_s_b0e24833)
+                text = if (archivedSectionExpanded) getString(R.string.vb_ui_s_5d581564) else getString(R.string.vb_ui_s_b0e24833)
                 textSize = 12f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(ctx, R.color.vb_teal_ink))
             }
         )
-        hiddenRows.addView(footer)
+        rows.addView(header)
 
-        if (hiddenSectionExpanded) {
-            hiddenDevices.forEach { dev ->
-                hiddenRows.addView(buildHiddenDeviceRow(ctx, dev, prefs))
+        if (archivedSectionExpanded) {
+            archivedDevices.forEach { dev ->
+                rows.addView(buildArchivedDeviceRow(ctx, dev))
             }
         }
-        container.addView(hiddenCard)
+        return card
+    }
+
+    private fun buildArchivedDeviceRow(ctx: Context, dev: GBDevice): View {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(ctx, v) }
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(52)
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+        }
+        val textCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        textCol.addView(
+            TextView(ctx).apply {
+                text = dev.aliasOrName
+                textSize = 13.5f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink2))
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+        )
+        textCol.addView(
+            TextView(ctx).apply {
+                text = getString(R.string.vb_devices_archived_row_subtitle)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(ctx, R.color.vb_ink3))
+            }
+        )
+        row.addView(textCol)
+        row.addView(
+            VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_archived_repair_action),
+                tone = VitaBridgeButtons.Tone.TONAL,
+                onClick = { startActivity(Intent(ctx, DiscoveryActivityV2::class.java)) },
+            ).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(8)
+            }
+        )
+        row.addView(
+            VitaBridgeButtons.rowCapsule(
+                ctx,
+                getString(R.string.vb_devices_archived_delete_action),
+                tone = VitaBridgeButtons.Tone.DANGER_TONAL,
+                onClick = { confirmPermanentDeleteDevice(ctx, dev) },
+            ).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(6)
+            }
+        )
+        return row
     }
 
     private fun buildDeviceStitchedModule(
@@ -3207,11 +3328,50 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
     }
 
     private fun confirmRemoveDevice(ctx: Context, device: GBDevice) {
+        val subtitle = if (isDeviceConnectable(device)) {
+            getString(R.string.vb_devices_remove_choice_subtitle_yield_tip)
+        } else {
+            getString(R.string.vb_devices_remove_choice_subtitle)
+        }
+        VitaBridgeDialogs.showSingleChoice(
+            context = ctx,
+            title = getString(R.string.vb_devices_remove_choice_title, device.aliasOrName),
+            subtitle = subtitle,
+            items = listOf(
+                VitaBridgeDialogs.ChoiceItem(
+                    label = getString(R.string.vb_devices_remove_opt_keep_title),
+                    subtitle = getString(R.string.vb_devices_remove_opt_keep_desc),
+                ),
+                VitaBridgeDialogs.ChoiceItem(
+                    label = getString(R.string.vb_devices_remove_opt_delete_title),
+                    subtitle = getString(R.string.vb_devices_remove_opt_delete_desc),
+                ),
+            ),
+            selectedIndex = 0,
+            positiveLabel = getString(R.string.vb_devices_remove_choice_continue),
+        ) { selected ->
+            if (selected == 0) {
+                tileEditState.discard(device.address)
+                if (editingTileAddress == device.address) {
+                    dismissTilePicker()
+                    editingTileAddress = null
+                    updateTileEditBar()
+                }
+                VitaBridgeDeviceArchiveManager.archiveAndUnpair(ctx, device)
+                GB.toast(ctx, getString(R.string.vb_devices_archived_toast, device.aliasOrName), Toast.LENGTH_SHORT, GB.INFO)
+                renderAll()
+            } else {
+                confirmPermanentDeleteDevice(ctx, device)
+            }
+        }
+    }
+
+    private fun confirmPermanentDeleteDevice(ctx: Context, device: GBDevice) {
         VitaBridgeDialogs.showConfirm(
             ctx,
-            getText(R.string.vb_devices_remove_pairing),
-            getString(R.string.vb_devices_remove_pairing_message, device.aliasOrName),
-            getText(R.string.vb_devices_remove_pairing),
+            getString(R.string.vb_devices_permanent_delete_title, device.aliasOrName),
+            getString(R.string.vb_devices_permanent_delete_message, device.aliasOrName),
+            getText(R.string.vb_devices_permanent_delete_confirm),
             destructive = true,
         ) {
             tileEditState.discard(device.address)

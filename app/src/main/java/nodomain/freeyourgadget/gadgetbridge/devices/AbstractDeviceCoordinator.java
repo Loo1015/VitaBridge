@@ -301,6 +301,8 @@ public abstract class AbstractDeviceCoordinator implements DeviceCoordinator {
         if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
             nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
                     .clearYield(GBApplication.appOrNull(), gbDevice.getAddress());
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager
+                    .unarchive(GBApplication.appOrNull(), gbDevice.getAddress());
         }
         if (gbDevice.isConnected() || gbDevice.isConnecting()) {
             prepareDeviceForDeletion(gbDevice);

@@ -534,6 +534,7 @@ object VitaBridgeScalePowerManager {
                 val address = dev.address
                 if (!isScaleDevice(dev) || address.isNullOrBlank()) return@filter false
                 if (VitaBridgeBluetoothYieldManager.isYielded(appCtx, address)) return@filter false
+                if (VitaBridgeDeviceArchiveManager.isArchived(appCtx, address)) return@filter false
                 val normAddr = normalizeAddress(address)
                 val policy = loadPolicy(appCtx, normAddr)
                 shouldAllowReconnectAt(policy, nowMs, nowTime, tempWakeUntilMs[normAddr] ?: 0L)

@@ -143,6 +143,10 @@ public class DeviceManager {
                             deviceList.add(dev);
                             newDevice = true;
                         }
+                        if (dev.isConnecting() || dev.isConnected() || dev.isInitialized()) {
+                            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager
+                                    .unarchive(context, dev.getAddress());
+                        }
                         if (dev.isInitialized()) {
                             scheduleDeviceMetadataPersist(dev, newDevice);
                         }

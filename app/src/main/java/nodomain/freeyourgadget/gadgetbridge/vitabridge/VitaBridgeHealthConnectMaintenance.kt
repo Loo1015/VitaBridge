@@ -48,6 +48,8 @@ import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.Vo2MaxRecord
 import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
@@ -64,6 +66,9 @@ import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectPerm
 import nodomain.freeyourgadget.gadgetbridge.util.healthconnect.HealthConnectSyncWorker
 import org.slf4j.LoggerFactory
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlin.reflect.KClass
 
 /**
@@ -254,6 +259,123 @@ object VitaBridgeHealthConnectMaintenance {
             .addTag(HEALTH_CONNECT_SYNC_WORKER_TAG)
             .build()
 
+    }
+
+    data class RebuildRiskReport(
+        val earliestHcDate: LocalDate?,
+        val earliestLocalDate: LocalDate?,
+        val olderDaysInHc: Long,
+    ) {
+        val hasDataLossRisk: Boolean
+            get() = olderDaysInHc >= 2L
+    }
+
+    internal fun evaluateRebuildRisk(
+        earliestHcDate: LocalDate?,
+        earliestLocalDate: LocalDate?,
+    ): RebuildRiskReport {
+        if (earliestHcDate == null) {
+            return RebuildRiskReport(null, earliestLocalDate, 0L)
+        }
+        if (earliestLocalDate == null) {
+            return RebuildRiskReport(earliestHcDate, null, Long.MAX_VALUE / 4L)
+        }
+        val olderDays = ChronoUnit.DAYS.between(earliestHcDate, earliestLocalDate).coerceAtLeast(0L)
+        return RebuildRiskReport(earliestHcDate, earliestLocalDate, olderDays)
+    }
+
+    /**
+     * Checks whether Health Connect holds own-origin records significantly older than our local
+     * data before running a destructive rebuild, preventing accidental erasure of recovered history.
+     */
+    suspend fun inspectRebuildDataLossRisk(
+        context: Context,
+        healthConnectClient: HealthConnectClient,
+        scope: RebuildScope,
+        zone: ZoneId = ZoneId.systemDefault(),
+        nowProvider: () -> Instant = { Instant.now() },
+    ): RebuildRiskReport {
+        val granted = runCatching { healthConnectClient.permissionController.getGrantedPermissions() }
+            .getOrDefault(emptySet())
+        val ownOrigin = setOf(DataOrigin(context.packageName))
+        val filter = TimeRangeFilter.between(Instant.ofEpochSecond(1_420_070_400L), nowProvider().plusSeconds(86_400L))
+
+        val representativeClasses: List<KClass<out Record>> = when (scope) {
+            RebuildScope.BODY_WEIGHT, RebuildScope.BODY_COMPOSITION_AND_BMR -> listOf(WeightRecord::class)
+            RebuildScope.SLEEP -> listOf(SleepSessionRecord::class)
+            RebuildScope.ALL -> listOf(StepsRecord::class, SleepSessionRecord::class, WeightRecord::class)
+        }
+
+        var earliestHc: LocalDate? = null
+        for (klass in representativeClasses) {
+            if (HealthPermission.getReadPermission(klass) !in granted) continue
+            val earliest = runCatching {
+                val res = healthConnectClient.readRecords(
+                    ReadRecordsRequest(
+                        recordType = klass,
+                        timeRangeFilter = filter,
+                        dataOriginFilter = ownOrigin,
+                        ascendingOrder = true,
+                        pageSize = 1,
+                    )
+                )
+                val first = res.records.firstOrNull() ?: return@runCatching null
+                val instant = when (first) {
+                    is StepsRecord -> first.startTime
+                    is SleepSessionRecord -> first.startTime
+                    is WeightRecord -> first.time
+                    else -> null
+                } ?: return@runCatching null
+                instant.atZone(zone).toLocalDate()
+            }.getOrNull()
+            if (earliest != null && (earliestHc == null || earliest.isBefore(earliestHc))) {
+                earliestHc = earliest
+            }
+        }
+
+        val earliestLocal = runCatching {
+            var best: LocalDate? = null
+            // Check standalone imported history batches first.
+            val importedMin = nodomain.freeyourgadget.gadgetbridge.vitabridge.migration.VitaBridgeImportedHistoryDb
+                .getInstance(context)
+                .listBatches()
+                .mapNotNull { it.dateMin?.let { d -> runCatching { LocalDate.parse(d) }.getOrNull() } }
+                .minOrNull()
+            if (importedMin != null) best = importedMin
+
+            // Check HealthConnectSyncState earliest synced timestamp per device as a cheap lower bound?
+            // No, read earliest local activity/sleep/weight sample directly from active devices.
+            val devices = GBApplication.appOrNull()?.deviceManager?.devices.orEmpty()
+            if (devices.isNotEmpty()) {
+                GBApplication.acquireDbReadOnly().use { db ->
+                    val session = db.daoSession
+                    for (dev in devices) {
+                        val coord = runCatching { dev.deviceCoordinator }.getOrNull() ?: continue
+                        val startSec = when (scope) {
+                            RebuildScope.BODY_WEIGHT, RebuildScope.BODY_COMPOSITION_AND_BMR -> {
+                                runCatching {
+                                    coord.getWeightSampleProvider(dev, session)
+                                        ?.getFirstTimeSample()?.timestamp?.div(1000L)
+                                }.getOrNull()
+                            }
+                            RebuildScope.SLEEP, RebuildScope.ALL -> {
+                                runCatching {
+                                    coord.getSampleProvider(dev, session)
+                                        ?.getFirstActivitySample()?.timestamp?.toLong()
+                                }.getOrNull()
+                            }
+                        }
+                        if (startSec != null && startSec > 0L) {
+                            val d = Instant.ofEpochSecond(startSec).atZone(zone).toLocalDate()
+                            if (best == null || d.isBefore(best)) best = d
+                        }
+                    }
+                }
+            }
+            best
+        }.getOrNull()
+
+        return evaluateRebuildRisk(earliestHc, earliestLocal)
     }
 
     /**

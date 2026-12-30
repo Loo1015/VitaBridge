@@ -168,7 +168,9 @@ public abstract class AbstractDeviceSupport implements DeviceSupport {
     @Override
     public boolean getAutoReconnect() {
         return this.autoReconnect
-                && !(VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(gbDevice));
+                && !(VitaBridgeUiMode.isEnabled()
+                && (VitaBridgeBluetoothYieldManager.isYielded(gbDevice)
+                || nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(gbDevice)));
     }
 
     @Override

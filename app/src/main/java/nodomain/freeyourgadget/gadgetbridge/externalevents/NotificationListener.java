@@ -440,7 +440,8 @@ public class NotificationListener extends NotificationListenerService {
                 final boolean eligible = VitaBridgeNotificationWatchdog.isEligibleForAutoRevive(
                         dev.getDeviceCoordinator().isConnectable(),
                         VitaBridgeScalePowerManager.isScaleDevice(dev),
-                        VitaBridgeBluetoothYieldManager.isYielded(this, dev.getAddress()),
+                        VitaBridgeBluetoothYieldManager.isYielded(this, dev.getAddress())
+                                || nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, dev.getAddress()),
                         prefs.getAutoReconnect(dev),
                         reconnectOnlyToConnected,
                         lastDeviceAddresses != null && lastDeviceAddresses.contains(dev.getAddress()),

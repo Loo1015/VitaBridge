@@ -33,6 +33,8 @@
     <string name="vb_r2_hc_rebuild_next">下一步</string>
     <string name="vb_r2_hc_rebuild_confirm_title">确认清理并重建「%1$s」？</string>
     <string name="vb_r2_hc_rebuild_confirm_msg">将删除 VitaBridge 在 Health Connect 中写入的该类旧记录，重置同步游标，并立即按当前本地数据与最新校准结果重新写入。本地历史与其他应用数据均不受影响。</string>
+    <string name="vb_r2_hc_rebuild_risk_confirm_msg">⚠️ 检测到 Health Connect 中的历史数据（最早 %1$s）早于本机当前记录（最早 %2$s）！\n\n继续重建会先删除这些更早的 Health Connect 记录，并用当前残缺的本地数据重传，可能导致历史永久丢失。\n\n强烈建议先取消，返回上一页执行「从 Health Connect 恢复历史」后再考虑重建。</string>
+    <string name="vb_r2_hc_rebuild_risk_local_empty">无记录</string>
     <string name="vb_r2_hc_rebuild_confirm_positive">确认重建</string>
     <string name="vb_r2_hc_rebuild_started">已开始清理旧记录并重新写入 Health Connect…</string>
     <string name="vb_r2_hc_rebuild_cleaning_progress">正在清理 VitaBridge 写入的旧 Health Connect 记录…</string>

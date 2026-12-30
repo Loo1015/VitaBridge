@@ -133,7 +133,9 @@ class VitaBridgeWeatherWorker(context: Context, parameters: WorkerParameters) : 
                 }
                 val (lastPush, previousLocationName) = VitaBridgeWeatherPolicy.getLastPushSummary(context)
                 if (!manual && GBApplication.app().deviceManager.devices.none {
-                        it.isInitialized && it.deviceCoordinator.supportsWeather(it)
+                        it.isInitialized &&
+                            !VitaBridgeDeviceArchiveManager.isArchived(context, it.address) &&
+                            it.deviceCoordinator.supportsWeather(it)
                     }) return@withLock false
 
                 val autoLocation = prefs.getBoolean(AUTO_LOCATION, false)

@@ -33,6 +33,8 @@
     <string name="vb_r2_hc_rebuild_next">Continue</string>
     <string name="vb_r2_hc_rebuild_confirm_title">Rebuild %1$s?</string>
     <string name="vb_r2_hc_rebuild_confirm_msg">Deletes Health Connect records written by VitaBridge in this category, resets the sync cursor, and immediately re-exports clean local data. Local history and other apps\' data stay untouched.</string>
+    <string name="vb_r2_hc_rebuild_risk_confirm_msg">⚠️ Health Connect has older history (%1$s) than your local database (%2$s).\n\nRebuilding now will delete those older Health Connect records and overwrite them with incomplete local data.\n\nCancel and run “Recover History from Health Connect” first to keep your history safe.</string>
+    <string name="vb_r2_hc_rebuild_risk_local_empty">none</string>
     <string name="vb_r2_hc_rebuild_confirm_positive">Clean &amp; rebuild</string>
     <string name="vb_r2_hc_rebuild_started">Cleaning old Health Connect records and re-exporting…</string>
     <string name="vb_r2_hc_rebuild_cleaning_progress">Cleaning old VitaBridge Health Connect records…</string>

@@ -85,7 +85,10 @@ object VitaBridgeNotificationBuilder {
     fun build(devices: List<GBDevice>, context: Context): Notification {
         // Transient scales (temporarily awake for a weigh-in) must never appear in or
         // change the persistent notification.
-        val displayDevices = devices.filter { !VitaBridgeScalePowerManager.isScaleDevice(it) }
+        val displayDevices = devices.filter {
+            !VitaBridgeScalePowerManager.isScaleDevice(it) &&
+                !nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(context, it.address)
+        }
 
         val builder = NotificationCompat.Builder(
             context,

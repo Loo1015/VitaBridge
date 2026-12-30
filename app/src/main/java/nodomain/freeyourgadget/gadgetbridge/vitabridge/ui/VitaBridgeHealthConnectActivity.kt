@@ -474,14 +474,39 @@ class VitaBridgeHealthConnectActivity : AppCompatActivity() {
             positiveLabel = getString(R.string.vb_r2_hc_rebuild_next),
         ) { idx ->
             val (scope, label) = scopes.getOrNull(idx) ?: return@showSingleChoice
-            VitaBridgeDialogs.showConfirm(
-                context = this,
-                title = getString(R.string.vb_r2_hc_rebuild_confirm_title, label),
-                message = getString(R.string.vb_r2_hc_rebuild_confirm_msg),
-                positiveLabel = getString(R.string.vb_r2_hc_rebuild_confirm_positive),
-                destructive = true,
-            ) {
-                enqueueRebuild(scope)
+            lifecycleScope.launch {
+                val risk = withContext(Dispatchers.IO) {
+                    val client = HealthConnectClientProvider.healthConnectInit(this@VitaBridgeHealthConnectActivity)
+                        ?: return@withContext null
+                    runCatching {
+                        VitaBridgeHealthConnectMaintenance.inspectRebuildDataLossRisk(
+                            context = this@VitaBridgeHealthConnectActivity,
+                            healthConnectClient = client,
+                            scope = scope,
+                        )
+                    }.getOrNull()
+                }
+                if (isFinishing) return@launch
+                val message = if (risk != null && risk.hasDataLossRisk && risk.earliestHcDate != null) {
+                    val localStr = risk.earliestLocalDate?.toString()
+                        ?: getString(R.string.vb_r2_hc_rebuild_risk_local_empty)
+                    getString(
+                        R.string.vb_r2_hc_rebuild_risk_confirm_msg,
+                        risk.earliestHcDate.toString(),
+                        localStr,
+                    )
+                } else {
+                    getString(R.string.vb_r2_hc_rebuild_confirm_msg)
+                }
+                VitaBridgeDialogs.showConfirm(
+                    context = this@VitaBridgeHealthConnectActivity,
+                    title = getString(R.string.vb_r2_hc_rebuild_confirm_title, label),
+                    message = message,
+                    positiveLabel = getString(R.string.vb_r2_hc_rebuild_confirm_positive),
+                    destructive = true,
+                ) {
+                    enqueueRebuild(scope)
+                }
             }
         }
     }

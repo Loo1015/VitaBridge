@@ -294,7 +294,9 @@ object VitaBridgeWeatherFetcher {
             @Suppress("DEPRECATION")
             Weather.setWeatherSpec(listOf(spec))
             val targets = GBApplication.app().deviceManager.devices.filter {
-                it.isInitialized && it.deviceCoordinator.supportsWeather(it)
+                it.isInitialized &&
+                    !VitaBridgeDeviceArchiveManager.isArchived(context, it.address) &&
+                    it.deviceCoordinator.supportsWeather(it)
             }
             for (device in targets) GBApplication.deviceService(device).onSendWeather()
             if (targets.isNotEmpty()) {
