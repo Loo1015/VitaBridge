@@ -259,9 +259,9 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                 renderFileCard()
             }
             Outlet.WEBHOOK -> {
-                renderWebhookAiQuickSetupSection()
                 addSectionTitle(getString(R.string.vb_ui_s_a2e8d1cf), getString(R.string.vb_ui_s_eca9e255), outletPanel)
                 renderWebhookCard()
+                renderWebhookAiQuickSetupSection()
             }
         }
     }
@@ -1671,12 +1671,12 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         val prefs = VitaBridgePrefs(this)
         val health = VitaBridgeHealthStore(this).getSinkHealth(VitaBridgePrefs.SINK_WEBHOOK)
         val hasUrl = prefs.webhookUrl.isNotBlank()
-        val expanded = aiGuideExpanded ?: !hasUrl
+        val expanded = aiGuideExpanded ?: false
         val netEnabled = BuildConfig.INTERNET_ACCESS
 
         addSectionTitle(
             getString(R.string.vb_webhook_ai_section_title),
-            if (hasUrl) null else getString(R.string.vb_webhook_ai_section_subtitle),
+            if (expanded) getString(R.string.vb_webhook_ai_section_subtitle) else null,
             outletPanel,
         )
 
@@ -1686,25 +1686,23 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             VitaBridgeRows.IconBadge(iconRes, R.color.vb_teal_ink, R.color.vb_teal_tint)
         }
 
-        if (hasUrl) {
-            box.addView(VitaBridgeRows.row(
-                this,
-                title = getString(R.string.vb_webhook_ai_toggle_title),
-                subtitle = getString(
-                    if (expanded) R.string.vb_webhook_ai_toggle_subtitle_expanded
-                    else R.string.vb_webhook_ai_toggle_subtitle_collapsed,
-                ),
-                badge = tealBadge(R.drawable.ic_vb_code),
-                value = getString(if (expanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
-                showChevron = true,
-            ) {
-                aiGuideExpanded = !expanded
-                renderOutletPanel()
-            }.root)
-        }
+        box.addView(VitaBridgeRows.row(
+            this,
+            title = getString(R.string.vb_webhook_ai_toggle_title),
+            subtitle = getString(
+                if (expanded) R.string.vb_webhook_ai_toggle_subtitle_expanded
+                else R.string.vb_webhook_ai_toggle_subtitle_collapsed,
+            ),
+            badge = tealBadge(R.drawable.ic_vb_code),
+            value = getString(if (expanded) R.string.vb_webhook_ai_collapse else R.string.vb_webhook_ai_expand),
+            showChevron = true,
+        ) {
+            aiGuideExpanded = !expanded
+            renderOutletPanel()
+        }.root)
 
         if (expanded) {
-            if (hasUrl) VitaBridgeSurfaces.addDivider(box)
+            VitaBridgeSurfaces.addDivider(box)
 
             val step1Tone = if (!hasUrl && !promptCopiedThisSession) {
                 VitaBridgeButtons.Tone.PRIMARY
@@ -1988,6 +1986,18 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
         }
     }
 
+    private fun webhookRecordTypeLabel(typeKey: String): String = when (typeKey) {
+        "active_calories_burned" -> getString(R.string.vb_webhook_type_active_calories)
+        "total_calories_burned" -> getString(R.string.vb_webhook_type_total_calories)
+        "steps" -> getString(R.string.vb_webhook_type_steps)
+        "distance" -> getString(R.string.vb_webhook_type_distance)
+        "heart_rate" -> getString(R.string.vb_webhook_type_heart_rate)
+        "speed" -> getString(R.string.vb_webhook_type_speed)
+        "elevation_gained" -> getString(R.string.vb_webhook_type_elevation)
+        "hydration" -> getString(R.string.vb_webhook_type_hydration)
+        else -> typeKey
+    }
+
     private fun buildWebhookAdvancedSummary(prefs: VitaBridgePrefs, secrets: VitaBridgeSecretStore): String {
         val interval = VitaBridgeUiMode.formatIntervalMinutes(this, prefs.webhookIntervalMinutes)
         if (prefs.isCloudWebhook) {
@@ -2001,7 +2011,14 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
             hasHmac -> R.string.vb_webhook_advanced_summary_hmac
             else -> R.string.vb_webhook_advanced_summary_none
         }
-        return getString(resId, interval)
+        val base = getString(resId, interval)
+        return when {
+            prefs.webhookPayloadMode == VitaBridgePrefs.WEBHOOK_MODE_SUMMARY ->
+                "$base · ${getString(R.string.vb_webhook_payload_mode_summary_short)}"
+            prefs.webhookExcludedRecordTypes.isNotEmpty() ->
+                "$base · ${getString(R.string.vb_webhook_excluded_types_short, prefs.webhookExcludedRecordTypes.size)}"
+            else -> base
+        }
     }
 
     private fun renderWebhookCard() {
@@ -2130,6 +2147,65 @@ class VitaBridgeDataOutletsActivity : AppCompatActivity() {
                     renderAll()
                 }
             }.root)
+
+            if (!prefs.isCloudWebhook) {
+                VitaBridgeSurfaces.addDivider(box)
+                val isSummary = prefs.webhookPayloadMode == VitaBridgePrefs.WEBHOOK_MODE_SUMMARY
+                box.addView(VitaBridgeRows.row(
+                    this,
+                    title = getString(R.string.vb_webhook_payload_mode_title),
+                    subtitle = getString(
+                        if (isSummary) R.string.vb_webhook_payload_mode_summary
+                        else R.string.vb_webhook_payload_mode_raw,
+                    ),
+                ) {
+                    val modeOptions = listOf(
+                        getString(R.string.vb_webhook_payload_mode_raw) to VitaBridgePrefs.WEBHOOK_MODE_RAW,
+                        getString(R.string.vb_webhook_payload_mode_summary) to VitaBridgePrefs.WEBHOOK_MODE_SUMMARY,
+                    )
+                    showSingleChoice(
+                        getString(R.string.vb_webhook_payload_mode_title),
+                        modeOptions.map { it.first },
+                        if (isSummary) 1 else 0,
+                    ) { idx ->
+                        prefs.webhookPayloadMode = modeOptions[idx].second
+                        renderOutletPanel()
+                    }
+                }.root)
+
+                if (!isSummary) {
+                    VitaBridgeSurfaces.addDivider(box)
+                    val filterable = VitaBridgePrefs.WEBHOOK_FILTERABLE_RECORD_TYPES
+                    val excluded = prefs.webhookExcludedRecordTypes.intersect(filterable.toSet())
+                    val excludedSub = if (excluded.isEmpty()) {
+                        getString(R.string.vb_webhook_excluded_types_none)
+                    } else {
+                        getString(
+                            R.string.vb_webhook_excluded_types_count,
+                            excluded.size,
+                            filterable.filter { it in excluded }.joinToString(" · ") { webhookRecordTypeLabel(it) },
+                        )
+                    }
+                    box.addView(VitaBridgeRows.row(
+                        this,
+                        title = getString(R.string.vb_webhook_excluded_types_title),
+                        subtitle = excludedSub,
+                    ) {
+                        val checked = BooleanArray(filterable.size) { filterable[it] in excluded }
+                        VitaBridgeDialogs.showMultiChoice(
+                            this,
+                            getText(R.string.vb_webhook_excluded_types_title),
+                            filterable.map { VitaBridgeDialogs.ChoiceItem(webhookRecordTypeLabel(it)) },
+                            checked,
+                            positiveLabel = getText(R.string.vb_ui_s_fadf24db),
+                        ) { chosen ->
+                            val next = filterable.filterIndexed { i, _ -> chosen[i] }.toSet()
+                            prefs.webhookExcludedRecordTypes = next
+                            renderOutletPanel()
+                        }
+                    }.root)
+                }
+            }
         }
 
         box.addView(statusContainer)

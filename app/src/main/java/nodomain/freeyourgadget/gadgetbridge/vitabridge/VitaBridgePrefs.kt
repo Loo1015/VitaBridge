@@ -808,6 +808,22 @@ class VitaBridgePrefs @JvmOverloads constructor(
         get() = prefs.getString(PREF_WEBHOOK_INTERVAL_MINUTES, "60")?.toIntOrNull()?.coerceAtLeast(15) ?: 60
         set(value) = prefs.edit { putString(PREF_WEBHOOK_INTERVAL_MINUTES, value.coerceAtLeast(15).toString()) }
 
+    var webhookPayloadMode: String
+        get() = when (prefs.getString(PREF_WEBHOOK_PAYLOAD_MODE, WEBHOOK_MODE_RAW)) {
+            WEBHOOK_MODE_SUMMARY -> WEBHOOK_MODE_SUMMARY
+            else -> WEBHOOK_MODE_RAW
+        }
+        set(value) = prefs.edit {
+            putString(
+                PREF_WEBHOOK_PAYLOAD_MODE,
+                if (value == WEBHOOK_MODE_SUMMARY) WEBHOOK_MODE_SUMMARY else WEBHOOK_MODE_RAW,
+            )
+        }
+
+    var webhookExcludedRecordTypes: Set<String>
+        get() = prefs.getStringSet(PREF_WEBHOOK_EXCLUDED_TYPES, emptySet())?.toSet() ?: emptySet()
+        set(value) = prefs.edit { putStringSet(PREF_WEBHOOK_EXCLUDED_TYPES, value.toSet()) }
+
     var safEnabled: Boolean
         get() = prefs.getBoolean(PREF_SAF_ENABLED, false)
         set(value) = prefs.edit { putBoolean(PREF_SAF_ENABLED, value) }
@@ -1156,6 +1172,20 @@ class VitaBridgePrefs @JvmOverloads constructor(
         const val PREF_WEBHOOK_URL = "vitabridge_webhook_url"
         private const val KEY_CLOUD_WEBHOOK = "vitabridge_cloud_webhook"
         const val PREF_WEBHOOK_INTERVAL_MINUTES = "vitabridge_webhook_interval_minutes"
+        const val PREF_WEBHOOK_PAYLOAD_MODE = "vitabridge_webhook_payload_mode"
+        const val WEBHOOK_MODE_RAW = "raw"
+        const val WEBHOOK_MODE_SUMMARY = "summary"
+        const val PREF_WEBHOOK_EXCLUDED_TYPES = "vitabridge_webhook_excluded_types"
+        val WEBHOOK_FILTERABLE_RECORD_TYPES: List<String> = listOf(
+            "active_calories_burned",
+            "total_calories_burned",
+            "steps",
+            "distance",
+            "heart_rate",
+            "speed",
+            "elevation_gained",
+            "hydration",
+        )
         const val PREF_WEBHOOK_BEARER_TOKEN = "vitabridge_webhook_bearer_token_ui"
         const val PREF_WEBHOOK_HMAC_SECRET = "vitabridge_webhook_hmac_secret_ui"
 

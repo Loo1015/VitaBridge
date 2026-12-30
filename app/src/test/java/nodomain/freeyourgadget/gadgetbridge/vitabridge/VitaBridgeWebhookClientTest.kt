@@ -48,6 +48,8 @@ class VitaBridgeWebhookClientTest {
 
     private fun interceptingClient(
         statusCode: Int,
+        responseBody: String = "{}",
+        contentType: String = "application/json",
         onRequest: (Request, String) -> Unit = { _, _ -> }
     ): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor { chain ->
@@ -60,7 +62,7 @@ class VitaBridgeWebhookClientTest {
                 .protocol(Protocol.HTTP_1_1)
                 .code(statusCode)
                 .message("Mock")
-                .body("{}".toResponseBody("application/json".toMediaType()))
+                .body(responseBody.toResponseBody(contentType.toMediaType()))
                 .build()
         }
         .build()
@@ -153,5 +155,112 @@ class VitaBridgeWebhookClientTest {
             authFailClient.send("https://example.com/webhook", "", "", testEnvelope())
                 is DeliveryOutcome.PermanentFailure
         )
+    }
+
+    @Test
+    fun http200_jsonOkFalse_isClassifiedAsFailureAndPreservesReason() {
+        val retryClient = VitaBridgeWebhookClient(
+            httpClient = interceptingClient(200, responseBody = """{"ok":false,"error":"lock timeout"}"""),
+            internetAccessEnabled = true,
+        )
+        val retryOutcome = retryClient.send("https://example.com/webhook", "", "", testEnvelope())
+        assertTrue(retryOutcome is DeliveryOutcome.RetryableFailure)
+        assertTrue((retryOutcome as DeliveryOutcome.RetryableFailure).reason.contains("lock timeout"))
+
+        val authClient = VitaBridgeWebhookClient(
+            httpClient = interceptingClient(200, responseBody = """{"ok":false,"code":401,"message":"bad key"}"""),
+            internetAccessEnabled = true,
+        )
+        val authOutcome = authClient.send("https://example.com/webhook", "", "", testEnvelope())
+        assertTrue(authOutcome is DeliveryOutcome.PermanentFailure)
+        assertEquals(SinkErrorKind.AUTH, (authOutcome as DeliveryOutcome.PermanentFailure).errorKind)
+        assertTrue(authOutcome.reason.contains("bad key"))
+
+        val nonRetryClient = VitaBridgeWebhookClient(
+            httpClient = interceptingClient(200, responseBody = """{"ok":false,"retryable":false,"error":"schema mismatch"}"""),
+            internetAccessEnabled = true,
+        )
+        assertTrue(
+            nonRetryClient.send("https://example.com/webhook", "", "", testEnvelope())
+                is DeliveryOutcome.PermanentFailure
+        )
+
+        // Compatible responses stay Success
+        for ((body, type) in listOf(
+            "" to "text/plain",
+            "OK" to "text/plain",
+            """{"ok":true}""" to "application/json",
+            """{"status":"received"}""" to "application/json",
+            """{"ok":"false"}""" to "application/json",
+        )) {
+            val okClient = VitaBridgeWebhookClient(
+                httpClient = interceptingClient(200, responseBody = body, contentType = type),
+                internetAccessEnabled = true,
+            )
+            assertTrue(
+                "Expected Success for body=$body",
+                okClient.send("https://example.com/webhook", "", "", testEnvelope()) is DeliveryOutcome.Success,
+            )
+        }
+    }
+
+    @Test
+    fun syncRecords_withoutRecordTypes_excludesOnlySelectedArrays() {
+        val records = SyncRecords(
+            steps = listOf(StepsEntry("s1", null, "pkg", "2026-12-30T08:00:00Z", "2026-12-30T08:01:00Z", 120)),
+            activeCaloriesBurned = listOf(CaloriesEntry("c1", null, "pkg", "2026-12-30T08:00:00Z", "2026-12-30T08:01:00Z", 8.5)),
+            weight = listOf(WeightEntry("w1", null, "pkg", "2026-12-30T07:00:00Z", 65.0)),
+        )
+        val filtered = records.withoutRecordTypes(setOf("active_calories_burned", "heart_rate"))
+        assertTrue(filtered.activeCaloriesBurned.isEmpty())
+        assertEquals(1, filtered.steps.size)
+        assertEquals(1, filtered.weight.size)
+
+        val payload = SyncPayload(
+            mode = VitaBridgeHealthReader.MODE_INCREMENTAL,
+            windowEnd = "2026-12-30T09:00:00Z",
+            records = records,
+        )
+        assertEquals(2, payload.withoutRecordTypes(setOf("active_calories_burned")).totalRecordCount())
+        assertEquals(3, payload.withoutRecordTypes(emptySet()).totalRecordCount())
+    }
+
+    @Test
+    fun buildSummaryWebhookPayload_producesValidSummaryEnvelopeJson() {
+        val rec = VitaBridgeCloudPayloadBuilder.CloudRecord(
+            recordType = VitaBridgeCloudPayloadBuilder.TYPE_DAILY_SUMMARY,
+            recordKey = "daily:2026-12-30",
+            localDate = "2026-12-30",
+            recordedAt = "2026-12-30T23:59:59+08:00",
+            payload = org.json.JSONObject().put("steps", 8420),
+        )
+        val dev = DeviceStatusSnapshot(
+            name = "Band 10",
+            type = "band",
+            addressHash = "abcdef123456",
+            batteryPercent = 76,
+            state = "initialized",
+        )
+        val (envelope, rawJson) = VitaBridgeSyncCoordinator.buildSummaryWebhookPayload(
+            windowDays = 7,
+            startDate = java.time.LocalDate.of(2026, 12, 24),
+            endDate = java.time.LocalDate.of(2026, 12, 30),
+            records = listOf(rec),
+            devices = listOf(dev),
+            zoneId = java.time.ZoneId.of("Asia/Shanghai"),
+            sentAt = java.time.Instant.parse("2026-12-30T16:00:00Z"),
+        )
+        assertEquals("summary", envelope.kind)
+        val json = org.json.JSONObject(rawJson)
+        assertEquals(1, json.getInt("schema_version"))
+        assertEquals("summary", json.getString("kind"))
+        val summary = json.getJSONObject("summary")
+        assertEquals(7, summary.getInt("window_days"))
+        assertEquals("2026-12-24", summary.getString("date_start"))
+        assertEquals("2026-12-30", summary.getString("date_end"))
+        assertEquals(1, summary.getJSONArray("records").length())
+        assertEquals(8420, summary.getJSONArray("records").getJSONObject(0).getJSONObject("payload").getInt("steps"))
+        assertEquals(1, json.getJSONArray("devices").length())
+        assertEquals(76, json.getJSONArray("devices").getJSONObject(0).getInt("battery_percent"))
     }
 }

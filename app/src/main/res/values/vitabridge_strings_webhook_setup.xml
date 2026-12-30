@@ -7,7 +7,7 @@
     <string name="vb_webhook_ai_section_title">Advanced: self-hosted setup helper</string>
     <string name="vb_webhook_ai_section_subtitle">For advanced users with a VPS / server (public HTTPS) or a LAN / Tailscale host. Sandboxed cloud agents with no public inbound port cannot receive Webhooks directly—switch to the “One-tap setup” tab above for Online MCP / read-only API, or use Local folder export.</string>
     <string name="vb_webhook_ai_toggle_title">Self-hosted setup prompt &amp; import</string>
-    <string name="vb_webhook_ai_toggle_subtitle_collapsed">Copy the VPS/LAN deployment prompt again or paste a returned config</string>
+    <string name="vb_webhook_ai_toggle_subtitle_collapsed">Optional: copy VPS/LAN deployment prompt or paste a returned config</string>
     <string name="vb_webhook_ai_toggle_subtitle_expanded">Tap to collapse the 3-step self-hosted helper</string>
     <string name="vb_webhook_ai_expand">Expand</string>
     <string name="vb_webhook_ai_collapse">Hide</string>
@@ -65,13 +65,32 @@
     <string name="vb_webhook_test_fail_title">Saved, but test failed</string>
     <string name="vb_webhook_test_fail_message">%1$s\n\nYour config has been saved. Fix the receiver or network, then tap “Send test” again.</string>
 
-    <string name="vb_webhook_advanced_title">Auth &amp; push interval</string>
+    <string name="vb_webhook_advanced_title">Advanced settings</string>
     <string name="vb_webhook_advanced_summary_cloud">Managed by one-click setup · Every %1$s</string>
     <string name="vb_webhook_advanced_summary_none">No auth · Every %1$s</string>
     <string name="vb_webhook_advanced_summary_token">Token set · Every %1$s</string>
     <string name="vb_webhook_advanced_summary_hmac">HMAC set · Every %1$s</string>
     <string name="vb_webhook_advanced_summary_both">Token &amp; HMAC set · Every %1$s</string>
     <string name="vb_webhook_advanced_edit">Edit</string>
+
+    <string name="vb_webhook_payload_mode_title">Payload format</string>
+    <string name="vb_webhook_payload_mode_raw">Raw incremental records (default)</string>
+    <string name="vb_webhook_payload_mode_summary">Daily summary snapshot (lightweight)</string>
+    <string name="vb_webhook_payload_mode_raw_short">Raw</string>
+    <string name="vb_webhook_payload_mode_summary_short">Daily summary</string>
+
+    <string name="vb_webhook_excluded_types_title">Exclude high-frequency types</string>
+    <string name="vb_webhook_excluded_types_none">None excluded (all 25 types)</string>
+    <string name="vb_webhook_excluded_types_count">%1$d excluded: %2$s</string>
+    <string name="vb_webhook_excluded_types_short">%1$d excluded</string>
+    <string name="vb_webhook_type_active_calories">Active calories</string>
+    <string name="vb_webhook_type_total_calories">Total calories</string>
+    <string name="vb_webhook_type_steps">Steps</string>
+    <string name="vb_webhook_type_distance">Distance</string>
+    <string name="vb_webhook_type_heart_rate">Heart rate</string>
+    <string name="vb_webhook_type_speed">Speed</string>
+    <string name="vb_webhook_type_elevation">Elevation</string>
+    <string name="vb_webhook_type_hydration">Hydration</string>
 
     <string name="vb_webhook_err_auth">HTTP %1$d · Authentication failed. Check that Bearer Token / HMAC secret match and server clock is within ±300s.</string>
     <string name="vb_webhook_err_not_found">HTTP 404 · Server reached, but endpoint path was not found. Check the full URL path.</string>

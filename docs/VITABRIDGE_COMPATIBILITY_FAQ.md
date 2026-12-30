@@ -18,6 +18,8 @@
 
 * Google Drive REST API 的 Android OAuth Client ID 强绑定 APK 签名证书的 SHA-1，开源项目由不同开发者 fork 自行编译时无法复用同一套 OAuth 凭证；且生产环境发布需要长期维护独立隐私政策站点与 OAuth 同意屏幕。现阶段优先保证**本机导出 + Webhook** 两条零依赖主链路。
 
+* **无服务器轻量替代思路**：如需不自备 VPS 而将数据落盘到个人 Google Drive，也可在自己的 Google 账号部署一个 Google Apps Script（GAS）Web App 作为 Webhook 接收端（VitaBridge 自定义 Webhook 默认跟随 302 跳转，并可在 **「高级设置 → 推送内容模式」** 选择轻量的 **「每日摘要快照」**，或在原始增量模式下排除高频切片）。注意：GAS 无法读取自定义 HTTP Header（需用 URL 参数鉴权并保管好完整 URL），且业务出错时若返回 HTTP 200 需返回 `{"ok": false, "error": "..."}` 以便客户端识别失败、不误推进游标。
+
 ## 2. 体脂秤隔夜免开 App 自动读数
 
 ### Q3：体脂秤隔夜后，早上不打开 App 直接上秤能自动连上吗？

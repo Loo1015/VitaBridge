@@ -101,8 +101,17 @@ class VitaBridgeSyncCoordinator(
             messages.add(context.getString(R.string.vb_cloud_sync_prefix, describeOutcome(outcome)))
         }
 
+        val useWebhookSummary = runWebhook &&
+            !prefs.isCloudWebhook &&
+            prefs.webhookPayloadMode == VitaBridgePrefs.WEBHOOK_MODE_SUMMARY
+        if (useWebhookSummary) {
+            val outcome = syncWebhookSummarySink(hcClient, devices)
+            if (outcome is DeliveryOutcome.RetryableFailure) shouldRetry = true
+            messages.add(context.getString(R.string.vb_r2_hc_sync_webhook_prefix, describeOutcome(outcome)))
+        }
+
         if (hcClient == null) {
-            if (runWebhook || runSaf || !runCloud) {
+            if ((runWebhook && !useWebhookSummary) || runSaf || (!runCloud && !useWebhookSummary)) {
                 val msg = context.getString(R.string.vb_r2_hc_unavailable)
                 LOG.warn(msg)
                 messages.add(msg)
@@ -116,7 +125,7 @@ class VitaBridgeSyncCoordinator(
             return SyncRunSummary(false, false, emptyList(), externalRecordCount = count)
         }
 
-        if (runWebhook) {
+        if (runWebhook && !useWebhookSummary) {
             val outcome = syncSingleSink(
                 sinkId = VitaBridgePrefs.SINK_WEBHOOK,
                 reader = reader,
@@ -582,10 +591,17 @@ class VitaBridgeSyncCoordinator(
             return skipped
         }
 
+        val effectivePayload = if (sinkId == VitaBridgePrefs.SINK_WEBHOOK && !prefs.isCloudWebhook) {
+            val excluded = prefs.webhookExcludedRecordTypes
+            if (excluded.isNotEmpty()) syncPayload.withoutRecordTypes(excluded) else syncPayload
+        } else {
+            syncPayload
+        }
+
         // Skip empty incremental pushes to avoid noise, but persist fresh token if one changed.
-        if (syncPayload.mode == VitaBridgeHealthReader.MODE_INCREMENTAL && syncPayload.totalRecordCount() == 0) {
-            if (!syncPayload.hcTokenAfter.isNullOrBlank()) {
-                prefs.setChangesToken(sinkId, syncPayload.hcTokenAfter)
+        if (effectivePayload.mode == VitaBridgeHealthReader.MODE_INCREMENTAL && effectivePayload.totalRecordCount() == 0) {
+            if (!effectivePayload.hcTokenAfter.isNullOrBlank()) {
+                prefs.setChangesToken(sinkId, effectivePayload.hcTokenAfter)
             }
             val msg = context.getString(R.string.vb_r2_hc_sync_up_to_date)
             val nowMs = nowProvider().toEpochMilli()
@@ -595,15 +611,15 @@ class VitaBridgeSyncCoordinator(
             return skipped
         }
 
-        val envelope = buildSyncEnvelope(syncPayload, devices, zoneId, nowProvider())
+        val envelope = buildSyncEnvelope(effectivePayload, devices, zoneId, nowProvider())
         val rawJson = VitaBridgeJson.toJson(envelope)
         val outcome = deliver(envelope, rawJson)
 
         val nowMs = nowProvider().toEpochMilli()
-        val count = syncPayload.totalRecordCount()
+        val count = effectivePayload.totalRecordCount()
         when (outcome) {
             is DeliveryOutcome.Success -> {
-                prefs.setChangesToken(sinkId, syncPayload.hcTokenAfter)
+                prefs.setChangesToken(sinkId, effectivePayload.hcTokenAfter)
                 prefs.recordSyncStatus(
                     sinkId,
                     nowMs,
@@ -626,6 +642,76 @@ class VitaBridgeSyncCoordinator(
             }
         }
         healthStore.recordDelivery(sinkId, nowMs, "sync", null, count, outcome)
+        return outcome
+    }
+
+    private suspend fun syncWebhookSummarySink(
+        hcClient: androidx.health.connect.client.HealthConnectClient?,
+        devices: List<DeviceStatusSnapshot>,
+    ): DeliveryOutcome {
+        val sentAt = nowProvider()
+        val nowMs = sentAt.toEpochMilli()
+        val today = sentAt.atZone(zoneId).toLocalDate()
+        val windowDays = prefs.initialLookbackDays.coerceIn(1, 30)
+        val startDate = today.minusDays(windowDays.toLong() - 1L)
+        val records = try {
+            VitaBridgeCloudCollector.collectSlice(
+                context = context,
+                startDate = startDate,
+                endDate = today,
+                zoneId = zoneId,
+                user = VitaBridgeCloudCollector.loadUserContext(context, prefs),
+                includeHealthConnect = hcClient != null,
+                includeHighResSeries = false,
+                includeTrackDetails = false,
+            )
+        } catch (err: CancellationException) {
+            throw err
+        } catch (err: Exception) {
+            val reason = context.getString(R.string.vb_r2_hc_sync_read_failed)
+            LOG.error("Failed collecting summary snapshot for Webhook", err)
+            val fail = DeliveryOutcome.RetryableFailure(reason)
+            prefs.recordSyncStatus(VitaBridgePrefs.SINK_WEBHOOK, nowMs, context.getString(R.string.vb_r2_hc_sync_status_retry, reason))
+            healthStore.recordDelivery(VitaBridgePrefs.SINK_WEBHOOK, nowMs, "summary", null, 0, fail)
+            return fail
+        }
+
+        val (envelope, rawJson) = buildSummaryWebhookPayload(
+            windowDays = windowDays,
+            startDate = startDate,
+            endDate = today,
+            records = records,
+            devices = devices,
+            zoneId = zoneId,
+            sentAt = sentAt,
+        )
+        val outcome = sendWebhook(envelope, rawJson)
+        val count = records.size
+        when (outcome) {
+            is DeliveryOutcome.Success -> {
+                prefs.recordSyncStatus(
+                    VitaBridgePrefs.SINK_WEBHOOK,
+                    nowMs,
+                    context.resources.getQuantityString(
+                        R.plurals.vb_r2_hc_sync_synced_records,
+                        count,
+                        count,
+                        outcome.details,
+                    ),
+                )
+                prefs.recordSyncSuccess(VitaBridgePrefs.SINK_WEBHOOK, nowMs)
+            }
+            is DeliveryOutcome.RetryableFailure -> {
+                prefs.recordSyncStatus(VitaBridgePrefs.SINK_WEBHOOK, nowMs, context.getString(R.string.vb_r2_hc_sync_status_retry, outcome.reason))
+            }
+            is DeliveryOutcome.PermanentFailure -> {
+                prefs.recordSyncStatus(VitaBridgePrefs.SINK_WEBHOOK, nowMs, context.getString(R.string.vb_r2_hc_sync_status_failed, outcome.reason))
+            }
+            is DeliveryOutcome.Skipped -> {
+                prefs.recordSyncStatus(VitaBridgePrefs.SINK_WEBHOOK, nowMs, outcome.reason)
+            }
+        }
+        healthStore.recordDelivery(VitaBridgePrefs.SINK_WEBHOOK, nowMs, "summary", null, count, outcome)
         return outcome
     }
 
@@ -658,6 +744,73 @@ class VitaBridgeSyncCoordinator(
 
         internal suspend fun <T> withCloudDeliveryLock(deliver: suspend () -> T): T =
             deliveryMutex.withLock { deliver() }
+
+        fun buildSummaryWebhookPayload(
+            windowDays: Int,
+            startDate: java.time.LocalDate,
+            endDate: java.time.LocalDate,
+            records: List<VitaBridgeCloudPayloadBuilder.CloudRecord>,
+            devices: List<DeviceStatusSnapshot>,
+            zoneId: ZoneId,
+            sentAt: Instant,
+        ): Pair<VitaBridgeEnvelope, String> {
+            val deliveryId = UUID.randomUUID().toString()
+            val sentAtIso = VitaBridgeJson.formatTimestamp(sentAt, zoneId)
+            val appInfo = AppInfo(
+                flavor = "vitabridge",
+                versionName = BuildConfig.VERSION_NAME,
+                versionCode = BuildConfig.VERSION_CODE,
+            )
+            val envelope = VitaBridgeEnvelope(
+                schemaVersion = 1,
+                deliveryId = deliveryId,
+                sentAt = sentAtIso,
+                timezone = zoneId.id,
+                kind = "summary",
+                app = appInfo,
+                devices = devices,
+            )
+            val recordsArr = org.json.JSONArray()
+            for (rec in records) {
+                recordsArr.put(rec.toJsonObject())
+            }
+            val devicesArr = org.json.JSONArray()
+            for (dev in devices) {
+                devicesArr.put(
+                    org.json.JSONObject()
+                        .put("name", dev.name)
+                        .put("type", dev.type)
+                        .put("address_hash", dev.addressHash)
+                        .put("state", dev.state)
+                        .apply {
+                            if (dev.batteryPercent != null) put("battery_percent", dev.batteryPercent)
+                        },
+                )
+            }
+            val root = org.json.JSONObject()
+                .put("schema_version", 1)
+                .put("delivery_id", deliveryId)
+                .put("sent_at", sentAtIso)
+                .put("timezone", zoneId.id)
+                .put("kind", "summary")
+                .put(
+                    "app",
+                    org.json.JSONObject()
+                        .put("flavor", appInfo.flavor)
+                        .put("version_name", appInfo.versionName)
+                        .put("version_code", appInfo.versionCode),
+                )
+                .put(
+                    "summary",
+                    org.json.JSONObject()
+                        .put("window_days", windowDays)
+                        .put("date_start", startDate.toString())
+                        .put("date_end", endDate.toString())
+                        .put("records", recordsArr),
+                )
+                .put("devices", devicesArr)
+            return envelope to root.toString()
+        }
 
         fun buildSyncEnvelope(
             syncPayload: SyncPayload,

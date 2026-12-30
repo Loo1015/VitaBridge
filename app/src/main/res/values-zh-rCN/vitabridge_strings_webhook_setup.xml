@@ -7,7 +7,7 @@
     <string name="vb_webhook_ai_section_title">进阶：自托管部署助手</string>
     <string name="vb_webhook_ai_section_subtitle">仅适合自备 VPS / 服务器（有公网入站）或同 Wi-Fi 局域网主机 / Tailscale 的进阶用户。无公网入站的云电脑/沙箱 Agent（如 Muse 等）无法直连 Webhook，请切换上方「一键配置」标签页接入在线 MCP / 只读 API，或使用「导出到本地文件夹」。</string>
     <string name="vb_webhook_ai_toggle_title">自托管部署提示词与导入</string>
-    <string name="vb_webhook_ai_toggle_subtitle_collapsed">重新复制 VPS / 局域网部署提示词，或一键粘贴导入配置</string>
+    <string name="vb_webhook_ai_toggle_subtitle_collapsed">可选：复制 VPS / 局域网部署提示词或粘贴导入配置</string>
     <string name="vb_webhook_ai_toggle_subtitle_expanded">点击收起 3 步自托管部署助手</string>
     <string name="vb_webhook_ai_expand">展开</string>
     <string name="vb_webhook_ai_collapse">收起</string>
@@ -65,13 +65,32 @@
     <string name="vb_webhook_test_fail_title">已保存，但测试未通过</string>
     <string name="vb_webhook_test_fail_message">%1$s\n\n配置已保存；修复服务端或网络后，可再次点击「发送测试」。</string>
 
-    <string name="vb_webhook_advanced_title">安全鉴权与推送周期</string>
+    <string name="vb_webhook_advanced_title">高级设置</string>
     <string name="vb_webhook_advanced_summary_cloud">由一键配置管理 · 每 %1$s</string>
     <string name="vb_webhook_advanced_summary_none">未设鉴权 · 每 %1$s</string>
     <string name="vb_webhook_advanced_summary_token">Token 已设 · 每 %1$s</string>
     <string name="vb_webhook_advanced_summary_hmac">HMAC 已设 · 每 %1$s</string>
     <string name="vb_webhook_advanced_summary_both">Token 与 HMAC 已设 · 每 %1$s</string>
     <string name="vb_webhook_advanced_edit">调整</string>
+
+    <string name="vb_webhook_payload_mode_title">推送内容模式</string>
+    <string name="vb_webhook_payload_mode_raw">原始增量记录（默认）</string>
+    <string name="vb_webhook_payload_mode_summary">每日摘要快照（轻量）</string>
+    <string name="vb_webhook_payload_mode_raw_short">原始增量</string>
+    <string name="vb_webhook_payload_mode_summary_short">每日摘要</string>
+
+    <string name="vb_webhook_excluded_types_title">排除高频记录类型</string>
+    <string name="vb_webhook_excluded_types_none">未排除（推送全部 25 类）</string>
+    <string name="vb_webhook_excluded_types_count">已排除 %1$d 类：%2$s</string>
+    <string name="vb_webhook_excluded_types_short">排除 %1$d 类</string>
+    <string name="vb_webhook_type_active_calories">活动热量</string>
+    <string name="vb_webhook_type_total_calories">总热量</string>
+    <string name="vb_webhook_type_steps">步数</string>
+    <string name="vb_webhook_type_distance">距离</string>
+    <string name="vb_webhook_type_heart_rate">心率</string>
+    <string name="vb_webhook_type_speed">速度</string>
+    <string name="vb_webhook_type_elevation">爬升高度</string>
+    <string name="vb_webhook_type_hydration">饮水量</string>
 
     <string name="vb_webhook_err_auth">HTTP %1$d · 鉴权失败，请检查 Bearer Token / HMAC 密钥是否一致，以及服务端时间偏差是否在 ±300 秒内。</string>
     <string name="vb_webhook_err_not_found">HTTP 404 · 已连上服务器，但接口路径不存在，请检查完整 URL 路径。</string>

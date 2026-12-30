@@ -112,11 +112,8 @@ class VitaBridgeWebhookClient(
             client.newCall(requestBuilder.build()).execute().use { response ->
                 val code = response.code
                 if (code in 200..299) {
-                    DeliveryOutcome.Success(
-                        context?.getString(R.string.vb_r2_hc_webhook_success_http, code)
-                            ?: "Success (HTTP $code)",
-                        httpCode = code,
-                    )
+                    val peekedBody = runCatching { response.peekBody(65_536L).string() }.getOrNull()
+                    evaluateSuccessBody(code, peekedBody, context)
                 } else if (code == 408 || code == 429 || code in 500..599) {
                     DeliveryOutcome.RetryableFailure("HTTP $code ${response.message}", httpCode = code, errorKind = SinkErrorKind.SERVER)
                 } else if (code == 401 || code == 403) {
@@ -168,6 +165,55 @@ class VitaBridgeWebhookClient(
                 }
             }
             return "sha256=$hex"
+        }
+
+        internal fun evaluateSuccessBody(
+            httpCode: Int,
+            rawBody: String?,
+            context: Context? = null,
+        ): DeliveryOutcome {
+            val trimmed = rawBody?.trim().orEmpty()
+            if (trimmed.startsWith("{")) {
+                val json = runCatching { org.json.JSONObject(trimmed) }.getOrNull()
+                if (json != null && json.has("ok") && !json.isNull("ok") && json.opt("ok") == false) {
+                    val msg = (json.optString("error").takeIf { it.isNotBlank() }
+                        ?: json.optString("message").takeIf { it.isNotBlank() }
+                        ?: "ok=false").take(160)
+                    val bodyCode = if (json.has("code") && !json.isNull("code")) {
+                        json.optInt("code", -1).takeIf { it > 0 }
+                    } else {
+                        null
+                    }
+                    val retryable = if (json.has("retryable") && !json.isNull("retryable")) {
+                        json.opt("retryable") as? Boolean
+                    } else {
+                        null
+                    }
+                    return when {
+                        bodyCode == 401 || bodyCode == 403 -> DeliveryOutcome.PermanentFailure(
+                            "HTTP $httpCode ($bodyCode): $msg",
+                            httpCode = bodyCode,
+                            errorKind = SinkErrorKind.AUTH,
+                        )
+                        retryable == false || (bodyCode != null && bodyCode in 400..499 && bodyCode != 408 && bodyCode != 429) ->
+                            DeliveryOutcome.PermanentFailure(
+                                "HTTP $httpCode: $msg",
+                                httpCode = bodyCode ?: httpCode,
+                                errorKind = SinkErrorKind.SERVER,
+                            )
+                        else -> DeliveryOutcome.RetryableFailure(
+                            "HTTP $httpCode: $msg",
+                            httpCode = bodyCode ?: httpCode,
+                            errorKind = SinkErrorKind.SERVER,
+                        )
+                    }
+                }
+            }
+            return DeliveryOutcome.Success(
+                context?.getString(R.string.vb_r2_hc_webhook_success_http, httpCode)
+                    ?: "Success (HTTP $httpCode)",
+                httpCode = httpCode,
+            )
         }
 
         private val sharedDefaultClient: OkHttpClient by lazy {

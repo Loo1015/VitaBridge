@@ -75,6 +75,12 @@ data class SyncPayload(
     @SerializedName("deletions") val deletions: List<DeletionEntry> = emptyList()
 ) {
     fun totalRecordCount(): Int = records.totalCount() + deletions.size
+
+    fun withoutRecordTypes(excluded: Set<String>): SyncPayload {
+        if (excluded.isEmpty()) return this
+        val filteredRecords = records.withoutRecordTypes(excluded)
+        return if (filteredRecords === records) this else copy(records = filteredRecords)
+    }
 }
 
 @GsonSerialized
@@ -131,6 +137,37 @@ data class SyncRecords(
             hydration.size +
             elevationGained.size +
             speed.size
+
+    fun withoutRecordTypes(excluded: Set<String>): SyncRecords {
+        if (excluded.isEmpty()) return this
+        return copy(
+            weight = if ("weight" in excluded) emptyList() else weight,
+            bodyFat = if ("body_fat" in excluded) emptyList() else bodyFat,
+            bodyWaterMass = if ("body_water_mass" in excluded) emptyList() else bodyWaterMass,
+            leanBodyMass = if ("lean_body_mass" in excluded) emptyList() else leanBodyMass,
+            boneMass = if ("bone_mass" in excluded) emptyList() else boneMass,
+            basalMetabolicRate = if ("basal_metabolic_rate" in excluded) emptyList() else basalMetabolicRate,
+            sleepSessions = if ("sleep_sessions" in excluded) emptyList() else sleepSessions,
+            heartRate = if ("heart_rate" in excluded) emptyList() else heartRate,
+            restingHeartRate = if ("resting_heart_rate" in excluded) emptyList() else restingHeartRate,
+            hrvRmssd = if ("hrv_rmssd" in excluded) emptyList() else hrvRmssd,
+            spo2 = if ("spo2" in excluded) emptyList() else spo2,
+            steps = if ("steps" in excluded) emptyList() else steps,
+            exerciseSessions = if ("exercise_sessions" in excluded) emptyList() else exerciseSessions,
+            activeCaloriesBurned = if ("active_calories_burned" in excluded) emptyList() else activeCaloriesBurned,
+            totalCaloriesBurned = if ("total_calories_burned" in excluded) emptyList() else totalCaloriesBurned,
+            distance = if ("distance" in excluded) emptyList() else distance,
+            bloodPressure = if ("blood_pressure" in excluded) emptyList() else bloodPressure,
+            bloodGlucose = if ("blood_glucose" in excluded) emptyList() else bloodGlucose,
+            bodyTemperature = if ("body_temperature" in excluded) emptyList() else bodyTemperature,
+            skinTemperature = if ("skin_temperature" in excluded) emptyList() else skinTemperature,
+            respiratoryRate = if ("respiratory_rate" in excluded) emptyList() else respiratoryRate,
+            vo2Max = if ("vo2_max" in excluded) emptyList() else vo2Max,
+            hydration = if ("hydration" in excluded) emptyList() else hydration,
+            elevationGained = if ("elevation_gained" in excluded) emptyList() else elevationGained,
+            speed = if ("speed" in excluded) emptyList() else speed,
+        )
+    }
 }
 
 @GsonSerialized
