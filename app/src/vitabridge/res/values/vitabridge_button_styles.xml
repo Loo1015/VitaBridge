@@ -7,9 +7,12 @@
       same fill / ink / 999dp pill geometry. Only declared in the vitabridge source set because the
       layouts that use them are also vitabridge-only.
 
-      materialThemeOverlay is cleared because the default ThemeOverlay.Material3.Button would
-      re-point backgroundTint / textColor / iconTint at the theme colour roles, overriding the
-      explicit Direction A tokens below.
+      Do NOT clear materialThemeOverlay to @null: Material 3 button ColorStateList selectors
+      (backgroundTint, rippleColor, secondaryIconTint) depend on ?attr/colorContainer and
+      ?attr/colorOnContainer* provided by ThemeOverlay.Material3.Button*. Clearing it causes
+      Android ColorStateList to fall back to Color.MAGENTA (#FFFF00FF).
+      ThemeOverlay.Material3.Button* only sets colorContainer* / colorOnContainer* and does not
+      override the explicit Direction A backgroundTint, textColor, or iconTint tokens below.
     -->
 
     <!-- Sentence-case label; Material3 defaults to ALL CAPS for buttons. -->
@@ -19,7 +22,6 @@
     </style>
 
     <style name="Widget.VitaBridge.Button.Primary" parent="Widget.Material3.Button.UnelevatedButton">
-        <item name="materialThemeOverlay">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
         <item name="backgroundTint">@color/vb_button_primary_bg</item>
         <item name="android:textColor">@color/vb_button_primary_ink</item>
@@ -39,7 +41,6 @@
     </style>
 
     <style name="Widget.VitaBridge.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
-        <item name="materialThemeOverlay">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
         <item name="backgroundTint">@color/vb_button_tonal_bg</item>
         <item name="strokeColor">@color/vb_button_tonal_stroke</item>
@@ -61,7 +62,6 @@
     </style>
 
     <style name="Widget.VitaBridge.Button.Secondary" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="materialThemeOverlay">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
         <item name="backgroundTint">@color/vb_sheet</item>
         <item name="strokeColor">@color/vb_ink4</item>
@@ -85,7 +85,6 @@
     </style>
 
     <style name="Widget.VitaBridge.Button.Danger" parent="Widget.Material3.Button.UnelevatedButton">
-        <item name="materialThemeOverlay">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
         <item name="backgroundTint">@color/vb_coral</item>
         <item name="android:textColor">@color/vb_on_danger</item>
@@ -105,7 +104,6 @@
     </style>
 
     <style name="Widget.VitaBridge.Button.DangerTonal" parent="Widget.Material3.Button.TonalButton">
-        <item name="materialThemeOverlay">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
         <item name="backgroundTint">@color/vb_coral_tint</item>
         <item name="android:textColor">@color/vb_coral</item>
@@ -125,8 +123,8 @@
     </style>
 
     <style name="Widget.VitaBridge.Button.Text" parent="Widget.Material3.Button.TextButton">
-        <item name="materialThemeOverlay">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
+        <item name="backgroundTint">@android:color/transparent</item>
         <item name="android:textColor">@color/vb_teal_ink</item>
         <item name="iconTint">@color/vb_teal_ink</item>
         <item name="cornerRadius">999dp</item>
@@ -149,8 +147,8 @@
 
     <!-- Card-trailing dismiss word (plain ink, no pill) used by dashboard notices. -->
     <style name="Widget.VitaBridge.Button.Dismiss" parent="Widget.Material3.Button.TextButton">
-        <item name="materialThemeOverlay">@null</item>
         <item name="android:textAppearance">@style/TextAppearance.VitaBridge.Button</item>
+        <item name="backgroundTint">@android:color/transparent</item>
         <item name="android:textColor">@color/vb_ink3</item>
         <item name="iconTint">@color/vb_ink3</item>
         <item name="android:textSize">13.5sp</item>

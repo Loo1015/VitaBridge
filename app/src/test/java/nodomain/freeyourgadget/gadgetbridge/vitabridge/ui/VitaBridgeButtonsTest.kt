@@ -2,7 +2,9 @@ package nodomain.freeyourgadget.gadgetbridge.vitabridge.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.view.ContextThemeWrapper
@@ -24,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -281,5 +284,141 @@ class VitaBridgeButtonsTest {
         assertNotNull(pill)
         assertTrue(pill.parent is ViewGroup)
         assertEquals(1, capsule.childCount)
+    }
+
+    @Test
+    fun xmlButtonStylesNeverResolveToMagentaInLightOrDarkTheme() {
+        assumeTrue(BuildConfig.FLAVOR == "vitabridge")
+        val app = RuntimeEnvironment.getApplication()
+        val stateSets = listOf(
+            "default" to intArrayOf(),
+            "enabled" to intArrayOf(android.R.attr.state_enabled),
+            "pressed" to intArrayOf(android.R.attr.state_enabled, android.R.attr.state_pressed),
+            "focused" to intArrayOf(android.R.attr.state_enabled, android.R.attr.state_focused),
+            "hovered" to intArrayOf(android.R.attr.state_enabled, android.R.attr.state_hovered),
+            "checked" to intArrayOf(android.R.attr.state_enabled, android.R.attr.state_checked),
+            "disabled" to intArrayOf(-android.R.attr.state_enabled),
+        )
+        val magentaRgb = Color.MAGENTA and 0x00FFFFFF
+
+        fun assertNoMagenta(label: String, list: ColorStateList?) {
+            if (list == null) return
+            for ((stateName, states) in stateSets) {
+                val resolved = list.getColorForState(states, list.defaultColor)
+                assertTrue(
+                    "$label [$stateName] resolved to magenta (#${Integer.toHexString(resolved)})",
+                    (resolved and 0x00FFFFFF) != magentaRgb,
+                )
+            }
+        }
+
+        fun assertButtonClean(label: String, button: MaterialButton) {
+            assertNoMagenta("$label.backgroundTint", button.backgroundTintList)
+            assertNoMagenta("$label.rippleColor", button.rippleColor)
+            assertNoMagenta("$label.textColors", button.textColors)
+            assertNoMagenta("$label.iconTint", button.iconTint)
+        }
+
+        val themes = listOf(
+            Triple("light", Configuration.UI_MODE_NIGHT_NO, R.style.GadgetbridgeTheme),
+            Triple("dark", Configuration.UI_MODE_NIGHT_YES, R.style.GadgetbridgeThemeDark),
+        )
+
+        val expectedFilled = mapOf(
+            "Widget.VitaBridge.Button.Primary" to (R.color.vb_button_primary_bg to R.color.vb_button_primary_ink),
+            "Widget.VitaBridge.Button.Tonal" to (R.color.vb_button_tonal_bg to R.color.vb_button_tonal_ink),
+            "Widget.VitaBridge.Button.Secondary" to (R.color.vb_sheet to R.color.vb_ink2),
+            "Widget.VitaBridge.Button.Danger" to (R.color.vb_coral to R.color.vb_on_danger),
+            "Widget.VitaBridge.Button.DangerTonal" to (R.color.vb_coral_tint to R.color.vb_coral),
+            "Widget.VitaBridge.Button.RowCapsule" to (R.color.vb_button_tonal_bg to R.color.vb_button_tonal_ink),
+        )
+        val expectedTransparent = listOf(
+            "Widget.VitaBridge.Button.Text",
+            "Widget.VitaBridge.Button.TextQuiet",
+            "Widget.VitaBridge.Button.TextInner",
+            "Widget.VitaBridge.Button.Dismiss",
+        )
+
+        for ((themeName, nightMode, themeRes) in themes) {
+            val config = Configuration(app.resources.configuration).apply {
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightMode
+            }
+            val themedCtx = ContextThemeWrapper(app.createConfigurationContext(config), themeRes)
+            val inflater = LayoutInflater.from(themedCtx)
+
+            val pairingRoot = inflater.inflate(R.layout.activity_device_pairing, null)
+            for (id in listOf(
+                R.id.pairing_diagnostics,
+                R.id.pairing_cancel,
+                R.id.pairing_dont_bond,
+                R.id.pairing_change_auth_key,
+                R.id.pairing_bond,
+                R.id.pairing_retry,
+            )) {
+                val btn = pairingRoot.findViewById<MaterialButton>(id)
+                assertNotNull("$themeName pairing button $id missing", btn)
+                assertButtonClean("$themeName/activity_device_pairing/${themedCtx.resources.getResourceEntryName(id)}", btn)
+            }
+
+            val permissionsRoot = inflater.inflate(R.layout.activity_device_permissions, null)
+            val permissionsDone = permissionsRoot.findViewById<MaterialButton>(R.id.device_permissions_done)
+            assertButtonClean("$themeName/activity_device_permissions/device_permissions_done", permissionsDone)
+            assertEquals(
+                "$themeName device_permissions_done background must be transparent",
+                Color.TRANSPARENT,
+                permissionsDone.backgroundTintList?.defaultColor,
+            )
+
+            val noticeRoot = inflater.inflate(R.layout.dashboard_notice, null)
+            for (id in listOf(
+                R.id.dashboard_notice_dismiss,
+                R.id.dashboard_notice_secondary,
+                R.id.dashboard_notice_primary,
+            )) {
+                val btn = noticeRoot.findViewById<MaterialButton>(id)
+                assertButtonClean("$themeName/dashboard_notice/${themedCtx.resources.getResourceEntryName(id)}", btn)
+                assertEquals(
+                    "$themeName dashboard_notice/${themedCtx.resources.getResourceEntryName(id)} background must be transparent",
+                    Color.TRANSPARENT,
+                    btn.backgroundTintList?.defaultColor,
+                )
+            }
+
+            val discoveryRoot = inflater.inflate(R.layout.activity_discovery, null)
+            val discoveryStart = discoveryRoot.findViewById<MaterialButton>(R.id.discovery_start)
+            assertButtonClean("$themeName/activity_discovery/discovery_start", discoveryStart)
+
+            for ((styleName, colorPair) in expectedFilled) {
+                val (bgRes, inkRes) = colorPair
+                val attrs = Robolectric.buildAttributeSet()
+                    .setStyleAttribute("@style/$styleName")
+                    .build()
+                val btn = MaterialButton(themedCtx, attrs)
+                assertButtonClean("$themeName/$styleName", btn)
+                assertEquals(
+                    "$themeName/$styleName backgroundTint must preserve Direction A token",
+                    themedCtx.getColor(bgRes),
+                    btn.backgroundTintList?.defaultColor,
+                )
+                assertEquals(
+                    "$themeName/$styleName textColor must preserve Direction A token",
+                    themedCtx.getColor(inkRes),
+                    btn.currentTextColor,
+                )
+            }
+
+            for (styleName in expectedTransparent) {
+                val attrs = Robolectric.buildAttributeSet()
+                    .setStyleAttribute("@style/$styleName")
+                    .build()
+                val btn = MaterialButton(themedCtx, attrs)
+                assertButtonClean("$themeName/$styleName", btn)
+                assertEquals(
+                    "$themeName/$styleName backgroundTint must be transparent",
+                    Color.TRANSPARENT,
+                    btn.backgroundTintList?.defaultColor,
+                )
+            }
+        }
     }
 }
