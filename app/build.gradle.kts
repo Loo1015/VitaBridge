@@ -78,8 +78,8 @@ android {
         manifestPlaceholders["oauthRedirectScheme"] = "nodomain.freeyourgadget.vitabridge"
         applicationId = "nodomain.freeyourgadget.vitabridge"
         // Note: always bump BOTH versionCode and versionName!
-        versionName = "0.2.9"
-        versionCode = 272
+        versionName = "0.2.10"
+        versionCode = 273
         buildConfigField("boolean", "INTERNET_ACCESS", "true")
     }
 
