@@ -46,7 +46,6 @@ class VitaBridgeNotificationDefaultsUiTest {
 
     @Test
     fun defaultActionRowIsHiddenAndWhitelistToggleControlsBothStates() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = ContextThemeWrapper(RuntimeEnvironment.getApplication(), R.style.GadgetbridgeTheme)
         val parent = FrameLayout(context)
 

@@ -399,12 +399,8 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
                     GBApplication.getPrefs(),
                 ),
             )
-            if (VitaBridgeUiMode.isEnabled()) {
-                assertFalse(swipe.isEnabled)
-                assertFalse(swipe.isRefreshing)
-            } else {
-                assertTrue(swipe.isEnabled)
-            }
+            assertFalse(swipe.isEnabled)
+            assertFalse(swipe.isRefreshing)
         } finally {
             prefs.edit().putBoolean("pref_refresh_on_swipe", prevRefresh).commit()
         }
@@ -523,7 +519,6 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
 
     @Test
     fun scalePowerManager_scheduledWindows_schedulesCancelsAndHandlesBoundaryAlarm() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val scale = mockScale("20:00:00:00:00:AA")
         val dm = GBApplication.app().deviceManager
         val listField = dm.javaClass.getDeclaredField("deviceList").apply { isAccessible = true }
@@ -580,7 +575,6 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
 
     @Test
     fun scalePowerManager_syncHardwareScanWatch_shortCircuitsWhenTargetMacSetUnchanged() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val prefs = PreferenceManager.getDefaultSharedPreferences(app)
         val scale1 = mockScale("aa:bb:cc:00:00:01")
         val scale2 = mockScale("aa:bb:cc:00:00:02")
@@ -676,7 +670,7 @@ class VitaBridgeP1P2ReliabilityFixesTest : TestBase() {
         }
 
         // Subtest B (vitabridge flavor): Activity recreation does not relaunch the same QrReady requestId
-        assumeTrue(VitaBridgeUiMode.isEnabled() && BuildConfig.INTERNET_ACCESS)
+        assumeTrue(BuildConfig.INTERNET_ACCESS)
         val launchCount = AtomicInteger(0)
         mockkObject(VitaBridgeCustomTabsHelper)
         try {

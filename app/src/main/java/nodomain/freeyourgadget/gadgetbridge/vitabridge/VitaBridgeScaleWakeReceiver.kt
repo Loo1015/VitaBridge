@@ -41,7 +41,7 @@ import org.slf4j.LoggerFactory
 class VitaBridgeScaleWakeReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent?) {
-        if (!VitaBridgeUiMode.isEnabled() || intent == null) return
+        if (intent == null) return
         when (intent.action) {
             ACTION_SCALE_BLE_FOUND -> {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

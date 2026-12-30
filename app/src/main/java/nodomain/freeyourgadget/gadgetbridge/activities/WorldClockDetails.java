@@ -227,30 +227,23 @@ public class WorldClockDetails extends AbstractGBActivity {
 
     private void showTimeZonePicker() {
         final DialogTimezonePickerBinding pickerBinding = DialogTimezonePickerBinding.inflate(getLayoutInflater());
-        if (VitaBridgeUiMode.isEnabled()
-                && pickerBinding.timezoneSearchLayout.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams lp) {
+        if (pickerBinding.timezoneSearchLayout.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams lp) {
             lp.setMarginStart(0);
             lp.setMarginEnd(0);
             pickerBinding.timezoneSearchLayout.setLayoutParams(lp);
         }
-        final AlertDialog dialog = VitaBridgeUiMode.isEnabled()
-                ? VitaBridgeDialogs.createCustomViewDialog(
-                        this,
-                        getString(R.string.world_clock_timezone),
-                        null,
-                        pickerBinding.getRoot(),
-                        null,
-                        getString(android.R.string.cancel),
-                        true,
-                        null,
-                        null,
-                        false
-                )
-                : new MaterialAlertDialogBuilder(this)
-                        .setTitle(R.string.world_clock_timezone)
-                        .setView(pickerBinding.getRoot())
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .create();
+        final AlertDialog dialog = VitaBridgeDialogs.createCustomViewDialog(
+                this,
+                getString(R.string.world_clock_timezone),
+                null,
+                pickerBinding.getRoot(),
+                null,
+                getString(android.R.string.cancel),
+                true,
+                null,
+                null,
+                false
+        );
 
         final TimeZonePickerAdapter adapter = new TimeZonePickerAdapter(worldClock.getTimeZoneId(), timeZoneId -> {
             setTimeZone(timeZoneId);

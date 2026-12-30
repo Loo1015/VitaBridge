@@ -30,8 +30,6 @@ public class PermissionsRationaleActivity extends AbstractGBActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.permissions_rationale);
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeSubPageChrome.wrap(this, getString(R.string.health_connect_permissions_rationale_title));
-        }
+        VitaBridgeSubPageChrome.wrap(this, getString(R.string.health_connect_permissions_rationale_title));
     }
 }

@@ -95,7 +95,6 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun hidesLegacyDashboardAndFoldsAdvancedScreensWhenRegularSettingsExist() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val manager = PreferenceManager(context)
         val screen = manager.createPreferenceScreen(context)
@@ -150,7 +149,6 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun keepsAuthScreenVisibleWhenItIsTheOnlySettingOnDevice() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val manager = PreferenceManager(context)
         val screen = manager.createPreferenceScreen(context)
@@ -169,7 +167,6 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun foldsInitialSetupPreferencesWhileProtectingHighFrequencyItems() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val manager = PreferenceManager(context)
         val screen = manager.createPreferenceScreen(context)
@@ -210,7 +207,6 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun keepsInitialSetupPreferencesVisibleWhenTheyAreTheOnlySettings() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val manager = PreferenceManager(context)
         val screen = manager.createPreferenceScreen(context)
@@ -227,7 +223,6 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun noTopTileManageCardInHardwareSettings() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val wearable = GBDevice("AA:BB:CC:DD:EE:01", "HONOR Band 10-001", "Honor Band 10", null, DeviceType.HONORBAND10)
         val scale = GBDevice("AA:BB:CC:DD:EE:02", "MIBCS", "Mi Body Composition Scale", null, DeviceType.MICOMPOSITIONSCALE)
@@ -254,7 +249,6 @@ class VitaBridgeSettingsGrouperTest {
     @Test
     @Config(qualifiers = "zh-rCN")
     fun flatRootSwitchesGetFallbackSummariesAndKeepFindPhonePairAdjacent() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val manager = PreferenceManager(context)
         val screen = manager.createPreferenceScreen(context)
@@ -296,7 +290,6 @@ class VitaBridgeSettingsGrouperTest {
     @Test
     @Config(qualifiers = "zh-rCN")
     fun honorBand10RootScreenGroupsCleanlyWithChineseLabelsAndDynamicSummaries() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = configureHonorBand10("CC:DD:EE:FF:00:10", includeCountryRestricted = false)
 
         withFragment(device, rootKey = null) { fragment ->
@@ -394,7 +387,6 @@ class VitaBridgeSettingsGrouperTest {
     @Test
     @Config(qualifiers = "zh-rCN")
     fun honorBand10HealthSubScreenSplitsIntoDomainCards() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val standardDevice = configureHonorBand10("CC:DD:EE:FF:00:11", includeCountryRestricted = false)
 
         withFragment(standardDevice, rootKey = "pref_screen_health") { fragment ->
@@ -453,7 +445,6 @@ class VitaBridgeSettingsGrouperTest {
     @Test
     @Config(qualifiers = "zh-rCN")
     fun honorBand10NotificationsDisplayAndWorkoutSubScreensSplitCleanly() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = configureHonorBand10("CC:DD:EE:FF:00:13", includeCountryRestricted = false)
 
         withFragment(device, rootKey = "pref_screen_notifications") { fragment ->
@@ -532,7 +523,6 @@ class VitaBridgeSettingsGrouperTest {
     @Test
     @Config(qualifiers = "zh-rCN")
     fun miBand8ProDisplaySubScreenOpensWithoutNpeAndGroupsItems() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val address = "11:22:33:44:55:66"
         val device = GBDevice(address, "Xiaomi Smart Band 8 Pro 1234", "Xiaomi Smart Band 8 Pro", null, DeviceType.MIBAND8PRO)
         GBApplication.getDeviceSpecificSharedPrefs(address).edit()
@@ -575,7 +565,6 @@ class VitaBridgeSettingsGrouperTest {
     @Test
     @Config(qualifiers = "zh-rCN")
     fun zeppOsDisplayAndNotificationsSubScreensSplitWithoutDragSortCallbacks() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val address = "22:33:44:55:66:77"
         val device = GBDevice(address, "Amazfit Balance 1234", "Amazfit Balance", null, DeviceType.AMAZFITBALANCE)
@@ -631,7 +620,6 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun scaleRootScreenHasNoTileManageCardAndKeepsRemainingSettingsVisible() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val scale = GBDevice("33:44:55:66:77:88", "Xiaomi Scale S400", "Xiaomi Scale S400", null, DeviceType.XIAOMI_SCALE_S400)
         withFragment(scale, rootKey = null) { fragment ->
             val screen = requireNotNull(fragment.preferenceScreen)
@@ -645,7 +633,6 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun unseededMiBand8ProOmitsEmptyDisplayRootScreen() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val address = "11:22:33:44:55:99"
         val device = GBDevice(address, "Xiaomi Smart Band 8 Pro 9999", "Xiaomi Smart Band 8 Pro", null, DeviceType.MIBAND8PRO)
         GBApplication.getDeviceSpecificSharedPrefs(address).edit().clear().commit()
@@ -661,7 +648,6 @@ class VitaBridgeSettingsGrouperTest {
 
     @Test
     fun flattenShallowScreensDropsEmptyPlaceholderButKeepsDynamicScreens() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("11:22:33:44:55:AA", "Xiaomi Smart Band 8 Pro AAAA", "Xiaomi Smart Band 8 Pro", null, DeviceType.MIBAND8PRO)
         withFragment(device, rootKey = null) { fragment ->
             val context = fragment.requireContext()
@@ -695,7 +681,6 @@ class VitaBridgeSettingsGrouperTest {
     @Test
     @Config(qualifiers = "zh-rCN")
     fun subScreenShowsEmptyNoticeAndHidesEmptyCategoryWhenAllPrefsHidden() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val context = RuntimeEnvironment.getApplication()
         val manager = PreferenceManager(context)
         val screen = manager.createPreferenceScreen(context)
@@ -729,7 +714,6 @@ class VitaBridgeSettingsGrouperTest {
     @Test
     @Config(qualifiers = "zh-rCN")
     fun scaleDeveloperSubScreenGroupsFlatCategoriesWithoutEmptyHeaders() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val scaleDevice = GBDevice("AA:BB:CC:DD:EE:99", "MI SCALE2", "Mi Scale 2", null, DeviceType.MICOMPOSITIONSCALE)
 
         withFragment(scaleDevice, rootKey = DeviceSpecificSettingsScreen.DEVELOPER.key) { fragment ->

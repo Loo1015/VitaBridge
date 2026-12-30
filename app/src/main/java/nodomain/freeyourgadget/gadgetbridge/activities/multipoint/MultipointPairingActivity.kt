@@ -43,23 +43,21 @@ class MultipointPairingActivity : AbstractGBActivity() {
         gbDevice = intent.getParcelableCompat<GBDevice>(GBDevice.EXTRA_DEVICE)
             ?: throw IllegalArgumentException("GBDevice must not be null")
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            val pill = VitaBridgeSubPageChrome.actionPill(
-                this,
-                getString(R.string.bluetooth_multipoint_pair_new),
-            ) {
-                binding.buttonPairNewDevice.performClick()
-            }
-            pairPill = pill
-            VitaBridgeSubPageChrome.wrap(
-                activity = this,
-                title = getString(R.string.bluetooth_multipoint),
-                subtitle = gbDevice.aliasOrName,
-                trailing = pill,
-            )
-            findViewById<View?>(R.id.vb_multipoint_button_container)?.visibility = View.GONE
-            findViewById<View?>(R.id.vb_multipoint_button_divider)?.visibility = View.GONE
+        val pill = VitaBridgeSubPageChrome.actionPill(
+            this,
+            getString(R.string.bluetooth_multipoint_pair_new),
+        ) {
+            binding.buttonPairNewDevice.performClick()
         }
+        pairPill = pill
+        VitaBridgeSubPageChrome.wrap(
+            activity = this,
+            title = getString(R.string.bluetooth_multipoint),
+            subtitle = gbDevice.aliasOrName,
+            trailing = pill,
+        )
+        findViewById<View?>(R.id.vb_multipoint_button_container)?.visibility = View.GONE
+        findViewById<View?>(R.id.vb_multipoint_button_divider)?.visibility = View.GONE
 
         initViews()
         setupRecyclerView()
@@ -251,30 +249,17 @@ class MultipointPairingActivity : AbstractGBActivity() {
 
     private fun forgetDevice(device: MultipointDevice) {
         val name = device.name ?: device.address
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showConfirm(
-                context = this,
-                title = getString(R.string.bluetooth_multipoint_forget),
-                message = getString(R.string.bluetooth_multipoint_forget_message, name),
-                positiveLabel = getString(R.string.delete),
-                destructive = true,
-            ) {
-                val intent = Intent(ACTION_MULTIPOINT_FORGET_DEVICE)
-                intent.putExtra(EXTRA_DEVICE_ADDRESS, device.address)
-                sendDeviceIntent(intent)
-            }
-            return
+        VitaBridgeDialogs.showConfirm(
+            context = this,
+            title = getString(R.string.bluetooth_multipoint_forget),
+            message = getString(R.string.bluetooth_multipoint_forget_message, name),
+            positiveLabel = getString(R.string.delete),
+            destructive = true,
+        ) {
+            val intent = Intent(ACTION_MULTIPOINT_FORGET_DEVICE)
+            intent.putExtra(EXTRA_DEVICE_ADDRESS, device.address)
+            sendDeviceIntent(intent)
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.bluetooth_multipoint_forget)
-            .setMessage(getString(R.string.bluetooth_multipoint_forget_message, name))
-            .setPositiveButton(R.string.delete) { _, _ ->
-                val intent = Intent(ACTION_MULTIPOINT_FORGET_DEVICE)
-                intent.putExtra(EXTRA_DEVICE_ADDRESS, device.address)
-                sendDeviceIntent(intent)
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
     }
 
     private fun sendDeviceIntent(intent: Intent) {

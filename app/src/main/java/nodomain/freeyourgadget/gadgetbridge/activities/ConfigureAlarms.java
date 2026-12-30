@@ -126,7 +126,7 @@ public class ConfigureAlarms extends AbstractGBActivity {
         swipeRefreshLayout = findViewById(R.id.alarm_swipe_refresh);
         swipeRefreshLayout.setColorSchemeColors(ContextCompat.getColor(
                 this,
-                VitaBridgeUiMode.isEnabled() ? R.color.vb_button_primary_bg : R.color.vb_teal));
+                R.color.vb_button_primary_bg));
         swipeRefreshLayout.setEnabled(supportsRefreshFromDevice());
         swipeRefreshLayout.setOnRefreshListener(() -> requestRefreshFromDevice(true));
 
@@ -343,7 +343,7 @@ public class ConfigureAlarms extends AbstractGBActivity {
             capacityCount.setTextColor(defaultPrimaryTextColors);
             capacityProgress.setIndicatorColor(ContextCompat.getColor(
                     this,
-                    VitaBridgeUiMode.isEnabled() ? R.color.vb_button_primary_bg : R.color.vb_teal));
+                    R.color.vb_button_primary_bg));
             fab.setAlpha(1.0f);
         }
     }
@@ -362,7 +362,6 @@ public class ConfigureAlarms extends AbstractGBActivity {
     private void addAlarm() {
         final GBDevice current = resolveCurrentDevice();
         final Alarm slot = current != null
-                && (VitaBridgeUiMode.isEnabled() || current.getDeviceCoordinator().supportsDynamicAlarmSlots(current))
                 ? AlarmSlots.firstFree(current, fullAlarmList)
                 : fullAlarmList.stream().filter(Alarm::getUnused).findFirst().orElse(null);
         if (slot != null) {
@@ -466,7 +465,7 @@ public class ConfigureAlarms extends AbstractGBActivity {
 
     public void configureAlarm(Alarm alarm) {
         final GBDevice current = resolveCurrentDevice();
-        if (VitaBridgeUiMode.isEnabled() && current != null) {
+        if (current != null) {
             if (activeEditorDialog != null && activeEditorDialog.isShowing()) {
                 activeEditorDialog.dismiss();
             }

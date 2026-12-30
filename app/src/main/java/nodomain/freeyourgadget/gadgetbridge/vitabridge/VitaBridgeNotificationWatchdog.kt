@@ -410,7 +410,7 @@ object VitaBridgeNotificationWatchdog {
             isLocalOnly = NotificationCompat.getLocalOnly(notification),
             forwardLocalOnly = appConfig?.config?.forwardLocalOnly == true,
             type = type,
-            vitaBridgeUiEnabled = VitaBridgeUiMode.isEnabled(),
+            vitaBridgeUiEnabled = true,
         )
     }
 

@@ -99,23 +99,12 @@ public class ConfigureContacts extends AbstractGBActivity {
 
             if (mGBContactListAdapter.getItemCount() >= deviceSlots) {
                 // No more free slots
-                if (VitaBridgeUiMode.isEnabled()) {
-                    VitaBridgeDialogs.showNotice(
-                            v.getContext(),
-                            getString(R.string.reminder_no_free_slots_title),
-                            getBaseContext().getString(R.string.contact_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)),
-                            getString(android.R.string.ok)
-                    );
-                    return;
-                }
-                new MaterialAlertDialogBuilder(v.getContext())
-                        .setTitle(R.string.reminder_no_free_slots_title)
-                        .setMessage(getBaseContext().getString(R.string.contact_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)))
-                        .setIcon(R.drawable.ic_warning)
-                        .setPositiveButton(android.R.string.ok, (dialog, whichButton) -> {
-                        })
-                        .show();
-                return;
+                VitaBridgeDialogs.showNotice(
+                        v.getContext(),
+                        getString(R.string.reminder_no_free_slots_title),
+                        getBaseContext().getString(R.string.contact_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)),
+                        getString(android.R.string.ok)
+                );
             }
 
             showAddContactPopupMenu(v);

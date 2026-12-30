@@ -116,12 +116,10 @@ public class AppSpecificNotificationSettingsDetailActivity extends AbstractGBAct
 
         String title = getIntent().getStringExtra(AppSpecificNotificationSettingsAppListAdapter.STRING_EXTRA_PACKAGE_TITLE);
         setTitle(title);
-        if (VitaBridgeUiMode.isEnabled()) {
-            final String displayTitle = (title != null && !title.isEmpty())
-                    ? title
-                    : getString(R.string.prefs_wena3_notification_per_app_settings_title);
-            VitaBridgeSubPageChrome.wrap(this, displayTitle, mDevice.getAliasOrName());
-        }
+        final String displayTitle = (title != null && !title.isEmpty())
+                ? title
+                : getString(R.string.prefs_wena3_notification_per_app_settings_title);
+        VitaBridgeSubPageChrome.wrap(this, displayTitle, mDevice.getAliasOrName());
         bundleId = getIntent().getStringExtra(AppSpecificNotificationSettingsAppListAdapter.STRING_EXTRA_PACKAGE_NAME);
 
         repository = new AppSpecificNotificationSettingsRepository(mDevice);

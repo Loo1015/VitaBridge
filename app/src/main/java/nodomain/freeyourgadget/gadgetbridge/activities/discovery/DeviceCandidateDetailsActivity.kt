@@ -163,7 +163,7 @@ class DeviceCandidateDetailsActivity : AbstractGBActivity(), MenuProvider {
 
         val deviceRows = mutableListOf(
             Row(
-                if (VitaBridgeUiMode.isEnabled()) "VitaBridge device type" else "Gadgetbridge device type",
+                "VitaBridge device type",
                 DeviceHelper.getInstance().resolveDeviceType(candidate).name,
             )
         )

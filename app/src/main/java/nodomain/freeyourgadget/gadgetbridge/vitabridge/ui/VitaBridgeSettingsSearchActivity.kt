@@ -411,7 +411,7 @@ class VitaBridgeSettingsSearchActivity : AppCompatActivity() {
         @JvmStatic
         fun handleControlCenterIntent(activity: ControlCenterv2, intent: Intent) {
             val entry = VitaBridgeSettingsSearchIndex.find(intent.getStringExtra(EXTRA_ENTRY)) ?: return
-            if (!VitaBridgeUiMode.isEnabled() || entry.destination != Destination.SETTINGS_ROW) return
+            if (entry.destination != Destination.SETTINGS_ROW) return
             intent.removeExtra(EXTRA_ENTRY)
             activity.navigateToVitaBridgeTab(VitaBridgeUiMode.TAB_SETTINGS)
             activity.supportFragmentManager.setFragmentResult(EXTRA_ENTRY, Bundle().apply {

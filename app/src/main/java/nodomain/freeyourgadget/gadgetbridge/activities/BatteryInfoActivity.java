@@ -154,9 +154,7 @@ public class BatteryInfoActivity extends AbstractGBActivity {
             setContentView(R.layout.activity_battery_info);
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            setupVitaBridgeChrome();
-        }
+        setupVitaBridgeChrome();
 
         final Intent intent = getIntent();
         final Bundle bundle = intent.getExtras();
@@ -261,15 +259,11 @@ public class BatteryInfoActivity extends AbstractGBActivity {
 
         final View battery_status_date_to_layout = findViewById(R.id.battery_status_date_to_layout);
         if (battery_status_date_to_layout != null) {
-            if (VitaBridgeUiMode.isEnabled()) {
-                VitaBridgeUiMode.applyRippleForeground(battery_status_date_to_layout, 999);
-            }
+            VitaBridgeUiMode.applyRippleForeground(battery_status_date_to_layout, 999);
             battery_status_date_to_layout.setOnClickListener(v -> {
                 final MaterialDatePicker.Builder<Long> builder = MaterialDatePicker.Builder.datePicker()
                         .setSelection(DateTimeUtils.toUtcDayStartMillis(timeTo * 1000L));
-                if (VitaBridgeUiMode.isEnabled()) {
-                    builder.setTitleText(R.string.vb_battery_pick_end_date);
-                }
+                builder.setTitleText(R.string.vb_battery_pick_end_date);
                 final MaterialDatePicker<Long> datePicker = builder.build();
                 datePicker.addOnPositiveButtonClickListener(selection -> {
                     final LocalDate selectedDate = DateTimeUtils.utcMillisToLocalDate(selection);
@@ -279,13 +273,7 @@ public class BatteryInfoActivity extends AbstractGBActivity {
                     if (batteryStatusDateToText != null) {
                         batteryStatusDateToText.setText(DateTimeUtils.formatDate(new Date(timeTo * 1000L)));
                     }
-                    if (!VitaBridgeUiMode.isEnabled() && batteryStatusTimeSpanSeekbar != null) {
-                        batteryStatusTimeSpanSeekbar.setProgress(0);
-                        batteryStatusTimeSpanSeekbar.setProgress(1);
-                        batteryInfoChartFragment.setDateAndGetData(gbDevice, batteryIndex, timeFrom, timeTo);
-                    } else {
-                        applyTimeSpan(selectedSpanIndex);
-                    }
+                    applyTimeSpan(selectedSpanIndex);
                 });
                 datePicker.show(getSupportFragmentManager(), "BATTERY_DATE_PICKER");
             });
@@ -519,7 +507,7 @@ public class BatteryInfoActivity extends AbstractGBActivity {
     }
 
     private void renderMultiBatterySwitcher() {
-        if (!VitaBridgeUiMode.isEnabled() || vbBatterySwitcherContainer == null) {
+        if (vbBatterySwitcherContainer == null) {
             return;
         }
         final List<BatteryCellSlot> slots = buildBatterySlots();
@@ -693,70 +681,40 @@ public class BatteryInfoActivity extends AbstractGBActivity {
         } catch (Exception ignored) {
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final boolean isScale = VitaBridgeScalePowerManager.INSTANCE.isScaleDevice(gbDevice);
-            DeviceCoordinator.DeviceKind kind = null;
-            try {
-                kind = coordinator.getDeviceKind(gbDevice);
-            } catch (Exception ignored) {
-            }
-            final DeviceSurfaceCategory category = VitaBridgeDeviceSurfaceTheme.categoryFor(kind, isScale);
-            final ResolvedDeviceSurfaceColors colors = VitaBridgeDeviceSurfaceTheme.resolve(this, category);
-            final int iconRes = VitaBridgeDeviceSurfaceTheme.iconResFor(kind, isScale);
-
-            final View orbView = findViewById(R.id.vb_battery_device_icon_orb);
-            if (orbView != null) {
-                final GradientDrawable orbBg = new GradientDrawable();
-                orbBg.setShape(GradientDrawable.OVAL);
-                orbBg.setColor(colors.getOrbBg());
-                orbView.setBackground(orbBg);
-                orbView.setAlpha(gbDevice.isInitialized() ? 1.0f : 0.55f);
-            }
-            batteryStatusDeviceIcon.setImageResource(iconRes);
-            batteryStatusDeviceIcon.setBackground(null);
-            batteryStatusDeviceIcon.setColorFilter(colors.getOnOrb());
-
-            if (battery_status_extra_name != null) {
-                final int labelRes = matchingConfig != null ? matchingConfig.getBatteryLabel() : gbDevice.getBatteryLabel(batteryIndex);
-                final boolean hasExplicitLabel = labelRes != GBDevice.BATTERY_LABEL_DEFAULT && labelRes != 0;
-                if (hasExplicitLabel) {
-                    battery_status_extra_name.setText(labelRes);
-                    battery_status_extra_name.setVisibility(View.VISIBLE);
-                } else if (batteryCount > 1) {
-                    battery_status_extra_name.setText(getString(R.string.battery_i, batteryIndex + 1));
-                    battery_status_extra_name.setVisibility(View.VISIBLE);
-                } else {
-                    battery_status_extra_name.setText("");
-                    battery_status_extra_name.setVisibility(View.GONE);
-                }
-            }
-            return;
+        final boolean isScale = VitaBridgeScalePowerManager.INSTANCE.isScaleDevice(gbDevice);
+        DeviceCoordinator.DeviceKind kind = null;
+        try {
+            kind = coordinator.getDeviceKind(gbDevice);
+        } catch (Exception ignored) {
         }
+        final DeviceSurfaceCategory category = VitaBridgeDeviceSurfaceTheme.categoryFor(kind, isScale);
+        final ResolvedDeviceSurfaceColors colors = VitaBridgeDeviceSurfaceTheme.resolve(this, category);
+        final int iconRes = VitaBridgeDeviceSurfaceTheme.iconResFor(kind, isScale);
 
-        if (gbDevice.isInitialized()) {
-            final Context iconContext = new ContextThemeWrapper(batteryStatusDeviceIcon.getContext(), R.style.ThemeOverlay_App_DeviceCardIcon_Connected);
-            batteryStatusDeviceIcon.setImageDrawable(AppCompatResources.getDrawable(iconContext, coordinator.getDefaultIconResource()));
-            batteryStatusDeviceIcon.setBackground(AppCompatResources.getDrawable(iconContext, R.drawable.device_card_icon_bg));
-            batteryStatusDeviceIcon.setColorFilter(null);
-        } else {
-            batteryStatusDeviceIcon.setImageResource(coordinator.getDefaultIconResource());
-            final ColorMatrix colorMatrix = new ColorMatrix();
-            colorMatrix.setSaturation(0);
-            batteryStatusDeviceIcon.setColorFilter(new ColorMatrixColorFilter(colorMatrix));
+        final View orbView = findViewById(R.id.vb_battery_device_icon_orb);
+        if (orbView != null) {
+            final GradientDrawable orbBg = new GradientDrawable();
+            orbBg.setShape(GradientDrawable.OVAL);
+            orbBg.setColor(colors.getOrbBg());
+            orbView.setBackground(orbBg);
+            orbView.setAlpha(gbDevice.isInitialized() ? 1.0f : 0.55f);
         }
+        batteryStatusDeviceIcon.setImageResource(iconRes);
+        batteryStatusDeviceIcon.setBackground(null);
+        batteryStatusDeviceIcon.setColorFilter(colors.getOnOrb());
 
         if (battery_status_extra_name != null) {
-            battery_status_extra_name.setText("");
-        }
-        if (matchingConfig != null) {
-            if (matchingConfig.getBatteryLabel() != GBDevice.BATTERY_LABEL_DEFAULT && battery_status_extra_name != null) {
-                battery_status_extra_name.setText(matchingConfig.getBatteryLabel());
-            }
-            if (matchingConfig.getBatteryIcon() != GBDevice.BATTERY_ICON_DEFAULT) {
-                batteryStatusDeviceIcon.setImageResource(matchingConfig.getBatteryIcon());
-                if (gbDevice.isInitialized()) {
-                    batteryStatusDeviceIcon.setColorFilter(MaterialColors.getColor(batteryStatusDeviceIcon, R.attr.accent_color));
-                }
+            final int labelRes = matchingConfig != null ? matchingConfig.getBatteryLabel() : gbDevice.getBatteryLabel(batteryIndex);
+            final boolean hasExplicitLabel = labelRes != GBDevice.BATTERY_LABEL_DEFAULT && labelRes != 0;
+            if (hasExplicitLabel) {
+                battery_status_extra_name.setText(labelRes);
+                battery_status_extra_name.setVisibility(View.VISIBLE);
+            } else if (batteryCount > 1) {
+                battery_status_extra_name.setText(getString(R.string.battery_i, batteryIndex + 1));
+                battery_status_extra_name.setVisibility(View.VISIBLE);
+            } else {
+                battery_status_extra_name.setText("");
+                battery_status_extra_name.setVisibility(View.GONE);
             }
         }
     }
@@ -765,53 +723,37 @@ public class BatteryInfoActivity extends AbstractGBActivity {
         final int rawLevel = gbDevice.getBatteryLevel(batteryIndex);
         final float rawVoltage = gbDevice.getBatteryVoltage(batteryIndex);
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final boolean hasLevel = rawLevel >= 0 && rawLevel <= 100;
-            final String levelText = hasLevel
-                    ? String.format(Locale.ROOT, "%d%%", rawLevel)
-                    : getString(R.string.vb_battery_level_unknown);
-            final String voltageText = rawVoltage > 0
-                    ? getString(R.string.vb_battery_voltage_format, rawVoltage)
-                    : "";
+        final boolean hasLevel = rawLevel >= 0 && rawLevel <= 100;
+        final String levelText = hasLevel
+                ? String.format(Locale.ROOT, "%d%%", rawLevel)
+                : getString(R.string.vb_battery_level_unknown);
+        final String voltageText = rawVoltage > 0
+                ? getString(R.string.vb_battery_voltage_format, rawVoltage)
+                : "";
 
-            if (battery_status_battery_level_text != null) {
-                battery_status_battery_level_text.setText(levelText);
-            }
-            if (battery_status_battery_voltage != null) {
-                battery_status_battery_voltage.setText(voltageText);
-            }
-            if (battery_status_details != null) {
-                battery_status_details.setVisibility(voltageText.isEmpty() ? View.GONE : View.VISIBLE);
-            }
-            if (vbBatteryLevelBar != null) {
-                final int clamped = hasLevel ? rawLevel : 0;
-                vbBatteryLevelBar.setProgressCompat(clamped, false);
-                final int colorRes;
-                if (!hasLevel) {
-                    colorRes = R.color.vb_ink4;
-                } else if (clamped <= 10) {
-                    colorRes = R.color.vb_coral;
-                } else if (clamped <= 20) {
-                    colorRes = R.color.vb_amber;
-                } else {
-                    colorRes = R.color.vb_leaf;
-                }
-                vbBatteryLevelBar.setIndicatorColor(ContextCompat.getColor(this, colorRes));
-            }
-            return;
-        }
-
-        final String level = rawLevel > 0 ? String.format("%1s%%", rawLevel) : "";
-        final String voltage = rawVoltage > 0 ? String.format("%1sV", rawVoltage) : "";
         if (battery_status_battery_level_text != null) {
-            battery_status_battery_level_text.setText(level);
+            battery_status_battery_level_text.setText(levelText);
         }
         if (battery_status_battery_voltage != null) {
-            battery_status_battery_voltage.setText(voltage);
+            battery_status_battery_voltage.setText(voltageText);
         }
         if (battery_status_details != null) {
-            final boolean extraEmpty = battery_status_extra_name == null || battery_status_extra_name.getText().length() == 0;
-            battery_status_details.setVisibility(voltage.isEmpty() && extraEmpty ? View.GONE : View.VISIBLE);
+            battery_status_details.setVisibility(voltageText.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        if (vbBatteryLevelBar != null) {
+            final int clamped = hasLevel ? rawLevel : 0;
+            vbBatteryLevelBar.setProgressCompat(clamped, false);
+            final int colorRes;
+            if (!hasLevel) {
+                colorRes = R.color.vb_ink4;
+            } else if (clamped <= 10) {
+                colorRes = R.color.vb_coral;
+            } else if (clamped <= 20) {
+                colorRes = R.color.vb_amber;
+            } else {
+                colorRes = R.color.vb_leaf;
+            }
+            vbBatteryLevelBar.setIndicatorColor(ContextCompat.getColor(this, colorRes));
         }
     }
 

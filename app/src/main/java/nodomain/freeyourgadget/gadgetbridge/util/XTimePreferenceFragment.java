@@ -39,9 +39,6 @@ public class XTimePreferenceFragment extends MaterialPreferenceDialogFragment im
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable final Bundle savedInstanceState) {
-        if (!VitaBridgeUiMode.isEnabled()) {
-            return super.onCreateDialog(savedInstanceState);
-        }
 
         final Context context = requireContext();
         final XTimePreference pref = (XTimePreference) getPreference();

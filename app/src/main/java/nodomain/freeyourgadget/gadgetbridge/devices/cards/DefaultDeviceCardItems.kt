@@ -71,10 +71,6 @@ object DefaultDeviceCardItems {
      */
     @JvmStatic
     fun showFindDeviceDialog(context: Context, device: GBDevice) {
-        if (!VitaBridgeUiMode.isEnabled()) {
-            findDeviceAction(device.deviceCoordinator).onClick(device, context)
-            return
-        }
         if (device.type == DeviceType.VIBRATISSIMO) {
             val startIntent = Intent(context, VibrationActivity::class.java)
             startIntent.putExtra(GBDevice.EXTRA_DEVICE, device)

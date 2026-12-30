@@ -72,57 +72,16 @@ public class SubtitleListCustomValueDialogFragment extends DialogFragment {
     public Dialog onCreateDialog(@Nullable final Bundle savedInstanceState) {
         final Context context = requireContext();
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final VitaBridgeDialogs.InputFieldSpec field = new VitaBridgeDialogs.InputFieldSpec(
-                    null, null, text == null ? "" : text.toString(),
-                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, false, false,
-                    value -> value.trim().isEmpty() ? getText(R.string.subtitle_list_custom_value_required) : null);
-            return VitaBridgeDialogs.createTextInputDialog(context, requireArguments().getCharSequence(ARG_TITLE),
-                    field, R.id.subtitle_list_custom_value_text, getText(R.string.ok), getText(R.string.cancel),
-                    true, true, value -> {
-                        persistValue(value.trim());
-                        return true;
-                    });
-        }
-
-        final View view = getLayoutInflater().inflate(R.layout.dialog_subtitle_list_custom_value, null);
-        final TextInputLayout inputLayout = view.findViewById(R.id.subtitle_list_custom_value_layout);
-        editText = view.findViewById(R.id.subtitle_list_custom_value_text);
-        editText.setText(text);
-        editText.setSelection(editText.getText() != null ? editText.getText().length() : 0);
-
-        final AlertDialog dialog = new MaterialAlertDialogBuilder(context)
-                .setTitle(requireArguments().getCharSequence(ARG_TITLE))
-                .setView(view)
-                .setPositiveButton(R.string.ok, (d, which) -> persistValue(editText.getText().toString().trim()))
-                .setNegativeButton(R.string.cancel, null)
-                .create();
-
-        final Window window = dialog.getWindow();
-        if (window != null) {
-            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-        }
-
-        // The value cannot be empty - keep the positive button disabled until something is typed.
-        editText.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(final CharSequence s, final int start, final int count, final int after) {
-            }
-
-            @Override
-            public void onTextChanged(final CharSequence s, final int start, final int before, final int count) {
-            }
-
-            @Override
-            public void afterTextChanged(final Editable editable) {
-                updateValidity(dialog, inputLayout, editable.toString());
-            }
-        });
-        // The dialog's buttons don't exist yet at create() time - getButton() would return null
-        // until the dialog is actually shown, so the initial state has to be set from here instead.
-        dialog.setOnShowListener(d -> updateValidity(dialog, inputLayout, editText.getText() != null ? editText.getText().toString() : ""));
-
-        return dialog;
+        final VitaBridgeDialogs.InputFieldSpec field = new VitaBridgeDialogs.InputFieldSpec(
+                null, null, text == null ? "" : text.toString(),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, false, false,
+                value -> value.trim().isEmpty() ? getText(R.string.subtitle_list_custom_value_required) : null);
+        return VitaBridgeDialogs.createTextInputDialog(context, requireArguments().getCharSequence(ARG_TITLE),
+                field, R.id.subtitle_list_custom_value_text, getText(R.string.ok), getText(R.string.cancel),
+                true, true, value -> {
+                    persistValue(value.trim());
+                    return true;
+                });
     }
 
     private void updateValidity(final AlertDialog dialog, final TextInputLayout inputLayout, final String currentText) {

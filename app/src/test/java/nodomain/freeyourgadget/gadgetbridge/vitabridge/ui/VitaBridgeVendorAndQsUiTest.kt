@@ -94,7 +94,6 @@ class VitaBridgeVendorAndQsUiTest : TestBase() {
 
     @Test
     fun permissionsRationaleRendersDirectionAChrome() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val controller = Robolectric.buildActivity(PermissionsRationaleActivity::class.java, Intent()).setup()
         try {
             val activity = controller.get()
@@ -130,7 +129,6 @@ class VitaBridgeVendorAndQsUiTest : TestBase() {
 
     @Test
     fun quickSettingsTilesShowsDirectionADialogAndFinishesOnCancel() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val controller = Robolectric.buildActivity(QuickSettingsTilesActivity::class.java, Intent()).setup()
         try {
             val activity = controller.get()
@@ -167,7 +165,7 @@ class VitaBridgeVendorAndQsUiTest : TestBase() {
             repoRoot,
             "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/discovery/DeviceCandidateDetailsActivity.kt",
         ).readText()
-        assertTrue(candidateDetails.contains("if (VitaBridgeUiMode.isEnabled()) \"VitaBridge device type\" else \"Gadgetbridge device type\""))
+        assertTrue(candidateDetails.contains("\"VitaBridge device type\""))
     }
 
     private fun parseXml(file: File) = DocumentBuilderFactory.newInstance()

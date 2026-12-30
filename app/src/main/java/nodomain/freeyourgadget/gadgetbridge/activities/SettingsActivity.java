@@ -111,7 +111,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
         openedDirectlyForSearch = getIntent() != null && getIntent().getBooleanExtra(
                 nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.EXTRA_OPEN_SEARCH, false);
         super.onCreate(savedInstanceState);
-        if (openedDirectlyForSearch && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+        if (openedDirectlyForSearch) {
             getSupportFragmentManager().addOnBackStackChangedListener(() -> {
                 if (searchFragmentShown && getSupportFragmentManager().getBackStackEntryCount() == 0) {
                     finish();
@@ -127,7 +127,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
 
     @Override
     public void onSearchResultClicked(final SearchPreferenceResult result) {
-        if (VitaBridgeUiMode.isEnabled() && openVitaBridgeSearchResult(result)) {
+        if (openVitaBridgeSearchResult(result)) {
             return;
         }
         if (result.getResourceFile() == R.xml.dashboard_preferences) {
@@ -226,9 +226,6 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.preferences, rootKey);
             index(R.xml.preferences);
-            if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                index(R.xml.dashboard_preferences, R.string.bottom_nav_dashboard);
-            }
             index(R.xml.about_user, R.string.activity_prefs_about_you);
             index(R.xml.charts_preferences, R.string.activity_prefs_charts);
             index(R.xml.sleepasandroid_preferences, R.string.sleepasandroid_settings);
@@ -325,7 +322,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             }
 
             final ListPreference language = findPreference(PREF_LANGUAGE);
-            if (language != null && VitaBridgeUiMode.isEnabled()) {
+            if (language != null) {
                 VitaBridgeLanguageOptions.configurePreference(requireActivity(), language);
             } else if (language != null) {
                 language.setOnPreferenceChangeListener((preference, newVal) -> {
@@ -557,9 +554,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             pref = findPreference("pref_category_healthconnect");
             if (pref != null) {
                 pref.setOnPreferenceClickListener(preference -> {
-                    Class<?> target = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
-                            ? nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity.class
-                            : HealthConnectPreferencesActivity.class;
+                    Class<?> target = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity.class;
                     startActivity(new Intent(requireContext(), target));
                     return true;
                 });
@@ -571,11 +566,7 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
                     pref.setVisible(false);
                 } else {
                     pref.setOnPreferenceClickListener(preference -> {
-                        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                            startActivity(new Intent(requireContext(), nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.class));
-                        } else {
-                            startActivity(new Intent(requireContext(), nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSettingsActivity.class));
-                        }
+                        startActivity(new Intent(requireContext(), nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDataOutletsActivity.class));
                         return true;
                     });
                 }
@@ -612,20 +603,10 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
             }
 
             if (accentColor != null) {
-                if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                    accentColor.setVisible(false);
-                } else {
-                    accentColor.setEnabled(!themeRepository.areDynamicColorsEnabled());
-                    updateAccentColorSummary(accentColor);
-                    accentColor.setOnPreferenceClickListener(preference -> {
-                        showAccentColorPicker(accentColor);
-                        return true;
-                    });
-                }
+                accentColor.setVisible(false);
             }
 
-            if (theme instanceof androidx.preference.ListPreference
-                    && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+            if (theme instanceof androidx.preference.ListPreference) {
                 final androidx.preference.ListPreference lp = (androidx.preference.ListPreference) theme;
                 final CharSequence[] rawEntries = lp.getEntries();
                 final CharSequence[] rawValues = lp.getEntryValues();
@@ -803,81 +784,26 @@ public class SettingsActivity extends AbstractSettingsActivityV2 implements Acti
 
         private void showAccentColorPicker(final Preference accentColor) {
             final boolean dark = isDark();
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccentColorSheet.show(
-                        requireContext(),
-                        dark,
-                        themeRepository.getAccentColor(),
-                        selected -> {
-                            themeRepository.setAccentColor(selected);
-                            updateAccentColorSummary(accentColor);
-                        }
-                );
-                return;
-            }
-            final List<AccentColor> available = new ArrayList<>();
-            for (final AccentColor color : AccentColor.getEntries()) {
-                if (color.isAvailable(dark)) {
-                    available.add(color);
-                }
-            }
-            final int[] swatches = new int[available.size()];
-            for (int i = 0; i < swatches.length; i++) {
-                swatches[i] = AccentColors.swatch(available.get(i), dark);
-            }
-            final int currentIndex = Math.max(0, available.indexOf(themeRepository.getAccentColor()));
-            final ColorPickerDialog.Builder builder = ColorPickerDialog.newBuilder();
-            builder.setDialogTitle(R.string.pref_title_accent_color);
-            builder.setColor(swatches[currentIndex]);
-            builder.setShowAlphaSlider(false);
-            builder.setShowColorShades(false);
-            builder.setAllowCustom(false);
-            builder.setAllowPresets(true);
-            builder.setPresets(swatches);
-
-            final ColorPickerDialog dialog = MaterialColorPickerDialog.create(builder);
-            dialog.setColorPickerDialogListener(new ColorPickerDialogListener() {
-                @Override
-                public void onColorSelected(int dialogId, int color) {
-                    int index = -1;
-                    for (int i = 0; i < swatches.length; i++) {
-                        if (swatches[i] == color) {
-                            index = i;
-                            break;
-                        }
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccentColorSheet.show(
+                    requireContext(),
+                    dark,
+                    themeRepository.getAccentColor(),
+                    selected -> {
+                        themeRepository.setAccentColor(selected);
+                        updateAccentColorSummary(accentColor);
                     }
-                    if (index == -1) {
-                        return;
-                    }
-                    themeRepository.setAccentColor(available.get(index));
-                    updateAccentColorSummary(accentColor);
-                }
-
-                @Override
-                public void onDialogDismissed(int dialogId) {
-                    // Nothing to do
-                }
-            });
-            dialog.show(getParentFragmentManager(), "accent-color-picker-dialog");
+            );
         }
 
         private void updateAccentColorSummary(final Preference accentColor) {
             if (!accentColor.isEnabled()) {
-                if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                    accentColor.setSummary(getString(R.string.vb_r3_ar_accent_dynamic_summary));
-                } else {
-                    accentColor.setSummary(R.string.pref_accent_color_dynamic_disabled_summary);
-                }
+                accentColor.setSummary(getString(R.string.vb_r3_ar_accent_dynamic_summary));
                 return;
             }
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                accentColor.setSummary(
-                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccentColorSheet
-                                .labelFor(themeRepository.getAccentColor(), requireContext())
-                );
-            } else {
-                accentColor.setSummary(AccentColors.nameRes(themeRepository.getAccentColor()));
-            }
+            accentColor.setSummary(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAccentColorSheet
+                            .labelFor(themeRepository.getAccentColor(), requireContext())
+            );
         }
     }
 }

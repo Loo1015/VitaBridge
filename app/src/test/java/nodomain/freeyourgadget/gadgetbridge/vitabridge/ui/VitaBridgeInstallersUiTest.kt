@@ -94,7 +94,6 @@ class VitaBridgeInstallersUiTest : TestBase() {
 
     @Test
     fun fileInstallerRendersDirectionAChromeAndLocalizedEmptyUriCard() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val controller = Robolectric.buildActivity(FileInstallerActivity::class.java, Intent()).setup()
         try {
             val activity = controller.get()
@@ -131,7 +130,6 @@ class VitaBridgeInstallersUiTest : TestBase() {
 
     @Test
     fun installSessionLayoutsInflateCleanlyInDirectionA() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val inflater = LayoutInflater.from(ContextThemeWrapper(app, R.style.GadgetbridgeTheme))
 
         val sessionView = inflater.inflate(R.layout.activity_install_session, null)

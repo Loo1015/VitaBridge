@@ -82,10 +82,8 @@ object InstallManager {
 
         val current = currentDevice(device)
         if (!current.isConnected && !current.isConnecting) {
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
-                    .clearYield(context, current.address)
-            }
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                .clearYield(context, current.address)
             GBApplication.deviceService(current).connect()
         }
         return session
@@ -243,11 +241,11 @@ object InstallManager {
         if (content.ongoing) {
             builder.setProgress(100, content.percent, false)
             builder.setSmallIcon(
-                if (VitaBridgeUiMode.isEnabled()) R.drawable.ic_vb_notification_connected else android.R.drawable.stat_sys_upload
+                R.drawable.ic_vb_notification_connected
             )
         } else {
             builder.setSmallIcon(
-                if (VitaBridgeUiMode.isEnabled()) R.drawable.ic_vb_notification_connected else android.R.drawable.stat_sys_upload_done
+                R.drawable.ic_vb_notification_connected
             )
         }
         GB.notify(device.address, GB.NOTIFICATION_ID_INSTALL, builder.build(), context)

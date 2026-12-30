@@ -62,15 +62,13 @@ class VitaBridgeSwitchAppearanceTest {
         val quickToggle: MaterialSwitch = QuickControlSwitchBinding.inflate(inflater).quickControlSwitch
 
         assertSlimGeometry(context.newVitaBridgeSlimSwitch())
-        if (VitaBridgeUiMode.isEnabled()) {
-            assertNull(alarmToggle.trackDecorationDrawable)
-            assertSlimGeometry(alarmToggle)
-            assertSlimGeometry(SwitchCompat(context))
-            assertNull(quickToggle.thumbIconDrawable)
-            assertEquals(1f, quickToggle.scaleX, 0f)
-            assertEquals(1f, quickToggle.scaleY, 0f)
-            assertSlimGeometry(quickToggle)
-        }
+        assertNull(alarmToggle.trackDecorationDrawable)
+        assertSlimGeometry(alarmToggle)
+        assertSlimGeometry(SwitchCompat(context))
+        assertNull(quickToggle.thumbIconDrawable)
+        assertEquals(1f, quickToggle.scaleX, 0f)
+        assertEquals(1f, quickToggle.scaleY, 0f)
+        assertSlimGeometry(quickToggle)
     }
 
     private fun assertSlimGeometry(toggle: SwitchCompat) {

@@ -125,54 +125,29 @@ public class BackupRestoreProgressActivity extends AbstractGBActivity {
                             backupRestoreProgressText.setText(R.string.backup_restore_import_complete);
 
                             final String dialogMessage;
-                            if (VitaBridgeUiMode.isEnabled()) {
-                                dialogMessage = VitaBridgeZipBackupHelper.buildPostImportDialogMessage(
-                                        BackupRestoreProgressActivity.this,
-                                        warnings
-                                );
-                            } else {
-                                final StringBuilder message = new StringBuilder();
-                                message.append(getString(R.string.backup_restore_restart_summary, getString(R.string.app_name)));
-                                if (warnings != null) {
-                                    message.append("\n\n").append(warnings);
-                                }
-                                dialogMessage = message.toString();
-                            }
+                            dialogMessage = VitaBridgeZipBackupHelper.buildPostImportDialogMessage(
+                                    BackupRestoreProgressActivity.this,
+                                    warnings
+                            );
 
-                            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                                final androidx.appcompat.app.AlertDialog restartDialog =
-                                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
-                                                BackupRestoreProgressActivity.this,
-                                                getText(R.string.backup_restore_restart_title),
-                                                dialogMessage,
-                                                getText(R.string.ok),
-                                                null,
-                                                false,
-                                                R.drawable.ic_vb_sync,
-                                                null,
-                                                () -> {
-                                                    finishAffinity();
-                                                    GBApplication.restart();
-                                                    return kotlin.Unit.INSTANCE;
-                                                }
-                                        );
-                                restartDialog.setCancelable(false);
-                                restartDialog.setCanceledOnTouchOutside(false);
-                            } else {
-                                new MaterialAlertDialogBuilder(BackupRestoreProgressActivity.this)
-                                        .setCancelable(false)
-                                        .setIcon(R.drawable.ic_sync)
-                                        .setTitle(R.string.backup_restore_restart_title)
-                                        .setMessage(dialogMessage)
-                                        .setOnCancelListener((dialog -> {
-                                            finishAffinity();
-                                            GBApplication.restart();
-                                        }))
-                                        .setPositiveButton(R.string.ok, (dialog, which) -> {
-                                            finishAffinity();
-                                            GBApplication.restart();
-                                        }).show();
-                            }
+                            final androidx.appcompat.app.AlertDialog restartDialog =
+                                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                                            BackupRestoreProgressActivity.this,
+                                            getText(R.string.backup_restore_restart_title),
+                                            dialogMessage,
+                                            getText(R.string.ok),
+                                            null,
+                                            false,
+                                            R.drawable.ic_vb_sync,
+                                            null,
+                                            () -> {
+                                                finishAffinity();
+                                                GBApplication.restart();
+                                                return kotlin.Unit.INSTANCE;
+                                            }
+                                    );
+                            restartDialog.setCancelable(false);
+                            restartDialog.setCanceledOnTouchOutside(false);
                             break;
                         case "export":
                             backupRestoreProgressText.setText(R.string.backup_restore_export_complete);
@@ -224,37 +199,26 @@ public class BackupRestoreProgressActivity extends AbstractGBActivity {
                         mZipBackupJob.abort();
                         finish();
                     };
-                    if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                        final androidx.appcompat.app.AlertDialog confirmDialog =
-                                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
-                                        BackupRestoreProgressActivity.this,
-                                        getText(R.string.open_fw_installer_warning_title),
-                                        message,
-                                        getText(R.string.zip_backup_restore_continue),
-                                        getText(R.string.cancel),
-                                        true,
-                                        R.drawable.ic_vb_db,
-                                        () -> {
-                                            onCancel.run();
-                                            return kotlin.Unit.INSTANCE;
-                                        },
-                                        () -> {
-                                            onConfirm.run();
-                                            return kotlin.Unit.INSTANCE;
-                                        }
-                                );
-                        confirmDialog.setCancelable(false);
-                        confirmDialog.setCanceledOnTouchOutside(false);
-                    } else {
-                        new MaterialAlertDialogBuilder(BackupRestoreProgressActivity.this)
-                            .setCancelable(false)
-                            .setIcon(R.drawable.ic_warning)
-                            .setTitle(R.string.open_fw_installer_warning_title)
-                            .setMessage(message)
-                            .setPositiveButton(R.string.zip_backup_restore_continue, (dialog, which) -> onConfirm.run())
-                            .setNegativeButton(R.string.cancel, (dialog, which) -> onCancel.run())
-                            .show();
-                    }
+                    final androidx.appcompat.app.AlertDialog confirmDialog =
+                            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                                    BackupRestoreProgressActivity.this,
+                                    getText(R.string.open_fw_installer_warning_title),
+                                    message,
+                                    getText(R.string.zip_backup_restore_continue),
+                                    getText(R.string.cancel),
+                                    true,
+                                    R.drawable.ic_vb_db,
+                                    () -> {
+                                        onCancel.run();
+                                        return kotlin.Unit.INSTANCE;
+                                    },
+                                    () -> {
+                                        onConfirm.run();
+                                        return kotlin.Unit.INSTANCE;
+                                    }
+                            );
+                    confirmDialog.setCancelable(false);
+                    confirmDialog.setCanceledOnTouchOutside(false);
                 });
             }
         };
@@ -325,32 +289,19 @@ public class BackupRestoreProgressActivity extends AbstractGBActivity {
                 ? R.string.backup_restore_abort_import_confirmation
                 : R.string.backup_restore_abort_export_confirmation;
 
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
-                    this,
-                    getText(R.string.backup_restore_abort_title),
-                    getText(abortMsgRes),
-                    getText(R.string.backup_restore_abort_title),
-                    getText(R.string.cancel),
-                    true,
-                    R.drawable.ic_vb_db,
-                    null,
-                    () -> {
-                        doAbort.run();
-                        return kotlin.Unit.INSTANCE;
-                    }
-            );
-            return;
-        }
-
-        new MaterialAlertDialogBuilder(this)
-                .setCancelable(true)
-                .setIcon(R.drawable.ic_warning)
-                .setTitle(R.string.backup_restore_abort_title)
-                .setMessage(abortMsgRes)
-                .setPositiveButton(R.string.backup_restore_abort_title, (dialog, which) -> doAbort.run())
-                .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                })
-                .show();
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                this,
+                getText(R.string.backup_restore_abort_title),
+                getText(abortMsgRes),
+                getText(R.string.backup_restore_abort_title),
+                getText(R.string.cancel),
+                true,
+                R.drawable.ic_vb_db,
+                null,
+                () -> {
+                    doAbort.run();
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 }

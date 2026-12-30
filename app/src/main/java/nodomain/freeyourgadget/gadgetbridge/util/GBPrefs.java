@@ -167,10 +167,10 @@ public class GBPrefs extends Prefs {
     }
 
     public boolean getAutoReconnect(GBDevice device) {
-        if (device != null && VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(device)) {
+        if (device != null && VitaBridgeBluetoothYieldManager.isYielded(device)) {
             return false;
         }
-        if (VitaBridgeUiMode.isEnabled() && VitaBridgeScalePowerManager.isScaleDevice(device)) {
+        if (VitaBridgeScalePowerManager.isScaleDevice(device)) {
             return VitaBridgeScalePowerManager.shouldAllowAutoReconnect(device);
         }
         SharedPreferences deviceSpecificPreferences = GBApplication.getDeviceSpecificSharedPrefs(device.getAddress());

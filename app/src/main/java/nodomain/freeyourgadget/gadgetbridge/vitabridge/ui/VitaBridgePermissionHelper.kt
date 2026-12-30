@@ -38,10 +38,6 @@ object VitaBridgePermissionHelper {
     }
 
     internal fun showSettingsFallback(activity: Activity, onAbandon: (() -> Unit)?) {
-        if (!VitaBridgeUiMode.isEnabled()) {
-            openAppInfo(activity)
-            return
-        }
         var openedSettings = false
         val dialog = VitaBridgeDialogs.showConfirm(
             context = activity,

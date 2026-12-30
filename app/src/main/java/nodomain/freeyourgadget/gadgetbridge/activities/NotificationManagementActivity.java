@@ -86,11 +86,9 @@ public class NotificationManagementActivity extends AbstractSettingsActivityV2 {
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.notifications_preferences, rootKey);
 
-            if (VitaBridgeUiMode.isEnabled()) {
-                final Preference times = findPreference("notification_times_category");
-                if (times != null) {
-                    times.setVisible(false);
-                }
+            final Preference times = findPreference("notification_times_category");
+            if (times != null) {
+                times.setVisible(false);
             }
 
             Preference pref = findPreference("notifications_generic");
@@ -103,7 +101,7 @@ public class NotificationManagementActivity extends AbstractSettingsActivityV2 {
             pref = findPreference(GBPrefs.PING_TONE);
             pref.setOnPreferenceClickListener(preference -> {
                 final Intent intent = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER);
-                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled() ? getString(R.string.vb_r3_ar_choose_ringtone) : "Set Ping tone");
+                intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, getString(R.string.vb_r3_ar_choose_ringtone));
                 intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
                 intent.putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
                 intent.putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL);

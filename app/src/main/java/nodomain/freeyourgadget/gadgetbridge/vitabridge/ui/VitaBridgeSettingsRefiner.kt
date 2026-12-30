@@ -33,7 +33,6 @@ object VitaBridgeSettingsRefiner {
 
     @JvmStatic
     fun refine(fragment: PreferenceFragmentCompat, rootKey: String?) {
-        if (!VitaBridgeUiMode.isEnabled()) return
         when (rootKey) {
             "pref_screen_user_interface" -> refineUserInterface(fragment)
             "pref_screen_general" -> refineGeneral(fragment)

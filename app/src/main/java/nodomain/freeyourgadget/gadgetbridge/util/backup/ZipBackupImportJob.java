@@ -283,9 +283,7 @@ public class ZipBackupImportJob extends AbstractZipBackupJob {
 
             if (isAborted()) return;
 
-            if (VitaBridgeUiMode.isEnabled()) {
-                VitaBridgeZipBackupHelper.importPrivateData(getContext(), zipFile, failedFiles, this::isAborted);
-            }
+            VitaBridgeZipBackupHelper.importPrivateData(getContext(), zipFile, failedFiles, this::isAborted);
 
             if (isAborted()) return;
 

@@ -166,17 +166,7 @@ public class PermissionsUtils {
                 LOG.error("'Notification Listener Settings' activity not found");
             }
         };
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgePermissionDialogs.showNotifyListenerPermissionsDialog(activity, openSettings, onAbandon);
-            return;
-        }
-        new MaterialAlertDialogBuilder(activity)
-                .setMessage(activity.getString(R.string.permission_notification_listener,
-                        activity.getString(R.string.app_name),
-                        activity.getString(R.string.ok)))
-                .setPositiveButton(R.string.ok, (dialog, id) -> openSettings.run())
-                .setOnCancelListener(dialog -> abandon(onAbandon))
-                .show();
+        VitaBridgePermissionDialogs.showNotifyListenerPermissionsDialog(activity, openSettings, onAbandon);
     }
 
     private static void showNotifyPolicyPermissionsDialog(Activity activity, @Nullable Runnable onAbandon) {
@@ -189,17 +179,7 @@ public class PermissionsUtils {
                 LOG.error("'Notification Policy' activity not found");
             }
         };
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgePermissionDialogs.showNotifyPolicyPermissionsDialog(activity, openSettings, onAbandon);
-            return;
-        }
-        new MaterialAlertDialogBuilder(activity)
-                .setMessage(activity.getString(R.string.permission_notification_policy_access,
-                        activity.getString(R.string.app_name),
-                        activity.getString(R.string.ok)))
-                .setPositiveButton(R.string.ok, (dialog, id) -> openSettings.run())
-                .setOnCancelListener(dialog -> abandon(onAbandon))
-                .show();
+        VitaBridgePermissionDialogs.showNotifyPolicyPermissionsDialog(activity, openSettings, onAbandon);
     }
 
     private static void showDisplayOverOthersPermissionsDialog(Activity activity, @Nullable Runnable onAbandon) {
@@ -216,34 +196,13 @@ public class PermissionsUtils {
                 LOG.error("Display Over Other Apps activity not found");
             }
         };
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgePermissionDialogs.showDisplayOverOthersPermissionsDialog(activity, openSettings, onAbandon);
-            return;
-        }
-        new MaterialAlertDialogBuilder(activity)
-                .setMessage(activity.getString(R.string.permission_display_over_other_apps,
-                        activity.getString(R.string.app_name),
-                        activity.getString(R.string.ok)))
-                .setPositiveButton(R.string.ok, (dialog, id) -> openSettings.run())
-                .setNegativeButton(R.string.dismiss, (dialog, id) -> abandon(onAbandon))
-                .setOnCancelListener(dialog -> abandon(onAbandon))
-                .show();
+        VitaBridgePermissionDialogs.showDisplayOverOthersPermissionsDialog(activity, openSettings, onAbandon);
     }
 
     @RequiresApi(api = Build.VERSION_CODES.R)
     public static void showBackgroundLocationPermissionsDialog(Activity activity, Runnable onContinue, @Nullable Runnable onAbandon) {
         CharSequence backgroundOptionLabel = activity.getPackageManager().getBackgroundPermissionOptionLabel();
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgePermissionDialogs.showBackgroundLocationPermissionsDialog(activity, backgroundOptionLabel, onContinue, onAbandon);
-            return;
-        }
-        new MaterialAlertDialogBuilder(activity)
-                .setMessage(activity.getString(R.string.permission_location,
-                        activity.getString(R.string.app_name),
-                        backgroundOptionLabel))
-                .setPositiveButton(R.string.ok, (dialog, id) -> onContinue.run())
-                .setOnCancelListener(dialog -> abandon(onAbandon))
-                .show();
+        VitaBridgePermissionDialogs.showBackgroundLocationPermissionsDialog(activity, backgroundOptionLabel, onContinue, onAbandon);
     }
 
     private static void abandon(@Nullable Runnable onAbandon) {

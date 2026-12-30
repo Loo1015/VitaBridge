@@ -90,7 +90,7 @@ public class MaterialListPreferenceDialogFragment extends MaterialPreferenceDial
     @NonNull
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        if (!VitaBridgeUiMode.isEnabled() || getClass() != MaterialListPreferenceDialogFragment.class) {
+        if (getClass() != MaterialListPreferenceDialogFragment.class) {
             return super.onCreateDialog(savedInstanceState);
         }
         final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(mEntries.length);

@@ -418,9 +418,6 @@ public class NotificationListener extends NotificationListenerService {
     }
 
     private void reviveDisconnectedWearables(final String reason) {
-        if (!VitaBridgeUiMode.isEnabled()) {
-            return;
-        }
         try {
             final GBPrefs prefs = GBApplication.getPrefs();
             if (prefs == null || prefs.getPreferences() == null) {

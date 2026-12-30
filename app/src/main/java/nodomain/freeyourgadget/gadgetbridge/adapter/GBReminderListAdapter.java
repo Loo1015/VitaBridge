@@ -85,30 +85,14 @@ public class GBReminderListAdapter extends RecyclerView.Adapter<GBReminderListAd
         holder.container.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
-                if (VitaBridgeUiMode.isEnabled()) {
-                    VitaBridgeDialogs.showConfirmAction(
-                            v.getContext(),
-                            mContext.getString(R.string.reminder_delete_confirm_title),
-                            mContext.getString(R.string.reminder_delete_confirm_description),
-                            mContext.getString(R.string.delete),
-                            true,
-                            () -> ((ConfigureReminders) mContext).deleteReminder(reminder)
-                    );
-                    return true;
-                }
-                new MaterialAlertDialogBuilder(v.getContext())
-                        .setTitle(R.string.reminder_delete_confirm_title)
-                        .setMessage(R.string.reminder_delete_confirm_description)
-                        .setIcon(R.drawable.ic_warning)
-                        .setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(final DialogInterface dialog, final int whichButton) {
-                                ((ConfigureReminders) mContext).deleteReminder(reminder);
-                            }
-                        })
-                        .setNegativeButton(android.R.string.no, null)
-                        .show();
-
+                VitaBridgeDialogs.showConfirmAction(
+                        v.getContext(),
+                        mContext.getString(R.string.reminder_delete_confirm_title),
+                        mContext.getString(R.string.reminder_delete_confirm_description),
+                        mContext.getString(R.string.delete),
+                        true,
+                        () -> ((ConfigureReminders) mContext).deleteReminder(reminder)
+                );
                 return true;
             }
         });

@@ -87,7 +87,6 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
 
     @Test
     fun singleBatteryRendersHeroCardWithVbNumAndNoLegacySeekBar() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:01", "Honor Band 10", null, null, DeviceType.HONORBAND10).apply {
             setState(GBDevice.State.INITIALIZED)
             setBatteryLevel(84, 0)
@@ -148,7 +147,6 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
 
     @Test
     fun lowBatteryThresholdsAndChargingStatesUpdateProgressBarAndLamp() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
 
         val amberDevice = GBDevice("AA:BB:CC:DD:EE:02", "Band", null, null, DeviceType.HONORBAND10).apply {
             setState(GBDevice.State.INITIALIZED)
@@ -193,7 +191,6 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
 
     @Test
     fun rangePillsSwitchSpansAndUpdateDateRangeWithoutNpe() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:04", "Honor Band 10", null, null, DeviceType.HONORBAND10).apply {
             setState(GBDevice.State.INITIALIZED)
             setBatteryLevel(76, 0)
@@ -255,7 +252,6 @@ class VitaBridgeBatteryInfoUiTest : TestBase() {
 
     @Test
     fun multiBatterySwitcherTogglesIndicesAndRefreshesHeroAndChart() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:05", "Galaxy Buds2", null, null, DeviceType.GALAXY_BUDS2).apply {
             setState(GBDevice.State.INITIALIZED)
             setBatteryLevel(75, 0) // Case

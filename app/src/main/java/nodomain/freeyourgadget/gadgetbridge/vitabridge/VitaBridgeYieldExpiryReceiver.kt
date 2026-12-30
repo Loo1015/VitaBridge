@@ -27,7 +27,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
  */
 class VitaBridgeYieldExpiryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (!VitaBridgeUiMode.isEnabled() || intent == null) return
+        if (intent == null) return
         when (intent.action) {
             VitaBridgeBluetoothYieldManager.ACTION_YIELD_EXPIRY_ALARM,
             Intent.ACTION_BOOT_COMPLETED,

@@ -104,11 +104,7 @@ class NotificationAppListActivity : AbstractGBActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityNotificationAppListBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        if (VitaBridgeUiMode.isEnabled()) {
-            setupVitaBridgeLayout()
-        } else if (BarShade.continuesToolbar(this, R.attr.toolbar_bg)) {
-            setTopShade(binding.notificationAppFilterShade.root)
-        }
+        setupVitaBridgeLayout()
 
         adapter = NotificationAppListAdapter(
             scope = lifecycleScope,
@@ -148,12 +144,10 @@ class NotificationAppListActivity : AbstractGBActivity() {
                     viewModel.uiState.collect { state ->
                         binding.notificationAppListLoading.isVisible = state.items == null
                         binding.notificationAppListEmpty.isVisible = state.items != null && state.items.isEmpty()
-                        val countLabel = if (VitaBridgeUiMode.isEnabled()) R.string.vb_notif_allowed_count
-                            else R.string.notification_apps_allowed_count
+                        val countLabel = R.string.vb_notif_allowed_count
                         binding.notificationAppAllowedCount.text = getString(countLabel, state.allowedCount)
                         syncFilterChip(state.filter)
                         adapter.submitList(state.items.orEmpty())
-                        if (!VitaBridgeUiMode.isEnabled()) updateActionMode(state)
                     }
                 }
                 launch {
@@ -165,27 +159,7 @@ class NotificationAppListActivity : AbstractGBActivity() {
         }
     }
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        if (VitaBridgeUiMode.isEnabled()) return super.onCreateOptionsMenu(menu)
-        menuInflater.inflate(R.menu.menu_notification_app_list, menu)
-        val searchItem = menu.findItem(R.id.notification_app_list_search)
-        val searchView = searchItem.actionView as SearchView
-        val query = viewModel.query.value
-        if (query.isNotEmpty()) {
-            searchItem.expandActionView()
-            searchView.setQuery(query, false)
-        }
-        searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean = false
-
-            override fun onQueryTextChange(newText: String?): Boolean {
-                viewModel.setQuery(newText.orEmpty())
-                return true
-            }
-        })
-        menu.findItem(R.id.notification_app_list_show_system).isChecked = viewModel.showSystemApps.value
-        return super.onCreateOptionsMenu(menu)
-    }
+    override fun onCreateOptionsMenu(menu: Menu): Boolean = super.onCreateOptionsMenu(menu)
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
@@ -332,7 +306,7 @@ class NotificationAppListActivity : AbstractGBActivity() {
     }
 
     private fun showResetAllDialog() {
-        val title = if (VitaBridgeUiMode.isEnabled()) R.string.vb_notif_reset_all else R.string.notification_apps_reset_all
+        val title = R.string.vb_notif_reset_all
         VitaBridgeDialogs.showConfirm(
             this,
             getText(title),

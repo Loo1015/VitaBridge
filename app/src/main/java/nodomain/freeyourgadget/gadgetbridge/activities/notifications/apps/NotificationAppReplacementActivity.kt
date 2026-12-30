@@ -53,24 +53,22 @@ class NotificationAppReplacementActivity : AbstractGBActivity() {
         val subtitleExtra = intent.getCharSequenceExtra(EXTRA_TITLE)
         setTitle(titleRes)
         supportActionBar?.subtitle = subtitleExtra
-        if (VitaBridgeUiMode.isEnabled()) {
-            binding.fabSave.visibility = View.GONE
-            val pill = VitaBridgeSubPageChrome.actionPill(
-                this,
-                getString(R.string.save),
-            ) {
-                if (canSave) save()
-            }
-            pill.isEnabled = false
-            pill.alpha = 0.45f
-            savePill = pill
-            VitaBridgeSubPageChrome.wrap(
-                activity = this,
-                title = getString(titleRes),
-                subtitle = subtitleExtra,
-                trailing = pill,
-            )
+        binding.fabSave.visibility = View.GONE
+        val pill = VitaBridgeSubPageChrome.actionPill(
+            this,
+            getString(R.string.save),
+        ) {
+            if (canSave) save()
         }
+        pill.isEnabled = false
+        pill.alpha = 0.45f
+        savePill = pill
+        VitaBridgeSubPageChrome.wrap(
+            activity = this,
+            title = getString(titleRes),
+            subtitle = subtitleExtra,
+            trailing = pill,
+        )
 
         binding.notificationAppReplacementPattern.doAfterTextChanged { refresh() }
         binding.notificationAppReplacementReplacement.doAfterTextChanged { refresh() }
@@ -137,20 +135,14 @@ class NotificationAppReplacementActivity : AbstractGBActivity() {
         binding.notificationAppReplacementReplacementLayout.error = replacementError
         binding.notificationAppReplacementResult.text = result
         canSave = value.pattern.isNotEmpty() && patternError == null && replacementError == null
-        if (VitaBridgeUiMode.isEnabled()) {
-            binding.fabSave.visibility = View.GONE
-            savePill?.let { pill ->
-                VitaBridgeButtons.updateRowCapsule(
-                    wrapper = pill,
-                    text = getString(R.string.save),
-                    tone = VitaBridgeButtons.Tone.PRIMARY,
-                    enabled = canSave,
-                )
-            }
-        } else if (canSave) {
-            binding.fabSave.show()
-        } else {
-            binding.fabSave.hide()
+        binding.fabSave.visibility = View.GONE
+        savePill?.let { pill ->
+            VitaBridgeButtons.updateRowCapsule(
+                wrapper = pill,
+                text = getString(R.string.save),
+                tone = VitaBridgeButtons.Tone.PRIMARY,
+                enabled = canSave,
+            )
         }
     }
 

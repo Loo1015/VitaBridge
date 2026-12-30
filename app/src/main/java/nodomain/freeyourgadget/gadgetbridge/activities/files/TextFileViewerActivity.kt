@@ -31,9 +31,6 @@ class TextFileViewerActivity : AbstractGBActivity(), MenuProvider {
         super.onCreate(savedInstanceState)
         val binding = ActivityTextFileViewerBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        if (!VitaBridgeUiMode.isEnabled()) {
-            addMenuProvider(this)
-        }
 
         val path = intent.getStringExtra(EXTRA_PATH)
         val extraText = intent.getStringExtra(EXTRA_TEXT)
@@ -59,11 +56,9 @@ class TextFileViewerActivity : AbstractGBActivity(), MenuProvider {
 
         supportActionBar?.title = title
         binding.textFileContent.text = text
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeSubPageChrome.wrap(this, title)
-            findViewById<View?>(R.id.vb_text_viewer_copy_btn)?.setOnClickListener { copyContent() }
-            findViewById<View?>(R.id.vb_text_viewer_share_btn)?.setOnClickListener { shareContent() }
-        }
+        VitaBridgeSubPageChrome.wrap(this, title)
+        findViewById<View?>(R.id.vb_text_viewer_copy_btn)?.setOnClickListener { copyContent() }
+        findViewById<View?>(R.id.vb_text_viewer_share_btn)?.setOnClickListener { shareContent() }
     }
 
     private fun copyContent() {

@@ -124,11 +124,9 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
             TextView accountView = (TextView) view.findViewById(R.id.calendar_owner_account);
             nameView.setEnabled(enabled);
             accountView.setEnabled(enabled);
-            if (VitaBridgeUiMode.isEnabled()) {
-                float textAlpha = enabled ? 1.0f : 0.42f;
-                nameView.setAlpha(textAlpha);
-                accountView.setAlpha(textAlpha);
-            }
+            float textAlpha = enabled ? 1.0f : 0.42f;
+            nameView.setAlpha(textAlpha);
+            accountView.setAlpha(textAlpha);
 
             // If the color selection button is enabled, make it visible if the row is also enabled.
             ImageView colorButton = (ImageView) view.findViewById(R.id.calendar_color_drop_down);
@@ -171,26 +169,18 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
                     colorListView.setAdapter(colorAdaptor);
                     colorListView.setOnItemClickListener(colorAdaptor);
 
-                    if (VitaBridgeUiMode.isEnabled()) {
-                        VitaBridgeDialogs.showCustomViewDialog(
-                                getContext(),
-                                getContext().getString(R.string.pref_title_calendar_sync_colors),
-                                null,
-                                colorView,
-                                getContext().getString(R.string.done),
-                                null,
-                                false,
-                                null,
-                                null,
-                                false
-                        );
-                        return;
-                    }
-                    new MaterialAlertDialogBuilder(getContext())
-                        .setTitle(R.string.pref_title_calendar_sync_colors)
-                        .setView(colorView).setIcon(R.drawable.ic_calendar_cancel)
-                        .setPositiveButton(R.string.done, null)
-                        .show();
+                    VitaBridgeDialogs.showCustomViewDialog(
+                            getContext(),
+                            getContext().getString(R.string.pref_title_calendar_sync_colors),
+                            null,
+                            colorView,
+                            getContext().getString(R.string.done),
+                            null,
+                            false,
+                            null,
+                            null,
+                            false
+                    );
                 });
             }
 
@@ -243,26 +233,21 @@ public class CalendarSelectionActivity extends AbstractGBActivity {
             CheckBox checked = (CheckBox) view.findViewById(R.id.item_event_color);
             checked.setChecked(!calendarManager.isColorBlacklistedForCalendar(calendarUniqueName, color));
             int opaqueColor = 0xFF000000 | color;
-            if (VitaBridgeUiMode.isEnabled()) {
-                GradientDrawable swatch = new GradientDrawable();
-                swatch.setShape(GradientDrawable.RECTANGLE);
-                swatch.setCornerRadius(VitaBridgeUiMode.dp(getContext(), 12));
-                swatch.setColor(opaqueColor);
-                swatch.setStroke(
-                        Math.max(1, VitaBridgeUiMode.dp(getContext(), 1)),
-                        ContextCompat.getColor(getContext(), R.color.vb_hair)
-                );
-                checked.setBackground(swatch);
-                int contrasting = ColorUtils.calculateLuminance(opaqueColor) > 0.5
-                        ? ContextCompat.getColor(getContext(), R.color.vb_ink)
-                        : Color.WHITE;
-                checked.setButtonTintList(ColorStateList.valueOf(contrasting));
-                if (checked instanceof MaterialCheckBox) {
-                    ((MaterialCheckBox) checked).setButtonIconTintList(ColorStateList.valueOf(opaqueColor));
-                }
-            } else {
-                checked.setButtonTintList(ColorStateList.valueOf(opaqueColor));
-                checked.setBackgroundColor(opaqueColor);
+            GradientDrawable swatch = new GradientDrawable();
+            swatch.setShape(GradientDrawable.RECTANGLE);
+            swatch.setCornerRadius(VitaBridgeUiMode.dp(getContext(), 12));
+            swatch.setColor(opaqueColor);
+            swatch.setStroke(
+                    Math.max(1, VitaBridgeUiMode.dp(getContext(), 1)),
+                    ContextCompat.getColor(getContext(), R.color.vb_hair)
+            );
+            checked.setBackground(swatch);
+            int contrasting = ColorUtils.calculateLuminance(opaqueColor) > 0.5
+                    ? ContextCompat.getColor(getContext(), R.color.vb_ink)
+                    : Color.WHITE;
+            checked.setButtonTintList(ColorStateList.valueOf(contrasting));
+            if (checked instanceof MaterialCheckBox) {
+                ((MaterialCheckBox) checked).setButtonIconTintList(ColorStateList.valueOf(opaqueColor));
             }
             return view;
         }

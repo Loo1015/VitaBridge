@@ -75,9 +75,6 @@ public class DragSortListPreferenceFragment extends MaterialListPreferenceDialog
 	@NonNull
 	@Override
 	public Dialog onCreateDialog(Bundle savedInstanceState) {
-		if (!VitaBridgeUiMode.isEnabled()) {
-			return super.onCreateDialog(savedInstanceState);
-		}
 		onClick(null, DialogInterface.BUTTON_NEGATIVE);
 		final Context context = requireContext();
 		final View contentView = onCreateDialogView(context);
@@ -123,12 +120,10 @@ public class DragSortListPreferenceFragment extends MaterialListPreferenceDialog
 		super.onBindDialogView(view);
 
 		mListView = (DragSortListView) view.findViewById(android.R.id.list);
-		if (VitaBridgeUiMode.isEnabled()) {
 			view.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
 			view.setClipToOutline(true);
 			mListView.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
 			mListView.setClipToOutline(true);
-		}
 		mAdapter = new ArrayAdapter<>(mListView.getContext(),
 				R.layout.list_item_checkable, R.id.text);
 		mListView.setAdapter(mAdapter);

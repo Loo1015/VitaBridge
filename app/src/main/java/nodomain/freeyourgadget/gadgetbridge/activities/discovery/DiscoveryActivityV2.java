@@ -482,8 +482,7 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         if (emptyTroubleshootCard == null) {
             return;
         }
-        final boolean show = VitaBridgeUiMode.isEnabled()
-                && scanAttempted
+        final boolean show = scanAttempted
                 && !scanning
                 && deviceCandidates.isEmpty();
         emptyTroubleshootCard.setVisibility(show ? View.VISIBLE : View.GONE);
@@ -725,26 +724,14 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
         LOG.info("Using device candidate {} with coordinator {}", deviceCandidate, coordinator.getClass());
 
         if (coordinator.suggestUnbindBeforePair() && deviceCandidate.isBonded()) {
-            if (VitaBridgeUiMode.isEnabled()) {
-                VitaBridgeDialogs.showConfirmAction(
-                        this,
-                        getString(R.string.unbind_before_pair_title),
-                        getString(R.string.unbind_before_pair_message),
-                        getString(R.string.ok),
-                        false,
-                        () -> checkAuthKeyAndPair(deviceCandidate, coordinator)
-                );
-            } else {
-                new MaterialAlertDialogBuilder(this)
-                        .setTitle(R.string.unbind_before_pair_title)
-                        .setMessage(R.string.unbind_before_pair_message)
-                        .setIcon(R.drawable.ic_warning_gray)
-                        .setPositiveButton(R.string.ok, (dialog, whichButton) -> {
-                            checkAuthKeyAndPair(deviceCandidate, coordinator);
-                        })
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show();
-            }
+            VitaBridgeDialogs.showConfirmAction(
+                    this,
+                    getString(R.string.unbind_before_pair_title),
+                    getString(R.string.unbind_before_pair_message),
+                    getString(R.string.ok),
+                    false,
+                    () -> checkAuthKeyAndPair(deviceCandidate, coordinator)
+            );
         } else {
             checkAuthKeyAndPair(deviceCandidate, coordinator);
         }
@@ -837,33 +824,20 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
             ));
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final List<VitaBridgeDialogs.ChoiceItem> choices = new ArrayList<>(longClickItems.size());
-            for (final RunnableListIconItem item : longClickItems) {
-                choices.add(new VitaBridgeDialogs.ChoiceItem(item.getTitle(), null));
-            }
-            VitaBridgeDialogs.showActionList(
-                    this,
-                    deviceCandidate.getName(),
-                    choices,
-                    getString(android.R.string.cancel),
-                    idx -> {
-                        longClickItems.get(idx).getAction().run();
-                        return kotlin.Unit.INSTANCE;
-                    }
-            );
-            return;
+        final List<VitaBridgeDialogs.ChoiceItem> choices = new ArrayList<>(longClickItems.size());
+        for (final RunnableListIconItem item : longClickItems) {
+            choices.add(new VitaBridgeDialogs.ChoiceItem(item.getTitle(), null));
         }
-
-        final SimpleIconListAdapter adapter = new SimpleIconListAdapter(this, longClickItems);
-
-        new MaterialAlertDialogBuilder(this)
-                .setAdapter(adapter, (dialog, i1) -> longClickItems.get(i1).getAction().run())
-                .setTitle(deviceCandidate.getName())
-                .setNegativeButton(android.R.string.cancel, (dialogInterface, i1) -> {
-                })
-                .create()
-                .show();
+        VitaBridgeDialogs.showActionList(
+                this,
+                deviceCandidate.getName(),
+                choices,
+                getString(android.R.string.cancel),
+                idx -> {
+                    longClickItems.get(idx).getAction().run();
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 
     private void pickUnsupportedDeviceType(final GBDeviceCandidate deviceCandidate) {
@@ -975,10 +949,8 @@ public class DiscoveryActivityV2 extends AbstractGBActivity implements AdapterVi
     @Override
     public void onCreateMenu(@NonNull final Menu menu, @NonNull final MenuInflater menuInflater) {
         menuInflater.inflate(R.menu.menu_discovery, menu);
-        if (VitaBridgeUiMode.isEnabled()) {
-            menu.add(Menu.NONE, R.id.vb_discovery_add_manual_menu, Menu.NONE, R.string.vb_discovery_add_manual_menu);
-            menu.add(Menu.NONE, R.id.vb_diagnostics_entry, Menu.NONE, R.string.vb_diagnostics_title);
-        }
+        menu.add(Menu.NONE, R.id.vb_discovery_add_manual_menu, Menu.NONE, R.string.vb_discovery_add_manual_menu);
+        menu.add(Menu.NONE, R.id.vb_diagnostics_entry, Menu.NONE, R.string.vb_diagnostics_title);
     }
 
     @Override

@@ -29,22 +29,20 @@ public class PermissionsActivity extends AbstractGBActivity {
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (VitaBridgeUiMode.isEnabled() && getSupportActionBar() != null) {
+        if (getSupportActionBar() != null) {
             getSupportActionBar().hide();
         }
         setContentView(R.layout.activity_permissions);
-        if (VitaBridgeUiMode.isEnabled()) {
-            // VitaBridgePermissionsView hosts a VitaBridgePageScaffold that applies system-bar and
-            // display-cutout insets itself, so clear AbstractGBActivity's android.R.id.content insets.
-            final View contentFrame = findViewById(android.R.id.content);
-            if (contentFrame != null) {
-                ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
-                contentFrame.setPadding(0, 0, 0, 0);
-                VitaBridgeUiMode.applyPaperOrBlackBackground(contentFrame);
-            }
-            VitaBridgeUiMode.syncSystemBars(this);
-            setTopShade(null);
+        // VitaBridgePermissionsView hosts a VitaBridgePageScaffold that applies system-bar and
+        // display-cutout insets itself, so clear AbstractGBActivity's android.R.id.content insets.
+        final View contentFrame = findViewById(android.R.id.content);
+        if (contentFrame != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
+            contentFrame.setPadding(0, 0, 0, 0);
+            VitaBridgeUiMode.applyPaperOrBlackBackground(contentFrame);
         }
+        VitaBridgeUiMode.syncSystemBars(this);
+        setTopShade(null);
 
         if (savedInstanceState == null) {
             getSupportFragmentManager().beginTransaction()

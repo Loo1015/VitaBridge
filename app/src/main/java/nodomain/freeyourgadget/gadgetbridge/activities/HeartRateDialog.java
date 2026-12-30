@@ -122,7 +122,7 @@ public class HeartRateDialog extends Dialog {
         heart_rate_dialog_loading_layout.setVisibility(View.GONE);
         heart_rate_dialog_label.setText(getContext().getString(R.string.heart_rate_result));
 
-        if (VitaBridgeUiMode.isEnabled() && statusLamp != null) {
+        if (statusLamp != null) {
             stopPulseAnimation();
             statusLamp.setLamp(
                     VitaBridgeStatusLampView.Kind.OK,
@@ -166,9 +166,7 @@ public class HeartRateDialog extends Dialog {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        if (VitaBridgeUiMode.isEnabled()) {
-            requestWindowFeature(Window.FEATURE_NO_TITLE);
-        }
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         super.onCreate(savedInstanceState);
 
         IntentFilter filter = new IntentFilter();
@@ -211,41 +209,39 @@ public class HeartRateDialog extends Dialog {
         heart_rate_dialog_results_layout.setVisibility(View.GONE);
         heart_rate_dialog_loading_layout.setVisibility(View.VISIBLE);
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final ImageView headerIcon = findViewById(R.id.vb_hr_dialog_icon);
-            if (headerIcon != null) {
-                if (measurement == Measurement.SPO2) {
-                    headerIcon.setImageResource(R.drawable.ic_spo2);
-                    headerIcon.setColorFilter(ContextCompat.getColor(getContext(), R.color.vb_sky));
-                } else {
-                    headerIcon.setImageResource(R.drawable.ic_vb_heart);
-                    headerIcon.setColorFilter(ContextCompat.getColor(getContext(), R.color.vb_coral));
-                }
+        final ImageView headerIcon = findViewById(R.id.vb_hr_dialog_icon);
+        if (headerIcon != null) {
+            if (measurement == Measurement.SPO2) {
+                headerIcon.setImageResource(R.drawable.ic_spo2);
+                headerIcon.setColorFilter(ContextCompat.getColor(getContext(), R.color.vb_sky));
+            } else {
+                headerIcon.setImageResource(R.drawable.ic_vb_heart);
+                headerIcon.setColorFilter(ContextCompat.getColor(getContext(), R.color.vb_coral));
             }
-            final TextView subtitle = findViewById(R.id.vb_hr_dialog_subtitle);
-            if (subtitle != null) {
-                final String deviceName = device != null ? device.getAliasOrName() : null;
-                if (deviceName == null || deviceName.trim().isEmpty()) {
-                    subtitle.setVisibility(View.GONE);
-                } else {
-                    subtitle.setText(deviceName);
-                    subtitle.setVisibility(View.VISIBLE);
-                }
-            }
-            statusLamp = findViewById(R.id.vb_hr_dialog_status_lamp);
-            if (statusLamp != null) {
-                statusLamp.setLamp(
-                        VitaBridgeStatusLampView.Kind.ACTIVE,
-                        getContext().getString(R.string.vb_core_ui_hr_measuring_status),
-                        false
-                );
-            }
-            final View closeButton = findViewById(R.id.vb_hr_dialog_close_btn);
-            if (closeButton != null) {
-                closeButton.setOnClickListener(v -> cancel());
-            }
-            startPulseAnimation(measurement == Measurement.SPO2 ? R.color.vb_sky : R.color.vb_coral);
         }
+        final TextView subtitle = findViewById(R.id.vb_hr_dialog_subtitle);
+        if (subtitle != null) {
+            final String deviceName = device != null ? device.getAliasOrName() : null;
+            if (deviceName == null || deviceName.trim().isEmpty()) {
+                subtitle.setVisibility(View.GONE);
+            } else {
+                subtitle.setText(deviceName);
+                subtitle.setVisibility(View.VISIBLE);
+            }
+        }
+        statusLamp = findViewById(R.id.vb_hr_dialog_status_lamp);
+        if (statusLamp != null) {
+            statusLamp.setLamp(
+                    VitaBridgeStatusLampView.Kind.ACTIVE,
+                    getContext().getString(R.string.vb_core_ui_hr_measuring_status),
+                    false
+            );
+        }
+        final View closeButton = findViewById(R.id.vb_hr_dialog_close_btn);
+        if (closeButton != null) {
+            closeButton.setOnClickListener(v -> cancel());
+        }
+        startPulseAnimation(measurement == Measurement.SPO2 ? R.color.vb_sky : R.color.vb_coral);
 
         if (measurement == Measurement.HEART_RATE && device.getDeviceCoordinator().supportsLiveOnlyHeartRateDisplay(device)) {
             GBApplication.deviceService(device).onEnableRealtimeHeartRateMeasurement(true);
@@ -258,17 +254,15 @@ public class HeartRateDialog extends Dialog {
     @Override
     protected void onStart() {
         super.onStart();
-        if (VitaBridgeUiMode.isEnabled()) {
-            final Window window = getWindow();
-            if (window != null) {
-                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(0.36f);
-                window.setWindowAnimations(R.style.Animation_VitaBridge_Dialog);
-                final int screenWidthDp = getContext().getResources().getConfiguration().screenWidthDp;
-                final int cardWidthDp = Math.max(1, Math.min(400, screenWidthDp - 48));
-                window.setLayout(VitaBridgeUiMode.dp(getContext(), cardWidthDp + 16), ViewGroup.LayoutParams.WRAP_CONTENT);
-            }
+        final Window window = getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(0.36f);
+            window.setWindowAnimations(R.style.Animation_VitaBridge_Dialog);
+            final int screenWidthDp = getContext().getResources().getConfiguration().screenWidthDp;
+            final int cardWidthDp = Math.max(1, Math.min(400, screenWidthDp - 48));
+            window.setLayout(VitaBridgeUiMode.dp(getContext(), cardWidthDp + 16), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
     }
 

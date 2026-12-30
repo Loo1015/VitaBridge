@@ -132,9 +132,6 @@ public class MusicManagerActivity extends AbstractGBActivity {
         @Override
         public void run() {
             loadTimedOut = true;
-            if (!VitaBridgeUiMode.isEnabled()) {
-                GB.toast(getString(R.string.music_error), Toast.LENGTH_SHORT, GB.ERROR);
-            }
             stopLoading();
             updateEmptyState();
         }
@@ -155,24 +152,22 @@ public class MusicManagerActivity extends AbstractGBActivity {
             throw new IllegalArgumentException("Must provide a device when invoking this activity");
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            uploadPill = VitaBridgeSubPageChrome.actionPill(
-                    this,
-                    getString(R.string.vb_v2_music_upload),
-                    () -> {
-                        final View fab = findViewById(R.id.fab_music_upload);
-                        if (fab != null) {
-                            fab.performClick();
-                        }
+        uploadPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_music_upload),
+                () -> {
+                    final View fab = findViewById(R.id.fab_music_upload);
+                    if (fab != null) {
+                        fab.performClick();
                     }
-            );
-            VitaBridgeSubPageChrome.wrap(
-                    this,
-                    getString(R.string.title_activity_musicmanager),
-                    mGBDevice.getAliasOrName(),
-                    uploadPill
-            );
-        }
+                }
+        );
+        VitaBridgeSubPageChrome.wrap(
+                this,
+                getString(R.string.title_activity_musicmanager),
+                mGBDevice.getAliasOrName(),
+                uploadPill
+        );
 
         wifiSessionScreen = new WifiSessionScreen(this, mGBDevice);
 
@@ -351,9 +346,7 @@ public class MusicManagerActivity extends AbstractGBActivity {
                 uploadPill.setVisibility(View.GONE);
             }
             bottomToolbar.setVisibility(View.VISIBLE);
-            selectionInfo.setText(VitaBridgeUiMode.isEnabled()
-                    ? getString(R.string.vb_v2_music_selected, count)
-                    : ("" + count));
+            selectionInfo.setText(getString(R.string.vb_v2_music_selected, count));
             if(playlists.size() <= 1) {
                 selectionAddPlaylist.setVisibility(View.GONE);
             } else {
@@ -370,25 +363,13 @@ public class MusicManagerActivity extends AbstractGBActivity {
     }
 
     private void hideActionButtons() {
-        if (VitaBridgeUiMode.isEnabled()) {
-            fabMusicUpload.setVisibility(View.GONE);
-            fabMusicPlaylistAdd.setVisibility(View.GONE);
-            return;
-        }
-        fabMusicUpload.hide();
-        fabMusicPlaylistAdd.hide();
+        fabMusicUpload.setVisibility(View.GONE);
+        fabMusicPlaylistAdd.setVisibility(View.GONE);
     }
 
     private void showActionButtons() {
-        if (VitaBridgeUiMode.isEnabled()) {
-            fabMusicUpload.setVisibility(View.GONE);
-            fabMusicPlaylistAdd.setVisibility(View.GONE);
-            return;
-        }
-        fabMusicUpload.show();
-        if(maxPlaylistCount > 0) {
-            fabMusicPlaylistAdd.show();
-        }
+        fabMusicUpload.setVisibility(View.GONE);
+        fabMusicPlaylistAdd.setVisibility(View.GONE);
     }
 
 
@@ -425,7 +406,7 @@ public class MusicManagerActivity extends AbstractGBActivity {
     }
 
     private void updateEmptyState() {
-        if (!VitaBridgeUiMode.isEnabled() || emptyCard == null) return;
+        if (emptyCard == null) return;
         final boolean showEmpty = (loadingView == null || loadingView.getVisibility() != View.VISIBLE)
                 && musicList.isEmpty();
         emptyCard.setVisibility(showEmpty ? View.VISIBLE : View.GONE);
@@ -440,7 +421,7 @@ public class MusicManagerActivity extends AbstractGBActivity {
     }
 
     private void renderPlaylistChips() {
-        if (!VitaBridgeUiMode.isEnabled() || playlistChipsContainer == null) return;
+        if (playlistChipsContainer == null) return;
         playlistChipsContainer.removeAllViews();
         final int selectedPos = playlistsSpinner != null ? Math.max(0, playlistsSpinner.getSelectedItemPosition()) : 0;
         final int gap = VitaBridgeUiMode.dp(this, 6);
@@ -540,7 +521,7 @@ public class MusicManagerActivity extends AbstractGBActivity {
         wifiSessionScreen.runWhenReady(() -> {
             loadTimedOut = false;
             if (emptyCard != null) emptyCard.setVisibility(View.GONE);
-            startLoading(VitaBridgeUiMode.isEnabled() ? 8000 : 0);
+            startLoading(8000);
             GBApplication.deviceService(mGBDevice).onMusicListReq();
         }, this::finish);
     }
@@ -620,50 +601,25 @@ public class MusicManagerActivity extends AbstractGBActivity {
     private void deleteMusicConfirm(final GBDeviceMusic music) {
         ArrayList<Integer> list = new ArrayList<>();
         list.add(music.getId());
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showConfirmAction(
-                    this,
-                    getString(R.string.delete),
-                    getString(R.string.music_delete_confirm_description, music.getTitle()),
-                    getString(R.string.delete),
-                    true,
-                    () -> deleteMusicFromDevice((GBDeviceMusicPlaylist) playlistsSpinner.getSelectedItem(), list)
-            );
-            return;
-        }
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.delete)
-                .setMessage(this.getString(R.string.music_delete_confirm_description, music.getTitle()))
-                .setIcon(R.drawable.ic_warning)
-                .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                    deleteMusicFromDevice((GBDeviceMusicPlaylist) playlistsSpinner.getSelectedItem(), list);
-                })
-                .setNegativeButton(android.R.string.no, null)
-                .show();
+        VitaBridgeDialogs.showConfirmAction(
+                this,
+                getString(R.string.delete),
+                getString(R.string.music_delete_confirm_description, music.getTitle()),
+                getString(R.string.delete),
+                true,
+                () -> deleteMusicFromDevice((GBDeviceMusicPlaylist) playlistsSpinner.getSelectedItem(), list)
+        );
     }
 
     private void deleteMusicMultipleConfirm(final ArrayList<Integer> list) {
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showConfirmAction(
-                    this,
-                    getString(R.string.delete),
-                    getString(R.string.music_delete_multiple_confirm_description, list.size()),
-                    getString(R.string.delete),
-                    true,
-                    () -> deleteMusicFromDevice((GBDeviceMusicPlaylist) playlistsSpinner.getSelectedItem(), list)
-            );
-            return;
-        }
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.delete)
-                .setMessage(this.getString(R.string.music_delete_multiple_confirm_description, list.size()))
-                .setIcon(R.drawable.ic_warning)
-                .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                    deleteMusicFromDevice((GBDeviceMusicPlaylist) playlistsSpinner.getSelectedItem(), list);
-                })
-                .setNegativeButton(android.R.string.no, null)
-                .show();
+        VitaBridgeDialogs.showConfirmAction(
+                this,
+                getString(R.string.delete),
+                getString(R.string.music_delete_multiple_confirm_description, list.size()),
+                getString(R.string.delete),
+                true,
+                () -> deleteMusicFromDevice((GBDeviceMusicPlaylist) playlistsSpinner.getSelectedItem(), list)
+        );
     }
 
     private void addPlaylistToDevice(final String playlistName) {
@@ -692,111 +648,50 @@ public class MusicManagerActivity extends AbstractGBActivity {
     }
 
     private void addMusicPlaylist() {
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showTextInputAction(
-                    this,
-                    getString(R.string.music_new_playlist),
-                    "",
-                    null,
-                    getString(android.R.string.ok),
-                    false,
-                    playlistName -> {
-                        if (!playlistName.trim().isEmpty()) {
-                            addPlaylistToDevice(playlistName.trim());
-                        }
+        VitaBridgeDialogs.showTextInputAction(
+                this,
+                getString(R.string.music_new_playlist),
+                "",
+                null,
+                getString(android.R.string.ok),
+                false,
+                playlistName -> {
+                    if (!playlistName.trim().isEmpty()) {
+                        addPlaylistToDevice(playlistName.trim());
                     }
-            );
-            return;
-        }
-        final EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT);
-
-        FrameLayout container = new FrameLayout(this);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.leftMargin = getResources().getDimensionPixelSize(R.dimen.dialog_margin);
-        params.rightMargin = getResources().getDimensionPixelSize(R.dimen.dialog_margin);
-        input.setLayoutParams(params);
-        container.addView(input);
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.music_new_playlist)
-                .setView(container)
-                .setPositiveButton(android.R.string.ok, (dialog, whichButton) -> {
-                    String playlistName = input.getText().toString();
-                    if(!playlistName.isEmpty()) {
-                        addPlaylistToDevice(playlistName);
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                }
+        );
     }
 
     private void renameMusicPlaylist(GBDeviceMusicPlaylist playlist) {
         if(playlist.getId() == 0)
             return;
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showTextInputAction(
-                    this,
-                    getString(R.string.music_rename_playlist),
-                    playlist.getName(),
-                    null,
-                    getString(R.string.save),
-                    false,
-                    playlistName -> {
-                        if (!playlistName.trim().isEmpty()) {
-                            renamePlaylistOnDevice(playlist, playlistName.trim());
-                        }
+        VitaBridgeDialogs.showTextInputAction(
+                this,
+                getString(R.string.music_rename_playlist),
+                playlist.getName(),
+                null,
+                getString(R.string.save),
+                false,
+                playlistName -> {
+                    if (!playlistName.trim().isEmpty()) {
+                        renamePlaylistOnDevice(playlist, playlistName.trim());
                     }
-            );
-            return;
-        }
-        final EditText input = new EditText(this);
-        input.setInputType(InputType.TYPE_CLASS_TEXT);
-        input.setText(playlist.getName());
-
-        FrameLayout container = new FrameLayout(this);
-        FrameLayout.LayoutParams params = new  FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.leftMargin = getResources().getDimensionPixelSize(R.dimen.dialog_margin);
-        params.rightMargin = getResources().getDimensionPixelSize(R.dimen.dialog_margin);
-        input.setLayoutParams(params);
-        container.addView(input);
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.music_rename_playlist)
-                .setView(container)
-                .setPositiveButton(android.R.string.ok, (dialog, whichButton) -> {
-                    String playlistName = input.getText().toString();
-                    if(!playlistName.isEmpty()) {
-                        renamePlaylistOnDevice(playlist, playlistName);
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                }
+        );
     }
 
     private void deleteMusicPlaylist(GBDeviceMusicPlaylist playlist) {
         if(playlist.getId() == 0)
             return;
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showConfirmAction(
-                    this,
-                    getString(R.string.delete),
-                    getString(R.string.music_delete_confirm_description, playlist.getName()),
-                    getString(R.string.delete),
-                    true,
-                    () -> deletePlaylistFromDevice(playlist)
-            );
-            return;
-        }
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.delete)
-                .setMessage(this.getString(R.string.music_delete_confirm_description, playlist.getName()))
-                .setIcon(R.drawable.ic_warning)
-                .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                    deletePlaylistFromDevice(playlist);
-                })
-                .setNegativeButton(android.R.string.no, null)
-                .show();
+        VitaBridgeDialogs.showConfirmAction(
+                this,
+                getString(R.string.delete),
+                getString(R.string.music_delete_confirm_description, playlist.getName()),
+                getString(R.string.delete),
+                true,
+                () -> deletePlaylistFromDevice(playlist)
+        );
     }
 
     private void addMusicSongToPlaylist(final ArrayList<Integer> list) {
@@ -806,51 +701,26 @@ public class MusicManagerActivity extends AbstractGBActivity {
                 dialogPlaylists.add(playlist);
             }
         }
-        if (VitaBridgeUiMode.isEnabled()) {
-            if (dialogPlaylists.isEmpty()) return;
-            List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>();
-            for (GBDeviceMusicPlaylist pl : dialogPlaylists) {
-                items.add(new VitaBridgeDialogs.ChoiceItem(pl.getName(), null));
-            }
-            VitaBridgeDialogs.showSingleChoice(
-                    this,
-                    getString(R.string.music_add_to_playlist),
-                    items,
-                    -1,
-                    null,
-                    getString(android.R.string.cancel),
-                    null,
-                    index -> {
-                        if (index >= 0 && index < dialogPlaylists.size()) {
-                            addMusicToDevicePlaylist(dialogPlaylists.get(index), list);
-                        }
-                        return kotlin.Unit.INSTANCE;
-                    }
-            );
-            return;
+        if (dialogPlaylists.isEmpty()) return;
+        List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>();
+        for (GBDeviceMusicPlaylist pl : dialogPlaylists) {
+            items.add(new VitaBridgeDialogs.ChoiceItem(pl.getName(), null));
         }
-        final Spinner dPlaylists = new Spinner(this);
-
-        ArrayAdapter<GBDeviceMusicPlaylist> dialogPlaylistAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, dialogPlaylists);
-        dialogPlaylistAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        dPlaylists.setAdapter(dialogPlaylistAdapter);
-
-        FrameLayout container = new FrameLayout(this);
-        FrameLayout.LayoutParams params = new  FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.leftMargin = getResources().getDimensionPixelSize(R.dimen.dialog_margin);
-        params.rightMargin = getResources().getDimensionPixelSize(R.dimen.dialog_margin);
-        dPlaylists.setLayoutParams(params);
-        container.addView(dPlaylists);
-
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.music_add_to_playlist)
-                .setView(container)
-                .setPositiveButton(android.R.string.ok, (dialog, whichButton) -> {
-                    GBDeviceMusicPlaylist playlist = (GBDeviceMusicPlaylist) dPlaylists.getSelectedItem();
-                    addMusicToDevicePlaylist(playlist, list);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+        VitaBridgeDialogs.showSingleChoice(
+                this,
+                getString(R.string.music_add_to_playlist),
+                items,
+                -1,
+                null,
+                getString(android.R.string.cancel),
+                null,
+                index -> {
+                    if (index >= 0 && index < dialogPlaylists.size()) {
+                        addMusicToDevicePlaylist(dialogPlaylists.get(index), list);
+                    }
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 
     private void startSyncFromDevice(Intent intent) {

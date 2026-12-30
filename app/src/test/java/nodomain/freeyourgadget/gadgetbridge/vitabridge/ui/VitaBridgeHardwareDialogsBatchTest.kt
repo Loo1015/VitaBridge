@@ -186,10 +186,12 @@ class VitaBridgeHardwareDialogsBatchTest : TestBase() {
         )
         assertEquals(14, migratedFiles.size)
         val offenders = mutableListOf<String>()
+        val rawDialogRegex = Regex("""\b(MaterialAlertDialogBuilder|AlertDialog\.Builder)\s*\(""")
         for (rel in migratedFiles) {
             val file = File(repoRoot, rel)
             val text = file.readText()
-            if (!text.contains("VitaBridgeUiMode.isEnabled()")) offenders += "$rel: missing VitaBridgeUiMode.isEnabled()"
+            val rawCount = rawDialogRegex.findAll(text).count()
+            if (rawCount > 0) offenders += "$rel: found $rawCount raw dialog builder(s)"
             if (!text.contains("VitaBridgeDialogs.")) offenders += "$rel: missing VitaBridgeDialogs.*"
         }
         assertTrue("Batch 9 dialog migration guard violations:\n${offenders.joinToString("\n")}", offenders.isEmpty())
@@ -229,7 +231,6 @@ class VitaBridgeHardwareDialogsBatchTest : TestBase() {
         }
         assertTrue("Checkbox tint violations:\n${offenders.joinToString("\n")}", offenders.isEmpty())
 
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val activity = org.robolectric.Robolectric.buildActivity(
             VitaBridgeDragSortListDialogTest.HostActivity::class.java,
         ).setup().get()

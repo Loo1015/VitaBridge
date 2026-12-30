@@ -22,7 +22,6 @@ import android.view.View
 import android.widget.ArrayAdapter
 import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.activities.AbstractGBActivity
@@ -63,21 +62,19 @@ class InternetFirewallActivity : AbstractGBActivity() {
 
         // FAB
         binding.fabAddDomain.setOnClickListener { showDomainDialog(null) }
-        if (VitaBridgeUiMode.isEnabled()) {
-            binding.fabAddDomain.visibility = View.GONE
-            val addPill = VitaBridgeSubPageChrome.actionPill(
-                this,
-                getString(R.string.vb_v2_action_add),
-            ) {
-                showDomainDialog(null)
-            }
-            VitaBridgeSubPageChrome.wrap(
-                activity = this,
-                title = getString(R.string.permission_internet_access_title),
-                subtitle = device?.aliasOrName,
-                trailing = addPill,
-            )
+        binding.fabAddDomain.visibility = View.GONE
+        val addPill = VitaBridgeSubPageChrome.actionPill(
+            this,
+            getString(R.string.vb_v2_action_add),
+        ) {
+            showDomainDialog(null)
         }
+        VitaBridgeSubPageChrome.wrap(
+            activity = this,
+            title = getString(R.string.permission_internet_access_title),
+            subtitle = device?.aliasOrName,
+            trailing = addPill,
+        )
 
         // Show empty state initially, will be hidden if rules exist after load
         updateEmptyState(true)
@@ -124,90 +121,7 @@ class InternetFirewallActivity : AbstractGBActivity() {
     }
 
     private fun showDomainDialog(existingRule: InternetFirewallRule? = null) {
-        if (VitaBridgeUiMode.isEnabled()) {
-            showVitaBridgeDomainDialog(existingRule)
-            return
-        }
-        val dialogBinding = DialogFirewallAddRuleBinding.inflate(LayoutInflater.from(this))
-        val isEditing = existingRule != null
-
-        // Pre-populate fields if editing
-        if (isEditing) {
-            dialogBinding.domainInputText.setText(existingRule.domain)
-        }
-
-        // Setup dropdown with actions
-        val textAllow = getString(R.string.internet_firewall_allow)
-        val textBlock = getString(R.string.internet_firewall_block)
-        if (textAllow == textBlock) {
-            throw RuntimeException("Allow and block actions have the same translation!")
-        }
-
-        val actions = arrayOf(textAllow, textBlock,).sorted()
-        val actionAdapter = ArrayAdapter(this, android.R.layout.simple_dropdown_item_1line, actions)
-        dialogBinding.actionDropdown.setAdapter(actionAdapter)
-
-        // Set default action
-        val defaultActionIndex = if (isEditing) {
-            if (existingRule.action == FirewallAction.ALLOW.name) actions.indexOf(textAllow) else actions.indexOf(textBlock)
-        } else {
-            actions.indexOf(textAllow) // Default to "Allow" for new entries
-        }
-        dialogBinding.actionDropdown.setText(actions[defaultActionIndex], false)
-
-        val dialogBuilder = MaterialAlertDialogBuilder(this)
-            .setView(dialogBinding.root)
-            .setCancelable(true)
-            .setTitle(if (isEditing) R.string.internet_firewall_edit_domain else R.string.internet_firewall_add_domain)
-            .setPositiveButton(if (isEditing) R.string.save else R.string.ok) { _, _ ->
-                val domain = dialogBinding.domainInputText.text.toString().trim()
-                val selectedAction = dialogBinding.actionDropdown.text.toString()
-                val action = if (selectedAction == textAllow) {
-                    FirewallAction.ALLOW.name
-                } else {
-                    FirewallAction.BLOCK.name
-                }
-
-                if (isEditing) {
-                    updateRuleInDatabase(existingRule, domain, action)
-                } else {
-                    saveRuleToDatabase(domain, action)
-                }
-                loadRules()
-            }.setNegativeButton(R.string.cancel, null)
-
-        // Add delete button if editing
-        if (isEditing) {
-            dialogBuilder.setNeutralButton(R.string.delete) { _, _ ->
-                deleteRuleFromDatabase(existingRule)
-                loadRules()
-            }
-        }
-
-        val dialog = dialogBuilder.show()
-
-        // Disable OK/Save button if adding new domain. When editing, it's valid from the start
-        val okButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        if (!isEditing) {
-            okButton.isEnabled = false
-        }
-
-        // Ensure valid domain
-        dialogBinding.domainInputText.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) {
-                val domain = s.toString().trim()
-                val isValid = domain.isNotBlank()
-                okButton.isEnabled = isValid
-
-                //if (domain.isEmpty() || isValid) {
-                //    dialogBinding.domainInputLayout.error = null
-                //} else {
-                //    dialogBinding.domainInputLayout.error = getString(R.string.invalid_domain)
-                //}
-            }
-        })
+        showVitaBridgeDomainDialog(existingRule)
     }
 
     private fun showVitaBridgeDomainDialog(existingRule: InternetFirewallRule?) {

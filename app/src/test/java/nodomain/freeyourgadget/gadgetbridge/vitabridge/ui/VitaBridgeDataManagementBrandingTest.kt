@@ -58,11 +58,6 @@ class VitaBridgeDataManagementBrandingTest {
         val fixedNow = Date(1796554431901L)
         val expectedStamp = SimpleDateFormat("yyyyMMddHHmmss", Locale.ROOT).format(fixedNow)
 
-        assertTrue(VitaBridgeUiMode.isEnabled())
-        assertEquals(
-            "vitabridge_${expectedStamp}.zip",
-            DataManagementActivity.buildDefaultBackupZipFilename(VitaBridgeUiMode.isEnabled(), fixedNow),
-        )
         assertEquals(
             "vitabridge_${expectedStamp}.zip",
             DataManagementActivity.buildDefaultBackupZipFilename(true, fixedNow),

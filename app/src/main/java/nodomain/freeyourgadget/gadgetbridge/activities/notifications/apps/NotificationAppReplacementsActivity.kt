@@ -56,21 +56,19 @@ class NotificationAppReplacementsActivity : AbstractGBActivity() {
         setContentView(binding.root)
         subtitleExtra = intent.getCharSequenceExtra(EXTRA_TITLE)
         supportActionBar?.subtitle = subtitleExtra
-        if (VitaBridgeUiMode.isEnabled()) {
-            binding.fab.visibility = View.GONE
-            val addPill = VitaBridgeSubPageChrome.actionPill(
-                this,
-                getString(R.string.vb_v2_action_add),
-            ) {
-                openEditor(NotificationAppReplacementActivity.NEW)
-            }
-            VitaBridgeSubPageChrome.wrap(
-                activity = this,
-                title = getString(R.string.notification_apps_text_replacements),
-                subtitle = subtitleExtra,
-                trailing = addPill,
-            )
+        binding.fab.visibility = View.GONE
+        val addPill = VitaBridgeSubPageChrome.actionPill(
+            this,
+            getString(R.string.vb_v2_action_add),
+        ) {
+            openEditor(NotificationAppReplacementActivity.NEW)
         }
+        VitaBridgeSubPageChrome.wrap(
+            activity = this,
+            title = getString(R.string.notification_apps_text_replacements),
+            subtitle = subtitleExtra,
+            trailing = addPill,
+        )
 
         val touchHelper =
             ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {

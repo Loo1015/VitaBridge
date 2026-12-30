@@ -51,30 +51,28 @@ object QuickSettingPickerDialog {
         onCancel: (() -> Unit)? = null,
         onSelected: (QuickSettingDescriptor) -> Unit,
     ) {
-        if (VitaBridgeUiMode.isEnabled()) {
-            val flat = mutableListOf<Triple<QuickSettingDescriptor, String, String?>>()
-            settings.groupBy { it.category }.forEach { (category, items) ->
-                val subtitle = if (category != 0) context.getString(category) else null
-                items.forEach { flat.add(Triple(it, context.getString(it.title), subtitle)) }
-            }
-            val selectedIndex = flat.indexOfFirst { it.first.key == selectedKey }
-            val choices = flat.map { VitaBridgeDialogs.ChoiceItem(it.second, it.third) }
-            VitaBridgeDialogs.showSingleChoice(
-                context = context,
-                title = title,
-                items = choices,
-                selectedIndex = selectedIndex,
-                subtitle = if (flat.isEmpty()) context.getString(R.string.qs_tile_no_preferences_supported) else null,
-                cancelLabel = context.getString(android.R.string.cancel),
-                positiveLabel = null,
-            ) { idx ->
-                onSelected(flat[idx].first)
-            }.apply {
-                setOnCancelListener { onCancel?.invoke() }
-                getButton(DialogInterface.BUTTON_NEGATIVE)?.setOnClickListener { cancel() }
-            }
-            return
+        val flat = mutableListOf<Triple<QuickSettingDescriptor, String, String?>>()
+        settings.groupBy { it.category }.forEach { (category, items) ->
+            val subtitle = if (category != 0) context.getString(category) else null
+            items.forEach { flat.add(Triple(it, context.getString(it.title), subtitle)) }
         }
+        val selectedIndex = flat.indexOfFirst { it.first.key == selectedKey }
+        val choices = flat.map { VitaBridgeDialogs.ChoiceItem(it.second, it.third) }
+        VitaBridgeDialogs.showSingleChoice(
+            context = context,
+            title = title,
+            items = choices,
+            selectedIndex = selectedIndex,
+            subtitle = if (flat.isEmpty()) context.getString(R.string.qs_tile_no_preferences_supported) else null,
+            cancelLabel = context.getString(android.R.string.cancel),
+            positiveLabel = null,
+        ) { idx ->
+            onSelected(flat[idx].first)
+        }.apply {
+            setOnCancelListener { onCancel?.invoke() }
+            getButton(DialogInterface.BUTTON_NEGATIVE)?.setOnClickListener { cancel() }
+        }
+        return
 
         val rows = mutableListOf<Row>()
         settings.groupBy { it.category }.forEach { (category, items) ->

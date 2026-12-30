@@ -100,7 +100,7 @@ public class ZipBackupExportJob extends AbstractZipBackupJob {
                 updateProgress(progress, R.string.backup_restore_exporting_files_i_of_n, i + 1, allExternalFiles.size());
             }
 
-            if (VitaBridgeUiMode.isEnabled() && !isAborted()) {
+            if (!isAborted()) {
                 VitaBridgeZipBackupHelper.exportPrivateData(getContext(), zipOut, this::isAborted);
             }
 

@@ -108,10 +108,7 @@ public class ActivityListingChartFragment extends AbstractActivityChartFragment<
 
     @Override
     public String getTitle() {
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            return getContext() != null ? getContext().getString(R.string.vb_r3_ar_activity_records_title) : "Activity log";
-        }
-        return "Steps list";
+        return getContext() != null ? getContext().getString(R.string.vb_r3_ar_activity_records_title) : "Activity log";
     }
 
     @Override

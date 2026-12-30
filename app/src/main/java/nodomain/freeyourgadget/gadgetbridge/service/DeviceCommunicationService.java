@@ -366,12 +366,10 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
                     onPermissionsGranted(permissions);
                 }
             } else if (VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED.equals(action)) {
-                if (VitaBridgeUiMode.isEnabled()) {
-                    GB.updateNotification(GBApplication.app().getDeviceManager().getSelectedDevices(), DeviceCommunicationService.this);
-                }
+                GB.updateNotification(GBApplication.app().getDeviceManager().getSelectedDevices(), DeviceCommunicationService.this);
             } else if (BLEScanService.EVENT_DEVICE_FOUND.equals(action)) {
                 String deviceAddress = intent.getStringExtra(BLEScanService.EXTRA_DEVICE_ADDRESS);
-                if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(DeviceCommunicationService.this, deviceAddress)) {
+                if (VitaBridgeBluetoothYieldManager.isYielded(DeviceCommunicationService.this, deviceAddress)) {
                     LOG.debug("ignoring scanned device {} because Bluetooth is temporarily yielded", deviceAddress);
                     return;
                 }
@@ -506,9 +504,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
         localFilter.addAction(BLEScanService.EVENT_DEVICE_FOUND);
         localFilter.addAction(CatimaManager.ACTION_LOYALTY_CARDS_REFRESH_OBSERVER);
         localFilter.addAction(GBPermission.ACTION_PERMISSIONS_GRANTED);
-        if (VitaBridgeUiMode.isEnabled()) {
-            localFilter.addAction(VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED);
-        }
+        localFilter.addAction(VitaBridgeBluetoothYieldManager.ACTION_YIELD_STATE_CHANGED);
         //noinspection deprecation
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, localFilter);
     }
@@ -555,34 +551,32 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             Intent scanServiceIntent = new Intent(this, BLEScanService.class);
             startService(scanServiceIntent);
         }
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeBluetoothYieldManager.processExpiredYields(this);
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
-                    .syncHardwareScanWatch(this);
-            mVbUserPresentReceiver = new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context context, Intent intent) {
-                    if (intent == null) {
-                        return;
-                    }
-                    final String act = intent.getAction();
-                    if (!Intent.ACTION_USER_PRESENT.equals(act) && !Intent.ACTION_SCREEN_ON.equals(act)) {
-                        return;
-                    }
-                    VitaBridgeBluetoothYieldManager.processExpiredYields(context);
-                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
-                            .onUserPresentCheck(context);
-                    VitaBridgeNotificationWatchdog.requestRebindIfNeeded(context, "user_present");
-                    if (Intent.ACTION_USER_PRESENT.equals(act)) {
-                        reviveDisconnectedWearablesIfNeeded("user_present");
-                    }
+        VitaBridgeBluetoothYieldManager.processExpiredYields(this);
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+                .syncHardwareScanWatch(this);
+        mVbUserPresentReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) {
+                    return;
                 }
-            };
-            IntentFilter upFilter = new IntentFilter();
-            upFilter.addAction(Intent.ACTION_USER_PRESENT);
-            upFilter.addAction(Intent.ACTION_SCREEN_ON);
-            ContextCompat.registerReceiver(this, mVbUserPresentReceiver, upFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
-        }
+                final String act = intent.getAction();
+                if (!Intent.ACTION_USER_PRESENT.equals(act) && !Intent.ACTION_SCREEN_ON.equals(act)) {
+                    return;
+                }
+                VitaBridgeBluetoothYieldManager.processExpiredYields(context);
+                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+                        .onUserPresentCheck(context);
+                VitaBridgeNotificationWatchdog.requestRebindIfNeeded(context, "user_present");
+                if (Intent.ACTION_USER_PRESENT.equals(act)) {
+                    reviveDisconnectedWearablesIfNeeded("user_present");
+                }
+            }
+        };
+        IntentFilter upFilter = new IntentFilter();
+        upFilter.addAction(Intent.ACTION_USER_PRESENT);
+        upFilter.addAction(Intent.ACTION_SCREEN_ON);
+        ContextCompat.registerReceiver(this, mVbUserPresentReceiver, upFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     /**
@@ -626,7 +620,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             return;
         }
         final GBPrefs prefs = getPrefs();
-        final boolean autoConnectDefault = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled();
+        final boolean autoConnectDefault = true;
         if (!prefs.getBoolean(GBPrefs.AUTO_CONNECT_BLUETOOTH, autoConnectDefault)) {
             LOG.info("Not reconnecting after restart, auto-connect is disabled");
             return;
@@ -660,7 +654,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     private void scanAllDevices() {
         List<GBDevice> devices = GBApplication.app().getDeviceManager().getDevices();
         for (GBDevice device : devices) {
-            if (VitaBridgeUiMode.isEnabled() && nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, device.getAddress())) {
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, device.getAddress())) {
                 continue;
             }
             if (!device.getDeviceCoordinator().getConnectionType().usesBluetoothLE()) {
@@ -728,14 +722,14 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
 
         for (final GBDevice gbDevice : gbDevs) {
             final String deviceAddress = gbDevice.getAddress();
-            if (VitaBridgeUiMode.isEnabled() && nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, deviceAddress)) {
+            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(this, deviceAddress)) {
                 if (!fromExtra) {
                     LOG.info("connectToDevice - {} skipped because device is archived (unpaired)", deviceAddress);
                     continue;
                 }
                 nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.unarchive(this, deviceAddress);
             }
-            if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(this, deviceAddress)) {
+            if (VitaBridgeBluetoothYieldManager.isYielded(this, deviceAddress)) {
                 LOG.info("connectToDevice - {} skipped because Bluetooth is temporarily yielded to vendor app", deviceAddress);
                 continue;
             }
@@ -916,16 +910,14 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
             case ACTION_CONNECT:
                 final boolean firstTime = intent.getBooleanExtra(EXTRA_CONNECT_FIRST_TIME, false);
                 final boolean clearYield = intent.getBooleanExtra(EXTRA_CLEAR_YIELD, false);
-                if (VitaBridgeUiMode.isEnabled()) {
-                    if (targetDevice != null && (firstTime || clearYield)) {
-                        VitaBridgeBluetoothYieldManager.clearYield(this, targetDevice.getAddress());
-                        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
-                                .syncHardwareScanWatch(this);
-                    } else if (targetDevice == null && clearYield) {
-                        VitaBridgeBluetoothYieldManager.clearAllYields(this);
-                        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
-                                .syncHardwareScanWatch(this);
-                    }
+                if (targetDevice != null && (firstTime || clearYield)) {
+                    VitaBridgeBluetoothYieldManager.clearYield(this, targetDevice.getAddress());
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+                            .syncHardwareScanWatch(this);
+                } else if (targetDevice == null && clearYield) {
+                    VitaBridgeBluetoothYieldManager.clearAllYields(this);
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScalePowerManager
+                            .syncHardwareScanWatch(this);
                 }
                 connectToDevice(targetDevice, firstTime);
                 break;
@@ -1064,7 +1056,7 @@ public class DeviceCommunicationService extends Service implements SharedPrefere
     }
 
     private void reviveDisconnectedWearablesIfNeeded(@NonNull final String reason) {
-        if (!VitaBridgeUiMode.isEnabled() || !hasPrefs()) {
+        if (!hasPrefs()) {
             return;
         }
         final BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();

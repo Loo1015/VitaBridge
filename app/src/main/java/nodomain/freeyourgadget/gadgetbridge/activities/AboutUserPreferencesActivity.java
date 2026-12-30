@@ -53,9 +53,7 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            setTitle(R.string.vb_settings_profile);
-        }
+        setTitle(R.string.vb_settings_profile);
     }
 
     @Override
@@ -71,23 +69,21 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
         public void onCreatePreferences(final Bundle savedInstanceState, final String rootKey) {
             setPreferencesFromResource(R.xml.about_user, rootKey);
 
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                avatarPickerLauncher = registerForActivityResult(
-                        new androidx.activity.result.contract.ActivityResultContracts.GetContent(),
-                        uri -> {
-                            if (uri == null || getContext() == null) return;
-                            boolean ok = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
-                                    .saveAvatarFromUri(requireContext(), uri);
-                            if (ok) {
-                                refreshAvatarPreference();
-                                android.widget.Toast.makeText(requireContext(), getString(R.string.vb_r3_ar_avatar_updated), android.widget.Toast.LENGTH_SHORT).show();
-                            } else {
-                                android.widget.Toast.makeText(requireContext(), getString(R.string.vb_r3_ar_avatar_load_failed), android.widget.Toast.LENGTH_SHORT).show();
-                            }
+            avatarPickerLauncher = registerForActivityResult(
+                    new androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+                    uri -> {
+                        if (uri == null || getContext() == null) return;
+                        boolean ok = nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeProfileAvatarHelper
+                                .saveAvatarFromUri(requireContext(), uri);
+                        if (ok) {
+                            refreshAvatarPreference();
+                            android.widget.Toast.makeText(requireContext(), getString(R.string.vb_r3_ar_avatar_updated), android.widget.Toast.LENGTH_SHORT).show();
+                        } else {
+                            android.widget.Toast.makeText(requireContext(), getString(R.string.vb_r3_ar_avatar_load_failed), android.widget.Toast.LENGTH_SHORT).show();
                         }
-                );
-                setupVitaBridgeProfileExtras();
-            }
+                    }
+            );
+            setupVitaBridgeProfileExtras();
 
             addPreferenceHandlerFor(PREF_USER_NAME, true, false);
             addPreferenceHandlerFor(PREF_USER_DATE_OF_BIRTH, true, false);
@@ -117,18 +113,14 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
             setInputTypeFor(PREF_USER_STEP_LENGTH_CM, InputType.TYPE_CLASS_NUMBER);
             setInputTypeFor(PREF_USER_DISTANCE_METERS, InputType.TYPE_CLASS_NUMBER);
 
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                syncAndBindVitaBridgeWeight();
-            }
+            syncAndBindVitaBridgeWeight();
         }
 
         @Override
         public void onResume() {
             super.onResume();
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                syncAndBindVitaBridgeWeight();
-                refreshAvatarPreference();
-            }
+            syncAndBindVitaBridgeWeight();
+            refreshAvatarPreference();
         }
 
         private void setupVitaBridgeProfileExtras() {
@@ -260,7 +252,6 @@ public class AboutUserPreferencesActivity extends AbstractSettingsActivityV2 {
 
             pref.setOnPreferenceChangeListener((preference, newVal) -> {
                 if (PREF_USER_WEIGHT_KG.equals(prefKey)
-                        && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
                         && getContext() != null) {
                     nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScaleWeightSync.markManualWeightEdit(requireContext());
                 }

@@ -83,24 +83,14 @@ public class GBWorldClockListAdapter extends RecyclerView.Adapter<GBWorldClockLi
         holder.container.setOnClickListener(v -> ((ConfigureWorldClocks) mContext).configureWorldClock(worldClock, false));
 
         holder.delete.setOnClickListener(v -> {
-            if (VitaBridgeUiMode.isEnabled()) {
-                VitaBridgeDialogs.showConfirmAction(
-                        v.getContext(),
-                        v.getContext().getString(R.string.world_clock_delete_confirm_title, worldClock.getLabel()),
-                        mContext.getString(R.string.world_clock_delete_confirm_description),
-                        mContext.getString(R.string.delete),
-                        true,
-                        () -> ((ConfigureWorldClocks) mContext).deleteWorldClock(worldClock)
-                );
-                return;
-            }
-            new MaterialAlertDialogBuilder(v.getContext())
-                .setTitle(v.getContext().getString(R.string.world_clock_delete_confirm_title, worldClock.getLabel()))
-                .setMessage(R.string.world_clock_delete_confirm_description)
-                .setIcon(R.drawable.ic_warning)
-                .setPositiveButton(R.string.delete, (dialog, which) -> ((ConfigureWorldClocks) mContext).deleteWorldClock(worldClock))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+            VitaBridgeDialogs.showConfirmAction(
+                    v.getContext(),
+                    v.getContext().getString(R.string.world_clock_delete_confirm_title, worldClock.getLabel()),
+                    mContext.getString(R.string.world_clock_delete_confirm_description),
+                    mContext.getString(R.string.delete),
+                    true,
+                    () -> ((ConfigureWorldClocks) mContext).deleteWorldClock(worldClock)
+            );
         });
 
         holder.isEnabled.setVisibility(supportsDisabledWorldClocks ? View.VISIBLE : View.GONE);

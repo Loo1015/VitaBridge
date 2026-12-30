@@ -189,10 +189,8 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
 
     private void connect() {
         mayConnect = false; // only do that once per #onCreate
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
-                    .clearYield(this, device.getAddress());
-        }
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+                .clearYield(this, device.getAddress());
         GBApplication.deviceService(device).connect();
     }
 
@@ -244,9 +242,7 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
         detailsAdapter.setSize(ItemWithDetailsAdapter.SIZE_SMALL);
         detailsListView.setAdapter(detailsAdapter);
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            setupVitaBridgeInstallerChrome();
-        }
+        setupVitaBridgeInstallerChrome();
 
         setInstallEnabled(false);
         IntentFilter filter = new IntentFilter();
@@ -325,11 +321,7 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
     public boolean onOptionsItemSelected(final MenuItem item) {
         final int itemId = item.getItemId();
         if (itemId == android.R.id.home) {
-            if (VitaBridgeUiMode.isEnabled()) {
-                finish();
-            } else {
-                NavUtils.navigateUpFromSameTask(this);
-            }
+            finish();
             return true;
         }
         return super.onOptionsItemSelected(item);
@@ -462,9 +454,6 @@ public class FwAppInstallerActivity extends AbstractGBActivity implements Instal
     }
 
     private void syncVitaBridgeInstallerChrome() {
-        if (!VitaBridgeUiMode.isEnabled()) {
-            return;
-        }
         if (vbPreviewCard != null) {
             vbPreviewCard.setVisibility(previewImage.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
         }

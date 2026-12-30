@@ -98,21 +98,17 @@ public class AudioRecordingsActivity extends AbstractGBActivity implements MenuP
         wifiSessionScreen = new WifiSessionScreen(this, device);
 
         setContentView(R.layout.activity_audio_recordings);
-        if (VitaBridgeUiMode.isEnabled()) {
-            final View refreshPill = VitaBridgeSubPageChrome.actionPill(
-                    this,
-                    getString(R.string.vb_v2_action_refresh),
-                    this::triggerRefresh
-            );
-            VitaBridgeSubPageChrome.wrap(
-                    this,
-                    getString(R.string.audio_recordings),
-                    device.getAliasOrName(),
-                    refreshPill
-            );
-        } else {
-            addMenuProvider(this);
-        }
+        final View refreshPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_action_refresh),
+                this::triggerRefresh
+        );
+        VitaBridgeSubPageChrome.wrap(
+                this,
+                getString(R.string.audio_recordings),
+                device.getAliasOrName(),
+                refreshPill
+        );
 
         final RecyclerView audioRecordingsView = findViewById(R.id.audioRecordingsListView);
         audioRecordingsView.setLayoutManager(new LinearLayoutManager(this));
@@ -142,10 +138,8 @@ public class AudioRecordingsActivity extends AbstractGBActivity implements MenuP
 
         searchView = findViewById(R.id.audioRecordingsListSearchView);
         searchView.setIconifiedByDefault(false);
-        searchView.setVisibility(VitaBridgeUiMode.isEnabled() ? View.VISIBLE : View.GONE);
-        if (VitaBridgeUiMode.isEnabled()) {
-            searchView.setQueryHint(getString(R.string.vb_v2_audio_search_hint));
-        }
+        searchView.setVisibility(View.VISIBLE);
+        searchView.setQueryHint(getString(R.string.vb_v2_audio_search_hint));
         searchView.setIconified(false);
         searchView.setQuery("", false);
         searchView.clearFocus();
@@ -201,7 +195,7 @@ public class AudioRecordingsActivity extends AbstractGBActivity implements MenuP
     }
 
     private void updateEmptyState() {
-        if (!VitaBridgeUiMode.isEnabled() || emptyCard == null) {
+        if (emptyCard == null) {
             return;
         }
         emptyCard.setVisibility(adapter == null || adapter.getItemCount() == 0 ? View.VISIBLE : View.GONE);

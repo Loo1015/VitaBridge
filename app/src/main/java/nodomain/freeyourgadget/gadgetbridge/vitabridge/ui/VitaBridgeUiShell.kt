@@ -58,9 +58,6 @@ object VitaBridgeUiMode {
     const val EXTRA_OPEN_SEARCH = "vitabridge_open_search"
 
     @JvmStatic
-    fun isEnabled(): Boolean = true
-
-    @JvmStatic
     fun isAmoledBlack(context: Context): Boolean = runCatching {
         val theme = ThemeEntryPoint.themeRepository(context).themeSettings.value
         theme.isDark(context.resources.configuration) && theme.amoledBlack
@@ -172,7 +169,6 @@ object VitaBridgeUiMode {
     @JvmStatic
     @Suppress("DEPRECATION")
     fun syncSystemBars(activity: Activity) {
-        if (!isEnabled()) return
         val paper = canvasColor(activity)
         val isDark = runCatching {
             ThemeEntryPoint.themeRepository(activity).themeSettings.value

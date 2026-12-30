@@ -173,7 +173,7 @@ class EcgDetailActivity : AbstractGBActivity() {
 
         val statsContainer = findViewById<LinearLayout>(R.id.ecg_detail_stats)
         statsContainer.removeAllViews()
-        addStatTileGrid(statsContainer, this, stats, horizontalMarginDp = if (VitaBridgeUiMode.isEnabled()) 0 else 16)
+        addStatTileGrid(statsContainer, this, stats, horizontalMarginDp = 0)
     }
 
     @SuppressLint("ClickableViewAccessibility")

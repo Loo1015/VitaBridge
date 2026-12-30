@@ -65,11 +65,7 @@ object WeightWidget : MetricWidget<WeightWidget.Data>() {
         device.deviceCoordinator.supportsWeightMeasurement(device)
 
     override fun onClick(view: View, variant: WidgetVariant, config: WidgetConfig, timestamp: Int) {
-        if (VitaBridgeUiMode.isEnabled()) {
-            view.context.startActivity(VitaBridgeWeightDetailActivity.createIntent(view.context))
-        } else {
-            super.onClick(view, variant, config, timestamp)
-        }
+        view.context.startActivity(VitaBridgeWeightDetailActivity.createIntent(view.context))
     }
 
     override suspend fun loadData(scope: WidgetDataScope, config: WidgetConfig): Data {

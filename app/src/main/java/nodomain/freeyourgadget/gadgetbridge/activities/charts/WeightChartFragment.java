@@ -183,9 +183,7 @@ public class WeightChartFragment extends AbstractChartFragment<WeightChartFragme
             }
         }
         final int color = ContextCompat.getColor(requireContext(),
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
-                        ? R.color.vb_teal
-                        : R.color.accent);
+                R.color.vb_teal);
         final String label = getString(R.string.menuitem_weight);
         final Set<String> enabled = enabledBodyCompositionValues();
         final List<WeightChartData.PercentLine> percentLines = new ArrayList<>();

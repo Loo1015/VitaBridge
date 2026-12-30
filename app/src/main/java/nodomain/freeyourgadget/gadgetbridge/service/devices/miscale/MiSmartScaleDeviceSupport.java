@@ -292,12 +292,10 @@ public class MiSmartScaleDeviceSupport extends AbstractBTLESingleDeviceSupport {
             // let the dashboard and charts know there are new values to show
             GB.signalActivityDataFinish(getDevice());
             // VitaBridge: weigh-in banner + power management hook (no impedance sensor on this scale)
-            if (VitaBridgeUiMode.isEnabled()) {
-                final float latestKg = !samples.isEmpty()
-                        ? samples.get(samples.size() - 1).getWeightKg() : 0f;
-                VitaBridgeScaleBanner.showWeightRecorded(getContext(), latestKg);
-                VitaBridgeScalePowerManager.onScaleReadingRecorded(getContext(), getDevice());
-            }
+            final float latestKg = !samples.isEmpty()
+                    ? samples.get(samples.size() - 1).getWeightKg() : 0f;
+            VitaBridgeScaleBanner.showWeightRecorded(getContext(), latestKg);
+            VitaBridgeScalePowerManager.onScaleReadingRecorded(getContext(), getDevice());
         } catch (Exception e) {
             LOG.error("Error acquiring database", e);
         }

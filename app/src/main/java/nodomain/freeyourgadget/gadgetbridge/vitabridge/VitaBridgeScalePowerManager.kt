@@ -425,10 +425,6 @@ object VitaBridgeScalePowerManager {
         val appCtx = context.applicationContext ?: context
         val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pendingIntent = buildWindowBoundaryPendingIntent(appCtx)
-        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            runCatching { alarmManager.cancel(pendingIntent) }
-            return
-        }
         val policies = runCatching { GBApplication.appOrNull()?.deviceManager?.devices }
             .getOrNull()
             .orEmpty()
@@ -454,7 +450,6 @@ object VitaBridgeScalePowerManager {
     @JvmStatic
     fun onWindowBoundaryAlarm(context: Context) {
         val appCtx = context.applicationContext ?: context
-        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) return
         syncHardwareScanWatch(appCtx)
         val devices = runCatching { GBApplication.appOrNull()?.deviceManager?.devices }
             .getOrNull()
@@ -498,11 +493,6 @@ object VitaBridgeScalePowerManager {
     @JvmStatic
     fun syncHardwareScanWatch(context: Context) {
         val appCtx = context.applicationContext ?: context
-        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            clearHardwareScanWatchState()
-            syncWindowBoundaryAlarm(appCtx)
-            return
-        }
         syncWindowBoundaryAlarm(appCtx)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             clearHardwareScanWatchState()
@@ -625,7 +615,6 @@ object VitaBridgeScalePowerManager {
      */
     @JvmStatic
     fun onUserPresentCheck(context: Context) {
-        if (!nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) return
         val nowMs = System.currentTimeMillis()
         if (nowMs - lastUserPresentCheckMs < USER_PRESENT_THROTTLE_MS) return
         lastUserPresentCheckMs = nowMs

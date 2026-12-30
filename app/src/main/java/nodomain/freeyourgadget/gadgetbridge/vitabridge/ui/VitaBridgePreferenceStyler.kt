@@ -168,7 +168,6 @@ object VitaBridgePreferenceStyler {
 
     @JvmStatic
     fun highlightRow(fragment: PreferenceFragmentCompat, position: Int): Boolean {
-        if (!VitaBridgeUiMode.isEnabled()) return false
         val rv = runCatching { fragment.listView }.getOrNull() ?: return false
         val holder = rv.findViewHolderForAdapterPosition(position) ?: return false
         val ctx = holder.itemView.context
@@ -200,7 +199,6 @@ object VitaBridgePreferenceStyler {
 
     @JvmStatic
     fun apply(fragment: PreferenceFragmentCompat) {
-        if (!VitaBridgeUiMode.isEnabled()) return
         val ctx = fragment.context ?: return
         val rv = runCatching { fragment.listView }.getOrNull() ?: return
 

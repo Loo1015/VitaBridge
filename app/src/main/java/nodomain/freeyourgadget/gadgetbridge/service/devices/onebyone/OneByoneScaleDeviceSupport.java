@@ -262,21 +262,17 @@ public class OneByoneScaleDeviceSupport extends AbstractBTLESingleDeviceSupport 
         LOG.debug("Measurement: {} kg, impedance {} ohm, historic={}", weightKg, impedanceOhm, historic);
 
         if (!historic) {
-            if (VitaBridgeUiMode.isEnabled()) {
-                // Two-stage VitaBridge bubbles; historic imports stay silent
-                if (impedanceOhm != null) {
-                    VitaBridgeScaleBanner.showBodyCompositionRecorded(getContext());
-                } else {
-                    VitaBridgeScaleBanner.showWeightRecorded(getContext(), weightKg);
-                }
+            // Two-stage VitaBridge bubbles; historic imports stay silent
+            if (impedanceOhm != null) {
+                VitaBridgeScaleBanner.showBodyCompositionRecorded(getContext());
             } else {
-                GB.toast(getContext().getString(R.string.weight_kg, weightKg), Toast.LENGTH_SHORT, GB.INFO);
+                VitaBridgeScaleBanner.showWeightRecorded(getContext(), weightKg);
             }
         }
 
         saveSample(timestamp, weightKg, impedanceOhm);
 
-        if (VitaBridgeUiMode.isEnabled() && !historic) {
+        if (!historic) {
             VitaBridgeScalePowerManager.onScaleReadingRecorded(getContext(), getDevice());
         }
     }

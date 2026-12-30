@@ -278,11 +278,8 @@ public class HeartRatePeriodFragment extends AbstractChartFragment<HeartRatePeri
         setStatistics(data.average, data.minimum, data.maximum, data.restingHeartRate);
 
         final boolean showAverage = GBApplication.getPrefs().getBoolean("charts_show_average", true);
-        final ChartSpec spec = VitaBridgeUiMode.isEnabled()
-                ? HeartRateChartData.vbDaySpec(
-                        startTs, seconds, bpm, 60 * maxHRGapMinutes, data.average, showAverage, getTitle(), HEARTRATE_COLOR, Color.RED)
-                : HeartRateChartData.daySpec(
-                        startTs, seconds, bpm, 60 * maxHRGapMinutes, data.average, showAverage, getTitle(), HEARTRATE_COLOR, Color.RED);
+        final ChartSpec spec = HeartRateChartData.vbDaySpec(
+                startTs, seconds, bpm, 60 * maxHRGapMinutes, data.average, showAverage, getTitle(), HEARTRATE_COLOR, Color.RED);
         final WorkoutValueFormatter formatter = new WorkoutValueFormatter();
         hrLineChart.setSelectionContent(x -> {
             final long time = Math.round(x);

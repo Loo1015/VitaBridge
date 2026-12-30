@@ -367,7 +367,7 @@ class DashboardGridBinder(
     private fun applyStyle(cell: Cell) {
         val card = cell.card
         // The VitaBridge Today grid uses the same sheet as its other cards in every theme.
-        val sheet = if (VitaBridgeUiMode.isEnabled()) R.color.vb_sheet else null
+        val sheet = R.color.vb_sheet
         applyCardStyle(card, cardsEnabled, sheet)
         if (!editing) {
             card.foreground = cell.foreground
@@ -466,7 +466,7 @@ private const val HIGHLIGHT_DURATION_MS = 2500L
  */
 fun applyCardStyle(card: MaterialCardView, cardsEnabled: Boolean, @ColorRes vitaBridgeSheet: Int? = null) {
     val density = card.resources.displayMetrics.density
-    val isVb = vitaBridgeSheet != null || VitaBridgeUiMode.isEnabled()
+    val isVb = true
     val contrasting = isVb && VitaBridgeUiMode.isContrastingSurfaces(card.context)
     card.cardElevation = if (cardsEnabled && isVb) 2f * density else 0f
     if (cardsEnabled) {

@@ -90,30 +90,13 @@ public class NotificationsAppIconUploadActivity extends AbstractGBActivity {
                 Snackbar.make(appsListView, getString(R.string.notifications_app_icon_nothing_selected), Snackbar.LENGTH_LONG).show();
                 return;
             }
-            if (VitaBridgeUiMode.isEnabled()) {
-                VitaBridgeDialogs.showConfirmAction(
-                        this,
-                        getString(R.string.notifications_app_icon_upload_to_device),
-                        this.getString(R.string.notifications_app_icon_uploading_confirm_description, selected.size()),
-                        getString(R.string.ok),
-                        false,
-                        () -> {
-                            HashSet<String> iconsToUpload = new HashSet<>(appsAdapter.getSelectedItems());
-                            SharedPreferences prefs = GBApplication.getDeviceSpecificSharedPrefs(mGBDevice.getAddress());
-                            SharedPreferences.Editor editor = prefs.edit();
-                            Prefs.putStringSet(editor, DeviceSettingsPreferenceConst.PREF_UPLOAD_NOTIFICATIONS_APP_ICON, iconsToUpload);
-                            editor.apply();
-                            GBApplication.deviceService(mGBDevice).onSendConfiguration(DeviceSettingsPreferenceConst.PREF_UPLOAD_NOTIFICATIONS_APP_ICON);
-                            Snackbar.make(appsListView, getString(R.string.notifications_app_icon_uploading), Snackbar.LENGTH_LONG).show();
-                        }
-                );
-                return;
-            }
-            new MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.notifications_app_icon_upload_to_device)
-                    .setMessage(this.getString(R.string.notifications_app_icon_uploading_confirm_description, selected.size()))
-                    .setIcon(R.drawable.ic_info)
-                    .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
+            VitaBridgeDialogs.showConfirmAction(
+                    this,
+                    getString(R.string.notifications_app_icon_upload_to_device),
+                    this.getString(R.string.notifications_app_icon_uploading_confirm_description, selected.size()),
+                    getString(R.string.ok),
+                    false,
+                    () -> {
                         HashSet<String> iconsToUpload = new HashSet<>(appsAdapter.getSelectedItems());
                         SharedPreferences prefs = GBApplication.getDeviceSpecificSharedPrefs(mGBDevice.getAddress());
                         SharedPreferences.Editor editor = prefs.edit();
@@ -121,9 +104,8 @@ public class NotificationsAppIconUploadActivity extends AbstractGBActivity {
                         editor.apply();
                         GBApplication.deviceService(mGBDevice).onSendConfiguration(DeviceSettingsPreferenceConst.PREF_UPLOAD_NOTIFICATIONS_APP_ICON);
                         Snackbar.make(appsListView, getString(R.string.notifications_app_icon_uploading), Snackbar.LENGTH_LONG).show();
-                    })
-                    .setNegativeButton(android.R.string.no, null)
-                    .show();
+                    }
+            );
         });
 
         final SearchView searchView = findViewById(R.id.notifications_app_icon_send_to_device_search_view);

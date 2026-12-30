@@ -141,7 +141,7 @@ class VitaBridgeVendorAuthKeyFetchActivity : AppCompatActivity() {
         AndroidUtils.setLanguage(this, GBApplication.getLanguage())
         super.onCreate(savedInstanceState)
 
-        if (!VitaBridgeUiMode.isEnabled() || !BuildConfig.INTERNET_ACCESS) {
+        if (!BuildConfig.INTERNET_ACCESS) {
             finish()
             return
         }

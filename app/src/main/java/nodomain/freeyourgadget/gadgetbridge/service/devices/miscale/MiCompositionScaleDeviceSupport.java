@@ -184,18 +184,14 @@ public class MiCompositionScaleDeviceSupport extends AbstractBTLESingleDeviceSup
 
     private void handleWeightInfo(final Date date, final float weightKg, final Integer impedanceOhm) {
         LOG.debug("Got weight {} kg, impedance {} ohm, at {}", weightKg, impedanceOhm, date);
-        if (VitaBridgeUiMode.isEnabled()) {
-            // Two-stage differentiated bubbles: weight-only first, body composition second
-            // (the composition banner deliberately does not repeat the kg value).
-            if (impedanceOhm != null) {
-                VitaBridgeScaleBanner.showBodyCompositionRecorded(getContext());
-            } else {
-                VitaBridgeScaleBanner.showWeightRecorded(getContext(), weightKg);
-            }
-            VitaBridgeScalePowerManager.onScaleReadingRecorded(getContext(), getDevice());
+        // Two-stage differentiated bubbles: weight-only first, body composition second
+        // (the composition banner deliberately does not repeat the kg value).
+        if (impedanceOhm != null) {
+            VitaBridgeScaleBanner.showBodyCompositionRecorded(getContext());
         } else {
-            GB.toast(getContext().getString(R.string.weight_kg, weightKg), Toast.LENGTH_SHORT, GB.INFO);
+            VitaBridgeScaleBanner.showWeightRecorded(getContext(), weightKg);
         }
+        VitaBridgeScalePowerManager.onScaleReadingRecorded(getContext(), getDevice());
 
         long sampleTs = date.getTime();
         if (sampleTs < SCALE_RELEASE_DATE || sampleTs > System.currentTimeMillis() + 86400_000L) {

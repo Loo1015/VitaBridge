@@ -142,9 +142,6 @@ class ChartsOverviewFragment : AbstractChartFragment<ChartsOverviewFragment.Over
     ) : ListAdapter<OverviewItem, OverviewAdapter.ViewHolder>(DIFF_CALLBACK) {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
             val view = LayoutInflater.from(parent.context).inflate(R.layout.item_charts_overview, parent, false)
-            if (!VitaBridgeUiMode.isEnabled()) {
-                applyStatTileStyle(view as MaterialCardView)
-            }
             return ViewHolder(view)
         }
 

@@ -196,14 +196,9 @@ fun buildNotificationAppListItems(
     selectedPackages: Set<String> = emptySet(),
 ): List<NotificationAppListItem> {
     val collator = Collator.getInstance()
-    val byLabel = if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-        compareBy<NotificationAppListItem.App> {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeAppPrioritySorter.priorityRank(it.packageName, it.label)
-        }.thenBy(collator) { it.label }.thenBy { it.packageName }
-    } else {
-        compareBy<NotificationAppListItem.App, String>(collator) { it.label }
-            .thenBy { it.packageName }
-    }
+    val byLabel = compareBy<NotificationAppListItem.App> {
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeAppPrioritySorter.priorityRank(it.packageName, it.label)
+    }.thenBy(collator) { it.label }.thenBy { it.packageName }
     val installedByPackage = apps.associateBy { it.packageName }
     val effectiveConfigured = configuredSnapshot ?: computeConfiguredSnapshot(configs)
 

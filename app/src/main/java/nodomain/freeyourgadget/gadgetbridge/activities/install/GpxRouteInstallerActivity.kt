@@ -165,10 +165,8 @@ class GpxRouteInstallerActivity : AbstractGBActivity(), InstallActivity {
 
     private fun connect() {
         mayConnect = false // only do that once per #onCreate
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
-                .clearYield(this, device.address)
-        }
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeBluetoothYieldManager
+            .clearYield(this, device.address)
         GBApplication.deviceService(device)?.connect()
     }
 

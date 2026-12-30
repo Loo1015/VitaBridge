@@ -102,13 +102,11 @@ public class CalibrationActivity extends AbstractGBActivity {
 
         localBroadcastManager = LocalBroadcastManager.getInstance(this);
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeSubPageChrome.wrap(
-                    this,
-                    getString(R.string.vb_v2_cal_title),
-                    device.getAliasOrName()
-            );
-        }
+        VitaBridgeSubPageChrome.wrap(
+                this,
+                getString(R.string.vb_v2_cal_title),
+                device.getAliasOrName()
+        );
 
         final Intent cncIntent = new Intent(QHybridSupport.QHYBRID_COMMAND_CONTROL);
         cncIntent.putExtra(GBDevice.EXTRA_DEVICE, device);
@@ -140,7 +138,7 @@ public class CalibrationActivity extends AbstractGBActivity {
         final TextView btnMin = findViewById(R.id.vb_qhybrid_hand_min);
         final TextView btnHr = findViewById(R.id.vb_qhybrid_hand_hr);
         final TextView btnSub = findViewById(R.id.vb_qhybrid_hand_sub);
-        if (VitaBridgeUiMode.isEnabled() && handSeg != null && btnMin != null && btnHr != null && btnSub != null) {
+        if (handSeg != null && btnMin != null && btnHr != null && btnSub != null) {
             final List<TextView> handButtons = Arrays.asList(btnMin, btnHr, btnSub);
             VitaBridgeSubPageChrome.styleSegmentedTrack(handSeg, handButtons, 0);
             for (int i = 0; i < handButtons.size(); i++) {

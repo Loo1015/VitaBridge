@@ -307,7 +307,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
         binding.vbDevicesBtnAdd.setOnClickListener {
             startActivity(Intent(requireContext(), DiscoveryActivityV2::class.java))
         }
-        if (BuildConfig.DEBUG && VitaBridgeUiMode.isEnabled()) {
+        if (BuildConfig.DEBUG) {
             invokeDebugSandboxHook("attachHeaderButton", View::class.java, binding.vbDevicesBtnAdd)
         }
         binding.vbDevicesBtnSupported.setOnClickListener {
@@ -1268,7 +1268,7 @@ class VitaBridgeDevicesFragment : Fragment(), VitaBridgeScrollableTab {
             }
             emptyBody.addView(buildEmptyState(ctx))
             container.addView(emptyCard)
-            if (BuildConfig.DEBUG && VitaBridgeUiMode.isEnabled()) {
+            if (BuildConfig.DEBUG) {
                 (invokeDebugSandboxHook("buildEmptyStateCard", Context::class.java, ctx) as? View)
                     ?.let(container::addView)
             }

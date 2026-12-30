@@ -16,7 +16,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
@@ -135,44 +134,27 @@ class WifiSessionScreen(
 
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_wifi_ftp_explainer, null)
         val doNotShowAgain = view.findViewById<CheckBox>(R.id.wifi_ftp_explainer_dont_show_again)
-        if (VitaBridgeUiMode.isEnabled()) {
-            view.setPaddingRelative(0, view.paddingTop, 0, view.paddingBottom)
-            doNotShowAgain.buttonTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(activity, R.color.vb_button_primary_bg),
-            )
-            doNotShowAgain.setTextColor(ContextCompat.getColor(activity, R.color.vb_ink))
-            VitaBridgeDialogs.showCustomViewDialog(
-                context = activity,
-                title = activity.getString(R.string.wifi_ftp_explainer_title),
-                subtitle = activity.getString(R.string.wifi_ftp_explainer),
-                bodyView = view,
-                positiveLabel = activity.getString(R.string.ok),
-                negativeLabel = activity.getString(R.string.cancel),
-                hasInput = false,
-                onCancel = onCancel,
-                onPositive = Runnable {
-                    if (doNotShowAgain.isChecked) {
-                        prefs.preferences.edit { putBoolean(PREF_EXPLAINER_HIDDEN, true) }
-                    }
-                    checkPrerequisites(action, onCancel)
-                },
-            )
-            return
-        }
-        MaterialAlertDialogBuilder(activity)
-            .setTitle(R.string.wifi_ftp_explainer_title)
-            .setMessage(R.string.wifi_ftp_explainer)
-            .setIcon(R.drawable.ic_wifi_tethering)
-            .setView(view)
-            .setPositiveButton(R.string.ok) { _, _ ->
+        view.setPaddingRelative(0, view.paddingTop, 0, view.paddingBottom)
+        doNotShowAgain.buttonTintList = ColorStateList.valueOf(
+            ContextCompat.getColor(activity, R.color.vb_button_primary_bg),
+        )
+        doNotShowAgain.setTextColor(ContextCompat.getColor(activity, R.color.vb_ink))
+        VitaBridgeDialogs.showCustomViewDialog(
+            context = activity,
+            title = activity.getString(R.string.wifi_ftp_explainer_title),
+            subtitle = activity.getString(R.string.wifi_ftp_explainer),
+            bodyView = view,
+            positiveLabel = activity.getString(R.string.ok),
+            negativeLabel = activity.getString(R.string.cancel),
+            hasInput = false,
+            onCancel = onCancel,
+            onPositive = Runnable {
                 if (doNotShowAgain.isChecked) {
                     prefs.preferences.edit { putBoolean(PREF_EXPLAINER_HIDDEN, true) }
                 }
                 checkPrerequisites(action, onCancel)
-            }
-            .setNegativeButton(R.string.cancel) { _, _ -> onCancel?.run() }
-            .setOnCancelListener { onCancel?.run() }
-            .show()
+            },
+        )
     }
 
     private fun checkPrerequisites(action: Runnable, onCancel: Runnable?) {
@@ -190,7 +172,7 @@ class WifiSessionScreen(
                 }
                 when (error) {
                     null -> action.run()
-                    is WifiDisabledException -> if (VitaBridgeUiMode.isEnabled()) {
+                    is WifiDisabledException -> {
                         VitaBridgeDialogs.showConfirm(
                             context = activity,
                             title = activity.getString(R.string.wifi_ftp_explainer_title),
@@ -203,21 +185,9 @@ class WifiSessionScreen(
                             pendingCancel = onCancel
                             wifiSettingsLauncher.launch(wifiSettingsIntent())
                         }.setOnCancelListener { onCancel?.run() }
-                    } else {
-                        MaterialAlertDialogBuilder(activity)
-                            .setTitle(R.string.wifi_ftp_explainer_title)
-                            .setMessage(error.message)
-                            .setPositiveButton(R.string.wifi_ftp_turn_on_wifi) { _, _ ->
-                                pendingAction = action
-                                pendingCancel = onCancel
-                                wifiSettingsLauncher.launch(wifiSettingsIntent())
-                            }
-                            .setNegativeButton(R.string.cancel) { _, _ -> onCancel?.run() }
-                            .setOnCancelListener { onCancel?.run() }
-                            .show()
                     }
 
-                    else -> if (VitaBridgeUiMode.isEnabled()) {
+                    else -> {
                         VitaBridgeDialogs.showNotice(
                             context = activity,
                             title = activity.getString(R.string.wifi_ftp_explainer_title),
@@ -225,13 +195,6 @@ class WifiSessionScreen(
                             positiveLabel = activity.getString(R.string.ok),
                             onDismiss = onCancel,
                         )
-                    } else {
-                        MaterialAlertDialogBuilder(activity)
-                            .setTitle(R.string.wifi_ftp_explainer_title)
-                            .setMessage(error.message)
-                            .setPositiveButton(R.string.ok, null)
-                            .setOnDismissListener { onCancel?.run() }
-                            .show()
                     }
                 }
             }
@@ -248,39 +211,30 @@ class WifiSessionScreen(
         if (progressDialog == null) {
             val view = LayoutInflater.from(activity).inflate(R.layout.dialog_progress, null)
             progressText = view.findViewById(R.id.progress_text)
-            if (VitaBridgeUiMode.isEnabled()) {
-                view.setPaddingRelative(0, view.paddingTop, 0, view.paddingBottom)
-                progressText?.setTextColor(ContextCompat.getColor(activity, R.color.vb_ink2))
-                (view as? ViewGroup)?.let { group ->
-                    for (i in 0 until group.childCount) {
-                        val child = group.getChildAt(i)
-                        if (child is ProgressBar) {
-                            child.indeterminateTintList =
-                                ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.vb_button_primary_bg))
-                        }
+            view.setPaddingRelative(0, view.paddingTop, 0, view.paddingBottom)
+            progressText?.setTextColor(ContextCompat.getColor(activity, R.color.vb_ink2))
+            (view as? ViewGroup)?.let { group ->
+                for (i in 0 until group.childCount) {
+                    val child = group.getChildAt(i)
+                    if (child is ProgressBar) {
+                        child.indeterminateTintList =
+                            ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.vb_button_primary_bg))
                     }
                 }
-                progressDialog = VitaBridgeDialogs.showCustomViewDialog(
-                    context = activity,
-                    title = activity.getString(R.string.wifi_ftp_explainer_title),
-                    subtitle = null,
-                    bodyView = view,
-                    positiveLabel = null,
-                    negativeLabel = activity.getString(R.string.cancel),
-                    hasInput = false,
-                    onCancel = Runnable { session?.close() },
-                    onPositive = null,
-                ).apply {
-                    setCancelable(false)
-                    setCanceledOnTouchOutside(false)
-                }
-            } else {
-                progressDialog = MaterialAlertDialogBuilder(activity)
-                    .setTitle(R.string.wifi_ftp_explainer_title)
-                    .setView(view)
-                    .setCancelable(false)
-                    .setNegativeButton(R.string.cancel) { _, _ -> session?.close() }
-                    .show()
+            }
+            progressDialog = VitaBridgeDialogs.showCustomViewDialog(
+                context = activity,
+                title = activity.getString(R.string.wifi_ftp_explainer_title),
+                subtitle = null,
+                bodyView = view,
+                positiveLabel = null,
+                negativeLabel = activity.getString(R.string.cancel),
+                hasInput = false,
+                onCancel = Runnable { session?.close() },
+                onPositive = null,
+            ).apply {
+                setCancelable(false)
+                setCanceledOnTouchOutside(false)
             }
         }
         progressText?.text = activity.getString(

@@ -66,7 +66,6 @@ object VitaBridgeDiagnosticsPrompt {
             pendingEventCount = snapshot.eventCount
         }
         testPromptListener?.invoke(generation, snapshot.eventCount)
-        if (!VitaBridgeUiMode.isEnabled()) return
         mainHandler.post {
             val activity = resumedActivityRef?.get() ?: return@post
             maybeShowPending(activity)
@@ -94,7 +93,6 @@ object VitaBridgeDiagnosticsPrompt {
     }
 
     private fun maybeShowPending(activity: Activity) {
-        if (!VitaBridgeUiMode.isEnabled()) return
         if (activity.isFinishing || activity.isDestroyed) return
 
         val (gen, eventCount) = synchronized(this) {

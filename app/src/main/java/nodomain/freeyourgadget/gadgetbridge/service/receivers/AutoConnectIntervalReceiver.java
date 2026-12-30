@@ -156,7 +156,7 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
             boolean scheduleAutoConnect = false;
             boolean allDevicesInitialized = true;
             for (GBDevice device : devices) {
-                if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(device)) {
+                if (VitaBridgeBluetoothYieldManager.isYielded(device)) {
                     continue;
                 }
                 if (VitaBridgeScalePowerManager.isManagedByHardwareScan(device)) {
@@ -201,7 +201,7 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
                 return;
             }
             for (GBDevice device : devices) {
-                if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(device)) {
+                if (VitaBridgeBluetoothYieldManager.isYielded(device)) {
                     continue;
                 }
                 if (VitaBridgeScalePowerManager.isManagedByHardwareScan(device)) {
@@ -231,7 +231,7 @@ public class AutoConnectIntervalReceiver extends BroadcastReceiver {
         }
         boolean scheduleAutoConnect = false;
         for (GBDevice device : devices) {
-            if (VitaBridgeUiMode.isEnabled() && VitaBridgeBluetoothYieldManager.isYielded(device)) {
+            if (VitaBridgeBluetoothYieldManager.isYielded(device)) {
                 continue;
             }
             if (VitaBridgeScalePowerManager.isManagedByHardwareScan(device)) {

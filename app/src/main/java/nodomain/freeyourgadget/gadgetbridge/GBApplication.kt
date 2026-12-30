@@ -226,17 +226,15 @@ open class GBApplication : Application() {
         // Unregister first, so that calling onCreate() again does not register the callbacks twice
         unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks)
         registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner.install(this)
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsPrompt.install(this)
-        }
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeScaleBanner.install(this)
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsPrompt.install(this)
 
         weatherRepository.initialize()
 
         // Prefs and the database are ready at this point.
         deviceManagerInstance.initialize()
 
-        if (BuildConfig.DEBUG && nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
+        if (BuildConfig.DEBUG) {
             runCatching {
                 val cls = Class.forName(
                     "nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDebugPreviewData",
@@ -246,17 +244,15 @@ open class GBApplication : Application() {
                 LOG.warn("Debug preview bootstrap failed", err)
             }
         }
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled() && vitaBridgeDeviceSyncTracker == null) {
+        if (vitaBridgeDeviceSyncTracker == null) {
             vitaBridgeDeviceSyncTracker = VitaBridgeDeviceSyncTracker(this).also { it.register() }
         }
         val languageCode = gbPrefs.getString("language", "default") ?: "default"
         setLanguage(languageCode)
 
         if (!GBEnvironment.env().isTest) {
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler.reschedulePeriodicSync(this)
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherWorker.install(this)
-            }
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeScheduler.reschedulePeriodicSync(this)
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeWeatherWorker.install(this)
             PeriodicDbExporter.scheduleNextExecution(this)
             PeriodicZipExporter.scheduleNextExecution(this)
             NotificationAppRepository.loadInBackground()
@@ -288,9 +284,7 @@ open class GBApplication : Application() {
         // Let every external service schedule its own upkeep, such as renewing a token
         if (!GBEnvironment.env().isTest) {
             ExternalServiceRegistry.scheduleBackgroundWork(this)
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.restoreIfPresent(this)
-            }
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics.restoreIfPresent(this)
         }
     }
 

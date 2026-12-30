@@ -378,10 +378,8 @@ public class DeviceSpecificSettingsFragment extends AbstractPreferenceFragment i
 
     private void finishPreferences(@Nullable final String rootKey, @Nullable final DeviceSettingsSpec modelSpec,
                                    final boolean wireLegacyNavigation) {
-        if (VitaBridgeUiMode.isEnabled()) {
-            promotedSettings = VitaBridgeDeviceSpecificSettingsGrouper.flattenShallowScreens(
-                    getPreferenceScreen(), deviceSpecificSettings, modelSpec, this);
-        }
+        promotedSettings = VitaBridgeDeviceSpecificSettingsGrouper.flattenShallowScreens(
+                getPreferenceScreen(), deviceSpecificSettings, modelSpec, this);
 
         if (wireLegacyNavigation || promotedSettings != null) {
             wireDeviceScreenNavigation(modelSpec);

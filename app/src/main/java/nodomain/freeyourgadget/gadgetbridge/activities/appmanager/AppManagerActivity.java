@@ -80,37 +80,33 @@ public class AppManagerActivity extends AbstractGBActivity {
         super.onCreate(savedInstanceState);
 
         setContentView(R.layout.activity_fragmentappmanager);
-        if (VitaBridgeUiMode.isEnabled()) {
-            if (getSupportActionBar() != null) {
-                getSupportActionBar().hide();
-            }
-            setTopShade(null);
-            VitaBridgeUiMode.syncSystemBars(this);
-            final View content = findViewById(android.R.id.content);
-            if (content != null) {
-                VitaBridgeUiMode.applyPaperOrBlackBackground(content);
-            }
-            final View root = findViewById(R.id.vb_appmanager_root);
-            if (root != null) {
-                VitaBridgeUiMode.applyPaperOrBlackBackground(root);
-            }
-            final View back = findViewById(R.id.vb_appmanager_back);
-            if (back != null) {
-                VitaBridgeUiMode.applyRippleForeground(back, 20);
-                back.setOnClickListener(v -> finish());
-            }
-            final View installPill = findViewById(R.id.vb_appmanager_install_pill);
-            if (installPill != null) {
-                VitaBridgeUiMode.applyRippleForeground(installPill, 999);
-                installPill.setOnClickListener(v -> {
-                    final View fab = findViewById(R.id.fab);
-                    if (fab != null) {
-                        fab.performClick();
-                    }
-                });
-            }
-        } else if (BarShade.continuesToolbar(this, R.attr.tab_bar_bg)) {
-            setTopShade(findViewById(R.id.appmanager_tab_shade));
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().hide();
+        }
+        setTopShade(null);
+        VitaBridgeUiMode.syncSystemBars(this);
+        final View content = findViewById(android.R.id.content);
+        if (content != null) {
+            VitaBridgeUiMode.applyPaperOrBlackBackground(content);
+        }
+        final View root = findViewById(R.id.vb_appmanager_root);
+        if (root != null) {
+            VitaBridgeUiMode.applyPaperOrBlackBackground(root);
+        }
+        final View back = findViewById(R.id.vb_appmanager_back);
+        if (back != null) {
+            VitaBridgeUiMode.applyRippleForeground(back, 20);
+            back.setOnClickListener(v -> finish());
+        }
+        final View installPill = findViewById(R.id.vb_appmanager_install_pill);
+        if (installPill != null) {
+            VitaBridgeUiMode.applyRippleForeground(installPill, 999);
+            installPill.setOnClickListener(v -> {
+                final View fab = findViewById(R.id.fab);
+                if (fab != null) {
+                    fab.performClick();
+                }
+            });
         }
 
         Bundle extras = getIntent().getExtras();
@@ -121,16 +117,14 @@ public class AppManagerActivity extends AbstractGBActivity {
             throw new IllegalArgumentException("Must provide a device when invoking this activity");
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final TextView subtitle = findViewById(R.id.vb_appmanager_subtitle);
-            if (subtitle != null) {
-                final String deviceName = mGBDevice.getAliasOrName();
-                if (deviceName != null && !deviceName.trim().isEmpty()) {
-                    subtitle.setText(deviceName);
-                    subtitle.setVisibility(View.VISIBLE);
-                } else {
-                    subtitle.setVisibility(View.GONE);
-                }
+        final TextView subtitle = findViewById(R.id.vb_appmanager_subtitle);
+        if (subtitle != null) {
+            final String deviceName = mGBDevice.getAliasOrName();
+            if (deviceName != null && !deviceName.trim().isEmpty()) {
+                subtitle.setText(deviceName);
+                subtitle.setVisibility(View.VISIBLE);
+            } else {
+                subtitle.setVisibility(View.GONE);
             }
         }
 
@@ -161,9 +155,9 @@ public class AppManagerActivity extends AbstractGBActivity {
             });
         } else {
             fab.setVisibility(View.GONE);
-            final View installPill = findViewById(R.id.vb_appmanager_install_pill);
-            if (installPill != null) {
-                installPill.setVisibility(View.GONE);
+            final View vbInstallPill = findViewById(R.id.vb_appmanager_install_pill);
+            if (vbInstallPill != null) {
+                vbInstallPill.setVisibility(View.GONE);
             }
         }
 
@@ -226,11 +220,7 @@ public class AppManagerActivity extends AbstractGBActivity {
     public boolean onOptionsItemSelected(final MenuItem item) {
         final int itemId = item.getItemId();
         if (itemId == android.R.id.home) {
-            if (VitaBridgeUiMode.isEnabled()) {
-                finish();
-            } else {
-                NavUtils.navigateUpFromSameTask(this);
-            }
+            finish();
             return true;
         }
         return super.onOptionsItemSelected(item);

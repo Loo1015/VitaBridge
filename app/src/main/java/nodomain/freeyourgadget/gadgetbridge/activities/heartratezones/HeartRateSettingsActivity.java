@@ -57,28 +57,26 @@ public class HeartRateSettingsActivity extends AbstractGBActivity {
             return;
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final View legacyAppBar = findViewById(R.id.vb_settings_appbar);
-            if (legacyAppBar != null) {
-                legacyAppBar.setVisibility(View.GONE);
-            }
-            final View savePill = VitaBridgeSubPageChrome.actionPill(
-                    this,
-                    getString(R.string.vb_v2_hr_save),
-                    () -> {
-                        final Fragment f = getSupportFragmentManager().findFragmentByTag(fragmentTag());
-                        if (f instanceof HeartRateSettingsFragment hrFrag && hrFrag.saveCurrentConfigFromChrome()) {
-                            GB.toast(this, R.string.save_configuration, Toast.LENGTH_SHORT, GB.INFO);
-                        }
-                    }
-            );
-            VitaBridgeSubPageChrome.wrap(
-                    this,
-                    getString(R.string.heart_rate_settings),
-                    device.getAliasOrName(),
-                    savePill
-            );
+        final View legacyAppBar = findViewById(R.id.vb_settings_appbar);
+        if (legacyAppBar != null) {
+            legacyAppBar.setVisibility(View.GONE);
         }
+        final View savePill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_hr_save),
+                () -> {
+                    final Fragment f = getSupportFragmentManager().findFragmentByTag(fragmentTag());
+                    if (f instanceof HeartRateSettingsFragment hrFrag && hrFrag.saveCurrentConfigFromChrome()) {
+                        GB.toast(this, R.string.save_configuration, Toast.LENGTH_SHORT, GB.INFO);
+                    }
+                }
+        );
+        VitaBridgeSubPageChrome.wrap(
+                this,
+                getString(R.string.heart_rate_settings),
+                device.getAliasOrName(),
+                savePill
+        );
 
         if (savedInstanceState == null) {
             Fragment fragment = getSupportFragmentManager().findFragmentByTag(fragmentTag());

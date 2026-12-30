@@ -62,7 +62,6 @@ object VitaBridgeSubPageChrome {
         onBack: () -> Unit = { activity.onBackPressedDispatcher.onBackPressed() },
         avoidKeyboard: Boolean = true,
     ): Handle? {
-        if (!VitaBridgeUiMode.isEnabled()) return null
 
         activity.supportActionBar?.hide()
         if (activity is AbstractGBActivity) {

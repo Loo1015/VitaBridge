@@ -140,11 +140,7 @@ class FileInstallerActivity : AbstractGBActivity() {
             is InstallDeviceUiState.NoUri -> {
                 // Should never happen
                 @SuppressLint("SetTextI18n")
-                binding.textInstallerStatus.text = if (VitaBridgeUiMode.isEnabled()) {
-                    getString(R.string.vb_installer_no_file_uri)
-                } else {
-                    "No file URI provided to install."
-                }
+                binding.textInstallerStatus.text = getString(R.string.vb_installer_no_file_uri)
                 binding.textInstallerStatus.visibility = View.VISIBLE
                 findViewById<View>(R.id.vb_file_installer_status_card)?.visibility = View.VISIBLE
                 LOG.warn("No URI provided.")

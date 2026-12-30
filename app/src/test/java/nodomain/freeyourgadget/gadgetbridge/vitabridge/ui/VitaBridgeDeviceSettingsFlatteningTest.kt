@@ -374,22 +374,6 @@ class VitaBridgeDeviceSettingsFlatteningTest {
         }
     }
 
-    @Test
-    fun upstreamModeLeavesScreenHierarchyUntouched() {
-        addScreen(root, "shallow").addRow("choice")
-        repeat(5) { root.addRow("option_$it") }
-        val original = keys(root)
-        Mockito.mockStatic(VitaBridgeUiMode::class.java).use { mode ->
-            mode.`when`<Boolean> { VitaBridgeUiMode.isEnabled() }.thenReturn(false)
-            val promoted = flatten()
-            VitaBridgeDeviceSpecificSettingsGrouper.groupIntoThreeCards(root, promoted)
-            VitaBridgeDeviceSpecificSettingsGrouper.groupSubScreen(root, "sub_page", promoted)
-        }
-
-        assertEquals(original, keys(root))
-        assertEquals(listOf("choice"), keys(root.findPreference<PreferenceScreen>("shallow")!!))
-    }
-
     private fun flatten(settings: DeviceSpecificSettings = DeviceSpecificSettings(), model: DeviceSettingsSpec? = null) =
         VitaBridgeDeviceSpecificSettingsGrouper.flattenShallowScreens(root, settings, model, host)
 

@@ -259,19 +259,7 @@ class DevicePermissionsActivity : AbstractGBActivity() {
          */
         @JvmStatic
         fun startAfterPairing(context: Context, address: String) {
-            if (VitaBridgeUiMode.isEnabled()) {
-                LOG.debug("Suppressing automatic post-pairing permissions screen in VitaBridge UI mode")
-                return
-            }
-            val device = GBApplication.app().deviceManager.getDeviceByAddress(address)
-            if (device == null || !device.isInitialized) {
-                LOG.debug("Not showing permissions after pairing, {} is not initialized", address)
-                return
-            }
-            if (MissingPermissions.of(context, device).isEmpty()) {
-                return
-            }
-            context.startActivity(newIntent(context, device))
+            LOG.debug("Suppressing automatic post-pairing permissions screen in VitaBridge UI mode")
         }
 
         /**

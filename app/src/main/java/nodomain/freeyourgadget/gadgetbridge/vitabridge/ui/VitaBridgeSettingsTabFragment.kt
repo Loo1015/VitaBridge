@@ -307,7 +307,7 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         aboutSummary = navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
         settings.divider(footer)
         navRow(settings, footer, Entry.ADVANCED, getString(R.string.vb_settings_advanced_hint))
-        if (BuildConfig.DEBUG && VitaBridgeUiMode.isEnabled()) {
+        if (BuildConfig.DEBUG) {
             invokeSettingsDebugHook(ctx, settings, footer)
         }
 

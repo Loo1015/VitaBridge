@@ -27,7 +27,6 @@ import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,21 +102,19 @@ class WorkoutTemplateListActivity : AbstractGBActivity() {
         binding.fab.setOnClickListener {
             showAddDialog()
         }
-        if (VitaBridgeUiMode.isEnabled()) {
-            binding.fab.visibility = View.GONE
-            val addPill = VitaBridgeSubPageChrome.actionPill(
-                this,
-                getString(R.string.vb_v2_action_new),
-            ) {
-                showAddDialog()
-            }
-            VitaBridgeSubPageChrome.wrap(
-                activity = this,
-                title = getString(R.string.pref_workout_templates_title),
-                subtitle = device.aliasOrName,
-                trailing = addPill,
-            )
+        binding.fab.visibility = View.GONE
+        val addPill = VitaBridgeSubPageChrome.actionPill(
+            this,
+            getString(R.string.vb_v2_action_new),
+        ) {
+            showAddDialog()
         }
+        VitaBridgeSubPageChrome.wrap(
+            activity = this,
+            title = getString(R.string.pref_workout_templates_title),
+            subtitle = device.aliasOrName,
+            trailing = addPill,
+        )
 
         lifecycleScope.launch {
             viewModel.items.collect { items ->
@@ -169,43 +166,23 @@ class WorkoutTemplateListActivity : AbstractGBActivity() {
 
     private fun showAddDialog() {
         val sports = spec.sports.keys.sortedBy { it.getLabel(this) }
-        if (VitaBridgeUiMode.isEnabled()) {
-            if (sports.isEmpty()) {
-                VitaBridgeDialogs.showConfirm(
-                    context = this,
-                    title = getString(R.string.workout_template_add),
-                    message = getString(R.string.workout_template_no_sports_supported),
-                    positiveLabel = getString(android.R.string.ok),
-                    negativeLabel = null,
-                ) {}
-                return
-            }
-            VitaBridgeDialogs.showActionList(
+        if (sports.isEmpty()) {
+            VitaBridgeDialogs.showConfirm(
                 context = this,
                 title = getString(R.string.workout_template_add),
-                items = sports.map { VitaBridgeDialogs.ChoiceItem(it.getLabel(this)) },
-            ) { which ->
-                openEditor(activityKind = sports[which], templateId = null)
-            }
+                message = getString(R.string.workout_template_no_sports_supported),
+                positiveLabel = getString(android.R.string.ok),
+                negativeLabel = null,
+            ) {}
             return
         }
-        if (sports.isEmpty()) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.workout_template_add)
-                .setMessage(R.string.workout_template_no_sports_supported)
-                .setPositiveButton(android.R.string.ok, null)
-                .show()
-            return
+        VitaBridgeDialogs.showActionList(
+            context = this,
+            title = getString(R.string.workout_template_add),
+            items = sports.map { VitaBridgeDialogs.ChoiceItem(it.getLabel(this)) },
+        ) { which ->
+            openEditor(activityKind = sports[which], templateId = null)
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.workout_template_add)
-            .setAdapter(SportPickerAdapter(this, sports)) { _, which ->
-                openEditor(
-                    activityKind = sports[which],
-                    templateId = null
-                )
-            }
-            .show()
     }
 
     private fun openEditor(activityKind: ActivityKind?, templateId: Long?) {
@@ -307,56 +284,32 @@ class WorkoutTemplateListActivity : AbstractGBActivity() {
 
     private fun confirmDelete(item: WorkoutTemplateListItem) {
         val id = item.template.id ?: return
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showConfirm(
-                context = this,
-                title = getString(R.string.delete),
-                message = getString(R.string.workout_template_delete_confirm, item.template.name),
-                positiveLabel = getString(R.string.delete),
-                destructive = true,
-            ) {
-                viewModel.delete(id, device, spec)
-            }
-            return
+        VitaBridgeDialogs.showConfirm(
+            context = this,
+            title = getString(R.string.delete),
+            message = getString(R.string.workout_template_delete_confirm, item.template.name),
+            positiveLabel = getString(R.string.delete),
+            destructive = true,
+        ) {
+            viewModel.delete(id, device, spec)
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.delete)
-            .setMessage(getString(R.string.workout_template_delete_confirm, item.template.name))
-            .setPositiveButton(R.string.delete) { _, _ -> viewModel.delete(id, device, spec) }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
     }
 
     private fun duplicate(item: WorkoutTemplateListItem) {
         val id = item.template.id ?: return
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showTextInput(
-                context = this,
-                title = getString(R.string.widgets_duplicate),
-                field = VitaBridgeDialogs.InputFieldSpec(
-                    initialText = getString(R.string.workout_template_copy_name, item.template.name),
-                    selectAllOnFocus = true,
-                ),
-                positiveLabel = getString(R.string.widgets_duplicate),
-            ) { rawName ->
-                val name = rawName.ifBlank { item.template.name }
-                viewModel.duplicate(id, name, device, spec)
-                true
-            }
-            return
+        VitaBridgeDialogs.showTextInput(
+            context = this,
+            title = getString(R.string.widgets_duplicate),
+            field = VitaBridgeDialogs.InputFieldSpec(
+                initialText = getString(R.string.workout_template_copy_name, item.template.name),
+                selectAllOnFocus = true,
+            ),
+            positiveLabel = getString(R.string.widgets_duplicate),
+        ) { rawName ->
+            val name = rawName.ifBlank { item.template.name }
+            viewModel.duplicate(id, name, device, spec)
+            true
         }
-        val input = EditText(this).apply {
-            setText(getString(R.string.workout_template_copy_name, item.template.name))
-        }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.widgets_duplicate)
-            .setView(input)
-            .setPositiveButton(R.string.widgets_duplicate) { _, _ ->
-                val name = input.text.toString().ifBlank { item.template.name }
-                viewModel.duplicate(id, name, device, spec)
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
     }
 
     private fun showOverflowMenu(anchor: View, item: WorkoutTemplateListItem) {

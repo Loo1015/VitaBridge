@@ -110,20 +110,18 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
         preferenceScreen.isEnabled = false
         devicesCategory.isVisible = false
         pebbleState.isVisible = false
-        if (VitaBridgeUiMode.isEnabled()) {
-            forwardLocalOnly.isVisible = false
-            // The VitaBridge header replaces the ActionBar that hosts the standard reset command.
-            resetPreference = Preference(requireContext()).apply {
-                setTitle(R.string.vb_notif_reset_app)
-                isIconSpaceReserved = false
-                isPersistent = false
-                isVisible = false
-                setOnPreferenceClickListener {
-                    showResetDialog()
-                    true
-                }
-                preferenceScreen.addPreference(this)
+        forwardLocalOnly.isVisible = false
+        // The VitaBridge header replaces the ActionBar that hosts the standard reset command.
+        resetPreference = Preference(requireContext()).apply {
+            setTitle(R.string.vb_notif_reset_app)
+            isIconSpaceReserved = false
+            isPersistent = false
+            isVisible = false
+            setOnPreferenceClickListener {
+                showResetDialog()
+                true
             }
+            preferenceScreen.addPreference(this)
         }
 
         if (packageName == NotificationAppConfig.ALL_APPS) {
@@ -224,7 +222,6 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (!VitaBridgeUiMode.isEnabled()) installResetMenu()
         val appContext = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             showDetails(withContext(Dispatchers.IO) { loadDetails(appContext) })
@@ -306,8 +303,7 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
             header.title = label
             header.summary = when {
                 details.label == null -> packageName + "\n" + getString(R.string.notification_apps_not_installed)
-                VitaBridgeUiMode.isEnabled() -> null
-                else -> packageName
+                else -> null
             }
             header.icon = details.icon ?: requireContext().packageManager.defaultActivityIcon
 
@@ -368,7 +364,6 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
         forwardLocalOnly.isChecked = config.forwardLocalOnly
 
         resetPreference?.isVisible = packageName != NotificationAppConfig.ALL_APPS && config.isConfigured
-        if (!VitaBridgeUiMode.isEnabled()) requireActivity().invalidateMenu()
     }
 
     /**
@@ -437,31 +432,17 @@ class NotificationAppSettingsFragment : AbstractPreferenceFragment() {
     }
 
     private fun showResetDialog() {
-        if (VitaBridgeUiMode.isEnabled()) {
-            val activity = requireActivity()
-            VitaBridgeDialogs.showConfirm(
-                activity,
-                getText(R.string.vb_notif_reset_app),
-                getText(R.string.notification_apps_reset_confirm),
-                getText(R.string.reset),
-                destructive = true,
-            ) {
-                NotificationAppEditor.launch(onSuccess = { activity.finish() }) {
-                    NotificationAppRepository.delete(packageName)
-                }
-            }
-            return
-        }
+        val activity = requireActivity()
         VitaBridgeDialogs.showConfirm(
-            requireContext(),
-            title = getText(R.string.soundcore_equalizer_reset_title),
-            message = getText(R.string.notification_apps_reset_confirm),
-            positiveLabel = getText(R.string.reset),
-            negativeLabel = getText(R.string.cancel),
+            activity,
+            getText(R.string.vb_notif_reset_app),
+            getText(R.string.notification_apps_reset_confirm),
+            getText(R.string.reset),
             destructive = true,
         ) {
-            NotificationAppEditor.launch { NotificationAppRepository.delete(packageName) }
-            requireActivity().finish()
+            NotificationAppEditor.launch(onSuccess = { activity.finish() }) {
+                NotificationAppRepository.delete(packageName)
+            }
         }
     }
 

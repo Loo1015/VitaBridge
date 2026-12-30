@@ -33,7 +33,7 @@ final class HonorBand10UpdateRecovery {
     private HonorBand10UpdateRecovery() {}
 
     static void afterInitialization(HuaweiSupportProvider provider, GBDevice device) {
-        if (!VitaBridgeUiMode.isEnabled() || device.getType() != DeviceType.HONORBAND10) {
+        if (device.getType() != DeviceType.HONORBAND10) {
             return;
         }
         final Context context = provider.getContext();

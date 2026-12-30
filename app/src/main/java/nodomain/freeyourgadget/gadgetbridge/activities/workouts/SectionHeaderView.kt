@@ -79,20 +79,17 @@ class SectionHeaderView @JvmOverloads constructor(
         } finally {
             a.recycle()
         }
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            divider.visibility = GONE
-            titleView.textSize = 13.5f
-            titleView.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.vb_ink2))
-            updatePadding()
-        }
+        divider.visibility = GONE
+        titleView.textSize = 13.5f
+        titleView.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.vb_ink2))
+        updatePadding()
     }
 
     /** The title gives its bottom padding to the meta line when there is one. */
     private fun updatePadding() {
-        val isVb = nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()
-        val horizontal = dp(if (isVb) 20 else HORIZONTAL_PADDING_DP)
-        val topPad = dp(if (isVb) 12 else VERTICAL_PADDING_DP)
-        val bottomPad = dp(if (isVb) 8 else VERTICAL_PADDING_DP)
+        val horizontal = dp(20)
+        val topPad = dp(12)
+        val bottomPad = dp(8)
         val hasMeta = metaView.visibility == VISIBLE
         titleView.setPaddingRelative(horizontal, topPad, horizontal, if (hasMeta) 0 else bottomPad)
         metaView.setPaddingRelative(horizontal, dp(META_TOP_PADDING_DP), horizontal, bottomPad)

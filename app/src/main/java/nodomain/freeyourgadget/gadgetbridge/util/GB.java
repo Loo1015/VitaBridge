@@ -216,129 +216,7 @@ public class GB {
     }
 
     public static Notification createNotification(List<GBDevice> devices, Context context) {
-        if (VitaBridgeUiMode.isEnabled()) {
-            return VitaBridgeNotificationBuilder.build(devices, context);
-        }
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID_CONNECTION_STATUS);
-        if (devices.isEmpty()){
-            builder.setContentTitle(context.getString(R.string.info_no_devices_connected))
-                    .setSmallIcon(R.drawable.ic_notification_disconnected)
-                    .setContentIntent(getContentIntent(context))
-                    .setShowWhen(false)
-                    .setOngoing(true);
-
-            if (!GBApplication.isRunningTwelveOrLater()) {
-                builder.setColor(ContextCompat.getColor(context, R.color.accent));
-            }
-        } else if(devices.size() == 1) {
-            GBDevice device = devices.get(0);
-            String deviceName = device.getAliasOrName();
-            String text = device.getStateString(context);
-
-            text += buildDeviceBatteryString(context, device);
-
-            boolean connected = device.isInitialized();
-            builder.setContentTitle(deviceName)
-                    .setTicker(deviceName + " - " + text)
-                    .setContentText(text)
-                    .setSmallIcon(connected ? device.getNotificationIconConnected() : device.getNotificationIconDisconnected())
-                    .setContentIntent(getContentIntent(context))
-                    .setShowWhen(false)
-                    .setOngoing(true);
-
-            if (!GBApplication.isRunningTwelveOrLater()) {
-                builder.setColor(ContextCompat.getColor(context, R.color.accent));
-            }
-
-            Intent deviceCommunicationServiceIntent = new Intent(context, DeviceCommunicationService.class);
-            deviceCommunicationServiceIntent.setPackage(BuildConfig.APPLICATION_ID);
-            if (connected) {
-                deviceCommunicationServiceIntent.setAction(DeviceService.ACTION_DISCONNECT);
-                PendingIntent disconnectPendingIntent = PendingIntent.getService(
-                        context,
-                        0,
-                        deviceCommunicationServiceIntent,
-                        PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
-                );
-                builder.addAction(R.drawable.ic_notification_disconnected, context.getString(R.string.controlcenter_disconnect), disconnectPendingIntent);
-                if (device.getDeviceCoordinator().supportsDataFetching(device)) {
-                    deviceCommunicationServiceIntent.setAction(DeviceService.ACTION_FETCH_RECORDED_DATA);
-                    deviceCommunicationServiceIntent.putExtra(EXTRA_RECORDED_DATA_TYPES, RecordedDataTypes.TYPE_SYNC);
-                    PendingIntent fetchPendingIntent = PendingIntent.getService(
-                            context,
-                            1,
-                            deviceCommunicationServiceIntent,
-                            PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
-                    );
-                    builder.addAction(R.drawable.ic_refresh, context.getString(R.string.controlcenter_fetch_activity_data), fetchPendingIntent);
-                }
-            } else if (device.getState().equals(GBDevice.State.WAITING_FOR_RECONNECT) || device.getState().equals(GBDevice.State.NOT_CONNECTED)) {
-                deviceCommunicationServiceIntent.setAction(DeviceService.ACTION_CONNECT);
-                deviceCommunicationServiceIntent.putExtra(GBDevice.EXTRA_DEVICE, device);
-                PendingIntent reconnectPendingIntent = PendingIntent.getService(
-                        context,
-                        2,
-                        deviceCommunicationServiceIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-                );
-                builder.addAction(R.drawable.ic_notification, context.getString(R.string.controlcenter_connect), reconnectPendingIntent);
-            }
-        }else{
-            StringBuilder contentText = new StringBuilder();
-            boolean isConnected = true;
-            boolean anyDeviceSupportsActivityDataFetching = false;
-            for(GBDevice device : devices){
-                if(!device.isInitialized()){
-                    isConnected = false;
-                }
-
-                anyDeviceSupportsActivityDataFetching |= device.getDeviceCoordinator().supportsDataFetching(device);
-
-                String deviceName = device.getAliasOrName();
-                String text = device.getStateString(context);
-                text += buildDeviceBatteryString(context, device);
-                contentText.append(deviceName).append(" (").append(text).append(")<br>");
-            }
-
-            SpannableString formated = new SpannableString(
-                    Html.fromHtml(contentText.substring(0, contentText.length() - 4)) // cut away last <br>
-            );
-
-            String title = context.getString(R.string.info_connected_count, devices.size());
-
-            builder.setContentTitle(title)
-                    .setContentText(formated)
-                    .setSmallIcon(isConnected ? R.drawable.ic_notification : R.drawable.ic_notification_disconnected)
-                    .setContentIntent(getContentIntent(context))
-                    .setStyle(new NotificationCompat.BigTextStyle().bigText(formated).setBigContentTitle(title))
-                    .setShowWhen(false)
-                    .setOngoing(true);
-
-            if (!GBApplication.isRunningTwelveOrLater()) {
-                builder.setColor(ContextCompat.getColor(context, R.color.accent));
-            }
-
-            if (anyDeviceSupportsActivityDataFetching) {
-                Intent deviceCommunicationServiceIntent = new Intent(context, DeviceCommunicationService.class);
-                deviceCommunicationServiceIntent.setPackage(BuildConfig.APPLICATION_ID);
-                deviceCommunicationServiceIntent.setAction(DeviceService.ACTION_FETCH_RECORDED_DATA);
-                deviceCommunicationServiceIntent.putExtra(EXTRA_RECORDED_DATA_TYPES, RecordedDataTypes.TYPE_SYNC);
-                PendingIntent fetchPendingIntent = PendingIntent.getService(
-                        context,
-                        1,
-                        deviceCommunicationServiceIntent,
-                        PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
-                );
-                builder.addAction(R.drawable.ic_refresh, context.getString(R.string.controlcenter_fetch_activity_data), fetchPendingIntent);
-            }
-        }
-
-        builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
-
-        if (GBApplication.minimizeNotification()) {
-            builder.setPriority(Notification.PRIORITY_MIN);
-        }
-        return builder.build();
+        return VitaBridgeNotificationBuilder.build(devices, context);
     }
 
     public static String buildDeviceBatteryString(final Context context, final GBDevice device) {
@@ -366,19 +244,14 @@ public class GB {
 
     public static Notification createNotification(CharSequence text, Context context) {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID_CONNECTION_STATUS);
-        boolean isVitaBridge = VitaBridgeUiMode.isEnabled();
         builder.setTicker(text)
                 .setContentText(text)
-                .setSmallIcon(isVitaBridge ? R.drawable.ic_vb_notification_disconnected : R.drawable.ic_notification_disconnected)
+                .setSmallIcon(R.drawable.ic_vb_notification_disconnected)
                 .setContentIntent(getContentIntent(context))
                 .setShowWhen(false)
                 .setOngoing(true);
 
-        if (isVitaBridge) {
-            builder.setColor(ContextCompat.getColor(context, R.color.vb_teal));
-        } else if (!GBApplication.isRunningTwelveOrLater()) {
-            builder.setColor(ContextCompat.getColor(context, R.color.accent));
-        }
+        builder.setColor(ContextCompat.getColor(context, R.color.vb_teal));
 
         // A small bug: When "Reconnect only to connected devices" is disabled, the intent will be added even when there are no devices in GB
         // Not sure whether it is worth the complexity to fix this
@@ -386,9 +259,7 @@ public class GB {
             Intent deviceCommunicationServiceIntent = new Intent(context, DeviceCommunicationService.class);
             deviceCommunicationServiceIntent.setPackage(BuildConfig.APPLICATION_ID);
             deviceCommunicationServiceIntent.setAction(DeviceService.ACTION_CONNECT);
-            if (isVitaBridge) {
-                deviceCommunicationServiceIntent.putExtra(DeviceService.EXTRA_CLEAR_YIELD, true);
-            }
+            deviceCommunicationServiceIntent.putExtra(DeviceService.EXTRA_CLEAR_YIELD, true);
             PendingIntent reconnectPendingIntent = PendingIntent.getService(
                     context,
                     2,
@@ -669,12 +540,10 @@ public class GB {
 
         if (ongoing) {
             nb.setProgress(100, percentage, percentage == 0);
-            nb.setSmallIcon(VitaBridgeUiMode.isEnabled()
-                    ? R.drawable.ic_vb_notification_connected : android.R.drawable.stat_sys_download);
+            nb.setSmallIcon(R.drawable.ic_vb_notification_connected);
         } else {
             nb.setProgress(0, 0, false);
-            nb.setSmallIcon(VitaBridgeUiMode.isEnabled()
-                    ? R.drawable.ic_vb_notification_connected : android.R.drawable.stat_sys_download_done);
+            nb.setSmallIcon(R.drawable.ic_vb_notification_connected);
         }
 
         return nb.build();
@@ -710,12 +579,10 @@ public class GB {
 
         if (ongoing) {
             nb.setProgress(100, percentage, percentage == 0);
-            nb.setSmallIcon(VitaBridgeUiMode.isEnabled()
-                    ? R.drawable.ic_vb_notification_connected : android.R.drawable.stat_sys_upload);
+            nb.setSmallIcon(R.drawable.ic_vb_notification_connected);
 
         } else {
-            nb.setSmallIcon(VitaBridgeUiMode.isEnabled()
-                    ? R.drawable.ic_vb_notification_connected : android.R.drawable.stat_sys_upload_done);
+            nb.setSmallIcon(R.drawable.ic_vb_notification_connected);
         }
 
         return nb.build();
@@ -737,9 +604,7 @@ public class GB {
                 .setContentTitle(context.getString(R.string.notif_export_failed_title))
                 .setContentText(text)
                 .setContentIntent(pendingIntent)
-                .setSmallIcon(VitaBridgeUiMode.isEnabled()
-                        ? nodomain.freeyourgadget.gadgetbridge.R.drawable.ic_vb_notification_connected
-                        : R.drawable.ic_notification)
+                .setSmallIcon(nodomain.freeyourgadget.gadgetbridge.R.drawable.ic_vb_notification_connected)
                 .setPriority(Notification.PRIORITY_HIGH)
                 .setOngoing(false);
 

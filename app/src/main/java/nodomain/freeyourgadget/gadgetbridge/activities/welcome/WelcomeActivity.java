@@ -34,36 +34,19 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 public class WelcomeActivity extends AbstractGBActivity {
     @Override
     protected void attachBaseContext(Context base) {
-        super.attachBaseContext(VitaBridgeUiMode.isEnabled()
-                ? VitaBridgeWelcomeDelegate.withThemeConfiguration(base)
-                : base);
+        super.attachBaseContext(VitaBridgeWelcomeDelegate.withThemeConfiguration(base));
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (VitaBridgeUiMode.isEnabled()) {
-            new VitaBridgeWelcomeDelegate(this).show();
-            return;
-        }
-        final ActivityWelcomeBinding binding = ActivityWelcomeBinding.inflate(getLayoutInflater());
-        setContentView(binding.getRoot());
-        if (getSupportActionBar() != null) {
-            getSupportActionBar().hide();
-        }
-
-        // Configure ViewPager2 with fragment adapter and default fragment
-        WelcomeFragmentsPagerAdapter pagerAdapter = new WelcomeFragmentsPagerAdapter(this);
-        binding.welcomeViewpager.setAdapter(pagerAdapter);
-
-        // Set up welcome page indicator
-        binding.welcomePageIndicator.setViewPager(binding.welcomeViewpager);
+        new VitaBridgeWelcomeDelegate(this).show();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (VitaBridgeUiMode.isEnabled() && VitaBridgeWelcomeDelegate.isPreview(this)) {
+        if (VitaBridgeWelcomeDelegate.isPreview(this)) {
             return;
         }
         final boolean firstRun = GBApplication.getPrefs().getBoolean("first_run", true);

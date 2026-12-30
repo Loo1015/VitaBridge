@@ -42,20 +42,9 @@ class SettingPermissionHints(
                 isPersistent = false
                 setIcon(R.drawable.ic_warning)
                 setOnPreferenceClickListener {
-                    if (VitaBridgeUiMode.isEnabled()) {
-                        settingsFragment.startActivity(
-                            Intent(context, VitaBridgeKeepAliveActivity::class.java)
-                        )
-                    } else {
-                        settingsFragment.startActivity(
-                            DevicePermissionsActivity.newIntent(
-                                context,
-                                device,
-                                setting.title?.toString(),
-                                requirement.permissions
-                            )
-                        )
-                    }
+                    settingsFragment.startActivity(
+                        Intent(context, VitaBridgeKeepAliveActivity::class.java)
+                    )
                     true
                 }
             }

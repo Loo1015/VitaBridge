@@ -112,51 +112,24 @@ public class AudioRecordingsAdapter extends RecyclerView.Adapter<AudioRecordings
                 final int itemId = item.getItemId();
 
                 if (itemId == R.id.audio_recording_item_menu_rename) {
-                    if (VitaBridgeUiMode.isEnabled()) {
-                        VitaBridgeDialogs.showTextInputAction(
-                                mContext,
-                                mContext.getString(R.string.activity_summary_edit_name_title),
-                                (recording.getLabel() != null) ? recording.getLabel() : "",
-                                null,
-                                mContext.getString(R.string.ok),
-                                true,
-                                rawLabel -> {
-                                    String newLabel = rawLabel.isEmpty() ? null : rawLabel;
-                                    recording.setLabel(newLabel);
-                                    AudioRecordingsRepository.insertOrReplace(null, recording);
-                                    int pos = holder.getBindingAdapterPosition();
-                                    if (pos != RecyclerView.NO_POSITION) {
-                                        notifyItemChanged(pos);
-                                    }
-                                }
-                        );
-                        return true;
-                    }
-                    final EditText input = new EditText(mContext);
-                    input.setInputType(InputType.TYPE_CLASS_TEXT);
-                    input.setText((recording.getLabel() != null) ? recording.getLabel() : "");
-                    final FrameLayout container = new FrameLayout(mContext);
-                    final FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                    params.leftMargin = mContext.getResources().getDimensionPixelSize(R.dimen.dialog_margin);
-                    params.rightMargin = mContext.getResources().getDimensionPixelSize(R.dimen.dialog_margin);
-                    input.setLayoutParams(params);
-                    container.addView(input);
-
-                    new MaterialAlertDialogBuilder(mContext)
-                            .setView(container)
-                            .setCancelable(true)
-                            .setTitle(mContext.getString(R.string.activity_summary_edit_name_title))
-                            .setPositiveButton(R.string.ok, (dialog, which) -> {
-                                String newLabel = input.getText().toString();
-                                if (newLabel.isEmpty()) newLabel = null;
+                    VitaBridgeDialogs.showTextInputAction(
+                            mContext,
+                            mContext.getString(R.string.activity_summary_edit_name_title),
+                            (recording.getLabel() != null) ? recording.getLabel() : "",
+                            null,
+                            mContext.getString(R.string.ok),
+                            true,
+                            rawLabel -> {
+                                String newLabel = rawLabel.isEmpty() ? null : rawLabel;
                                 recording.setLabel(newLabel);
                                 AudioRecordingsRepository.insertOrReplace(null, recording);
-                                notifyItemChanged(position);
-                            })
-                            .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                                // do nothing
-                            })
-                            .show();
+                                int pos = holder.getBindingAdapterPosition();
+                                if (pos != RecyclerView.NO_POSITION) {
+                                    notifyItemChanged(pos);
+                                }
+                            }
+                    );
+                    return true;
                 }
 
                 if (itemId == R.id.audio_recording_item_menu_share) {
@@ -171,35 +144,21 @@ public class AudioRecordingsAdapter extends RecyclerView.Adapter<AudioRecordings
                 }
 
                 if (itemId == R.id.audio_recording_item_menu_delete) {
-                    if (VitaBridgeUiMode.isEnabled()) {
-                        VitaBridgeDialogs.showConfirmAction(
-                                mContext,
-                                mContext.getString(R.string.delete),
-                                mContext.getString(R.string.music_delete_confirm_description, name),
-                                mContext.getString(R.string.delete),
-                                true,
-                                () -> {
-                                    int idx = holder.getBindingAdapterPosition();
-                                    if (idx >= 0 && idx < recordingsList.size()) {
-                                        AudioRecordingsRepository.delete(recording);
-                                        recordingsList.remove(idx);
-                                        notifyItemRemoved(idx);
-                                    }
+                    VitaBridgeDialogs.showConfirmAction(
+                            mContext,
+                            mContext.getString(R.string.delete),
+                            mContext.getString(R.string.music_delete_confirm_description, name),
+                            mContext.getString(R.string.delete),
+                            true,
+                            () -> {
+                                int idx = holder.getBindingAdapterPosition();
+                                if (idx >= 0 && idx < recordingsList.size()) {
+                                    AudioRecordingsRepository.delete(recording);
+                                    recordingsList.remove(idx);
+                                    notifyItemRemoved(idx);
                                 }
-                        );
-                        return true;
-                    }
-                    new MaterialAlertDialogBuilder(mContext)
-                            .setTitle(R.string.delete)
-                            .setMessage(mContext.getString(R.string.music_delete_confirm_description, name))
-                            .setIcon(R.drawable.ic_warning)
-                            .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                                AudioRecordingsRepository.delete(recording);
-                                recordingsList.remove(position);
-                                notifyItemRemoved(position);
-                            })
-                            .setNegativeButton(android.R.string.no, null)
-                            .show();
+                            }
+                    );
                     return true;
                 }
 

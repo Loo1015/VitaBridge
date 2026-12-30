@@ -259,14 +259,12 @@ class QnScaleDeviceSupport : AbstractBTLESingleDeviceSupport(LOG) {
             GB.signalActivityDataFinish(device)
             // VitaBridge: weigh-in banner (body-composition variant when impedance present)
             // + power management hook
-            if (VitaBridgeUiMode.isEnabled()) {
-                if (recordedImpedance != null) {
-                    VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
-                } else {
-                    VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
-                }
-                VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
+            if (recordedImpedance != null) {
+                VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
+            } else {
+                VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
             }
+            VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
         } catch (e: Exception) {
             LOG.error("Error saving QN-Scale measurement", e)
         }

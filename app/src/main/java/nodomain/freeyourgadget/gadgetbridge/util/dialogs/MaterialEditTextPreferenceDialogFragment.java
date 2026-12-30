@@ -72,9 +72,6 @@ public class MaterialEditTextPreferenceDialogFragment extends MaterialPreference
     @NonNull
     @Override
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        if (!VitaBridgeUiMode.isEnabled()) {
-            return super.onCreateDialog(savedInstanceState);
-        }
         return VitaBridgeDialogs.createEditTextPreferenceDialog(requireContext(), getDialogTitle(), getDialogMessage(),
                 mText, getPositiveButtonText(), getNegativeButtonText(), getDialogIcon(), this::bindEditText, this);
     }

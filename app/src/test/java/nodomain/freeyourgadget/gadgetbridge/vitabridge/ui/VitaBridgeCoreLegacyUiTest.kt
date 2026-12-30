@@ -163,7 +163,6 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
 
     @Test
     fun allRefactoredLayoutsInflateWithRequiredIdsAndDirectionATokens() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val ctx = themedContext()
         val inflater = LayoutInflater.from(ctx)
 
@@ -272,7 +271,6 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
 
     @Test
     fun heartRateDialogShowsMeasurementAndDismissesCleanly() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val ctx = ContextThemeWrapper(controller.get(), R.style.GadgetbridgeTheme)
         val device = GBDevice("AA:BB:CC:DD:EE:11", "Honor Band 10", null, null, DeviceType.HONORBAND10).apply {
@@ -320,7 +318,6 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
 
     @Test
     fun showFindDeviceDialogUsesDirectionADialogAndStopsOnClickOrDismiss() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val ctx = ContextThemeWrapper(controller.get(), R.style.GadgetbridgeTheme)
         val device = GBDevice("AA:BB:CC:DD:EE:22", "Test Band", null, null, DeviceType.HONORBAND10).apply {
@@ -361,7 +358,6 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
 
     @Test
     fun fwAppInstallerActivityRendersDirectionAChromeAndTransitionsToFinished() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val hnt = File(app.cacheDir, "test-core-ui.hnt")
         ZipOutputStream(FileOutputStream(hnt)).use { zip ->
             zip.putNextEntry(ZipEntry("com.honor.watchface"))
@@ -415,7 +411,6 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
 
     @Test
     fun appManagerActivityRendersGraphiteTabsAndFab() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:33", "Pebble Time", null, null, DeviceType.PEBBLE).apply {
             setState(GBDevice.State.INITIALIZED)
         }
@@ -446,7 +441,6 @@ class VitaBridgeCoreLegacyUiTest : TestBase() {
 
     @Test
     fun showFindDeviceDialogForEarbudsUsesSingleStepReadyStartStopFlow() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val ctx = ContextThemeWrapper(controller.get(), R.style.GadgetbridgeTheme)
         val earbuds = GBDevice("AA:BB:CC:DD:EE:44", "Soundpeats Q3 Pro", null, null, DeviceType.SOUNDPEATS_Q3_PRO).apply {

@@ -38,28 +38,16 @@ object DashboardDefaults {
     /**
      * The default rows, in order.
      */
-    private fun defaultRows(): List<Row> = if (VitaBridgeUiMode.isEnabled()) {
-        listOf(
-            Row(WidgetVariant.LARGE, TodayWidget),
-            Row(WidgetVariant.SMALL, GoalsWidget),
-            Row(WidgetVariant.WIDE, VitaBridgeDailyEnergyWidget),
-            Row(WidgetVariant.NUMBER, StepsWidget, SleepWidget, DistanceWidget, HeartRateWidget),
-            Row(WidgetVariant.WIDE, LastActivityWidget),
-            Row(WidgetVariant.TALL, StressWidget, HrvWidget, BodyEnergyWidget, SleepScoreWidget),
-            Row(WidgetVariant.NUMBER, TrainingLoadWidget, TrainingReadinessWidget, Vo2MaxWidget, PaiWidget),
-            Row(WidgetVariant.WIDE, BloodPressureWidget),
-        )
-    } else {
-        listOf(
-            Row(WidgetVariant.LARGE, TodayWidget),
-            Row(WidgetVariant.SMALL, GoalsWidget),
-            Row(WidgetVariant.NUMBER, StepsWidget, SleepWidget, DistanceWidget, HeartRateWidget),
-            Row(WidgetVariant.TALL, StressWidget, HrvWidget, BodyEnergyWidget, SleepScoreWidget),
-            Row(WidgetVariant.NUMBER, TrainingLoadWidget, TrainingReadinessWidget, Vo2MaxWidget, PaiWidget),
-            Row(WidgetVariant.WIDE, LastActivityWidget),
-            Row(WidgetVariant.WIDE, BloodPressureWidget),
-        )
-    }
+    private fun defaultRows(): List<Row> = listOf(
+        Row(WidgetVariant.LARGE, TodayWidget),
+        Row(WidgetVariant.SMALL, GoalsWidget),
+        Row(WidgetVariant.WIDE, VitaBridgeDailyEnergyWidget),
+        Row(WidgetVariant.NUMBER, StepsWidget, SleepWidget, DistanceWidget, HeartRateWidget),
+        Row(WidgetVariant.WIDE, LastActivityWidget),
+        Row(WidgetVariant.TALL, StressWidget, HrvWidget, BodyEnergyWidget, SleepScoreWidget),
+        Row(WidgetVariant.NUMBER, TrainingLoadWidget, TrainingReadinessWidget, Vo2MaxWidget, PaiWidget),
+        Row(WidgetVariant.WIDE, BloodPressureWidget),
+    )
 
     /**
      * Populates the default dashboard, one row at a time, with supported widgets, until it's full.

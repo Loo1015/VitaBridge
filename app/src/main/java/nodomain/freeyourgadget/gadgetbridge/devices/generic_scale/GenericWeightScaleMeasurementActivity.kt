@@ -61,13 +61,11 @@ class GenericWeightScaleMeasurementActivity : AbstractGBActivity() {
         unit = GBApplication.getPrefs().weightUnit
 
         setContentView(R.layout.activity_weight_scale_measurement)
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeSubPageChrome.wrap(
-                activity = this,
-                title = getString(R.string.vb_ft_scale_title),
-                subtitle = device.aliasOrName,
-            )
-        }
+        VitaBridgeSubPageChrome.wrap(
+            activity = this,
+            title = getString(R.string.vb_ft_scale_title),
+            subtitle = device.aliasOrName,
+        )
 
         save = findViewById(R.id.weight_scale_measurement_save)
         save?.setOnClickListener(OnSaveClicked())

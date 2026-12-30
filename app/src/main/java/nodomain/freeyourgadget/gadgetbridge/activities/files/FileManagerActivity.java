@@ -61,9 +61,6 @@ public class FileManagerActivity extends AbstractGBActivity implements MenuProvi
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_file_manager);
-        if (!VitaBridgeUiMode.isEnabled()) {
-            addMenuProvider(this);
-        }
 
         final RecyclerView fileListView = findViewById(R.id.fileListView);
         fileListView.setLayoutManager(new LinearLayoutManager(this));
@@ -97,13 +94,11 @@ public class FileManagerActivity extends AbstractGBActivity implements MenuProvi
         if (actionBar != null) {
             actionBar.setTitle(directory.getName());
         }
-        if (VitaBridgeUiMode.isEnabled()) {
-            String dirTitle = directory.getName();
-            if (dirTitle == null || dirTitle.isEmpty()) {
-                dirTitle = directory.getPath();
-            }
-            VitaBridgeSubPageChrome.wrap(this, dirTitle);
+        String dirTitle = directory.getName();
+        if (dirTitle == null || dirTitle.isEmpty()) {
+            dirTitle = directory.getPath();
         }
+        VitaBridgeSubPageChrome.wrap(this, dirTitle);
 
         final FileManagerAdapter appListAdapter = new FileManagerAdapter(this, directory, deviceNames);
 
@@ -130,10 +125,8 @@ public class FileManagerActivity extends AbstractGBActivity implements MenuProvi
         searchView = findViewById(R.id.fileListSearchView);
         searchView.setInputType(InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         searchView.setIconifiedByDefault(false);
-        searchView.setVisibility(VitaBridgeUiMode.isEnabled() ? View.VISIBLE : View.GONE);
-        if (VitaBridgeUiMode.isEnabled()) {
-            searchView.setQueryHint(getString(R.string.vb_ft_search_files_hint));
-        }
+        searchView.setVisibility(View.VISIBLE);
+        searchView.setQueryHint(getString(R.string.vb_ft_search_files_hint));
         searchView.setIconified(false);
         searchView.setQuery("", false);
         searchView.clearFocus();
@@ -152,7 +145,7 @@ public class FileManagerActivity extends AbstractGBActivity implements MenuProvi
     }
 
     private void updateEmptyState(final FileManagerAdapter adapter) {
-        if (!VitaBridgeUiMode.isEnabled() || emptyCard == null) {
+        if (emptyCard == null) {
             return;
         }
         emptyCard.setVisibility(adapter == null || adapter.getItemCount() == 0 ? View.VISIBLE : View.GONE);

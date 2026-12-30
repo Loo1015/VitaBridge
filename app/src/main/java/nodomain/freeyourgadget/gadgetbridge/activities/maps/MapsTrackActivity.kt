@@ -72,9 +72,7 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
         binding = ActivityMapsTrackBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            setupVitaBridgeMapChrome()
-        }
+        setupVitaBridgeMapChrome()
 
         mapsManager = MapsManager(this, binding.mapView)
         mapsManager.loadMaps()
@@ -94,12 +92,7 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
 
         val label = summary.name?.takeIf { it.isNotBlank() }
             ?: ActivityKind.fromCode(summary.activityKind).getLabel(this)
-        if (VitaBridgeUiMode.isEnabled()) {
-            findViewById<TextView?>(R.id.vb_maps_title)?.text = label
-        } else {
-            supportActionBar?.title = "${getString(R.string.map)} · $label"
-            addMenuProvider(this)
-        }
+        findViewById<TextView?>(R.id.vb_maps_title)?.text = label
 
         LocalBroadcastManager.getInstance(this).registerReceiver(mReceiver, IntentFilter().apply {
             addAction(MapsSettingsFragment.ACTION_SETTING_CHANGE)
@@ -114,18 +107,14 @@ class MapsTrackActivity : AbstractGBActivity(), MenuProvider {
         viewModel.trackPoints.observe(this) { points ->
             if (points.isNotEmpty()) {
                 mapsManager.setTrack(points)
-                if (VitaBridgeUiMode.isEnabled()) {
-                    bindSummaryCard(summary, points)
-                }
+                bindSummaryCard(summary, points)
             } else {
                 LOG.warn("No track points to display or file was empty.")
             }
         }
 
         viewModel.isLoading.observe(this) { isLoading ->
-            if (VitaBridgeUiMode.isEnabled()) {
-                findViewById<View?>(R.id.vb_maps_loading)?.visibility = if (isLoading) View.VISIBLE else View.GONE
-            }
+            findViewById<View?>(R.id.vb_maps_loading)?.visibility = if (isLoading) View.VISIBLE else View.GONE
         }
 
         viewModel.error.observe(this) { error ->

@@ -100,21 +100,19 @@ class AuthKeyActivity : AbstractGBActivity() {
         }
 
         resolvedHelpUrl = currentCoordinator.authHelp
-        if (VitaBridgeUiMode.isEnabled()) {
-            val deviceKind = runCatching {
-                val gbDevice = DeviceHelper.getInstance().toSupportedDevice(currentCandidate)
-                currentCoordinator.getDeviceKind(gbDevice)
-            }.getOrDefault(DeviceCoordinator.DeviceKind.UNKNOWN)
-            val guidance = VitaBridgeAuthKeyGuideHelper.resolveGuidance(
-                authHelpUrl = currentCoordinator.authHelp,
-                deviceKind = deviceKind,
-                isChinese = VitaBridgeAuthKeyGuideHelper.isChineseLanguage(this),
-                validator = { candidate -> currentCoordinator.validateAuthKey(candidate) },
-            )
-            resolvedGuidance = guidance
-            resolvedHelpUrl = guidance.helpUrl
-            VitaBridgeAuthKeyGuideHelper.bindGuideViews(binding.root, guidance, ::openHelpGuide)
-        }
+        val deviceKind = runCatching {
+            val gbDevice = DeviceHelper.getInstance().toSupportedDevice(currentCandidate)
+            currentCoordinator.getDeviceKind(gbDevice)
+        }.getOrDefault(DeviceCoordinator.DeviceKind.UNKNOWN)
+        val guidance = VitaBridgeAuthKeyGuideHelper.resolveGuidance(
+            authHelpUrl = currentCoordinator.authHelp,
+            deviceKind = deviceKind,
+            isChinese = VitaBridgeAuthKeyGuideHelper.isChineseLanguage(this),
+            validator = { candidate -> currentCoordinator.validateAuthKey(candidate) },
+        )
+        resolvedGuidance = guidance
+        resolvedHelpUrl = guidance.helpUrl
+        VitaBridgeAuthKeyGuideHelper.bindGuideViews(binding.root, guidance, ::openHelpGuide)
 
         title = getString(
             R.string.auth_key_activity_title_for,
@@ -178,12 +176,9 @@ class AuthKeyActivity : AbstractGBActivity() {
             }
         }
 
-        val guidance = resolvedGuidance
         val accepts32 = currentCoordinator.validateAuthKey("0123456789abcdef0123456789abcdef") ||
             currentCoordinator.validateAuthKey("0x0123456789abcdef0123456789abcdef")
-        val showCloudFetch = VitaBridgeUiMode.isEnabled() &&
-            BuildConfig.INTERNET_ACCESS &&
-            guidance != null &&
+        val showCloudFetch = BuildConfig.INTERNET_ACCESS &&
             guidance.formatKind in setOf(
                 VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_WEARABLE,
                 VitaBridgeAuthKeyGuideHelper.KeyFormatKind.HEX_32_SCALE,
@@ -258,7 +253,7 @@ class AuthKeyActivity : AbstractGBActivity() {
 
     private fun openHelpGuide() {
         val guidance = resolvedGuidance
-        if (VitaBridgeUiMode.isEnabled() && guidance != null && guidance.usesVitaBridgeDocs) {
+        if (guidance != null && guidance.usesVitaBridgeDocs) {
             VitaBridgeAuthKeyGuideHelper.showInAppGuideDialog(this, guidance, ::openHelpUrl)
             return
         }
@@ -275,7 +270,7 @@ class AuthKeyActivity : AbstractGBActivity() {
             VitaBridgeCustomTabsHelper.launchPinned(
                 context = this,
                 uri = url.toUri(),
-                toolbarColor = if (VitaBridgeUiMode.isEnabled()) VitaBridgeUiMode.canvasColor(this) else null,
+                toolbarColor = VitaBridgeUiMode.canvasColor(this),
             )
         } catch (e: Exception) {
             GB.toast(this, getString(R.string.cannot_open_help_url), Toast.LENGTH_SHORT, GB.ERROR, e)

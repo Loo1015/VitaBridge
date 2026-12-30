@@ -67,9 +67,6 @@ public class FitViewerActivity extends AbstractGBActivity implements MenuProvide
     protected void onCreate(final Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_fit_viewer);
-        if (!VitaBridgeUiMode.isEnabled()) {
-            addMenuProvider(this);
-        }
 
         if (!getIntent().hasExtra(EXTRA_PATH)) {
             GB.toast("Missing path", Toast.LENGTH_LONG, GB.ERROR);
@@ -91,14 +88,12 @@ public class FitViewerActivity extends AbstractGBActivity implements MenuProvide
         if (actionBar != null) {
             actionBar.setTitle(fitPath.getName());
         }
-        if (VitaBridgeUiMode.isEnabled()) {
-            final View filterPill = VitaBridgeSubPageChrome.actionPill(
-                    this,
-                    getString(R.string.filter_mode),
-                    this::openFilterDialog
-            );
-            VitaBridgeSubPageChrome.wrap(this, fitPath.getName(), null, filterPill);
-        }
+        final View filterPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.filter_mode),
+                this::openFilterDialog
+        );
+        VitaBridgeSubPageChrome.wrap(this, fitPath.getName(), null, filterPill);
 
         try {
             fitFile = FitFile.parseIncoming(fitPath);
@@ -152,65 +147,35 @@ public class FitViewerActivity extends AbstractGBActivity implements MenuProvide
             }
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(globals.length);
-            for (final NativeFITMessage msg : globals) {
-                items.add(new VitaBridgeDialogs.ChoiceItem(msg.name(), null));
-            }
-            VitaBridgeDialogs.showMultiChoiceWithAuxiliary(
-                    this,
-                    getString(R.string.filter_mode),
-                    items,
-                    checked,
-                    getString(R.string.ok),
-                    getString(android.R.string.cancel),
-                    getString(R.string.reset),
-                    () -> {
-                        filter.clear();
-                        fitRecordAdapter.updateFilter(filter);
-                        fitRecordAdapter.notifyDataSetChanged();
-                    },
-                    selected -> {
-                        filter.clear();
-                        for (int i = 0; i < globals.length; i++) {
-                            if (selected[i]) {
-                                filter.add(globals[i]);
-                            }
-                        }
-                        fitRecordAdapter.updateFilter(filter);
-                        fitRecordAdapter.notifyDataSetChanged();
-                        return kotlin.Unit.INSTANCE;
-                    }
-            );
-            return;
+        final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(globals.length);
+        for (final NativeFITMessage msg : globals) {
+            items.add(new VitaBridgeDialogs.ChoiceItem(msg.name(), null));
         }
-
-        final CharSequence[] mEntries = Arrays.stream(globals)
-                .map(NativeFITMessage::name)
-                .toArray(CharSequence[]::new);
-
-        new MaterialAlertDialogBuilder(this)
-                .setCancelable(true)
-                .setTitle(R.string.filter_mode)
-                .setMultiChoiceItems(mEntries, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
-                .setPositiveButton(R.string.ok, (dialog, which) -> {
+        VitaBridgeDialogs.showMultiChoiceWithAuxiliary(
+                this,
+                getString(R.string.filter_mode),
+                items,
+                checked,
+                getString(R.string.ok),
+                getString(android.R.string.cancel),
+                getString(R.string.reset),
+                () -> {
+                    filter.clear();
+                    fitRecordAdapter.updateFilter(filter);
+                    fitRecordAdapter.notifyDataSetChanged();
+                },
+                selected -> {
                     filter.clear();
                     for (int i = 0; i < globals.length; i++) {
-                        if (checked[i]) {
+                        if (selected[i]) {
                             filter.add(globals[i]);
                         }
                     }
                     fitRecordAdapter.updateFilter(filter);
                     fitRecordAdapter.notifyDataSetChanged();
-                })
-                .setNegativeButton(android.R.string.cancel, (dialog, which) -> {
-                })
-                .setNeutralButton(R.string.reset, (dialog, which) -> {
-                    filter.clear();
-                    fitRecordAdapter.updateFilter(filter);
-                    fitRecordAdapter.notifyDataSetChanged();
-                })
-                .show();
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 
     @Override

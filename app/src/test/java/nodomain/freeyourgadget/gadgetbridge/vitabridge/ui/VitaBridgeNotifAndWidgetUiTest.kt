@@ -102,7 +102,6 @@ class VitaBridgeNotifAndWidgetUiTest : TestBase() {
 
     @Test
     fun appSpecificDetailRendersDirectionAChromeWithDevice() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:81", "Honor Band 10", null, null, DeviceType.HONORBAND10)
         val intent = Intent(app, AppSpecificNotificationSettingsDetailActivity::class.java)
             .putExtra(GBDevice.EXTRA_DEVICE, device)
@@ -121,7 +120,6 @@ class VitaBridgeNotifAndWidgetUiTest : TestBase() {
 
     @Test
     fun notificationAppFilterEntriesRendersHeaderChromeAndHidesFab() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val intent = Intent(app, NotificationAppFilterEntriesActivity::class.java)
             .putExtra(NotificationAppFilterEntriesActivity.EXTRA_PACKAGE_NAME, "com.example.chat")
             .putExtra(NotificationAppFilterEntriesActivity.EXTRA_TITLE, "Chat")
@@ -150,7 +148,6 @@ class VitaBridgeNotifAndWidgetUiTest : TestBase() {
 
     @Test
     fun notificationAppReplacementValidatesPatternAndHidesLegacyFab() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val intent = Intent(app, NotificationAppReplacementActivity::class.java)
             .putExtra(NotificationAppReplacementActivity.EXTRA_PACKAGE_NAME, "com.example.chat")
             .putExtra(NotificationAppReplacementActivity.EXTRA_TITLE, "Chat")

@@ -53,42 +53,8 @@ public class WelcomeFragmentPermissions extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         super.onCreateView(inflater, container, savedInstanceState);
-        if (VitaBridgeUiMode.isEnabled()) {
-            vitaBridgePermissionsView = new VitaBridgePermissionsView(requireActivity());
-            return vitaBridgePermissionsView;
-        }
-        binding = FragmentWelcomePermissionsBinding.inflate(getLayoutInflater(), container, false);
-
-        binding.buttonRequestAll.setOnClickListener(v -> requestQueue.start(requireActivity(), permissions));
-
-        final ActionBar supportActionBar = ((AppCompatActivity) requireActivity()).getSupportActionBar();
-        if (supportActionBar != null && supportActionBar.isShowing()) {
-            // Hide title when the Action Bar is visible (i.e. when not in the first run flow)
-            binding.permissionsTitle.setVisibility(View.GONE);
-        }
-
-        permissions.clear();
-        for (final GBPermission permission : GBPermission.getEntries()) {
-            if (permission.isAvailable(requireContext())) {
-                permissions.add(permission);
-            }
-        }
-        permissions.sort((p1, p2) -> {
-            final boolean p1Granted = p1.isGranted(requireContext());
-            final boolean p2Granted = p2.isGranted(requireContext());
-
-            // Ungranted at the top
-            if (p1Granted && !p2Granted) return 1;
-            if (!p1Granted && p2Granted) return -1;
-
-            // Both granted or both ungranted -> sort by name
-            return getString(p1.getTitle()).compareToIgnoreCase(getString(p2.getTitle()));
-        });
-        permissionAdapter = new PermissionAdapter(permissions);
-        binding.permissionsList.setLayoutManager(new LinearLayoutManager(requireContext()));
-        binding.permissionsList.setAdapter(permissionAdapter);
-
-        return binding.getRoot();
+        vitaBridgePermissionsView = new VitaBridgePermissionsView(requireActivity());
+        return vitaBridgePermissionsView;
     }
 
     @Override

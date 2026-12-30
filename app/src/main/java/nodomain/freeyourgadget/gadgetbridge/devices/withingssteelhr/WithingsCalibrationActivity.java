@@ -89,13 +89,11 @@ public class WithingsCalibrationActivity extends AbstractGBActivity {
             return;
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeSubPageChrome.wrap(
-                    this,
-                    getString(R.string.vb_v2_cal_title),
-                    device.getAliasOrName()
-            );
-        }
+        VitaBridgeSubPageChrome.wrap(
+                this,
+                getString(R.string.vb_v2_cal_title),
+                device.getAliasOrName()
+        );
 
         initView();
         localBroadcastManager = LocalBroadcastManager.getInstance(this);
@@ -189,7 +187,7 @@ public class WithingsCalibrationActivity extends AbstractGBActivity {
         if (device.getType() == DeviceType.WITHINGS_STEEL_HR) {
             modeGroup.setVisibility(View.GONE);
             if (modeSeg != null) modeSeg.setVisibility(View.GONE);
-        } else if (VitaBridgeUiMode.isEnabled() && modeSeg != null && modeAppBtn != null && modeCrownBtn != null) {
+        } else if (modeSeg != null && modeAppBtn != null && modeCrownBtn != null) {
             modeGroup.setVisibility(View.GONE);
             List<TextView> modeButtons = Arrays.asList(modeAppBtn, modeCrownBtn);
             VitaBridgeSubPageChrome.styleSegmentedTrack(modeSeg, modeButtons, crownMode ? 1 : 0);

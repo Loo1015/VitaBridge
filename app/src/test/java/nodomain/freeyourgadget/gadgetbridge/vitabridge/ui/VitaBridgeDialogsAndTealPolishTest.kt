@@ -85,13 +85,13 @@ class VitaBridgeDialogsAndTealPolishTest : TestBase() {
             assertTrue("Missing source file: ${file.path}", file.isFile)
             val text = file.readText()
             assertTrue("$rel must route VitaBridge popups through VitaBridgeDialogs", text.contains("VitaBridgeDialogs"))
-            assertTrue("$rel must guard fallback dialogs with VitaBridgeUiMode.isEnabled()", text.contains("VitaBridgeUiMode.isEnabled()"))
+            val rawCount = Regex("""\b(MaterialAlertDialogBuilder|AlertDialog\.Builder)\s*\(""").findAll(text).count()
+            assertEquals("$rel must not contain raw dialog builders after single-flavor cleanup", 0, rawCount)
         }
     }
 
     @Test
     fun alarmsFabAndNotificationCheckboxUseGraphitePrimaryTokens() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val ctx = ContextThemeWrapper(app, R.style.GadgetbridgeTheme)
         val inflater = LayoutInflater.from(ctx)
         val expectedBg = ContextCompat.getColor(ctx, R.color.vb_button_primary_bg)
@@ -115,7 +115,6 @@ class VitaBridgeDialogsAndTealPolishTest : TestBase() {
 
     @Test
     fun internetFirewallAddActionOpensDirectionADialog() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val controller = Robolectric.buildActivity(InternetFirewallActivity::class.java).setup()
         try {
             val activity = controller.get()
@@ -141,7 +140,6 @@ class VitaBridgeDialogsAndTealPolishTest : TestBase() {
 
     @Test
     fun musicManagerNewPlaylistChipOpensDirectionADialog() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:61", "Amazfit Balance", null, null, DeviceType.AMAZFITBALANCE).apply {
             setState(GBDevice.State.INITIALIZED)
         }

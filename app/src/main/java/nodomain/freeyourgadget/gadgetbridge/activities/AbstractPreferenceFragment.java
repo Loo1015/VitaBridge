@@ -118,10 +118,7 @@ public abstract class AbstractPreferenceFragment extends PreferenceFragmentCompa
     @NonNull
     @Override
     protected RecyclerView.Adapter onCreateAdapter(@NonNull final PreferenceScreen preferenceScreen) {
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            return nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePreferenceStyler.createAdapter(this, preferenceScreen);
-        }
-        return super.onCreateAdapter(preferenceScreen);
+        return nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePreferenceStyler.createAdapter(this, preferenceScreen);
     }
 
     @Override

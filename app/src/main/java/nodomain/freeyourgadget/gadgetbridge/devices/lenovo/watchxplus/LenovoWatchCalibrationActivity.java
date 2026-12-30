@@ -92,14 +92,12 @@ public class LenovoWatchCalibrationActivity extends AbstractGBActivity {
             return;
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeSubPageChrome.wrap(
-                    this,
-                    getString(R.string.vb_v2_cal_title),
-                    device.getAliasOrName()
-            );
-            setupVitaBridgeDialControls();
-        }
+        VitaBridgeSubPageChrome.wrap(
+                this,
+                getString(R.string.vb_v2_cal_title),
+                device.getAliasOrName()
+        );
+        setupVitaBridgeDialControls();
 
         final Button btCalibrate = findViewById(R.id.watch9_bt_calibrate);
         btCalibrate.setOnClickListener(new View.OnClickListener() {
@@ -193,9 +191,7 @@ public class LenovoWatchCalibrationActivity extends AbstractGBActivity {
         super.onRestoreInstanceState(savedInstanceState);
         device = savedInstanceState.getParcelable(STATE_DEVICE);
         selectedHandIndex = savedInstanceState.getInt(STATE_SELECTED_HAND, 0);
-        if (VitaBridgeUiMode.isEnabled()) {
-            syncDialViews();
-        }
+        syncDialViews();
     }
 
     @Override

@@ -72,7 +72,6 @@ object VitaBridgeHealthConnectUiHelper {
 
     @JvmStatic
     fun enhance(fragment: PreferenceFragmentCompat) {
-        if (!VitaBridgeUiMode.isEnabled()) return
         val ctx = fragment.context ?: return
         val screen = fragment.preferenceScreen ?: return
 
@@ -218,7 +217,6 @@ object VitaBridgeHealthConnectUiHelper {
 
     @JvmStatic
     fun refreshReadDirectionStatus(fragment: PreferenceFragmentCompat) {
-        if (!VitaBridgeUiMode.isEnabled()) return
         val statusPref = fragment.findPreference<Preference>(KEY_READ_STATUS) ?: return
         fragment.lifecycleScope.launch {
             val text = withContext(Dispatchers.IO) {

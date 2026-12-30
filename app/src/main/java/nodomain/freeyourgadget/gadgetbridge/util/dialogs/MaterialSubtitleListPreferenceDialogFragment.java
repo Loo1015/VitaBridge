@@ -109,9 +109,6 @@ public class MaterialSubtitleListPreferenceDialogFragment extends MaterialPrefer
     @NonNull
     @Override
     public Dialog onCreateDialog(final Bundle savedInstanceState) {
-        if (!VitaBridgeUiMode.isEnabled()) {
-            return super.onCreateDialog(savedInstanceState);
-        }
         final int itemCount = mEntries.length + (mAllowCustomValue ? 1 : 0);
         final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(itemCount);
         for (int i = 0; i < itemCount; i++) {

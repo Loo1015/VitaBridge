@@ -48,21 +48,19 @@ class NotificationAppFilterEntriesActivity : AbstractGBActivity() {
         setContentView(binding.root)
         val subtitleExtra = intent.getCharSequenceExtra(EXTRA_TITLE)
         supportActionBar?.subtitle = subtitleExtra
-        if (VitaBridgeUiMode.isEnabled()) {
-            binding.fab.visibility = View.GONE
-            val addPill = VitaBridgeSubPageChrome.actionPill(
-                this,
-                getString(R.string.vb_v2_action_add),
-            ) {
-                openEditor(NotificationAppFilterEntryDialog.NEW, "")
-            }
-            chromeHandle = VitaBridgeSubPageChrome.wrap(
-                activity = this,
-                title = getString(syntax.entriesTitle),
-                subtitle = subtitleExtra,
-                trailing = addPill,
-            )
+        binding.fab.visibility = View.GONE
+        val addPill = VitaBridgeSubPageChrome.actionPill(
+            this,
+            getString(R.string.vb_v2_action_add),
+        ) {
+            openEditor(NotificationAppFilterEntryDialog.NEW, "")
         }
+        chromeHandle = VitaBridgeSubPageChrome.wrap(
+            activity = this,
+            title = getString(syntax.entriesTitle),
+            subtitle = subtitleExtra,
+            trailing = addPill,
+        )
 
         binding.notificationAppFilterEntryList.layoutManager = LinearLayoutManager(this)
         binding.notificationAppFilterEntryList.adapter = adapter

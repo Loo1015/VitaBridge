@@ -58,7 +58,7 @@ object VitaBridgeDailyEnergyWidget : MetricWidget<VitaBridgeDailyEnergyWidget.Da
         WidgetVariant.METRIC_LARGE,
     )
 
-    override fun isSupportedBy(device: GBDevice): Boolean = VitaBridgeUiMode.isEnabled()
+    override fun isSupportedBy(device: GBDevice): Boolean = true
 
     override fun onClick(view: android.view.View, variant: WidgetVariant, config: WidgetConfig, timestamp: Int) {
         view.context.startActivity(VitaBridgeEnergyDetailActivity.createIntent(view.context, timestamp))

@@ -245,7 +245,7 @@ public final class HuaweiNotificationHelper {
     }
 
     public static boolean isNotificationEnabledByDefault() {
-        return VitaBridgeUiMode.isEnabled();
+        return true;
     }
 
     public static boolean isNotificationEnabled(SharedPreferences devicePrefs) {

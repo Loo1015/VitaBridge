@@ -268,16 +268,12 @@ class XiaomiScaleS400Support : AbstractBluetoothDeviceSupport() {
                     provider.persistSamples(sample, context)
                 }
                 GB.signalActivityDataFinish(device)
-                if (VitaBridgeUiMode.isEnabled()) {
-                    if (impedanceOhm != null) {
-                        VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
-                    } else {
-                        VitaBridgeScaleBanner.showWeightRecorded(context, weighIn.weightKg)
-                    }
-                    VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
+                if (impedanceOhm != null) {
+                    VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
                 } else {
-                    GB.toast(context.getString(R.string.weight_kg, weighIn.weightKg), Toast.LENGTH_SHORT, GB.INFO)
+                    VitaBridgeScaleBanner.showWeightRecorded(context, weighIn.weightKg)
                 }
+                VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
             } catch (e: Exception) {
                 LOG.error("Error saving Xiaomi S400 weight sample", e)
             }

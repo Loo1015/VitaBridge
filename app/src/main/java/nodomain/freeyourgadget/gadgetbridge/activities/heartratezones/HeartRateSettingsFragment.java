@@ -132,19 +132,17 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         binding.hrSettingsLimits.highHrWarning.setOnCheckedChangeListener((compoundButton, b) -> saveCurrentLimitWarning(b));
         binding.saveHrZonesSettings.setOnClickListener(view2 -> saveCurrentConfig());
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            binding.saveHrZonesSettings.setVisibility(View.GONE);
-            binding.hrSettingsZones.calculationMethodSpinner.setVisibility(View.GONE);
-            final View calcRow = view.findViewById(R.id.vb_hr_calc_method_row);
-            if (calcRow != null) {
-                calcRow.setVisibility(View.VISIBLE);
-                calcRow.setOnClickListener(v -> showCalcMethodPicker());
-            }
-            final View resetBtn = view.findViewById(R.id.vb_hr_reset_all_btn);
-            if (resetBtn != null) {
-                resetBtn.setVisibility(View.VISIBLE);
-                resetBtn.setOnClickListener(v -> confirmResetAllZones());
-            }
+        binding.saveHrZonesSettings.setVisibility(View.GONE);
+        binding.hrSettingsZones.calculationMethodSpinner.setVisibility(View.GONE);
+        final View calcRow = view.findViewById(R.id.vb_hr_calc_method_row);
+        if (calcRow != null) {
+            calcRow.setVisibility(View.VISIBLE);
+            calcRow.setOnClickListener(v -> showCalcMethodPicker());
+        }
+        final View resetBtn = view.findViewById(R.id.vb_hr_reset_all_btn);
+        if (resetBtn != null) {
+            resetBtn.setVisibility(View.VISIBLE);
+            resetBtn.setOnClickListener(v -> confirmResetAllZones());
         }
 
         updateData();
@@ -167,32 +165,18 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         if (spec == null) {
             return;
         }
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showConfirmAction(
-                    requireContext(),
-                    getString(R.string.hr_settings_zones_remove_all),
-                    getString(R.string.hr_settings_zones_remove_all_description),
-                    getString(R.string.delete),
-                    true,
-                    () -> {
-                        spec.clearConfig();
-                        config = spec.getDeviceConfig();
-                        updateData();
-                    }
-            );
-            return;
-        }
-        new MaterialAlertDialogBuilder(this.requireContext())
-                .setTitle(R.string.hr_settings_zones_remove_all)
-                .setMessage(this.getString(R.string.hr_settings_zones_remove_all_description))
-                .setIcon(R.drawable.ic_warning)
-                .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
+        VitaBridgeDialogs.showConfirmAction(
+                requireContext(),
+                getString(R.string.hr_settings_zones_remove_all),
+                getString(R.string.hr_settings_zones_remove_all_description),
+                getString(R.string.delete),
+                true,
+                () -> {
                     spec.clearConfig();
                     config = spec.getDeviceConfig();
                     updateData();
-                })
-                .setNegativeButton(android.R.string.no, null)
-                .show();
+                }
+        );
     }
 
     @Override
@@ -376,7 +360,7 @@ public class HeartRateSettingsFragment extends AbstractGBFragment implements Men
         binding.hrSettingsZones.heartRateZone2Percent.setText(String.valueOf(selected.getPercentage(selected.getZone2())));
         binding.hrSettingsZones.heartRateZone1Percent.setText(String.valueOf(selected.getPercentage(selected.getZone1())));
 
-        if (VitaBridgeUiMode.isEnabled() && binding != null) {
+        if (binding != null) {
             final TextView calcChip = binding.getRoot().findViewById(R.id.vb_hr_calc_method_chip);
             if (calcChip != null) {
                 calcChip.setText(calcMethod.name + " ›");

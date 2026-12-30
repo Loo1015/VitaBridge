@@ -104,23 +104,12 @@ public class WidgetScreensListActivity extends AbstractGBActivity {
 
             if (mGBWidgetScreenListAdapter.getItemCount() >= deviceSlots) {
                 // No more free slots
-                if (VitaBridgeUiMode.isEnabled()) {
-                    VitaBridgeDialogs.showNotice(
-                            v.getContext(),
-                            getString(R.string.reminder_no_free_slots_title),
-                            getBaseContext().getString(R.string.widget_screen_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)),
-                            getString(android.R.string.ok)
-                    );
-                    return;
-                }
-                new MaterialAlertDialogBuilder(v.getContext())
-                        .setTitle(R.string.reminder_no_free_slots_title)
-                        .setMessage(getBaseContext().getString(R.string.widget_screen_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)))
-                        .setIcon(R.drawable.ic_warning)
-                        .setPositiveButton(android.R.string.ok, (dialog, whichButton) -> {
-                        })
-                        .show();
-                return;
+                VitaBridgeDialogs.showNotice(
+                        v.getContext(),
+                        getString(R.string.reminder_no_free_slots_title),
+                        getBaseContext().getString(R.string.widget_screen_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)),
+                        getString(android.R.string.ok)
+                );
             }
 
             final WidgetLayout defaultLayout = widgetManager.getSupportedWidgetLayouts().get(0);
@@ -170,23 +159,12 @@ public class WidgetScreensListActivity extends AbstractGBActivity {
     public void deleteWidgetScreen(final WidgetScreen widgetScreen) {
         if (mGBWidgetScreenListAdapter.getItemCount() - 1 < widgetManager.getMinScreens()) {
             // Under minimum slots
-            if (VitaBridgeUiMode.isEnabled()) {
-                VitaBridgeDialogs.showNotice(
-                        this,
-                        getString(R.string.widget_screen_delete_confirm_title),
-                        this.getString(R.string.widget_screen_min_screens, String.format(Locale.getDefault(), "%d", widgetManager.getMinScreens())),
-                        getString(android.R.string.ok)
-                );
-                return;
-            }
-            new MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.widget_screen_delete_confirm_title)
-                    .setMessage(this.getString(R.string.widget_screen_min_screens, String.format(Locale.getDefault(), "%d", widgetManager.getMinScreens())))
-                    .setIcon(R.drawable.ic_warning)
-                    .setPositiveButton(android.R.string.ok, (dialog, whichButton) -> {
-                    })
-                    .show();
-            return;
+            VitaBridgeDialogs.showNotice(
+                    this,
+                    getString(R.string.widget_screen_delete_confirm_title),
+                    this.getString(R.string.widget_screen_min_screens, String.format(Locale.getDefault(), "%d", widgetManager.getMinScreens())),
+                    getString(android.R.string.ok)
+            );
         }
 
         widgetManager.deleteScreen(widgetScreen);

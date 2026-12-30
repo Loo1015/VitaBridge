@@ -97,7 +97,6 @@ class VitaBridgeFilesAndToolsUiTest : TestBase() {
 
     @Test
     fun fileManagerShowsEmptyCardAndHandlesUnreadableDirectoryWithoutNpe() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val missingDir = File(app.cacheDir, "vb_nonexistent_dir_test_${System.nanoTime()}")
         val safeAdapter = FileManagerAdapter(app, missingDir, emptyMap())
         assertEquals(0, safeAdapter.itemCount)
@@ -119,7 +118,6 @@ class VitaBridgeFilesAndToolsUiTest : TestBase() {
 
     @Test
     fun textFileViewerRendersContentAndCopiesToClipboard() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val sampleText = "Hello VitaBridge logs"
         val intent = Intent(app, TextFileViewerActivity::class.java)
             .putExtra(TextFileViewerActivity.EXTRA_TITLE, "sample.txt")
@@ -139,7 +137,6 @@ class VitaBridgeFilesAndToolsUiTest : TestBase() {
     @Test
     @Config(sdk = [34])
     fun findPhoneRendersDirectionAButtonAndFinishesCleanlyWithoutVibratorNpe() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val intent = Intent(app, FindPhoneActivity::class.java)
             .putExtra(FindPhoneActivity.EXTRA_RING, false)
         val controller = Robolectric.buildActivity(FindPhoneActivity::class.java, intent).setup()
@@ -158,7 +155,6 @@ class VitaBridgeFilesAndToolsUiTest : TestBase() {
     @Test
     @Config(sdk = [34])
     fun genericWeightScaleUpdatesReadoutAndEnablesSaveOnBroadcast() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:71", "Generic Scale", null, null, DeviceType.GENERIC_WEIGHT_SCALE).apply {
             setState(GBDevice.State.INITIALIZED)
         }

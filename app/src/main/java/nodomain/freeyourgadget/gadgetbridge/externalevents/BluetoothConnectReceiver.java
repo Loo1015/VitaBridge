@@ -73,7 +73,7 @@ public class BluetoothConnectReceiver extends BroadcastReceiver {
             final DevicePrefs prefs = GBApplication.getDevicePrefs(d);
             final String triggerDevice =  prefs.getString(DEVICE_CONNECT_BY_TRIGGER, "none");
             if(triggerDevice.equals(address)) {
-                if (VitaBridgeUiMode.isEnabled() && (VitaBridgeBluetoothYieldManager.isYielded(d) || nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(d))) {
+                if ((VitaBridgeBluetoothYieldManager.isYielded(d) || nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(d))) {
                     LOG.debug("ignoring trigger connect for yielded/archived device {}", d.getAddress());
                     continue;
                 }
@@ -90,7 +90,7 @@ public class BluetoothConnectReceiver extends BroadcastReceiver {
             LOG.debug("observed non-GB device {}", address);
             return;
         }
-        if (VitaBridgeUiMode.isEnabled() && (VitaBridgeBluetoothYieldManager.isYielded(gbDevice) || nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(gbDevice))) {
+        if ((VitaBridgeBluetoothYieldManager.isYielded(gbDevice) || nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeDeviceArchiveManager.isArchived(gbDevice))) {
             LOG.debug("ignoring observed yielded/archived device {}", address);
             return;
         }

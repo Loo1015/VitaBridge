@@ -110,9 +110,6 @@ public class MaterialMultiSelectListPreferenceDialogFragment extends MaterialPre
     @Override
     @NonNull
     public Dialog onCreateDialog(Bundle savedInstanceState) {
-        if (!VitaBridgeUiMode.isEnabled()) {
-            return super.onCreateDialog(savedInstanceState);
-        }
         final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(mEntries.length);
         for (CharSequence entry : mEntries) {
             items.add(new VitaBridgeDialogs.ChoiceItem(entry));

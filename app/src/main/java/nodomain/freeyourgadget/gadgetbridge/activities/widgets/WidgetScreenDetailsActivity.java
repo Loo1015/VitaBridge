@@ -86,20 +86,18 @@ public class WidgetScreenDetailsActivity extends AbstractGBActivity {
 
         widgetManager = device.getDeviceCoordinator().getWidgetManager(device);
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            binding.fabSave.setVisibility(View.GONE);
-            final View savePill = VitaBridgeSubPageChrome.actionPill(
-                    this,
-                    getString(R.string.save),
-                    () -> binding.fabSave.performClick()
-            );
-            VitaBridgeSubPageChrome.wrap(
-                    this,
-                    getString(R.string.widget_screen),
-                    device.getAliasOrName(),
-                    savePill
-            );
-        }
+        binding.fabSave.setVisibility(View.GONE);
+        final View savePill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.save),
+                () -> binding.fabSave.performClick()
+        );
+        VitaBridgeSubPageChrome.wrap(
+                this,
+                getString(R.string.widget_screen),
+                device.getAliasOrName(),
+                savePill
+        );
 
         binding.fabSave.setOnClickListener(view -> {
             for (final WidgetPart part : widgetScreen.getParts()) {
@@ -258,53 +256,31 @@ public class WidgetScreenDetailsActivity extends AbstractGBActivity {
             }
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(supportedParts.size());
-            for (final WidgetPart part : supportedParts) {
-                items.add(new VitaBridgeDialogs.ChoiceItem(part.getName(), null));
-            }
-            VitaBridgeDialogs.showSingleChoice(
-                    this,
-                    getString(R.string.widget),
-                    items,
-                    checkedPart,
-                    null,
-                    getString(android.R.string.cancel),
-                    null,
-                    i -> {
-                        if (i >= 0 && i < supportedParts.size()) {
-                            final WidgetPart selectedPart = supportedParts.get(i);
-                            if (selectedPart.getSupportedSubtypes().isEmpty()) {
-                                widgetScreen.getParts().set(partIdx, selectedPart);
-                                updateUiFromWidget();
-                            } else {
-                                showSubtypePicker(partIdx, currentPart, selectedPart);
-                            }
-                        }
-                        return kotlin.Unit.INSTANCE;
-                    }
-            );
-            return;
+        final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(supportedParts.size());
+        for (final WidgetPart part : supportedParts) {
+            items.add(new VitaBridgeDialogs.ChoiceItem(part.getName(), null));
         }
-
-        new MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.widget)
-            .setSingleChoiceItems(partStrings, checkedPart, (dialog, i) -> {
-                dialog.dismiss();
-                final WidgetPart selectedPart = supportedParts.get(i);
-
-                final List<WidgetPartSubtype> supportedSubtypes = selectedPart.getSupportedSubtypes();
-                if (supportedSubtypes.isEmpty()) {
-                    widgetScreen.getParts().set(partIdx, selectedPart);
-                    updateUiFromWidget();
-                    return;
+        VitaBridgeDialogs.showSingleChoice(
+                this,
+                getString(R.string.widget),
+                items,
+                checkedPart,
+                null,
+                getString(android.R.string.cancel),
+                null,
+                i -> {
+                    if (i >= 0 && i < supportedParts.size()) {
+                        final WidgetPart selectedPart = supportedParts.get(i);
+                        if (selectedPart.getSupportedSubtypes().isEmpty()) {
+                            widgetScreen.getParts().set(partIdx, selectedPart);
+                            updateUiFromWidget();
+                        } else {
+                            showSubtypePicker(partIdx, currentPart, selectedPart);
+                        }
+                    }
+                    return kotlin.Unit.INSTANCE;
                 }
-
-                // If the selected part supports subtypes, the user must select a subtype
-                showSubtypePicker(partIdx, currentPart, selectedPart);
-            })
-            .setNegativeButton(android.R.string.cancel, null)
-            .show();
+        );
     }
 
     private void showSubtypePicker(final int partIdx, final WidgetPart currentPart, final WidgetPart selectedPart) {
@@ -319,40 +295,26 @@ public class WidgetScreenDetailsActivity extends AbstractGBActivity {
             }
         }
 
-        if (VitaBridgeUiMode.isEnabled()) {
-            final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(supportedSubtypes.size());
-            for (final WidgetPartSubtype subtype : supportedSubtypes) {
-                items.add(new VitaBridgeDialogs.ChoiceItem(subtype.getName(), null));
-            }
-            VitaBridgeDialogs.showSingleChoice(
-                    this,
-                    getString(R.string.widget_subtype),
-                    items,
-                    checkedSubtype,
-                    null,
-                    getString(android.R.string.cancel),
-                    null,
-                    j -> {
-                        if (j >= 0 && j < supportedSubtypes.size()) {
-                            selectedPart.setSubtype(supportedSubtypes.get(j));
-                            widgetScreen.getParts().set(partIdx, selectedPart);
-                            updateUiFromWidget();
-                        }
-                        return kotlin.Unit.INSTANCE;
-                    }
-            );
-            return;
+        final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(supportedSubtypes.size());
+        for (final WidgetPartSubtype subtype : supportedSubtypes) {
+            items.add(new VitaBridgeDialogs.ChoiceItem(subtype.getName(), null));
         }
-
-        new MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.widget_subtype)
-            .setSingleChoiceItems(subtypeStrings, checkedSubtype, (dialog, j) -> {
-                dialog.dismiss();
-                selectedPart.setSubtype(supportedSubtypes.get(j));
-                widgetScreen.getParts().set(partIdx, selectedPart);
-                updateUiFromWidget();
-            })
-            .setNegativeButton(android.R.string.cancel, null)
-            .show();
+        VitaBridgeDialogs.showSingleChoice(
+                this,
+                getString(R.string.widget_subtype),
+                items,
+                checkedSubtype,
+                null,
+                getString(android.R.string.cancel),
+                null,
+                j -> {
+                    if (j >= 0 && j < supportedSubtypes.size()) {
+                        selectedPart.setSubtype(supportedSubtypes.get(j));
+                        widgetScreen.getParts().set(partIdx, selectedPart);
+                        updateUiFromWidget();
+                    }
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 }

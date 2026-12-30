@@ -151,7 +151,7 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         host: SettingsRenderHost,
     ): PromotedSettings {
         val result = PromotedSettings()
-        if (!VitaBridgeUiMode.isEnabled() || screen == null) return result
+        if (screen == null) return result
 
         val connectedKeys = settings.connectedPreferences.toSet()
         val conditionalGroups = modelSpec?.items.orEmpty().asSequence()
@@ -435,7 +435,7 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
         promoted: PromotedSettings,
         @Suppress("UNUSED_PARAMETER") device: GBDevice?,
     ) {
-        if (!VitaBridgeUiMode.isEnabled() || screen == null) return
+        if (screen == null) return
         val ctx = screen.context
 
         // 1) Remove dead upstream screens anywhere in the root tree.
@@ -670,7 +670,7 @@ object VitaBridgeDeviceSpecificSettingsGrouper {
 
     @JvmStatic
     fun groupSubScreen(screen: PreferenceScreen?, rootKey: String?, promoted: PromotedSettings) {
-        if (!VitaBridgeUiMode.isEnabled() || screen == null || rootKey.isNullOrBlank()) return
+        if (screen == null || rootKey.isNullOrBlank()) return
         groupSubScreenItems(screen, rootKey, promoted)
         removeEmptyCategories(screen)
         ensureSubScreenNotEmpty(screen)

@@ -123,16 +123,12 @@ class YunmaiScaleSupport : AbstractBTLESingleDeviceSupport(LOG) {
             }
             GB.signalActivityDataFinish(gbDevice)
             LOG.info("Saved Yunmai weigh-in: {} kg, resistance={}", weightKg, resistanceOhm)
-            if (VitaBridgeUiMode.isEnabled()) {
-                if (resistanceOhm != null && resistanceOhm > 0) {
-                    VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
-                } else {
-                    VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
-                }
-                VitaBridgeScalePowerManager.onScaleReadingRecorded(context, gbDevice)
+            if (resistanceOhm != null && resistanceOhm > 0) {
+                VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
             } else {
-                GB.toast(context, String.format(Locale.US, "%.2f kg", weightKg), Toast.LENGTH_SHORT, GB.INFO)
+                VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
             }
+            VitaBridgeScalePowerManager.onScaleReadingRecorded(context, gbDevice)
         } catch (ex: Exception) {
             LOG.error("Failed to save Yunmai measurement", ex)
         }

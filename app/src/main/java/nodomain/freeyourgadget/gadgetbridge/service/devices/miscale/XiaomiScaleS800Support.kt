@@ -214,12 +214,8 @@ class XiaomiScaleS800Support : AbstractBluetoothDeviceSupport() {
                 }
                 GB.signalActivityDataFinish(device)
                 LOG.info("Saved Xiaomi S800/S200 weigh-in: {} kg", weightKg)
-                if (VitaBridgeUiMode.isEnabled()) {
-                    VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
-                    VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
-                } else {
-                    GB.toast(context, String.format(Locale.US, "%.2f kg", weightKg), Toast.LENGTH_SHORT, GB.INFO)
-                }
+                VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
+                VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
             } catch (ex: Exception) {
                 LOG.error("Failed to save Xiaomi S800/S200 measurement", ex)
             }

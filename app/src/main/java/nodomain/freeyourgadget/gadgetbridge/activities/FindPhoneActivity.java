@@ -93,14 +93,12 @@ public class FindPhoneActivity extends AbstractGBActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_find_phone);
-        if (VitaBridgeUiMode.isEnabled()) {
-            if (getSupportActionBar() != null) {
-                getSupportActionBar().hide();
-            }
-            setTopShade(null);
-            VitaBridgeUiMode.syncSystemBars(this);
-            startPulseAnimation();
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().hide();
         }
+        setTopShade(null);
+        VitaBridgeUiMode.syncSystemBars(this);
+        startPulseAnimation();
 
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_FOUND);

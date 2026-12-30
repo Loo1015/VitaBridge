@@ -123,16 +123,14 @@ class NotificationAppListAdapter(
     private inner class DefaultsViewHolder(val binding: ItemNotificationAppDefaultsBinding) :
         RecyclerView.ViewHolder(binding.root) {
         init {
-            if (VitaBridgeUiMode.isEnabled()) {
-                binding.notificationAppDefaultAction.isVisible = false
-                exposeSwitchState(binding.notificationAppWhitelistModeRow, binding.notificationAppWhitelistMode)
-                exposeSwitchState(binding.notificationAppMediaIgnoresListRow, binding.notificationAppMediaIgnoresList)
-                exposeSwitchState(binding.notificationAppCallsIgnoreListRow, binding.notificationAppCallsIgnoreList)
-                val context = binding.root.context
-                if (VitaBridgeUiMode.isContrastingSurfaces(context)) {
-                    val card = binding.root.findViewById<MaterialCardView>(R.id.vb_notif_defaults_card)
-                    card.strokeWidth = context.resources.displayMetrics.density.roundToInt()
-                }
+            binding.notificationAppDefaultAction.isVisible = false
+            exposeSwitchState(binding.notificationAppWhitelistModeRow, binding.notificationAppWhitelistMode)
+            exposeSwitchState(binding.notificationAppMediaIgnoresListRow, binding.notificationAppMediaIgnoresList)
+            exposeSwitchState(binding.notificationAppCallsIgnoreListRow, binding.notificationAppCallsIgnoreList)
+            val context = binding.root.context
+            if (VitaBridgeUiMode.isContrastingSurfaces(context)) {
+                val card = binding.root.findViewById<MaterialCardView>(R.id.vb_notif_defaults_card)
+                card.strokeWidth = context.resources.displayMetrics.density.roundToInt()
             }
         }
 
@@ -197,13 +195,8 @@ class NotificationAppListAdapter(
         fun bindApp(item: NotificationAppListItem.App) {
             bindIcon(item)
             binding.notificationAppLabel.text = item.label
-            if (VitaBridgeUiMode.isEnabled()) {
-                binding.notificationAppPackage.isVisible = !item.installed
-                binding.notificationAppPackage.setText(R.string.vb_notif_not_installed)
-            } else {
-                binding.notificationAppPackage.isVisible = true
-                binding.notificationAppPackage.text = item.packageName
-            }
+            binding.notificationAppPackage.isVisible = !item.installed
+            binding.notificationAppPackage.setText(R.string.vb_notif_not_installed)
             bindAppChips(item)
             bindControls(item)
         }
@@ -250,16 +243,14 @@ class NotificationAppListAdapter(
         private fun applySelectedBorder(selected: Boolean) {
             val card = binding.root
             val density = card.resources.displayMetrics.density
-            if (VitaBridgeUiMode.isEnabled()) {
-                card.isSelected = selected
-                card.strokeWidth = when {
-                    selected -> (2f * density).roundToInt()
-                    VitaBridgeUiMode.isContrastingSurfaces(card.context) -> density.roundToInt()
-                    else -> 0
-                }
-                card.strokeColor = ContextCompat.getColor(card.context, if (selected) R.color.vb_teal else R.color.vb_hair)
-                return
+            card.isSelected = selected
+            card.strokeWidth = when {
+                selected -> (2f * density).roundToInt()
+                VitaBridgeUiMode.isContrastingSurfaces(card.context) -> density.roundToInt()
+                else -> 0
             }
+            card.strokeColor = ContextCompat.getColor(card.context, if (selected) R.color.vb_teal else R.color.vb_hair)
+            return
             card.strokeWidth = ((if (selected) 2f else 1f) * density).roundToInt()
             card.strokeColor = if (selected) {
                 MaterialColors.getColor(card, androidx.appcompat.R.attr.colorPrimary)
@@ -296,7 +287,7 @@ class NotificationAppListAdapter(
                     binding.root.context,
                     item.config,
                     // VitaBridge presents the installation status as the subtitle.
-                    installed = item.installed || VitaBridgeUiMode.isEnabled(),
+                    installed = true,
                     includeSendState = false,
                 ),
             )

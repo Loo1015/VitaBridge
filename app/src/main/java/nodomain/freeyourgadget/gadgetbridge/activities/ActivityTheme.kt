@@ -29,26 +29,24 @@ object ActivityTheme {
     internal fun apply(activity: Activity, noActionBar: Boolean, themeSettings: StateFlow<ThemeSettings>) {
         val applied = themeSettings.value
         val dark = applied.isDark(activity.resources.configuration)
-        val preserveTranslucent = VitaBridgeUiMode.isEnabled() && isWindowTranslucent(activity)
+        val preserveTranslucent = isWindowTranslucent(activity)
         activity.setTheme(applied.themeStyle(dark, noActionBar || preserveTranslucent))
         applied.applyOverlays(activity.theme, dark)
-        if (VitaBridgeUiMode.isEnabled()) {
-            if (applied.dynamicColorSelected) {
-                // The DynamicColors base theme and its contrasting surfaces are already in place.
-                val neutralSurfaces = when {
-                    dark && applied.amoledBlack -> R.style.ThemeOverlay_VitaBridge_DynamicNeutralSurfaces_Black
-                    dark -> R.style.ThemeOverlay_VitaBridge_DynamicNeutralSurfaces_Dark
-                    else -> R.style.ThemeOverlay_VitaBridge_DynamicNeutralSurfaces_Light
-                }
-                activity.theme.applyStyle(neutralSurfaces, true)
+        if (applied.dynamicColorSelected) {
+            // The DynamicColors base theme and its contrasting surfaces are already in place.
+            val neutralSurfaces = when {
+                dark && applied.amoledBlack -> R.style.ThemeOverlay_VitaBridge_DynamicNeutralSurfaces_Black
+                dark -> R.style.ThemeOverlay_VitaBridge_DynamicNeutralSurfaces_Dark
+                else -> R.style.ThemeOverlay_VitaBridge_DynamicNeutralSurfaces_Light
             }
-            if (preserveTranslucent) {
-                activity.theme.applyStyle(R.style.ThemeOverlay_App_Translucent, true)
-            } else {
+            activity.theme.applyStyle(neutralSurfaces, true)
+        }
+        if (preserveTranslucent) {
+            activity.theme.applyStyle(R.style.ThemeOverlay_App_Translucent, true)
+        } else {
+            VitaBridgeUiMode.syncSystemBars(activity)
+            activity.window?.decorView?.post {
                 VitaBridgeUiMode.syncSystemBars(activity)
-                activity.window?.decorView?.post {
-                    VitaBridgeUiMode.syncSystemBars(activity)
-                }
             }
         }
         if (activity is LifecycleOwner) {

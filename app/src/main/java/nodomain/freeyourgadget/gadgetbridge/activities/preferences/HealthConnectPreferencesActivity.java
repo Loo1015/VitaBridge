@@ -72,10 +72,8 @@ import nodomain.freeyourgadget.gadgetbridge.activities.HealthConnectInitialSyncD
 public class HealthConnectPreferencesActivity extends AbstractSettingsActivityV2 {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            startActivity(new Intent(this, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity.class));
-            finish();
-        }
+        startActivity(new Intent(this, nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectActivity.class));
+        finish();
         super.onCreate(savedInstanceState);
     }
 

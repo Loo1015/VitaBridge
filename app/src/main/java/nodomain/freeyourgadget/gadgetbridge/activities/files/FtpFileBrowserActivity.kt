@@ -95,23 +95,19 @@ class FtpFileBrowserActivity : AbstractGBActivity(), MenuProvider {
 
         binding = ActivityFtpFileBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        if (VitaBridgeUiMode.isEnabled()) {
-            val uploadPill = VitaBridgeSubPageChrome.actionPill(
-                this,
-                getString(R.string.vb_v2_action_upload),
-            ) {
-                sessionScreen.holdForPicker()
-                uploadLauncher.launch(arrayOf("*/*"))
-            }
-            chromeHandle = VitaBridgeSubPageChrome.wrap(
-                activity = this,
-                title = getString(R.string.ftp_file_browser),
-                subtitle = path,
-                trailing = uploadPill,
-            )
-        } else {
-            addMenuProvider(this)
+        val uploadPill = VitaBridgeSubPageChrome.actionPill(
+            this,
+            getString(R.string.vb_v2_action_upload),
+        ) {
+            sessionScreen.holdForPicker()
+            uploadLauncher.launch(arrayOf("*/*"))
         }
+        chromeHandle = VitaBridgeSubPageChrome.wrap(
+            activity = this,
+            title = getString(R.string.ftp_file_browser),
+            subtitle = path,
+            trailing = uploadPill,
+        )
         onBackPressedDispatcher.addCallback(this, parentDirCallback)
 
         adapter = FtpFileBrowserAdapter(
@@ -244,37 +240,20 @@ class FtpFileBrowserActivity : AbstractGBActivity(), MenuProvider {
     }
 
     private fun confirmDelete(entry: FtpEntry) {
-        if (VitaBridgeUiMode.isEnabled()) {
-            VitaBridgeDialogs.showConfirm(
-                context = this,
-                title = getString(R.string.delete),
-                message = getString(R.string.music_delete_confirm_description, entry.name),
-                positiveLabel = getString(R.string.delete),
-                destructive = true,
-            ) {
-                val remotePath = childPath(entry)
-                runFtp { ftpClient ->
-                    LOG.debug("Deleting {}", remotePath)
-                    ftpClient.delete(remotePath)
-                    runOnUiThread { list(path) }
-                }
+        VitaBridgeDialogs.showConfirm(
+            context = this,
+            title = getString(R.string.delete),
+            message = getString(R.string.music_delete_confirm_description, entry.name),
+            positiveLabel = getString(R.string.delete),
+            destructive = true,
+        ) {
+            val remotePath = childPath(entry)
+            runFtp { ftpClient ->
+                LOG.debug("Deleting {}", remotePath)
+                ftpClient.delete(remotePath)
+                runOnUiThread { list(path) }
             }
-            return
         }
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.delete)
-            .setMessage(getString(R.string.music_delete_confirm_description, entry.name))
-            .setIcon(R.drawable.ic_warning)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val remotePath = childPath(entry)
-                runFtp { ftpClient ->
-                    LOG.debug("Deleting {}", remotePath)
-                    ftpClient.delete(remotePath)
-                    runOnUiThread { list(path) }
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
     }
 
     private fun upload(uri: Uri) {

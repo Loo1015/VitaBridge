@@ -120,7 +120,6 @@ class VitaBridgeCoreReliabilityFixesTest {
 
     @Test
     fun yieldExpiryReceiverClearsExpiredYieldAndPendingIntentTargetsReceiver() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val addr = "AA:BB:CC:DD:EE:44"
         val device = mock(GBDevice::class.java)
         val coordinator = mock(DeviceCoordinator::class.java)

@@ -609,16 +609,14 @@ class VitaBridgeDesignSystemGuardTest {
         for (relPath in migratedJavaScreens) {
             val file = File(repoRoot, relPath)
             val text = file.readText()
-            assertTrue("$relPath must guard dialogs with VitaBridgeUiMode.isEnabled()", text.contains("VitaBridgeUiMode.isEnabled()"))
             assertTrue(
                 "$relPath must delegate VitaBridge dialogs to VitaBridgeDialogs or VitaBridgePermissionDialogs",
                 text.contains("VitaBridgeDialogs.") || text.contains("VitaBridgePermissionDialogs."),
             )
             val rawCount = rawDialogRegex.findAll(text).count()
-            val guardCount = Regex("""VitaBridgeUiMode\.isEnabled\(\)""").findAll(text).count()
             assertTrue(
-                "$relPath has $rawCount raw dialog builders but only $guardCount VitaBridgeUiMode guards",
-                guardCount >= rawCount,
+                "$relPath must not contain raw dialog builders after single-flavor cleanup (found $rawCount)",
+                rawCount == 0,
             )
         }
     }

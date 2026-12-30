@@ -57,62 +57,60 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_settings);
-        if (VitaBridgeUiMode.isEnabled()) {
-            final ActionBar ab = getSupportActionBar();
-            if (ab != null) {
-                ab.hide();
-            }
-            final View contentFrame = findViewById(android.R.id.content);
-            if (contentFrame != null) {
-                ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
-                contentFrame.setPadding(0, 0, 0, 0);
-            }
-            final int canvas = VitaBridgeUiMode.canvasColor(this);
-            final View vbRoot = findViewById(R.id.vb_settings_root);
-            if (vbRoot != null) {
-                vbRoot.setBackgroundColor(canvas);
-                final View insetHost = vbRoot.getParent() instanceof View parent ? parent : vbRoot;
-                insetHost.setBackgroundColor(canvas);
-                ViewCompat.setOnApplyWindowInsetsListener(insetHost, (v, insets) -> {
-                    final Insets bars = insets.getInsets(
-                            WindowInsetsCompat.Type.systemBars()
-                                    | WindowInsetsCompat.Type.displayCutout()
-                                    | WindowInsetsCompat.Type.ime()
-                    );
-                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                    return insets;
-                });
-            }
-            final View vbAppBar = findViewById(R.id.vb_settings_appbar);
-            if (vbAppBar != null) {
-                vbAppBar.setBackgroundColor(canvas);
-                vbAppBar.setOutlineProvider(null);
-            }
-            final View vbBack = findViewById(R.id.vb_settings_back);
-            if (vbBack != null) {
-                VitaBridgeUiMode.applyRippleForeground(vbBack, 20);
-                vbBack.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-            }
-            final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
-            if (vbTitle != null && getTitle() != null) {
-                vbTitle.setText(getTitle());
-            }
-            final View vbSearch = findViewById(R.id.vb_settings_header_search);
-            if (vbSearch != null) {
-                VitaBridgeUiMode.applyRippleForeground(vbSearch, 20);
-                vbSearch.setOnClickListener(v -> {
-                    final Fragment curr = getSupportFragmentManager().findFragmentById(R.id.settings_container);
-                    if (curr instanceof AbstractPreferenceFragment apf) {
-                        final com.bytehamster.lib.preferencesearch.SearchConfiguration cfg = apf.getSearchConfiguration();
-                        if (cfg != null) {
-                            cfg.showSearchFragment();
-                        }
-                    }
-                });
-            }
-            getSupportFragmentManager().addOnBackStackChangedListener(this::syncVitaBridgeHeaderSearch);
-            getWindow().getDecorView().post(this::syncVitaBridgeHeaderSearch);
+        final ActionBar ab = getSupportActionBar();
+        if (ab != null) {
+            ab.hide();
         }
+        final View contentFrame = findViewById(android.R.id.content);
+        if (contentFrame != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
+            contentFrame.setPadding(0, 0, 0, 0);
+        }
+        final int canvas = VitaBridgeUiMode.canvasColor(this);
+        final View vbRoot = findViewById(R.id.vb_settings_root);
+        if (vbRoot != null) {
+            vbRoot.setBackgroundColor(canvas);
+            final View insetHost = vbRoot.getParent() instanceof View parent ? parent : vbRoot;
+            insetHost.setBackgroundColor(canvas);
+            ViewCompat.setOnApplyWindowInsetsListener(insetHost, (v, insets) -> {
+                final Insets bars = insets.getInsets(
+                        WindowInsetsCompat.Type.systemBars()
+                                | WindowInsetsCompat.Type.displayCutout()
+                                | WindowInsetsCompat.Type.ime()
+                );
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
+        final View vbAppBar = findViewById(R.id.vb_settings_appbar);
+        if (vbAppBar != null) {
+            vbAppBar.setBackgroundColor(canvas);
+            vbAppBar.setOutlineProvider(null);
+        }
+        final View vbBack = findViewById(R.id.vb_settings_back);
+        if (vbBack != null) {
+            VitaBridgeUiMode.applyRippleForeground(vbBack, 20);
+            vbBack.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+        }
+        final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
+        if (vbTitle != null && getTitle() != null) {
+            vbTitle.setText(getTitle());
+        }
+        final View vbSearch = findViewById(R.id.vb_settings_header_search);
+        if (vbSearch != null) {
+            VitaBridgeUiMode.applyRippleForeground(vbSearch, 20);
+            vbSearch.setOnClickListener(v -> {
+                final Fragment curr = getSupportFragmentManager().findFragmentById(R.id.settings_container);
+                if (curr instanceof AbstractPreferenceFragment apf) {
+                    final com.bytehamster.lib.preferencesearch.SearchConfiguration cfg = apf.getSearchConfiguration();
+                    if (cfg != null) {
+                        cfg.showSearchFragment();
+                    }
+                }
+            });
+        }
+        getSupportFragmentManager().addOnBackStackChangedListener(this::syncVitaBridgeHeaderSearch);
+        getWindow().getDecorView().post(this::syncVitaBridgeHeaderSearch);
         if (savedInstanceState == null && !isFinishing()) {
             PreferenceFragmentCompat fragment = (PreferenceFragmentCompat) getSupportFragmentManager().findFragmentByTag(AbstractPreferenceFragment.FRAGMENT_TAG);
             if (fragment == null) {
@@ -266,7 +264,6 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
     }
 
     private void syncVitaBridgeHeaderSearch() {
-        if (!VitaBridgeUiMode.isEnabled()) return;
         final View vbSearch = findViewById(R.id.vb_settings_header_search);
         if (vbSearch == null) return;
         final Fragment curr = getSupportFragmentManager().findFragmentById(R.id.settings_container);
@@ -280,22 +277,18 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
     @Override
     public void setTitle(final CharSequence title) {
         super.setTitle(title);
-        if (VitaBridgeUiMode.isEnabled()) {
-            final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
-            if (vbTitle != null && title != null) {
-                vbTitle.setText(title);
-            }
+        final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
+        if (vbTitle != null && title != null) {
+            vbTitle.setText(title);
         }
     }
 
     @Override
     public void setTitle(final int titleId) {
         super.setTitle(titleId);
-        if (VitaBridgeUiMode.isEnabled()) {
-            final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
-            if (vbTitle != null) {
-                vbTitle.setText(titleId);
-            }
+        final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
+        if (vbTitle != null) {
+            vbTitle.setText(titleId);
         }
     }
 
@@ -304,11 +297,9 @@ public abstract class AbstractSettingsActivityV2 extends AbstractGBActivity impl
         if (actionBar != null) {
             actionBar.setTitle(title);
         }
-        if (VitaBridgeUiMode.isEnabled()) {
-            final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
-            if (vbTitle != null && title != null) {
-                vbTitle.setText(title);
-            }
+        final TextView vbTitle = findViewById(R.id.vb_settings_header_title);
+        if (vbTitle != null && title != null) {
+            vbTitle.setText(title);
         }
     }
 }

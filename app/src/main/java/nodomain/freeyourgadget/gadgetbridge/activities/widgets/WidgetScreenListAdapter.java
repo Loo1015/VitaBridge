@@ -70,32 +70,17 @@ public class WidgetScreenListAdapter extends RecyclerView.Adapter<WidgetScreenLi
         holder.container.setOnClickListener(v -> ((WidgetScreensListActivity) mContext).configureWidgetScreen(widgetScreen));
 
         holder.delete.setOnClickListener(v -> {
-            if (VitaBridgeUiMode.isEnabled()) {
-                VitaBridgeDialogs.showConfirmAction(
-                        v.getContext(),
-                        mContext.getString(R.string.widget_screen_delete_confirm_title),
-                        mContext.getString(
-                                R.string.widget_screen_delete_confirm_description,
-                                mContext.getString(R.string.widget_screen_x, widgetScreen.getId())
-                        ),
-                        mContext.getString(R.string.delete),
-                        true,
-                        () -> ((WidgetScreensListActivity) mContext).deleteWidgetScreen(widgetScreen)
-                );
-                return;
-            }
-            new MaterialAlertDialogBuilder(v.getContext())
-                    .setTitle(R.string.widget_screen_delete_confirm_title)
-                    .setMessage(mContext.getString(
+            VitaBridgeDialogs.showConfirmAction(
+                    v.getContext(),
+                    mContext.getString(R.string.widget_screen_delete_confirm_title),
+                    mContext.getString(
                             R.string.widget_screen_delete_confirm_description,
                             mContext.getString(R.string.widget_screen_x, widgetScreen.getId())
-                    ))
-                    .setIcon(R.drawable.ic_warning)
-                    .setPositiveButton(R.string.delete, (dialog, whichButton) -> {
-                        ((WidgetScreensListActivity) mContext).deleteWidgetScreen(widgetScreen);
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+                    ),
+                    mContext.getString(R.string.delete),
+                    true,
+                    () -> ((WidgetScreensListActivity) mContext).deleteWidgetScreen(widgetScreen)
+            );
         });
 
         holder.widgetScreenName.setText(mContext.getString(R.string.widget_screen_x, widgetScreen.getId()));

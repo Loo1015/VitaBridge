@@ -65,30 +65,28 @@ public class DataManagementActivity extends AbstractGBActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_data_management);
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            if (getSupportActionBar() != null) getSupportActionBar().hide();
-            setTopShade(null);
-            final View contentFrame = findViewById(android.R.id.content);
-            if (contentFrame != null) {
-                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
-                contentFrame.setPadding(0, 0, 0, 0);
-            }
-            final View vbRoot = findViewById(R.id.vb_data_mgmt_root);
-            if (vbRoot != null) {
-                final View insetHost = vbRoot.getParent() instanceof View parent ? parent : vbRoot;
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyPaperOrBlackBackground(insetHost);
-                androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(insetHost, (v, insets) -> {
-                    final androidx.core.graphics.Insets bars = insets.getInsets(
-                            androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
-                    v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                    return insets;
-                });
-            }
-            final View vbBack = findViewById(R.id.vb_data_mgmt_back);
-            if (vbBack != null) {
-                nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyRippleForeground(vbBack, 20);
-                vbBack.setOnClickListener(v -> finish());
-            }
+        if (getSupportActionBar() != null) getSupportActionBar().hide();
+        setTopShade(null);
+        final View contentFrame = findViewById(android.R.id.content);
+        if (contentFrame != null) {
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(contentFrame, null);
+            contentFrame.setPadding(0, 0, 0, 0);
+        }
+        final View vbRoot = findViewById(R.id.vb_data_mgmt_root);
+        if (vbRoot != null) {
+            final View insetHost = vbRoot.getParent() instanceof View parent ? parent : vbRoot;
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyPaperOrBlackBackground(insetHost);
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(insetHost, (v, insets) -> {
+                final androidx.core.graphics.Insets bars = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
+        final View vbBack = findViewById(R.id.vb_data_mgmt_back);
+        if (vbBack != null) {
+            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.applyRippleForeground(vbBack, 20);
+            vbBack.setOnClickListener(v -> finish());
         }
 
         final ActivityResultLauncher<String> backupZipFileChooser = registerForActivityResult(
@@ -107,7 +105,7 @@ public class DataManagementActivity extends AbstractGBActivity {
         final Button backupToZipButton = findViewById(R.id.backupToZipButton);
         backupToZipButton.setOnClickListener(v -> {
             final String defaultFilename = buildDefaultBackupZipFilename(
-                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled(),
+                    true,
                     new Date()
             );
             backupZipFileChooser.launch(defaultFilename);
@@ -131,32 +129,20 @@ public class DataManagementActivity extends AbstractGBActivity {
                         startBackupIntent.putExtra(BackupRestoreProgressActivity.EXTRA_ACTION, "import");
                         startActivity(startBackupIntent);
                     };
-                    if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
-                                this,
-                                getText(R.string.dbmanagementactivity_import_data_title),
-                                getText(R.string.dbmanagementactivity_overwrite_database_confirmation),
-                                getText(R.string.dbmanagementactivity_overwrite),
-                                getText(R.string.cancel),
-                                true,
-                                R.drawable.ic_vb_db,
-                                null,
-                                () -> {
-                                    doRestore.run();
-                                    return kotlin.Unit.INSTANCE;
-                                }
-                        );
-                    } else {
-                        new MaterialAlertDialogBuilder(this)
-                                .setCancelable(true)
-                                .setIcon(R.drawable.ic_warning)
-                                .setTitle(R.string.dbmanagementactivity_import_data_title)
-                                .setMessage(R.string.dbmanagementactivity_overwrite_database_confirmation)
-                                .setPositiveButton(R.string.dbmanagementactivity_overwrite, (dialog, which) -> doRestore.run())
-                                .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                                })
-                                .show();
-                    }
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                            this,
+                            getText(R.string.dbmanagementactivity_import_data_title),
+                            getText(R.string.dbmanagementactivity_overwrite_database_confirmation),
+                            getText(R.string.dbmanagementactivity_overwrite),
+                            getText(R.string.cancel),
+                            true,
+                            R.drawable.ic_vb_db,
+                            null,
+                            () -> {
+                                doRestore.run();
+                                return kotlin.Unit.INSTANCE;
+                            }
+                    );
                 }
         );
 
@@ -166,19 +152,17 @@ public class DataManagementActivity extends AbstractGBActivity {
         //
         // VitaBridge Official Vendor Export Migration (permanent, brand-neutral)
         //
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            final View vendorMigrationButton = findViewById(R.id.vendorHistoryMigrationButton);
-            if (vendorMigrationButton != null) {
-                vendorMigrationButton.setOnClickListener(v -> startActivity(
-                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorMigrationActivity.createIntent(this)
-                ));
-            }
-            final View hcRecoveryButton = findViewById(R.id.healthConnectHistoryRecoveryButton);
-            if (hcRecoveryButton != null) {
-                hcRecoveryButton.setOnClickListener(v -> startActivity(
-                        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectRecoveryActivity.createIntent(this)
-                ));
-            }
+        final View vendorMigrationButton = findViewById(R.id.vendorHistoryMigrationButton);
+        if (vendorMigrationButton != null) {
+            vendorMigrationButton.setOnClickListener(v -> startActivity(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeVendorMigrationActivity.createIntent(this)
+            ));
+        }
+        final View hcRecoveryButton = findViewById(R.id.healthConnectHistoryRecoveryButton);
+        if (hcRecoveryButton != null) {
+            hcRecoveryButton.setOnClickListener(v -> startActivity(
+                    nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeHealthConnectRecoveryActivity.createIntent(this)
+            ));
         }
 
         //
@@ -199,11 +183,7 @@ public class DataManagementActivity extends AbstractGBActivity {
         findViewById(R.id.legacyExportHeader).setOnClickListener(v -> {
             final boolean expand = legacyExportContent.getVisibility() != View.VISIBLE;
             legacyExportContent.setVisibility(expand ? View.VISIBLE : View.GONE);
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                legacyExportArrow.setRotation(expand ? 270 : 90);
-            } else {
-                legacyExportArrow.setRotation(expand ? 180 : 0);
-            }
+            legacyExportArrow.setRotation(expand ? 270 : 90);
         });
 
         TextView dbPath = findViewById(R.id.activity_data_management_path);
@@ -324,32 +304,20 @@ public class DataManagementActivity extends AbstractGBActivity {
                 GB.toast(DataManagementActivity.this, getString(R.string.dbmanagementactivity_error_exporting_db, ex.getLocalizedMessage()), Toast.LENGTH_LONG, GB.ERROR, ex);
             }
         };
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
-                    this,
-                    getText(R.string.dbmanagementactivity_export_data_title),
-                    getText(R.string.dbmanagementactivity_export_confirmation),
-                    getText(R.string.activity_DB_ExportButton),
-                    getText(R.string.cancel),
-                    false,
-                    R.drawable.ic_vb_db,
-                    null,
-                    () -> {
-                        doExport.run();
-                        return kotlin.Unit.INSTANCE;
-                    }
-            );
-        } else {
-            new MaterialAlertDialogBuilder(this)
-                    .setCancelable(true)
-                    .setIcon(R.drawable.ic_warning)
-                    .setTitle(R.string.dbmanagementactivity_export_data_title)
-                    .setMessage(R.string.dbmanagementactivity_export_confirmation)
-                    .setPositiveButton(R.string.activity_DB_ExportButton, (dialog, which) -> doExport.run())
-                    .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                    })
-                    .show();
-        }
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                this,
+                getText(R.string.dbmanagementactivity_export_data_title),
+                getText(R.string.dbmanagementactivity_export_confirmation),
+                getText(R.string.activity_DB_ExportButton),
+                getText(R.string.cancel),
+                false,
+                R.drawable.ic_vb_db,
+                null,
+                () -> {
+                    doExport.run();
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 
     private void importDB() {
@@ -364,42 +332,26 @@ public class DataManagementActivity extends AbstractGBActivity {
             }
             importShared();
         };
-        if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-            nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
-                    this,
-                    getText(R.string.dbmanagementactivity_import_data_title),
-                    getText(R.string.dbmanagementactivity_overwrite_database_confirmation),
-                    getText(R.string.dbmanagementactivity_overwrite),
-                    getText(R.string.cancel),
-                    true,
-                    R.drawable.ic_vb_db,
-                    null,
-                    () -> {
-                        doImport.run();
-                        return kotlin.Unit.INSTANCE;
-                    }
-            );
-        } else {
-            new MaterialAlertDialogBuilder(this)
-                    .setCancelable(true)
-                    .setIcon(R.drawable.ic_warning)
-                    .setTitle(R.string.dbmanagementactivity_import_data_title)
-                    .setMessage(R.string.dbmanagementactivity_overwrite_database_confirmation)
-                    .setPositiveButton(R.string.dbmanagementactivity_overwrite, (dialog, which) -> doImport.run())
-                    .setNegativeButton(R.string.cancel, (dialog, which) -> {
-                    })
-                    .show();
-        }
+        nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs.showConfirm(
+                this,
+                getText(R.string.dbmanagementactivity_import_data_title),
+                getText(R.string.dbmanagementactivity_overwrite_database_confirmation),
+                getText(R.string.dbmanagementactivity_overwrite),
+                getText(R.string.cancel),
+                true,
+                R.drawable.ic_vb_db,
+                null,
+                () -> {
+                    doImport.run();
+                    return kotlin.Unit.INSTANCE;
+                }
+        );
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == android.R.id.home) {
-            if (nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode.isEnabled()) {
-                finish();
-            } else {
-                NavUtils.navigateUpFromSameTask(this);
-            }
+            finish();
             return true;
         }
         return super.onOptionsItemSelected(item);

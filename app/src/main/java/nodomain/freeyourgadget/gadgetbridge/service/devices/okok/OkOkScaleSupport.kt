@@ -184,16 +184,12 @@ class OkOkScaleSupport : AbstractBluetoothDeviceSupport() {
                 }
                 GB.signalActivityDataFinish(device)
                 LOG.info("Saved OKOK scale weigh-in: {} kg, impedance={} ohm", weightKg, impedanceOhm)
-                if (VitaBridgeUiMode.isEnabled()) {
-                    if (impedanceOhm != null) {
-                        VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
-                    } else {
-                        VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
-                    }
-                    VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
+                if (impedanceOhm != null) {
+                    VitaBridgeScaleBanner.showBodyCompositionRecorded(context)
                 } else {
-                    GB.toast(context, String.format(Locale.US, "%.2f kg", weightKg), Toast.LENGTH_SHORT, GB.INFO)
+                    VitaBridgeScaleBanner.showWeightRecorded(context, weightKg)
                 }
+                VitaBridgeScalePowerManager.onScaleReadingRecorded(context, device)
             } catch (ex: Exception) {
                 LOG.error("Failed to save OKOK scale measurement", ex)
             }

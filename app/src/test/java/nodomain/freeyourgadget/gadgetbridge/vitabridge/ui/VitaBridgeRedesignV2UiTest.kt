@@ -47,7 +47,6 @@ class VitaBridgeRedesignV2UiTest : TestBase() {
 
     @Test
     fun watch9CalibrationDialAndSteppersSyncHiddenPickers() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:51", "Lenovo Watch 9", null, null, DeviceType.WATCH9).apply {
             setState(GBDevice.State.INITIALIZED)
         }
@@ -77,7 +76,6 @@ class VitaBridgeRedesignV2UiTest : TestBase() {
 
     @Test
     fun lenovoWatchXPlusCalibrationDialAndSteppersSyncHiddenPickers() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:52", "Lenovo Watch X Plus", null, null, DeviceType.WATCHXPLUS).apply {
             setState(GBDevice.State.INITIALIZED)
         }
@@ -99,7 +97,6 @@ class VitaBridgeRedesignV2UiTest : TestBase() {
 
     @Test
     fun qhybridCalibrationSegmentedTrackSyncsSpinnerAndRotatesDial() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:53", "Fossil Q Hybrid", null, null, DeviceType.FOSSILQHYBRID).apply {
             setState(GBDevice.State.INITIALIZED)
         }
@@ -125,7 +122,6 @@ class VitaBridgeRedesignV2UiTest : TestBase() {
 
     @Test
     fun musicManagerRendersPlaylistChipsEmptyCardAndPlaylistActionSheet() {
-        assumeTrue(VitaBridgeUiMode.isEnabled())
         val device = GBDevice("AA:BB:CC:DD:EE:54", "Amazfit Balance", null, null, DeviceType.AMAZFITBALANCE).apply {
             setState(GBDevice.State.INITIALIZED)
         }
@@ -222,7 +218,7 @@ class VitaBridgeRedesignV2UiTest : TestBase() {
 
         val music = java.io.File(root, "app/src/main/java/nodomain/freeyourgadget/gadgetbridge/activities/musicmanager/MusicManagerActivity.java").readText()
         assertTrue(music.contains("updateCurrentMusicList();"))
-        assertTrue(music.contains("startLoading(VitaBridgeUiMode.isEnabled() ? 8000 : 0);"))
+        assertTrue(music.contains("startLoading(8000);"))
 
         val appInstallerXml = java.io.File(root, "app/src/main/res/layout/activity_appinstaller.xml").readText()
         assertTrue(appInstallerXml.contains("?android:attr/windowBackground"))
