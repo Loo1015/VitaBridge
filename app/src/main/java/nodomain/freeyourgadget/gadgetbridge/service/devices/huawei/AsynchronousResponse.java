@@ -471,6 +471,10 @@ public class AsynchronousResponse {
                 LOG.warn("Ignoring call reject SMS with missing phone number or message");
                 return;
             }
+            if (!HuaweiNotificationHelper.isDialableSmsPhoneNumber(rejectSms.phoneNumber)) {
+                LOG.warn("Ignoring call reject SMS with non-dialable phone number");
+                return;
+            }
 
             GBDeviceEventNotificationControl smsReplyEvent = new GBDeviceEventNotificationControl();
             smsReplyEvent.event = GBDeviceEventNotificationControl.Event.REPLY;

@@ -24,7 +24,10 @@ import android.os.Build;
 import android.telecom.TelecomManager;
 import android.telephony.TelephonyManager;
 
+import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
+import androidx.annotation.VisibleForTesting;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
 import com.android.internal.telephony.ITelephony;
 
@@ -35,6 +38,8 @@ import java.lang.reflect.Method;
 
 import nodomain.freeyourgadget.gadgetbridge.GBApplication;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventCallControl;
+import nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeVoipCallHelper;
 
 public class GBCallControlReceiver extends BroadcastReceiver {
     public static final String ACTION_CALLCONTROL = "nodomain.freeyourgadget.gadgetbridge.callcontrol";
@@ -42,17 +47,28 @@ public class GBCallControlReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        GBDeviceEventCallControl.Event callCmd = GBDeviceEventCallControl.Event.values()[intent.getIntExtra("event", 0)];
+        final int ordinal = intent.getIntExtra("event", 0);
+        final GBDeviceEventCallControl.Event[] values = GBDeviceEventCallControl.Event.values();
+        if (ordinal < 0 || ordinal >= values.length) {
+            LOG.warn("Ignoring invalid call control event ordinal: {}", ordinal);
+            return;
+        }
+        GBDeviceEventCallControl.Event callCmd = values[ordinal];
 
         LOG.debug("Got call control event: {}", callCmd);
 
         if (GBApplication.isRunningPieOrLater()) {
-            handleCallCmdTelecomManager(callCmd);
+            final boolean handled = handleCallCmdTelecomManager(context, callCmd);
+            if (!handled && isVoipFallbackEligible(callCmd) && VitaBridgeVoipCallHelper.hasActiveCall()) {
+                dispatchVoipCallControl(context, callCmd);
+            }
         } else {
             switch (callCmd) {
                 case END:
                 case REJECT:
                 case START:
+                case ACCEPT:
+                    boolean handled = false;
                     try {
                         TelephonyManager telephonyManager = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
                         Class clazz = Class.forName(telephonyManager.getClass().getName());
@@ -60,12 +76,21 @@ public class GBCallControlReceiver extends BroadcastReceiver {
                         method.setAccessible(true);
                         ITelephony telephonyService = (ITelephony) method.invoke(telephonyManager);
                         if (callCmd == GBDeviceEventCallControl.Event.END || callCmd == GBDeviceEventCallControl.Event.REJECT) {
-                            telephonyService.endCall();
+                            handled = telephonyService.endCall();
                         } else {
-                            telephonyService.answerRingingCall();
+                            if (VitaBridgeVoipCallHelper.hasActiveCall()) {
+                                dispatchVoipCallControl(context, callCmd);
+                                handled = true;
+                            } else {
+                                telephonyService.answerRingingCall();
+                                handled = true;
+                            }
                         }
                     } catch (Exception e) {
                         LOG.warn("could not start or hangup call");
+                    }
+                    if (!handled && isVoipFallbackEligible(callCmd) && VitaBridgeVoipCallHelper.hasActiveCall()) {
+                        dispatchVoipCallControl(context, callCmd);
                     }
                     break;
                 default:
@@ -75,20 +100,65 @@ public class GBCallControlReceiver extends BroadcastReceiver {
 
     @RequiresApi(api = Build.VERSION_CODES.P)
     public void handleCallCmdTelecomManager(GBDeviceEventCallControl.Event callCmd) {
-        try {
-            Context context = GBApplication.getContext();
-            TelecomManager tm = (TelecomManager) context.getSystemService(Context.TELECOM_SERVICE);
+        final Context context = GBApplication.getContext();
+        final boolean handled = handleCallCmdTelecomManager(context, callCmd);
+        if (!handled && isVoipFallbackEligible(callCmd) && VitaBridgeVoipCallHelper.hasActiveCall()) {
+            dispatchVoipCallControl(context, callCmd);
+        }
+    }
 
-            if (callCmd == GBDeviceEventCallControl.Event.END || callCmd == GBDeviceEventCallControl.Event.REJECT) {
-                tm.endCall();
-            } else if (callCmd == GBDeviceEventCallControl.Event.START || callCmd == GBDeviceEventCallControl.Event.ACCEPT) {
-                tm.acceptRingingCall();
+    @RequiresApi(api = Build.VERSION_CODES.P)
+    @VisibleForTesting
+    boolean handleCallCmdTelecomManager(Context context, GBDeviceEventCallControl.Event callCmd) {
+        try {
+            TelecomManager tm = (TelecomManager) context.getSystemService(Context.TELECOM_SERVICE);
+            if (tm == null) {
+                return false;
             }
 
+            if (callCmd == GBDeviceEventCallControl.Event.END || callCmd == GBDeviceEventCallControl.Event.REJECT) {
+                return tm.endCall();
+            } else if (callCmd == GBDeviceEventCallControl.Event.START || callCmd == GBDeviceEventCallControl.Event.ACCEPT) {
+                final Boolean inCall = isInTelecomCall(tm);
+                if (Boolean.TRUE.equals(inCall)) {
+                    tm.acceptRingingCall();
+                    return true;
+                }
+                if (VitaBridgeVoipCallHelper.hasActiveCall()) {
+                    dispatchVoipCallControl(context, callCmd);
+                    return true;
+                }
+                tm.acceptRingingCall();
+                return true;
+            }
         } catch (SecurityException e) {
             LOG.warn("no permission to start or hangup call");
         } catch (Exception e) {
             LOG.warn("could not start or hangup call");
         }
+        return false;
+    }
+
+    @RequiresApi(api = Build.VERSION_CODES.P)
+    @Nullable
+    private Boolean isInTelecomCall(TelecomManager tm) {
+        try {
+            return tm.isInCall();
+        } catch (SecurityException e) {
+            LOG.debug("Cannot query TelecomManager.isInCall: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private static boolean isVoipFallbackEligible(GBDeviceEventCallControl.Event callCmd) {
+        return callCmd == GBDeviceEventCallControl.Event.END
+                || callCmd == GBDeviceEventCallControl.Event.REJECT;
+    }
+
+    private static void dispatchVoipCallControl(Context context, GBDeviceEventCallControl.Event callCmd) {
+        LOG.info("Dispatching VoIP call control event: {}", callCmd);
+        final Intent voipIntent = new Intent(NotificationListener.ACTION_CALL_CONTROL);
+        voipIntent.putExtra("event", callCmd.ordinal());
+        LocalBroadcastManager.getInstance(context).sendBroadcast(voipIntent);
     }
 }

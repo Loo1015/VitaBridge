@@ -233,7 +233,7 @@ public class SendNotificationRequest extends Request {
             }
         }
 
-        if(supportProvider.getDeviceState().supportsIncomingNumber()) {
+        if (!callSpec.isVoip() && supportProvider.getDeviceState().supportsIncomingNumber()) {
             content.add(
                     new Notifications.NotificationActionRequest.TextElement(
                             (byte) Notifications.TextType.flight,

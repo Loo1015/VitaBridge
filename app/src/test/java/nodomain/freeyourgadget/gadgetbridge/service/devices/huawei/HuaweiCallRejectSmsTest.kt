@@ -15,10 +15,13 @@ import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiState
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.HuaweiTLV
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Calls
 import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.DeviceConfig
+import nodomain.freeyourgadget.gadgetbridge.devices.huawei.packets.Notifications
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.CallSpec
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.honor.HonorAppIconSyncManager
+import nodomain.freeyourgadget.gadgetbridge.service.devices.huawei.requests.SendNotificationRequest
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -261,5 +264,92 @@ class HuaweiCallRejectSmsTest : TestBase() {
         Mockito.`when`(smsManager.divideMessage("长短信")).thenReturn(parts)
         GBDeviceEventNotificationControl.sendSmsWithManager(smsManager, "10086", "长短信")
         Mockito.verify(smsManager).sendMultipartTextMessage("10086", null, parts, null, null)
+    }
+
+    @Test
+    fun dialableSmsPhoneNumberValidatesProperly() {
+        assertTrue(HuaweiNotificationHelper.isDialableSmsPhoneNumber("13800138000"))
+        assertTrue(HuaweiNotificationHelper.isDialableSmsPhoneNumber("+86 138-0013-8000"))
+        assertTrue(HuaweiNotificationHelper.isDialableSmsPhoneNumber("(010) 12345678"))
+        assertTrue(HuaweiNotificationHelper.isDialableSmsPhoneNumber("10086"))
+
+        assertFalse(HuaweiNotificationHelper.isDialableSmsPhoneNumber(null))
+        assertFalse(HuaweiNotificationHelper.isDialableSmsPhoneNumber(""))
+        assertFalse(HuaweiNotificationHelper.isDialableSmsPhoneNumber("   "))
+        assertFalse(HuaweiNotificationHelper.isDialableSmsPhoneNumber("小明"))
+        assertFalse(HuaweiNotificationHelper.isDialableSmsPhoneNumber("Alice"))
+        assertFalse(HuaweiNotificationHelper.isDialableSmsPhoneNumber("用户1234"))
+        assertFalse(HuaweiNotificationHelper.isDialableSmsPhoneNumber("12"))
+    }
+
+    @Test
+    fun rejectCallWithSmsIgnoresNonDialableVoipNickname() {
+        GBApplication.getDeviceSpecificSharedPrefs(MAC).edit(commit = true) {
+            putBoolean(DeviceSettingsPreferenceConst.PREF_ENABLE_CALL_REJECT, true)
+        }
+        val packet = buildPlainPacket(
+            Calls.id,
+            Calls.RejectCallWithSmsResponse.id,
+            HuaweiTLV()
+                .put(0x02, "小明")
+                .put(0x03, "现在不方便接听")
+        )
+        asyncResponse.handleResponse(packet)
+        assertTrue(capturedEvents.isEmpty())
+    }
+
+    private fun getRequestPacket(req: SendNotificationRequest): HuaweiPacket {
+        val field = SendNotificationRequest::class.java.getDeclaredField("packet")
+        field.isAccessible = true
+        return field.get(req) as HuaweiPacket
+    }
+
+    private fun extractTextElements(req: SendNotificationRequest): List<HuaweiTLV> {
+        val tlv = getRequestPacket(req).tlv
+        val payload = tlv.getObject(0x84)
+        val textList = payload.getObject(0x8C)
+        return textList.getObjects(0x8D)
+    }
+
+    @Test
+    fun honorVoipIncomingCallUsesCallTypeAndOmitsIncomingNumberWhileCellularIncludesIt() {
+        state.saveExpandCapabilities(byteArrayOf(0x00, 0x00, 0x12))
+        state.saveNotificationConstraints(
+            java.nio.ByteBuffer.wrap(
+                byteArrayOf(
+                    0x00, 0x02, 0x01, 0xF8.toByte(),
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40,
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40,
+                    0x00, 0x01, 0x00, 0x02, 0x00, 0x40
+                )
+            )
+        )
+        Mockito.`when`(support.getNotificationId()).thenReturn(7.toShort())
+
+        val voipCall = CallSpec().apply {
+            command = CallSpec.CALL_INCOMING
+            isVoip = true
+            sourceAppId = "com.tencent.mm"
+            sourceName = "微信"
+            number = "张三"
+        }
+        val voipReq = SendNotificationRequest(support)
+        voipReq.buildNotificationTLVFromCallSpec(voipCall)
+        val voipPkt = getRequestPacket(voipReq)
+        assertEquals(Notifications.NotificationType.call, voipPkt.tlv.getByte(0x02))
+        val voipTypes = extractTextElements(voipReq).map { it.getByte(0x0E).toInt() and 0xFF }
+        assertFalse(voipTypes.contains(Notifications.TextType.flight))
+
+        val cellularCall = CallSpec().apply {
+            command = CallSpec.CALL_INCOMING
+            isVoip = false
+            number = "13800138000"
+        }
+        val cellularReq = SendNotificationRequest(support)
+        cellularReq.buildNotificationTLVFromCallSpec(cellularCall)
+        val cellularPkt = getRequestPacket(cellularReq)
+        assertEquals(Notifications.NotificationType.call, cellularPkt.tlv.getByte(0x02))
+        val cellularTypes = extractTextElements(cellularReq).map { it.getByte(0x0E).toInt() and 0xFF }
+        assertTrue(cellularTypes.contains(Notifications.TextType.flight))
     }
 }
