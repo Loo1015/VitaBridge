@@ -47,7 +47,7 @@ internal object VitaBridgeSettingsSearchIndex {
         FORWARDED_APPS(Area.NOTIFICATIONS, "转发应用", "Forwarded apps", "白名单 黑名单 通知应用 whitelist blacklist"),
         CALLS(Area.NOTIFICATIONS, "来电提醒", "Incoming calls", "电话 短信 call notification", Destination.NOTIFICATION_ROW),
         VOIP(Area.NOTIFICATIONS, "应用通话提醒", "App call alerts", "微信语音 语音通话 视频通话 应用语音通话提醒 VoIP voice calls", Destination.NOTIFICATION_ROW),
-        CALL_MUTE_PHONE(Area.NOTIFICATIONS, "来电静音时同步静音手机", "Silence phone on device call mute", "停止震动 静音来电 运营商来电 手机静音 情景模式 call mute silence ringer vibrate cellular", Destination.NOTIFICATION_ROW),
+        CALL_MUTE_PHONE(Area.NOTIFICATIONS, "来电静音时同步静音手机", "Silence phone on call mute", "停止震动 静音来电 运营商来电 手机静音 情景模式 call mute silence ringer vibrate cellular", Destination.NOTIFICATION_ROW),
         SCREEN_ON(Area.NOTIFICATIONS, "亮屏时不推送", "Pause while screen is on", "亮屏不推 锁屏 notification screen on", Destination.NOTIFICATION_ROW),
         PHONE_DND(Area.NOTIFICATIONS, "手机勿扰时不推送", "Silence during phone Do Not Disturb", "勿扰 勿扰模式 免打扰 定时勿扰 睡眠模式 do not disturb dnd scheduled zen mode", Destination.NOTIFICATION_ROW),
         PUSH_HOURS(Area.NOTIFICATIONS, "允许推送时段", "Allowed notification hours", "勿扰 免打扰 静默 quiet hours do not disturb DND", Destination.NOTIFICATION_ROW),
