@@ -164,31 +164,6 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
             ),
         )
 
-        val (labCard, labRows) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.SURFACE)
-        labCard.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            marginStart = dp(16)
-            marginEnd = dp(16)
-            bottomMargin = dp(8)
-        }
-        labRows.addView(
-            VitaBridgeRows.row(
-                context = this,
-                title = getString(R.string.vb_debug_lab_entry_title),
-                subtitle = getString(R.string.vb_debug_lab_entry_sub),
-                badge = VitaBridgeRows.IconBadge(
-                    iconRes = R.drawable.ic_vb_code,
-                    iconColorRes = R.color.vb_teal_ink,
-                    bgColorRes = R.color.vb_teal_tint,
-                ),
-                showChevron = true,
-                onClick = { startActivity(VitaBridgeDebugUiLabActivity.createIntent(this)) },
-            ).root,
-        )
-        content.addView(labCard)
-
         bodyContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -313,12 +288,12 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val counts = listOf(4, 3, 2, 1, 0)
+        val counts = listOf(6, 5, 4, 3, 2, 1, 0)
         counts.forEachIndexed { idx, count ->
-            val label = if (count == 3) {
-                getString(R.string.vb_dev_sandbox_count_chip_3)
-            } else {
-                getString(R.string.vb_dev_sandbox_count_chip, count)
+            val label = when (count) {
+                5 -> getString(R.string.vb_dev_sandbox_count_chip_5)
+                3 -> getString(R.string.vb_dev_sandbox_count_chip_3)
+                else -> getString(R.string.vb_dev_sandbox_count_chip, count)
             }
             val active = wearableTileKeys.size == count
             bar.addView(
@@ -1122,6 +1097,30 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
             iconRes = R.drawable.ic_vb_battery,
             progressFraction = 0.82f,
         )
+        "widgets" -> StitchedTileUiModel(
+            key = "widgets",
+            title = getString(R.string.vb_devices_tiles_widgets),
+            subtitle = getString(R.string.vb_devices_tiles_widgets_sub),
+            iconRes = R.drawable.ic_dashboard,
+        )
+        "display_items" -> StitchedTileUiModel(
+            key = "display_items",
+            title = getString(R.string.vb_devices_tiles_display_items),
+            subtitle = getString(R.string.vb_devices_tiles_display_items_sub),
+            iconRes = R.drawable.ic_vb_edit,
+        )
+        "calendar" -> StitchedTileUiModel(
+            key = "calendar",
+            title = getString(R.string.vb_devices_tiles_calendar),
+            subtitle = getString(R.string.vb_devices_tiles_calendar_sub),
+            iconRes = R.drawable.ic_vb_cal,
+        )
+        "notifications" -> StitchedTileUiModel(
+            key = "notifications",
+            title = getString(R.string.vb_devices_tiles_device_notifications),
+            subtitle = getString(R.string.vb_devices_tiles_device_notifications_sub),
+            iconRes = R.drawable.ic_notifications,
+        )
         "settings" -> StitchedTileUiModel(
             key = "settings",
             title = getString(R.string.vb_devices_tiles_reminders),
@@ -1170,7 +1169,18 @@ class VitaBridgeDevicesSandboxActivity : AppCompatActivity() {
         const val PRESET_EDGES = "edges"
         private val ALL_PRESETS = listOf(PRESET_ALL, PRESET_TILES, PRESET_AUDIO, PRESET_EDGES)
         private val DEFAULT_WEARABLE_KEYS = listOf("alarms", "watchfaces", "find", "battery")
-        private val ALL_SANDBOX_TILE_KEYS = listOf("alarms", "watchfaces", "find", "battery", "settings", "details")
+        private val ALL_SANDBOX_TILE_KEYS = listOf(
+            "alarms",
+            "watchfaces",
+            "find",
+            "battery",
+            "widgets",
+            "display_items",
+            "calendar",
+            "notifications",
+            "settings",
+            "details",
+        )
 
         fun createIntent(context: Context, preset: String = PRESET_ALL): Intent =
             Intent(context, VitaBridgeDevicesSandboxActivity::class.java).apply {

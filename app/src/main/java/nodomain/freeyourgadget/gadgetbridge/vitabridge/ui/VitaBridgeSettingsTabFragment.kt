@@ -300,6 +300,9 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
 
         val settings = VitaBridgeSettingsPage(ctx, binding.vbSettingsSections)
         page = settings
+        if (BuildConfig.DEBUG) {
+            invokeSettingsDebugHook(ctx, settings, binding.vbSettingsSections)
+        }
         buildDailyServices(settings)
         buildHealth(settings)
         buildPreferences(settings)
@@ -307,9 +310,6 @@ class VitaBridgeSettingsTabFragment : Fragment(), VitaBridgeScrollableTab {
         aboutSummary = navRow(settings, footer, Entry.ABOUT, getString(R.string.vb_settings_about_hint))
         settings.divider(footer)
         navRow(settings, footer, Entry.ADVANCED, getString(R.string.vb_settings_advanced_hint))
-        if (BuildConfig.DEBUG) {
-            invokeSettingsDebugHook(ctx, settings, footer)
-        }
 
         val resultKey = VitaBridgeSettingsSearchActivity.EXTRA_ENTRY
         parentFragmentManager.setFragmentResultListener(resultKey, viewLifecycleOwner) { _, result ->

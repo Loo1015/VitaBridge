@@ -5,7 +5,7 @@
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDevicesSandboxActivity"
             android:exported="false"
             android:label="@string/vb_dev_sandbox_title"
-            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+            android:parentActivityName="nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDebugUiLabActivity" />
         <activity
             android:name="nodomain.freeyourgadget.gadgetbridge.vitabridge.debug.VitaBridgeDebugUiLabActivity"
             android:exported="false"

@@ -5,6 +5,7 @@
     <string translatable="false" name="title_activity_controlcenter">VitaBridge Dev</string>
 
     <string name="vb_dev_sandbox_chip">DEV</string>
+    <string name="vb_dev_debug_chip">Debug</string>
     <string name="vb_dev_sandbox_title">Devices UI Sandbox</string>
     <string name="vb_dev_sandbox_subtitle">Interactive stitched-module showcase (Debug only)</string>
     <string name="vb_dev_sandbox_card_header">Debug Test Entries</string>
@@ -13,7 +14,7 @@
     <string name="vb_dev_sandbox_preset_all">Full Ecosystem</string>
     <string name="vb_dev_sandbox_preset_all_sub">Wearable 4-tile + ANC Earbuds quick controls &amp; 3-way battery + Scale wake</string>
     <string name="vb_dev_sandbox_preset_tiles">Tiles &amp; 2+1 Edit</string>
-    <string name="vb_dev_sandbox_preset_tiles_sub">Switch 4/3/2/1/0 tiles, drag reorder, add &amp; remove interactively</string>
+    <string name="vb_dev_sandbox_preset_tiles_sub">Switch 6/5/4/3/2/1/0 tiles, drag reorder, add &amp; remove interactively</string>
     <string name="vb_dev_sandbox_preset_audio">Audio Quick Controls</string>
     <string name="vb_dev_sandbox_preset_audio_sub">ToggleGroup, Switch, Picker, Slider &amp; 3-way / 2-way battery edge cases</string>
     <string name="vb_dev_sandbox_preset_edges">States &amp; Edge Cases</string>
@@ -28,11 +29,12 @@
     <string name="vb_dev_sandbox_enter_edit">Edit Tiles</string>
     <string name="vb_dev_sandbox_exit_edit">Done</string>
     <string name="vb_dev_sandbox_pick_tile_title">Add Sandbox Tile</string>
-    <string name="vb_dev_sandbox_pick_tile_sub">Up to 4 stitched tiles per device</string>
+    <string name="vb_dev_sandbox_pick_tile_sub">Up to 6 stitched tiles per device</string>
     <string name="vb_dev_sandbox_reset_hint">Reset to 4 default tiles</string>
     <string name="vb_dev_sandbox_saved_hint">Saved sandbox tile layout</string>
     <string name="vb_dev_sandbox_clicked_toast">Tapped: %1$s</string>
     <string name="vb_dev_sandbox_count_chip">%1$d tiles</string>
+    <string name="vb_dev_sandbox_count_chip_5">5 (2+2+1)</string>
     <string name="vb_dev_sandbox_count_chip_3">3 (2+1)</string>
     <string name="vb_dev_sandbox_ref_header">Geometry Reference (3 / 1 tiles)</string>
 
@@ -43,10 +45,33 @@
     <string name="vb_dev_sandbox_alarm_partial">3 alarms · 1 active</string>
     <string name="vb_dev_sandbox_alarm_partial_expanded">3 alarms · 1 active · Next 07:30</string>
 
-    <string name="vb_debug_lab_entry_title">Debug · UI Test Lab</string>
-    <string name="vb_debug_lab_entry_sub">1-tap launcher for all UI acceptance screens (Debug only)</string>
-    <string name="vb_debug_lab_title">UI Test Lab</string>
+    <string name="vb_debug_lab_entry_title">Debug Lab</string>
+    <string name="vb_debug_lab_entry_sub">Unified UI &amp; multi-brand mock test hub (Debug only)</string>
+    <string name="vb_debug_lab_title">Debug Lab</string>
     <string name="vb_debug_lab_subtitle">All visual &amp; multi-brand preview entries (Debug only)</string>
+    <string name="vb_debug_lab_collapsed_count">%1$d entries · Tap to expand</string>
+
+    <string name="vb_debug_lab_sec_r2">Route 2 · Latest Mock Test Entries</string>
+    <string name="vb_debug_lab_r2_tiles_sandbox">6-Slot Devices Tile Sandbox</string>
+    <string name="vb_debug_lab_r2_tiles_sandbox_sub">Switch 6/5/4/3/2/1/0 tiles, drag reorder, add &amp; remove</string>
+    <string name="vb_debug_lab_r2_brand_tiles">Multi-Brand Shortcut Tile Manager</string>
+    <string name="vb_debug_lab_r2_brand_tiles_sub">Preview live capability-filtered shortcuts across 5 ecosystems</string>
+    <string name="vb_debug_lab_r2_brand_sheet_title">Choose Simulated Device</string>
+    <string name="vb_debug_lab_r2_brand_sheet_sub">Opens the real tile manager sheet with that brand\'s capabilities</string>
+    <string name="vb_debug_lab_r2_display_items">Xiaomi Band 8 Pro · Display Items</string>
+    <string name="vb_debug_lab_r2_display_items_sub">11 mock menu items with brand-neutral icons &amp; drag sort</string>
+    <string name="vb_debug_lab_r2_widget_screens">Xiaomi Band 8 Pro · Device Widgets</string>
+    <string name="vb_debug_lab_r2_widget_screens_sub">3 seeded widget screens with miniature layout previews &amp; slot icons</string>
+    <string name="vb_debug_lab_r2_motion">Press Feedback &amp; Disclosure Playground</string>
+    <string name="vb_debug_lab_r2_motion_sub">Test restrained press tints, button tones &amp; smooth expand/collapse</string>
+    <string name="vb_debug_lab_r2_motion_sheet_title">Interaction Playground</string>
+    <string name="vb_debug_lab_r2_motion_sheet_sub">Restrained press feedback and animated disclosures</string>
+    <string name="vb_debug_lab_r2_motion_disclosure_1">Smooth Disclosure · Network Rules</string>
+    <string name="vb_debug_lab_r2_motion_disclosure_1_sub">Tap to animate height, alpha and chevron rotation</string>
+    <string name="vb_debug_lab_r2_motion_disclosure_2">Smooth Disclosure · Sync Details</string>
+    <string name="vb_debug_lab_r2_motion_disclosure_2_sub">Verify zero jump or clipping inside bottom sheets</string>
+
+    <string name="vb_debug_lab_sec_core">Core Sandbox &amp; Tools</string>
     <string name="vb_debug_lab_status_paired">%1$d paired device(s) detected · Entries prefer matching hardware and safely fall back to mock devices.</string>
     <string name="vb_debug_lab_status_mock_only">No paired hardware · All entries use safe synthetic mock devices with zero crash risk.</string>
     <string name="vb_debug_lab_no_paired_device">No paired device found. Pair a device or use the mock previews below.</string>
@@ -119,7 +144,7 @@
     <string name="vb_debug_lab_s2_huawei_sub">HONORBAND10 with seeded synthetic capabilities (00:DB:00:00:00:10)</string>
     <string name="vb_debug_lab_s2_xiaomi">Xiaomi Smart Band 8 Pro Mock · Hardware Settings</string>
     <string name="vb_debug_lab_s2_xiaomi_sub">MIBAND8PRO · verify Issue #11 Display screen &amp; Xiaomi groups</string>
-    <string name="vb_debug_lab_xiaomi_display_items_labels">Status,Heart rate,SpO2,Weather,Workout,Settings</string>
+    <string name="vb_debug_lab_xiaomi_display_items_labels">Status,Heart rate,SpO2,Sleep,Stress,Weather,Workout,Alarm,Calendar,Music,Settings</string>
     <string name="vb_debug_lab_s2_amazfit">Amazfit / ZeppOS Watch Mock · Hardware Settings</string>
     <string name="vb_debug_lab_s2_amazfit_sub">AMAZFITBALANCE · ZeppOS settings grouping preview</string>
     <string name="vb_debug_lab_s2_scale">Smart Body Scale Mock · Hardware Settings</string>

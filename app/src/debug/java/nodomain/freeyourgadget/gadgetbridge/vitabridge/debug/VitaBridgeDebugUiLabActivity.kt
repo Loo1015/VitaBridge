@@ -24,6 +24,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -35,6 +36,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,9 +55,11 @@ import nodomain.freeyourgadget.gadgetbridge.activities.app_specific_notification
 import nodomain.freeyourgadget.gadgetbridge.adapter.AppSpecificNotificationSettingsAppListAdapter
 import nodomain.freeyourgadget.gadgetbridge.activities.appmanager.AppManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.audiorecordings.AudioRecordingsActivity
+import nodomain.freeyourgadget.gadgetbridge.activities.debug.DebugActivityV2
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsPreferenceConst
 import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSettingsUtils
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettingsScreen
 import nodomain.freeyourgadget.gadgetbridge.activities.files.FileManagerActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.files.FtpFileBrowserActivity
 import nodomain.freeyourgadget.gadgetbridge.activities.files.TextFileViewerActivity
@@ -94,12 +98,14 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDeviceMusicPlaylist
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind
 import nodomain.freeyourgadget.gadgetbridge.model.BatteryState
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
+import nodomain.freeyourgadget.gadgetbridge.proto.xiaomi.XiaomiSystem
 import nodomain.freeyourgadget.gadgetbridge.service.devices.huami.zeppos.services.ZeppOsConfigService
 import nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.XiaomiPreferences
 import nodomain.freeyourgadget.gadgetbridge.service.ftp.WifiFtpSession
 import nodomain.freeyourgadget.gadgetbridge.service.wifi.WifiSessionNotification
 import nodomain.freeyourgadget.gadgetbridge.service.wifi.WifiSessionRegistry
 import nodomain.freeyourgadget.gadgetbridge.util.AndroidUtils
+import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.internethelper.InternetHelperFtpClient
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeHttp
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgePrefs
@@ -108,11 +114,13 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.VitaBridgeSecretStore
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnostics
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.diagnostics.VitaBridgeDiagnosticsActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeAboutActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeBottomSheet
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeCalendarSheet
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeEnergyDetailActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeMetricDetailActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeMotion
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgePageScaffold
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity
@@ -120,7 +128,9 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsSear
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeStatusLampRules
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeTodayLayoutEngine.TodayCardId
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWeightDetailActivity
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.devices.VitaBridgeDeviceTileManageSheet
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -185,7 +195,62 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
 
         val demoOn = VitaBridgeDebugPreviewData.isEnabled(this)
         addSection(
-            R.string.vb_debug_lab_sec_0,
+            R.string.vb_debug_lab_sec_r2,
+            listOf(
+                LabEntry(
+                    R.string.vb_debug_lab_r2_tiles_sandbox,
+                    R.string.vb_debug_lab_r2_tiles_sandbox_sub,
+                    R.drawable.ic_vb_edit,
+                ) {
+                    startActivity(
+                        VitaBridgeDevicesSandboxActivity.createIntent(
+                            this,
+                            VitaBridgeDevicesSandboxActivity.PRESET_TILES,
+                        ),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_r2_brand_tiles,
+                    R.string.vb_debug_lab_r2_brand_tiles_sub,
+                    R.drawable.ic_vb_tab_devices,
+                ) {
+                    showMultiBrandTileManagerSheet()
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_r2_display_items,
+                    R.string.vb_debug_lab_r2_display_items_sub,
+                    R.drawable.ic_device_display,
+                ) {
+                    DeviceSettingsActivity.startScreen(
+                        this,
+                        resolveXiaomiMockSeeded(),
+                        DeviceSpecificSettingsScreen.DISPLAY.key,
+                        HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE,
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_r2_widget_screens,
+                    R.string.vb_debug_lab_r2_widget_screens_sub,
+                    R.drawable.ic_dashboard,
+                ) {
+                    startActivity(
+                        Intent(this, WidgetScreensListActivity::class.java)
+                            .putExtra(GBDevice.EXTRA_DEVICE, resolveXiaomiMockSeeded()),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_debug_lab_r2_motion,
+                    R.string.vb_debug_lab_r2_motion_sub,
+                    R.drawable.ic_vb_sliders,
+                ) {
+                    showInteractionPlaygroundSheet()
+                },
+            ),
+            collapsible = false,
+        )
+
+        addSection(
+            R.string.vb_debug_lab_sec_core,
             listOf(
                 LabEntry(
                     R.string.vb_debug_lab_s0_demo_toggle,
@@ -206,6 +271,34 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                         recreate()
                     }
                 },
+                LabEntry(
+                    R.string.vb_debug_lab_s0_devices_sandbox,
+                    R.string.vb_debug_lab_s0_devices_sandbox_sub,
+                    R.drawable.ic_vb_tab_devices,
+                ) {
+                    startActivity(
+                        VitaBridgeDevicesSandboxActivity.createIntent(
+                            this,
+                            VitaBridgeDevicesSandboxActivity.PRESET_ALL,
+                        ),
+                    )
+                },
+                LabEntry(
+                    R.string.vb_dev_sandbox_upstream_debug,
+                    R.string.vb_dev_sandbox_upstream_debug_sub,
+                    R.drawable.ic_vb_code,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ) {
+                    startActivity(Intent(this, DebugActivityV2::class.java))
+                },
+            ),
+            collapsible = false,
+        )
+
+        addSection(
+            R.string.vb_debug_lab_sec_0,
+            listOf(
                 LabEntry(
                     R.string.vb_debug_lab_s0_today,
                     R.string.vb_debug_lab_s0_today_sub,
@@ -375,6 +468,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     triggerSimulatedDiagnosticsAutoSealPrompt()
                 },
             ),
+            collapsible = true,
         )
 
         addSection(
@@ -407,6 +501,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     startActivity(Intent(this, VitaBridgeSettingsSearchActivity::class.java))
                 },
             ),
+            collapsible = true,
         )
 
         addSection(
@@ -460,6 +555,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     DeviceSettingsActivity.start(this, dev)
                 },
             ),
+            collapsible = true,
         )
 
         addSection(
@@ -563,6 +659,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     )
                 },
             ),
+            collapsible = true,
         )
 
         addSection(
@@ -715,6 +812,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     launchWithingsCalibration()
                 },
             ),
+            collapsible = true,
         )
 
         addSection(
@@ -960,6 +1058,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     )
                 },
             ),
+            collapsible = true,
         )
 
         addSection(
@@ -1001,6 +1100,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                     openMainTab(getString(R.string.vb_tab_settings))
                 },
             ),
+            collapsible = true,
         )
     }
 
@@ -1024,15 +1124,51 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
         }
     }
 
-    private fun addSection(@StringRes titleRes: Int, entries: List<LabEntry>) {
-        content.addView(VitaBridgeSurfaces.sectionHeader(this, getString(titleRes)))
-        val (card, rows) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.SURFACE)
+    private fun addSection(
+        @StringRes titleRes: Int,
+        entries: List<LabEntry>,
+        collapsible: Boolean = false,
+    ) {
+        if (!collapsible) {
+            content.addView(VitaBridgeSurfaces.sectionHeader(this, getString(titleRes)))
+            val (card, rows) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.SURFACE)
+            appendLabEntries(rows, entries)
+            content.addView(card)
+            return
+        }
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(
+            this,
+            VitaBridgeSurfaces.Level.SURFACE,
+            topMarginDp = 12,
+        )
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isVisible = false
+        }
+        val arrow = VitaBridgeRows.chevron(this, marginStartDp = 6).apply { rotation = 90f }
+        val header = VitaBridgeRows.row(
+            context = this,
+            title = getString(titleRes),
+            subtitle = getString(R.string.vb_debug_lab_collapsed_count, entries.size),
+            trailing = arrow,
+            showChevron = false,
+        ) {
+            VitaBridgeMotion.toggleExpand(body, !body.isVisible, arrow)
+        }
+        rows.addView(header.root)
+        body.addView(VitaBridgeSurfaces.divider(this))
+        appendLabEntries(body, entries)
+        rows.addView(body)
+        content.addView(card)
+    }
+
+    private fun appendLabEntries(container: LinearLayout, entries: List<LabEntry>) {
         entries.forEachIndexed { index, entry ->
             if (index > 0) {
-                VitaBridgeSurfaces.addDivider(rows)
+                VitaBridgeSurfaces.addDivider(container)
             }
             val label = getString(entry.titleRes)
-            rows.addView(
+            container.addView(
                 VitaBridgeRows.row(
                     context = this,
                     title = label,
@@ -1047,7 +1183,148 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                 ).root,
             )
         }
-        content.addView(card)
+    }
+
+    private fun showMultiBrandTileManagerSheet() {
+        val sheet = VitaBridgeBottomSheet.create(
+            context = this,
+            title = getString(R.string.vb_debug_lab_r2_brand_sheet_title),
+            subtitle = getString(R.string.vb_debug_lab_r2_brand_sheet_sub),
+            scrollable = true,
+        )
+        val (card, rows) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.NESTED)
+        data class BrandChoice(
+            val name: String,
+            val desc: String,
+            @DrawableRes val iconRes: Int,
+            val provider: () -> GBDevice,
+        )
+        val brands = listOf(
+            BrandChoice("Xiaomi Smart Band 8 Pro", "Band · Display Items, Widgets, Health, Calendar", R.drawable.ic_vb_tab_devices) {
+                resolveXiaomiMockSeeded()
+            },
+            BrandChoice("HONOR Band 10", "Band · Watchfaces, HR Zones, Calendar, Health", R.drawable.ic_vb_watchface) {
+                resolveHuaweiMockSeeded()
+            },
+            BrandChoice("soundcore Sport X20", "Earbuds · Touch Controls, Multipoint, Audio", R.drawable.ic_vb_earbuds) {
+                resolveSoundcoreMock()
+            },
+            BrandChoice("Amazfit Balance", "Watch · Display Items, Music, Loyalty, Health", R.drawable.ic_vb_tab_devices) {
+                resolveAmazfitMockSeeded()
+            },
+            BrandChoice("Garmin fenix 7", "Watch · Templates, Calendar, Date & Time", R.drawable.ic_vb_run) {
+                resolveGarminMockSeeded()
+            },
+        )
+        brands.forEachIndexed { index, (name, desc, iconRes, provider) ->
+            if (index > 0) rows.addView(VitaBridgeSurfaces.divider(this))
+            rows.addView(
+                VitaBridgeRows.row(
+                    context = this,
+                    title = name,
+                    subtitle = desc,
+                    badge = VitaBridgeRows.IconBadge(
+                        iconRes = iconRes,
+                        iconColorRes = R.color.vb_teal_ink,
+                        bgColorRes = R.color.vb_teal_tint,
+                    ),
+                    showChevron = true,
+                    onClick = {
+                        sheet.dialog.dismiss()
+                        VitaBridgeDeviceTileManageSheet.show(this, provider())
+                    },
+                ).root,
+            )
+        }
+        sheet.body.addView(card)
+        sheet.show()
+    }
+
+    private fun showInteractionPlaygroundSheet() {
+        val dp = { v: Int -> VitaBridgeUiMode.dp(this, v) }
+        val sheet = VitaBridgeBottomSheet.create(
+            context = this,
+            title = getString(R.string.vb_debug_lab_r2_motion_sheet_title),
+            subtitle = getString(R.string.vb_debug_lab_r2_motion_sheet_sub),
+            scrollable = true,
+        )
+        val (btnCard, btnRows) = VitaBridgeSurfaces.cardContainer(this, VitaBridgeSurfaces.Level.NESTED)
+        val btnWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        listOf(
+            "Primary" to VitaBridgeButtons.Tone.PRIMARY,
+            "Secondary" to VitaBridgeButtons.Tone.SECONDARY,
+            "Tonal" to VitaBridgeButtons.Tone.TONAL,
+            "Danger" to VitaBridgeButtons.Tone.DANGER_TONAL,
+        ).forEachIndexed { idx, (label, tone) ->
+            btnWrap.addView(
+                VitaBridgeButtons.rowCapsule(
+                    this,
+                    label,
+                    tone = tone,
+                    horizontalPaddingDp = 12,
+                    onClick = { Toast.makeText(this, label, Toast.LENGTH_SHORT).show() },
+                ).apply {
+                    if (idx > 0) {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { marginStart = dp(6) }
+                    }
+                },
+            )
+        }
+        btnRows.addView(btnWrap)
+        sheet.body.addView(btnCard)
+
+        fun addDisclosure(titleRes: Int, subRes: Int, bodyText: String) {
+            val (card, rows) = VitaBridgeSurfaces.cardContainer(
+                this,
+                VitaBridgeSurfaces.Level.NESTED,
+                topMarginDp = 12,
+            )
+            val body = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                isVisible = false
+            }
+            val arrow = VitaBridgeRows.chevron(this, marginStartDp = 6).apply { rotation = 90f }
+            rows.addView(
+                VitaBridgeRows.row(
+                    context = this,
+                    title = getString(titleRes),
+                    subtitle = getString(subRes),
+                    trailing = arrow,
+                    showChevron = false,
+                ) {
+                    VitaBridgeMotion.toggleExpand(body, !body.isVisible, arrow)
+                }.root,
+            )
+            body.addView(VitaBridgeSurfaces.divider(this))
+            body.addView(
+                TextView(this).apply {
+                    text = bodyText
+                    textSize = 13f
+                    setTextColor(ContextCompat.getColor(this@VitaBridgeDebugUiLabActivity, R.color.vb_ink2))
+                    setPadding(dp(16), dp(12), dp(16), dp(14))
+                },
+            )
+            rows.addView(body)
+            sheet.body.addView(card)
+        }
+
+        addDisclosure(
+            R.string.vb_debug_lab_r2_motion_disclosure_1,
+            R.string.vb_debug_lab_r2_motion_disclosure_1_sub,
+            "All rows use quiet pressed tint transitions instead of large RippleDrawable splashes. Expand/collapse animates height and alpha smoothly with FastOutSlowInInterpolator.",
+        )
+        addDisclosure(
+            R.string.vb_debug_lab_r2_motion_disclosure_2,
+            R.string.vb_debug_lab_r2_motion_disclosure_2_sub,
+            "clipChildren remains strictly enabled on scrolling containers and bottom sheets so rows never bleed into rounded card headers or system bars.",
+        )
+        sheet.show()
     }
 
     private fun safeLaunch(label: String, action: () -> Unit) {
@@ -1188,6 +1465,19 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
         )
     }
 
+    private fun resolveSoundcoreMock(): GBDevice = buildMockDevice(
+        address = MOCK_MAC_SOUNDCORE,
+        name = "soundcore Sport X20",
+        alias = "soundcore Sport X20 (Mock)",
+        type = DeviceType.SOUNDCORE_SPORT_X20,
+        firmware = "4.12",
+        model = "A3968",
+        batteryLevel = 84,
+        batteryVoltage = 4.10f,
+        extraLevels = intArrayOf(92, 95),
+        extraVoltages = floatArrayOf(4.14f, 4.16f),
+    )
+
     private fun resolveEarbudsMock(): GBDevice {
         val real = runCatching {
             GBApplication.app().deviceManager.devices.firstOrNull {
@@ -1296,9 +1586,73 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
     private fun seedMockXiaomiCapabilities() {
         runCatching {
             val prefs = GBApplication.getDeviceSpecificSharedPrefs(MOCK_MAC_XIAOMI_BAND)
-            if (prefs.getBoolean(DEBUG_SEED_V1_KEY, false)) return
+            if (prefs.getBoolean(DEBUG_SEED_V2_KEY, false)) return
+            val partsBuilder = XiaomiSystem.WidgetParts.newBuilder()
+            fun part(type: Int, id: Int, title: String, function: Int = 0): XiaomiSystem.WidgetPart =
+                XiaomiSystem.WidgetPart.newBuilder()
+                    .setType(type)
+                    .setId(id)
+                    .setFunction(function)
+                    .setTitle(title)
+                    .build()
+                    .also { partsBuilder.addWidgetPart(it) }
+
+            // SMALL (type 1)
+            val smHr = part(1, 1, "Heart rate")
+            val smSpo2 = part(1, 2, "SpO2")
+            part(1, 3, "Stress")
+            part(1, 4, "Alarm")
+            part(1, 5, "Music")
+            part(1, 6, "Workout", function = 16)
+            // WIDE (type 2)
+            val wWeather = part(2, 7, "Weather")
+            part(2, 8, "Calendar")
+            part(2, 9, "Sleep")
+            // LARGE (type 4)
+            val lgActivity = part(4, 10, "Activity")
+            part(4, 11, "Weather")
+            val lgSleep = part(4, 12, "Sleep")
+            part(4, 13, "Heart rate")
+            part(4, 14, "Workout", function = 16)
+            // PORTRAIT_LARGE (type 5)
+            part(5, 15, "Weather")
+            part(5, 16, "Activity")
+            val pCalendar = part(5, 17, "Calendar")
+
+            val screensBuilder = XiaomiSystem.WidgetScreens.newBuilder()
+                .setIsFullList(1)
+                .setWidgetsCapabilities(
+                    XiaomiSystem.WidgetsCapabilities.newBuilder()
+                        .setMinWidgets(1)
+                        .setMaxWidgets(5)
+                        .setSupportedLayoutStyles(31744),
+                )
+                .addWidgetScreen(
+                    XiaomiSystem.WidgetScreen.newBuilder()
+                        .setId(1)
+                        .setLayout(4096) // TOP_1_BOT_2X2
+                        .addWidgetPart(wWeather)
+                        .addWidgetPart(lgActivity),
+                )
+                .addWidgetScreen(
+                    XiaomiSystem.WidgetScreen.newBuilder()
+                        .setId(2)
+                        .setLayout(1024) // TOP_2_BOT_2X2
+                        .addWidgetPart(smHr)
+                        .addWidgetPart(smSpo2)
+                        .addWidgetPart(lgSleep),
+                )
+                .addWidgetScreen(
+                    XiaomiSystem.WidgetScreen.newBuilder()
+                        .setId(3)
+                        .setLayout(16384) // TWO_BY_THREE_SINGLE
+                        .addWidgetPart(pCalendar),
+                )
+
             prefs.edit {
                 putBoolean(DEBUG_SEED_V1_KEY, true)
+                putBoolean(DEBUG_SEED_V2_KEY, true)
+                putInt(XiaomiPreferences.PREF_ALARM_SLOTS, 10)
                 putBoolean(XiaomiPreferences.FEAT_WEAR_MODE, true)
                 putBoolean(XiaomiPreferences.FEAT_DISPLAY_ITEMS, true)
                 putBoolean(XiaomiPreferences.FEAT_WIDGETS, true)
@@ -1320,11 +1674,20 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
                 putInt(XiaomiPreferences.PREF_CANNED_MESSAGES_MAX, 4)
                 putString(
                     DeviceSettingsUtils.getPrefPossibleValuesKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE),
-                    "1,2,3,4,5,6",
+                    "1,2,3,4,5,6,7,8,9,10,11",
                 )
                 putString(
                     DeviceSettingsUtils.getPrefPossibleValueLabelsKey(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE),
                     getString(R.string.vb_debug_lab_xiaomi_display_items_labels),
+                )
+                putString(HuamiConst.PREF_DISPLAY_ITEMS_SORTABLE, "1,2,3,4,6,7,11")
+                putString(
+                    XiaomiPreferences.PREF_WIDGET_PARTS,
+                    GB.hexdump(partsBuilder.build().toByteArray()),
+                )
+                putString(
+                    XiaomiPreferences.PREF_WIDGET_SCREENS,
+                    GB.hexdump(screensBuilder.build().toByteArray()),
                 )
                 putString(
                     DeviceSettingsUtils.getPrefPossibleValuesKey(DeviceSettingsPreferenceConst.PREF_TRANSLITERATION_LANGUAGES),
@@ -1731,6 +2094,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
 
     companion object {
         private const val DEBUG_SEED_V1_KEY = "vb_debug_seed_v1"
+        private const val DEBUG_SEED_V2_KEY = "vb_debug_seed_v2"
         private const val MOCK_MAC_HUAWEI = "00:DB:00:00:00:10"
         private const val MOCK_MAC_XIAOMI_BAND = "00:DB:00:00:00:11"
         private const val MOCK_MAC_AMAZFIT = "00:DB:00:00:00:12"
@@ -1744,6 +2108,7 @@ class VitaBridgeDebugUiLabActivity : AppCompatActivity() {
         private const val MOCK_MAC_QHYBRID = "00:DB:00:00:00:1A"
         private const val MOCK_MAC_WITHINGS = "00:DB:00:00:00:1B"
         private const val MOCK_MAC_WENA3 = "00:DB:00:00:00:1C"
+        private const val MOCK_MAC_SOUNDCORE = "00:DB:00:00:00:1D"
 
         fun createIntent(context: Context): Intent =
             Intent(context, VitaBridgeDebugUiLabActivity::class.java)

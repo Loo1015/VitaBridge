@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vb_dev_sandbox_chip">测试</string>
+    <string name="vb_dev_debug_chip">调试</string>
     <string name="vb_dev_sandbox_title">设备页 UI 测试沙盒</string>
     <string name="vb_dev_sandbox_subtitle">微缝拼接与交互沙盒（仅测试包可见）</string>
     <string name="vb_dev_sandbox_card_header">开发者测试入口</string>
@@ -9,7 +10,7 @@
     <string name="vb_dev_sandbox_preset_all">全生态拼接</string>
     <string name="vb_dev_sandbox_preset_all_sub">穿戴 4 磁贴 + 降噪耳机快控/三电量 + 体脂秤唤醒态</string>
     <string name="vb_dev_sandbox_preset_tiles">上二下一与编辑</string>
-    <string name="vb_dev_sandbox_preset_tiles_sub">一键切 4/3/2/1/0 磁贴，长按拖拽排序与增删体验</string>
+    <string name="vb_dev_sandbox_preset_tiles_sub">一键切 6/5/4/3/2/1/0 磁贴，长按拖拽排序与增删体验</string>
     <string name="vb_dev_sandbox_preset_audio">耳机快控矩阵</string>
     <string name="vb_dev_sandbox_preset_audio_sub">分段、开关、选择弹窗、滑块与三路/双路电量边界</string>
     <string name="vb_dev_sandbox_preset_edges">状态与边界压测</string>
@@ -24,11 +25,12 @@
     <string name="vb_dev_sandbox_enter_edit">编辑磁贴</string>
     <string name="vb_dev_sandbox_exit_edit">完成编辑</string>
     <string name="vb_dev_sandbox_pick_tile_title">添加沙盒磁贴</string>
-    <string name="vb_dev_sandbox_pick_tile_sub">每台设备最多展示 4 个微缝磁贴</string>
+    <string name="vb_dev_sandbox_pick_tile_sub">每台设备最多展示 6 个微缝磁贴</string>
     <string name="vb_dev_sandbox_reset_hint">已重置为默认 4 磁贴</string>
     <string name="vb_dev_sandbox_saved_hint">已保存当前沙盒布局</string>
     <string name="vb_dev_sandbox_clicked_toast">已点击：%1$s</string>
     <string name="vb_dev_sandbox_count_chip">%1$d 磁贴</string>
+    <string name="vb_dev_sandbox_count_chip_5">5 磁贴 (上4下1)</string>
     <string name="vb_dev_sandbox_count_chip_3">3 磁贴 (上2下1)</string>
     <string name="vb_dev_sandbox_ref_header">圆角与跨列参考（3 / 1 磁贴）</string>
 
@@ -39,10 +41,33 @@
     <string name="vb_dev_sandbox_alarm_partial">3 个 · 1 已开</string>
     <string name="vb_dev_sandbox_alarm_partial_expanded">3 个 · 1 已开 · 下一次 07:30</string>
 
-    <string name="vb_debug_lab_entry_title">Debug · UI 验收实验室</string>
-    <string name="vb_debug_lab_entry_sub">一键进入全量 UI 验收与多品牌模拟预览（仅测试包）</string>
-    <string name="vb_debug_lab_title">UI 验收实验室</string>
+    <string name="vb_debug_lab_entry_title">调试实验室</string>
+    <string name="vb_debug_lab_entry_sub">统一模拟测试与多品牌 UI 验收中心（仅测试包）</string>
+    <string name="vb_debug_lab_title">调试实验室</string>
     <string name="vb_debug_lab_subtitle">全量界面验收与多品牌硬件模拟入口（仅测试包）</string>
+    <string name="vb_debug_lab_collapsed_count">含 %1$d 项 · 点击展开</string>
+
+    <string name="vb_debug_lab_sec_r2">本轮重点 · 模拟测试入口</string>
+    <string name="vb_debug_lab_r2_tiles_sandbox">6 槽位设备磁贴沙盒</string>
+    <string name="vb_debug_lab_r2_tiles_sandbox_sub">一键切 6/5/4/3/2/1/0 磁贴，长按拖拽排序与增删</string>
+    <string name="vb_debug_lab_r2_brand_tiles">多品牌快捷磁贴管理预览</string>
+    <string name="vb_debug_lab_r2_brand_tiles_sub">按 5 大生态真实能力过滤，体验新快捷项开关与上限</string>
+    <string name="vb_debug_lab_r2_brand_sheet_title">选择模拟设备</string>
+    <string name="vb_debug_lab_r2_brand_sheet_sub">打开该品牌能力过滤后的真实磁贴管理面板</string>
+    <string name="vb_debug_lab_r2_display_items">小米手环 8 Pro · 应用列表排序</string>
+    <string name="vb_debug_lab_r2_display_items_sub">11 项模拟菜单，验收品牌中立图标与拖拽排序弹窗</string>
+    <string name="vb_debug_lab_r2_widget_screens">小米手环 8 Pro · 设备小组件</string>
+    <string name="vb_debug_lab_r2_widget_screens_sub">预置 3 屏模拟数据，验收微缩预览与槽位图标</string>
+    <string name="vb_debug_lab_r2_motion">按压反馈与平滑展开演练</string>
+    <string name="vb_debug_lab_r2_motion_sub">体验克制按压底色、四档按钮与高度展开动画</string>
+    <string name="vb_debug_lab_r2_motion_sheet_title">交互与动效演练</string>
+    <string name="vb_debug_lab_r2_motion_sheet_sub">克制按压反馈与平滑展开动画预览</string>
+    <string name="vb_debug_lab_r2_motion_disclosure_1">平滑折叠 · 网络规则说明</string>
+    <string name="vb_debug_lab_r2_motion_disclosure_1_sub">点击体验高度、透明度与箭头旋转过渡</string>
+    <string name="vb_debug_lab_r2_motion_disclosure_2">平滑折叠 · 同步详情说明</string>
+    <string name="vb_debug_lab_r2_motion_disclosure_2_sub">确认底部抽屉内无跳动、无越界裁剪</string>
+
+    <string name="vb_debug_lab_sec_core">核心沙盒与工具</string>
     <string name="vb_debug_lab_status_paired">检测到 %1$d 台已配对设备 · 优先复用匹配真机，缺省自动回退至安全模拟设备。</string>
     <string name="vb_debug_lab_status_mock_only">当前未配对硬件 · 全部入口使用安全模拟设备预览，无硬件亦可逐项验收。</string>
     <string name="vb_debug_lab_no_paired_device">当前无已配对设备，请先配对或直接使用下方多品牌模拟入口</string>
@@ -115,7 +140,7 @@
     <string name="vb_debug_lab_s2_huawei_sub">HONORBAND10 + 预置合成能力（00:DB:00:00:00:10）</string>
     <string name="vb_debug_lab_s2_xiaomi">小米手环 8 Pro 模拟 · 硬件参数设置</string>
     <string name="vb_debug_lab_s2_xiaomi_sub">MIBAND8PRO · 验收 Issue #11「显示」页与小米分组</string>
-    <string name="vb_debug_lab_xiaomi_display_items_labels">状态,心率,血氧,天气,运动,设置</string>
+    <string name="vb_debug_lab_xiaomi_display_items_labels">状态,心率,血氧,睡眠,压力,天气,运动,闹钟,日程,音乐,设置</string>
     <string name="vb_debug_lab_s2_amazfit">Amazfit / ZeppOS 手表模拟 · 硬件参数设置</string>
     <string name="vb_debug_lab_s2_amazfit_sub">AMAZFITBALANCE · ZeppOS 分组设置预览</string>
     <string name="vb_debug_lab_s2_scale">智能体脂秤模拟 · 硬件参数设置</string>

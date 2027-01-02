@@ -26,7 +26,6 @@ import androidx.core.content.ContextCompat
 import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeButtons
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsGroupActivity
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
@@ -35,7 +34,7 @@ import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
  * `BuildConfig.DEBUG` is true. Keeps zero debug UI code or strings in release builds.
  */
 object VitaBridgeDevicesDebugEntry {
-    private const val HEADER_TAG = "vb_dev_sandbox_header_btn"
+    private const val HEADER_TAG = "vb_dev_debug_hub_header_btn"
 
     @JvmStatic
     fun attachHeaderButton(addButton: View) {
@@ -44,16 +43,11 @@ object VitaBridgeDevicesDebugEntry {
         val ctx = addButton.context
         val chip = VitaBridgeButtons.rowCapsule(
             ctx,
-            ctx.getString(R.string.vb_dev_sandbox_chip),
+            ctx.getString(R.string.vb_dev_debug_chip),
             tone = VitaBridgeButtons.Tone.TONAL,
             horizontalPaddingDp = 12,
             onClick = {
-                ctx.startActivity(
-                    VitaBridgeDevicesSandboxActivity.createIntent(
-                        ctx,
-                        VitaBridgeDevicesSandboxActivity.PRESET_ALL,
-                    ),
-                )
+                ctx.startActivity(VitaBridgeDebugUiLabActivity.createIntent(ctx))
             },
         ).apply {
             tag = HEADER_TAG
@@ -91,18 +85,33 @@ object VitaBridgeDevicesDebugEntry {
             },
         )
 
-        val entries = listOf(
-            Triple(
-                R.string.vb_debug_lab_entry_title,
-                R.string.vb_debug_lab_entry_sub,
-                Triple(R.drawable.ic_vb_code, R.color.vb_teal_ink, R.color.vb_teal_tint) to {
-                    context.startActivity(VitaBridgeDebugUiLabActivity.createIntent(context))
-                },
-            ),
-            Triple(
-                R.string.vb_dev_sandbox_preset_all,
-                R.string.vb_dev_sandbox_preset_all_sub,
-                Triple(R.drawable.ic_vb_tab_devices, R.color.vb_teal_ink, R.color.vb_teal_tint) to {
+        rows.addView(
+            VitaBridgeRows.row(
+                context = context,
+                title = context.getString(R.string.vb_debug_lab_entry_title),
+                subtitle = context.getString(R.string.vb_debug_lab_entry_sub),
+                badge = VitaBridgeRows.IconBadge(
+                    iconRes = R.drawable.ic_vb_code,
+                    iconColorRes = R.color.vb_teal_ink,
+                    bgColorRes = R.color.vb_teal_tint,
+                ),
+                showChevron = true,
+                onClick = { context.startActivity(VitaBridgeDebugUiLabActivity.createIntent(context)) },
+            ).root,
+        )
+        rows.addView(VitaBridgeSurfaces.divider(context))
+        rows.addView(
+            VitaBridgeRows.row(
+                context = context,
+                title = context.getString(R.string.vb_dev_sandbox_title),
+                subtitle = context.getString(R.string.vb_dev_sandbox_preset_all_sub),
+                badge = VitaBridgeRows.IconBadge(
+                    iconRes = R.drawable.ic_vb_tab_devices,
+                    iconColorRes = R.color.vb_ink2,
+                    bgColorRes = R.color.vb_sunk,
+                ),
+                showChevron = true,
+                onClick = {
                     context.startActivity(
                         VitaBridgeDevicesSandboxActivity.createIntent(
                             context,
@@ -110,77 +119,8 @@ object VitaBridgeDevicesDebugEntry {
                         ),
                     )
                 },
-            ),
-            Triple(
-                R.string.vb_dev_sandbox_preset_tiles,
-                R.string.vb_dev_sandbox_preset_tiles_sub,
-                Triple(R.drawable.ic_vb_edit, R.color.vb_teal_ink, R.color.vb_teal_tint) to {
-                    context.startActivity(
-                        VitaBridgeDevicesSandboxActivity.createIntent(
-                            context,
-                            VitaBridgeDevicesSandboxActivity.PRESET_TILES,
-                        ),
-                    )
-                },
-            ),
-            Triple(
-                R.string.vb_dev_sandbox_preset_audio,
-                R.string.vb_dev_sandbox_preset_audio_sub,
-                Triple(R.drawable.ic_vb_earbuds, R.color.vb_dev_blue_ink, R.color.vb_dev_blue_header) to {
-                    context.startActivity(
-                        VitaBridgeDevicesSandboxActivity.createIntent(
-                            context,
-                            VitaBridgeDevicesSandboxActivity.PRESET_AUDIO,
-                        ),
-                    )
-                },
-            ),
-            Triple(
-                R.string.vb_dev_sandbox_preset_edges,
-                R.string.vb_dev_sandbox_preset_edges_sub,
-                Triple(R.drawable.ic_vb_battery, R.color.vb_amber_ink, R.color.vb_amber_wash) to {
-                    context.startActivity(
-                        VitaBridgeDevicesSandboxActivity.createIntent(
-                            context,
-                            VitaBridgeDevicesSandboxActivity.PRESET_EDGES,
-                        ),
-                    )
-                },
-            ),
-            Triple(
-                R.string.vb_dev_sandbox_appearance,
-                R.string.vb_dev_sandbox_appearance_sub,
-                Triple(R.drawable.ic_vb_sliders, R.color.vb_ink2, R.color.vb_sunk) to {
-                    context.startActivity(
-                        VitaBridgeSettingsGroupActivity.createIntent(
-                            context,
-                            VitaBridgeSettingsGroupActivity.MODE_APPEARANCE,
-                        ),
-                    )
-                },
-            ),
+            ).root,
         )
-
-        entries.forEachIndexed { index, (titleRes, subRes, iconAndAction) ->
-            val (iconSpec, onClick) = iconAndAction
-            if (index > 0) {
-                rows.addView(VitaBridgeSurfaces.divider(context))
-            }
-            rows.addView(
-                VitaBridgeRows.row(
-                    context = context,
-                    title = context.getString(titleRes),
-                    subtitle = context.getString(subRes),
-                    badge = VitaBridgeRows.IconBadge(
-                        iconRes = iconSpec.first,
-                        iconColorRes = iconSpec.second,
-                        bgColorRes = iconSpec.third,
-                    ),
-                    showChevron = true,
-                    onClick = onClick,
-                ).root,
-            )
-        }
         return card
     }
 }

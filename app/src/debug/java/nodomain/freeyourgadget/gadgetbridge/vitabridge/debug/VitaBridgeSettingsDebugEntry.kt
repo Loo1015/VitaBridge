@@ -22,6 +22,7 @@ import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeRows
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSettingsPage
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSurfaces
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode
 
 /**
  * Debug-only entry point invoked reflectively from `VitaBridgeSettingsTabFragment` when
@@ -41,7 +42,11 @@ object VitaBridgeSettingsDebugEntry {
             context.startActivity(VitaBridgeDebugUiLabActivity.createIntent(context))
         }
         if (page != null) {
-            val debugCard = page.section(topMarginDp = 12)
+            val debugCard = page.section(topMarginDp = 0)
+            (debugCard.layoutParams as? LinearLayout.LayoutParams)?.apply {
+                bottomMargin = VitaBridgeUiMode.dp(context, 12)
+                debugCard.layoutParams = this
+            }
             page.row(
                 parent = debugCard,
                 title = context.getString(R.string.vb_debug_lab_entry_title),
