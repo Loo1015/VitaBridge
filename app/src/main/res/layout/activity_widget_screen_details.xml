@@ -30,24 +30,39 @@
                 app:cardElevation="0dp"
                 app:strokeWidth="0dp">
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/widget_layout_layout"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_margin="16dp"
-                    android:hint="@string/widget_layout"
-                    android:labelFor="@+id/widget_layout_spinner">
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
 
-                    <AutoCompleteTextView
-                        android:id="@+id/widget_layout_spinner"
-                        android:layout_width="match_parent"
+                    <nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWidgetPreviewView
+                        android:id="@+id/widget_layout_preview"
+                        android:layout_width="36dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="14dp"
+                        android:importantForAccessibility="no" />
+
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/widget_layout_layout"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.ExposedDropdownMenu"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:focusable="false"
-                        android:inputType="none"
-                        android:saveEnabled="false"
-                        android:textColor="@color/vb_ink" />
-                </com.google.android.material.textfield.TextInputLayout>
+                        android:layout_weight="1"
+                        android:hint="@string/widget_layout"
+                        android:labelFor="@+id/widget_layout_spinner">
+
+                        <AutoCompleteTextView
+                            android:id="@+id/widget_layout_spinner"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:focusable="false"
+                            android:inputType="none"
+                            android:saveEnabled="false"
+                            android:textColor="@color/vb_ink" />
+                    </com.google.android.material.textfield.TextInputLayout>
+                </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
             <com.google.android.material.card.MaterialCardView
@@ -77,8 +92,10 @@
                         android:id="@+id/widget_slots"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
-                        android:orientation="vertical" />
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/vb_bg_box_sunk_r12"
+                        android:orientation="vertical"
+                        android:padding="10dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>

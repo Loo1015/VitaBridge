@@ -50,10 +50,13 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.widget.ArrayAdapter;
+import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 
@@ -65,7 +68,7 @@ import java.util.List;
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.util.dialogs.MaterialListPreferenceDialogFragment;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDisplayItemIcons;
 
 
 public class DragSortListPreferenceFragment extends MaterialListPreferenceDialogFragment implements ListPreference.TargetFragment {
@@ -100,10 +103,15 @@ public class DragSortListPreferenceFragment extends MaterialListPreferenceDialog
 			negative = context.getText(android.R.string.cancel);
 		}
 
+		CharSequence message = getDialogMessage();
+		if (message == null || message.length() == 0) {
+			message = context.getString(R.string.vb_drag_sort_hint);
+		}
+
 		return VitaBridgeDialogs.createCustomViewDialog(
 				context,
 				title,
-				getDialogMessage(),
+				message,
 				contentView,
 				positive,
 				negative,
@@ -124,8 +132,29 @@ public class DragSortListPreferenceFragment extends MaterialListPreferenceDialog
 			view.setClipToOutline(true);
 			mListView.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
 			mListView.setClipToOutline(true);
-		mAdapter = new ArrayAdapter<>(mListView.getContext(),
-				R.layout.list_item_checkable, R.id.text);
+		DragSortListPreference dslp = ((DragSortListPreference)getPreference());
+		final CharSequence[] entryValuesForIcons = dslp.getEntryValues();
+		mAdapter = new ArrayAdapter<CharSequence>(mListView.getContext(),
+				R.layout.list_item_checkable, R.id.text) {
+			@NonNull
+			@Override
+			public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+				View row = super.getView(position, convertView, parent);
+				ImageView iconView = row.findViewById(R.id.vb_display_item_icon);
+				if (iconView != null) {
+					CharSequence label = getItem(position);
+					String entryKey = null;
+					if (label != null && entryValuesForIcons != null) {
+						int valueIndex = dslp.getValueTitleIndex(label);
+						if (valueIndex >= 0 && valueIndex < entryValuesForIcons.length) {
+							entryKey = entryValuesForIcons[valueIndex].toString();
+						}
+					}
+					iconView.setImageResource(VitaBridgeDisplayItemIcons.resolveIcon(entryKey, label));
+				}
+				return row;
+			}
+		};
 		mListView.setAdapter(mAdapter);
 		// This will drop the item in the new location
 		mListView.setDropListener(new DragSortListView.DropListener() {
@@ -139,8 +168,6 @@ public class DragSortListPreferenceFragment extends MaterialListPreferenceDialog
 			}
 		});
 
-
-		DragSortListPreference dslp = ((DragSortListPreference)getPreference());
 		CharSequence[] entries = dslp.getEntries();
 		CharSequence[] entryValues = dslp.getEntryValues();
 		if (entries == null || entryValues == null

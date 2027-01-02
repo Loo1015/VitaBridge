@@ -21,6 +21,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.view.MenuItem;
+import android.view.View;
 
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultCallback;
@@ -31,6 +32,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
@@ -56,6 +58,7 @@ public class WidgetScreensListActivity extends AbstractGBActivity {
     private WidgetScreenListAdapter mGBWidgetScreenListAdapter;
     private GBDevice gbDevice;
     private WidgetManager widgetManager;
+    private VitaBridgeSubPageChrome.Handle chromeHandle;
 
     private ActivityResultLauncher<Intent> configureWidgetScreenLauncher;
     private final ActivityResultCallback<ActivityResult> configureWidgetCallback = result -> {
@@ -99,6 +102,18 @@ public class WidgetScreensListActivity extends AbstractGBActivity {
         updateWidgetScreensFromManager();
 
         final FloatingActionButton fab = findViewById(R.id.fab);
+        fab.setVisibility(View.GONE);
+        final View addPill = VitaBridgeSubPageChrome.actionPill(
+                this,
+                getString(R.string.vb_v2_action_add),
+                fab::performClick
+        );
+        chromeHandle = VitaBridgeSubPageChrome.wrap(
+                this,
+                getString(R.string.menuitem_widgets),
+                formatScreenCount(),
+                addPill
+        );
         fab.setOnClickListener(v -> {
             int deviceSlots = widgetManager.getMaxScreens();
 
@@ -110,6 +125,7 @@ public class WidgetScreensListActivity extends AbstractGBActivity {
                         getBaseContext().getString(R.string.widget_screen_no_free_slots_description, String.format(Locale.getDefault(), "%d", deviceSlots)),
                         getString(android.R.string.ok)
                 );
+                return;
             }
 
             final WidgetLayout defaultLayout = widgetManager.getSupportedWidgetLayouts().get(0);
@@ -127,6 +143,12 @@ public class WidgetScreensListActivity extends AbstractGBActivity {
         });
     }
 
+    private String formatScreenCount() {
+        final int count = mGBWidgetScreenListAdapter != null ? mGBWidgetScreenListAdapter.getItemCount() : 0;
+        final int max = widgetManager != null ? widgetManager.getMaxScreens() : 0;
+        return getString(R.string.vb_widget_screens_count_fmt, count, max);
+    }
+
     /**
      * Reads the available widgets from the database and updates the view afterwards.
      */
@@ -136,6 +158,9 @@ public class WidgetScreensListActivity extends AbstractGBActivity {
 
         mGBWidgetScreenListAdapter.setWidgetScreenList(widgetScreens);
         mGBWidgetScreenListAdapter.notifyDataSetChanged();
+        if (chromeHandle != null) {
+            chromeHandle.setSubtitle(formatScreenCount());
+        }
     }
 
     @Override
@@ -165,6 +190,7 @@ public class WidgetScreensListActivity extends AbstractGBActivity {
                     this.getString(R.string.widget_screen_min_screens, String.format(Locale.getDefault(), "%d", widgetManager.getMinScreens())),
                     getString(android.R.string.ok)
             );
+            return;
         }
 
         widgetManager.deleteScreen(widgetScreen);

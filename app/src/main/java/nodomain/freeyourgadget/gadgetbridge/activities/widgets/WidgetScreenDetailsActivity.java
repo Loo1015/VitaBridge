@@ -17,6 +17,7 @@
 package nodomain.freeyourgadget.gadgetbridge.activities.widgets;
 
 import android.app.Activity;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.MenuItem;
 import android.view.View;
@@ -25,6 +26,7 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -49,6 +51,7 @@ import nodomain.freeyourgadget.gadgetbridge.databinding.ItemWidgetScreenSlotBind
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.util.GB;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDisplayItemIcons;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeSubPageChrome;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
 
@@ -166,6 +169,7 @@ public class WidgetScreenDetailsActivity extends AbstractGBActivity {
     private void updateUiFromWidget() {
         // false, so that the adapter does not filter the list to the current layout
         binding.widgetLayoutSpinner.setText(getString(widgetScreen.getLayout().getName()), false);
+        binding.widgetLayoutPreview.bind(widgetScreen.getLayout());
 
         binding.widgetSlots.removeAllViews();
         for (final int[] row : getRows(widgetScreen.getLayout())) {
@@ -232,11 +236,23 @@ public class WidgetScreenDetailsActivity extends AbstractGBActivity {
         params.weight = 1;
         slot.getRoot().setLayoutParams(params);
 
+        final GradientDrawable tileBg = new GradientDrawable();
+        tileBg.setShape(GradientDrawable.RECTANGLE);
+        tileBg.setCornerRadius(10f * density);
         if (widgetPart.getId() == null) {
+            tileBg.setColor(ContextCompat.getColor(this, R.color.vb_sunk));
+            slot.widgetSlotIconFrame.setBackground(tileBg);
+            slot.widgetSlotIcon.setImageResource(R.drawable.ic_vb_plus);
+            slot.widgetSlotIcon.setColorFilter(ContextCompat.getColor(this, R.color.vb_ink3));
             slot.widgetSlotName.setText(R.string.not_set);
             slot.widgetSlotName.setTextColor(MaterialColors.getColor(slot.widgetSlotName, com.google.android.material.R.attr.colorOnSurfaceVariant));
         } else {
+            tileBg.setColor(ContextCompat.getColor(this, R.color.vb_teal_tint));
+            slot.widgetSlotIconFrame.setBackground(tileBg);
+            slot.widgetSlotIcon.setImageResource(VitaBridgeDisplayItemIcons.resolveIcon(widgetPart.getId(), widgetPart.getName()));
+            slot.widgetSlotIcon.setColorFilter(ContextCompat.getColor(this, R.color.vb_teal_ink));
             slot.widgetSlotName.setText(widgetPart.getFullName());
+            slot.widgetSlotName.setTextColor(ContextCompat.getColor(this, R.color.vb_ink));
         }
 
         slot.getRoot().setOnClickListener(view -> showPartPicker(partIdx));
@@ -258,7 +274,10 @@ public class WidgetScreenDetailsActivity extends AbstractGBActivity {
 
         final List<VitaBridgeDialogs.ChoiceItem> items = new ArrayList<>(supportedParts.size());
         for (final WidgetPart part : supportedParts) {
-            items.add(new VitaBridgeDialogs.ChoiceItem(part.getName(), null));
+            final String subtitle = part.getSupportedSubtypes().isEmpty()
+                    ? null
+                    : getString(R.string.vb_widget_has_subtypes);
+            items.add(new VitaBridgeDialogs.ChoiceItem(part.getName(), subtitle));
         }
         VitaBridgeDialogs.showSingleChoice(
                 this,

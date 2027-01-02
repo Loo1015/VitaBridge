@@ -35,7 +35,7 @@ import java.util.List;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeDialogs;
-import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeUiMode;
+import nodomain.freeyourgadget.gadgetbridge.vitabridge.ui.VitaBridgeWidgetPreviewView;
 import nodomain.freeyourgadget.gadgetbridge.capabilities.widgets.WidgetPart;
 import nodomain.freeyourgadget.gadgetbridge.capabilities.widgets.WidgetScreen;
 
@@ -86,11 +86,16 @@ public class WidgetScreenListAdapter extends RecyclerView.Adapter<WidgetScreenLi
         holder.widgetScreenName.setText(mContext.getString(R.string.widget_screen_x, widgetScreen.getId()));
         holder.widgetScreenLayout.setText(widgetScreen.getLayout().getName());
         final List<String> widgetNames = new ArrayList<>();
+        final List<Boolean> filledFlags = new ArrayList<>();
 
         for (final WidgetPart part : widgetScreen.getParts()) {
+            filledFlags.add(part.getId() != null);
             if (part.getId() != null) {
                 widgetNames.add(part.getFullName());
             }
+        }
+        if (holder.preview != null) {
+            holder.preview.bind(widgetScreen.getLayout(), filledFlags);
         }
 
         if (!widgetNames.isEmpty()) {
@@ -107,6 +112,7 @@ public class WidgetScreenListAdapter extends RecyclerView.Adapter<WidgetScreenLi
 
     static class ViewHolder extends RecyclerView.ViewHolder {
         final MaterialCardView container;
+        final VitaBridgeWidgetPreviewView preview;
 
         final TextView widgetScreenName;
         final TextView widgetScreenLayout;
@@ -117,6 +123,7 @@ public class WidgetScreenListAdapter extends RecyclerView.Adapter<WidgetScreenLi
             super(view);
 
             container = view.findViewById(R.id.card_widget_screen);
+            preview = view.findViewById(R.id.widget_screen_preview);
 
             widgetScreenName = view.findViewById(R.id.widget_screen_name);
             widgetScreenLayout = view.findViewById(R.id.widget_screen_layout);

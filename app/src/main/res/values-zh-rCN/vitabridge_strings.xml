@@ -1154,4 +1154,7 @@
     <string name="vb_pref_summary_calendar_lookahead_capped">最多提前 %1$s 天同步日程（设备上限 %2$d 条未来日程）</string>
     <string name="vb_pref_title_calendar_strip_emojis">同步日程时移除 Emoji</string>
     <string name="vb_pref_summary_calendar_strip_emojis">移除日程标题、备注和地点中的 Emoji，避免在不支持显示的手环上变成空白方框</string>
+    <string name="vb_drag_sort_hint">勾选要显示的项目，按住右侧手柄拖拽排序</string>
+    <string name="vb_widget_screens_count_fmt">%1$d / %2$d 屏</string>
+    <string name="vb_widget_has_subtypes">支持细分样式</string>
 </resources>

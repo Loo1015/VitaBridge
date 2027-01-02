@@ -1172,4 +1172,7 @@
     <string name="vb_pref_summary_calendar_lookahead_capped">Sync up to %1$s days ahead (device limit: %2$d upcoming events)</string>
     <string name="vb_pref_title_calendar_strip_emojis">Remove emojis from calendar events</string>
     <string name="vb_pref_summary_calendar_strip_emojis">Strip emoji symbols from titles, notes, and locations on devices that display them as blank boxes</string>
+    <string name="vb_drag_sort_hint">Check items to show and drag the handle to reorder</string>
+    <string name="vb_widget_screens_count_fmt">%1$d / %2$d screens</string>
+    <string name="vb_widget_has_subtypes">Configurable variants</string>
 </resources>
